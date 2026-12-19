@@ -2,7 +2,9 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::balance::Balance;
+use crate::economy::footprint_rect;
 use crate::game::GameSet;
+use crate::map::Footprint;
 use crate::orders::{Order, OrderKind};
 use crate::sprites::Sheet;
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
@@ -157,6 +159,16 @@ pub fn tick_cooldown(remaining: f32, dt: f32) -> f32 {
     (remaining - dt).max(0.0)
 }
 
+pub fn strike_point(from: Vec2, center: Vec2, footprint: Option<&Footprint>) -> Vec2 {
+    match footprint {
+        Some(footprint) => {
+            let rect = footprint_rect(footprint);
+            from.clamp(rect.min, rect.max)
+        }
+        None => center,
+    }
+}
+
 pub fn can_strike(damage: f32, cooldown: f32, from: Vec2, to: Vec2, range: f32) -> bool {
     damage > 0.0 && cooldown <= 0.0 && in_range(from, to, range)
 }
@@ -225,12 +237,12 @@ fn resolve_attacks(
         &mut AttackCooldown,
         &mut Facing,
     )>,
-    targets: Query<(&Team, &Transform), With<Health>>,
+    targets: Query<(&Team, &Transform, Option<&Footprint>), With<Health>>,
     mut swings: MessageWriter<Swing>,
 ) {
     let mut started = Vec::new();
     for (entity, kind, team, target, transform, mut cooldown, mut facing) in &mut attackers {
-        let Ok((target_team, target_transform)) = targets.get(target.0) else {
+        let Ok((target_team, target_transform, footprint)) = targets.get(target.0) else {
             continue;
         };
         if !are_enemies(*team, *target_team) {
@@ -238,7 +250,7 @@ fn resolve_attacks(
         }
         let stats = balance.combat(*kind);
         let from = transform.translation.truncate();
-        let to = target_transform.translation.truncate();
+        let to = strike_point(from, target_transform.translation.truncate(), footprint);
         if !can_strike(stats.damage, cooldown.0, from, to, stats.range) {
             continue;
         }
@@ -323,6 +335,21 @@ const ENEMY_BAR_COLOR: Color = Color::srgb(0.9, 0.25, 0.2);
 #[derive(Component)]
 pub struct EffectLifetime(pub Timer);
 
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct HealthBarPlacement {
+    pub height: f32,
+    pub scale: f32,
+}
+
+impl Default for HealthBarPlacement {
+    fn default() -> Self {
+        Self {
+            height: BAR_HEIGHT,
+            scale: 1.0,
+        }
+    }
+}
+
 #[derive(Component)]
 struct HealthBar {
     root: Entity,
@@ -392,10 +419,22 @@ fn expire_effects(
 
 fn sync_health_bars(
     mut commands: Commands,
-    units: Query<(Entity, &Health, &Team, Option<&HealthBar>), (With<Unit>, Changed<Health>)>,
+    units: Query<
+        (
+            Entity,
+            &Health,
+            &Team,
+            Option<&HealthBar>,
+            Option<&HealthBarPlacement>,
+        ),
+        (
+            Or<(With<Unit>, With<HealthBarPlacement>)>,
+            Or<(Changed<Health>, Added<HealthBarPlacement>)>,
+        ),
+    >,
     mut fills: Query<&mut Sprite>,
 ) {
-    for (entity, health, team, bar) in &units {
+    for (entity, health, team, bar, placement) in &units {
         match (health.is_wounded(), bar) {
             (true, Some(bar)) => {
                 if let Ok(mut sprite) = fills.get_mut(bar.fill) {
@@ -403,7 +442,9 @@ fn sync_health_bars(
                 }
             }
             (true, None) => {
-                let bar = spawn_health_bar(&mut commands, entity, *team, health.fraction());
+                let placement = placement.copied().unwrap_or_default();
+                let bar =
+                    spawn_health_bar(&mut commands, entity, *team, health.fraction(), placement);
                 commands.entity(entity).insert(bar);
             }
             (false, Some(bar)) => {
@@ -419,7 +460,13 @@ fn fill_size(fraction: f32) -> Vec2 {
     Vec2::new(BAR_SIZE.x * fraction, BAR_SIZE.y)
 }
 
-fn spawn_health_bar(commands: &mut Commands, unit: Entity, team: Team, fraction: f32) -> HealthBar {
+fn spawn_health_bar(
+    commands: &mut Commands,
+    unit: Entity,
+    team: Team,
+    fraction: f32,
+    placement: HealthBarPlacement,
+) -> HealthBar {
     let color = match team {
         Team::Player => PLAYER_BAR_COLOR,
         Team::Enemy => ENEMY_BAR_COLOR,
@@ -429,7 +476,11 @@ fn spawn_health_bar(commands: &mut Commands, unit: Entity, team: Team, fraction:
         .spawn((
             Name::new("HealthBar"),
             Sprite::from_color(BAR_BACK_COLOR, back_size),
-            Transform::from_xyz(0.0, BAR_HEIGHT, BAR_Z),
+            Transform::from_xyz(0.0, placement.height, BAR_Z).with_scale(Vec3::new(
+                placement.scale,
+                1.0,
+                1.0,
+            )),
             ChildOf(unit),
         ))
         .id();
@@ -463,6 +514,19 @@ mod tests {
         assert!(!can_strike(0.0, 0.0, a, b, 60.0));
         assert!(!can_strike(10.0, 0.2, a, b, 60.0));
         assert!(!can_strike(10.0, 0.0, a, b, 40.0));
+    }
+
+    #[test]
+    fn strikes_on_buildings_aim_at_the_nearest_edge() {
+        let footprint = Footprint {
+            min: IVec2::new(4, 4),
+            size: IVec2::new(2, 2),
+        };
+        let rect = footprint_rect(&footprint);
+        let from = Vec2::new(rect.max.x + 30.0, rect.center().y);
+        let point = strike_point(from, rect.center(), Some(&footprint));
+        assert_eq!(point, Vec2::new(rect.max.x, rect.center().y));
+        assert_eq!(strike_point(from, rect.center(), None), rect.center());
     }
 
     #[test]

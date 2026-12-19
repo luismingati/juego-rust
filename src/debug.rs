@@ -30,13 +30,18 @@ impl Plugin for DebugPlugin {
             Ok("place") => Some(Demo::Place(DEMO_FREE_SPOT)),
             Ok("place-blocked") => Some(Demo::Place(DEMO_BLOCKED_SPOT)),
             Ok("tower") => Some(Demo::Tower),
+            Ok("siege") => Some(Demo::Siege),
+            Ok("siege-walled") => Some(Demo::SiegeWalled),
             Ok(_) => Some(Demo::Move),
             Err(_) => None,
         };
         let capture_frame = std::env::var("JUEGO_CAPTURE_FRAME")
             .ok()
             .and_then(|f| f.parse().ok())
-            .unwrap_or(DEFAULT_CAPTURE_FRAME);
+            .unwrap_or(match demo {
+                Some(Demo::Siege | Demo::SiegeWalled) => SIEGE_CAPTURE_FRAME,
+                _ => DEFAULT_CAPTURE_FRAME,
+            });
         let zoom = std::env::var("JUEGO_ZOOM")
             .ok()
             .and_then(|z| z.parse().ok());
@@ -47,7 +52,14 @@ impl Plugin for DebugPlugin {
             capture_frame,
             frame: 0,
         })
-        .add_systems(Update, (run_screenshot_plan, run_tower_demo));
+        .add_systems(
+            Update,
+            (
+                run_screenshot_plan,
+                run_tower_demo,
+                stage_siege_demo.after(run_screenshot_plan),
+            ),
+        );
     }
 }
 
@@ -59,6 +71,8 @@ enum Demo {
     Build,
     Place((f32, f32)),
     Tower,
+    Siege,
+    SiegeWalled,
 }
 
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
@@ -97,6 +111,31 @@ const DEMO_BARRACKS_TILE: IVec2 = IVec2::new(12, 8);
 const DEMO_TOWER_TILE: IVec2 = IVec2::new(12, 8);
 const DEMO_DAMAGED_HOUSE_TILE: IVec2 = IVec2::new(9, 6);
 const DEMO_TOWER_ENEMIES: (f32, f32) = (17.5, 9.5);
+const SIEGE_CAPTURE_FRAME: u32 = 420;
+const SIEGE_ENEMY_TILE: (f32, f32) = (21.0, 10.0);
+const SIEGE_ENEMIES: [(UnitKind, Vec2); 6] = [
+    (UnitKind::Warrior, Vec2::new(0.0, 0.0)),
+    (UnitKind::Warrior, Vec2::new(0.0, TILE)),
+    (UnitKind::Warrior, Vec2::new(0.0, -TILE)),
+    (UnitKind::Lancer, Vec2::new(TILE, TILE * 0.5)),
+    (UnitKind::Lancer, Vec2::new(TILE, -TILE * 0.5)),
+    (UnitKind::Archer, Vec2::new(TILE * 2.0, 0.0)),
+];
+const SIEGE_HOUSES: [IVec2; 3] = [IVec2::new(14, 8), IVec2::new(14, 10), IVec2::new(14, 12)];
+const SIEGE_WOUNDED_FRACTION: f32 = 0.55;
+const WALLED_HOUSES: [(BuildingKind, IVec2); 10] = [
+    (BuildingKind::House, IVec2::new(2, 7)),
+    (BuildingKind::House, IVec2::new(2, 9)),
+    (BuildingKind::House, IVec2::new(2, 11)),
+    (BuildingKind::House, IVec2::new(9, 7)),
+    (BuildingKind::House, IVec2::new(9, 9)),
+    (BuildingKind::House, IVec2::new(9, 11)),
+    (BuildingKind::House, IVec2::new(4, 7)),
+    (BuildingKind::Barracks, IVec2::new(6, 7)),
+    (BuildingKind::House, IVec2::new(4, 12)),
+    (BuildingKind::Barracks, IVec2::new(6, 12)),
+];
+const WALLED_WEAK_HEALTH: f32 = 30.0;
 
 fn spawn_squad(commands: &mut Commands, kind: UnitKind, team: Team, center: Vec2) {
     let faction = match team {
@@ -349,4 +388,49 @@ fn run_screenshot_plan(
         }
         _ => {}
     }
+}
+
+fn stage_siege_demo(
+    mut commands: Commands,
+    plan: Res<ScreenshotPlan>,
+    mut grid: ResMut<Grid>,
+    balance: Res<Balance>,
+    units: Query<(Entity, &Team), With<crate::units::Unit>>,
+) {
+    if plan.frame != COMBAT_DEMO_FRAME {
+        return;
+    }
+    let layout: Vec<(BuildingKind, IVec2)> = match plan.demo {
+        Some(Demo::Siege) => SIEGE_HOUSES
+            .iter()
+            .map(|tile| (BuildingKind::House, *tile))
+            .collect(),
+        Some(Demo::SiegeWalled) => {
+            for (entity, team) in &units {
+                if *team == Team::Player {
+                    commands.entity(entity).despawn();
+                }
+            }
+            WALLED_HOUSES.to_vec()
+        }
+        _ => return,
+    };
+    for (i, (kind, tile)) in layout.into_iter().enumerate() {
+        let building = spawn_building(&mut commands, &mut grid, &balance, kind, tile, i);
+        let max = balance.building(kind).max_health;
+        let current = match (plan.demo, i) {
+            (Some(Demo::Siege), 0) => max * SIEGE_WOUNDED_FRACTION,
+            (Some(Demo::SiegeWalled), 4) => WALLED_WEAK_HEALTH,
+            _ => max,
+        };
+        commands.entity(building).insert(Health { current, max });
+    }
+    let center = tile_to_world(SIEGE_ENEMY_TILE.0, SIEGE_ENEMY_TILE.1);
+    spawn_mixed(
+        &mut commands,
+        Team::Enemy,
+        Faction::Red,
+        center,
+        &SIEGE_ENEMIES,
+    );
 }
