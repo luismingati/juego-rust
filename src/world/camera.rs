@@ -21,7 +21,8 @@ const MIN_ZOOM: f32 = 0.4;
 const MAX_ZOOM: f32 = 2.0;
 const ZOOM_STEP: f32 = 0.1;
 
-const START_TILE: (f32, f32) = (11.0, 9.0);
+const START_TILE: (f32, f32) = (18.0, 10.0);
+const START_ZOOM: f32 = 1.5;
 
 fn spawn_camera(mut commands: Commands) {
     let start = tile_to_world(START_TILE.0, START_TILE.1);
@@ -29,6 +30,10 @@ fn spawn_camera(mut commands: Commands) {
         Name::new("Camera"),
         Camera2d,
         MainCamera,
+        Projection::Orthographic(OrthographicProjection {
+            scale: START_ZOOM,
+            ..OrthographicProjection::default_2d()
+        }),
         Transform::from_translation(start.extend(0.0)),
     ));
 }

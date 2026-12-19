@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::BoardBalance;
 use crate::buildings::BuildingKind;
 use crate::rounds::RoundBalance;
 use crate::rounds::waves::WaveBalance;
@@ -96,7 +97,7 @@ pub struct Balance {
     pub arrow_speed: f32,
     pub monk_heal: f32,
     pub detection_radius: f32,
-    pub leash_radius: f32,
+    pub backline_range_fraction: f32,
     pub target_keep_factor: f32,
     pub unit_radius: f32,
     pub formation_spacing: f32,
@@ -104,6 +105,7 @@ pub struct Balance {
     pub starting_gold: u32,
     pub waves: WaveBalance,
     pub rounds: RoundBalance,
+    pub board: BoardBalance,
     pub cards: CardBalance,
     pub castle: BuildingStats,
     pub house: BuildingStats,
@@ -151,7 +153,7 @@ impl Default for Balance {
             arrow_speed: 640.0,
             monk_heal: 9.0,
             detection_radius: 5.0 * TILE,
-            leash_radius: 6.0 * TILE,
+            backline_range_fraction: 0.6,
             target_keep_factor: 1.5,
             unit_radius: 18.0,
             formation_spacing: 56.0,
@@ -159,6 +161,7 @@ impl Default for Balance {
             starting_gold: 60,
             waves: WaveBalance::default(),
             rounds: RoundBalance::default(),
+            board: BoardBalance::default(),
             cards: CardBalance::default(),
             castle: BuildingStats {
                 size: IVec2::new(5, 3),

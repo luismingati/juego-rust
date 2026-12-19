@@ -5,7 +5,7 @@ use bevy::time::TimeUpdateStrategy;
 
 use crate::buildings::{BuildingKind, castle_min_tile, spawn_building};
 use crate::core::balance::Balance;
-use crate::core::grid::{Grid, tile_center};
+use crate::core::grid::{Grid, ring_around, tile_center};
 use crate::core::rng::GameRng;
 use crate::game::{GameLogicPlugin, Scenario};
 use crate::rounds::{PauseState, RunPhase};
@@ -53,7 +53,7 @@ impl Sim {
     pub fn start_rounds(&mut self) {
         self.world_mut()
             .resource_mut::<NextState<RunPhase>>()
-            .set(RunPhase::Preparation);
+            .set(RunPhase::Planning);
         self.step();
     }
 
@@ -137,6 +137,18 @@ impl Sim {
             .resource_mut::<Grid>()
             .occupy(min, size, blocker);
         blocker
+    }
+
+    pub fn hold_the_line(&mut self) -> Entity {
+        let corner = IVec2::new(1, 18);
+        let blocker = self.world_mut().spawn(Name::new("Pen")).id();
+        let mut grid = self.world_mut().resource_mut::<Grid>();
+        for tile in ring_around(corner, IVec2::ONE) {
+            if grid.in_bounds(tile) {
+                grid.occupy(tile, IVec2::ONE, blocker);
+            }
+        }
+        self.spawn_player(UnitKind::Monk, corner)
     }
 
     pub fn walk_to(&mut self, unit: Entity, target: Vec2) {

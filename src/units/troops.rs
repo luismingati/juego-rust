@@ -6,12 +6,11 @@ use crate::cards::modifiers::{
 };
 use crate::core::balance::Balance;
 use crate::game::GameSet;
-use crate::units::ai::{POST_TOLERANCE, beyond_leash, needs_repath};
+use crate::units::ai::{hold_line_x, needs_repath, player_front_line, steer_to_battle_line};
 use crate::units::combat::{
-    AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Post, Returning, Strike,
-    Swing, are_enemies, attack_style, in_range,
+    AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Strike, Swing, are_enemies,
+    attack_style, in_range,
 };
-use crate::units::enemy_ai::Fleeing;
 use crate::units::{
     AttackPose, Facing, Faction, MoveTarget, Path, Team, Unit, UnitKind, step_towards,
 };
@@ -267,42 +266,33 @@ type MonkBrain<'a> = (
     &'a UnitKind,
     &'a Team,
     &'a Transform,
-    &'a Post,
     Option<&'a HealTarget>,
     Option<&'a MoveTarget>,
-    Has<Returning>,
 );
 
 fn guide_monks(
     mut commands: Commands,
     balance: Res<Balance>,
-    monks: Query<MonkBrain, Without<Fleeing>>,
-    units: Query<(Entity, &Team, &Transform, &Health), With<Unit>>,
+    monks: Query<MonkBrain>,
+    units: Query<(Entity, &Team, &UnitKind, &Transform, &Health), With<Unit>>,
 ) {
-    for (entity, kind, team, transform, post, heal_target, move_target, returning) in &monks {
+    let front = player_front_line(
+        units
+            .iter()
+            .map(|(_, team, kind, t, _)| (*team, *kind, t.translation.truncate())),
+    );
+    for (entity, kind, team, transform, heal_target, move_target) in &monks {
         if *kind != UnitKind::Monk {
             continue;
         }
         let mut monk = commands.entity(entity);
-        let player = *team == Team::Player;
-        if player && returning {
-            if move_target.is_none() {
-                monk.remove::<Returning>();
-            }
-            continue;
-        }
         let pos = transform.translation.truncate();
-        if player && beyond_leash(pos, post.0, balance.leash_radius) {
-            monk.remove::<HealTarget>();
-            monk.insert((Returning, MoveTarget(post.0)));
-            continue;
-        }
         let reach = balance.combat(UnitKind::Monk).range;
         let radius = balance.detection_for(UnitKind::Monk);
         let patients: Vec<Patient> = units
             .iter()
-            .filter(|(_, other, _, _)| *other == team)
-            .map(|(other, _, t, health)| Patient {
+            .filter(|(_, other, _, _, _)| *other == team)
+            .map(|(other, _, _, t, health)| Patient {
                 entity: other,
                 pos: t.translation.truncate(),
                 wounded: health.is_wounded() && !health.is_dead(),
@@ -324,8 +314,9 @@ fn guide_monks(
                 if heal_target.is_some() {
                     monk.remove::<HealTarget>();
                 }
-                if player && move_target.is_none() && !in_range(pos, post.0, POST_TOLERANCE) {
-                    monk.insert(MoveTarget(post.0));
+                if *team == Team::Player {
+                    let hold = hold_line_x(*kind, front, reach, balance.backline_range_fraction);
+                    steer_to_battle_line(&mut monk, pos, hold, move_target);
                 }
             }
         }
@@ -729,18 +720,18 @@ mod tests {
     }
 
     #[test]
-    fn monk_walks_to_wounded_ally_then_returns_to_post() {
+    fn monk_heals_a_wounded_ally_then_keeps_behind_the_front() {
         let mut sim = Sim::new();
-        let post = tile_center(IVec2::new(4, 10));
         let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(4, 10));
         let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(8, 10));
         wound(&mut sim, ally, 30.0);
         let healed = sim.run_until(30.0, |sim| full(sim, ally));
         assert!(healed);
-        assert!(sim.pos(monk).distance(post) > POST_TOLERANCE);
-        let back = sim.run_until(10.0, |sim| sim.pos(monk).distance(post) <= POST_TOLERANCE);
-        assert!(back);
+        sim.run_secs(15.0);
         assert!(!sim.has::<HealTarget>(monk));
+        let behind = sim.pos(ally).x - sim.pos(monk).x;
+        assert!(behind > 0.0, "monk {behind} behind the warrior");
+        assert!(behind < 3.0 * TILE);
     }
 
     #[test]

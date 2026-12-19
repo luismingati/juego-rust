@@ -3,11 +3,11 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
 use crate::cards::effects::PlayerCards;
-use crate::cards::offer::{CardOffer, ChooseCard, RerollOffer, SkipCard};
+use crate::cards::offer::{CardOffer, ChooseCard, OpenCardOffer, RerollOffer, SkipCard};
 use crate::cards::{CardId, CardType, Rarity, card_def, skip_reward};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
-use crate::rounds::{PauseState, RunPhase};
+use crate::rounds::PauseState;
 use crate::ui::kit::{
     KitButton, SHADE, Skin, Tint, Tone, bold_text, centered_text, full_screen_shade, kit_button,
     set_button_enabled, skin_image,
@@ -473,16 +473,12 @@ fn press_card_button(
     }
 }
 
-const DEMO_ROUND_END_FRAME: u32 = 5;
+const DEMO_OFFER_FRAME: u32 = 5;
 
-fn run_cards_demo(
-    mut frame: Local<u32>,
-    phase: Res<State<RunPhase>>,
-    mut next: ResMut<NextState<RunPhase>>,
-) {
+fn run_cards_demo(mut frame: Local<u32>, mut open: MessageWriter<OpenCardOffer>) {
     *frame += 1;
-    if *frame == DEMO_ROUND_END_FRAME && *phase.get() == RunPhase::Preparation {
-        next.set(RunPhase::RoundEnd);
+    if *frame == DEMO_OFFER_FRAME {
+        open.write(OpenCardOffer);
     }
 }
 

@@ -8,11 +8,9 @@ use crate::cards::{reroll_price, skip_reward};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
-use crate::game::{GameSet, Scenario};
+use crate::game::GameSet;
 use crate::rounds::waves::WaveKind;
-use crate::rounds::{
-    CompleteRoundEndStep, ManualRoundEndSteps, RoundEndStep, RoundState, WaveSchedule,
-};
+use crate::rounds::{RoundState, WaveSchedule};
 use crate::units::{Team, Unit, UnitKind};
 
 pub struct CardOfferPlugin;
@@ -23,18 +21,18 @@ impl Plugin for CardOfferPlugin {
             .add_message::<ChooseCard>()
             .add_message::<RerollOffer>()
             .add_message::<SkipCard>()
-            .add_systems(
-                Startup,
-                claim_card_choice.run_if(resource_equals(Scenario::NewRun)),
-            )
-            .add_systems(OnEnter(RoundEndStep::CardChoice), open_offer)
-            .add_systems(OnExit(RoundEndStep::CardChoice), close_offer)
+            .add_message::<OpenCardOffer>()
             .add_systems(
                 FixedUpdate,
-                (choose_card, skip_card, reroll_offer, finish_power_choice)
+                (
+                    open_offer,
+                    choose_card,
+                    skip_card,
+                    reroll_offer,
+                    finish_power_choice,
+                )
                     .chain()
-                    .in_set(GameSet::Orders)
-                    .run_if(in_state(RoundEndStep::CardChoice)),
+                    .in_set(GameSet::Orders),
             );
     }
 }
@@ -65,9 +63,8 @@ pub struct RerollOffer;
 #[derive(Message, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SkipCard;
 
-pub fn claim_card_choice(mut manual: ResMut<ManualRoundEndSteps>) {
-    manual.claim(RoundEndStep::CardChoice);
-}
+#[derive(Message, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OpenCardOffer;
 
 pub fn unit_tag(kind: UnitKind) -> SynergyTag {
     match kind {
@@ -144,12 +141,12 @@ impl OfferSource<'_, '_> {
 }
 
 fn open_offer(
-    manual: Res<ManualRoundEndSteps>,
+    mut requests: MessageReader<OpenCardOffer>,
     mut source: OfferSource,
     mut cards: ResMut<PlayerCards>,
     mut offer: ResMut<CardOffer>,
 ) {
-    if !manual.is_manual(RoundEndStep::CardChoice) {
+    if requests.read().count() == 0 {
         return;
     }
     *offer = CardOffer {
@@ -159,13 +156,8 @@ fn open_offer(
     };
 }
 
-fn close_offer(mut offer: ResMut<CardOffer>) {
+fn complete(offer: &mut CardOffer) {
     *offer = CardOffer::default();
-}
-
-fn complete(offer: &mut CardOffer, completed: &mut MessageWriter<CompleteRoundEndStep>) {
-    *offer = CardOffer::default();
-    completed.write(CompleteRoundEndStep(RoundEndStep::CardChoice));
 }
 
 fn choose_card(
@@ -174,7 +166,6 @@ fn choose_card(
     mut choices: MessageReader<ChooseCard>,
     mut offer: ResMut<CardOffer>,
     mut picks: MessageWriter<CardPicked>,
-    mut completed: MessageWriter<CompleteRoundEndStep>,
 ) {
     for ChooseCard(index) in choices.read() {
         if !offer.is_open() {
@@ -188,7 +179,7 @@ fn choose_card(
         if status == CardStatus::RequiresDiscard {
             offer.awaiting_power = true;
         } else {
-            complete(&mut offer, &mut completed);
+            complete(&mut offer);
         }
     }
 }
@@ -198,14 +189,13 @@ fn skip_card(
     mut skips: MessageReader<SkipCard>,
     mut offer: ResMut<CardOffer>,
     mut treasury: ResMut<Treasury>,
-    mut completed: MessageWriter<CompleteRoundEndStep>,
 ) {
     for SkipCard in skips.read() {
         if !offer.is_open() {
             continue;
         }
         treasury.gold += skip_reward(&balance.cards);
-        complete(&mut offer, &mut completed);
+        complete(&mut offer);
     }
 }
 
@@ -238,11 +228,10 @@ fn finish_power_choice(
     mut replacements: MessageReader<PowerReplaced>,
     mut declines: MessageReader<DeclinePendingPower>,
     mut offer: ResMut<CardOffer>,
-    mut completed: MessageWriter<CompleteRoundEndStep>,
 ) {
     let resolved = replacements.read().count() + declines.read().count() > 0;
     if offer.awaiting_power && resolved {
-        complete(&mut offer, &mut completed);
+        complete(&mut offer);
     }
 }
 
@@ -251,35 +240,21 @@ mod tests {
     use super::*;
     use crate::cards::{CardType, card_def};
     use crate::core::sim::Sim;
-    use crate::rounds::RunPhase;
 
     fn card_choice_sim() -> Sim {
         let mut sim = Sim::new();
         sim.spawn_castle();
-        sim.world_mut()
-            .resource_mut::<ManualRoundEndSteps>()
-            .claim(RoundEndStep::CardChoice);
-        sim.start_rounds();
         sim
-    }
-
-    fn phase(sim: &Sim) -> RunPhase {
-        *sim.world().resource::<State<RunPhase>>().get()
-    }
-
-    fn step(sim: &Sim) -> Option<RoundEndStep> {
-        sim.world()
-            .get_resource::<State<RoundEndStep>>()
-            .map(|state| *state.get())
     }
 
     fn end_round(sim: &mut Sim, round: u32) {
         sim.world_mut().resource_mut::<RoundState>().round = round;
-        sim.world_mut()
-            .resource_mut::<NextState<RunPhase>>()
-            .set(RunPhase::RoundEnd);
-        let reached = sim.run_until(1.0, |sim| step(sim) == Some(RoundEndStep::CardChoice));
-        assert!(reached, "card choice never opened");
+        sim.world_mut().write_message(OpenCardOffer);
+        sim.step();
+        assert!(
+            sim.resource::<CardOffer>().is_open(),
+            "card choice never opened"
+        );
     }
 
     fn offer(sim: &Sim) -> CardOffer {
@@ -348,6 +323,13 @@ mod tests {
     }
 
     #[test]
+    fn new_run_keeps_the_old_card_choice_closed() {
+        let mut sim = Sim::new_run();
+        sim.run_secs(1.0);
+        assert!(offer(&sim).cards.is_empty());
+    }
+
+    #[test]
     fn rounds_one_to_three_offer_an_upgrade_a_power_and_a_boon() {
         let mut sim = card_choice_sim();
         for round in 1..=3 {
@@ -358,7 +340,7 @@ mod tests {
                 "round {round}"
             );
             send(&mut sim, SkipCard);
-            assert_eq!(phase(&sim), RunPhase::Preparation);
+            assert!(!offer(&sim).is_open());
         }
     }
 
@@ -374,7 +356,7 @@ mod tests {
                 .upgrade_count(CardId::Plunder),
             1
         );
-        assert_eq!(phase(&sim), RunPhase::Preparation);
+        assert!(!offer(&sim).is_open());
         set_gold(&mut sim, 100_000);
         for round in 2..=12 {
             end_round(&mut sim, round);
@@ -387,7 +369,7 @@ mod tests {
     }
 
     #[test]
-    fn boon_chosen_on_the_screen_applies_and_preparation_follows() {
+    fn boon_chosen_on_the_screen_applies_and_closes_the_choice() {
         let mut sim = card_choice_sim();
         end_round(&mut sim, 4);
         force_offer(
@@ -397,10 +379,7 @@ mod tests {
         set_gold(&mut sim, 0);
         send(&mut sim, ChooseCard(0));
         let chest = CardId::GoldChest.def().values.amount as u32;
-        let income = Balance::default().rounds.preparation_gold_income;
-        assert_eq!(phase(&sim), RunPhase::Preparation);
-        assert_eq!(sim.resource::<RoundState>().round, 5);
-        assert_eq!(gold(&sim), chest + income);
+        assert_eq!(gold(&sim), chest);
         assert!(!offer(&sim).is_open());
     }
 
@@ -443,20 +422,16 @@ mod tests {
     }
 
     #[test]
-    fn skipping_gives_gold_and_starts_the_next_preparation() {
+    fn skipping_gives_gold_and_closes_the_choice() {
         let mut sim = card_choice_sim();
         end_round(&mut sim, 4);
         sim.run_secs(1.0);
-        assert_eq!(step(&sim), Some(RoundEndStep::CardChoice));
+        assert!(offer(&sim).is_open());
         set_gold(&mut sim, 0);
         send(&mut sim, SkipCard);
         let balance = Balance::default();
-        assert_eq!(phase(&sim), RunPhase::Preparation);
-        assert_eq!(sim.resource::<RoundState>().round, 5);
-        assert_eq!(
-            gold(&sim),
-            skip_reward(&balance.cards) + balance.rounds.preparation_gold_income
-        );
+        assert!(!offer(&sim).is_open());
+        assert_eq!(gold(&sim), skip_reward(&balance.cards));
     }
 
     #[test]
@@ -477,13 +452,12 @@ mod tests {
             [CardId::Explosion, CardId::Fencing, CardId::GoldChest],
         );
         send(&mut sim, ChooseCard(0));
-        assert_eq!(step(&sim), Some(RoundEndStep::CardChoice));
         assert!(offer(&sim).awaiting_power);
         assert!(!offer(&sim).is_open());
         sim.run_secs(0.5);
-        assert_eq!(step(&sim), Some(RoundEndStep::CardChoice));
+        assert!(offer(&sim).awaiting_power);
         send(&mut sim, PowerReplaced { slot: 2 });
-        assert_eq!(phase(&sim), RunPhase::Preparation);
+        assert_eq!(offer(&sim), CardOffer::default());
         let cards = sim.resource::<PlayerCards>();
         assert_eq!(cards.collection.powers()[2].card, CardId::Explosion);
     }
@@ -507,29 +481,7 @@ mod tests {
         );
         send(&mut sim, ChooseCard(0));
         send(&mut sim, DeclinePendingPower);
-        assert_eq!(phase(&sim), RunPhase::Preparation);
+        assert_eq!(offer(&sim), CardOffer::default());
         assert_eq!(sim.resource::<PlayerCards>().pending_power, None);
-    }
-
-    #[test]
-    fn new_run_holds_the_card_choice() {
-        let sim = Sim::new_run();
-        assert!(
-            sim.resource::<ManualRoundEndSteps>()
-                .is_manual(RoundEndStep::CardChoice)
-        );
-    }
-
-    #[test]
-    fn unclaimed_card_choice_passes_straight_through() {
-        let mut sim = Sim::new();
-        sim.spawn_castle();
-        sim.start_rounds();
-        sim.world_mut()
-            .resource_mut::<NextState<RunPhase>>()
-            .set(RunPhase::RoundEnd);
-        let reached = sim.run_until(1.0, |sim| phase(sim) == RunPhase::Preparation);
-        assert!(reached);
-        assert!(offer(&sim).cards.is_empty());
     }
 }

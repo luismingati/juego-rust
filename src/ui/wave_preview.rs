@@ -19,12 +19,7 @@ impl Plugin for WavePreviewPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_preview_panel).add_systems(
             Update,
-            (
-                rebuild_preview,
-                show_preview_in_preparation,
-                bob_entry_arrows,
-            )
-                .chain(),
+            (rebuild_preview, show_preview_in_planning, bob_entry_arrows).chain(),
         );
     }
 }
@@ -300,12 +295,12 @@ fn rebuild_preview(
     *shown = preview;
 }
 
-fn show_preview_in_preparation(
+fn show_preview_in_planning(
     phase: Res<State<RunPhase>>,
     mut panel: Single<&mut Node, With<PreviewPanel>>,
     mut arrows: Query<&mut Visibility, With<EntryArrow>>,
 ) {
-    let visible = *phase.get() == RunPhase::Preparation;
+    let visible = *phase.get() == RunPhase::Planning;
     let display = if visible {
         Display::Flex
     } else {
@@ -335,7 +330,7 @@ fn bob_entry_arrows(time: Res<Time>, mut arrows: Query<(&EntryArrow, &mut Transf
 mod tests {
     use super::*;
     use crate::core::sim::Sim;
-    use crate::rounds::{RoundState, StartSiegeNow, WaveEnemy, nearest_spawn_point};
+    use crate::rounds::{RoundState, StartBattle, WaveEnemy, nearest_spawn_point};
     use std::collections::HashMap;
 
     fn entry(spec: EnemySpec, count: usize) -> PreviewEntry {
@@ -420,7 +415,7 @@ mod tests {
             .collect()
     }
 
-    fn siege_matches_preview(round: u32) {
+    fn battle_matches_preview(round: u32) {
         let mut sim = Sim::with_balance(|b| b.waves.group_interval_secs = 0.5);
         sim.spawn_castle();
         sim.world_mut().resource_mut::<RoundState>().round = round;
@@ -432,9 +427,10 @@ mod tests {
         assert_eq!(
             sim.resource::<WaveSchedule>().plan.unwrap(),
             plan,
-            "plan changed during preparation"
+            "plan changed during planning"
         );
-        sim.world_mut().write_message(StartSiegeNow);
+        sim.hold_the_line();
+        sim.world_mut().write_message(StartBattle);
         let mut seen: HashMap<Entity, (UnitKind, bool, bool, Faction, usize)> = HashMap::new();
         sim.run_until(60.0, |sim| {
             let fresh: Vec<_> = sim
@@ -474,9 +470,9 @@ mod tests {
     }
 
     #[test]
-    fn siege_wave_is_exactly_the_preview() {
+    fn battle_wave_is_exactly_the_preview() {
         for round in [1, 7, 10, 12] {
-            siege_matches_preview(round);
+            battle_matches_preview(round);
         }
     }
 }

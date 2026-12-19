@@ -113,14 +113,8 @@ pub struct AttackCooldown(pub f32);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Target(pub Entity);
 
-#[derive(Component, Clone, Copy, Debug, PartialEq)]
-pub struct Post(pub Vec2);
-
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LastAttacker(pub Entity);
-
-#[derive(Component, Clone, Copy, Debug, Default)]
-pub struct Returning;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct DamageScale(pub f32);
@@ -184,18 +178,16 @@ fn equip_new_unit(
     add: On<Add<Unit>>,
     mut commands: Commands,
     balance: Res<Balance>,
-    units: Query<(&UnitKind, &Transform)>,
+    units: Query<&UnitKind>,
 ) {
     let entity = add.event().entity;
-    let Ok((kind, transform)) = units.get(entity) else {
+    let Ok(kind) = units.get(entity) else {
         return;
     };
     let stats = balance.combat(*kind);
-    commands.entity(entity).insert((
-        Health::full(stats.max_health),
-        AttackCooldown::default(),
-        Post(transform.translation.truncate()),
-    ));
+    commands
+        .entity(entity)
+        .insert((Health::full(stats.max_health), AttackCooldown::default()));
 }
 
 fn tick_cooldowns(time: Res<Time>, mut query: Query<&mut AttackCooldown>) {

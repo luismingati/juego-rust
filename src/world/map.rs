@@ -25,7 +25,7 @@ impl Plugin for MapViewPlugin {
 }
 
 pub const TILE: f32 = 64.0;
-pub const MAP_WIDTH: u32 = 32;
+pub const MAP_WIDTH: u32 = 38;
 pub const MAP_HEIGHT: u32 = 20;
 
 const WATER_COLOR: Color = Color::srgb_u8(71, 171, 169);
@@ -155,25 +155,30 @@ pub fn footprint_for(anchor_tile: IVec2, size: IVec2) -> Footprint {
     }
 }
 
-pub const CASTLE_TILE: IVec2 = IVec2::new(6, 9);
+pub const CASTLE_TILE: IVec2 = IVec2::new(4, 9);
 
 pub const PROP_PLACEMENTS: &[(PropKind, f32, f32)] = &[
-    (PropKind::Tree, 4.0, 15.5),
-    (PropKind::TreeAlt, 6.0, 16.0),
-    (PropKind::Tree, 8.0, 15.5),
-    (PropKind::TreeAlt, 10.0, 16.5),
-    (PropKind::Tree, 5.0, 17.5),
-    (PropKind::TreeAlt, 9.0, 17.5),
-    (PropKind::Tree, 2.0, 16.5),
-    (PropKind::Tree, 26.0, 16.5),
-    (PropKind::TreeAlt, 28.0, 15.0),
-    (PropKind::TreeAlt, 14.0, 2.0),
-    (PropKind::Bush, 11.0, 13.0),
-    (PropKind::Bush, 20.0, 6.0),
-    (PropKind::Bush, 4.0, 3.0),
-    (PropKind::Rock, 9.0, 4.0),
-    (PropKind::Rock, 19.0, 17.0),
-    (PropKind::Rock, 22.0, 9.0),
+    (PropKind::Tree, 1.5, 15.5),
+    (PropKind::TreeAlt, 3.5, 16.0),
+    (PropKind::Tree, 5.5, 15.5),
+    (PropKind::TreeAlt, 2.5, 17.5),
+    (PropKind::Tree, 4.5, 17.8),
+    (PropKind::TreeAlt, 1.5, 4.0),
+    (PropKind::Tree, 3.0, 2.5),
+    (PropKind::TreeAlt, 5.5, 3.0),
+    (PropKind::Tree, 23.0, 17.8),
+    (PropKind::TreeAlt, 26.0, 18.0),
+    (PropKind::Tree, 31.0, 17.6),
+    (PropKind::TreeAlt, 24.5, 1.6),
+    (PropKind::Tree, 29.0, 1.8),
+    (PropKind::TreeAlt, 34.0, 1.5),
+    (PropKind::Bush, 6.5, 13.5),
+    (PropKind::Bush, 25.0, 13.0),
+    (PropKind::Bush, 30.0, 6.0),
+    (PropKind::Bush, 2.0, 6.5),
+    (PropKind::Rock, 27.0, 11.0),
+    (PropKind::Rock, 22.0, 5.0),
+    (PropKind::Rock, 33.0, 14.0),
 ];
 
 pub fn spawn_prop(
@@ -316,7 +321,7 @@ mod tests {
     #[test]
     fn castle_footprint_is_centered_on_anchor() {
         let footprint = footprint_for(CASTLE_TILE, IVec2::new(5, 3));
-        assert_eq!(footprint.min, IVec2::new(4, 9));
+        assert_eq!(footprint.min, IVec2::new(2, 9));
     }
 
     #[test]

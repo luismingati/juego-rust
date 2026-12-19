@@ -4,14 +4,18 @@ use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::PrimaryWindow;
 
+use crate::board::{Board, Construction, ConstructionKind, Lot, lot_at, raised};
 use crate::buildings::{BuildingKind, spawn_building};
 use crate::core::balance::Balance;
 use crate::core::grid::Grid;
+use crate::core::rng::GameRng;
+use crate::economy::bounty::RoundGold;
 use crate::rounds::run_stats::RunStats;
-use crate::rounds::waves::{EnemySpec, WaveGroup, enemy_modifiers};
-use crate::rounds::{PauseState, RoundState, RunPhase, StartSiegeNow, spawn_wave_group};
+use crate::rounds::waves::{EnemySpec, WaveGroup, enemy_modifiers, plan_wave};
+use crate::rounds::{
+    PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_wave_group,
+};
 use crate::ui::pointer::cursor_world;
-use crate::units::combat::Health;
 use crate::units::{Faction, Team, UnitKind, spawn_unit};
 use crate::world::camera::MainCamera;
 use crate::world::map::{TILE, tile_to_world};
@@ -20,7 +24,7 @@ pub struct DebugPlugin;
 
 impl Plugin for DebugPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, spawn_squad_at_cursor);
+        app.add_systems(Update, (spawn_squad_at_cursor, build_at_cursor));
         let Ok(path) = std::env::var("JUEGO_SCREENSHOT") else {
             return;
         };
@@ -28,9 +32,9 @@ impl Plugin for DebugPlugin {
             Ok("combat") => Some(Demo::Combat),
             Ok("units") => Some(Demo::Units),
             Ok("tower") => Some(Demo::Tower),
-            Ok("siege") => Some(Demo::Siege),
-            Ok("siege-walled") => Some(Demo::SiegeWalled),
             Ok("wave") => Some(Demo::Wave),
+            Ok("battle") => Some(Demo::Battle),
+            Ok("spoils") => Some(Demo::Spoils),
             Ok("victory") => Some(Demo::End(RunPhase::Victory)),
             Ok("defeat") => Some(Demo::End(RunPhase::Defeat)),
             Ok("boss") => Some(Demo::Boss),
@@ -41,9 +45,8 @@ impl Plugin for DebugPlugin {
             .ok()
             .and_then(|f| f.parse().ok())
             .unwrap_or(match demo {
-                Some(Demo::Siege | Demo::SiegeWalled | Demo::Wave | Demo::Boss) => {
-                    SIEGE_CAPTURE_FRAME
-                }
+                Some(Demo::Wave | Demo::Boss) => WAVE_CAPTURE_FRAME,
+                Some(Demo::Battle) => u32::MAX - EXIT_DELAY,
                 _ => DEFAULT_CAPTURE_FRAME,
             });
         let zoom = std::env::var("JUEGO_ZOOM")
@@ -67,7 +70,9 @@ impl Plugin for DebugPlugin {
                 run_wave_demo,
                 run_end_demo,
                 run_boss_demo,
-                stage_siege_demo.after(run_screenshot_plan),
+                run_battle_demo,
+                time_battle_capture,
+                run_spoils_demo,
             ),
         );
     }
@@ -78,9 +83,9 @@ enum Demo {
     Combat,
     Units,
     Tower,
-    Siege,
-    SiegeWalled,
     Wave,
+    Battle,
+    Spoils,
     End(RunPhase),
     Boss,
     Pause,
@@ -92,8 +97,15 @@ const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
     (KeyCode::F3, UnitKind::Archer),
     (KeyCode::F4, UnitKind::Monk),
 ];
-const UNITS_DEMO_ENEMY_TILE: (f32, f32) = (14.5, 9.5);
-const UNITS_DEMO_ALLY_TILE: (f32, f32) = (11.0, 8.5);
+const BUILD_KEYS: [(KeyCode, ConstructionKind); 5] = [
+    (KeyCode::F7, ConstructionKind::Barracks),
+    (KeyCode::F8, ConstructionKind::Archery),
+    (KeyCode::F9, ConstructionKind::Lancery),
+    (KeyCode::F10, ConstructionKind::Monastery),
+    (KeyCode::F11, ConstructionKind::Tower),
+];
+const UNITS_DEMO_ENEMY_TILE: (f32, f32) = (24.5, 9.5);
+const UNITS_DEMO_ALLY_TILE: (f32, f32) = (21.0, 8.5);
 const UNITS_DEMO_ENEMIES: [(UnitKind, Vec2); 6] = [
     (UnitKind::Lancer, Vec2::new(0.0, 0.0)),
     (UnitKind::Lancer, Vec2::new(0.0, -TILE)),
@@ -113,35 +125,23 @@ const DEBUG_SQUAD: [Vec2; 3] = [
     Vec2::new(0.0, TILE),
     Vec2::new(TILE * 0.8, TILE * 0.5),
 ];
-const COMBAT_DEMO_TILE: (f32, f32) = (13.5, 9.0);
-const DEMO_TOWER_TILE: IVec2 = IVec2::new(12, 8);
-const DEMO_TOWER_ENEMIES: (f32, f32) = (17.5, 9.5);
-const SIEGE_CAPTURE_FRAME: u32 = 420;
+const COMBAT_DEMO_TILE: (f32, f32) = (23.5, 9.0);
+const DEMO_TOWER_TILE: IVec2 = IVec2::new(22, 8);
+const DEMO_TOWER_ENEMIES: (f32, f32) = (27.5, 9.5);
+const WAVE_CAPTURE_FRAME: u32 = 420;
+const BATTLE_CAPTURE_SECS: f32 = 6.5;
+const SPOILS_DEMO_KILL_GOLD: u32 = 14;
+const SPOILS_DEMO_LEAK: f32 = 120.0;
+const BATTLE_DEMO_ROUND: u32 = 4;
+const BATTLE_DEMO_BOARD: [(Lot, ConstructionKind, u8); 6] = [
+    (Lot::new(1, 1), ConstructionKind::Barracks, 2),
+    (Lot::new(1, 2), ConstructionKind::Lancery, 1),
+    (Lot::new(0, 1), ConstructionKind::Archery, 2),
+    (Lot::new(0, 2), ConstructionKind::Monastery, 1),
+    (Lot::new(2, 0), ConstructionKind::Tower, 1),
+    (Lot::new(1, 0), ConstructionKind::Barracks, 1),
+];
 const OFFSCREEN_SIZE: UVec2 = UVec2::new(1280, 720);
-const SIEGE_ENEMY_TILE: (f32, f32) = (21.0, 10.0);
-const SIEGE_ENEMIES: [(UnitKind, Vec2); 6] = [
-    (UnitKind::Warrior, Vec2::new(0.0, 0.0)),
-    (UnitKind::Warrior, Vec2::new(0.0, TILE)),
-    (UnitKind::Warrior, Vec2::new(0.0, -TILE)),
-    (UnitKind::Lancer, Vec2::new(TILE, TILE * 0.5)),
-    (UnitKind::Lancer, Vec2::new(TILE, -TILE * 0.5)),
-    (UnitKind::Archer, Vec2::new(TILE * 2.0, 0.0)),
-];
-const SIEGE_HOUSES: [IVec2; 3] = [IVec2::new(14, 8), IVec2::new(14, 10), IVec2::new(14, 12)];
-const SIEGE_WOUNDED_FRACTION: f32 = 0.55;
-const WALLED_HOUSES: [(BuildingKind, IVec2); 10] = [
-    (BuildingKind::House, IVec2::new(2, 7)),
-    (BuildingKind::House, IVec2::new(2, 9)),
-    (BuildingKind::House, IVec2::new(2, 11)),
-    (BuildingKind::House, IVec2::new(9, 7)),
-    (BuildingKind::House, IVec2::new(9, 9)),
-    (BuildingKind::House, IVec2::new(9, 11)),
-    (BuildingKind::House, IVec2::new(4, 7)),
-    (BuildingKind::Barracks, IVec2::new(6, 7)),
-    (BuildingKind::House, IVec2::new(4, 12)),
-    (BuildingKind::Barracks, IVec2::new(6, 12)),
-];
-const WALLED_WEAK_HEALTH: f32 = 30.0;
 const END_DEMO_DEFEAT_ROUND: u32 = 9;
 const END_DEMO_STATS: RunStats = RunStats {
     enemies_killed: 312,
@@ -206,6 +206,79 @@ fn spawn_squad_at_cursor(
     }
 }
 
+fn build_at_cursor(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut board: ResMut<Board>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
+) {
+    let Some(kind) = BUILD_KEYS
+        .iter()
+        .find(|(key, _)| keys.just_pressed(*key))
+        .map(|(_, kind)| *kind)
+    else {
+        return;
+    };
+    let (camera, camera_transform) = *camera;
+    let Some(cursor) = cursor_world(&window, camera, camera_transform) else {
+        return;
+    };
+    let Some(lot) = lot_at(board.size(), cursor) else {
+        return;
+    };
+    let built = raised(board.construction(lot), kind);
+    board.place(lot, built);
+}
+
+fn run_spoils_demo(
+    plan: Res<ScreenshotPlan>,
+    mut round: ResMut<RoundState>,
+    mut gold: ResMut<RoundGold>,
+    mut next: ResMut<NextState<RunPhase>>,
+) {
+    if plan.demo != Some(Demo::Spoils) || plan.frame != COMBAT_DEMO_FRAME {
+        return;
+    }
+    gold.from_kills = SPOILS_DEMO_KILL_GOLD;
+    round.last_leak = SPOILS_DEMO_LEAK;
+    next.set(RunPhase::Spoils);
+}
+
+fn time_battle_capture(
+    time: Res<Time<Virtual>>,
+    phase: Res<State<RunPhase>>,
+    mut plan: ResMut<ScreenshotPlan>,
+    mut battle_began: Local<Option<f32>>,
+) {
+    if plan.demo != Some(Demo::Battle) || *phase.get() != RunPhase::Battle {
+        return;
+    }
+    let began = *battle_began.get_or_insert(time.elapsed_secs());
+    if time.elapsed_secs() - began >= BATTLE_CAPTURE_SECS && plan.capture_frame > plan.frame {
+        plan.capture_frame = plan.frame + 1;
+    }
+}
+
+fn run_battle_demo(
+    plan: Res<ScreenshotPlan>,
+    balance: Res<Balance>,
+    mut board: ResMut<Board>,
+    mut round: ResMut<RoundState>,
+    mut schedule: ResMut<WaveSchedule>,
+    mut rng: ResMut<GameRng>,
+    mut start_battle: MessageWriter<StartBattle>,
+) {
+    if plan.demo != Some(Demo::Battle) || plan.frame != COMBAT_DEMO_FRAME {
+        return;
+    }
+    for (lot, kind, level) in BATTLE_DEMO_BOARD {
+        board.place(lot, Construction::at_level(kind, level));
+    }
+    round.round = BATTLE_DEMO_ROUND;
+    schedule.plan = Some(plan_wave(BATTLE_DEMO_ROUND, &balance.waves, &mut rng));
+    start_battle.write(StartBattle);
+}
+
 #[derive(Resource)]
 struct ScreenshotPlan {
     path: String,
@@ -241,7 +314,7 @@ fn run_tower_demo(
 
 fn run_wave_demo(
     plan: Res<ScreenshotPlan>,
-    mut start_now: MessageWriter<StartSiegeNow>,
+    mut start_battle: MessageWriter<StartBattle>,
     mut pause: ResMut<NextState<PauseState>>,
 ) {
     if plan.frame != COMBAT_DEMO_FRAME {
@@ -249,7 +322,7 @@ fn run_wave_demo(
     }
     match plan.demo {
         Some(Demo::Wave) => {
-            start_now.write(StartSiegeNow);
+            start_battle.write(StartBattle);
         }
         Some(Demo::Pause) => pause.set(PauseState::Paused),
         _ => {}
@@ -360,51 +433,6 @@ fn run_screenshot_plan(
         }
         _ => {}
     }
-}
-
-fn stage_siege_demo(
-    mut commands: Commands,
-    plan: Res<ScreenshotPlan>,
-    mut grid: ResMut<Grid>,
-    balance: Res<Balance>,
-    units: Query<(Entity, &Team), With<crate::units::Unit>>,
-) {
-    if plan.frame != COMBAT_DEMO_FRAME {
-        return;
-    }
-    let layout: Vec<(BuildingKind, IVec2)> = match plan.demo {
-        Some(Demo::Siege) => SIEGE_HOUSES
-            .iter()
-            .map(|tile| (BuildingKind::House, *tile))
-            .collect(),
-        Some(Demo::SiegeWalled) => {
-            for (entity, team) in &units {
-                if *team == Team::Player {
-                    commands.entity(entity).despawn();
-                }
-            }
-            WALLED_HOUSES.to_vec()
-        }
-        _ => return,
-    };
-    for (i, (kind, tile)) in layout.into_iter().enumerate() {
-        let building = spawn_building(&mut commands, &mut grid, &balance, kind, tile);
-        let max = balance.building(kind).max_health;
-        let current = match (plan.demo, i) {
-            (Some(Demo::Siege), 0) => max * SIEGE_WOUNDED_FRACTION,
-            (Some(Demo::SiegeWalled), 4) => WALLED_WEAK_HEALTH,
-            _ => max,
-        };
-        commands.entity(building).insert(Health { current, max });
-    }
-    let center = tile_to_world(SIEGE_ENEMY_TILE.0, SIEGE_ENEMY_TILE.1);
-    spawn_mixed(
-        &mut commands,
-        Team::Enemy,
-        Faction::Red,
-        center,
-        &SIEGE_ENEMIES,
-    );
 }
 
 #[derive(Resource)]

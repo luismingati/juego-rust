@@ -1,0 +1,501 @@
+use bevy::prelude::*;
+
+use crate::buildings::tower::TowerGun;
+use crate::game::GameSet;
+use crate::rounds::restart::RunSetup;
+use crate::units::Team;
+use crate::units::UnitKind;
+use crate::units::combat::AttackCooldown;
+use crate::world::map::{TILE, tile_to_world};
+
+pub mod squads;
+pub mod view;
+
+pub struct BoardPlugin;
+
+impl Plugin for BoardPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Board>()
+            .add_systems(RunSetup, set_starting_board)
+            .add_systems(
+                FixedUpdate,
+                sync_board_buildings
+                    .before(GameSet::Ai)
+                    .run_if(resource_changed::<Board>),
+            );
+        app.add_plugins(squads::SquadsPlugin);
+    }
+}
+
+pub struct BoardViewPlugin;
+
+impl Plugin for BoardViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(view::BoardSpritesPlugin);
+    }
+}
+
+pub const LOT_SIZE: f32 = 2.5 * TILE;
+pub const MAX_LEVEL: u8 = 3;
+pub const STARTING_SIZE: UVec2 = UVec2::new(3, 3);
+const BOARD_WEST_TILE: f32 = 7.5;
+const BOARD_CENTER_ROW: f32 = 10.0;
+const SQUAD_GAP: f32 = TILE;
+const BUILDING_BASE_DROP: f32 = 0.3 * LOT_SIZE;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Lot {
+    pub x: u32,
+    pub y: u32,
+}
+
+impl Lot {
+    pub const fn new(x: u32, y: u32) -> Self {
+        Self { x, y }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ConstructionKind {
+    Barracks,
+    Lancery,
+    Archery,
+    Monastery,
+    Tower,
+}
+
+impl ConstructionKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            ConstructionKind::Barracks => "Quartel",
+            ConstructionKind::Lancery => "Lançaria",
+            ConstructionKind::Archery => "Arquearia",
+            ConstructionKind::Monastery => "Monastério",
+            ConstructionKind::Tower => "Torre",
+        }
+    }
+
+    pub fn troop(self) -> Option<UnitKind> {
+        match self {
+            ConstructionKind::Barracks => Some(UnitKind::Warrior),
+            ConstructionKind::Lancery => Some(UnitKind::Lancer),
+            ConstructionKind::Archery => Some(UnitKind::Archer),
+            ConstructionKind::Monastery => Some(UnitKind::Monk),
+            ConstructionKind::Tower => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Construction {
+    pub kind: ConstructionKind,
+    pub level: u8,
+}
+
+impl Construction {
+    pub const fn new(kind: ConstructionKind) -> Self {
+        Self { kind, level: 1 }
+    }
+
+    pub const fn at_level(kind: ConstructionKind, level: u8) -> Self {
+        Self { kind, level }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LotContent {
+    Construction(Construction),
+}
+
+#[derive(Resource, Clone, Debug, PartialEq, Eq)]
+pub struct Board {
+    size: UVec2,
+    lots: Vec<Option<LotContent>>,
+}
+
+impl Default for Board {
+    fn default() -> Self {
+        Self::new(STARTING_SIZE)
+    }
+}
+
+impl Board {
+    pub fn new(size: UVec2) -> Self {
+        Self {
+            size,
+            lots: vec![None; (size.x * size.y) as usize],
+        }
+    }
+
+    pub fn starting() -> Self {
+        let mut board = Self::new(STARTING_SIZE);
+        board.place(
+            board.center(),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board
+    }
+
+    pub fn size(&self) -> UVec2 {
+        self.size
+    }
+
+    pub fn center(&self) -> Lot {
+        Lot::new(self.size.x / 2, self.size.y / 2)
+    }
+
+    pub fn contains(&self, lot: Lot) -> bool {
+        lot.x < self.size.x && lot.y < self.size.y
+    }
+
+    fn index(&self, lot: Lot) -> Option<usize> {
+        self.contains(lot)
+            .then(|| (lot.y * self.size.x + lot.x) as usize)
+    }
+
+    pub fn content(&self, lot: Lot) -> Option<LotContent> {
+        self.index(lot).and_then(|i| self.lots[i])
+    }
+
+    pub fn construction(&self, lot: Lot) -> Option<Construction> {
+        match self.content(lot)? {
+            LotContent::Construction(construction) => Some(construction),
+        }
+    }
+
+    pub fn place(&mut self, lot: Lot, construction: Construction) -> bool {
+        let Some(i) = self.index(lot) else {
+            return false;
+        };
+        self.lots[i] = Some(LotContent::Construction(construction));
+        true
+    }
+
+    pub fn lots(&self) -> impl Iterator<Item = Lot> + '_ {
+        (0..self.size.y).flat_map(move |y| (0..self.size.x).map(move |x| Lot::new(x, y)))
+    }
+
+    pub fn constructions(&self) -> impl Iterator<Item = (Lot, Construction)> + '_ {
+        self.lots()
+            .filter_map(|lot| self.construction(lot).map(|c| (lot, c)))
+    }
+}
+
+pub fn raised(current: Option<Construction>, kind: ConstructionKind) -> Construction {
+    match current {
+        Some(existing) if existing.kind == kind => {
+            Construction::at_level(kind, (existing.level + 1).min(MAX_LEVEL))
+        }
+        _ => Construction::new(kind),
+    }
+}
+
+pub fn board_rect(size: UVec2) -> Rect {
+    let anchor = tile_to_world(BOARD_WEST_TILE, BOARD_CENTER_ROW);
+    let extent = size.as_vec2() * LOT_SIZE;
+    Rect::new(
+        anchor.x,
+        anchor.y - extent.y / 2.0,
+        anchor.x + extent.x,
+        anchor.y + extent.y / 2.0,
+    )
+}
+
+pub fn lot_center(size: UVec2, lot: Lot) -> Vec2 {
+    let corner = board_rect(size).min;
+    corner + (Vec2::new(lot.x as f32, lot.y as f32) + Vec2::splat(0.5)) * LOT_SIZE
+}
+
+pub fn lot_at(size: UVec2, world: Vec2) -> Option<Lot> {
+    let rect = board_rect(size);
+    let cell = ((world - rect.min) / LOT_SIZE).floor();
+    if cell.x < 0.0 || cell.y < 0.0 {
+        return None;
+    }
+    let lot = Lot::new(cell.x as u32, cell.y as u32);
+    (lot.x < size.x && lot.y < size.y).then_some(lot)
+}
+
+pub fn building_base(size: UVec2, lot: Lot) -> Vec2 {
+    lot_center(size, lot) - Vec2::Y * BUILDING_BASE_DROP
+}
+
+pub fn squad_origin(size: UVec2, lot: Lot) -> Vec2 {
+    Vec2::new(board_rect(size).max.x + SQUAD_GAP, lot_center(size, lot).y)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoardBalance {
+    pub squad_sizes: [u32; MAX_LEVEL as usize],
+    pub healer_squad_sizes: [u32; MAX_LEVEL as usize],
+}
+
+impl Default for BoardBalance {
+    fn default() -> Self {
+        Self {
+            squad_sizes: [3, 5, 7],
+            healer_squad_sizes: [1, 2, 3],
+        }
+    }
+}
+
+impl BoardBalance {
+    pub fn squad_size(&self, kind: UnitKind, level: u8) -> u32 {
+        let sizes = match kind {
+            UnitKind::Monk => &self.healer_squad_sizes,
+            _ => &self.squad_sizes,
+        };
+        let index = (level.clamp(1, MAX_LEVEL) - 1) as usize;
+        sizes[index]
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Squad {
+    pub kind: UnitKind,
+    pub size: u32,
+}
+
+pub fn squad_for(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<Squad> {
+    let construction = board.construction(lot)?;
+    let kind = construction.kind.troop()?;
+    Some(Squad {
+        kind,
+        size: balance.squad_size(kind, construction.level),
+    })
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BoardBuilding {
+    pub lot: Lot,
+    pub construction: Construction,
+}
+
+fn set_starting_board(mut board: ResMut<Board>) {
+    *board = Board::starting();
+}
+
+fn sync_board_buildings(
+    mut commands: Commands,
+    board: Res<Board>,
+    existing: Query<Entity, With<BoardBuilding>>,
+) {
+    for entity in &existing {
+        commands.entity(entity).despawn();
+    }
+    for (lot, construction) in board.constructions() {
+        let center = lot_center(board.size(), lot);
+        let mut building = commands.spawn((
+            Name::new(construction.kind.name()),
+            BoardBuilding { lot, construction },
+            Team::Player,
+            Transform::from_translation(building_base(board.size(), lot).extend(0.0)),
+        ));
+        if construction.kind == ConstructionKind::Tower {
+            building.insert((TowerGun { center }, AttackCooldown::default()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::sim::Sim;
+
+    fn size() -> UVec2 {
+        STARTING_SIZE
+    }
+
+    #[test]
+    fn starting_board_is_three_by_three_with_a_barracks_in_the_middle() {
+        let board = Board::starting();
+        assert_eq!(board.size(), UVec2::new(3, 3));
+        assert_eq!(board.lots().count(), 9);
+        assert_eq!(
+            board.construction(Lot::new(1, 1)),
+            Some(Construction::new(ConstructionKind::Barracks))
+        );
+        assert_eq!(board.constructions().count(), 1);
+    }
+
+    #[test]
+    fn lots_outside_the_board_hold_nothing() {
+        let mut board = Board::new(size());
+        let outside = Lot::new(3, 0);
+        assert!(!board.contains(outside));
+        assert!(!board.place(outside, Construction::new(ConstructionKind::Tower)));
+        assert_eq!(board.content(outside), None);
+    }
+
+    #[test]
+    fn every_lot_center_maps_back_to_its_lot() {
+        let board = Board::new(UVec2::new(5, 4));
+        for lot in board.lots() {
+            assert_eq!(
+                lot_at(board.size(), lot_center(board.size(), lot)),
+                Some(lot)
+            );
+        }
+    }
+
+    #[test]
+    fn lot_corners_belong_to_the_lot_and_outside_is_none() {
+        let rect = board_rect(size());
+        let inside = rect.min + Vec2::splat(1.0);
+        assert_eq!(lot_at(size(), inside), Some(Lot::new(0, 0)));
+        let near_top_right = rect.max - Vec2::splat(1.0);
+        assert_eq!(lot_at(size(), near_top_right), Some(Lot::new(2, 2)));
+        assert_eq!(lot_at(size(), rect.min - Vec2::splat(1.0)), None);
+        assert_eq!(lot_at(size(), rect.max + Vec2::new(1.0, -1.0)), None);
+    }
+
+    #[test]
+    fn lots_grow_east_and_north_by_lot_size() {
+        let origin = lot_center(size(), Lot::new(0, 0));
+        assert_eq!(
+            lot_center(size(), Lot::new(1, 0)) - origin,
+            Vec2::X * LOT_SIZE
+        );
+        assert_eq!(
+            lot_center(size(), Lot::new(0, 2)) - origin,
+            Vec2::Y * 2.0 * LOT_SIZE
+        );
+    }
+
+    #[test]
+    fn board_sits_east_of_the_castle_with_a_wide_field_beyond() {
+        use crate::buildings::castle_min_tile;
+        use crate::core::grid::tile_center;
+        use crate::world::map::{MAP_WIDTH, walkable_rect};
+        let castle_east = tile_center(castle_min_tile() + IVec2::new(4, 0)).x + TILE / 2.0;
+        let largest = board_rect(UVec2::new(5, 5));
+        assert!(largest.min.x >= castle_east);
+        let field = walkable_rect().max.x - largest.max.x;
+        assert!(field >= 12.0 * TILE, "field of {} tiles", field / TILE);
+        assert!(largest.max.x < (MAP_WIDTH as f32) * TILE);
+        assert!(largest.min.y > walkable_rect().min.y);
+        assert!(largest.max.y < walkable_rect().max.y);
+    }
+
+    #[test]
+    fn squad_waits_east_of_the_board_on_the_lot_row() {
+        let origin = squad_origin(size(), Lot::new(0, 2));
+        assert!(origin.x > board_rect(size()).max.x);
+        assert_eq!(origin.y, lot_center(size(), Lot::new(2, 2)).y);
+    }
+
+    #[test]
+    fn squad_size_grows_with_level() {
+        let balance = BoardBalance::default();
+        let mut board = Board::new(size());
+        let lot = Lot::new(0, 0);
+        let mut sizes = Vec::new();
+        for level in 1..=MAX_LEVEL {
+            board.place(
+                lot,
+                Construction::at_level(ConstructionKind::Barracks, level),
+            );
+            let squad = squad_for(&board, lot, &balance).unwrap();
+            assert_eq!(squad.kind, UnitKind::Warrior);
+            sizes.push(squad.size);
+        }
+        assert_eq!(sizes, balance.squad_sizes.to_vec());
+        assert!(sizes.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn each_troop_building_fields_its_own_troop() {
+        let balance = BoardBalance::default();
+        let mut board = Board::new(size());
+        let cases = [
+            (ConstructionKind::Barracks, UnitKind::Warrior),
+            (ConstructionKind::Lancery, UnitKind::Lancer),
+            (ConstructionKind::Archery, UnitKind::Archer),
+            (ConstructionKind::Monastery, UnitKind::Monk),
+        ];
+        for (i, (kind, troop)) in cases.into_iter().enumerate() {
+            let lot = Lot::new(i as u32 % 3, i as u32 / 3);
+            board.place(lot, Construction::new(kind));
+            assert_eq!(squad_for(&board, lot, &balance).unwrap().kind, troop);
+        }
+        assert_eq!(
+            squad_for(&board, Lot::new(0, 1), &balance).unwrap().size,
+            balance.healer_squad_sizes[0]
+        );
+    }
+
+    #[test]
+    fn towers_and_empty_lots_field_no_squad() {
+        let balance = BoardBalance::default();
+        let mut board = Board::new(size());
+        board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));
+        assert_eq!(squad_for(&board, Lot::new(0, 0), &balance), None);
+        assert_eq!(squad_for(&board, Lot::new(1, 0), &balance), None);
+        assert_eq!(squad_for(&board, Lot::new(9, 9), &balance), None);
+    }
+
+    #[test]
+    fn raising_the_same_building_levels_it_up_to_the_cap() {
+        let barracks = ConstructionKind::Barracks;
+        let first = raised(None, barracks);
+        assert_eq!(first.level, 1);
+        let second = raised(Some(first), barracks);
+        assert_eq!(second.level, 2);
+        let third = raised(Some(second), barracks);
+        assert_eq!(raised(Some(third), barracks).level, MAX_LEVEL);
+        let swapped = raised(Some(third), ConstructionKind::Tower);
+        assert_eq!(swapped, Construction::new(ConstructionKind::Tower));
+    }
+
+    #[test]
+    fn board_buildings_follow_the_board_and_do_not_block_the_grid() {
+        let mut sim = Sim::new();
+        sim.step();
+        assert_eq!(sim.count::<BoardBuilding>(), 0);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(Lot::new(2, 0), Construction::new(ConstructionKind::Tower));
+        sim.step();
+        assert_eq!(sim.count::<BoardBuilding>(), 1);
+        assert_eq!(sim.count::<TowerGun>(), 1);
+        let tile = crate::core::grid::world_to_tile(lot_center(size(), Lot::new(2, 0)));
+        assert!(sim.grid().is_free(tile));
+    }
+
+    #[test]
+    fn tower_on_a_lot_shoots_enemies_in_range() {
+        let mut sim = Sim::with_balance(|b| b.detection_radius = 0.0);
+        let lot = Lot::new(2, 1);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(lot, Construction::new(ConstructionKind::Tower));
+        sim.step();
+        let near = crate::core::grid::world_to_tile(lot_center(size(), lot)) + IVec2::new(4, 0);
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, near);
+        let max = sim.get::<crate::units::combat::Health>(enemy).max;
+        let hit = sim.run_until(3.0, |sim| {
+            sim.get::<crate::units::combat::Health>(enemy).current < max
+        });
+        assert!(hit);
+    }
+
+    #[test]
+    fn new_run_starts_with_the_barracks_on_the_board() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        assert_eq!(sim.resource::<Board>(), Board::starting());
+        let buildings: Vec<BoardBuilding> = sim
+            .world_mut()
+            .query::<&BoardBuilding>()
+            .iter(sim.world())
+            .copied()
+            .collect();
+        assert_eq!(
+            buildings,
+            vec![BoardBuilding {
+                lot: Lot::new(1, 1),
+                construction: Construction::new(ConstructionKind::Barracks),
+            }]
+        );
+    }
+}

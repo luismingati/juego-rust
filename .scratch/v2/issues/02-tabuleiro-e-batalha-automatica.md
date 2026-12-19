@@ -15,10 +15,10 @@ Teclas de debug colocam construções em Lotes, para testar sem a Mão.
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Testes puros: Lote ↔ mundo, `squad_for` (tamanho por nível), Vazamento.
-- [ ] Teste de simulação: o Quartel gera o Esquadrão no início da Batalha e as tropas somem no fim.
-- [ ] Teste de simulação: as tropas avançam e matam uma onda fraca; a rodada passa para o Espólio e volta ao Planejamento seguinte com ouro.
-- [ ] Teste de simulação: sem tropas, a onda causa Vazamento e a rodada termina.
-- [ ] Captura mostrando Tabuleiro, Esquadrão e Batalha.
+- [x] Testes puros: Lote ↔ mundo, `squad_for` (tamanho por nível), Vazamento.
+- [x] Teste de simulação: o Quartel gera o Esquadrão no início da Batalha e as tropas somem no fim.
+- [x] Teste de simulação: as tropas avançam e matam uma onda fraca; a rodada passa para o Espólio e volta ao Planejamento seguinte com ouro.
+- [x] Teste de simulação: sem tropas, a onda causa Vazamento e a rodada termina.
+- [x] Captura mostrando Tabuleiro, Esquadrão e Batalha.

@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::{BoardPlugin, BoardViewPlugin};
 use crate::buildings::{BuildingsPlugin, BuildingsViewPlugin};
 use crate::cards::{CardsPlugin, CardsViewPlugin};
 use crate::core::CorePlugin;
@@ -64,6 +65,7 @@ impl Plugin for GameLogicPlugin {
                 RoundsPlugin,
                 EconomyPlugin,
                 BuildingsPlugin,
+                BoardPlugin,
                 UnitsPlugin,
                 CardsPlugin,
             ));
@@ -81,6 +83,7 @@ impl Plugin for GameViewPlugin {
             WorldViewPlugin,
             UnitsViewPlugin,
             BuildingsViewPlugin,
+            BoardViewPlugin,
             CardsViewPlugin,
             UiPlugin,
             DebugPlugin,

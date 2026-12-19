@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::cards::effects::PlayerCards;
 use crate::cards::{CardCollection, CardId, EffectValues};
 use crate::game::GameSet;
-use crate::rounds::PreparationStarted;
+use crate::rounds::PlanningStarted;
 use crate::units::combat::Health;
 use crate::units::troops::healed;
 use crate::units::{Team, Unit};
@@ -20,7 +20,7 @@ impl Plugin for PowersPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    recharge_on_preparation,
+                    recharge_on_planning,
                     recharge_powers,
                     decline_pending_power,
                     use_powers,
@@ -42,8 +42,8 @@ pub struct UsePower {
 #[derive(Message, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RechargePowers;
 
-fn recharge_on_preparation(
-    mut started: MessageReader<PreparationStarted>,
+fn recharge_on_planning(
+    mut started: MessageReader<PlanningStarted>,
     mut recharges: MessageWriter<RechargePowers>,
 ) {
     if started.read().count() > 0 {
@@ -541,7 +541,7 @@ mod tests {
     }
 
     #[test]
-    fn uses_run_out_and_recharge_next_preparation() {
+    fn uses_run_out_and_recharge_next_planning() {
         let mut sim = sim_with_powers(&[CardId::ArrowRain]);
         let enemy = sim.spawn_enemy(UnitKind::Warrior, ENEMY_TILE);
         sim.edit::<Health>(enemy, |h| {
@@ -602,7 +602,7 @@ mod tests {
     }
 
     #[test]
-    fn powers_recharge_when_preparation_starts() {
+    fn powers_recharge_when_planning_starts() {
         let mut sim = Sim::new_run();
         sim.world_mut().write_message(CardPicked(CardId::Explosion));
         sim.step();
@@ -612,8 +612,7 @@ mod tests {
         });
         sim.step();
         let spent = sim.resource::<PowerCharges>();
-        sim.world_mut()
-            .write_message(PreparationStarted { round: 2 });
+        sim.world_mut().write_message(PlanningStarted { round: 2 });
         sim.step();
         sim.step();
         assert_ne!(
