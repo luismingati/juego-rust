@@ -6,10 +6,10 @@ Spec: [MVP jogável](../spec.md)
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Teste de simulação: enfileirar desconta ouro; cancelar devolve; após o tempo de treino a unidade surge.
-- [ ] Teste de simulação: sem espaço de população o treino é recusado.
-- [ ] Teste de simulação: unidade nova vai ao ponto de encontro definido.
-- [ ] Teste de simulação: com a população acima do limite, ninguém morre e o treino fica bloqueado.
-- [ ] No jogo, a barra de comando mostra a fila e o progresso do treino.
+- [x] Teste de simulação: enfileirar desconta ouro; cancelar devolve; após o tempo de treino a unidade surge.
+- [x] Teste de simulação: sem espaço de população o treino é recusado.
+- [x] Teste de simulação: unidade nova vai ao ponto de encontro definido.
+- [x] Teste de simulação: com a população acima do limite, ninguém morre e o treino fica bloqueado.
+- [x] No jogo, a barra de comando mostra a fila e o progresso do treino.

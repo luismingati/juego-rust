@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::buildings::BuildingKind;
 use crate::economy::{ResourceKind, Stockpile};
 use crate::map::TILE;
 use crate::units::UnitKind;
@@ -74,6 +75,20 @@ impl Default for CardBalance {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BuildingStats {
+    pub size: IVec2,
+    pub wood_cost: u32,
+    pub build_secs: f32,
+    pub max_health: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrainStats {
+    pub gold_cost: u32,
+    pub train_secs: f32,
+}
+
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct Balance {
     pub pawn: UnitStats,
@@ -104,6 +119,20 @@ pub struct Balance {
     pub base_population: u32,
     pub waves: WaveBalance,
     pub cards: CardBalance,
+    pub house_population_bonus: u32,
+    pub castle: BuildingStats,
+    pub house: BuildingStats,
+    pub barracks: BuildingStats,
+    pub tower: BuildingStats,
+    pub archery: BuildingStats,
+    pub monastery: BuildingStats,
+    pub foundation_health: f32,
+    pub pawn_training: TrainStats,
+    pub warrior_training: TrainStats,
+    pub lancer_training: TrainStats,
+    pub archer_training: TrainStats,
+    pub monk_training: TrainStats,
+    pub training_queue_limit: usize,
 }
 
 impl Default for Balance {
@@ -175,6 +204,65 @@ impl Default for Balance {
             base_population: 10,
             waves: WaveBalance::default(),
             cards: CardBalance::default(),
+            house_population_bonus: 5,
+            castle: BuildingStats {
+                size: IVec2::new(5, 3),
+                wood_cost: 0,
+                build_secs: 0.0,
+                max_health: 2000.0,
+            },
+            house: BuildingStats {
+                size: IVec2::new(2, 2),
+                wood_cost: 40,
+                build_secs: 12.0,
+                max_health: 300.0,
+            },
+            barracks: BuildingStats {
+                size: IVec2::new(3, 2),
+                wood_cost: 60,
+                build_secs: 20.0,
+                max_health: 500.0,
+            },
+            tower: BuildingStats {
+                size: IVec2::new(2, 2),
+                wood_cost: 70,
+                build_secs: 18.0,
+                max_health: 400.0,
+            },
+            archery: BuildingStats {
+                size: IVec2::new(3, 2),
+                wood_cost: 80,
+                build_secs: 22.0,
+                max_health: 500.0,
+            },
+            monastery: BuildingStats {
+                size: IVec2::new(3, 2),
+                wood_cost: 100,
+                build_secs: 25.0,
+                max_health: 500.0,
+            },
+            foundation_health: 40.0,
+            pawn_training: TrainStats {
+                gold_cost: 25,
+                train_secs: 8.0,
+            },
+            warrior_training: TrainStats {
+                gold_cost: 40,
+                train_secs: 12.0,
+            },
+            lancer_training: TrainStats {
+                gold_cost: 65,
+                train_secs: 15.0,
+            },
+            archer_training: TrainStats {
+                gold_cost: 50,
+                train_secs: 13.0,
+            },
+            monk_training: TrainStats {
+                gold_cost: 65,
+                train_secs: 16.0,
+            },
+            training_queue_limit: 5,
         }
     }
 }
@@ -213,6 +301,48 @@ impl Balance {
             UnitKind::Lancer => &mut self.lancer,
             UnitKind::Archer => &mut self.archer,
             UnitKind::Monk => &mut self.monk,
+        }
+    }
+
+    pub fn building(&self, kind: BuildingKind) -> &BuildingStats {
+        match kind {
+            BuildingKind::Castle => &self.castle,
+            BuildingKind::House => &self.house,
+            BuildingKind::Barracks => &self.barracks,
+            BuildingKind::Tower => &self.tower,
+            BuildingKind::Archery => &self.archery,
+            BuildingKind::Monastery => &self.monastery,
+        }
+    }
+
+    pub fn building_mut(&mut self, kind: BuildingKind) -> &mut BuildingStats {
+        match kind {
+            BuildingKind::Castle => &mut self.castle,
+            BuildingKind::House => &mut self.house,
+            BuildingKind::Barracks => &mut self.barracks,
+            BuildingKind::Tower => &mut self.tower,
+            BuildingKind::Archery => &mut self.archery,
+            BuildingKind::Monastery => &mut self.monastery,
+        }
+    }
+
+    pub fn training(&self, kind: UnitKind) -> &TrainStats {
+        match kind {
+            UnitKind::Pawn => &self.pawn_training,
+            UnitKind::Warrior => &self.warrior_training,
+            UnitKind::Lancer => &self.lancer_training,
+            UnitKind::Archer => &self.archer_training,
+            UnitKind::Monk => &self.monk_training,
+        }
+    }
+
+    pub fn training_mut(&mut self, kind: UnitKind) -> &mut TrainStats {
+        match kind {
+            UnitKind::Pawn => &mut self.pawn_training,
+            UnitKind::Warrior => &mut self.warrior_training,
+            UnitKind::Lancer => &mut self.lancer_training,
+            UnitKind::Archer => &mut self.archer_training,
+            UnitKind::Monk => &mut self.monk_training,
         }
     }
 

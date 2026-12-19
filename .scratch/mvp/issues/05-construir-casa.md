@@ -6,11 +6,11 @@ Spec: [MVP jogável](../spec.md)
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Teste unitário: validação de posicionamento (grama, sobreposição com construção, fonte e unidade, água).
-- [ ] Teste de simulação: posicionar desconta a madeira; cancelar devolve; madeira insuficiente recusa.
-- [ ] Teste de simulação: Fundação sem peões não progride; com dois peões termina mais rápido que com um.
-- [ ] Teste de simulação: casa concluída aumenta o limite de população pelo bônus do balanceamento.
-- [ ] Teste de simulação: unidades contornam a Fundação.
-- [ ] No jogo, a prévia muda de cor conforme a validade e a casa usa uma das 3 variações visuais.
+- [x] Teste unitário: validação de posicionamento (grama, sobreposição com construção, fonte e unidade, água).
+- [x] Teste de simulação: posicionar desconta a madeira; cancelar devolve; madeira insuficiente recusa.
+- [x] Teste de simulação: Fundação sem peões não progride; com dois peões termina mais rápido que com um.
+- [x] Teste de simulação: casa concluída aumenta o limite de população pelo bônus do balanceamento.
+- [x] Teste de simulação: unidades contornam a Fundação.
+- [x] No jogo, a prévia muda de cor conforme a validade e a casa usa uma das 3 variações visuais.

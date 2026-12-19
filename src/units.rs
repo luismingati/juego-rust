@@ -4,6 +4,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::balance::Balance;
+use crate::buildings::Constructing;
 use crate::economy::{Carrying, Gathering, ResourceKind, pawn_anim};
 use crate::game::{GameSet, Scenario};
 use crate::grid::{Grid, tile_center, world_to_tile};
@@ -166,6 +167,12 @@ pub fn step_towards(from: Vec2, to: Vec2, max_distance: f32) -> (Vec2, bool) {
     }
 }
 
+const WAYPOINT_SLACK: f32 = 16.0;
+
+pub fn passed_waypoint(pos: Vec2, waypoint: Vec2, intermediate: bool) -> bool {
+    intermediate && pos.distance_squared(waypoint) <= WAYPOINT_SLACK * WAYPOINT_SLACK
+}
+
 pub fn plan_waypoints(grid: &Grid, from: Vec2, target: Vec2) -> Option<Vec<Vec2>> {
     let start = world_to_tile(from);
     let wanted = world_to_tile(target);
@@ -215,6 +222,10 @@ fn follow_paths(
             let Some(waypoint) = path.waypoints.get(path.next).copied() else {
                 break;
             };
+            if passed_waypoint(pos, waypoint, path.next + 1 < path.waypoints.len()) {
+                path.next += 1;
+                continue;
+            }
             let (next, arrived) = step_towards(pos, waypoint, budget);
             budget -= pos.distance(next);
             pos = next;
@@ -356,6 +367,8 @@ pub enum UnitAnim {
     Work(ResourceKind),
     IdleCarry(ResourceKind),
     RunCarry(ResourceKind),
+    RunHammer,
+    Hammer,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -396,6 +409,8 @@ pub fn unit_anim_file(kind: UnitKind, anim: UnitAnim) -> (&'static str, usize) {
         (UnitKind::Pawn, UnitAnim::RunCarry(Wood)) => ("Pawn/Pawn_Run Wood.png", 6),
         (UnitKind::Pawn, UnitAnim::RunCarry(Gold)) => ("Pawn/Pawn_Run Gold.png", 6),
         (UnitKind::Pawn, UnitAnim::RunCarry(Meat)) => ("Pawn/Pawn_Run Meat.png", 6),
+        (UnitKind::Pawn, UnitAnim::RunHammer) => ("Pawn/Pawn_Run Hammer.png", 6),
+        (UnitKind::Pawn, UnitAnim::Hammer) => ("Pawn/Pawn_Interact Hammer.png", 3),
         (UnitKind::Warrior, UnitAnim::Idle) => ("Warrior/Warrior_Idle.png", 8),
         (UnitKind::Warrior, UnitAnim::Run) => ("Warrior/Warrior_Run.png", 6),
         (UnitKind::Warrior, UnitAnim::Attack(_)) => ("Warrior/Warrior_Attack1.png", 4),
@@ -486,6 +501,7 @@ fn sync_unit_animation(
             Option<&AttackPose>,
             Option<&Gathering>,
             Option<&Carrying>,
+            Option<&Constructing>,
         ),
         With<Unit>,
     >,
@@ -500,11 +516,14 @@ fn sync_unit_animation(
         pose,
         gathering,
         carrying,
+        constructing,
     ) in &mut query
     {
-        let wanted = match pose {
-            Some(pose) => pose.anim,
-            None => pawn_anim(moving, gathering, carrying),
+        let wanted = match (pose, constructing) {
+            (Some(pose), _) => pose.anim,
+            (None, Some(job)) if job.working => UnitAnim::Hammer,
+            (None, Some(_)) if moving && carrying.is_none() => UnitAnim::RunHammer,
+            _ => pawn_anim(moving, gathering, carrying),
         };
         if *current == wanted {
             continue;
@@ -566,6 +585,14 @@ mod tests {
         let (pos, arrived) = step_towards(Vec2::ZERO, target, 5.0);
         assert_eq!(pos, target);
         assert!(arrived);
+    }
+
+    #[test]
+    fn intermediate_waypoints_count_as_passed_when_close() {
+        let waypoint = Vec2::new(100.0, 0.0);
+        assert!(passed_waypoint(Vec2::new(90.0, 5.0), waypoint, true));
+        assert!(!passed_waypoint(Vec2::new(90.0, 5.0), waypoint, false));
+        assert!(!passed_waypoint(Vec2::new(60.0, 0.0), waypoint, true));
     }
 
     #[test]

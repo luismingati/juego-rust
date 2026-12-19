@@ -2,8 +2,10 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::PrimaryWindow;
 
+use crate::buildings::{Building, BuildingKind};
 use crate::camera::MainCamera;
-use crate::economy::{ResourceKind, Source, nearest_within};
+use crate::command_bar::{FallbackCursor, Placement};
+use crate::economy::{ResourceKind, Source, Stockpile, nearest_within};
 use crate::map::{TILE, tile_to_world};
 use crate::orders::{Order, OrderKind};
 use crate::selection::{Selected, cursor_world};
@@ -20,6 +22,9 @@ impl Plugin for DebugPlugin {
         let demo = match std::env::var("JUEGO_DEMO").as_deref() {
             Ok("combat") => Some(Demo::Combat),
             Ok("units") => Some(Demo::Units),
+            Ok("build") => Some(Demo::Build),
+            Ok("place") => Some(Demo::Place(DEMO_FREE_SPOT)),
+            Ok("place-blocked") => Some(Demo::Place(DEMO_BLOCKED_SPOT)),
             Ok(_) => Some(Demo::Move),
             Err(_) => None,
         };
@@ -41,11 +46,13 @@ impl Plugin for DebugPlugin {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq)]
 enum Demo {
     Move,
     Combat,
     Units,
+    Build,
+    Place((f32, f32)),
 }
 
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
@@ -76,6 +83,11 @@ const DEBUG_SQUAD: [Vec2; 3] = [
     Vec2::new(TILE * 0.8, TILE * 0.5),
 ];
 const COMBAT_DEMO_TILE: (f32, f32) = (13.5, 9.0);
+const DEMO_HOUSE_TILE: IVec2 = IVec2::new(14, 11);
+const DEMO_EXTRA_WOOD: u32 = 100;
+const DEMO_FREE_SPOT: (f32, f32) = (14.0, 11.0);
+const DEMO_BLOCKED_SPOT: (f32, f32) = (6.0, 10.0);
+const DEMO_BARRACKS_TILE: IVec2 = IVec2::new(12, 8);
 
 fn spawn_squad(commands: &mut Commands, kind: UnitKind, team: Team, center: Vec2) {
     let faction = match team {
@@ -147,6 +159,10 @@ fn run_screenshot_plan(
     mut projection: Single<&mut Projection, With<MainCamera>>,
     mut exit: MessageWriter<AppExit>,
     mut orders: MessageWriter<Order>,
+    buildings: Query<(Entity, &Building)>,
+    mut stockpile: ResMut<Stockpile>,
+    mut placement: ResMut<Placement>,
+    mut fallback: ResMut<FallbackCursor>,
 ) {
     plan.frame += 1;
     if let (1, Some(zoom), Projection::Orthographic(ortho)) =
@@ -176,6 +192,62 @@ fn run_screenshot_plan(
                 allies,
                 &UNITS_DEMO_ALLIES,
             );
+        }
+        COMBAT_DEMO_FRAME if matches!(plan.demo, Some(Demo::Place(_))) => {
+            if let Some(Demo::Place((x, y))) = plan.demo {
+                fallback.0 = Some(tile_to_world(x, y));
+            }
+            placement.0 = Some(BuildingKind::Barracks);
+            for (entity, kind, team, _) in &units {
+                if *kind == UnitKind::Pawn && *team == Team::Player {
+                    commands.entity(entity).insert(Selected);
+                }
+            }
+        }
+        COMBAT_DEMO_FRAME if plan.demo == Some(Demo::Build) => {
+            stockpile.wood += DEMO_EXTRA_WOOD;
+            let pawns: Vec<Entity> = units
+                .iter()
+                .filter(|(_, kind, team, _)| **kind == UnitKind::Pawn && **team == Team::Player)
+                .map(|(e, ..)| e)
+                .collect();
+            let (first, rest) = pawns.split_at(pawns.len().min(2));
+            orders.write(Order {
+                units: first.to_vec(),
+                kind: OrderKind::Build {
+                    kind: BuildingKind::House,
+                    tile: DEMO_HOUSE_TILE,
+                },
+            });
+            orders.write(Order {
+                units: rest.to_vec(),
+                kind: OrderKind::Build {
+                    kind: BuildingKind::Barracks,
+                    tile: DEMO_BARRACKS_TILE,
+                },
+            });
+            if let Some((castle, _)) = buildings
+                .iter()
+                .find(|(_, b)| b.kind == BuildingKind::Castle)
+            {
+                commands.entity(castle).insert(Selected);
+                for _ in 0..2 {
+                    orders.write(Order {
+                        units: Vec::new(),
+                        kind: OrderKind::Train {
+                            building: castle,
+                            unit: UnitKind::Pawn,
+                        },
+                    });
+                }
+                orders.write(Order {
+                    units: Vec::new(),
+                    kind: OrderKind::SetRallyPoint {
+                        building: castle,
+                        point: tile_to_world(6.0, 6.0),
+                    },
+                });
+            }
         }
         DEMO_FRAME if plan.demo == Some(Demo::Move) => {
             let mut pawn_index = 0;

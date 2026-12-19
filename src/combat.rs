@@ -193,13 +193,13 @@ fn apply_combat_orders(
             let mut entity = commands.entity(*entity);
             entity.remove::<(Target, Returning, Holding)>();
             match order.kind {
-                OrderKind::Move(_) | OrderKind::AttackMove(_) | OrderKind::Gather(_) => {}
                 OrderKind::Stop => {
                     entity.insert(here);
                 }
                 OrderKind::HoldPosition => {
                     entity.insert((here, Holding));
                 }
+                _ => {}
             }
         }
     }
