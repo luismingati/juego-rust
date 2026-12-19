@@ -148,7 +148,7 @@ Matar o chefe dá vitória imediata.
 - Uma Fusão é uma receita de Ingredientes que o jogador já tem. Pelo menos um Ingrediente fica no Tabuleiro.
 - Ao completar os Ingredientes, a próxima Mão traz a Lendária garantida como uma 4ª carta. Ela continua na Mão se o jogador trocar a Mão. Se a Batalha começar sem ela ser jogada, passa a ter chance alta de voltar em cada Mão seguinte.
 - A Lendária é de um dos tipos existentes, custa mais que uma Rara e cabe no ouro típico da fase. Ao ser jogada sobre o Ingrediente do Tabuleiro, transforma esse Ingrediente: a construção mantém Nível e Especialização e soma o efeito Lendário. Com mais de um Ingrediente igual, o jogador escolhe o Lote entre os destacados. Decretos usados como Ingrediente continuam ativos.
-- Uma construção como Ingrediente pede nível 3 com qualquer Especialização.
+- Uma construção como Ingrediente pede nível 3 e, se tiver Especialização, qualquer uma delas.
 - Cada Lendária sai no máximo uma vez por run.
 - As receitas são secretas. Na primeira vez, quando falta só um Ingrediente, a carta dele aparece na Mão com um leve brilho roxo, sem texto. Depois de descoberta, a Fusão fica no Perfil e as cartas de Ingrediente passam a mostrar a dica.
 
@@ -158,7 +158,7 @@ Matar o chefe dá vitória imediata.
 | Chuva eterna (Construção) | Arquearia nv 3 + Farol | Cada disparo vira uma rajada de 3 flechas |
 | Fortaleza de ferro (Construção) | Quartel nv 3 + Muralha | Guerreiros devolvem parte do dano recebido |
 | Catedral (Construção) | Monastério nv 3 + Altar | Pulso periódico que cura todas as tropas |
-| Tesouro do Rei (Construção) | Mercado + Tesouraria + Usura | Juros sem teto |
+| Tesouro do Rei (Construção) | Mercado nv 3 + Tesouraria + Usura | Juros sem teto |
 
 **Catálogo inicial**
 
