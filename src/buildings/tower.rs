@@ -6,6 +6,7 @@ use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
 use crate::units::combat::{AttackCooldown, CombatStep, Health, are_enemies, in_range};
+use crate::units::role::Role;
 use crate::units::troops::Projectile;
 use crate::units::{Faction, Team, Unit};
 use crate::world::map::{Footprint, TILE};
@@ -26,18 +27,28 @@ pub struct TowerGun {
 
 const MUZZLE_HEIGHT: f32 = 1.5 * TILE;
 
-pub fn nearest_in_range(
+pub fn target_priority(role: Role) -> u8 {
+    match role {
+        Role::Besieger => 0,
+        Role::Common => 1,
+    }
+}
+
+pub fn tower_target(
     from: Vec2,
     range: f32,
-    candidates: impl IntoIterator<Item = (Entity, Vec2)>,
+    candidates: impl IntoIterator<Item = (Entity, Vec2, Role)>,
 ) -> Option<(Entity, Vec2)> {
     candidates
         .into_iter()
-        .filter(|(_, pos)| in_range(from, *pos, range))
+        .filter(|(_, pos, _)| in_range(from, *pos, range))
         .min_by(|a, b| {
-            a.1.distance_squared(from)
-                .total_cmp(&b.1.distance_squared(from))
+            target_priority(a.2).cmp(&target_priority(b.2)).then(
+                a.1.distance_squared(from)
+                    .total_cmp(&b.1.distance_squared(from)),
+            )
         })
+        .map(|(entity, pos, _)| (entity, pos))
 }
 
 pub fn tower_center(footprint: &Footprint) -> Vec2 {
@@ -70,7 +81,7 @@ fn fire_towers(
         &mut AttackCooldown,
         Option<&UpgradeBoost>,
     )>,
-    units: Query<(Entity, &Team, &Transform, &Health), With<Unit>>,
+    units: Query<(Entity, &Team, &Transform, &Health, Option<&Role>), With<Unit>>,
 ) {
     for (tower, team, gun, mut cooldown, boost) in &mut towers {
         let stats = boosted_tower(balance.tower_attack, boost);
@@ -80,9 +91,15 @@ fn fire_towers(
         let center = gun.center;
         let enemies = units
             .iter()
-            .filter(|(_, other, _, health)| are_enemies(*team, **other) && !health.is_dead())
-            .map(|(entity, _, transform, _)| (entity, transform.translation.truncate()));
-        let Some((target, target_pos)) = nearest_in_range(center, stats.range, enemies) else {
+            .filter(|(_, other, _, health, _)| are_enemies(*team, **other) && !health.is_dead())
+            .map(|(entity, _, transform, _, role)| {
+                (
+                    entity,
+                    transform.translation.truncate(),
+                    role.copied().unwrap_or_default(),
+                )
+            });
+        let Some((target, target_pos)) = tower_target(center, stats.range, enemies) else {
             continue;
         };
         cooldown.0 = stats.attack_interval;
@@ -123,21 +140,44 @@ mod tests {
         TOWER_MIN + IVec2::new(tiles as i32, 0)
     }
 
+    fn entity(n: u32) -> Entity {
+        Entity::from_raw_u32(n).unwrap()
+    }
+
     #[test]
-    fn nearest_in_range_picks_closest_inside_radius() {
-        let a = Entity::from_raw_u32(1).unwrap();
-        let b = Entity::from_raw_u32(2).unwrap();
-        let c = Entity::from_raw_u32(3).unwrap();
+    fn tower_target_picks_closest_inside_radius_among_equals() {
         let candidates = [
-            (a, Vec2::new(50.0, 0.0)),
-            (b, Vec2::new(20.0, 0.0)),
-            (c, Vec2::new(500.0, 0.0)),
+            (entity(1), Vec2::new(50.0, 0.0), Role::Common),
+            (entity(2), Vec2::new(20.0, 0.0), Role::Common),
+            (entity(3), Vec2::new(500.0, 0.0), Role::Common),
         ];
         assert_eq!(
-            nearest_in_range(Vec2::ZERO, 100.0, candidates).map(|t| t.0),
-            Some(b)
+            tower_target(Vec2::ZERO, 100.0, candidates).map(|t| t.0),
+            Some(entity(2))
         );
-        assert_eq!(nearest_in_range(Vec2::ZERO, 10.0, candidates), None);
+        assert_eq!(tower_target(Vec2::ZERO, 10.0, candidates), None);
+    }
+
+    #[test]
+    fn tower_target_shoots_besiegers_before_the_nearest_enemy() {
+        let candidates = [
+            (entity(1), Vec2::new(20.0, 0.0), Role::Common),
+            (entity(2), Vec2::new(90.0, 0.0), Role::Besieger),
+            (entity(3), Vec2::new(60.0, 0.0), Role::Besieger),
+        ];
+        assert_eq!(
+            tower_target(Vec2::ZERO, 100.0, candidates).map(|t| t.0),
+            Some(entity(3))
+        );
+        assert_eq!(
+            tower_target(Vec2::ZERO, 50.0, candidates).map(|t| t.0),
+            Some(entity(1))
+        );
+    }
+
+    #[test]
+    fn besiegers_outrank_common_enemies() {
+        assert!(target_priority(Role::Besieger) < target_priority(Role::Common));
     }
 
     #[test]

@@ -1,4 +1,5 @@
 use crate::core::rng::GameRng;
+use crate::units::role::Role;
 use crate::units::{Faction, UnitKind};
 
 pub const ENEMY_KINDS: [UnitKind; 4] = [
@@ -33,6 +34,15 @@ impl KindWeights {
             UnitKind::Monk => self.monk,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoleShares {
+    pub besieger: f32,
+}
+
+impl RoleShares {
+    pub const COMMON_ONLY: Self = Self { besieger: 0.0 };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,9 +90,13 @@ pub struct WaveBalance {
     pub yellow_mix: KindWeights,
     pub purple_mix: KindWeights,
     pub black_mix: KindWeights,
+    pub red_roles: RoleShares,
+    pub yellow_roles: RoleShares,
+    pub purple_roles: RoleShares,
+    pub black_roles: RoleShares,
     pub spawn_point_unlock_rounds: Vec<u32>,
-    pub units_per_group: usize,
-    pub group_interval_secs: f32,
+    pub units_per_assault: usize,
+    pub assault_interval_secs: f32,
     pub max_alive_enemies: usize,
     pub gold_per_point: f32,
     pub budget_multiplier: f32,
@@ -159,9 +173,13 @@ impl Default for WaveBalance {
                 lancer: 1.5,
                 monk: 0.5,
             },
+            red_roles: RoleShares::COMMON_ONLY,
+            yellow_roles: RoleShares::COMMON_ONLY,
+            purple_roles: RoleShares { besieger: 0.3 },
+            black_roles: RoleShares { besieger: 0.15 },
             spawn_point_unlock_rounds: vec![1, 6, 11],
-            units_per_group: 6,
-            group_interval_secs: 10.0,
+            units_per_assault: 6,
+            assault_interval_secs: 10.0,
             max_alive_enemies: 80,
             gold_per_point: 1.0,
             budget_multiplier: 1.0,
@@ -187,6 +205,15 @@ impl WaveBalance {
             Faction::Black => &self.black_mix,
         }
     }
+
+    pub fn roles(&self, faction: Faction) -> RoleShares {
+        match faction {
+            Faction::Red | Faction::Blue => self.red_roles,
+            Faction::Yellow => self.yellow_roles,
+            Faction::Purple => self.purple_roles,
+            Faction::Black => self.black_roles,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -208,6 +235,7 @@ pub struct EnemySpec {
     pub kind: UnitKind,
     pub elite: bool,
     pub boss: bool,
+    pub role: Role,
 }
 
 impl EnemySpec {
@@ -216,28 +244,40 @@ impl EnemySpec {
             kind,
             elite: false,
             boss: false,
+            role: Role::Common,
         }
     }
 
     pub fn elite(kind: UnitKind) -> Self {
         Self {
-            kind,
             elite: true,
-            boss: false,
+            ..Self::regular(kind)
         }
     }
 
     pub fn boss(kind: UnitKind) -> Self {
         Self {
-            kind,
-            elite: false,
             boss: true,
+            role: Role::Besieger,
+            ..Self::regular(kind)
+        }
+    }
+
+    pub fn with_role(self, role: Role) -> Self {
+        Self { role, ..self }
+    }
+
+    pub fn without_role(self) -> Self {
+        if self.boss {
+            Self::boss(self.kind)
+        } else {
+            self.with_role(Role::Common)
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct WaveGroup {
+pub struct Assault {
     pub spawn_point: usize,
     pub units: Vec<EnemySpec>,
 }
@@ -247,17 +287,22 @@ pub struct WavePlan {
     pub round: u32,
     pub faction: Faction,
     pub kind: WaveKind,
-    pub groups: Vec<WaveGroup>,
+    pub assaults: Vec<Assault>,
     pub total_points: f32,
 }
 
 impl WavePlan {
     pub fn units(&self) -> impl Iterator<Item = &EnemySpec> {
-        self.groups.iter().flat_map(|group| group.units.iter())
+        self.assaults
+            .iter()
+            .flat_map(|assault| assault.units.iter())
     }
 
     pub fn unit_count(&self) -> usize {
-        self.groups.iter().map(|group| group.units.len()).sum()
+        self.assaults
+            .iter()
+            .map(|assault| assault.units.len())
+            .sum()
     }
 }
 
@@ -426,31 +471,71 @@ fn points_of(units: &[EnemySpec], balance: &WaveBalance) -> f32 {
     units.iter().map(|spec| enemy_points(*spec, balance)).sum()
 }
 
-fn split_into_groups(
+fn split_into_assaults(
     units: Vec<EnemySpec>,
     spawn_points: usize,
     balance: &WaveBalance,
     rng: &mut GameRng,
-) -> Vec<WaveGroup> {
+) -> Vec<Assault> {
     if units.is_empty() {
         return Vec::new();
     }
     let spawn_points = spawn_points.max(1);
     let count = units
         .len()
-        .div_ceil(balance.units_per_group.max(1))
+        .div_ceil(balance.units_per_assault.max(1))
         .max(spawn_points.min(units.len()));
     let offset = rng.below(spawn_points);
-    let mut groups: Vec<WaveGroup> = (0..count)
-        .map(|index| WaveGroup {
+    let mut assaults: Vec<Assault> = (0..count)
+        .map(|index| Assault {
             spawn_point: (offset + index) % spawn_points,
             units: Vec::new(),
         })
         .collect();
     for (index, spec) in units.into_iter().enumerate() {
-        groups[index % count].units.push(spec);
+        assaults[index % count].units.push(spec);
     }
-    groups
+    assaults
+}
+
+fn can_besiege(spec: &EnemySpec) -> bool {
+    spec.kind != UnitKind::Monk
+}
+
+pub fn draw_roles(units: &[EnemySpec], shares: RoleShares, rng: &mut GameRng) -> Vec<Role> {
+    let mut roles: Vec<Role> = units
+        .iter()
+        .map(|spec| {
+            if spec.boss {
+                Role::Besieger
+            } else {
+                Role::Common
+            }
+        })
+        .collect();
+    let mut candidates: Vec<usize> = (0..units.len())
+        .filter(|index| !units[*index].boss && can_besiege(&units[*index]))
+        .collect();
+    let quota = (candidates.len() as f32 * shares.besieger.clamp(0.0, 1.0)).round() as usize;
+    for _ in 0..quota {
+        let picked = candidates.swap_remove(rng.below(candidates.len()));
+        roles[picked] = Role::Besieger;
+    }
+    roles
+}
+
+fn assign_roles(assaults: &mut [Assault], shares: RoleShares, rng: &mut GameRng) {
+    let units: Vec<EnemySpec> = assaults
+        .iter()
+        .flat_map(|assault| assault.units.iter().copied())
+        .collect();
+    let mut roles = draw_roles(&units, shares, rng).into_iter();
+    for spec in assaults
+        .iter_mut()
+        .flat_map(|assault| assault.units.iter_mut())
+    {
+        spec.role = roles.next().unwrap_or_default();
+    }
 }
 
 pub fn plan_wave(round: u32, balance: &WaveBalance, rng: &mut GameRng) -> WavePlan {
@@ -477,18 +562,20 @@ pub fn plan_wave_for(
         rng,
     ));
     let total_points = points_of(&units, balance);
-    let groups = split_into_groups(units, active_spawn_points(round, balance), balance, rng);
+    let mut assaults =
+        split_into_assaults(units, active_spawn_points(round, balance), balance, rng);
+    assign_roles(&mut assaults, balance.roles(faction), rng);
     WavePlan {
         round,
         faction,
         kind,
-        groups,
+        assaults,
         total_points,
     }
 }
 
-pub fn group_entry_delay(group_index: usize, balance: &WaveBalance) -> f32 {
-    group_index as f32 * balance.group_interval_secs
+pub fn assault_entry_delay(assault_index: usize, balance: &WaveBalance) -> f32 {
+    assault_index as f32 * balance.assault_interval_secs
 }
 
 pub fn enemy_health_multiplier(round: u32, balance: &WaveBalance) -> f32 {
@@ -535,11 +622,11 @@ pub fn room_for_enemies(alive: usize, cap: usize) -> usize {
     cap.saturating_sub(alive)
 }
 
-pub fn admit_group(group: &WaveGroup, alive: usize, cap: usize) -> (WaveGroup, WaveGroup) {
-    let entering = room_for_enemies(alive, cap).min(group.units.len());
-    let (now, later) = group.units.split_at(entering);
-    let part = |units: &[EnemySpec]| WaveGroup {
-        spawn_point: group.spawn_point,
+pub fn admit_assault(assault: &Assault, alive: usize, cap: usize) -> (Assault, Assault) {
+    let entering = room_for_enemies(alive, cap).min(assault.units.len());
+    let (now, later) = assault.units.split_at(entering);
+    let part = |units: &[EnemySpec]| Assault {
+        spawn_point: assault.spawn_point,
         units: units.to_vec(),
     };
     (part(now), part(later))
@@ -566,6 +653,7 @@ impl WavePreview {
     }
 
     pub fn count_of(&self, spec: EnemySpec) -> usize {
+        let spec = spec.without_role();
         self.entries
             .iter()
             .filter(|entry| entry.spec == spec)
@@ -584,17 +672,14 @@ fn preview_order(spec: &EnemySpec) -> (bool, bool, usize) {
 
 pub fn wave_preview(plan: &WavePlan, balance: &WaveBalance) -> WavePreview {
     let mut entries: Vec<PreviewEntry> = Vec::new();
-    for spec in plan.units() {
-        match entries.iter_mut().find(|entry| entry.spec == *spec) {
+    for spec in plan.units().map(|spec| spec.without_role()) {
+        match entries.iter_mut().find(|entry| entry.spec == spec) {
             Some(entry) => entry.count += 1,
-            None => entries.push(PreviewEntry {
-                spec: *spec,
-                count: 1,
-            }),
+            None => entries.push(PreviewEntry { spec, count: 1 }),
         }
     }
     entries.sort_by_key(|entry| preview_order(&entry.spec));
-    let mut spawn_points: Vec<usize> = plan.groups.iter().map(|g| g.spawn_point).collect();
+    let mut spawn_points: Vec<usize> = plan.assaults.iter().map(|g| g.spawn_point).collect();
     spawn_points.sort_unstable();
     spawn_points.dedup();
     WavePreview {
@@ -805,19 +890,19 @@ mod tests {
     }
 
     #[test]
-    fn groups_use_only_active_spawn_points() {
+    fn assaults_use_only_active_spawn_points() {
         let b = balance();
         for round in 1..=LAST_ROUND {
             for seed in 0..10 {
                 let wave = plan(round, seed);
                 let active = active_spawn_points(round, &b);
-                for group in &wave.groups {
-                    assert!(group.spawn_point < active);
-                    assert!(!group.units.is_empty());
+                for assault in &wave.assaults {
+                    assert!(assault.spawn_point < active);
+                    assert!(!assault.units.is_empty());
                 }
                 if wave.unit_count() >= active {
                     for point in 0..active {
-                        assert!(wave.groups.iter().any(|g| g.spawn_point == point));
+                        assert!(wave.assaults.iter().any(|g| g.spawn_point == point));
                     }
                 }
             }
@@ -825,15 +910,15 @@ mod tests {
     }
 
     #[test]
-    fn large_waves_are_split_into_spaced_groups() {
+    fn large_waves_are_split_into_spaced_assaults() {
         let b = balance();
         let wave = plan(13, 1);
-        assert!(wave.groups.len() > 1);
-        for group in &wave.groups {
-            assert!(group.units.len() <= b.units_per_group);
+        assert!(wave.assaults.len() > 1);
+        for assault in &wave.assaults {
+            assert!(assault.units.len() <= b.units_per_assault);
         }
-        assert_close(group_entry_delay(0, &b), 0.0);
-        assert_close(group_entry_delay(2, &b), 20.0);
+        assert_close(assault_entry_delay(0, &b), 0.0);
+        assert_close(assault_entry_delay(2, &b), 20.0);
     }
 
     #[test]
@@ -857,7 +942,7 @@ mod tests {
         let bosses: Vec<&EnemySpec> = wave.units().filter(|s| s.boss).collect();
         assert_eq!(bosses.len(), 1);
         assert_eq!(bosses[0].kind, UnitKind::Lancer);
-        assert!(wave.groups[0].units.iter().any(|s| s.boss));
+        assert!(wave.assaults[0].units.iter().any(|s| s.boss));
         let escort_points = wave.total_points - b.boss_points;
         let escort_budget = round_budget(14, &b) * 0.6;
         assert!(escort_points <= escort_budget + 1e-3);
@@ -934,18 +1019,18 @@ mod tests {
     }
 
     #[test]
-    fn group_beyond_the_alive_cap_waits_for_room() {
-        let group = WaveGroup {
+    fn assault_beyond_the_alive_cap_waits_for_room() {
+        let assault = Assault {
             spawn_point: 1,
             units: vec![EnemySpec::regular(UnitKind::Warrior); 6],
         };
-        let (now, later) = admit_group(&group, 76, 80);
+        let (now, later) = admit_assault(&assault, 76, 80);
         assert_eq!(now.units.len(), 4);
         assert_eq!(later.units.len(), 2);
         assert_eq!(later.spawn_point, 1);
-        let (now, later) = admit_group(&group, 0, 80);
+        let (now, later) = admit_assault(&assault, 0, 80);
         assert_eq!((now.units.len(), later.units.len()), (6, 0));
-        let (now, later) = admit_group(&group, 85, 80);
+        let (now, later) = admit_assault(&assault, 85, 80);
         assert_eq!((now.units.len(), later.units.len()), (0, 6));
     }
 
@@ -958,7 +1043,10 @@ mod tests {
             assert_eq!(preview.unit_count(), wave.unit_count());
             assert_eq!(preview.faction, wave.faction);
             for spec in wave.units() {
-                let planned = wave.units().filter(|s| *s == spec).count();
+                let planned = wave
+                    .units()
+                    .filter(|s| s.without_role() == spec.without_role())
+                    .count();
                 assert_eq!(preview.count_of(*spec), planned);
             }
             assert_eq!(preview.highlight, preview_highlight(round, &b));
@@ -971,6 +1059,84 @@ mod tests {
         assert_eq!(wave_preview(&plan(3, 1), &b).spawn_points, vec![0]);
         assert_eq!(wave_preview(&plan(7, 1), &b).spawn_points, vec![0, 1]);
         assert_eq!(wave_preview(&plan(12, 1), &b).spawn_points, vec![0, 1, 2]);
+    }
+
+    fn besieger_share(faction: Faction, round: u32) -> f32 {
+        let (mut besiegers, mut total) = (0, 0);
+        for seed in 0..40 {
+            let wave = plan_wave_for(round, faction, &balance(), &mut GameRng::seeded(seed));
+            for spec in wave.units().filter(|s| !s.boss && s.kind != UnitKind::Monk) {
+                total += 1;
+                besiegers += usize::from(spec.role == Role::Besieger);
+            }
+        }
+        besiegers as f32 / total as f32
+    }
+
+    #[test]
+    fn red_waves_bring_only_common_enemies() {
+        for round in 1..LAST_ROUND {
+            for seed in 0..10 {
+                let wave =
+                    plan_wave_for(round, Faction::Red, &balance(), &mut GameRng::seeded(seed));
+                assert!(
+                    wave.units().all(|s| s.role == Role::Common),
+                    "round {round}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn purple_waves_bring_about_thirty_percent_besiegers() {
+        let share = besieger_share(Faction::Purple, 9);
+        assert!((0.25..=0.35).contains(&share), "share {share}");
+    }
+
+    #[test]
+    fn black_waves_bring_about_fifteen_percent_besiegers() {
+        let share = besieger_share(Faction::Black, 10);
+        assert!((0.1..=0.2).contains(&share), "share {share}");
+    }
+
+    #[test]
+    fn boss_is_always_a_besieger() {
+        for seed in 0..10 {
+            let wave = plan(15, seed);
+            let boss = wave.units().find(|s| s.boss).unwrap();
+            assert_eq!(boss.role, Role::Besieger);
+        }
+        let units = [EnemySpec::boss(UnitKind::Lancer)];
+        let roles = draw_roles(&units, RoleShares::COMMON_ONLY, &mut GameRng::seeded(1));
+        assert_eq!(roles, vec![Role::Besieger]);
+    }
+
+    #[test]
+    fn role_draw_follows_the_share_and_skips_healers() {
+        let mut units = vec![EnemySpec::regular(UnitKind::Warrior); 10];
+        units.extend([EnemySpec::regular(UnitKind::Monk); 4]);
+        let shares = RoleShares { besieger: 0.3 };
+        for seed in 0..10 {
+            let roles = draw_roles(&units, shares, &mut GameRng::seeded(seed));
+            let besiegers: Vec<usize> = (0..roles.len())
+                .filter(|i| roles[*i] == Role::Besieger)
+                .collect();
+            assert_eq!(besiegers.len(), 3);
+            assert!(besiegers.iter().all(|i| units[*i].kind != UnitKind::Monk));
+        }
+    }
+
+    #[test]
+    fn preview_merges_enemies_that_differ_only_by_role() {
+        let b = balance();
+        let wave = plan_wave_for(9, Faction::Purple, &b, &mut GameRng::seeded(4));
+        assert!(wave.units().any(|s| s.role == Role::Besieger));
+        let preview = wave_preview(&wave, &b);
+        let looks: Vec<EnemySpec> = preview.entries.iter().map(|e| e.spec).collect();
+        let mut unique = looks.clone();
+        unique.dedup();
+        assert_eq!(looks, unique);
+        assert_eq!(preview.unit_count(), wave.unit_count());
     }
 
     #[test]

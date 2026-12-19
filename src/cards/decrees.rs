@@ -202,8 +202,8 @@ mod tests {
     use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
-    use crate::rounds::waves::{EnemySpec, WaveGroup};
-    use crate::rounds::{RunPhase, StartBattle, spawn_wave_group};
+    use crate::rounds::waves::{Assault, EnemySpec};
+    use crate::rounds::{RunPhase, StartBattle, spawn_assault};
     use crate::units::{Faction, Team, UnitKind};
 
     fn balance() -> DecreeBalance {
@@ -412,12 +412,12 @@ mod tests {
         let earned = |sim: &mut Sim| {
             let balance = sim.resource::<Balance>();
             let grid = sim.resource::<crate::core::grid::Grid>();
-            let group = WaveGroup {
+            let assault = Assault {
                 spawn_point: 0,
                 units: vec![EnemySpec::regular(UnitKind::Warrior)],
             };
             let mut commands = sim.world_mut().commands();
-            let spawned = spawn_wave_group(&mut commands, &grid, &balance, Faction::Red, 1, &group);
+            let spawned = spawn_assault(&mut commands, &grid, &balance, Faction::Red, 1, &assault);
             sim.world_mut().flush();
             sim.step();
             let enemy = spawned.enemies[0].0;

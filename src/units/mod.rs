@@ -16,6 +16,7 @@ pub mod battle_fx;
 pub mod combat;
 pub mod decree_effects;
 pub mod enemy_ai;
+pub mod role;
 pub mod troops;
 
 pub struct UnitsPlugin;

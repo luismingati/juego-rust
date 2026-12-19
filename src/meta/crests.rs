@@ -359,9 +359,9 @@ mod tests {
     fn crest_three_opens_the_second_entry_in_round_one() {
         let points = |sim: &Sim| {
             let mut points: Vec<usize> = first_plan(sim)
-                .groups
+                .assaults
                 .iter()
-                .map(|group| group.spawn_point)
+                .map(|assault| assault.spawn_point)
                 .collect();
             points.sort();
             points.dedup();
