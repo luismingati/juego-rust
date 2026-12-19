@@ -22,6 +22,7 @@ Um documento de design (GDD) da primeira versão jogável do jogo: uma run compl
 - [Catálogo de unidades](issues/04-catalogo-de-unidades.md): peão coleta e foge para o castelo; guerreiro tanque; lanceiro alcance maior e golpe em linha; arqueiro longo alcance com flecha que sempre acerta; monge só cura unidades; treino em fila por construção, só ouro; 5 atributos; sem fogo amigo, sem níveis.
 - [Catálogo de construções](issues/05-catalogo-de-construcoes.md): castelo, casa, quartel e torre iniciais; arquearia e monastério por Desbloqueio; só madeira; posicionamento livre como fundação construída por peões; construções bloqueiam passagem (funis, muralha completa permitida); reparo com madeira, exceto o castelo; ponto de encontro; demolir devolve 50%.
 - [Ciclo da rodada](issues/06-ciclo-da-rodada.md): Preparação de 90 s (1ª) / 60 s, adiantar paga ouro; prévia da onda; Cerco termina quando a onda morre, economia segue ativa; fim da rodada pausado: manutenção → resumo → carta; cura total das unidades no início da Preparação; vitória imediata no chefe da rodada 15; pausa sem ordens.
+- [Catálogo de cartas](issues/09-catalogo-de-cartas.md): 4 tipos (Melhoria acumulável, Desbloqueio, Poder com usos por rodada e máx. 4, Dádiva imediata); oferta de 3 com raridade 65/30/5 e contador de azar; rodadas 1–3 uma de cada tipo; filtro de cartas inúteis e peso para sinergias; reroll pago e pular; 37 cartas.
 
 ## Not yet specified
 
@@ -40,4 +41,5 @@ Um documento de design (GDD) da primeira versão jogável do jogo: uma run compl
 - Som e música: o pacote não tem áudio.
 - Salvar no meio da run.
 - Multiplayer.
+- Cartas que exigem assets inexistentes e cartas de risco e recompensa: decidido no [Catálogo de cartas](issues/09-catalogo-de-cartas.md).
 - Controle de velocidade do jogo (2x etc.): decidido no [Ciclo da rodada](issues/06-ciclo-da-rodada.md).

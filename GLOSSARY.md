@@ -21,7 +21,7 @@ Fase da rodada em que uma onda avança contra o castelo e as construções do jo
 _Evitar_: ataque (reservado ao golpe de uma unidade), combate, batalha, defesa
 
 **Escolha de carta**:
-Fase final da rodada em que o jogador escolhe uma entre três cartas oferecidas.
+Fase final da rodada em que o jogador escolhe uma carta da oferta, troca a oferta ou pula a escolha.
 _Evitar_: draft, loja, recompensa
 
 ## Mundo
@@ -83,8 +83,12 @@ _Evitar_: soldado, exército
 ## Cartas
 
 **Carta**:
-Uma recompensa escolhida na Escolha de carta que altera a run até o seu fim; pode ser Melhoria, Desbloqueio ou Poder.
+Uma recompensa escolhida na Escolha de carta; pode ser Melhoria, Desbloqueio, Poder ou Dádiva.
 _Evitar_: card, upgrade, perk
+
+**Oferta**:
+As três cartas diferentes apresentadas numa Escolha de carta.
+_Evitar_: mão, loja, opções
 
 **Melhoria**:
 Carta de efeito passivo e permanente (ex.: tropas de um tipo causam mais dano).
@@ -95,5 +99,9 @@ Carta que libera uma construção ou tipo de tropa antes indisponível na run.
 _Evitar_: unlock, tecnologia
 
 **Poder**:
-Carta que concede uma habilidade ativa de uso limitado, acionada pelo jogador.
+Carta que concede uma habilidade ativa, acionada pelo jogador, com usos que recarregam a cada rodada.
 _Evitar_: magia, feitiço, skill
+
+**Dádiva**:
+Carta de efeito único aplicado no momento da escolha (ex.: curar o castelo, ganhar recursos).
+_Evitar_: bônus, presente, recompensa instantânea
