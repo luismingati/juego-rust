@@ -14,6 +14,7 @@ use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
 use crate::units::clash::ClashBalance;
 use crate::units::decree_effects::BattleLimits;
+use crate::units::formation::FormationBalance;
 use crate::world::map::TILE;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -205,6 +206,7 @@ pub struct Balance {
     pub crests: CrestBalance,
     pub lineages: LineageBalance,
     pub clash: ClashBalance,
+    pub formation: FormationBalance,
 }
 
 impl Default for Balance {
@@ -291,6 +293,7 @@ impl Default for Balance {
             crests: CrestBalance::default(),
             lineages: LineageBalance::default(),
             clash: ClashBalance::default(),
+            formation: FormationBalance::default(),
         }
     }
 }
