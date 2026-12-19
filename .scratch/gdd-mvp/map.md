@@ -6,6 +6,10 @@ Label: wayfinder:map
 
 Um documento de design (GDD) da primeira versão jogável do jogo: uma run completa de ~15 rodadas com um rei só, detalhada o bastante para ser quebrada em tickets de implementação sem decisões de design em aberto.
 
+## Resultado
+
+GDD compilado em [`docs/GDD.md`](../../docs/GDD.md). Todos os tickets resolvidos; o que falta decidir está em "Not yet specified" e na seção "Em aberto" do GDD.
+
 ## Notes
 
 - Domínio: design de jogo (RTS 2D com rodadas e cartas), em Rust + Bevy, assets Tiny Swords (Free Pack).
