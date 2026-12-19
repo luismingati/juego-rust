@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::levels::Specialization;
 use crate::buildings::tower::TowerGun;
 use crate::game::GameSet;
 use crate::rounds::restart::RunSetup;
@@ -8,6 +9,8 @@ use crate::units::UnitKind;
 use crate::units::combat::AttackCooldown;
 use crate::world::map::{TILE, tile_to_world};
 
+pub mod levels;
+pub mod specializations;
 pub mod squads;
 pub mod view;
 
@@ -23,7 +26,11 @@ impl Plugin for BoardPlugin {
                     .before(GameSet::Ai)
                     .run_if(resource_changed::<Board>),
             );
-        app.add_plugins(squads::SquadsPlugin);
+        app.add_plugins((
+            squads::SquadsPlugin,
+            levels::LevelsPlugin,
+            specializations::SpecializationsPlugin,
+        ));
     }
 }
 
@@ -105,15 +112,28 @@ impl ConstructionKind {
 pub struct Construction {
     pub kind: ConstructionKind,
     pub level: u8,
+    pub specialization: Option<Specialization>,
 }
 
 impl Construction {
     pub const fn new(kind: ConstructionKind) -> Self {
-        Self { kind, level: 1 }
+        Self::at_level(kind, 1)
     }
 
     pub const fn at_level(kind: ConstructionKind, level: u8) -> Self {
-        Self { kind, level }
+        Self {
+            kind,
+            level,
+            specialization: None,
+        }
+    }
+
+    pub const fn specialized(kind: ConstructionKind, specialization: Specialization) -> Self {
+        Self {
+            kind,
+            level: MAX_LEVEL,
+            specialization: Some(specialization),
+        }
     }
 }
 
@@ -186,6 +206,14 @@ impl Board {
         true
     }
 
+    pub fn swap(&mut self, from: Lot, to: Lot) -> bool {
+        let (Some(a), Some(b)) = (self.index(from), self.index(to)) else {
+            return false;
+        };
+        self.lots.swap(a, b);
+        true
+    }
+
     pub fn is_free(&self, lot: Lot) -> bool {
         self.contains(lot) && self.content(lot).is_none()
     }
@@ -252,23 +280,26 @@ pub fn cross(board: &Board, lot: Lot) -> impl Iterator<Item = Lot> + '_ {
 
 pub fn houses_around(board: &Board, lot: Lot) -> u32 {
     cross(board, lot)
-        .filter(|near| {
-            board
-                .construction(*near)
-                .is_some_and(|c| c.kind == ConstructionKind::House)
-        })
-        .count() as u32
+        .filter_map(|near| board.construction(near))
+        .filter(|c| c.kind == ConstructionKind::House)
+        .map(|c| c.level as u32)
+        .sum()
 }
 
 pub fn market_income(board: &Board, balance: &BoardBalance) -> u32 {
-    board.count(ConstructionKind::Market) as u32 * balance.market_income
+    board
+        .constructions()
+        .filter(|(_, c)| c.kind == ConstructionKind::Market)
+        .map(|(_, c)| c.level as u32 * balance.market_income)
+        .sum()
 }
 
 pub fn raised(current: Option<Construction>, kind: ConstructionKind) -> Construction {
     match current {
-        Some(existing) if existing.kind == kind => {
-            Construction::at_level(kind, (existing.level + 1).min(MAX_LEVEL))
-        }
+        Some(existing) if existing.kind == kind => Construction {
+            level: (existing.level + 1).min(MAX_LEVEL),
+            ..existing
+        },
         _ => Construction::new(kind),
     }
 }

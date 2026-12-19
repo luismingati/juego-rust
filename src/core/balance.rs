@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::BoardBalance;
+use crate::board::levels::ConstructionBalance;
 use crate::buildings::BuildingKind;
 use crate::cards::CardId;
 use crate::rounds::RoundBalance;
@@ -158,6 +159,7 @@ pub struct Balance {
     pub waves: WaveBalance,
     pub rounds: RoundBalance,
     pub board: BoardBalance,
+    pub constructions: ConstructionBalance,
     pub cards: CardBalance,
     pub castle: BuildingStats,
     pub house: BuildingStats,
@@ -214,6 +216,7 @@ impl Default for Balance {
             waves: WaveBalance::default(),
             rounds: RoundBalance::default(),
             board: BoardBalance::default(),
+            constructions: ConstructionBalance::default(),
             cards: CardBalance::default(),
             castle: BuildingStats {
                 size: IVec2::new(5, 3),

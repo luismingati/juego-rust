@@ -1,0 +1,779 @@
+use bevy::prelude::*;
+
+use crate::board::levels::{
+    Specialization, SpecializationBalance, TroopRank, tower_damage_factor, troop_rank,
+};
+use crate::board::squads::SquadMember;
+use crate::board::{Board, BoardBuilding};
+use crate::buildings::tower::TowerGun;
+use crate::core::balance::Balance;
+use crate::game::GameSet;
+use crate::units::combat::{
+    AttackCooldown, CombatStep, DamageScale, Health, LastAttacker, Strike, Swing, are_enemies,
+    in_range,
+};
+use crate::units::troops::{Healed, Projectile, healed, in_sweep, splash_victims, sweep_victims};
+use crate::units::{Team, Unit};
+
+pub struct SpecializationsPlugin;
+
+impl Plugin for SpecializationsPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            FixedUpdate,
+            (equip_squad_members, equip_board_towers).before(GameSet::Ai),
+        )
+        .add_systems(FixedUpdate, refresh_troop_damage.in_set(GameSet::Ai))
+        .add_systems(
+            FixedUpdate,
+            (
+                scale_tower_arrows,
+                hasten_towers,
+                extend_spears,
+                spend_charges,
+            )
+                .in_set(CombatStep::Deliver),
+        )
+        .add_systems(
+            FixedUpdate,
+            (
+                burn_around_hits,
+                pierce_behind_hits,
+                block_hits,
+                spread_heals,
+            )
+                .chain()
+                .in_set(GameSet::Combat)
+                .after(CombatStep::Apply),
+        );
+    }
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct SplashShots {
+    pub radius: f32,
+    pub fraction: f32,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct PiercingShots {
+    pub reach: f32,
+    pub half_width: f32,
+    pub fraction: f32,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct DamageBlock(pub f32);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Berserk {
+    pub max_bonus: f32,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct LongSpear {
+    pub reach: f32,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct ChargeAttack {
+    pub factor: f32,
+    pub cooldown: f32,
+    pub remaining: f32,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct AreaHeal {
+    pub radius: f32,
+    pub fraction: f32,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Blessing {
+    pub radius: f32,
+    pub bonus: f32,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct RapidFire {
+    pub interval: f32,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct TowerRank(pub f32);
+
+pub fn berserk_factor(max_bonus: f32, health_fraction: f32) -> f32 {
+    1.0 + max_bonus * (1.0 - health_fraction.clamp(0.0, 1.0))
+}
+
+pub fn charge_factor(charge: Option<&ChargeAttack>) -> f32 {
+    match charge {
+        Some(charge) if charge.remaining <= 0.0 => charge.factor,
+        _ => 1.0,
+    }
+}
+
+pub fn blessing_factor(pos: Vec2, team: Team, blessers: &[(Team, Vec2, Blessing)]) -> f32 {
+    let bonus = blessers
+        .iter()
+        .filter(|(other, at, blessing)| *other == team && in_range(pos, *at, blessing.radius))
+        .map(|(_, _, blessing)| blessing.bonus)
+        .fold(0.0, f32::max);
+    1.0 + bonus
+}
+
+pub fn blocked(health: Health, damage: f32, block: f32) -> Health {
+    healed(health, damage * block.clamp(0.0, 1.0))
+}
+
+pub fn equip_specialization(
+    troop: &mut EntityCommands,
+    specialization: Specialization,
+    balance: &Balance,
+) {
+    let s: &SpecializationBalance = &balance.constructions.specializations;
+    match specialization {
+        Specialization::FireArrows => {
+            troop.insert(SplashShots {
+                radius: s.fire_radius,
+                fraction: s.fire_damage,
+            });
+        }
+        Specialization::PiercingArrows => {
+            troop.insert(PiercingShots {
+                reach: s.pierce_reach,
+                half_width: s.pierce_half_width,
+                fraction: s.pierce_damage,
+            });
+        }
+        Specialization::Shieldbearers => {
+            troop.insert(DamageBlock(s.shield_block));
+        }
+        Specialization::Berserkers => {
+            troop.insert(Berserk {
+                max_bonus: s.berserk_max_bonus,
+            });
+        }
+        Specialization::LongSpears => {
+            troop.insert(LongSpear {
+                reach: s.long_spear_reach,
+            });
+        }
+        Specialization::Charge => {
+            troop.insert(ChargeAttack {
+                factor: s.charge_damage,
+                cooldown: s.charge_cooldown_secs,
+                remaining: 0.0,
+            });
+        }
+        Specialization::AreaHeal => {
+            troop.insert(AreaHeal {
+                radius: s.area_heal_radius,
+                fraction: s.area_heal_fraction,
+            });
+        }
+        Specialization::Blessing => {
+            troop.insert(Blessing {
+                radius: s.blessing_radius,
+                bonus: s.blessing_damage,
+            });
+        }
+        Specialization::Incendiary => {
+            troop.insert(SplashShots {
+                radius: s.incendiary_radius,
+                fraction: s.incendiary_damage,
+            });
+        }
+        Specialization::RapidFire => {
+            troop.insert(RapidFire {
+                interval: balance.tower_attack.attack_interval * s.rapid_fire_interval,
+            });
+        }
+    }
+}
+
+fn equip_squad_members(
+    mut commands: Commands,
+    balance: Res<Balance>,
+    board: Res<Board>,
+    mut troops: Query<(Entity, &SquadMember, &mut Health), Added<SquadMember>>,
+) {
+    for (entity, member, mut health) in &mut troops {
+        let Some(construction) = board.construction(member.lot) else {
+            continue;
+        };
+        let rank = troop_rank(construction.level, &balance.constructions);
+        *health = Health::full(health.max * rank.health);
+        let mut troop = commands.entity(entity);
+        troop.insert((rank, DamageScale(rank.damage)));
+        if let Some(specialization) = construction.specialization {
+            equip_specialization(&mut troop, specialization, &balance);
+        }
+    }
+}
+
+fn equip_board_towers(
+    mut commands: Commands,
+    balance: Res<Balance>,
+    towers: Query<(Entity, &BoardBuilding), (Added<BoardBuilding>, With<TowerGun>)>,
+) {
+    for (entity, building) in &towers {
+        let construction = building.construction;
+        let mut tower = commands.entity(entity);
+        tower.insert(TowerRank(tower_damage_factor(
+            construction.level,
+            &balance.constructions,
+        )));
+        if let Some(specialization) = construction.specialization {
+            equip_specialization(&mut tower, specialization, &balance);
+        }
+    }
+}
+
+type Fighter<'a> = (
+    &'a TroopRank,
+    &'a Team,
+    &'a Transform,
+    &'a Health,
+    Option<&'a Berserk>,
+    Option<&'a mut ChargeAttack>,
+    &'a mut DamageScale,
+);
+
+fn refresh_troop_damage(
+    time: Res<Time>,
+    mut troops: Query<Fighter>,
+    blessers: Query<(&Team, &Transform, &Blessing)>,
+) {
+    let blessers: Vec<(Team, Vec2, Blessing)> = blessers
+        .iter()
+        .map(|(team, t, blessing)| (*team, t.translation.truncate(), *blessing))
+        .collect();
+    let dt = time.delta_secs();
+    for (rank, team, transform, health, berserk, mut charge, mut scale) in &mut troops {
+        if let Some(charge) = charge.as_deref_mut() {
+            charge.remaining = (charge.remaining - dt).max(0.0);
+        }
+        let rage = berserk.map_or(1.0, |b| berserk_factor(b.max_bonus, health.fraction()));
+        let blessing = blessing_factor(transform.translation.truncate(), *team, &blessers);
+        let wanted = rank.damage * rage * blessing * charge_factor(charge.as_deref());
+        if scale.0 != wanted {
+            scale.0 = wanted;
+        }
+    }
+}
+
+fn scale_tower_arrows(
+    mut arrows: Query<&mut Projectile, Added<Projectile>>,
+    towers: Query<&TowerRank>,
+) {
+    for mut arrow in &mut arrows {
+        if let Ok(rank) = towers.get(arrow.shooter) {
+            arrow.damage *= rank.0;
+        }
+    }
+}
+
+fn hasten_towers(mut towers: Query<(&RapidFire, &mut AttackCooldown)>) {
+    for (rapid, mut cooldown) in &mut towers {
+        if cooldown.0 > rapid.interval {
+            cooldown.0 = rapid.interval;
+        }
+    }
+}
+
+fn spend_charges(mut swings: MessageReader<Swing>, mut chargers: Query<&mut ChargeAttack>) {
+    for swing in swings.read() {
+        if let Ok(mut charge) = chargers.get_mut(swing.attacker)
+            && charge.remaining <= 0.0
+        {
+            charge.remaining = charge.cooldown;
+        }
+    }
+}
+
+fn extend_spears(
+    balance: Res<Balance>,
+    mut swings: MessageReader<Swing>,
+    spears: Query<(&Team, &LongSpear)>,
+    targets: Query<(Entity, &Team, &Transform), (With<Unit>, With<Health>)>,
+    mut strikes: MessageWriter<Strike>,
+) {
+    let mut hits = Vec::new();
+    for swing in swings.read() {
+        let Ok((team, spear)) = spears.get(swing.attacker) else {
+            continue;
+        };
+        let reach = balance.combat(swing.kind).range;
+        let half_width = balance.lancer_sweep_half_width;
+        let beyond = targets
+            .iter()
+            .filter(|(entity, other, _)| *entity != swing.target && are_enemies(*team, **other))
+            .map(|(entity, _, t)| (entity, t.translation.truncate()))
+            .filter(|(_, pos)| !in_sweep(swing.from, swing.to, reach, half_width, *pos));
+        let victims = sweep_victims(swing.from, swing.to, spear.reach, half_width, beyond);
+        hits.extend(victims.into_iter().map(|victim| Strike {
+            attacker: swing.attacker,
+            target: victim,
+            damage: swing.damage,
+        }));
+    }
+    strikes.write_batch(hits);
+}
+
+type Victims<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Team,
+        &'static Transform,
+        &'static mut Health,
+    ),
+    With<Unit>,
+>;
+
+fn living_enemies(victims: &Victims, team: Team, except: Entity) -> Vec<(Entity, Vec2)> {
+    victims
+        .iter()
+        .filter(|(entity, other, _, health)| {
+            *entity != except && are_enemies(team, **other) && !health.is_dead()
+        })
+        .map(|(entity, _, t, _)| (entity, t.translation.truncate()))
+        .collect()
+}
+
+fn wound(commands: &mut Commands, victims: &mut Victims, attacker: Entity, hits: &[(Entity, f32)]) {
+    for &(victim, damage) in hits {
+        if let Ok((_, _, _, mut health)) = victims.get_mut(victim) {
+            health.current -= damage;
+            commands.entity(victim).insert(LastAttacker(attacker));
+        }
+    }
+}
+
+fn target_pos(victims: &Victims, target: Entity) -> Option<Vec2> {
+    victims
+        .get(target)
+        .ok()
+        .map(|(_, _, t, _)| t.translation.truncate())
+}
+
+fn burn_around_hits(
+    mut commands: Commands,
+    mut strikes: MessageReader<Strike>,
+    shooters: Query<(&Team, &SplashShots)>,
+    mut victims: Victims,
+) {
+    for strike in strikes.read() {
+        let Ok((team, splash)) = shooters.get(strike.attacker) else {
+            continue;
+        };
+        let Some(center) = target_pos(&victims, strike.target) else {
+            continue;
+        };
+        let around = living_enemies(&victims, *team, strike.target);
+        let hits: Vec<(Entity, f32)> = splash_victims(center, splash.radius, around)
+            .into_iter()
+            .map(|victim| (victim, strike.damage * splash.fraction))
+            .collect();
+        wound(&mut commands, &mut victims, strike.attacker, &hits);
+    }
+}
+
+fn pierce_behind_hits(
+    mut commands: Commands,
+    mut strikes: MessageReader<Strike>,
+    shooters: Query<(&Team, &Transform, &PiercingShots)>,
+    mut victims: Victims,
+) {
+    for strike in strikes.read() {
+        let Ok((team, shooter, pierce)) = shooters.get(strike.attacker) else {
+            continue;
+        };
+        let Some(hit) = target_pos(&victims, strike.target) else {
+            continue;
+        };
+        let heading = (hit - shooter.translation.truncate()).normalize_or(Vec2::X);
+        let behind = living_enemies(&victims, *team, strike.target);
+        let hits: Vec<(Entity, f32)> =
+            sweep_victims(hit, hit + heading, pierce.reach, pierce.half_width, behind)
+                .into_iter()
+                .map(|victim| (victim, strike.damage * pierce.fraction))
+                .collect();
+        wound(&mut commands, &mut victims, strike.attacker, &hits);
+    }
+}
+
+fn block_hits(mut strikes: MessageReader<Strike>, mut shields: Query<(&DamageBlock, &mut Health)>) {
+    for strike in strikes.read() {
+        if let Ok((block, mut health)) = shields.get_mut(strike.target) {
+            *health = blocked(*health, strike.damage, block.0);
+        }
+    }
+}
+
+fn spread_heals(
+    balance: Res<Balance>,
+    mut heals: MessageReader<Healed>,
+    healers: Query<(&Team, &AreaHeal)>,
+    mut patients: Query<(Entity, &Team, &Transform, &mut Health), With<Unit>>,
+) {
+    let amount = balance.monk_heal;
+    for heal in heals.read() {
+        let Ok((team, area)) = healers.get(heal.healer) else {
+            continue;
+        };
+        for (entity, other, transform, mut health) in &mut patients {
+            let near = in_range(heal.to, transform.translation.truncate(), area.radius);
+            if entity == heal.target || other != team || !near || health.is_dead() {
+                continue;
+            }
+            *health = healed(*health, amount * area.fraction);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::levels::ChooseSpecialization;
+    use crate::board::{Construction, ConstructionKind, Lot, lot_center};
+    use crate::core::grid::world_to_tile;
+    use crate::core::sim::Sim;
+    use crate::units::UnitKind;
+
+    fn still_sim() -> Sim {
+        Sim::with_balance(|b| {
+            for kind in [
+                UnitKind::Warrior,
+                UnitKind::Lancer,
+                UnitKind::Archer,
+                UnitKind::Monk,
+            ] {
+                b.unit_mut(kind).speed = 0.0;
+            }
+        })
+    }
+
+    fn enlist(sim: &mut Sim, unit: Entity, specialization: Option<Specialization>) {
+        let balance = sim.resource::<Balance>();
+        let rank = TroopRank {
+            health: 1.0,
+            damage: 1.0,
+        };
+        let mut commands = sim.world_mut().commands();
+        let mut troop = commands.entity(unit);
+        troop.insert((rank, DamageScale(rank.damage)));
+        if let Some(specialization) = specialization {
+            equip_specialization(&mut troop, specialization, &balance);
+        }
+        sim.world_mut().flush();
+    }
+
+    fn lost(sim: &Sim, unit: Entity) -> f32 {
+        let health = sim.get::<Health>(unit);
+        health.max - health.current
+    }
+
+    fn first_hit(sim: &mut Sim, victim: Entity) -> f32 {
+        assert!(sim.run_until(5.0, |sim| lost(sim, victim) > 0.0));
+        lost(sim, victim)
+    }
+
+    fn target_tile(kind: UnitKind) -> IVec2 {
+        match kind {
+            UnitKind::Archer => IVec2::new(14, 10),
+            _ => IVec2::new(11, 10),
+        }
+    }
+
+    fn bystander_hurt(kind: UnitKind, beside: IVec2, choice: Option<Specialization>) -> bool {
+        let mut sim = still_sim();
+        let shooter = sim.spawn_player(kind, IVec2::new(10, 10));
+        enlist(&mut sim, shooter, choice);
+        sim.spawn_enemy(UnitKind::Warrior, target_tile(kind));
+        let bystander = sim.spawn_enemy(UnitKind::Warrior, beside);
+        sim.run_secs(3.0);
+        lost(&sim, bystander) > 0.0
+    }
+
+    #[test]
+    fn berserk_hits_harder_when_wounded_and_charge_spikes_only_when_ready() {
+        assert_eq!(berserk_factor(1.0, 1.0), 1.0);
+        assert_eq!(berserk_factor(1.0, 0.25), 1.75);
+        assert_eq!(berserk_factor(1.0, -3.0), 2.0);
+        let mut charge = ChargeAttack {
+            factor: 3.0,
+            cooldown: 6.0,
+            remaining: 0.0,
+        };
+        assert_eq!(charge_factor(Some(&charge)), 3.0);
+        charge.remaining = 1.0;
+        assert_eq!(charge_factor(Some(&charge)), 1.0);
+        assert_eq!(charge_factor(None), 1.0);
+    }
+
+    #[test]
+    fn blessing_needs_an_allied_monk_in_radius() {
+        let blessing = Blessing {
+            radius: 100.0,
+            bonus: 0.3,
+        };
+        let monks = [(Team::Player, Vec2::ZERO, blessing)];
+        assert!((blessing_factor(Vec2::new(50.0, 0.0), Team::Player, &monks) - 1.3).abs() < 1e-6);
+        assert_eq!(
+            blessing_factor(Vec2::new(150.0, 0.0), Team::Player, &monks),
+            1.0
+        );
+        assert_eq!(blessing_factor(Vec2::ZERO, Team::Enemy, &monks), 1.0);
+    }
+
+    #[test]
+    fn shields_give_back_a_share_of_each_hit() {
+        let hit = Health {
+            current: 60.0,
+            max: 100.0,
+        };
+        assert_eq!(blocked(hit, 20.0, 0.4).current, 68.0);
+        assert_eq!(blocked(hit, 200.0, 0.4).current, 100.0);
+    }
+
+    #[test]
+    fn archery_fire_arrows_burn_the_enemy_beside_the_target() {
+        let beside = IVec2::new(14, 11);
+        assert!(!bystander_hurt(UnitKind::Archer, beside, None));
+        assert!(!bystander_hurt(
+            UnitKind::Archer,
+            beside,
+            Some(Specialization::PiercingArrows)
+        ));
+        assert!(bystander_hurt(
+            UnitKind::Archer,
+            beside,
+            Some(Specialization::FireArrows)
+        ));
+    }
+
+    #[test]
+    fn archery_piercing_arrows_hit_the_enemy_behind_the_target() {
+        let behind = IVec2::new(16, 10);
+        assert!(!bystander_hurt(UnitKind::Archer, behind, None));
+        assert!(!bystander_hurt(
+            UnitKind::Archer,
+            behind,
+            Some(Specialization::FireArrows)
+        ));
+        assert!(bystander_hurt(
+            UnitKind::Archer,
+            behind,
+            Some(Specialization::PiercingArrows)
+        ));
+    }
+
+    #[test]
+    fn lancery_long_spears_reach_the_second_rank() {
+        let second_rank = IVec2::new(13, 10);
+        assert!(!bystander_hurt(UnitKind::Lancer, second_rank, None));
+        assert!(!bystander_hurt(
+            UnitKind::Lancer,
+            second_rank,
+            Some(Specialization::Charge)
+        ));
+        assert!(bystander_hurt(
+            UnitKind::Lancer,
+            second_rank,
+            Some(Specialization::LongSpears)
+        ));
+    }
+
+    fn opening_and_next_hit(kind: UnitKind, choice: Option<Specialization>) -> (f32, f32) {
+        let mut sim = still_sim();
+        let fighter = sim.spawn_player(kind, IVec2::new(10, 10));
+        enlist(&mut sim, fighter, choice);
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(11, 10));
+        sim.edit::<Health>(enemy, |h| *h = Health::full(1000.0));
+        let opening = first_hit(&mut sim, enemy);
+        assert!(sim.run_until(5.0, |sim| lost(sim, enemy) > opening));
+        (opening, lost(&sim, enemy) - opening)
+    }
+
+    #[test]
+    fn lancery_charge_triples_the_opening_blow() {
+        let (plain, plain_next) = opening_and_next_hit(UnitKind::Lancer, None);
+        let (charged, charged_next) =
+            opening_and_next_hit(UnitKind::Lancer, Some(Specialization::Charge));
+        let balance = Balance::default();
+        assert!((plain - balance.lancer_combat.damage).abs() < 1e-3);
+        assert!((charged - 3.0 * plain).abs() < 1e-3);
+        assert!((charged_next - plain_next).abs() < 1e-3);
+    }
+
+    fn damage_taken(choice: Option<Specialization>, starting_health: f32) -> (f32, f32) {
+        let mut sim = still_sim();
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 10));
+        enlist(&mut sim, warrior, choice);
+        sim.edit::<Health>(warrior, |h| *h = Health::full(1000.0));
+        sim.edit::<Health>(warrior, |h| h.current = starting_health);
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(11, 10));
+        sim.edit::<Health>(enemy, |h| *h = Health::full(1000.0));
+        let dealt = first_hit(&mut sim, enemy);
+        sim.run_secs(3.0);
+        (dealt, 1000.0 - sim.get::<Health>(warrior).current)
+    }
+
+    #[test]
+    fn barracks_shieldbearers_block_damage_and_berserkers_hit_harder_when_hurt() {
+        let (plain_dealt, plain_taken) = damage_taken(None, 1000.0);
+        let (_, shield_taken) = damage_taken(Some(Specialization::Shieldbearers), 1000.0);
+        assert!(plain_taken > 0.0);
+        assert!((shield_taken - plain_taken * 0.6).abs() < 1e-2);
+        let (healthy_rage, _) = damage_taken(Some(Specialization::Berserkers), 1000.0);
+        let (hurt_rage, _) = damage_taken(Some(Specialization::Berserkers), 250.0);
+        assert!((healthy_rage - plain_dealt).abs() < 1e-3);
+        assert!((hurt_rage - plain_dealt * 1.75).abs() < 0.1);
+    }
+
+    fn healed_patients(choice: Option<Specialization>) -> usize {
+        let mut sim = still_sim();
+        let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(10, 10));
+        enlist(&mut sim, monk, choice);
+        let patients = [IVec2::new(11, 10), IVec2::new(11, 11)]
+            .map(|tile| sim.spawn_player(UnitKind::Warrior, tile));
+        for patient in patients {
+            sim.edit::<Health>(patient, |h| h.current = 10.0);
+        }
+        sim.run_secs(0.5);
+        patients
+            .iter()
+            .filter(|p| sim.get::<Health>(**p).current > 10.0)
+            .count()
+    }
+
+    #[test]
+    fn monastery_area_heal_mends_everyone_around_the_patient() {
+        assert_eq!(healed_patients(None), 1);
+        assert_eq!(healed_patients(Some(Specialization::Blessing)), 1);
+        assert_eq!(healed_patients(Some(Specialization::AreaHeal)), 2);
+    }
+
+    fn blessed_hit(choice: Option<Specialization>) -> f32 {
+        let mut sim = still_sim();
+        let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(9, 10));
+        enlist(&mut sim, monk, choice);
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 10));
+        enlist(&mut sim, warrior, None);
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(11, 10));
+        first_hit(&mut sim, enemy)
+    }
+
+    #[test]
+    fn monastery_blessing_makes_nearby_allies_hit_harder() {
+        let plain = blessed_hit(None);
+        assert!((blessed_hit(Some(Specialization::AreaHeal)) - plain).abs() < 1e-3);
+        assert!((blessed_hit(Some(Specialization::Blessing)) - plain * 1.3).abs() < 1e-3);
+    }
+
+    fn tower_sim(construction: Construction) -> (Sim, IVec2) {
+        let mut sim = still_sim();
+        let lot = Lot::new(2, 1);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(lot, construction);
+        sim.step();
+        let size = sim.resource::<Board>().size();
+        let base = world_to_tile(lot_center(size, lot)) + IVec2::new(4, 0);
+        (sim, base)
+    }
+
+    fn tower_splashes(construction: Construction) -> bool {
+        let (mut sim, base) = tower_sim(construction);
+        sim.spawn_enemy(UnitKind::Warrior, base);
+        let beside = sim.spawn_enemy(UnitKind::Warrior, base + IVec2::new(0, 1));
+        sim.edit::<Health>(beside, |h| *h = Health::full(1000.0));
+        sim.run_secs(3.0);
+        lost(&sim, beside) > 0.0
+    }
+
+    fn tower_damage_in(construction: Construction, secs: f32) -> f32 {
+        let (mut sim, base) = tower_sim(construction);
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, base);
+        sim.edit::<Health>(enemy, |h| *h = Health::full(10_000.0));
+        sim.run_secs(secs);
+        lost(&sim, enemy)
+    }
+
+    #[test]
+    fn tower_incendiary_burns_around_and_rapid_fire_shoots_twice_as_often() {
+        let tower = ConstructionKind::Tower;
+        let plain = Construction::at_level(tower, 3);
+        let fire = Construction::specialized(tower, Specialization::Incendiary);
+        let rapid = Construction::specialized(tower, Specialization::RapidFire);
+        assert!(!tower_splashes(plain));
+        assert!(!tower_splashes(rapid));
+        assert!(tower_splashes(fire));
+        let normal = tower_damage_in(plain, 4.5);
+        let fast = tower_damage_in(rapid, 4.5);
+        assert!(fast >= normal * 1.6, "{fast} vs {normal}");
+    }
+
+    #[test]
+    fn tower_level_raises_its_arrow_damage() {
+        let tower = ConstructionKind::Tower;
+        let first = tower_damage_in(Construction::new(tower), 0.6);
+        let third = tower_damage_in(Construction::at_level(tower, 3), 0.6);
+        let balance = Balance::default();
+        assert!((first - balance.tower_attack.damage).abs() < 1e-3);
+        let factor = tower_damage_factor(3, &balance.constructions);
+        assert!((third - balance.tower_attack.damage * factor).abs() < 1e-3);
+    }
+
+    #[test]
+    fn squads_from_specialized_level_three_buildings_carry_their_traits() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        let center = sim.resource::<Board>().center();
+        let archery = Lot::new(0, 0);
+        {
+            let mut board = sim.world_mut().resource_mut::<Board>();
+            board.place(
+                center,
+                Construction::at_level(ConstructionKind::Barracks, MAX),
+            );
+            board.place(
+                archery,
+                Construction::at_level(ConstructionKind::Archery, 2),
+            );
+        }
+        sim.world_mut().write_message(ChooseSpecialization {
+            lot: center,
+            specialization: Specialization::Shieldbearers,
+        });
+        sim.step();
+        sim.world_mut().write_message(crate::rounds::StartBattle);
+        sim.step();
+        sim.step();
+        sim.step();
+        let balance = sim.resource::<Balance>();
+        let troops: Vec<(SquadMember, Health, TroopRank, bool)> = sim
+            .world_mut()
+            .query::<(&SquadMember, &Health, &TroopRank, Has<DamageBlock>)>()
+            .iter(sim.world())
+            .map(|(m, h, r, b)| (*m, *h, *r, b))
+            .collect();
+        assert!(!troops.is_empty());
+        for (member, health, rank, shielded) in troops {
+            let level = if member.lot == center { MAX } else { 2 };
+            assert_eq!(rank, troop_rank(level, &balance.constructions));
+            assert_eq!(shielded, member.lot == center);
+            let kind = if member.lot == center {
+                UnitKind::Warrior
+            } else {
+                UnitKind::Archer
+            };
+            assert_eq!(health.max, balance.combat(kind).max_health * rank.health);
+        }
+    }
+
+    const MAX: u8 = crate::board::MAX_LEVEL;
+}

@@ -15,8 +15,8 @@ Spec: [Reino de cartas](../spec.md)
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Testes puros: subir nível só com a mesma construção, teto 3, atributos por nível.
-- [ ] Teste de simulação: nível 3 abre a escolha, e cada Especialização muda o comportamento em Batalha (um teste por construção).
-- [ ] Teste de simulação: mover uma construção cobra ouro e mantém o nível.
+- [x] Testes puros: subir nível só com a mesma construção, teto 3, atributos por nível.
+- [x] Teste de simulação: nível 3 abre a escolha, e cada Especialização muda o comportamento em Batalha (um teste por construção).
+- [x] Teste de simulação: mover uma construção cobra ouro e mantém o nível.

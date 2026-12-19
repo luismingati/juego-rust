@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
-use crate::board::view::{LotHighlights, construction_image_path};
+use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_path};
 use crate::board::{Board, Lot, lot_at};
 use crate::buildings::Building;
 use crate::cards::effects::PlayerCards;
@@ -46,7 +46,7 @@ impl Plugin for HandViewPlugin {
                     rebuild_hand,
                     refresh_hand_bar,
                     lift_cards,
-                    highlight_lots,
+                    highlight_lots.in_set(ChooseLotHighlights),
                 )
                     .chain()
                     .after(WorldInput),
@@ -435,7 +435,7 @@ impl HandState<'_, '_> {
         };
         let lot = card_def(card)
             .needs_lot()
-            .then(|| self.board.free_lots().next())
+            .then(|| valid_lots(card, &self.board).first().copied())
             .flatten();
         validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards).err()
     }

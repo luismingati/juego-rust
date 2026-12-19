@@ -5,9 +5,11 @@ pub mod end_screen;
 pub mod hand_view;
 pub mod hud;
 pub mod kit;
+pub mod move_view;
 pub mod pointer;
 pub mod powers_view;
 pub mod round_view;
+pub mod specialization_view;
 pub mod spoils_view;
 pub mod wave_preview;
 
@@ -28,6 +30,8 @@ impl Plugin for UiPlugin {
             hand_view::HandViewPlugin,
             wave_preview::WavePreviewPlugin,
             end_screen::EndScreenPlugin,
+            specialization_view::SpecializationViewPlugin,
+            move_view::MoveViewPlugin,
         ));
     }
 }

@@ -13,13 +13,19 @@ impl Plugin for BoardSpritesPlugin {
             Update,
             (
                 draw_lots.run_if(resource_changed::<Board>),
-                paint_lot_highlights,
+                paint_lot_highlights.in_set(PaintLotHighlights),
                 attach_board_building_sprites,
             )
                 .chain(),
         );
     }
 }
+
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ChooseLotHighlights;
+
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PaintLotHighlights;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct LotFrame(Lot);
