@@ -9,8 +9,10 @@ use crate::map::Footprint;
 use crate::modifiers::{DamageBlocked, block_fraction, blocked_damage, combat_stats, upgrades_for};
 use crate::orders::{Order, OrderKind};
 use crate::powers::{WarCryBuff, damage_factor};
+use crate::round::Starving;
 use crate::sprites::Sheet;
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
+use crate::upkeep::hunger_damage_factor;
 
 pub struct CombatPlugin;
 
@@ -241,12 +243,15 @@ fn resolve_attacks(
         &mut AttackCooldown,
         &mut Facing,
         Option<&WarCryBuff>,
+        Has<Starving>,
     )>,
     targets: Query<(&Team, &Transform, Option<&Footprint>), With<Health>>,
     mut swings: MessageWriter<Swing>,
 ) {
     let mut started = Vec::new();
-    for (entity, kind, team, target, transform, mut cooldown, mut facing, buff) in &mut attackers {
+    for (entity, kind, team, target, transform, mut cooldown, mut facing, buff, starving) in
+        &mut attackers
+    {
         let Ok((target_team, target_transform, footprint)) = targets.get(target.0) else {
             continue;
         };
@@ -269,7 +274,9 @@ fn resolve_attacks(
             target: target.0,
             from,
             to,
-            damage: stats.damage * damage_factor(buff),
+            damage: stats.damage
+                * damage_factor(buff)
+                * hunger_damage_factor(starving, &balance.upkeep),
         });
     }
     swings.write_batch(started);

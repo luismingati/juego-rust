@@ -6,10 +6,10 @@ Spec: [MVP jogável](../spec.md)
 
 **Blocked by:** 04, 09
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Teste unitário: ordem de alimentação com carne insuficiente.
-- [ ] Teste de simulação: unidade sem carne entra em Fome, causa menos dano e não é curada na Preparação seguinte.
-- [ ] Teste de simulação: a Fome dura só uma rodada.
-- [ ] Teste de simulação: toco volta a ser árvore após as rodadas definidas; ovelhas renascem até o limite.
-- [ ] No jogo, o resumo aparece por 3 s com os números da rodada.
+- [x] Teste unitário: ordem de alimentação com carne insuficiente.
+- [x] Teste de simulação: unidade sem carne entra em Fome, causa menos dano e não é curada na Preparação seguinte.
+- [x] Teste de simulação: a Fome dura só uma rodada.
+- [x] Teste de simulação: toco volta a ser árvore após as rodadas definidas; ovelhas renascem até o limite.
+- [x] No jogo, o resumo aparece por 3 s com os números da rodada.

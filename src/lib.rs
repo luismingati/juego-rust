@@ -28,8 +28,10 @@ pub mod selection;
 #[cfg(test)]
 pub mod sim;
 pub mod sprites;
+pub mod summary_view;
 pub mod tower;
 pub mod troops;
 pub mod units;
 pub mod unlocks;
+pub mod upkeep;
 pub mod waves;
