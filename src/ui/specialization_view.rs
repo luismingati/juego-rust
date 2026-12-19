@@ -1,6 +1,4 @@
-use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::levels::{
     ChooseSpecialization, Specialization, pending_specialization, specialization_options,
@@ -8,47 +6,26 @@ use crate::board::levels::{
 use crate::board::view::construction_image_path;
 use crate::board::{Board, Construction, ConstructionKind, Lot};
 use crate::rounds::RunPhase;
-use crate::ui::hand_view::SPECIALIZE_FIRST_HINT;
-use crate::ui::kit::{
-    ALERT_INK, CREAM, MUTED_INK, Skin, Tint, bold_text, centered_text, full_screen_shade,
-    set_display, skin_image,
+use crate::ui::choice_view::{
+    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceReveal, ChoiceScreenSet, PendingChoice,
 };
-use crate::ui::pointer::BlocksWorldPointer;
+use crate::ui::hand_view::SPECIALIZE_FIRST_HINT;
 
 pub struct SpecializationViewPlugin;
 
 impl Plugin for SpecializationViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_observer(press_choice)
-            .add_systems(Startup, spawn_choice_screen)
-            .add_systems(Update, (show_choice_screen, rebuild_choices).chain());
+        app.add_systems(
+            Update,
+            (offer_specialization, pick_specialization).before(ChoiceScreenSet),
+        );
         if std::env::var("JUEGO_SCREENSHOT").is_ok()
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("specialize")
         {
-            app.add_systems(Update, run_specialize_demo);
+            app.add_systems(Update, run_specialize_demo.before(offer_specialization));
         }
     }
 }
-
-#[derive(Component)]
-struct ChoiceScreen;
-
-#[derive(Component)]
-struct ChoiceRow;
-
-#[derive(Component)]
-struct ChoiceTitle;
-
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-struct ChoiceButton {
-    lot: Lot,
-    specialization: Specialization,
-}
-
-const RIBBON_SIZE: Vec2 = Vec2::new(420.0, 72.0);
-const CHOICE_SIZE: Vec2 = Vec2::new(230.0, 250.0);
-const ART_HEIGHT: f32 = 80.0;
-const BACKDROP: Color = Color::srgba(0.04, 0.05, 0.07, 0.55);
 
 pub fn choice_title(kind: ConstructionKind) -> String {
     format!(
@@ -63,174 +40,86 @@ pub fn awaiting_choice(phase: RunPhase, board: &Board) -> Option<(Lot, Construct
         .flatten()
 }
 
-fn spawn_choice_screen(mut commands: Commands, asset_server: Res<AssetServer>) {
-    commands
-        .spawn((
-            Name::new("SpecializationScreen"),
-            ChoiceScreen,
-            BlocksWorldPointer,
-            Hovered::default(),
-            full_screen_shade(),
-            BackgroundColor(BACKDROP),
-            GlobalZIndex(7),
-        ))
-        .with_children(|screen| {
-            screen
-                .spawn((
-                    Node {
-                        width: Val::Px(RIBBON_SIZE.x),
-                        height: Val::Px(RIBBON_SIZE.y),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        padding: UiRect::bottom(Val::Px(10.0)),
-                        margin: UiRect::bottom(Val::Px(-12.0)),
-                        ..default()
-                    },
-                    skin_image(&asset_server, Skin::Ribbon(Tint::Blue)),
-                    GlobalZIndex(8),
-                ))
-                .with_child(bold_text("Especialização", 30.0));
-            screen
-                .spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        row_gap: Val::Px(14.0),
-                        padding: UiRect::new(
-                            Val::Px(40.0),
-                            Val::Px(40.0),
-                            Val::Px(34.0),
-                            Val::Px(30.0),
-                        ),
-                        ..default()
-                    },
-                    skin_image(&asset_server, Skin::Paper),
-                ))
-                .with_children(|panel| {
-                    panel.spawn((ChoiceTitle, centered_text("", 18.0, MUTED_INK)));
-                    panel.spawn((
-                        ChoiceRow,
-                        Node {
-                            column_gap: Val::Px(20.0),
-                            ..default()
-                        },
-                    ));
-                    panel.spawn(centered_text(SPECIALIZE_FIRST_HINT, 15.0, ALERT_INK));
-                });
-        });
+fn specialization_choices(
+    phase: RunPhase,
+    board: &Board,
+) -> Option<(Lot, Construction, [Specialization; 2])> {
+    let (lot, construction) = awaiting_choice(phase, board)?;
+    let options = specialization_options(construction.kind)?;
+    Some((lot, construction, options))
 }
 
-fn show_choice_screen(
-    phase: Res<State<RunPhase>>,
-    board: Res<Board>,
-    mut screen: Single<&mut Node, With<ChoiceScreen>>,
-) {
-    let open = awaiting_choice(*phase.get(), &board).is_some();
-    set_display(&mut screen, open);
+pub fn specialization_offer(phase: RunPhase, board: &Board) -> Option<ChoiceOffer> {
+    let (_, construction, options) = specialization_choices(phase, board)?;
+    Some(ChoiceOffer {
+        ribbon: "Especialização".into(),
+        title: choice_title(construction.kind),
+        badge: "Nível 3".into(),
+        hint: SPECIALIZE_FIRST_HINT.into(),
+        options: options
+            .iter()
+            .map(|specialization| ChoiceOption {
+                name: specialization.name().into(),
+                text: specialization.text().into(),
+                art: construction_image_path(construction.kind),
+            })
+            .collect(),
+    })
 }
 
-fn rebuild_choices(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
+pub fn picked_specialization(
+    phase: RunPhase,
+    board: &Board,
+    option: usize,
+) -> Option<ChooseSpecialization> {
+    let (lot, _, options) = specialization_choices(phase, board)?;
+    let specialization = *options.get(option)?;
+    Some(ChooseSpecialization {
+        lot,
+        specialization,
+    })
+}
+
+fn offer_specialization(
     phase: Res<State<RunPhase>>,
     board: Res<Board>,
-    row: Single<Entity, With<ChoiceRow>>,
-    mut title: Single<&mut Text, With<ChoiceTitle>>,
+    mut pending: ResMut<PendingChoice>,
 ) {
     if !board.is_changed() && !phase.is_changed() {
         return;
     }
-    let row = *row;
-    commands.entity(row).despawn_children();
-    let Some((lot, construction)) = awaiting_choice(*phase.get(), &board) else {
-        return;
-    };
-    let Some(options) = specialization_options(construction.kind) else {
-        return;
-    };
-    title.0 = choice_title(construction.kind);
-    let server = asset_server.clone();
-    commands.entity(row).with_children(|parent| {
-        for specialization in options {
-            let button = ChoiceButton {
-                lot,
-                specialization,
-            };
-            spawn_choice(parent, &server, construction.kind, button);
-        }
-    });
+    pending.set_if_neq(PendingChoice(specialization_offer(*phase.get(), &board)));
 }
 
-fn spawn_choice(
-    parent: &mut ChildSpawnerCommands,
-    asset_server: &AssetServer,
-    kind: ConstructionKind,
-    button: ChoiceButton,
-) {
-    parent
-        .spawn((
-            Button,
-            Hovered::default(),
-            button,
-            Node {
-                width: Val::Px(CHOICE_SIZE.x),
-                height: Val::Px(CHOICE_SIZE.y),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(8.0),
-                padding: UiRect::new(Val::Px(18.0), Val::Px(18.0), Val::Px(0.0), Val::Px(18.0)),
-                ..default()
-            },
-            skin_image(asset_server, Skin::SpecialPaper),
-        ))
-        .with_children(|body| {
-            body.spawn((
-                Node {
-                    width: Val::Px(CHOICE_SIZE.x - 6.0),
-                    height: Val::Px(40.0),
-                    margin: UiRect::top(Val::Px(-14.0)),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    padding: UiRect::bottom(Val::Px(7.0)),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                skin_image(asset_server, Skin::Ribbon(Tint::Yellow)),
-            ))
-            .with_child(bold_text("Nível 3", 14.0));
-            body.spawn((
-                ImageNode::new(asset_server.load(construction_image_path(kind))),
-                Node {
-                    height: Val::Px(ART_HEIGHT),
-                    max_width: Val::Px(CHOICE_SIZE.x - 50.0),
-                    ..default()
-                },
-            ));
-            body.spawn(centered_text(button.specialization.name(), 20.0, CREAM));
-            body.spawn(centered_text(button.specialization.text(), 14.0, CREAM));
-        });
-}
-
-fn press_choice(
-    activate: On<Activate>,
-    buttons: Query<&ChoiceButton>,
+fn pick_specialization(
+    phase: Res<State<RunPhase>>,
+    board: Res<Board>,
+    mut picks: MessageReader<ChoiceMade>,
     mut choices: MessageWriter<ChooseSpecialization>,
 ) {
-    if let Ok(button) = buttons.get(activate.event().entity) {
-        choices.write(ChooseSpecialization {
-            lot: button.lot,
-            specialization: button.specialization,
-        });
+    for pick in picks.read() {
+        if let Some(choice) = picked_specialization(*phase.get(), &board, pick.option) {
+            choices.write(choice);
+        }
     }
 }
 
 const DEMO_FRAME: u32 = 30;
 
-fn run_specialize_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
+fn run_specialize_demo(
+    mut frame: Local<u32>,
+    phase: Res<State<RunPhase>>,
+    mut board: ResMut<Board>,
+    mut reveal: ResMut<ChoiceReveal>,
+) {
     *frame += 1;
-    if *frame == DEMO_FRAME {
-        let lot = Lot::new(0, 2);
-        board.place(lot, Construction::at_level(ConstructionKind::Archery, 3));
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    let lot = Lot::new(0, 2);
+    board.place(lot, Construction::at_level(ConstructionKind::Archery, 3));
+    if let Some(offer) = specialization_offer(*phase.get(), &board) {
+        *reveal = ChoiceReveal::settled(&offer);
     }
 }
 
@@ -257,5 +146,41 @@ mod tests {
             Some((Lot::new(0, 0), tower))
         );
         assert_eq!(awaiting_choice(RunPhase::Battle, &board), None);
+    }
+
+    #[test]
+    fn a_pending_archery_offers_its_two_specializations() {
+        let mut board = Board::starting();
+        board.place(
+            Lot::new(0, 0),
+            Construction::at_level(ConstructionKind::Archery, 3),
+        );
+        let offer = specialization_offer(RunPhase::Planning, &board).expect("offer");
+        assert_eq!(offer.ribbon, "Especialização");
+        assert_eq!(offer.badge, "Nível 3");
+        let names: Vec<_> = offer
+            .options
+            .iter()
+            .map(|option| option.name.as_str())
+            .collect();
+        assert_eq!(names, ["Flechas de fogo", "Flechas perfurantes"]);
+        assert_eq!(specialization_offer(RunPhase::Battle, &board), None);
+    }
+
+    #[test]
+    fn picking_an_option_specializes_the_pending_building() {
+        let mut board = Board::starting();
+        board.place(
+            Lot::new(0, 0),
+            Construction::at_level(ConstructionKind::Archery, 3),
+        );
+        assert_eq!(
+            picked_specialization(RunPhase::Planning, &board, 1),
+            Some(ChooseSpecialization {
+                lot: Lot::new(0, 0),
+                specialization: Specialization::PiercingArrows,
+            })
+        );
+        assert_eq!(picked_specialization(RunPhase::Planning, &board, 2), None);
     }
 }

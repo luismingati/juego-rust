@@ -25,7 +25,9 @@ use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::{PauseState, RunPhase, StartBattle, battle_blocked};
 use crate::ui::decrees_view::decree_art;
-use crate::ui::hand_reveal::{CardPose, CardSide, HandReveal, burst_at, hand_flourishes};
+use crate::ui::hand_reveal::{
+    CardPose, HandReveal, back_display, burst_at, hand_flourishes, pose_transform,
+};
 use crate::ui::kit::{
     CREAM, INK, Icon, KitButton, MUTED_CREAM, Skin, Tint, Tone, WARNING_CREAM, bold_text,
     centered_text, hint_plate, icon, kit_button, set_button_enabled, set_display, set_text,
@@ -338,7 +340,6 @@ const HINT_SIZE: f32 = 13.0;
 const LEVEL_UP_COLOR: Color = Color::srgb(0.55, 0.88, 1.0);
 const FUSION_NOTE_COLOR: Color = Color::srgb(0.84, 0.66, 1.0);
 pub const LEGENDARY_PURPLE: Color = Color::srgb(0.68, 0.36, 0.9);
-const TREMOR_PX: f32 = 3.0;
 const HINT_ALPHA: f32 = 0.8;
 const HINT_BLUR: f32 = 20.0;
 const BEAM_ALPHA: f32 = 0.6;
@@ -346,7 +347,6 @@ const BEAM_BLUR: f32 = 40.0;
 const BEAM_INSET: f32 = 34.0;
 const BEAM_RISE: f32 = 520.0;
 const LEGENDARY_SHAKE: f32 = 0.55;
-const TREMOR_RATE: f32 = 55.0;
 const BACK_CREST_SIZE: f32 = 56.0;
 const RIBBON_RISE: f32 = 16.0;
 
@@ -479,22 +479,6 @@ fn glow_shadow(glow: Option<(Color, f32)>) -> BoxShadow {
             BoxShadow::new(color, Val::ZERO, Val::ZERO, Val::Px(2.0), Val::Px(blur))
         }
         None => BoxShadow::default(),
-    }
-}
-
-fn pose_transform(pose: CardPose, now: f32) -> UiTransform {
-    let shake = pose.tremor * TREMOR_PX * (now * TREMOR_RATE).sin();
-    UiTransform {
-        translation: Val2::px(shake, 0.0),
-        scale: Vec2::new(pose.flip, 1.0),
-        ..default()
-    }
-}
-
-fn back_display(pose: CardPose) -> Display {
-    match pose.side {
-        CardSide::Back => Display::Flex,
-        CardSide::Front => Display::None,
     }
 }
 
@@ -904,14 +888,22 @@ impl Cursor<'_, '_> {
     }
 }
 
-fn hovered_card(cards: &Query<(&HandButton, &Hovered)>, hand: &Hand) -> Option<CardId> {
-    cards
-        .iter()
-        .find_map(|(button, hovered)| match button {
-            HandButton::Card(index) if hovered.get() => Some(*index),
-            _ => None,
-        })
+pub fn peeked_card(
+    hand: &Hand,
+    hovered: Option<usize>,
+    reveal: &HandReveal,
+    now: f32,
+) -> Option<CardId> {
+    hovered
+        .filter(|index| reveal.pose(*index, now).face_up())
         .and_then(|index| hand.card(index))
+}
+
+fn hovered_slot(cards: &Query<(&HandButton, &Hovered)>) -> Option<usize> {
+    cards.iter().find_map(|(button, hovered)| match button {
+        HandButton::Card(index) if hovered.get() => Some(*index),
+        _ => None,
+    })
 }
 
 fn highlight_lots(
@@ -920,12 +912,12 @@ fn highlight_lots(
     board: Res<Board>,
     cursor: Cursor,
     cards: Query<(&HandButton, &Hovered)>,
+    reveal: Res<HandReveal>,
+    time: Res<Time<Real>>,
     mut highlights: ResMut<LotHighlights>,
 ) {
-    let wanted = match (
-        selected_card(&selection, &hand),
-        hovered_card(&cards, &hand),
-    ) {
+    let peeked = peeked_card(&hand, hovered_slot(&cards), &reveal, time.elapsed_secs());
+    let wanted = match (selected_card(&selection, &hand), peeked) {
         (Some(card), _) => {
             let valid = valid_lots(card, &board);
             let hovered = cursor.world().and_then(|pos| lot_at(board.size(), pos));
@@ -1173,6 +1165,19 @@ mod tests {
     use super::*;
     use crate::cards::catalog;
     use std::path::Path;
+
+    #[test]
+    fn hovering_a_face_down_card_peeks_at_nothing() {
+        let hand = Hand::dealt(vec![CardId::Tower, CardId::Barracks, CardId::Forge]);
+        let reveal = HandReveal::opened(&hand, 10.0);
+        let midway = 10.0 + crate::ui::hand_reveal::FIRST_FLIP_AT + 0.5;
+        assert_eq!(
+            peeked_card(&hand, Some(0), &reveal, midway),
+            Some(CardId::Tower)
+        );
+        assert_eq!(peeked_card(&hand, Some(2), &reveal, midway), None);
+        assert_eq!(peeked_card(&hand, None, &reveal, midway), None);
+    }
 
     #[test]
     fn every_card_has_art_from_the_pack() {
