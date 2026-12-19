@@ -1,14 +1,28 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
+use crate::game::Scenario;
+use crate::grid::Grid;
 use crate::sprites::{Sheet, YSort};
 
 pub struct MapPlugin;
 
 impl Plugin for MapPlugin {
     fn build(&self, app: &mut App) {
+        app.init_resource::<Grid>().add_systems(
+            Startup,
+            spawn_props.run_if(resource_equals(Scenario::NewRun)),
+        );
+    }
+}
+
+pub struct MapViewPlugin;
+
+impl Plugin for MapViewPlugin {
+    fn build(&self, app: &mut App) {
         app.insert_resource(ClearColor(WATER_COLOR))
-            .add_systems(Startup, (spawn_island, spawn_decorations));
+            .add_systems(Startup, spawn_island)
+            .add_systems(Update, attach_prop_sprites);
     }
 }
 
@@ -113,7 +127,98 @@ fn spawn_island(
     }
 }
 
-struct Prop {
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PropKind {
+    Castle,
+    Tree,
+    TreeAlt,
+    Gold,
+    Sheep,
+    Bush,
+    Rock,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Footprint {
+    pub min: IVec2,
+    pub size: IVec2,
+}
+
+impl PropKind {
+    pub fn footprint_size(self) -> Option<IVec2> {
+        match self {
+            PropKind::Castle => Some(IVec2::new(5, 3)),
+            PropKind::Tree | PropKind::TreeAlt | PropKind::Gold | PropKind::Rock => {
+                Some(IVec2::ONE)
+            }
+            PropKind::Sheep | PropKind::Bush => None,
+        }
+    }
+}
+
+pub fn footprint_for(anchor_tile: IVec2, size: IVec2) -> Footprint {
+    Footprint {
+        min: IVec2::new(anchor_tile.x - (size.x - 1) / 2, anchor_tile.y),
+        size,
+    }
+}
+
+pub const CASTLE_TILE: IVec2 = IVec2::new(6, 9);
+
+pub const PROP_PLACEMENTS: &[(PropKind, f32, f32)] = &[
+    (PropKind::Castle, 6.0, 9.0),
+    (PropKind::Tree, 24.0, 16.5),
+    (PropKind::TreeAlt, 26.0, 17.0),
+    (PropKind::Tree, 28.0, 16.0),
+    (PropKind::TreeAlt, 25.0, 14.5),
+    (PropKind::Tree, 27.5, 13.5),
+    (PropKind::TreeAlt, 29.0, 15.0),
+    (PropKind::Tree, 22.0, 15.0),
+    (PropKind::Tree, 2.0, 16.5),
+    (PropKind::TreeAlt, 14.0, 2.0),
+    (PropKind::Gold, 26.0, 3.0),
+    (PropKind::Gold, 27.5, 4.0),
+    (PropKind::Gold, 28.5, 2.5),
+    (PropKind::Sheep, 15.0, 15.0),
+    (PropKind::Sheep, 16.5, 16.0),
+    (PropKind::Sheep, 17.0, 14.5),
+    (PropKind::Bush, 11.0, 13.0),
+    (PropKind::Bush, 20.0, 6.0),
+    (PropKind::Bush, 4.0, 3.0),
+    (PropKind::Rock, 9.0, 4.0),
+    (PropKind::Rock, 19.0, 17.0),
+    (PropKind::Rock, 22.0, 9.0),
+];
+
+pub fn spawn_prop(
+    commands: &mut Commands,
+    grid: &mut Grid,
+    kind: PropKind,
+    x: f32,
+    y: f32,
+) -> Entity {
+    let pos = tile_to_world(x, y);
+    let mut entity = commands.spawn((
+        Name::new(format!("{kind:?}")),
+        kind,
+        Transform::from_translation(pos.extend(0.0)),
+    ));
+    if let Some(size) = kind.footprint_size() {
+        let anchor = crate::grid::world_to_tile(pos);
+        let footprint = footprint_for(anchor, size);
+        grid.occupy(footprint.min, footprint.size, entity.id());
+        entity.insert(footprint);
+    }
+    entity.id()
+}
+
+fn spawn_props(mut commands: Commands, mut grid: ResMut<Grid>) {
+    for (kind, x, y) in PROP_PLACEMENTS {
+        spawn_prop(&mut commands, &mut grid, *kind, *x, *y);
+    }
+}
+
+struct PropArt {
     path: &'static str,
     frame_size: UVec2,
     frames: usize,
@@ -121,46 +226,46 @@ struct Prop {
     fps: f32,
 }
 
-const TREE: Prop = Prop {
+const TREE: PropArt = PropArt {
     path: "tiny_swords/Terrain/Resources/Wood/Trees/Tree1.png",
     frame_size: UVec2::new(192, 256),
     frames: 8,
     anchor_y: -0.40,
     fps: 8.0,
 };
-const TREE_ALT: Prop = Prop {
+const TREE_ALT: PropArt = PropArt {
     path: "tiny_swords/Terrain/Resources/Wood/Trees/Tree2.png",
     ..TREE
 };
-const BUSH: Prop = Prop {
+const BUSH: PropArt = PropArt {
     path: "tiny_swords/Terrain/Decorations/Bushes/Bushe1.png",
     frame_size: UVec2::splat(128),
     frames: 8,
     anchor_y: -0.09,
     fps: 8.0,
 };
-const SHEEP: Prop = Prop {
+const SHEEP: PropArt = PropArt {
     path: "tiny_swords/Terrain/Resources/Meat/Sheep/Sheep_Idle.png",
     frame_size: UVec2::splat(128),
     frames: 6,
     anchor_y: -0.11,
     fps: 8.0,
 };
-const GOLD: Prop = Prop {
+const GOLD: PropArt = PropArt {
     path: "tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 1.png",
     frame_size: UVec2::splat(128),
     frames: 1,
     anchor_y: -0.09,
     fps: 1.0,
 };
-const ROCK: Prop = Prop {
+const ROCK: PropArt = PropArt {
     path: "tiny_swords/Terrain/Decorations/Rocks/Rock1.png",
     frame_size: UVec2::splat(64),
     frames: 1,
     anchor_y: -0.25,
     fps: 1.0,
 };
-const CASTLE: Prop = Prop {
+const CASTLE: PropArt = PropArt {
     path: "tiny_swords/Buildings/Blue Buildings/Castle.png",
     frame_size: UVec2::new(320, 256),
     frames: 1,
@@ -168,53 +273,41 @@ const CASTLE: Prop = Prop {
     fps: 1.0,
 };
 
-const PLACEMENTS: &[(&Prop, f32, f32)] = &[
-    (&CASTLE, 6.0, 9.0),
-    (&TREE, 24.0, 16.5),
-    (&TREE_ALT, 26.0, 17.0),
-    (&TREE, 28.0, 16.0),
-    (&TREE_ALT, 25.0, 14.5),
-    (&TREE, 27.5, 13.5),
-    (&TREE_ALT, 29.0, 15.0),
-    (&TREE, 22.0, 15.0),
-    (&TREE, 2.0, 16.5),
-    (&TREE_ALT, 14.0, 2.0),
-    (&GOLD, 26.0, 3.0),
-    (&GOLD, 27.5, 4.0),
-    (&GOLD, 28.5, 2.5),
-    (&SHEEP, 15.0, 15.0),
-    (&SHEEP, 16.5, 16.0),
-    (&SHEEP, 17.0, 14.5),
-    (&BUSH, 11.0, 13.0),
-    (&BUSH, 20.0, 6.0),
-    (&BUSH, 4.0, 3.0),
-    (&ROCK, 9.0, 4.0),
-    (&ROCK, 19.0, 17.0),
-    (&ROCK, 22.0, 9.0),
-];
+fn prop_art(kind: PropKind) -> &'static PropArt {
+    match kind {
+        PropKind::Castle => &CASTLE,
+        PropKind::Tree => &TREE,
+        PropKind::TreeAlt => &TREE_ALT,
+        PropKind::Gold => &GOLD,
+        PropKind::Sheep => &SHEEP,
+        PropKind::Bush => &BUSH,
+        PropKind::Rock => &ROCK,
+    }
+}
 
-fn spawn_decorations(
+fn attach_prop_sprites(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+    query: Query<(Entity, &PropKind), Added<PropKind>>,
 ) {
-    for (i, (prop, tx, ty)) in PLACEMENTS.iter().enumerate() {
+    for (entity, kind) in &query {
+        let art = prop_art(*kind);
         let sheet = Sheet::load(
             &asset_server,
             &mut layouts,
-            prop.path,
-            prop.frame_size,
-            prop.frames,
+            art.path,
+            art.frame_size,
+            art.frames,
         );
-        let mut entity = commands.spawn((
-            Name::new("Prop"),
-            sheet.sprite(i),
-            Anchor(Vec2::new(0.0, prop.anchor_y)),
-            Transform::from_translation(tile_to_world(*tx, *ty).extend(0.0)),
+        let mut entity_commands = commands.entity(entity);
+        entity_commands.insert((
+            sheet.sprite(entity.index_u32() as usize),
+            Anchor(Vec2::new(0.0, art.anchor_y)),
             YSort,
         ));
-        if prop.frames > 1 {
-            entity.insert(sheet.animation(prop.fps));
+        if art.frames > 1 {
+            entity_commands.insert(sheet.animation(art.fps));
         }
     }
 }
@@ -256,6 +349,12 @@ mod tests {
         let top_right = tile_to_world(MAP_WIDTH as f32 - 1.0, MAP_HEIGHT as f32 - 1.0);
         assert_eq!(bottom_left, -top_right);
         assert_eq!(top_right + Vec2::splat(TILE / 2.0), map_half_size());
+    }
+
+    #[test]
+    fn castle_footprint_is_centered_on_anchor() {
+        let footprint = footprint_for(CASTLE_TILE, IVec2::new(5, 3));
+        assert_eq!(footprint.min, IVec2::new(4, 9));
     }
 
     #[test]

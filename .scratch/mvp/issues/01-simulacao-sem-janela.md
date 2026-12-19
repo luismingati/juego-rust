@@ -6,11 +6,11 @@ Spec: [MVP jogável](../spec.md)
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Um teste de simulação cria um guerreiro, envia a ordem de mover e, após avançar o tempo, o guerreiro está no destino.
-- [ ] Um teste confirma que a mesma semente produz a mesma sequência de sorteio.
-- [ ] A simulação roda em `cargo test` sem abrir janela e sem carregar assets.
-- [ ] Seleção por clique, caixa e Shift e ordem com clique direito funcionam como antes no jogo (conferido com captura de tela).
-- [ ] Os números de jogo usados pela lógica vêm da resource de balanceamento.
-- [ ] `cargo fmt`, `cargo clippy --all-targets` sem avisos e `cargo test` passando.
+- [x] Um teste de simulação cria um guerreiro, envia a ordem de mover e, após avançar o tempo, o guerreiro está no destino.
+- [x] Um teste confirma que a mesma semente produz a mesma sequência de sorteio.
+- [x] A simulação roda em `cargo test` sem abrir janela e sem carregar assets.
+- [x] Seleção por clique, caixa e Shift e ordem com clique direito funcionam como antes no jogo (conferido com captura de tela).
+- [x] Os números de jogo usados pela lógica vêm da resource de balanceamento.
+- [x] `cargo fmt`, `cargo clippy --all-targets` sem avisos e `cargo test` passando.

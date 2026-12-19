@@ -2,8 +2,8 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::camera::MainCamera;
-use crate::map::walkable_rect;
-use crate::units::{MoveTarget, Unit};
+use crate::orders::{Order, OrderKind};
+use crate::units::{Team, Unit};
 
 pub struct SelectionPlugin;
 
@@ -33,7 +33,6 @@ struct DragSelection {
 const CLICK_THRESHOLD: f32 = 6.0;
 const CLICK_RADIUS: f32 = 40.0;
 const BODY_OFFSET: Vec2 = Vec2::new(0.0, 28.0);
-const FORMATION_SPACING: f32 = 56.0;
 
 const BOX_COLOR: Color = Color::srgb(1.0, 1.0, 1.0);
 const MARKER_COLOR: Color = Color::srgb(0.45, 1.0, 0.45);
@@ -67,22 +66,6 @@ pub fn closest_within<T: Copy>(
         .map(|(id, _)| id)
 }
 
-pub fn formation_offsets(count: usize, spacing: f32) -> Vec<Vec2> {
-    if count == 0 {
-        return Vec::new();
-    }
-    let columns = (count as f32).sqrt().ceil() as usize;
-    let rows = count.div_ceil(columns);
-    let center = Vec2::new((columns - 1) as f32, (rows - 1) as f32) / 2.0;
-    (0..count)
-        .map(|i| {
-            let cell = Vec2::new((i % columns) as f32, (i / columns) as f32);
-            let offset = (cell - center) * spacing;
-            Vec2::new(offset.x, -offset.y)
-        })
-        .collect()
-}
-
 fn select_units(
     mut commands: Commands,
     buttons: Res<ButtonInput<MouseButton>>,
@@ -90,7 +73,7 @@ fn select_units(
     window: Single<&Window, With<PrimaryWindow>>,
     camera: CameraQuery,
     mut drag: ResMut<DragSelection>,
-    units: Query<(Entity, &Transform), With<Unit>>,
+    units: Query<(Entity, &Transform, &Team), With<Unit>>,
     selected: Query<Entity, With<Selected>>,
 ) {
     let (camera, camera_transform) = *camera;
@@ -121,7 +104,10 @@ fn select_units(
         }
     }
 
-    let positions = units.iter().map(|(e, t)| (e, t.translation.truncate()));
+    let positions = units
+        .iter()
+        .filter(|(_, _, team)| **team == Team::Player)
+        .map(|(e, t, _)| (e, t.translation.truncate()));
     if start_screen.distance(end_screen) < CLICK_THRESHOLD {
         let bodies = positions.map(|(e, p)| (e, p + BODY_OFFSET));
         if let Some(entity) = closest_within(end_world, CLICK_RADIUS, bodies) {
@@ -138,11 +124,11 @@ fn select_units(
 }
 
 fn order_move(
-    mut commands: Commands,
     buttons: Res<ButtonInput<MouseButton>>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: CameraQuery,
-    selected: Query<(Entity, &Transform), (With<Selected>, With<Unit>)>,
+    selected: Query<Entity, (With<Selected>, With<Unit>)>,
+    mut orders: MessageWriter<Order>,
 ) {
     if !buttons.just_pressed(MouseButton::Right) {
         return;
@@ -151,19 +137,14 @@ fn order_move(
     let Some(target) = cursor_world(&window, camera, camera_transform) else {
         return;
     };
-
-    let mut units: Vec<(Entity, Vec2)> = selected
-        .iter()
-        .map(|(e, t)| (e, t.translation.truncate()))
-        .collect();
-    units.sort_by(|a, b| a.1.x.total_cmp(&b.1.x).then(b.1.y.total_cmp(&a.1.y)));
-
-    let bounds = walkable_rect();
-    let offsets = formation_offsets(units.len(), FORMATION_SPACING);
-    for ((entity, _), offset) in units.into_iter().zip(offsets) {
-        let destination = (target + offset).clamp(bounds.min, bounds.max);
-        commands.entity(entity).insert(MoveTarget(destination));
+    let units: Vec<Entity> = selected.iter().collect();
+    if units.is_empty() {
+        return;
     }
+    orders.write(Order {
+        units,
+        kind: OrderKind::Move(target),
+    });
 }
 
 fn draw_selection_box(
@@ -222,33 +203,5 @@ mod tests {
     fn closest_within_ignores_far_candidates() {
         let candidates = [(1, Vec2::new(100.0, 0.0))];
         assert_eq!(closest_within(Vec2::ZERO, 40.0, candidates), None);
-    }
-
-    #[test]
-    fn formation_of_zero_is_empty() {
-        assert!(formation_offsets(0, 10.0).is_empty());
-    }
-
-    #[test]
-    fn formation_of_one_is_on_target() {
-        assert_eq!(formation_offsets(1, 10.0), vec![Vec2::ZERO]);
-    }
-
-    #[test]
-    fn formation_is_centered_and_spread_out() {
-        for count in [2, 4, 5, 7, 9] {
-            let offsets = formation_offsets(count, 10.0);
-            assert_eq!(offsets.len(), count);
-            for (i, a) in offsets.iter().enumerate() {
-                for b in &offsets[i + 1..] {
-                    assert!(
-                        a.distance(*b) >= 10.0 - 1e-3,
-                        "{count}: {a} e {b} muito perto"
-                    );
-                }
-            }
-        }
-        let square: Vec2 = formation_offsets(4, 10.0).into_iter().sum();
-        assert!(square.length() < 1e-4);
     }
 }

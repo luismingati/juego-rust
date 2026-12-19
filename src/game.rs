@@ -1,0 +1,66 @@
+use bevy::prelude::*;
+
+use crate::balance::Balance;
+use crate::rng::GameRng;
+
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scenario {
+    NewRun,
+    Blank,
+}
+
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GameSet {
+    Orders,
+    Economy,
+    Ai,
+    Movement,
+    Combat,
+    Cleanup,
+}
+
+pub struct GameLogicPlugin {
+    pub scenario: Scenario,
+}
+
+impl Plugin for GameLogicPlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_resource(self.scenario)
+            .init_resource::<Balance>()
+            .configure_sets(
+                FixedUpdate,
+                (
+                    GameSet::Orders,
+                    GameSet::Economy,
+                    GameSet::Ai,
+                    GameSet::Movement,
+                    GameSet::Combat,
+                    GameSet::Cleanup,
+                )
+                    .chain(),
+            )
+            .add_plugins((
+                crate::map::MapPlugin,
+                crate::orders::OrdersPlugin,
+                crate::units::UnitsPlugin,
+            ));
+        if !app.world().contains_resource::<GameRng>() {
+            app.insert_resource(GameRng::from_clock());
+        }
+    }
+}
+
+pub struct GameViewPlugin;
+
+impl Plugin for GameViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins((
+            crate::sprites::SpritesPlugin,
+            crate::map::MapViewPlugin,
+            crate::camera::CameraPlugin,
+            crate::units::UnitsViewPlugin,
+            crate::selection::SelectionPlugin,
+            crate::debug::DebugPlugin,
+        ));
+    }
+}

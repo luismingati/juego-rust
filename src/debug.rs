@@ -2,8 +2,9 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 
 use crate::camera::MainCamera;
+use crate::orders::{Order, OrderKind};
 use crate::selection::Selected;
-use crate::units::{MoveTarget, UnitKind};
+use crate::units::UnitKind;
 
 pub struct DebugPlugin;
 
@@ -44,6 +45,7 @@ fn run_screenshot_plan(
     units: Query<(Entity, &UnitKind, &Transform)>,
     mut projection: Single<&mut Projection, With<MainCamera>>,
     mut exit: MessageWriter<AppExit>,
+    mut orders: MessageWriter<Order>,
 ) {
     plan.frame += 1;
     if let (1, Some(zoom), Projection::Orthographic(ortho)) =
@@ -60,7 +62,10 @@ fn run_screenshot_plan(
                     }
                     UnitKind::Pawn => {
                         let target = transform.translation.truncate() + Vec2::new(-400.0, 0.0);
-                        commands.entity(entity).insert(MoveTarget(target));
+                        orders.write(Order {
+                            units: vec![entity],
+                            kind: OrderKind::Move(target),
+                        });
                     }
                 }
             }

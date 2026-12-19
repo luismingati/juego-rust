@@ -1,137 +1,154 @@
+use std::collections::HashMap;
+
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
-use crate::map::tile_to_world;
+use crate::balance::Balance;
+use crate::game::{GameSet, Scenario};
+use crate::grid::{Grid, tile_center, world_to_tile};
+use crate::map::{tile_to_world, walkable_rect};
 use crate::sprites::{FrameAnimation, Sheet, YSort};
 
 pub struct UnitsPlugin;
 
 impl Plugin for UnitsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PreStartup, load_unit_sprites)
-            .add_systems(Startup, spawn_starting_units)
-            .add_systems(Update, (move_units, sync_unit_animation).chain());
+        app.add_systems(
+            Startup,
+            spawn_starting_units.run_if(resource_equals(Scenario::NewRun)),
+        )
+        .add_systems(
+            FixedUpdate,
+            (plan_paths, follow_paths, separate_units)
+                .chain()
+                .in_set(GameSet::Movement),
+        );
     }
 }
 
-const UNIT_FRAME: u32 = 192;
-const UNIT_ANCHOR: Anchor = Anchor(Vec2::new(0.0, -0.167));
-const ANIMATION_FPS: f32 = 10.0;
+pub struct UnitsViewPlugin;
 
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+impl Plugin for UnitsViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<UnitSprites>().add_systems(
+            Update,
+            (attach_unit_sprites, sync_unit_animation, sync_facing).chain(),
+        );
+    }
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum UnitKind {
     Pawn,
     Warrior,
 }
 
-impl UnitKind {
-    fn speed(self) -> f32 {
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Team {
+    Player,
+    Enemy,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Faction {
+    Blue,
+    Red,
+    Yellow,
+    Purple,
+    Black,
+}
+
+impl Faction {
+    pub fn folder(self) -> &'static str {
         match self {
-            UnitKind::Pawn => 170.0,
-            UnitKind::Warrior => 150.0,
+            Faction::Blue => "Blue",
+            Faction::Red => "Red",
+            Faction::Yellow => "Yellow",
+            Faction::Purple => "Purple",
+            Faction::Black => "Black",
         }
     }
 }
 
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UnitAnim {
-    Idle,
-    Run,
-}
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct Unit;
 
-#[derive(Component)]
-pub struct Unit {
-    pub speed: f32,
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Facing {
+    pub left: bool,
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct MoveTarget(pub Vec2);
 
-#[derive(Resource)]
-pub struct UnitSprites {
-    pawn_idle: Sheet,
-    pawn_run: Sheet,
-    warrior_idle: Sheet,
-    warrior_run: Sheet,
+#[derive(Component, Clone, Debug, Default)]
+pub struct Path {
+    pub waypoints: Vec<Vec2>,
+    pub next: usize,
+    pub best_remaining: f32,
+    pub stalled_for: f32,
 }
 
-impl UnitSprites {
-    fn get(&self, kind: UnitKind, anim: UnitAnim) -> &Sheet {
-        match (kind, anim) {
-            (UnitKind::Pawn, UnitAnim::Idle) => &self.pawn_idle,
-            (UnitKind::Pawn, UnitAnim::Run) => &self.pawn_run,
-            (UnitKind::Warrior, UnitAnim::Idle) => &self.warrior_idle,
-            (UnitKind::Warrior, UnitAnim::Run) => &self.warrior_run,
+impl Path {
+    pub fn new(waypoints: Vec<Vec2>) -> Self {
+        Self {
+            waypoints,
+            next: 0,
+            best_remaining: f32::INFINITY,
+            stalled_for: 0.0,
         }
     }
+
+    pub fn destination(&self) -> Option<Vec2> {
+        self.waypoints.last().copied()
+    }
 }
 
-fn load_unit_sprites(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
-) {
-    let mut load = |path: &str, frames: usize| {
-        Sheet::load(
-            &asset_server,
-            &mut layouts,
-            &format!("tiny_swords/Units/Blue Units/{path}"),
-            UVec2::splat(UNIT_FRAME),
-            frames,
-        )
-    };
-    commands.insert_resource(UnitSprites {
-        pawn_idle: load("Pawn/Pawn_Idle.png", 8),
-        pawn_run: load("Pawn/Pawn_Run.png", 6),
-        warrior_idle: load("Warrior/Warrior_Idle.png", 8),
-        warrior_run: load("Warrior/Warrior_Run.png", 6),
-    });
+const STALL_PROGRESS: f32 = 1.0;
+const STALL_LIMIT_SECS: f32 = 0.6;
+
+pub fn is_stalled(path: &mut Path, remaining: f32, dt: f32) -> bool {
+    if remaining < path.best_remaining - STALL_PROGRESS {
+        path.best_remaining = remaining;
+        path.stalled_for = 0.0;
+        return false;
+    }
+    path.stalled_for += dt;
+    path.stalled_for >= STALL_LIMIT_SECS
 }
 
-fn spawn_unit(
+pub fn spawn_unit(
     commands: &mut Commands,
-    sprites: &UnitSprites,
     kind: UnitKind,
+    team: Team,
+    faction: Faction,
     pos: Vec2,
-    seed: usize,
-) {
-    let sheet = sprites.get(kind, UnitAnim::Idle);
-    commands.spawn((
-        Name::new(format!("{kind:?}")),
-        Unit {
-            speed: kind.speed(),
-        },
-        kind,
-        UnitAnim::Idle,
-        sheet.sprite(seed),
-        sheet.animation(ANIMATION_FPS),
-        UNIT_ANCHOR,
-        Transform::from_translation(pos.extend(0.0)),
-        YSort,
-    ));
+) -> Entity {
+    commands
+        .spawn((
+            Name::new(format!("{kind:?}")),
+            Unit,
+            kind,
+            team,
+            faction,
+            Facing::default(),
+            Transform::from_translation(pos.extend(0.0)),
+        ))
+        .id()
 }
 
-fn spawn_starting_units(mut commands: Commands, sprites: Res<UnitSprites>) {
+pub fn spawn_player_unit(commands: &mut Commands, kind: UnitKind, pos: Vec2) -> Entity {
+    spawn_unit(commands, kind, Team::Player, Faction::Blue, pos)
+}
+
+fn spawn_starting_units(mut commands: Commands) {
     let warriors = [(9.0, 10.5), (10.0, 10.0), (9.0, 8.5), (10.0, 8.0)];
     let pawns = [(7.0, 6.5), (8.5, 6.0), (5.5, 6.0)];
-
-    for (i, (x, y)) in warriors.into_iter().enumerate() {
-        spawn_unit(
-            &mut commands,
-            &sprites,
-            UnitKind::Warrior,
-            tile_to_world(x, y),
-            i * 3,
-        );
+    for (x, y) in warriors {
+        spawn_player_unit(&mut commands, UnitKind::Warrior, tile_to_world(x, y));
     }
-    for (i, (x, y)) in pawns.into_iter().enumerate() {
-        spawn_unit(
-            &mut commands,
-            &sprites,
-            UnitKind::Pawn,
-            tile_to_world(x, y),
-            i * 5,
-        );
+    for (x, y) in pawns {
+        spawn_player_unit(&mut commands, UnitKind::Pawn, tile_to_world(x, y));
     }
 }
 
@@ -145,42 +162,219 @@ pub fn step_towards(from: Vec2, to: Vec2, max_distance: f32) -> (Vec2, bool) {
     }
 }
 
-fn move_units(
+pub fn plan_waypoints(grid: &Grid, from: Vec2, target: Vec2) -> Option<Vec<Vec2>> {
+    let start = world_to_tile(from);
+    let wanted = world_to_tile(target);
+    let goal = grid.nearest_free(wanted)?;
+    let tiles = grid.find_path(start, goal)?;
+    let mut waypoints: Vec<Vec2> = tiles.into_iter().skip(1).map(tile_center).collect();
+    let exact = if goal == wanted {
+        target
+    } else {
+        tile_center(goal)
+    };
+    match waypoints.last_mut() {
+        Some(last) => *last = exact,
+        None => waypoints.push(exact),
+    }
+    Some(waypoints)
+}
+
+fn plan_paths(
     mut commands: Commands,
-    time: Res<Time>,
-    mut query: Query<(Entity, &Unit, &MoveTarget, &mut Transform, &mut Sprite)>,
+    grid: Res<Grid>,
+    query: Query<(Entity, &Transform, &MoveTarget), Changed<MoveTarget>>,
 ) {
-    for (entity, unit, target, mut transform, mut sprite) in &mut query {
-        let from = transform.translation.truncate();
-        let (next, arrived) = step_towards(from, target.0, unit.speed * time.delta_secs());
-
-        let dx = next.x - from.x;
-        if dx.abs() > f32::EPSILON {
-            sprite.flip_x = dx < 0.0;
-        }
-        transform.translation.x = next.x;
-        transform.translation.y = next.y;
-
-        if arrived {
-            commands.entity(entity).remove::<MoveTarget>();
+    for (entity, transform, target) in &query {
+        match plan_waypoints(&grid, transform.translation.truncate(), target.0) {
+            Some(waypoints) => {
+                commands.entity(entity).insert(Path::new(waypoints));
+            }
+            None => {
+                commands.entity(entity).remove::<(MoveTarget, Path)>();
+            }
         }
     }
 }
 
+fn follow_paths(
+    mut commands: Commands,
+    time: Res<Time>,
+    balance: Res<Balance>,
+    mut query: Query<(Entity, &UnitKind, &mut Path, &mut Transform, &mut Facing)>,
+) {
+    for (entity, kind, mut path, mut transform, mut facing) in &mut query {
+        let mut budget = balance.unit(*kind).speed * time.delta_secs();
+        let mut pos = transform.translation.truncate();
+        let start = pos;
+        while budget > 0.0 {
+            let Some(waypoint) = path.waypoints.get(path.next).copied() else {
+                break;
+            };
+            let (next, arrived) = step_towards(pos, waypoint, budget);
+            budget -= pos.distance(next);
+            pos = next;
+            if !arrived {
+                break;
+            }
+            path.next += 1;
+        }
+        let dx = pos.x - start.x;
+        if dx.abs() > f32::EPSILON {
+            facing.left = dx < 0.0;
+        }
+        transform.translation.x = pos.x;
+        transform.translation.y = pos.y;
+        let remaining = path.destination().map_or(0.0, |d| pos.distance(d));
+        let dt = time.delta_secs();
+        let on_last_leg = path.next + 1 >= path.waypoints.len();
+        if path.next >= path.waypoints.len()
+            || (on_last_leg && is_stalled(&mut path, remaining, dt))
+        {
+            commands.entity(entity).remove::<(MoveTarget, Path)>();
+        }
+    }
+}
+
+pub fn separation_push(a: Vec2, b: Vec2, min_distance: f32) -> Vec2 {
+    let offset = a - b;
+    let distance = offset.length();
+    if distance >= min_distance {
+        return Vec2::ZERO;
+    }
+    let direction = if distance > 1e-3 {
+        offset / distance
+    } else {
+        Vec2::X
+    };
+    direction * (min_distance - distance) / 2.0
+}
+
+#[derive(Component)]
+pub struct NoCollision;
+
+fn separate_units(
+    grid: Res<Grid>,
+    balance: Res<Balance>,
+    mut query: Query<(Entity, &mut Transform), (With<Unit>, Without<NoCollision>)>,
+) {
+    let min_distance = balance.unit_radius * 2.0;
+    let positions: Vec<(Entity, Vec2)> = query
+        .iter()
+        .map(|(e, t)| (e, t.translation.truncate()))
+        .collect();
+    let mut pushes: HashMap<Entity, Vec2> = HashMap::new();
+    for (i, (ea, pa)) in positions.iter().enumerate() {
+        for (eb, pb) in &positions[i + 1..] {
+            let push = separation_push(*pa, *pb, min_distance);
+            if push != Vec2::ZERO {
+                *pushes.entry(*ea).or_default() += push;
+                *pushes.entry(*eb).or_default() -= push;
+            }
+        }
+    }
+    let bounds = walkable_rect();
+    for (entity, push) in pushes {
+        let Ok((_, mut transform)) = query.get_mut(entity) else {
+            continue;
+        };
+        let from = transform.translation.truncate();
+        let to = (from + push).clamp(bounds.min, bounds.max);
+        let from_tile = world_to_tile(from);
+        let to_tile = world_to_tile(to);
+        if to_tile != from_tile && !grid.is_free(to_tile) {
+            continue;
+        }
+        transform.translation.x = to.x;
+        transform.translation.y = to.y;
+    }
+}
+
+const UNIT_FRAME: u32 = 192;
+const UNIT_ANCHOR: Anchor = Anchor(Vec2::new(0.0, -0.167));
+const ANIMATION_FPS: f32 = 10.0;
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum UnitAnim {
+    Idle,
+    Run,
+}
+
+pub fn unit_anim_file(kind: UnitKind, anim: UnitAnim) -> (&'static str, usize) {
+    match (kind, anim) {
+        (UnitKind::Pawn, UnitAnim::Idle) => ("Pawn/Pawn_Idle.png", 8),
+        (UnitKind::Pawn, UnitAnim::Run) => ("Pawn/Pawn_Run.png", 6),
+        (UnitKind::Warrior, UnitAnim::Idle) => ("Warrior/Warrior_Idle.png", 8),
+        (UnitKind::Warrior, UnitAnim::Run) => ("Warrior/Warrior_Run.png", 6),
+    }
+}
+
+#[derive(Resource, Default)]
+pub struct UnitSprites {
+    sheets: HashMap<(Faction, UnitKind, UnitAnim), Sheet>,
+}
+
+impl UnitSprites {
+    pub fn get(
+        &mut self,
+        asset_server: &AssetServer,
+        layouts: &mut Assets<TextureAtlasLayout>,
+        faction: Faction,
+        kind: UnitKind,
+        anim: UnitAnim,
+    ) -> Sheet {
+        self.sheets
+            .entry((faction, kind, anim))
+            .or_insert_with(|| {
+                let (file, frames) = unit_anim_file(kind, anim);
+                Sheet::load(
+                    asset_server,
+                    layouts,
+                    &format!("tiny_swords/Units/{} Units/{file}", faction.folder()),
+                    UVec2::splat(UNIT_FRAME),
+                    frames,
+                )
+            })
+            .clone()
+    }
+}
+
+fn attach_unit_sprites(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+    mut sprites: ResMut<UnitSprites>,
+    query: Query<(Entity, &UnitKind, &Faction), Added<Unit>>,
+) {
+    for (entity, kind, faction) in &query {
+        let sheet = sprites.get(&asset_server, &mut layouts, *faction, *kind, UnitAnim::Idle);
+        commands.entity(entity).insert((
+            UnitAnim::Idle,
+            sheet.sprite(entity.index_u32() as usize),
+            sheet.animation(ANIMATION_FPS),
+            UNIT_ANCHOR,
+            YSort,
+        ));
+    }
+}
+
 fn sync_unit_animation(
-    sprites: Res<UnitSprites>,
+    asset_server: Res<AssetServer>,
+    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+    mut sprites: ResMut<UnitSprites>,
     mut query: Query<
         (
             &UnitKind,
+            &Faction,
             &mut UnitAnim,
             &mut Sprite,
             &mut FrameAnimation,
-            Has<MoveTarget>,
+            Has<Path>,
         ),
         With<Unit>,
     >,
 ) {
-    for (kind, mut current, mut sprite, mut animation, moving) in &mut query {
+    for (kind, faction, mut current, mut sprite, mut animation, moving) in &mut query {
         let wanted = if moving {
             UnitAnim::Run
         } else {
@@ -190,8 +384,7 @@ fn sync_unit_animation(
             continue;
         }
         *current = wanted;
-
-        let sheet = sprites.get(*kind, wanted);
+        let sheet = sprites.get(&asset_server, &mut layouts, *faction, *kind, wanted);
         let flip_x = sprite.flip_x;
         *sprite = sheet.sprite(0);
         sprite.flip_x = flip_x;
@@ -199,9 +392,16 @@ fn sync_unit_animation(
     }
 }
 
+fn sync_facing(mut query: Query<(&Facing, &mut Sprite), Changed<Facing>>) {
+    for (facing, mut sprite) in &mut query {
+        sprite.flip_x = facing.left;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::Sim;
 
     #[test]
     fn step_moves_by_max_distance() {
@@ -219,9 +419,57 @@ mod tests {
     }
 
     #[test]
-    fn step_at_target_is_arrived() {
-        let (pos, arrived) = step_towards(Vec2::ONE, Vec2::ONE, 0.0);
-        assert_eq!(pos, Vec2::ONE);
-        assert!(arrived);
+    fn separation_pushes_overlapping_units_apart() {
+        let push = separation_push(Vec2::ZERO, Vec2::new(10.0, 0.0), 30.0);
+        assert_eq!(push, Vec2::new(-10.0, 0.0));
+        assert_eq!(
+            separation_push(Vec2::ZERO, Vec2::new(40.0, 0.0), 30.0),
+            Vec2::ZERO
+        );
+    }
+
+    #[test]
+    fn move_order_takes_warrior_to_destination() {
+        let mut sim = Sim::new();
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(2, 2));
+        let target = tile_center(IVec2::new(8, 5));
+        sim.move_units(&[warrior], target);
+        sim.run_secs(6.0);
+        assert!(sim.pos(warrior).distance(target) < 1.0);
+        assert!(!sim.has::<MoveTarget>(warrior));
+    }
+
+    #[test]
+    fn warrior_walks_around_obstacle() {
+        let mut sim = Sim::new();
+        sim.block_area(IVec2::new(5, 0), IVec2::new(1, 9));
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(2, 3));
+        let target = tile_center(IVec2::new(8, 3));
+        sim.move_units(&[warrior], target);
+        for _ in 0..(12 * 64) {
+            sim.step();
+            let tile = world_to_tile(sim.pos(warrior));
+            assert!(sim.grid().is_free(tile), "entrou no obstáculo em {tile}");
+        }
+        assert!(sim.pos(warrior).distance(target) < 1.0);
+    }
+
+    #[test]
+    fn units_sent_to_same_point_do_not_overlap() {
+        let mut sim = Sim::new();
+        let units: Vec<Entity> = (0..4)
+            .map(|i| sim.spawn_player(UnitKind::Warrior, IVec2::new(2 + i, 2)))
+            .collect();
+        let target = tile_center(IVec2::new(10, 8));
+        for unit in &units {
+            sim.order_single_move(*unit, target);
+        }
+        sim.run_secs(10.0);
+        let min = sim.world().resource::<Balance>().unit_radius * 2.0;
+        for (i, a) in units.iter().enumerate() {
+            for b in &units[i + 1..] {
+                assert!(sim.pos(*a).distance(sim.pos(*b)) > min * 0.8);
+            }
+        }
     }
 }

@@ -6,10 +6,10 @@ Spec: [MVP jogável](../spec.md)
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Testes unitários do pathfinding: caminho reto, desvio de obstáculo, sem cortar cantos, sem caminho possível.
-- [ ] Teste de simulação: guerreiro mandado para o outro lado do castelo chega sem atravessá-lo.
-- [ ] Teste de simulação: várias unidades mandadas ao mesmo ponto terminam sem sobreposição.
-- [ ] No jogo, as unidades contornam o castelo, árvores e pedras visivelmente.
-- [ ] A grade expõe consultar ocupação, ocupar e liberar área e achar caminho, para os tickets de construção usarem.
+- [x] Testes unitários do pathfinding: caminho reto, desvio de obstáculo, sem cortar cantos, sem caminho possível.
+- [x] Teste de simulação: guerreiro mandado para o outro lado do castelo chega sem atravessá-lo.
+- [x] Teste de simulação: várias unidades mandadas ao mesmo ponto terminam sem sobreposição.
+- [x] No jogo, as unidades contornam o castelo, árvores e pedras visivelmente.
+- [x] A grade expõe consultar ocupação, ocupar e liberar área e achar caminho, para os tickets de construção usarem.

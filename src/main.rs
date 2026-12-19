@@ -1,11 +1,6 @@
-mod camera;
-mod debug;
-mod map;
-mod selection;
-mod sprites;
-mod units;
-
 use bevy::prelude::*;
+
+use juego::game::{GameLogicPlugin, GameViewPlugin, Scenario};
 
 fn main() {
     App::new()
@@ -22,12 +17,10 @@ fn main() {
                 }),
         )
         .add_plugins((
-            sprites::SpritesPlugin,
-            map::MapPlugin,
-            camera::CameraPlugin,
-            units::UnitsPlugin,
-            selection::SelectionPlugin,
-            debug::DebugPlugin,
+            GameLogicPlugin {
+                scenario: Scenario::NewRun,
+            },
+            GameViewPlugin,
         ))
         .run();
 }
