@@ -1,0 +1,30 @@
+# Juego
+
+RTS 2D medieval com rodadas e escolha de cartas, em Rust + Bevy 0.20, usando os assets do Tiny Swords (Free Pack) em `assets/tiny_swords/`.
+
+## Regras
+
+- **Sem comentários no código.** Nada de `//`, `///` ou `//!`, nem em testes, nem no `Cargo.toml`. Nomes claros e funções pequenas substituem comentários. Única exceção: algo extremamente importante que o código não consegue expressar sozinho (ex.: workaround de bug da engine). Na dúvida, não comente.
+- Conversa e documentação em pt-BR; identificadores de código em inglês.
+- Um plugin Bevy por assunto, um arquivo por plugin em `src/`.
+- Lógica pura (cálculos, regras) em funções livres com testes unitários no próprio arquivo; sistemas Bevy ficam finos.
+- Antes de concluir uma mudança: `cargo fmt`, `cargo clippy --all-targets` sem avisos e `cargo test` passando.
+- Commits no formato `<tipo>: <descrição>` (feat, fix, refactor, docs, test, chore, perf).
+
+## Comandos
+
+```sh
+cargo run
+cargo test
+cargo clippy --all-targets
+JUEGO_SCREENSHOT=/tmp/shot.png cargo run
+JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=1 JUEGO_ZOOM=2 cargo run
+```
+
+O modo `JUEGO_SCREENSHOT` salva uma captura e fecha o jogo; use para conferir mudanças visuais. No macOS a captura às vezes sai preta: basta rodar de novo.
+
+## Assets
+
+- Unidades: frames 192×192 (Lancer 320×320), olhando para a direita; usar `flip_x` para a esquerda.
+- Terreno: tiles 64×64; o 9-slice de grama plana fica nas colunas/linhas 0..3 de `Tilemap_color*.png` (grade 9×6).
+- Cor da água: `(71, 171, 169)`, usada como `ClearColor`.
