@@ -1,4 +1,5 @@
 use crate::board::ConstructionKind;
+use crate::board::influence::UpgradeKind;
 use crate::cards::{CardDef, CardId, CardKind, Construct, EffectValues, Rarity};
 
 use Rarity::{Common, Rare, Uncommon};
@@ -51,6 +52,17 @@ const fn boon(
         name,
         text,
         values: EffectValues::amount(amount),
+    }
+}
+
+const fn upgrade(id: CardId, kind: UpgradeKind, rarity: Rarity, text: &'static str) -> CardDef {
+    CardDef {
+        id,
+        kind: CardKind::Upgrade(kind),
+        rarity,
+        name: kind.name(),
+        text,
+        values: EffectValues::NONE,
     }
 }
 
@@ -160,5 +172,53 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Baú de ouro",
         "Ganha 35 de ouro",
         35.0,
+    ),
+    upgrade(
+        CardId::Forge,
+        UpgradeKind::Forge,
+        Common,
+        "+25% de dano na Cruz",
+    ),
+    upgrade(
+        CardId::Banner,
+        UpgradeKind::Banner,
+        Common,
+        "+20% de velocidade na Linha",
+    ),
+    upgrade(
+        CardId::Altar,
+        UpgradeKind::Altar,
+        Uncommon,
+        "Tropas nas Diagonais regeneram vida",
+    ),
+    upgrade(
+        CardId::Wall,
+        UpgradeKind::Wall,
+        Common,
+        "+40% de vida na Coluna",
+    ),
+    upgrade(
+        CardId::Graveyard,
+        UpgradeKind::Graveyard,
+        Rare,
+        "Tropas no Anel voltam uma vez por Batalha",
+    ),
+    upgrade(
+        CardId::Workshop,
+        UpgradeKind::Workshop,
+        Uncommon,
+        "+25% de cadência na Cruz",
+    ),
+    upgrade(
+        CardId::Lighthouse,
+        UpgradeKind::Lighthouse,
+        Uncommon,
+        "+25% de alcance na Coluna",
+    ),
+    upgrade(
+        CardId::Treasury,
+        UpgradeKind::Treasury,
+        Rare,
+        "Abates das tropas no Anel dão +2 de ouro",
     ),
 ];

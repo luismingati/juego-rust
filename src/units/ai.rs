@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::influence::{UpgradeBoost, boosted};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::units::combat::{Health, LastAttacker, Target, are_enemies, in_range};
@@ -132,6 +133,7 @@ type Brain<'a> = (
     Option<&'a Target>,
     Option<&'a LastAttacker>,
     Option<&'a MoveTarget>,
+    Option<&'a UpgradeBoost>,
 );
 
 fn think(
@@ -156,12 +158,12 @@ fn think(
             .map(|s| (s.entity, s.pos))
     };
     let front = player_front_line(snapshot.iter().map(|s| (s.team, s.kind, s.pos)));
-    for (entity, kind, team, transform, target, attacker, move_target) in &brains {
+    for (entity, kind, team, transform, target, attacker, move_target, boost) in &brains {
         if *team != Team::Player {
             continue;
         }
         let pos = transform.translation.truncate();
-        let stats = *balance.combat(*kind);
+        let stats = boosted(*balance.combat(*kind), boost);
         if stats.damage <= 0.0 {
             continue;
         }

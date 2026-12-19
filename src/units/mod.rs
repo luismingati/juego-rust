@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
+use crate::board::influence::{UpgradeBoost, upgrade_speed_factor};
 use crate::cards::powers::{WarCryBuff, speed_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::{Grid, tile_center, world_to_tile};
@@ -220,10 +221,11 @@ fn follow_paths(
         &mut Transform,
         &mut Facing,
         Option<&WarCryBuff>,
+        Option<&UpgradeBoost>,
     )>,
 ) {
-    for (entity, kind, mut path, mut transform, mut facing, buff) in &mut query {
-        let speed = balance.unit(*kind).speed * speed_factor(buff);
+    for (entity, kind, mut path, mut transform, mut facing, buff, boost) in &mut query {
+        let speed = balance.unit(*kind).speed * speed_factor(buff) * upgrade_speed_factor(boost);
         let mut budget = speed * time.delta_secs();
         let mut pos = transform.translation.truncate();
         let start = pos;

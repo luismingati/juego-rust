@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::influence::{UpgradeBoost, boosted};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::units::ai::{hold_line_x, needs_repath, player_front_line, steer_to_battle_line};
@@ -326,12 +327,13 @@ fn heal_allies(
         &HealTarget,
         &mut AttackCooldown,
         &mut Facing,
+        Option<&UpgradeBoost>,
     )>,
     mut patients: Query<(Entity, &Team, &Transform, &mut Health), With<Unit>>,
     mut heals: MessageWriter<Healed>,
 ) {
-    let stats = balance.combat(UnitKind::Monk);
-    for (entity, team, transform, target, mut cooldown, mut facing) in &mut monks {
+    for (entity, team, transform, target, mut cooldown, mut facing, boost) in &mut monks {
+        let stats = boosted(*balance.combat(UnitKind::Monk), boost);
         if cooldown.0 > 0.0 || target.0 == entity {
             continue;
         }

@@ -21,9 +21,9 @@ Spec: [Reino de cartas](../spec.md)
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Testes puros: cada formato de área em tabuleiros 3×3 e 5×5, incluindo as bordas; soma de efeitos.
-- [ ] Teste de simulação: uma Forja em Cruz aumenta o dano só das construções adjacentes.
-- [ ] Teste de simulação: o Cemitério ressuscita cada tropa uma vez por Batalha.
-- [ ] Captura com a área destacada ao posicionar.
+- [x] Testes puros: cada formato de área em tabuleiros 3×3 e 5×5, incluindo as bordas; soma de efeitos.
+- [x] Teste de simulação: uma Forja em Cruz aumenta o dano só das construções adjacentes.
+- [x] Teste de simulação: o Cemitério ressuscita cada tropa uma vez por Batalha.
+- [x] Captura com a área destacada ao posicionar.

@@ -41,6 +41,8 @@ pub struct CardPrices {
     pub power: u32,
     pub castle_repair: u32,
     pub gold_chest: u32,
+    pub upgrade: u32,
+    pub rare_upgrade: u32,
 }
 
 impl Default for CardPrices {
@@ -57,6 +59,8 @@ impl Default for CardPrices {
             power: 40,
             castle_repair: 25,
             gold_chest: 0,
+            upgrade: 35,
+            rare_upgrade: 50,
         }
     }
 }
@@ -79,6 +83,13 @@ impl CardPrices {
             | CardId::Explosion => self.power,
             CardId::CastleRepair => self.castle_repair,
             CardId::GoldChest => self.gold_chest,
+            CardId::Graveyard | CardId::Treasury => self.rare_upgrade,
+            CardId::Forge
+            | CardId::Banner
+            | CardId::Altar
+            | CardId::Wall
+            | CardId::Workshop
+            | CardId::Lighthouse => self.upgrade,
         }
     }
 }
