@@ -57,11 +57,13 @@ pub fn unit_weight(rules: &ClashBalance, kind: UnitKind, spec: Option<EnemySpec>
         UnitKind::Archer => rules.archer_weight,
         UnitKind::Monk => rules.monk_weight,
     };
-    if spec.is_some_and(|spec| spec.elite) {
+    let own = if spec.is_some_and(|spec| spec.elite) {
         base * rules.elite_weight_multiplier
     } else {
         base
-    }
+    };
+    let lightest = rules.archer_weight.min(rules.monk_weight);
+    spec.map_or(own, |spec| spec.role.clash_weight(own, lightest))
 }
 
 pub fn recede_speed(own: f32, other: f32, rules: &ClashBalance) -> f32 {
@@ -316,6 +318,7 @@ pub fn resolve_bodies(
 mod tests {
     use super::*;
     use crate::core::sim::Sim;
+    use crate::units::role::Role;
 
     const RULES: ClashBalance = ClashBalance {
         warrior_weight: 3.0,
@@ -351,6 +354,11 @@ mod tests {
         assert_eq!(unit_weight(&RULES, UnitKind::Lancer, elite), 4.0);
         let boss = Some(EnemySpec::boss(UnitKind::Lancer));
         assert_eq!(unit_weight(&RULES, UnitKind::Lancer, boss), 20.0);
+        let runner = Some(EnemySpec {
+            role: Role::Runner,
+            ..EnemySpec::elite(UnitKind::Warrior)
+        });
+        assert_eq!(unit_weight(&RULES, UnitKind::Warrior, runner), 1.0);
     }
 
     #[test]
