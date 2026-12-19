@@ -51,7 +51,8 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::game::Scenario;
-    use crate::rounds::{LeaveSpoils, RoundState, StartBattle};
+    use crate::rounds::enemy_choice::ChooseFaction;
+    use crate::rounds::{RoundState, StartBattle};
     use crate::units::UnitKind;
     use crate::units::combat::Health;
 
@@ -147,7 +148,7 @@ mod tests {
             .next()
             .unwrap();
         assert!(!castle.is_wounded());
-        sim.world_mut().write_message(LeaveSpoils);
+        sim.world_mut().write_message(ChooseFaction { option: 0 });
         sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning);
         assert_eq!(sim.resource::<RoundState>().round, 2);
         let earned = sim.resource::<Treasury>().gold - gold;

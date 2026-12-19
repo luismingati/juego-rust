@@ -9,7 +9,9 @@ use crate::buildings::{BuildingKind, spawn_building};
 use crate::core::balance::Balance;
 use crate::core::grid::Grid;
 use crate::core::rng::GameRng;
+use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
+use crate::rounds::battle_report::{BattleReport, Hit};
 use crate::rounds::run_stats::RunStats;
 use crate::rounds::waves::{EnemySpec, WaveGroup, enemy_modifiers, plan_wave};
 use crate::rounds::{
@@ -132,6 +134,7 @@ const WAVE_CAPTURE_FRAME: u32 = 420;
 const BATTLE_CAPTURE_SECS: f32 = 6.5;
 const SPOILS_DEMO_KILL_GOLD: u32 = 14;
 const SPOILS_DEMO_LEAK: f32 = 120.0;
+const SPOILS_DEMO_SAVED_GOLD: u32 = 37;
 const BATTLE_DEMO_ROUND: u32 = 4;
 const BATTLE_DEMO_BOARD: [(Lot, ConstructionKind, u8); 6] = [
     (Lot::new(1, 1), ConstructionKind::Barracks, 2),
@@ -234,12 +237,27 @@ fn run_spoils_demo(
     plan: Res<ScreenshotPlan>,
     mut round: ResMut<RoundState>,
     mut gold: ResMut<RoundGold>,
+    mut board: ResMut<Board>,
+    mut report: ResMut<BattleReport>,
+    mut treasury: ResMut<Treasury>,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
     if plan.demo != Some(Demo::Spoils) || plan.frame != COMBAT_DEMO_FRAME {
         return;
     }
+    for (index, (lot, kind, level)) in BATTLE_DEMO_BOARD.into_iter().enumerate() {
+        board.place(lot, Construction::at_level(kind, level));
+        let hit = Hit {
+            damage: 40.0 * (index as f32 + 1.5),
+            killed: true,
+        };
+        for _ in 0..=index % 3 {
+            report.record(lot, hit);
+        }
+    }
+    treasury.gold = SPOILS_DEMO_SAVED_GOLD;
     gold.from_kills = SPOILS_DEMO_KILL_GOLD;
+    round.round = BATTLE_DEMO_ROUND - 1;
     round.last_leak = SPOILS_DEMO_LEAK;
     next.set(RunPhase::Spoils);
 }

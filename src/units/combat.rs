@@ -256,7 +256,7 @@ fn deliver_melee(mut swings: MessageReader<Swing>, mut strikes: MessageWriter<St
     strikes.write_batch(hits);
 }
 
-fn apply_strikes(
+pub fn apply_strikes(
     mut commands: Commands,
     mut strikes: MessageReader<Strike>,
     mut healths: Query<&mut Health>,

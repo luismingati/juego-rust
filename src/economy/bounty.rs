@@ -24,12 +24,15 @@ impl Plugin for BountyPlugin {
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RoundGold {
     pub income: u32,
+    pub market: u32,
     pub from_kills: u32,
+    pub interest: u32,
+    pub reward: u32,
 }
 
 impl RoundGold {
     pub fn total(&self) -> u32 {
-        self.income + self.from_kills
+        self.income + self.market + self.from_kills + self.interest + self.reward
     }
 }
 

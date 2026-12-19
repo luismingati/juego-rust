@@ -451,9 +451,17 @@ fn split_into_groups(
 }
 
 pub fn plan_wave(round: u32, balance: &WaveBalance, rng: &mut GameRng) -> WavePlan {
+    plan_wave_for(round, faction_for_round(round, balance), balance, rng)
+}
+
+pub fn plan_wave_for(
+    round: u32,
+    faction: Faction,
+    balance: &WaveBalance,
+    rng: &mut GameRng,
+) -> WavePlan {
     let round = round.max(1);
     let kind = wave_kind(round, balance);
-    let faction = faction_for_round(round, balance);
     let mut units = Vec::new();
     if kind == WaveKind::Boss {
         units.push(EnemySpec::boss(balance.boss_kind));

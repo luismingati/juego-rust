@@ -96,7 +96,7 @@ pub fn castle_wounded<'a>(buildings: impl IntoIterator<Item = (&'a Building, &'a
 }
 
 #[derive(SystemParam)]
-struct Dealer<'w, 's> {
+pub(crate) struct Dealer<'w, 's> {
     balance: Res<'w, Balance>,
     round: Res<'w, RoundState>,
     board: Res<'w, Board>,
@@ -124,7 +124,7 @@ impl Dealer<'_, '_> {
     }
 }
 
-fn deal_new_hand(mut dealer: Dealer, mut hand: ResMut<Hand>) {
+pub(crate) fn deal_new_hand(mut dealer: Dealer, mut hand: ResMut<Hand>) {
     *hand = Hand::dealt(dealer.deal());
 }
 
@@ -419,10 +419,8 @@ mod tests {
             *sim.world().resource::<State<RunPhase>>().get() == RunPhase::Spoils
         });
         let round_gold = sim.resource::<crate::economy::bounty::RoundGold>();
-        assert_eq!(
-            round_gold.income,
-            balance.rounds.round_income + balance.board.market_income
-        );
+        assert_eq!(round_gold.income, balance.rounds.round_income);
+        assert_eq!(round_gold.market, balance.board.market_income);
         assert_eq!(gold(&sim), gold_before_battle + round_gold.total());
     }
 
