@@ -1,7 +1,9 @@
 pub mod ai;
 pub mod balance;
+pub mod buildings;
 pub mod camera;
 pub mod combat;
+pub mod command_bar;
 pub mod debug;
 pub mod economy;
 pub mod game;

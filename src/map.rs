@@ -129,7 +129,6 @@ fn spawn_island(
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PropKind {
-    Castle,
     Tree,
     TreeAlt,
     Gold,
@@ -147,7 +146,6 @@ pub struct Footprint {
 impl PropKind {
     pub fn footprint_size(self) -> Option<IVec2> {
         match self {
-            PropKind::Castle => Some(IVec2::new(5, 3)),
             PropKind::Tree | PropKind::TreeAlt | PropKind::Gold | PropKind::Rock => {
                 Some(IVec2::ONE)
             }
@@ -166,7 +164,6 @@ pub fn footprint_for(anchor_tile: IVec2, size: IVec2) -> Footprint {
 pub const CASTLE_TILE: IVec2 = IVec2::new(6, 9);
 
 pub const PROP_PLACEMENTS: &[(PropKind, f32, f32)] = &[
-    (PropKind::Castle, 6.0, 9.0),
     (PropKind::Tree, 24.0, 16.5),
     (PropKind::TreeAlt, 26.0, 17.0),
     (PropKind::Tree, 28.0, 16.0),
@@ -265,17 +262,9 @@ const ROCK: PropArt = PropArt {
     anchor_y: -0.25,
     fps: 1.0,
 };
-const CASTLE: PropArt = PropArt {
-    path: "tiny_swords/Buildings/Blue Buildings/Castle.png",
-    frame_size: UVec2::new(320, 256),
-    frames: 1,
-    anchor_y: -0.42,
-    fps: 1.0,
-};
 
 fn prop_art(kind: PropKind) -> &'static PropArt {
     match kind {
-        PropKind::Castle => &CASTLE,
         PropKind::Tree => &TREE,
         PropKind::TreeAlt => &TREE_ALT,
         PropKind::Gold => &GOLD,

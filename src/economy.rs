@@ -113,7 +113,7 @@ pub fn resource_of_prop(kind: PropKind) -> Option<ResourceKind> {
         PropKind::Tree | PropKind::TreeAlt => Some(ResourceKind::Wood),
         PropKind::Gold => Some(ResourceKind::Gold),
         PropKind::Sheep => Some(ResourceKind::Meat),
-        PropKind::Castle | PropKind::Bush | PropKind::Rock => None,
+        PropKind::Bush | PropKind::Rock => None,
     }
 }
 
@@ -208,12 +208,10 @@ fn fill_starting_stock(mut stockpile: ResMut<Stockpile>, balance: Res<Balance>) 
 fn tag_props(
     mut commands: Commands,
     balance: Res<Balance>,
-    props: Query<(Entity, &PropKind), (Added<PropKind>, Without<Source>, Without<DropOff>)>,
+    props: Query<(Entity, &PropKind), (Added<PropKind>, Without<Source>)>,
 ) {
     for (entity, kind) in &props {
-        if *kind == PropKind::Castle {
-            commands.entity(entity).insert(DropOff);
-        } else if let Some(source) = source_for_prop(*kind, &balance) {
+        if let Some(source) = source_for_prop(*kind, &balance) {
             commands.entity(entity).insert(source);
         }
     }
@@ -570,7 +568,6 @@ fn show_stumps(
 mod tests {
     use super::*;
     use crate::grid::world_to_tile;
-    use crate::map::CASTLE_TILE;
     use crate::sim::Sim;
 
     fn fast_pawns(balance: &mut Balance) {
@@ -584,7 +581,7 @@ mod tests {
 
     fn sim_with_castle(edit: impl FnOnce(&mut Balance)) -> Sim {
         let mut sim = Sim::with_balance(edit);
-        sim.spawn_prop(PropKind::Castle, CASTLE_TILE);
+        sim.spawn_castle();
         sim
     }
 

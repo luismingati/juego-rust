@@ -1,9 +1,10 @@
 use bevy::prelude::*;
 
 use crate::balance::Balance;
+use crate::buildings::BuildingKind;
 use crate::game::GameSet;
 use crate::map::walkable_rect;
-use crate::units::{MoveTarget, Path, Unit};
+use crate::units::{MoveTarget, Path, Unit, UnitKind};
 
 pub struct OrdersPlugin;
 
@@ -27,6 +28,12 @@ pub enum OrderKind {
     Stop,
     HoldPosition,
     Gather(Entity),
+    Build { kind: BuildingKind, tile: IVec2 },
+    Construct(Entity),
+    CancelFoundation(Entity),
+    Train { building: Entity, unit: UnitKind },
+    CancelTraining { building: Entity, index: usize },
+    SetRallyPoint { building: Entity, point: Vec2 },
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -93,7 +100,13 @@ fn apply_orders(
                 }
                 continue;
             }
-            OrderKind::Gather(_) => continue,
+            OrderKind::Gather(_)
+            | OrderKind::Build { .. }
+            | OrderKind::Construct(_)
+            | OrderKind::CancelFoundation(_)
+            | OrderKind::Train { .. }
+            | OrderKind::CancelTraining { .. }
+            | OrderKind::SetRallyPoint { .. } => continue,
         };
         let positioned: Vec<(Entity, Vec2)> = order
             .units

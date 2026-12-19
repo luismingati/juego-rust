@@ -1,8 +1,7 @@
 use bevy::prelude::*;
 
-use crate::balance::Balance;
+use crate::buildings::Population;
 use crate::economy::{ResourceKind, Stockpile};
-use crate::units::{Team, Unit};
 
 pub struct HudPlugin;
 
@@ -43,8 +42,8 @@ const FIELDS: [(HudField, &str); 4] = [
     ),
 ];
 
-pub fn population_label(units: usize, limit: u32) -> String {
-    format!("{units}/{limit}")
+pub fn population_label(population: Population) -> String {
+    format!("{}/{}", population.used, population.limit)
 }
 
 fn spawn_resource_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
@@ -96,15 +95,13 @@ fn spawn_resource_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
 
 fn update_resource_bar(
     stockpile: Res<Stockpile>,
-    balance: Res<Balance>,
-    units: Query<&Team, With<Unit>>,
+    population: Res<Population>,
     mut labels: Query<(&HudField, &mut Text)>,
 ) {
-    let population = units.iter().filter(|team| **team == Team::Player).count();
     for (field, mut text) in &mut labels {
         let wanted = match field {
             HudField::Stock(kind) => stockpile.get(*kind).to_string(),
-            HudField::Population => population_label(population, balance.base_population),
+            HudField::Population => population_label(*population),
         };
         if text.0 != wanted {
             text.0 = wanted;
@@ -116,8 +113,27 @@ fn update_resource_bar(
 mod tests {
     use super::*;
 
+    use crate::balance::Balance;
+    use crate::buildings::{BuildingKind, tally_population};
+
     #[test]
     fn population_label_shows_current_over_limit() {
-        assert_eq!(population_label(5, 10), "5/10");
+        assert_eq!(population_label(Population { used: 5, limit: 10 }), "5/10");
+    }
+
+    #[test]
+    fn population_label_includes_house_bonus_and_queued_units() {
+        let balance = Balance {
+            base_population: 10,
+            house_population_bonus: 5,
+            ..Balance::default()
+        };
+        let structures = [
+            (BuildingKind::Castle, 1),
+            (BuildingKind::House, 0),
+            (BuildingKind::House, 0),
+        ];
+        let population = tally_population(&balance, 5, structures);
+        assert_eq!(population_label(population), "6/20");
     }
 }

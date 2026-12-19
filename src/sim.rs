@@ -4,7 +4,8 @@ use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 
 use crate::balance::Balance;
-use crate::economy::{DropOff, source_for_prop};
+use crate::buildings::{BuildingKind, castle_min_tile, spawn_building};
+use crate::economy::source_for_prop;
 use crate::game::{GameLogicPlugin, Scenario};
 use crate::grid::{Grid, tile_center};
 use crate::map::{PropKind, spawn_prop};
@@ -106,14 +107,26 @@ impl Sim {
                 spawn_prop(&mut commands, &mut grid, kind, tile.x as f32, tile.y as f32)
             });
         self.world_mut().flush();
-        let mut entity_mut = self.world_mut().entity_mut(entity);
         if let Some(source) = source {
-            entity_mut.insert(source);
-        }
-        if kind == PropKind::Castle {
-            entity_mut.insert(DropOff);
+            self.world_mut().entity_mut(entity).insert(source);
         }
         entity
+    }
+
+    pub fn spawn_building(&mut self, kind: BuildingKind, min: IVec2) -> Entity {
+        let entity = self
+            .world_mut()
+            .resource_scope(|world, mut grid: Mut<Grid>| {
+                let balance = world.resource::<Balance>().clone();
+                let mut commands = world.commands();
+                spawn_building(&mut commands, &mut grid, &balance, kind, min, 0)
+            });
+        self.world_mut().flush();
+        entity
+    }
+
+    pub fn spawn_castle(&mut self) -> Entity {
+        self.spawn_building(BuildingKind::Castle, castle_min_tile())
     }
 
     pub fn gather(&mut self, units: &[Entity], source: Entity) {

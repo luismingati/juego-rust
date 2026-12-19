@@ -1,8 +1,11 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
+use crate::buildings::{Building, Foundation, RallyPoint, TrainingQueue};
 use crate::camera::MainCamera;
-use crate::economy::Source;
+use crate::command_bar::{Placement, PointerOverUi};
+use crate::economy::{Source, footprint_rect};
+use crate::map::{Footprint, TILE};
 use crate::orders::{Order, OrderKind};
 use crate::units::{Team, Unit, UnitKind};
 
@@ -15,13 +18,19 @@ impl Plugin for SelectionPlugin {
             (
                 select_units,
                 order_move,
+                order_rally_point,
                 order_stop_or_hold,
                 draw_selection_box,
                 draw_selected_markers,
-            ),
+                draw_selected_buildings,
+            )
+                .in_set(WorldInput),
         );
     }
 }
+
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct WorldInput;
 
 #[derive(Component)]
 pub struct Selected;
@@ -38,6 +47,8 @@ const BODY_OFFSET: Vec2 = Vec2::new(0.0, 28.0);
 
 const BOX_COLOR: Color = Color::srgb(1.0, 1.0, 1.0);
 const MARKER_COLOR: Color = Color::srgb(0.45, 1.0, 0.45);
+const RALLY_COLOR: Color = Color::srgb(1.0, 0.85, 0.3);
+const BUILDING_CLICK_HEIGHT: f32 = TILE;
 
 type CameraQuery<'w, 's> =
     Single<'w, 's, (&'static Camera, &'static GlobalTransform), With<MainCamera>>;
@@ -68,6 +79,15 @@ pub fn closest_within<T: Copy>(
         .map(|(id, _)| id)
 }
 
+pub fn building_click_area(footprint: &Footprint) -> Rect {
+    let area = footprint_rect(footprint);
+    Rect::from_corners(area.min, area.max + Vec2::Y * BUILDING_CLICK_HEIGHT)
+}
+
+pub fn pointer_is_free(over_ui: &PointerOverUi, placement: &Placement) -> bool {
+    !over_ui.0 && placement.0.is_none()
+}
+
 fn select_units(
     mut commands: Commands,
     buttons: Res<ButtonInput<MouseButton>>,
@@ -75,13 +95,20 @@ fn select_units(
     window: Single<&Window, With<PrimaryWindow>>,
     camera: CameraQuery,
     mut drag: ResMut<DragSelection>,
+    over_ui: Res<PointerOverUi>,
+    placement: Res<Placement>,
     units: Query<(Entity, &Transform, &Team), With<Unit>>,
+    buildings: Query<(Entity, &Footprint), With<Building>>,
     selected: Query<Entity, With<Selected>>,
+    selected_buildings: Query<Entity, (With<Selected>, With<Building>)>,
 ) {
     let (camera, camera_transform) = *camera;
     let world = cursor_world(&window, camera, camera_transform);
 
     if buttons.just_pressed(MouseButton::Left) {
+        if !pointer_is_free(&over_ui, &placement) {
+            return;
+        }
         drag.start_world = world;
         drag.start_screen = window.cursor_position();
         return;
@@ -100,10 +127,13 @@ fn select_units(
     };
 
     let additive = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    if !additive {
-        for entity in &selected {
-            commands.entity(entity).remove::<Selected>();
-        }
+    let deselect: Vec<Entity> = if additive {
+        selected_buildings.iter().collect()
+    } else {
+        selected.iter().collect()
+    };
+    for entity in deselect {
+        commands.entity(entity).remove::<Selected>();
     }
 
     let positions = units
@@ -114,6 +144,14 @@ fn select_units(
         let bodies = positions.map(|(e, p)| (e, p + BODY_OFFSET));
         if let Some(entity) = closest_within(end_world, CLICK_RADIUS, bodies) {
             commands.entity(entity).insert(Selected);
+        } else if let Some((building, _)) = buildings
+            .iter()
+            .find(|(_, footprint)| building_click_area(footprint).contains(end_world))
+        {
+            for entity in &selected {
+                commands.entity(entity).remove::<Selected>();
+            }
+            commands.entity(building).insert(Selected);
         }
     } else {
         let area = rect_from_corners(start_world, end_world);
@@ -136,11 +174,14 @@ fn order_move(
     keys: Res<ButtonInput<KeyCode>>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: CameraQuery,
+    over_ui: Res<PointerOverUi>,
+    placement: Res<Placement>,
     selected: Query<(Entity, &UnitKind), (With<Selected>, With<Unit>)>,
     sources: Query<(Entity, &Transform), With<Source>>,
+    foundations: Query<(Entity, &Footprint), With<Foundation>>,
     mut orders: MessageWriter<Order>,
 ) {
-    if !buttons.just_pressed(MouseButton::Right) {
+    if !buttons.just_pressed(MouseButton::Right) || !pointer_is_free(&over_ui, &placement) {
         return;
     }
     let (camera, camera_transform) = *camera;
@@ -159,12 +200,45 @@ fn order_move(
             .iter()
             .map(|(e, t)| (e, t.translation.truncate() + SOURCE_BODY_OFFSET)),
     );
-    let kind = match clicked_source {
-        Some(source) if has_pawn => OrderKind::Gather(source),
+    let clicked_foundation = foundations
+        .iter()
+        .find(|(_, footprint)| building_click_area(footprint).contains(target))
+        .map(|(entity, _)| entity);
+    let kind = match (clicked_source, clicked_foundation) {
+        (_, Some(foundation)) if has_pawn => OrderKind::Construct(foundation),
+        (Some(source), _) if has_pawn => OrderKind::Gather(source),
         _ if keys.pressed(ATTACK_MOVE_KEY) => OrderKind::AttackMove(target),
         _ => OrderKind::Move(target),
     };
     orders.write(Order { units, kind });
+}
+
+fn order_rally_point(
+    buttons: Res<ButtonInput<MouseButton>>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    camera: CameraQuery,
+    over_ui: Res<PointerOverUi>,
+    placement: Res<Placement>,
+    units: Query<(), (With<Selected>, With<Unit>)>,
+    trainers: Query<Entity, (With<Selected>, With<TrainingQueue>, Without<Foundation>)>,
+    mut orders: MessageWriter<Order>,
+) {
+    if !buttons.just_pressed(MouseButton::Right)
+        || !pointer_is_free(&over_ui, &placement)
+        || !units.is_empty()
+    {
+        return;
+    }
+    let (camera, camera_transform) = *camera;
+    let Some(point) = cursor_world(&window, camera, camera_transform) else {
+        return;
+    };
+    for building in &trainers {
+        orders.write(Order {
+            units: Vec::new(),
+            kind: OrderKind::SetRallyPoint { building, point },
+        });
+    }
 }
 
 fn order_stop_or_hold(
@@ -216,9 +290,50 @@ fn draw_selected_markers(
     }
 }
 
+fn draw_selected_buildings(
+    mut gizmos: Gizmos,
+    selected: Query<
+        (&Footprint, &Transform, Option<&RallyPoint>),
+        (With<Selected>, With<Building>),
+    >,
+) {
+    for (footprint, transform, rally) in &selected {
+        let area = footprint_rect(footprint);
+        gizmos.rect_2d(area.center(), area.size(), MARKER_COLOR);
+        if let Some(rally) = rally {
+            gizmos.line_2d(transform.translation.truncate(), rally.0, RALLY_COLOR);
+            gizmos.circle_2d(rally.0, 10.0, RALLY_COLOR);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn building_click_area_covers_footprint_and_roof() {
+        let footprint = Footprint {
+            min: IVec2::new(3, 3),
+            size: IVec2::new(2, 2),
+        };
+        let area = building_click_area(&footprint);
+        let base = footprint_rect(&footprint);
+        assert!(area.contains(base.center()));
+        assert!(area.contains(Vec2::new(base.center().x, base.max.y + TILE * 0.5)));
+        assert!(!area.contains(Vec2::new(base.center().x, base.min.y - 1.0)));
+    }
+
+    #[test]
+    fn pointer_is_blocked_by_ui_or_placement() {
+        let free = PointerOverUi(false);
+        assert!(pointer_is_free(&free, &Placement(None)));
+        assert!(!pointer_is_free(&PointerOverUi(true), &Placement(None)));
+        assert!(!pointer_is_free(
+            &free,
+            &Placement(Some(crate::buildings::BuildingKind::House))
+        ));
+    }
 
     #[test]
     fn rect_from_any_two_corners() {
