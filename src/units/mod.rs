@@ -17,6 +17,7 @@ pub mod combat;
 pub mod decree_effects;
 pub mod enemy_ai;
 pub mod formation;
+pub mod interception;
 pub mod role;
 pub mod runner;
 pub mod troops;
