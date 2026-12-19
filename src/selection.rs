@@ -9,6 +9,7 @@ use crate::economy::{Source, footprint_rect};
 use crate::map::{Footprint, TILE};
 use crate::orders::{Order, OrderKind};
 use crate::repair::can_repair;
+use crate::shelter::Sheltered;
 use crate::units::{Team, Unit, UnitKind};
 
 pub struct SelectionPlugin;
@@ -99,7 +100,7 @@ fn select_units(
     mut drag: ResMut<DragSelection>,
     over_ui: Res<PointerOverUi>,
     placement: Res<Placement>,
-    units: Query<(Entity, &Transform, &Team), With<Unit>>,
+    units: Query<(Entity, &Transform, &Team), (With<Unit>, Without<Sheltered>)>,
     buildings: Query<(Entity, &Footprint), With<Building>>,
     selected: Query<Entity, With<Selected>>,
     selected_buildings: Query<Entity, (With<Selected>, With<Building>)>,

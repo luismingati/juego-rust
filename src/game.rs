@@ -75,6 +75,7 @@ impl Plugin for GameLogicPlugin {
                     crate::modifiers::ModifiersPlugin,
                     crate::powers::PowersPlugin,
                     crate::round::RoundPlugin,
+                    crate::shelter::ShelterPlugin,
                 ),
             ));
         if !app.world().contains_resource::<GameRng>() {
@@ -108,6 +109,7 @@ impl Plugin for GameViewPlugin {
                 crate::modifiers::ModifiersViewPlugin,
                 crate::powers_view::PowersViewPlugin,
                 crate::round_view::RoundViewPlugin,
+                crate::shelter::ShelterViewPlugin,
             ),
         ));
     }

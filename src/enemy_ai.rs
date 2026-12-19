@@ -9,6 +9,7 @@ use crate::economy::{distance_to_rect, footprint_rect, ring_around};
 use crate::game::GameSet;
 use crate::grid::{Grid, find_path_weighted, tile_center, world_to_tile};
 use crate::map::Footprint;
+use crate::shelter::Sheltered;
 use crate::troops::HealTarget;
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
 
@@ -232,7 +233,7 @@ fn guide_enemies(
     time: Res<Time>,
     balance: Res<Balance>,
     grid: Res<Grid>,
-    units: Query<(Entity, &Transform, &Team), (With<Unit>, With<Health>)>,
+    units: Query<(Entity, &Transform, &Team), (With<Unit>, With<Health>, Without<Sheltered>)>,
     buildings: Query<(Entity, &Building, &Footprint, &Health)>,
     mut brains: Query<EnemyBrain, Without<Fleeing>>,
 ) {
@@ -588,7 +589,7 @@ mod tests {
 
     #[test]
     fn enemy_prefers_a_unit_in_range_over_the_castle() {
-        let mut sim = Sim::new();
+        let mut sim = Sim::with_balance(|b| b.pawn_flee_radius = 0.0);
         let castle = sim.spawn_castle();
         let pawn = sim.spawn_player(UnitKind::Pawn, IVec2::new(17, 10));
         sim.spawn_enemy(UnitKind::Warrior, IVec2::new(21, 10));

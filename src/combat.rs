@@ -9,6 +9,7 @@ use crate::map::Footprint;
 use crate::modifiers::{DamageBlocked, block_fraction, blocked_damage, combat_stats, upgrades_for};
 use crate::orders::{Order, OrderKind};
 use crate::powers::{WarCryBuff, damage_factor};
+use crate::shelter::Sheltered;
 use crate::sprites::Sheet;
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
 
@@ -242,7 +243,7 @@ fn resolve_attacks(
         &mut Facing,
         Option<&WarCryBuff>,
     )>,
-    targets: Query<(&Team, &Transform, Option<&Footprint>), With<Health>>,
+    targets: Query<(&Team, &Transform, Option<&Footprint>), (With<Health>, Without<Sheltered>)>,
     mut swings: MessageWriter<Swing>,
 ) {
     let mut started = Vec::new();

@@ -8,6 +8,7 @@ use crate::economy::footprint_rect;
 use crate::game::GameSet;
 use crate::map::{Footprint, TILE};
 use crate::modifiers::{tower_range_multiplier, tower_splash_radius, upgrades_for};
+use crate::shelter::Sheltered;
 use crate::troops::{Projectile, Splash};
 use crate::units::{Faction, Team, Unit};
 
@@ -61,7 +62,7 @@ fn fire_towers(
     balance: Res<Balance>,
     cards: Res<PlayerCards>,
     mut towers: Query<(Entity, &Team, &Footprint, &mut AttackCooldown), With<TowerGun>>,
-    units: Query<(Entity, &Team, &Transform, &Health), With<Unit>>,
+    units: Query<(Entity, &Team, &Transform, &Health), (With<Unit>, Without<Sheltered>)>,
 ) {
     let stats = balance.tower_attack;
     for (tower, team, footprint, mut cooldown) in &mut towers {

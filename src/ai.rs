@@ -9,6 +9,7 @@ use crate::combat::{
 use crate::game::GameSet;
 use crate::modifiers::{combat_stats, detection_radius, upgrades_for};
 use crate::orders::ActiveOrder;
+use crate::shelter::Sheltered;
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
 
 pub struct AiPlugin;
@@ -89,7 +90,7 @@ fn think(
     mut commands: Commands,
     balance: Res<Balance>,
     cards: Res<PlayerCards>,
-    everyone: Query<(Entity, &Transform, &Team), (With<Unit>, With<Health>)>,
+    everyone: Query<(Entity, &Transform, &Team), (With<Unit>, With<Health>, Without<Sheltered>)>,
     brains: Query<Brain>,
 ) {
     let snapshot: Vec<Snapshot> = everyone
