@@ -155,7 +155,7 @@ fn spawn_preview_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
     ));
 }
 
-fn unit_icon(
+pub fn unit_icon(
     asset_server: &AssetServer,
     layouts: &mut Assets<TextureAtlasLayout>,
     spec: EnemySpec,

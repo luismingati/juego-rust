@@ -11,6 +11,8 @@ use crate::core::grid::Grid;
 use crate::economy::bounty::RoundGold;
 use crate::economy::fill_starting_gold;
 use crate::game::Scenario;
+use crate::rounds::battle_report::BattleReport;
+use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::run_stats::RunStats;
 use crate::rounds::{PauseState, RoundState, RunPhase, WaveSchedule};
 use crate::units::Unit;
@@ -91,6 +93,8 @@ fn reset_run_resources(world: &mut World) {
     reset::<PowerCharges>(world);
     reset::<Hand>(world);
     reset::<RoundGold>(world);
+    reset::<EnemyChoice>(world);
+    reset::<BattleReport>(world);
     world
         .run_system_cached(fill_starting_gold)
         .expect("ouro inicial");

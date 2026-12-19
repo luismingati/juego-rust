@@ -1,23 +1,40 @@
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use bevy::ui_widgets::Activate;
+use bevy::ui_widgets::{Activate, Button};
 
+use crate::board::Board;
+use crate::board::view::level_label;
+use crate::core::balance::Balance;
 use crate::economy::bounty::RoundGold;
+use crate::rounds::battle_report::{BattleReport, ReportLine, report_lines};
+use crate::rounds::enemy_choice::{
+    ChooseFaction, EnemyChoice, FactionOption, FactionReward, offer_factions,
+};
+use crate::rounds::waves::{WaveBalance, WavePreview, wave_preview};
 use crate::rounds::{LeaveSpoils, RoundState, RunPhase, begin_spoils};
 use crate::ui::kit::{
-    ALERT_INK, CREAM, INK, MUTED_INK, Skin, Tint, Tone, bold_text, centered_text, kit_button,
-    set_text, skin_image, text,
+    ALERT_INK, CREAM, INK, Icon, MUTED_INK, Skin, Tint, Tone, bold_text, centered_text, icon,
+    kit_button, set_text, skin_image, text,
 };
 use crate::ui::pointer::BlocksWorldPointer;
+use crate::ui::wave_preview::{entry_label, faction_label, unit_icon};
+use crate::units::Faction;
 
 pub struct SpoilsViewPlugin;
 
 impl Plugin for SpoilsViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_observer(press_continue)
-            .add_systems(OnEnter(RunPhase::Spoils), show_spoils.after(begin_spoils))
+            .add_observer(press_faction_card)
+            .add_systems(
+                OnEnter(RunPhase::Spoils),
+                show_spoils.after(begin_spoils).after(offer_factions),
+            )
             .add_systems(OnExit(RunPhase::Spoils), hide_spoils)
-            .add_systems(Update, count_down_spoils.run_if(in_state(RunPhase::Spoils)));
+            .add_systems(
+                Update,
+                (count_down_spoils, glow_hovered_cards).run_if(in_state(RunPhase::Spoils)),
+            );
     }
 }
 
@@ -30,16 +47,31 @@ struct ContinueButton;
 #[derive(Component)]
 struct CountdownLabel;
 
+#[derive(Component, Clone, Copy)]
+struct FactionCard(usize);
+
 const RIBBON_SIZE: Vec2 = Vec2::new(360.0, 72.0);
 const VALUE_INK: Color = Color::srgb(0.45, 0.22, 0.08);
-const LINE_SIZE: f32 = 21.0;
+const LINE_SIZE: f32 = 19.0;
+const TITLE_SIZE: f32 = 15.0;
+const COLUMN_WIDTH: f32 = 250.0;
+const CARD_SIZE: Vec2 = Vec2::new(250.0, 200.0);
+const ENEMY_ICON: f32 = 34.0;
+const HOVER_GLOW: Color = Color::srgb(1.0, 0.86, 0.35);
 
 pub fn spoils_lines(gold: &RoundGold) -> Vec<(&'static str, String)> {
-    vec![
-        ("Renda", format!("+{}", gold.income)),
-        ("Abates", format!("+{}", gold.from_kills)),
-        ("Total", format!("+{} ouro", gold.total())),
-    ]
+    let gain = |amount: u32| format!("+{amount}");
+    let mut lines = vec![("Renda", gain(gold.income))];
+    if gold.market > 0 {
+        lines.push(("Mercado", gain(gold.market)));
+    }
+    lines.push(("Abates", gain(gold.from_kills)));
+    lines.push(("Juros", gain(gold.interest)));
+    if gold.reward > 0 {
+        lines.push(("Prêmio", gain(gold.reward)));
+    }
+    lines.push(("Total", format!("+{} ouro", gold.total())));
+    lines
 }
 
 pub fn leak_line(leak: f32) -> Option<String> {
@@ -53,14 +85,88 @@ pub fn countdown_label(secs_left: f32) -> String {
     )
 }
 
+pub fn report_row(line: &ReportLine) -> [String; 3] {
+    let name = match level_label(line.construction.level) {
+        Some(level) => format!("{} {level}", line.construction.kind.name()),
+        None => line.construction.kind.name().to_string(),
+    };
+    [
+        name,
+        format!("{}", line.tally.damage.round() as u32),
+        line.tally.kills.to_string(),
+    ]
+}
+
+pub fn reward_label(reward: FactionReward) -> Option<String> {
+    match reward {
+        FactionReward::Gold(amount) => Some(format!("Prêmio: +{amount} ouro no Espólio")),
+        FactionReward::RareCard => Some("Prêmio: carta rara na próxima Mão".to_string()),
+        FactionReward::Nothing => None,
+    }
+}
+
+pub fn faction_tint(faction: Faction) -> Tint {
+    match faction {
+        Faction::Blue => Tint::Blue,
+        Faction::Red => Tint::Red,
+        Faction::Yellow => Tint::Yellow,
+        Faction::Purple => Tint::Purple,
+        Faction::Black => Tint::Black,
+    }
+}
+
+struct Offer {
+    index: Option<usize>,
+    preview: WavePreview,
+    reward: FactionReward,
+}
+
+fn offers(choice: &EnemyChoice, next_round: u32, waves: &WaveBalance) -> Vec<Offer> {
+    let offer = |index: Option<usize>, option: &FactionOption| Offer {
+        index,
+        preview: wave_preview(&option.plan(waves), waves),
+        reward: option.reward,
+    };
+    if choice.awaiting() {
+        return choice
+            .options
+            .iter()
+            .enumerate()
+            .map(|(index, option)| offer(Some(index), option))
+            .collect();
+    }
+    choice
+        .chosen_for(next_round)
+        .map(|option| offer(None, &option))
+        .into_iter()
+        .collect()
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+struct SpoilsData<'w> {
+    balance: Res<'w, Balance>,
+    gold: Res<'w, RoundGold>,
+    round: Res<'w, RoundState>,
+    board: Res<'w, Board>,
+    report: Res<'w, BattleReport>,
+    choice: Res<'w, EnemyChoice>,
+}
+
 fn show_spoils(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
-    gold: Res<RoundGold>,
-    round: Res<RoundState>,
+    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+    data: SpoilsData,
 ) {
-    let lines = spoils_lines(&gold);
-    let leak = leak_line(round.last_leak);
+    let lines = spoils_lines(&data.gold);
+    let leak = leak_line(data.round.last_leak);
+    let rows: Vec<[String; 3]> = report_lines(&data.board, &data.report)
+        .iter()
+        .map(report_row)
+        .collect();
+    let next_round = data.round.round + 1;
+    let offers = offers(&data.choice, next_round, &data.balance.waves);
+    let awaiting = data.choice.awaiting();
     commands
         .spawn((
             Name::new("SpoilsPanel"),
@@ -102,7 +208,7 @@ fn show_spoils(
                     Node {
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
-                        row_gap: Val::Px(8.0),
+                        row_gap: Val::Px(10.0),
                         padding: UiRect::new(
                             Val::Px(44.0),
                             Val::Px(44.0),
@@ -114,45 +220,220 @@ fn show_spoils(
                     skin_image(&asset_server, Skin::Paper),
                 ))
                 .with_children(|panel| {
-                    for (label, value) in &lines {
-                        panel
-                            .spawn(Node {
-                                min_width: Val::Px(260.0),
-                                justify_content: JustifyContent::SpaceBetween,
-                                column_gap: Val::Px(16.0),
-                                ..default()
-                            })
-                            .with_children(|row| {
-                                row.spawn(text(*label, LINE_SIZE, MUTED_INK));
-                                row.spawn(text(value.clone(), LINE_SIZE, VALUE_INK));
-                            });
-                    }
-                    if let Some(leak) = &leak {
-                        panel.spawn(centered_text(leak.clone(), 18.0, ALERT_INK));
-                    }
                     panel
-                        .spawn((
-                            ContinueButton,
-                            kit_button(&asset_server, Tone::Blue),
-                            Node {
-                                min_width: Val::Px(200.0),
-                                height: Val::Px(58.0),
-                                margin: UiRect::top(Val::Px(8.0)),
-                                padding: UiRect::new(
-                                    Val::Px(24.0),
-                                    Val::Px(24.0),
-                                    Val::Px(0.0),
-                                    Val::Px(6.0),
-                                ),
-                                justify_content: JustifyContent::Center,
-                                align_items: AlignItems::Center,
-                                ..default()
-                            },
-                        ))
-                        .with_child(text("Continuar", 22.0, CREAM));
-                    panel.spawn((CountdownLabel, centered_text("", 14.0, INK)));
+                        .spawn(Node {
+                            column_gap: Val::Px(40.0),
+                            align_items: AlignItems::FlexStart,
+                            ..default()
+                        })
+                        .with_children(|columns| {
+                            spawn_gold_column(columns, &lines, leak.as_deref());
+                            spawn_report_column(columns, &rows);
+                        });
+                    let title = if awaiting {
+                        format!("Escolha o inimigo da rodada {next_round}")
+                    } else {
+                        format!("Rodada {next_round}: inimigo fixo")
+                    };
+                    panel.spawn(text(title, TITLE_SIZE, ALERT_INK));
+                    panel
+                        .spawn(Node {
+                            column_gap: Val::Px(24.0),
+                            margin: UiRect::top(Val::Px(12.0)),
+                            ..default()
+                        })
+                        .with_children(|cards| {
+                            for offer in &offers {
+                                spawn_faction_card(cards, &asset_server, &mut layouts, offer);
+                            }
+                        });
+                    if !awaiting {
+                        spawn_continue(panel, &asset_server);
+                    }
                 });
         });
+}
+
+fn spawn_gold_column(
+    parent: &mut ChildSpawnerCommands,
+    lines: &[(&'static str, String)],
+    leak: Option<&str>,
+) {
+    parent
+        .spawn(Node {
+            width: Val::Px(COLUMN_WIDTH),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(4.0),
+            ..default()
+        })
+        .with_children(|column| {
+            column.spawn(text("OURO DA RODADA", TITLE_SIZE, ALERT_INK));
+            for (label, value) in lines {
+                column
+                    .spawn(Node {
+                        justify_content: JustifyContent::SpaceBetween,
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        let ink = if *label == "Total" { INK } else { MUTED_INK };
+                        row.spawn(text(*label, LINE_SIZE, ink));
+                        row.spawn(text(value.clone(), LINE_SIZE, VALUE_INK));
+                    });
+            }
+            if let Some(leak) = leak {
+                column.spawn(text(leak, 15.0, ALERT_INK));
+            }
+        });
+}
+
+fn spawn_report_column(parent: &mut ChildSpawnerCommands, rows: &[[String; 3]]) {
+    parent
+        .spawn(Node {
+            width: Val::Px(COLUMN_WIDTH + 40.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(4.0),
+            ..default()
+        })
+        .with_children(|column| {
+            column.spawn(text("RELATÓRIO DA BATALHA", TITLE_SIZE, ALERT_INK));
+            spawn_report_row(
+                column,
+                &["Construção".into(), "Dano".into(), "Abates".into()],
+                MUTED_INK,
+            );
+            if rows.is_empty() {
+                column.spawn(text("Nenhuma construção lutou", 16.0, MUTED_INK));
+            }
+            for row in rows {
+                spawn_report_row(column, row, INK);
+            }
+        });
+}
+
+fn spawn_report_row(parent: &mut ChildSpawnerCommands, cells: &[String; 3], ink: Color) {
+    parent
+        .spawn(Node {
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            let widths = [150.0, 70.0, 70.0];
+            for (cell, width) in cells.iter().zip(widths) {
+                row.spawn((
+                    Node {
+                        width: Val::Px(width),
+                        ..default()
+                    },
+                    children![text(cell.clone(), 17.0, ink)],
+                ));
+            }
+        });
+}
+
+fn spawn_faction_card(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    layouts: &mut Assets<TextureAtlasLayout>,
+    offer: &Offer,
+) {
+    let mut card = parent.spawn((
+        Node {
+            width: Val::Px(CARD_SIZE.x),
+            min_height: Val::Px(CARD_SIZE.y),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(2.0),
+            padding: UiRect::new(Val::Px(18.0), Val::Px(18.0), Val::Px(0.0), Val::Px(18.0)),
+            ..default()
+        },
+        skin_image(asset_server, Skin::SpecialPaper),
+        BoxShadow::default(),
+    ));
+    if let Some(index) = offer.index {
+        card.insert((Button, Hovered::default(), FactionCard(index)));
+    }
+    let preview = &offer.preview;
+    card.with_children(|body| {
+        body.spawn((
+            Node {
+                width: Val::Px(CARD_SIZE.x - 6.0),
+                height: Val::Px(44.0),
+                margin: UiRect::top(Val::Px(-16.0)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                padding: UiRect::bottom(Val::Px(8.0)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            skin_image(asset_server, Skin::Ribbon(faction_tint(preview.faction))),
+            Pickable::IGNORE,
+        ))
+        .with_child(bold_text(faction_label(preview.faction), 17.0));
+        for entry in &preview.entries {
+            body.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(6.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|row| {
+                row.spawn((
+                    unit_icon(asset_server, layouts, entry.spec, preview.faction),
+                    Node {
+                        width: Val::Px(ENEMY_ICON),
+                        height: Val::Px(ENEMY_ICON),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+                row.spawn((text(entry_label(entry), 15.0, CREAM), Pickable::IGNORE));
+            });
+        }
+        if let Some(reward) = reward_label(offer.reward) {
+            body.spawn((
+                Node {
+                    margin: UiRect::top(Val::Auto),
+                    padding: UiRect::top(Val::Px(6.0)),
+                    column_gap: Val::Px(4.0),
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|footer| {
+                let reward_icon = match offer.reward {
+                    FactionReward::RareCard => Icon::Info,
+                    _ => Icon::Gold,
+                };
+                footer.spawn((icon(asset_server, reward_icon, 22.0), Pickable::IGNORE));
+                footer.spawn((centered_text(reward, 13.0, REWARD_INK), Pickable::IGNORE));
+            });
+        }
+    });
+}
+
+const REWARD_INK: Color = Color::srgb(1.0, 0.86, 0.35);
+
+fn spawn_continue(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
+    parent
+        .spawn((
+            ContinueButton,
+            kit_button(asset_server, Tone::Blue),
+            Node {
+                min_width: Val::Px(200.0),
+                height: Val::Px(58.0),
+                padding: UiRect::new(Val::Px(24.0), Val::Px(24.0), Val::Px(0.0), Val::Px(6.0)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        ))
+        .with_child(text("Continuar", 22.0, CREAM));
+    parent.spawn((CountdownLabel, centered_text("", 14.0, INK)));
 }
 
 fn hide_spoils(mut commands: Commands, panels: Query<Entity, With<SpoilsPanel>>) {
@@ -167,6 +448,25 @@ fn count_down_spoils(round: Res<RoundState>, mut labels: Query<&mut Text, With<C
     }
 }
 
+fn glow_hovered_cards(mut cards: Query<(&Hovered, &mut BoxShadow), With<FactionCard>>) {
+    for (hovered, mut shadow) in &mut cards {
+        let wanted = if hovered.get() {
+            BoxShadow::new(
+                HOVER_GLOW,
+                Val::ZERO,
+                Val::ZERO,
+                Val::Px(4.0),
+                Val::Px(14.0),
+            )
+        } else {
+            BoxShadow::default()
+        };
+        if *shadow != wanted {
+            *shadow = wanted;
+        }
+    }
+}
+
 fn press_continue(
     activate: On<Activate>,
     buttons: Query<(), With<ContinueButton>>,
@@ -177,24 +477,90 @@ fn press_continue(
     }
 }
 
+fn press_faction_card(
+    activate: On<Activate>,
+    cards: Query<&FactionCard>,
+    mut choose: MessageWriter<ChooseFaction>,
+) {
+    if let Ok(card) = cards.get(activate.event().entity) {
+        choose.write(ChooseFaction { option: card.0 });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::{Construction, ConstructionKind, Lot};
+    use crate::rounds::battle_report::LotTally;
 
     #[test]
-    fn spoils_show_income_kills_and_total() {
+    fn spoils_show_gold_by_source_and_total() {
         let gold = RoundGold {
             income: 40,
+            market: 0,
             from_kills: 12,
+            interest: 3,
+            reward: 0,
         };
         assert_eq!(
             spoils_lines(&gold),
             vec![
                 ("Renda", "+40".to_string()),
                 ("Abates", "+12".to_string()),
-                ("Total", "+52 ouro".to_string()),
+                ("Juros", "+3".to_string()),
+                ("Total", "+55 ouro".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn market_and_reward_lines_show_only_when_they_paid() {
+        let gold = RoundGold {
+            income: 40,
+            market: 30,
+            from_kills: 12,
+            interest: 5,
+            reward: 24,
+        };
+        let labels: Vec<&str> = spoils_lines(&gold).iter().map(|(l, _)| *l).collect();
+        assert_eq!(
+            labels,
+            vec!["Renda", "Mercado", "Abates", "Juros", "Prêmio", "Total"]
+        );
+        assert_eq!(spoils_lines(&gold)[5].1, "+111 ouro");
+    }
+
+    #[test]
+    fn report_row_names_the_level_and_rounds_the_damage() {
+        let line = ReportLine {
+            lot: Lot::new(0, 0),
+            construction: Construction::at_level(ConstructionKind::Archery, 2),
+            tally: LotTally {
+                damage: 123.6,
+                kills: 4,
+            },
+        };
+        assert_eq!(
+            report_row(&line),
+            [
+                "Arquearia II".to_string(),
+                "124".to_string(),
+                "4".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn reward_labels_say_what_the_faction_pays() {
+        assert_eq!(
+            reward_label(FactionReward::Gold(24)).as_deref(),
+            Some("Prêmio: +24 ouro no Espólio")
+        );
+        assert_eq!(
+            reward_label(FactionReward::RareCard).as_deref(),
+            Some("Prêmio: carta rara na próxima Mão")
+        );
+        assert_eq!(reward_label(FactionReward::Nothing), None);
     }
 
     #[test]

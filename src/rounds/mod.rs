@@ -12,6 +12,7 @@ use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
 use crate::game::GameSet;
+use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::restart::RunSetup;
 use crate::rounds::waves::{
     EnemySpec, WaveBalance, WaveGroup, WavePlan, admit_group, enemy_faction, enemy_modifiers,
@@ -22,6 +23,8 @@ use crate::units::enemy_ai::Wrecker;
 use crate::units::{Faction, Team, Unit, spawn_unit};
 use crate::world::map::walkable_rect;
 
+pub mod battle_report;
+pub mod enemy_choice;
 pub mod restart;
 pub mod run_stats;
 pub mod waves;
@@ -84,7 +87,12 @@ impl Plugin for RoundsPlugin {
                 )
                     .run_if(in_state(PauseState::Paused)),
             );
-        app.add_plugins((run_stats::RunStatsPlugin, restart::RestartPlugin));
+        app.add_plugins((
+            run_stats::RunStatsPlugin,
+            restart::RestartPlugin,
+            battle_report::BattleReportPlugin,
+            enemy_choice::EnemyChoicePlugin,
+        ));
     }
 }
 
@@ -112,6 +120,11 @@ pub struct RoundBalance {
     pub round_income: u32,
     pub spoils_secs: f32,
     pub leak_per_point: f32,
+    pub interest_step: u32,
+    pub interest_cap: u32,
+    pub red_reward_gold: u32,
+    pub yellow_reward_gold: u32,
+    pub reward_gold_per_round: u32,
 }
 
 impl Default for RoundBalance {
@@ -121,6 +134,11 @@ impl Default for RoundBalance {
             round_income: 40,
             spoils_secs: 6.0,
             leak_per_point: 15.0,
+            interest_step: 10,
+            interest_cap: 5,
+            red_reward_gold: 10,
+            yellow_reward_gold: 20,
+            reward_gold_per_round: 2,
         }
     }
 }
@@ -224,8 +242,8 @@ pub struct UnscaledHealth;
 
 pub const SPAWN_TILES: [IVec2; 3] = [IVec2::new(36, 10), IVec2::new(36, 16), IVec2::new(36, 4)];
 
-pub fn round_income(base: u32, markets: u32) -> u32 {
-    base + markets
+pub fn interest(gold: u32, step: u32, cap: u32) -> u32 {
+    gold.checked_div(step).unwrap_or(0).min(cap)
 }
 
 pub fn leak_damage(
@@ -351,12 +369,17 @@ fn begin_run(mut next: ResMut<NextState<RunPhase>>) {
 pub fn begin_planning(
     balance: Res<Balance>,
     round: Res<RoundState>,
+    choice: Res<EnemyChoice>,
     mut schedule: ResMut<WaveSchedule>,
     mut rng: ResMut<GameRng>,
     mut started: MessageWriter<PlanningStarted>,
 ) {
+    let plan = match choice.chosen_for(round.round) {
+        Some(option) => option.plan(&balance.waves),
+        None => plan_wave(round.round, &balance.waves, &mut rng),
+    };
     *schedule = WaveSchedule {
-        plan: Some(plan_wave(round.round, &balance.waves, &mut rng)),
+        plan: Some(plan),
         next_group: 0,
         elapsed: 0.0,
         held: Vec::new(),
@@ -379,17 +402,19 @@ fn begin_battle(
 pub fn begin_spoils(
     balance: Res<Balance>,
     board: Res<Board>,
+    choice: Res<EnemyChoice>,
     mut round: ResMut<RoundState>,
     mut treasury: ResMut<Treasury>,
     mut round_gold: ResMut<RoundGold>,
 ) {
-    let income = round_income(
-        balance.rounds.round_income,
-        market_income(&board, &balance.board),
-    );
-    treasury.gold += income;
-    round_gold.income = income;
-    round.spoils_left = balance.rounds.spoils_secs;
+    let rounds = &balance.rounds;
+    round_gold.interest = interest(treasury.gold, rounds.interest_step, rounds.interest_cap);
+    round_gold.income = rounds.round_income;
+    round_gold.market = market_income(&board, &balance.board);
+    round_gold.reward = choice.gold_reward_for(round.round);
+    treasury.gold +=
+        round_gold.income + round_gold.market + round_gold.interest + round_gold.reward;
+    round.spoils_left = rounds.spoils_secs;
 }
 
 fn start_battle(mut requests: MessageReader<StartBattle>, mut next: ResMut<NextState<RunPhase>>) {
@@ -398,13 +423,17 @@ fn start_battle(mut requests: MessageReader<StartBattle>, mut next: ResMut<NextS
     }
 }
 
-fn leave_spoils(
+pub fn leave_spoils(
     time: Res<Time>,
+    choice: Res<EnemyChoice>,
     mut requests: MessageReader<LeaveSpoils>,
     mut round: ResMut<RoundState>,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
     let requested = requests.read().count() > 0;
+    if choice.awaiting() {
+        return;
+    }
     round.spoils_left = (round.spoils_left - time.delta_secs()).max(0.0);
     if spoils_finished(round.spoils_left, requested) {
         round.round += 1;
@@ -578,6 +607,7 @@ fn discard<M: Message>(mut messages: ResMut<Messages<M>>) {
 mod tests {
     use super::*;
     use crate::core::sim::Sim;
+    use crate::rounds::enemy_choice::ChooseFaction;
     use crate::units::UnitKind;
     use crate::world::map::TILE;
 
@@ -636,9 +666,15 @@ mod tests {
     }
 
     #[test]
-    fn markets_add_to_the_round_income() {
-        assert_eq!(round_income(40, 0), 40);
-        assert_eq!(round_income(40, 30), 70);
+    fn interest_pays_one_per_ten_saved_up_to_the_cap() {
+        assert_eq!(interest(0, 10, 5), 0);
+        assert_eq!(interest(9, 10, 5), 0);
+        assert_eq!(interest(10, 10, 5), 1);
+        assert_eq!(interest(47, 10, 5), 4);
+        assert_eq!(interest(50, 10, 5), 5);
+        assert_eq!(interest(500, 10, 5), 5);
+        assert_eq!(interest(500, 10, 8), 8);
+        assert_eq!(interest(500, 0, 5), 0);
     }
 
     #[test]
@@ -801,12 +837,11 @@ mod tests {
         clear_round(&mut sim);
         sim.step();
         assert_eq!(phase(&sim), RunPhase::Spoils);
-        let kills = sim.resource::<RoundGold>().from_kills;
-        assert_eq!(sim.resource::<RoundGold>().income, 40);
-        assert_eq!(gold(&sim), before + kills + 40);
-        let spoils = sim.resource::<Balance>().rounds.spoils_secs;
-        sim.run_secs(spoils - 0.5);
-        assert_eq!(phase(&sim), RunPhase::Spoils);
+        let paid = sim.resource::<RoundGold>();
+        assert_eq!(paid.income, 40);
+        assert_eq!(paid.interest, interest(before + paid.from_kills, 10, 5));
+        assert_eq!(gold(&sim), before + paid.total());
+        sim.world_mut().write_message(ChooseFaction { option: 0 });
         sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning);
         assert_eq!(phase(&sim), RunPhase::Planning);
         assert_eq!(round(&sim).round, 2);
@@ -814,8 +849,9 @@ mod tests {
     }
 
     #[test]
-    fn continue_leaves_the_spoils_at_once() {
+    fn continue_leaves_the_spoils_at_once_when_the_next_enemy_is_fixed() {
         let mut sim = rounds_sim();
+        sim.world_mut().resource_mut::<RoundState>().round = 4;
         sim.hold_the_line();
         battle(&mut sim);
         clear_round(&mut sim);
@@ -825,7 +861,7 @@ mod tests {
         sim.step();
         sim.step();
         assert_eq!(phase(&sim), RunPhase::Planning);
-        assert_eq!(round(&sim).round, 2);
+        assert_eq!(round(&sim).round, 5);
     }
 
     #[test]
@@ -858,7 +894,7 @@ mod tests {
         let health = sim.get::<Health>(castle);
         assert!((health.max - health.current - expected).abs() < 1e-3);
         assert!((round(&sim).last_leak - expected).abs() < 1e-3);
-        sim.world_mut().write_message(LeaveSpoils);
+        sim.world_mut().write_message(ChooseFaction { option: 0 });
         sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning);
         assert_eq!(round(&sim).round, 2);
     }

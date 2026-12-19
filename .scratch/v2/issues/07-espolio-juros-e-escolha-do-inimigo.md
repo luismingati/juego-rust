@@ -11,9 +11,9 @@ Nas rodadas 5, 10 e 15 a facção é fixa e não há escolha. A prévia da Onda 
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Testes puros: Juros com teto, ouro por fonte, geração das duas opções de facção com seed.
-- [ ] Teste de simulação: escolher a facção Amarela gera uma onda amarela e paga o prêmio.
-- [ ] Teste de simulação: o relatório soma corretamente o dano e os abates por construção.
-- [ ] Captura do Espólio.
+- [x] Testes puros: Juros com teto, ouro por fonte, geração das duas opções de facção com seed.
+- [x] Teste de simulação: escolher a facção Amarela gera uma onda amarela e paga o prêmio.
+- [x] Teste de simulação: o relatório soma corretamente o dano e os abates por construção.
+- [x] Captura do Espólio.
