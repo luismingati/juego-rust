@@ -4,13 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Assunto `src/meta/` com `MetaPlugin` e `MetaViewPlugin` registrados no `game.rs`
-- [ ] `Profile` com `parse`/`serialize` puros, testados (ida e volta, linha inválida ignorada, arquivo vazio vira padrão)
-- [ ] Caminho do arquivo: `JUEGO_PROFILE`, senão diretório de dados do sistema, senão `perfil.txt`; leitura e gravação só no app real
-- [ ] Cenário `NewRun` abre no Conselho; "Começar" roda o `RunSetup` e entra no Planejamento
-- [ ] `RestartRun` volta ao Conselho; testes e demos existentes continuam funcionando
-- [ ] Fim da run (Vitória ou Derrota) atualiza os contadores do Perfil e grava
-- [ ] `JUEGO_DEMO=council` captura o Conselho
-- [ ] CLAUDE.md e README atualizados (assunto `meta`, demo nova, `JUEGO_PROFILE`)
+- [x] Assunto `src/meta/` com `MetaPlugin` e `MetaViewPlugin` registrados no `game.rs`
+- [x] `Profile` com `parse`/`serialize` puros, testados (ida e volta, linha inválida ignorada, arquivo vazio vira padrão)
+- [x] Caminho do arquivo: `JUEGO_PROFILE`, senão diretório de dados do sistema, senão `perfil.txt`; leitura e gravação só no app real
+- [x] Cenário `NewRun` abre no Conselho; "Começar" roda o `RunSetup` e entra no Planejamento
+- [x] `RestartRun` volta ao Conselho; testes e demos existentes continuam funcionando
+- [x] Fim da run (Vitória ou Derrota) atualiza os contadores do Perfil e grava
+- [x] `JUEGO_DEMO=council` captura o Conselho
+- [x] CLAUDE.md e README atualizados (assunto `meta`, demo nova, `JUEGO_PROFILE`)
