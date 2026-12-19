@@ -6,7 +6,7 @@ Jogo 2D medieval de construção de reino com cartas e batalhas automáticas, em
 
 - **Sem comentários no código.** Nada de `//`, `///` ou `//!`, nem em testes, nem no `Cargo.toml`. Nomes claros e funções pequenas substituem comentários. Única exceção: algo extremamente importante que o código não consegue expressar sozinho (ex.: workaround de bug da engine). Na dúvida, não comente.
 - Conversa e documentação em pt-BR; identificadores de código em inglês.
-- Cada assunto é uma pasta em `src/` (`core`, `world`, `units`, `economy`, `buildings`, `rounds`, `cards`, `ui`); o `mod.rs` expõe um plugin de lógica e um de view (ex.: `EconomyPlugin` e `EconomyViewPlugin`) que agregam os plugins dos arquivos da pasta, e o `game.rs` registra só esses agregadores. A view de cada assunto fica na pasta dele.
+- Cada assunto é uma pasta em `src/` (`core`, `world`, `units`, `economy`, `buildings`, `board`, `rounds`, `cards`, `ui`); o `mod.rs` expõe um plugin de lógica e um de view (ex.: `EconomyPlugin` e `EconomyViewPlugin`) que agregam os plugins dos arquivos da pasta, e o `game.rs` registra só esses agregadores. A view de cada assunto fica na pasta dele.
 - Lógica pura (cálculos, regras) em funções livres com testes unitários no próprio arquivo; sistemas Bevy ficam finos.
 - Antes de concluir uma mudança: `cargo fmt`, `cargo clippy --all-targets` sem avisos e `cargo test` passando.
 - Commits no formato `<tipo>: <descrição>` (feat, fix, refactor, docs, test, chore, perf).
@@ -22,7 +22,9 @@ JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=wave JUEGO_ZOOM=2 cargo run
 JUEGO_OFFSCREEN=1 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=victory cargo run
 ```
 
-O modo `JUEGO_SCREENSHOT` salva uma captura e fecha o jogo; use para conferir mudanças visuais. No macOS a captura às vezes sai preta (tela bloqueada): rode de novo ou use `JUEGO_OFFSCREEN=1`, que renderiza numa imagem fora da janela. Demos: `JUEGO_DEMO=combat|units|tower|siege|siege-walled|wave|powers|cards|pause|boss|victory|defeat`.
+O modo `JUEGO_SCREENSHOT` salva uma captura e fecha o jogo; use para conferir mudanças visuais. No macOS a captura às vezes sai preta (tela bloqueada): rode de novo ou use `JUEGO_OFFSCREEN=1`, que renderiza numa imagem fora da janela. Demos: `JUEGO_DEMO=combat|units|tower|wave|battle|spoils|powers|cards|pause|boss|victory|defeat` (`battle` monta o Tabuleiro e captura em plena Batalha).
+
+Teclas de debug: F1–F4 criam inimigos sob o cursor (com Shift, tropas aliadas); F7–F11 constroem no Lote sob o cursor (Quartel, Arquearia, Lançaria, Monastério, Torre), e repetir a tecla sobe o nível.
 
 ## Assets
 

@@ -20,8 +20,10 @@ impl Plugin for TowerPlugin {
     }
 }
 
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct TowerGun;
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct TowerGun {
+    pub center: Vec2,
+}
 
 const MUZZLE_HEIGHT: f32 = 1.5 * TILE;
 
@@ -43,12 +45,18 @@ pub fn tower_center(footprint: &Footprint) -> Vec2 {
     footprint_rect(footprint).center()
 }
 
-fn arm_towers(mut commands: Commands, towers: Query<(Entity, &Building), Without<TowerGun>>) {
-    for (entity, building) in &towers {
+fn arm_towers(
+    mut commands: Commands,
+    towers: Query<(Entity, &Building, &Footprint), Without<TowerGun>>,
+) {
+    for (entity, building, footprint) in &towers {
         if building.kind == BuildingKind::Tower {
-            commands
-                .entity(entity)
-                .insert((TowerGun, AttackCooldown::default()));
+            commands.entity(entity).insert((
+                TowerGun {
+                    center: tower_center(footprint),
+                },
+                AttackCooldown::default(),
+            ));
         }
     }
 }
@@ -57,17 +65,17 @@ fn fire_towers(
     mut commands: Commands,
     balance: Res<Balance>,
     cards: Res<PlayerCards>,
-    mut towers: Query<(Entity, &Team, &Footprint, &mut AttackCooldown), With<TowerGun>>,
+    mut towers: Query<(Entity, &Team, &TowerGun, &mut AttackCooldown)>,
     units: Query<(Entity, &Team, &Transform, &Health), With<Unit>>,
 ) {
     let stats = balance.tower_attack;
-    for (tower, team, footprint, mut cooldown) in &mut towers {
+    for (tower, team, gun, mut cooldown) in &mut towers {
         if cooldown.0 > 0.0 || stats.damage <= 0.0 {
             continue;
         }
         let upgrades = upgrades_for(&cards, *team);
         let range = stats.range * tower_range_multiplier(upgrades);
-        let center = tower_center(footprint);
+        let center = gun.center;
         let enemies = units
             .iter()
             .filter(|(_, other, _, health)| are_enemies(*team, **other) && !health.is_dead())

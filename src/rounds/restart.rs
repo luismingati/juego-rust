@@ -2,6 +2,7 @@ use bevy::ecs::message::Messages;
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::prelude::*;
 
+use crate::board::{Board, BoardBuilding};
 use crate::buildings::Building;
 use crate::cards::effects::init_player_cards;
 use crate::cards::offer::CardOffer;
@@ -39,6 +40,7 @@ pub struct RestartRun;
 type RunEntity = Or<(
     With<Unit>,
     With<Building>,
+    With<BoardBuilding>,
     With<PropKind>,
     With<Projectile>,
     With<Wildfire>,
@@ -82,6 +84,7 @@ fn reset<R: Resource + Default>(world: &mut World) {
 
 fn reset_run_resources(world: &mut World) {
     reset::<Grid>(world);
+    reset::<Board>(world);
     reset::<RunStats>(world);
     reset::<RoundState>(world);
     reset::<WaveSchedule>(world);
@@ -99,13 +102,13 @@ fn reset_run_resources(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::{Construction, ConstructionKind, Lot};
     use crate::buildings::BuildingKind;
     use crate::cards::effects::{CardPicked, PlayerCards};
     use crate::cards::{CardCollection, CardId};
-    use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
-    use crate::rounds::StartSiegeNow;
+    use crate::rounds::StartBattle;
     use crate::units::combat::Health;
     use crate::units::{Team, UnitKind};
 
@@ -113,6 +116,8 @@ mod tests {
     struct Snapshot {
         units: Vec<(Team, UnitKind)>,
         buildings: Vec<(BuildingKind, bool)>,
+        board: Board,
+        board_buildings: usize,
         props: usize,
         occupied: usize,
         treasury: Treasury,
@@ -137,6 +142,7 @@ mod tests {
             .map(|(building, health)| (building.kind, health.is_wounded()))
             .collect();
         let props = sim.count::<PropKind>();
+        let board_buildings = sim.count::<BoardBuilding>();
         let grid = sim.grid();
         let size = grid.size();
         let occupied = (0..size.x)
@@ -146,6 +152,8 @@ mod tests {
         Snapshot {
             units,
             buildings,
+            board: sim.resource::<Board>(),
+            board_buildings,
             props,
             occupied,
             treasury: sim.resource::<Treasury>(),
@@ -173,7 +181,10 @@ mod tests {
 
     fn mess_up_the_run(sim: &mut Sim) {
         sim.world_mut().write_message(CardPicked(CardId::Fencing));
-        sim.world_mut().write_message(StartSiegeNow);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));
+        sim.world_mut().write_message(StartBattle);
         sim.run_secs(3.0);
         sim.spawn_building(BuildingKind::Tower, IVec2::new(14, 6));
         sim.spawn_enemy(UnitKind::Warrior, IVec2::new(16, 10));
@@ -187,7 +198,7 @@ mod tests {
         let mut sim = Sim::new_run();
         sim.step();
         let initial = snapshot(&mut sim);
-        assert_eq!(initial.phase, RunPhase::Preparation);
+        assert_eq!(initial.phase, RunPhase::Planning);
         mess_up_the_run(&mut sim);
         let castle = castle(&mut sim);
         sim.edit::<Health>(castle, |h| h.current = 0.0);
@@ -198,9 +209,7 @@ mod tests {
 
         assert_eq!(snapshot(&mut sim), initial);
         assert_eq!(sim.resource::<RunStats>().enemies_killed, 0);
-        let balance = sim.resource::<Balance>();
-        let left = sim.resource::<RoundState>().preparation_left;
-        assert!((left - balance.rounds.first_preparation_secs).abs() < 0.1);
+        assert_eq!(sim.resource::<Board>(), Board::starting());
         let plan = sim.resource::<WaveSchedule>().plan.unwrap();
         assert_eq!(plan.round, 1);
     }
@@ -216,9 +225,8 @@ mod tests {
         restart(&mut sim);
 
         assert_eq!(snapshot(&mut sim), initial);
-        sim.run_secs(1.0);
-        let left = sim.resource::<RoundState>().preparation_left;
-        let full = sim.resource::<Balance>().rounds.first_preparation_secs;
-        assert!(left < full - 0.5, "the clock should be running again");
+        sim.world_mut().write_message(StartBattle);
+        sim.run_secs(0.5);
+        assert_eq!(snapshot(&mut sim).phase, RunPhase::Battle);
     }
 }

@@ -5,8 +5,9 @@ use crate::cards::effects::PlayerCards;
 use crate::cards::modifiers::{combat_stats, detection_radius, upgrades_for};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
-use crate::units::combat::{Health, LastAttacker, Post, Returning, Target, are_enemies, in_range};
+use crate::units::combat::{Health, LastAttacker, Target, are_enemies, in_range};
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
+use crate::world::map::{TILE, walkable_rect};
 
 pub struct AiPlugin;
 
@@ -16,8 +17,8 @@ impl Plugin for AiPlugin {
     }
 }
 
-pub const POST_TOLERANCE: f32 = 32.0;
 const REPATH_DISTANCE: f32 = 24.0;
+const LINE_SLACK: f32 = 24.0;
 
 pub fn nearest_within(
     from: Vec2,
@@ -53,12 +54,69 @@ pub fn choose_target(
     nearest_within(from, sight.detection, enemies.iter().copied()).or(retaliation)
 }
 
-pub fn beyond_leash(pos: Vec2, post: Vec2, leash: f32) -> bool {
-    !in_range(pos, post, leash)
-}
-
 pub fn needs_repath(current: Option<Vec2>, wanted: Vec2) -> bool {
     current.is_none_or(|current| !in_range(current, wanted, REPATH_DISTANCE))
+}
+
+pub fn is_front_liner(kind: UnitKind) -> bool {
+    matches!(kind, UnitKind::Warrior | UnitKind::Lancer)
+}
+
+pub fn front_line_x(front_liners: impl IntoIterator<Item = Vec2>) -> Option<f32> {
+    front_liners.into_iter().map(|pos| pos.x).reduce(f32::max)
+}
+
+pub fn hold_line_x(kind: UnitKind, front: Option<f32>, range: f32, fraction: f32) -> Option<f32> {
+    if is_front_liner(kind) {
+        return None;
+    }
+    front.map(|x| x - range * fraction)
+}
+
+pub fn battle_goal(pos: Vec2, hold_x: Option<f32>, east_x: f32) -> Option<Vec2> {
+    let off_line = match hold_x {
+        Some(x) => (pos.x - x.min(east_x)).abs() > LINE_SLACK,
+        None => pos.x < east_x - LINE_SLACK,
+    };
+    let goal_x = hold_x.map_or(east_x, |x| x.min(east_x));
+    off_line.then(|| Vec2::new(goal_x, pos.y))
+}
+
+pub fn needs_new_goal(current: Option<Vec2>, goal: Vec2) -> bool {
+    current.is_none_or(|current| (current.x - goal.x).abs() > REPATH_DISTANCE)
+}
+
+pub fn battle_east_x() -> f32 {
+    walkable_rect().max.x - TILE
+}
+
+pub fn player_front_line(units: impl IntoIterator<Item = (Team, UnitKind, Vec2)>) -> Option<f32> {
+    front_line_x(
+        units
+            .into_iter()
+            .filter(|(team, kind, _)| *team == Team::Player && is_front_liner(*kind))
+            .map(|(_, _, pos)| pos),
+    )
+}
+
+pub fn steer_to_battle_line(
+    unit: &mut EntityCommands,
+    pos: Vec2,
+    hold_x: Option<f32>,
+    move_target: Option<Vec2>,
+) {
+    match battle_goal(pos, hold_x, battle_east_x()) {
+        Some(goal) => {
+            if needs_new_goal(move_target, goal) {
+                unit.insert(MoveTarget(goal));
+            }
+        }
+        None => {
+            if move_target.is_some() {
+                unit.remove::<(MoveTarget, Path)>();
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -66,6 +124,7 @@ struct Snapshot {
     entity: Entity,
     pos: Vec2,
     team: Team,
+    kind: UnitKind,
 }
 
 type Brain<'a> = (
@@ -73,26 +132,25 @@ type Brain<'a> = (
     &'a UnitKind,
     &'a Team,
     &'a Transform,
-    &'a Post,
     Option<&'a Target>,
     Option<&'a LastAttacker>,
     Option<&'a MoveTarget>,
-    Has<Returning>,
 );
 
 fn think(
     mut commands: Commands,
     balance: Res<Balance>,
     cards: Res<PlayerCards>,
-    everyone: Query<(Entity, &Transform, &Team), (With<Unit>, With<Health>)>,
+    everyone: Query<(Entity, &Transform, &Team, &UnitKind), (With<Unit>, With<Health>)>,
     brains: Query<Brain>,
 ) {
     let snapshot: Vec<Snapshot> = everyone
         .iter()
-        .map(|(entity, transform, team)| Snapshot {
+        .map(|(entity, transform, team, kind)| Snapshot {
             entity,
             pos: transform.translation.truncate(),
             team: *team,
+            kind: *kind,
         })
         .collect();
     let position_of = |entity: Entity| {
@@ -101,7 +159,8 @@ fn think(
             .find(|s| s.entity == entity)
             .map(|s| (s.entity, s.pos))
     };
-    for (entity, kind, team, transform, post, target, attacker, move_target, returning) in &brains {
+    let front = player_front_line(snapshot.iter().map(|s| (s.team, s.kind, s.pos)));
+    for (entity, kind, team, transform, target, attacker, move_target) in &brains {
         if *team != Team::Player {
             continue;
         }
@@ -113,32 +172,13 @@ fn think(
         }
         let move_target = move_target.map(|m| m.0);
         let mut unit = commands.entity(entity);
-
-        if returning {
-            if move_target.is_none() {
-                unit.remove::<Returning>();
-            }
-            continue;
-        }
-
         let enemies = enemies_of(&snapshot, *team);
         let current = target.and_then(|t| position_of(t.0));
-        let last_attacker = attacker.and_then(|a| position_of(a.0));
-        let sight = sight_for(&balance, upgrades, *kind);
-
-        if beyond_leash(pos, post.0, balance.leash_radius) {
-            unit.remove::<Target>();
-            unit.insert((Returning, MoveTarget(post.0)));
-            continue;
-        }
-
-        let retaliation = last_attacker
-            .filter(|(_, p)| !beyond_leash(*p, post.0, balance.leash_radius))
-            .map(|(e, _)| e);
+        let retaliation = attacker.and_then(|a| position_of(a.0)).map(|(e, _)| e);
         if attacker.is_some() && retaliation.is_none() {
             unit.remove::<LastAttacker>();
         }
-
+        let sight = sight_for(&balance, upgrades, *kind);
         match choose_target(pos, sight, current, &enemies, retaliation) {
             Some(chosen) => {
                 let chosen_pos = position_of(chosen).map_or(pos, |(_, p)| p);
@@ -154,9 +194,8 @@ fn think(
                 if target.is_some() {
                     unit.remove::<Target>();
                 }
-                if move_target.is_none() && !in_range(pos, post.0, POST_TOLERANCE) {
-                    unit.insert(MoveTarget(post.0));
-                }
+                let hold = hold_line_x(*kind, front, stats.range, balance.backline_range_fraction);
+                steer_to_battle_line(&mut unit, pos, hold, move_target);
             }
         }
     }
@@ -261,21 +300,69 @@ mod tests {
     }
 
     #[test]
-    fn leash_is_measured_from_post() {
-        let post = Vec2::new(100.0, 100.0);
-        assert!(!beyond_leash(Vec2::new(150.0, 100.0), post, 60.0));
-        assert!(beyond_leash(Vec2::new(170.0, 100.0), post, 60.0));
-    }
-
-    #[test]
     fn repath_only_when_target_moved_enough() {
         assert!(needs_repath(None, Vec2::ZERO));
         assert!(!needs_repath(Some(Vec2::new(5.0, 0.0)), Vec2::ZERO));
         assert!(needs_repath(Some(Vec2::new(100.0, 0.0)), Vec2::ZERO));
     }
 
-    fn health(sim: &Sim, unit: Entity) -> f32 {
-        sim.get::<Health>(unit).current
+    #[test]
+    fn front_line_is_the_most_advanced_front_liner() {
+        assert_eq!(front_line_x([]), None);
+        let units = [
+            (Team::Player, UnitKind::Warrior, Vec2::new(100.0, 0.0)),
+            (Team::Player, UnitKind::Lancer, Vec2::new(250.0, 40.0)),
+            (Team::Player, UnitKind::Archer, Vec2::new(900.0, 0.0)),
+            (Team::Enemy, UnitKind::Warrior, Vec2::new(800.0, 0.0)),
+        ];
+        assert_eq!(player_front_line(units), Some(250.0));
+    }
+
+    #[test]
+    fn archers_and_monks_hold_behind_the_front_by_a_share_of_their_range() {
+        assert_eq!(hold_line_x(UnitKind::Warrior, Some(500.0), 64.0, 0.5), None);
+        assert_eq!(
+            hold_line_x(UnitKind::Archer, Some(500.0), 200.0, 0.5),
+            Some(400.0)
+        );
+        assert_eq!(
+            hold_line_x(UnitKind::Monk, Some(500.0), 100.0, 0.6),
+            Some(440.0)
+        );
+        assert_eq!(hold_line_x(UnitKind::Archer, None, 200.0, 0.5), None);
+    }
+
+    #[test]
+    fn front_liners_march_east_until_the_far_side() {
+        let pos = Vec2::new(0.0, 30.0);
+        assert_eq!(battle_goal(pos, None, 800.0), Some(Vec2::new(800.0, 30.0)));
+        assert_eq!(battle_goal(Vec2::new(795.0, 30.0), None, 800.0), None);
+    }
+
+    #[test]
+    fn backliners_step_to_their_line_from_either_side() {
+        let hold = Some(300.0);
+        assert_eq!(
+            battle_goal(Vec2::new(0.0, 5.0), hold, 800.0),
+            Some(Vec2::new(300.0, 5.0))
+        );
+        assert_eq!(
+            battle_goal(Vec2::new(500.0, 5.0), hold, 800.0),
+            Some(Vec2::new(300.0, 5.0))
+        );
+        assert_eq!(battle_goal(Vec2::new(310.0, 5.0), hold, 800.0), None);
+        assert_eq!(
+            battle_goal(Vec2::new(0.0, 5.0), Some(2000.0), 800.0),
+            Some(Vec2::new(800.0, 5.0))
+        );
+    }
+
+    #[test]
+    fn new_goal_only_when_the_line_moved_enough() {
+        let goal = Vec2::new(300.0, 0.0);
+        assert!(needs_new_goal(None, goal));
+        assert!(!needs_new_goal(Some(Vec2::new(310.0, 90.0)), goal));
+        assert!(needs_new_goal(Some(Vec2::new(200.0, 0.0)), goal));
     }
 
     fn full_health(sim: &Sim, unit: Entity) -> bool {
@@ -284,73 +371,41 @@ mod tests {
     }
 
     #[test]
-    fn troop_attacks_enemy_entering_detection_radius_and_kills_it() {
+    fn troop_marches_east_and_kills_the_enemy_it_meets() {
         let mut sim = Sim::new();
         let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(5, 10));
-        let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(20, 10));
-        sim.run_secs(2.0);
-        assert!(full_health(&sim, enemy));
-        assert!(sim.pos(warrior).distance(tile_center(IVec2::new(5, 10))) < 1.0);
-
-        sim.walk_to(enemy, tile_center(IVec2::new(9, 10)));
-        let killed = sim.run_until(20.0, |sim| !sim.is_alive(enemy));
+        let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(24, 10));
+        let killed = sim.run_until(30.0, |sim| !sim.is_alive(enemy));
         assert!(killed);
         assert!(sim.is_alive(warrior));
         assert!(full_health(&sim, warrior));
+        assert!(sim.pos(warrior).x > tile_center(IVec2::new(20, 10)).x);
     }
 
     #[test]
-    fn troop_chasing_past_the_leash_returns_to_post() {
+    fn archer_keeps_behind_the_warrior_without_enemies() {
         let mut sim = Sim::new();
-        let post = tile_center(IVec2::new(4, 10));
-        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(4, 10));
-        let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(7, 10));
-        sim.walk_to(enemy, tile_center(IVec2::new(30, 10)));
-        let leash = sim.resource::<Balance>().leash_radius;
-
-        let mut farthest: f32 = 0.0;
-        for _ in 0..(15 * 64) {
-            sim.step();
-            farthest = farthest.max(sim.pos(warrior).distance(post));
-        }
-        assert!(farthest > leash);
-        assert!(farthest < leash + 64.0);
-        assert!(sim.pos(warrior).distance(post) < POST_TOLERANCE);
-        assert!(sim.is_alive(enemy));
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(8, 10));
+        let archer = sim.spawn_player(UnitKind::Archer, IVec2::new(4, 10));
+        sim.run_secs(20.0);
+        let balance = sim.resource::<Balance>();
+        let gap = balance.archer_combat.range * balance.backline_range_fraction;
+        let front = sim.pos(warrior).x;
+        assert!((front - battle_east_x()).abs() <= LINE_SLACK + 1.0);
+        let behind = front - sim.pos(archer).x;
+        assert!(
+            (behind - gap).abs() <= LINE_SLACK + 8.0,
+            "archer {behind} behind"
+        );
     }
 
     #[test]
-    fn troop_retaliates_attacker_outside_radius_within_leash() {
-        let mut sim = Sim::with_balance(|b| {
-            b.detection_radius = 200.0;
-            b.leash_radius = 500.0;
-            b.warrior_combat.range = 300.0;
-        });
-        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(4, 10));
-        let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(8, 10));
-        sim.run_secs(3.0);
-        assert!(full_health(&sim, enemy));
-        assert!(full_health(&sim, warrior));
-
-        sim.world_mut().entity_mut(enemy).insert(Target(warrior));
-        let struck_back = sim.run_until(3.0, |sim| !full_health(sim, enemy));
-        assert!(struck_back);
-        assert!(health(&sim, warrior) < sim.get::<Health>(warrior).max);
-    }
-
-    #[test]
-    fn troop_ignores_attacker_beyond_leash() {
-        let mut sim = Sim::with_balance(|b| {
-            b.detection_radius = 100.0;
-            b.leash_radius = 150.0;
-            b.target_keep_factor = 3.0;
-            b.warrior_combat.range = 300.0;
-        });
-        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(4, 10));
-        let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(8, 10));
-        sim.world_mut().entity_mut(enemy).insert(Target(warrior));
-        sim.run_secs(3.0);
-        assert!(!full_health(&sim, warrior));
-        assert!(full_health(&sim, enemy));
+    fn lone_archer_leads_the_advance() {
+        let mut sim = Sim::new();
+        let archer = sim.spawn_player(UnitKind::Archer, IVec2::new(4, 10));
+        let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(30, 10));
+        let killed = sim.run_until(30.0, |sim| !sim.is_alive(enemy));
+        assert!(killed);
+        assert!(sim.pos(archer).x > tile_center(IVec2::new(18, 10)).x);
     }
 }

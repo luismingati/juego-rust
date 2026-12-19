@@ -8,6 +8,7 @@ pub mod kit;
 pub mod pointer;
 pub mod powers_view;
 pub mod round_view;
+pub mod spoils_view;
 pub mod wave_preview;
 
 const GAME_FONT: &[u8] = include_bytes!("../../assets/fonts/PixelifySans.ttf");
@@ -23,6 +24,7 @@ impl Plugin for UiPlugin {
             hud::HudPlugin,
             powers_view::PowersViewPlugin,
             round_view::RoundViewPlugin,
+            spoils_view::SpoilsViewPlugin,
             card_view::CardViewPlugin,
             wave_preview::WavePreviewPlugin,
             end_screen::EndScreenPlugin,

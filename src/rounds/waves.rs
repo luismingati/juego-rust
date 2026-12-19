@@ -85,7 +85,6 @@ pub struct WaveBalance {
     pub group_interval_secs: f32,
     pub max_alive_enemies: usize,
     pub gold_per_point: f32,
-    pub castle_damage_cap_share: f32,
 }
 
 impl Default for WaveBalance {
@@ -164,7 +163,6 @@ impl Default for WaveBalance {
             group_interval_secs: 10.0,
             max_alive_enemies: 80,
             gold_per_point: 1.0,
-            castle_damage_cap_share: 0.25,
         }
     }
 }
@@ -502,14 +500,6 @@ pub fn enemy_modifiers(spec: EnemySpec, round: u32, balance: &WaveBalance) -> En
 
 pub fn gold_for_kill(points: f32, balance: &WaveBalance) -> u32 {
     (points * balance.gold_per_point).round().max(1.0) as u32
-}
-
-pub fn castle_damage_cap(max_health: f32, balance: &WaveBalance) -> f32 {
-    max_health * balance.castle_damage_cap_share
-}
-
-pub fn cap_reached(damage_this_round: f32, max_health: f32, balance: &WaveBalance) -> bool {
-    damage_this_round >= castle_damage_cap(max_health, balance)
 }
 
 pub fn preview_highlight(round: u32, balance: &WaveBalance) -> Option<PreviewHighlight> {
@@ -896,15 +886,6 @@ mod tests {
         assert_eq!(gold_for_kill(2.0, &b), 2);
         assert_eq!(gold_for_kill(6.0, &b), 6);
         assert!(gold_for_kill(0.1, &b) >= 1);
-    }
-
-    #[test]
-    fn castle_damage_cap_is_a_quarter_of_max_health() {
-        let b = balance();
-        assert_close(castle_damage_cap(1000.0, &b), 250.0);
-        assert!(!cap_reached(249.0, 1000.0, &b));
-        assert!(cap_reached(250.0, 1000.0, &b));
-        assert!(cap_reached(400.0, 1000.0, &b));
     }
 
     #[test]

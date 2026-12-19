@@ -11,16 +11,17 @@ use crate::core::formation::formation_offsets;
 use crate::core::grid::{Grid, tile_center};
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
+use crate::economy::bounty::RoundGold;
 use crate::game::GameSet;
 use crate::rounds::restart::RunSetup;
 use crate::rounds::waves::{
-    EnemySpec, WaveGroup, WavePlan, admit_group, cap_reached, enemy_faction, enemy_modifiers,
-    group_entry_delay, plan_wave,
+    EnemySpec, WaveBalance, WaveGroup, WavePlan, admit_group, enemy_faction, enemy_modifiers,
+    enemy_points, group_entry_delay, plan_wave,
 };
 use crate::units::combat::{DamageScale, Health, despawn_dead};
-use crate::units::enemy_ai::{Fleeing, Wrecker, order_retreat};
+use crate::units::enemy_ai::Wrecker;
 use crate::units::{Faction, Team, Unit, spawn_unit};
-use crate::world::map::{TILE, walkable_rect};
+use crate::world::map::walkable_rect;
 
 pub mod restart;
 pub mod run_stats;
@@ -31,39 +32,42 @@ pub struct RoundsPlugin;
 impl Plugin for RoundsPlugin {
     fn build(&self, app: &mut App) {
         app.init_state::<RunPhase>()
-            .add_sub_state::<RoundEndStep>()
             .init_state::<PauseState>()
             .init_resource::<RoundState>()
             .init_resource::<WaveSchedule>()
-            .init_resource::<ManualRoundEndSteps>()
-            .add_message::<PreparationStarted>()
-            .add_message::<SiegeStarted>()
-            .add_message::<SiegeEnded>()
-            .add_message::<StartSiegeNow>()
-            .add_message::<CompleteRoundEndStep>()
+            .add_message::<PlanningStarted>()
+            .add_message::<BattleStarted>()
+            .add_message::<BattleEnded>()
+            .add_message::<StartBattle>()
+            .add_message::<LeaveSpoils>()
             .add_message::<WaveGroupSpawned>()
             .add_systems(RunSetup, begin_run)
-            .add_systems(OnEnter(RunPhase::Preparation), begin_preparation)
-            .add_systems(OnEnter(RunPhase::Siege), begin_siege)
+            .add_systems(OnEnter(RunPhase::Planning), begin_planning)
+            .add_systems(OnEnter(RunPhase::Battle), begin_battle)
+            .add_systems(OnEnter(RunPhase::Spoils), begin_spoils)
             .add_systems(
                 FixedUpdate,
-                (start_siege_now, count_down_preparation)
-                    .chain()
+                start_battle
                     .in_set(GameSet::Orders)
-                    .run_if(in_state(RunPhase::Preparation)),
+                    .run_if(in_state(RunPhase::Planning)),
+            )
+            .add_systems(
+                FixedUpdate,
+                leave_spoils
+                    .in_set(GameSet::Orders)
+                    .run_if(in_state(RunPhase::Spoils)),
             )
             .add_systems(
                 FixedUpdate,
                 release_wave_groups
                     .in_set(GameSet::Economy)
-                    .run_if(in_state(RunPhase::Siege)),
+                    .run_if(in_state(RunPhase::Battle)),
             )
             .add_systems(FixedUpdate, scale_wave_enemy_health.in_set(GameSet::Ai))
             .add_systems(
                 FixedUpdate,
                 (
-                    track_castle_damage,
-                    conclude_siege.run_if(in_state(RunPhase::Siege)),
+                    conclude_battle.run_if(in_state(RunPhase::Battle)),
                     detect_boss_defeat,
                     detect_defeat,
                 )
@@ -73,15 +77,12 @@ impl Plugin for RoundsPlugin {
                     .run_if(run_active),
             )
             .add_systems(
-                FixedUpdate,
-                advance_round_end
-                    .after(GameSet::Cleanup)
-                    .run_if(in_state(RunPhase::RoundEnd))
-                    .run_if(in_state(PauseState::Running)),
-            )
-            .add_systems(
                 PostUpdate,
-                (discard::<UsePower>, discard::<StartSiegeNow>)
+                (
+                    discard::<UsePower>,
+                    discard::<StartBattle>,
+                    discard::<LeaveSpoils>,
+                )
                     .run_if(in_state(PauseState::Paused)),
             );
         app.add_plugins((run_stats::RunStatsPlugin, restart::RestartPlugin));
@@ -92,18 +93,11 @@ impl Plugin for RoundsPlugin {
 pub enum RunPhase {
     #[default]
     Sandbox,
-    Preparation,
-    Siege,
-    RoundEnd,
+    Planning,
+    Battle,
+    Spoils,
     Victory,
     Defeat,
-}
-
-#[derive(SubStates, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[source(RunPhase = RunPhase::RoundEnd)]
-pub enum RoundEndStep {
-    #[default]
-    CardChoice,
 }
 
 #[derive(States, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -116,22 +110,18 @@ pub enum PauseState {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RoundBalance {
     pub final_round: u32,
-    pub first_preparation_secs: f32,
-    pub preparation_secs: f32,
-    pub preparation_gold_income: u32,
-    pub early_start_gold_per_sec: f32,
-    pub flee_vanish_radius: f32,
+    pub round_income: u32,
+    pub spoils_secs: f32,
+    pub leak_per_point: f32,
 }
 
 impl Default for RoundBalance {
     fn default() -> Self {
         Self {
             final_round: 15,
-            first_preparation_secs: 120.0,
-            preparation_secs: 75.0,
-            preparation_gold_income: 40,
-            early_start_gold_per_sec: 0.5,
-            flee_vanish_radius: TILE,
+            round_income: 40,
+            spoils_secs: 6.0,
+            leak_per_point: 15.0,
         }
     }
 }
@@ -139,18 +129,16 @@ impl Default for RoundBalance {
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct RoundState {
     pub round: u32,
-    pub preparation_left: f32,
-    pub castle_damage_this_round: f32,
-    pub last_castle_health: Option<f32>,
+    pub spoils_left: f32,
+    pub last_leak: f32,
 }
 
 impl Default for RoundState {
     fn default() -> Self {
         Self {
             round: 1,
-            preparation_left: RoundBalance::default().first_preparation_secs,
-            castle_damage_this_round: 0.0,
-            last_castle_health: None,
+            spoils_left: 0.0,
+            last_leak: 0.0,
         }
     }
 }
@@ -171,12 +159,15 @@ impl WaveSchedule {
             .unwrap_or_default()
     }
 
-    pub fn pending_units(&self) -> usize {
+    pub fn pending_specs(&self) -> impl Iterator<Item = EnemySpec> + '_ {
         self.pending_groups()
             .iter()
             .chain(&self.held)
-            .map(|g| g.units.len())
-            .sum()
+            .flat_map(|group| group.units.iter().copied())
+    }
+
+    pub fn pending_units(&self) -> usize {
+        self.pending_specs().count()
     }
 
     pub fn cancel_pending(&mut self) {
@@ -187,48 +178,34 @@ impl WaveSchedule {
     }
 }
 
-#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
-pub struct ManualRoundEndSteps(pub Vec<RoundEndStep>);
-
-impl ManualRoundEndSteps {
-    pub fn claim(&mut self, step: RoundEndStep) {
-        if !self.0.contains(&step) {
-            self.0.push(step);
-        }
-    }
-
-    pub fn is_manual(&self, step: RoundEndStep) -> bool {
-        self.0.contains(&step)
-    }
-}
-
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PreparationStarted {
+pub struct PlanningStarted {
     pub round: u32,
 }
 
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SiegeStarted {
+pub struct BattleStarted {
     pub round: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SiegeOutcome {
+pub enum BattleOutcome {
     WaveDefeated,
-    CastleCapReached,
+    TroopsDefeated,
 }
 
-#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SiegeEnded {
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct BattleEnded {
     pub round: u32,
-    pub outcome: SiegeOutcome,
+    pub outcome: BattleOutcome,
+    pub leak: f32,
 }
 
 #[derive(Message, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct StartSiegeNow;
+pub struct StartBattle;
 
-#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CompleteRoundEndStep(pub RoundEndStep);
+#[derive(Message, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LeaveSpoils;
 
 #[derive(Message, Clone, Debug, PartialEq)]
 pub struct WaveGroupSpawned {
@@ -246,69 +223,47 @@ pub struct WaveEnemy {
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct UnscaledHealth;
 
-pub const SPAWN_TILES: [IVec2; 3] = [IVec2::new(30, 10), IVec2::new(30, 17), IVec2::new(30, 2)];
-
-pub fn preparation_secs(round: u32, balance: &RoundBalance) -> f32 {
-    if round <= 1 {
-        balance.first_preparation_secs
-    } else {
-        balance.preparation_secs
-    }
-}
-
-pub fn preparation_income(round: u32, balance: &RoundBalance) -> u32 {
-    if round <= 1 {
-        0
-    } else {
-        balance.preparation_gold_income
-    }
-}
+pub const SPAWN_TILES: [IVec2; 3] = [IVec2::new(36, 10), IVec2::new(36, 16), IVec2::new(36, 4)];
 
 pub fn taxed_income(base: u32, multiplier: f32) -> u32 {
     (base as f32 * multiplier).round() as u32
 }
 
-pub fn early_start_bonus(secs_left: f32, balance: &RoundBalance) -> u32 {
-    (secs_left.max(0.0) * balance.early_start_gold_per_sec).round() as u32
+pub fn leak_damage(
+    remaining: impl IntoIterator<Item = EnemySpec>,
+    waves: &WaveBalance,
+    per_point: f32,
+) -> f32 {
+    let points: f32 = remaining
+        .into_iter()
+        .map(|spec| enemy_points(spec, waves))
+        .sum();
+    points * per_point
 }
 
-pub fn castle_damage_taken(previous: f32, current: f32) -> f32 {
-    (previous - current).max(0.0)
-}
-
-pub fn cap_applies(round: u32, balance: &RoundBalance) -> bool {
-    round < balance.final_round
-}
-
-pub fn castle_floor_fraction(health: Health, damage_this_round: f32, cap: f32) -> f32 {
-    if health.max <= 0.0 {
-        return 0.0;
-    }
-    let room = (cap - damage_this_round).max(0.0);
-    ((health.current - room) / health.max).clamp(0.0, 1.0)
-}
-
-pub fn siege_outcome(pending: usize, alive: usize, cap_hit: bool) -> Option<SiegeOutcome> {
-    if pending == 0 && alive == 0 {
-        Some(SiegeOutcome::WaveDefeated)
-    } else if cap_hit {
-        Some(SiegeOutcome::CastleCapReached)
+pub fn battle_outcome(
+    pending_enemies: usize,
+    alive_enemies: usize,
+    alive_troops: usize,
+) -> Option<BattleOutcome> {
+    if pending_enemies == 0 && alive_enemies == 0 {
+        Some(BattleOutcome::WaveDefeated)
+    } else if alive_troops == 0 {
+        Some(BattleOutcome::TroopsDefeated)
     } else {
         None
     }
 }
 
-pub fn phase_after_siege(outcome: SiegeOutcome, round: u32, balance: &RoundBalance) -> RunPhase {
+pub fn phase_after_battle(outcome: BattleOutcome, round: u32, balance: &RoundBalance) -> RunPhase {
     match outcome {
-        SiegeOutcome::WaveDefeated if round >= balance.final_round => RunPhase::Victory,
-        _ => RunPhase::RoundEnd,
+        BattleOutcome::WaveDefeated if round >= balance.final_round => RunPhase::Victory,
+        _ => RunPhase::Spoils,
     }
 }
 
-pub fn next_round_end_step(step: RoundEndStep) -> Option<RoundEndStep> {
-    match step {
-        RoundEndStep::CardChoice => None,
-    }
+pub fn spoils_finished(secs_left: f32, continue_requested: bool) -> bool {
+    continue_requested || secs_left <= 0.0
 }
 
 pub fn nearest_spawn_point(pos: Vec2) -> usize {
@@ -337,7 +292,7 @@ pub fn world_running(
     let phase_runs = phase.is_none_or(|phase| {
         matches!(
             phase.get(),
-            RunPhase::Sandbox | RunPhase::Preparation | RunPhase::Siege
+            RunPhase::Sandbox | RunPhase::Planning | RunPhase::Battle
         )
     });
     phase_runs && accepting_orders(pause)
@@ -346,7 +301,7 @@ pub fn world_running(
 pub fn run_active(phase: Res<State<RunPhase>>) -> bool {
     matches!(
         phase.get(),
-        RunPhase::Preparation | RunPhase::Siege | RunPhase::RoundEnd
+        RunPhase::Planning | RunPhase::Battle | RunPhase::Spoils
     )
 }
 
@@ -391,83 +346,70 @@ pub fn spawn_wave_group(
 }
 
 fn begin_run(mut next: ResMut<NextState<RunPhase>>) {
-    next.set(RunPhase::Preparation);
+    next.set(RunPhase::Planning);
 }
 
-fn heal_player_units(units: &mut Query<(&Team, &mut Health), With<Unit>>) {
-    for (team, mut health) in units.iter_mut() {
-        if *team == Team::Player && health.is_wounded() && !health.is_dead() {
-            health.current = health.max;
-        }
-    }
-}
-
-fn begin_preparation(
+fn begin_planning(
     balance: Res<Balance>,
-    mut round: ResMut<RoundState>,
+    round: Res<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
     mut rng: ResMut<GameRng>,
-    mut treasury: ResMut<Treasury>,
-    cards: Res<PlayerCards>,
-    mut units: Query<(&Team, &mut Health), With<Unit>>,
-    mut started: MessageWriter<PreparationStarted>,
+    mut started: MessageWriter<PlanningStarted>,
 ) {
-    let number = round.round;
-    round.preparation_left = preparation_secs(number, &balance.rounds);
-    round.castle_damage_this_round = 0.0;
-    treasury.gold += taxed_income(
-        preparation_income(number, &balance.rounds),
-        income_multiplier(&cards.collection),
-    );
-    heal_player_units(&mut units);
     *schedule = WaveSchedule {
-        plan: Some(plan_wave(number, &balance.waves, &mut rng)),
+        plan: Some(plan_wave(round.round, &balance.waves, &mut rng)),
         next_group: 0,
         elapsed: 0.0,
         held: Vec::new(),
     };
-    started.write(PreparationStarted { round: number });
+    started.write(PlanningStarted { round: round.round });
 }
 
-fn begin_siege(
+fn begin_battle(
     mut round: ResMut<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
-    mut started: MessageWriter<SiegeStarted>,
+    mut started: MessageWriter<BattleStarted>,
 ) {
-    round.preparation_left = 0.0;
+    round.last_leak = 0.0;
     schedule.next_group = 0;
     schedule.elapsed = 0.0;
     schedule.held.clear();
-    started.write(SiegeStarted { round: round.round });
+    started.write(BattleStarted { round: round.round });
 }
 
-fn start_siege_now(
+pub fn begin_spoils(
     balance: Res<Balance>,
-    mut requests: MessageReader<StartSiegeNow>,
+    cards: Res<PlayerCards>,
     mut round: ResMut<RoundState>,
     mut treasury: ResMut<Treasury>,
-    mut next: ResMut<NextState<RunPhase>>,
+    mut round_gold: ResMut<RoundGold>,
 ) {
-    if requests.read().count() == 0 || round.preparation_left <= 0.0 {
-        return;
-    }
-    treasury.gold += early_start_bonus(round.preparation_left, &balance.rounds);
-    round.preparation_left = 0.0;
-    next.set(RunPhase::Siege);
+    let income = taxed_income(
+        balance.rounds.round_income,
+        income_multiplier(&cards.collection),
+    );
+    treasury.gold += income;
+    round_gold.income = income;
+    round.spoils_left = balance.rounds.spoils_secs;
 }
 
-fn count_down_preparation(
+fn start_battle(mut requests: MessageReader<StartBattle>, mut next: ResMut<NextState<RunPhase>>) {
+    if requests.read().count() > 0 {
+        next.set(RunPhase::Battle);
+    }
+}
+
+fn leave_spoils(
     time: Res<Time>,
+    mut requests: MessageReader<LeaveSpoils>,
     mut round: ResMut<RoundState>,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
-    if round.preparation_left <= 0.0 {
-        next.set(RunPhase::Siege);
-        return;
-    }
-    round.preparation_left = (round.preparation_left - time.delta_secs()).max(0.0);
-    if round.preparation_left <= 0.0 {
-        next.set(RunPhase::Siege);
+    let requested = requests.read().count() > 0;
+    round.spoils_left = (round.spoils_left - time.delta_secs()).max(0.0);
+    if spoils_finished(round.spoils_left, requested) {
+        round.round += 1;
+        next.set(RunPhase::Planning);
     }
 }
 
@@ -528,62 +470,84 @@ fn scale_wave_enemy_health(
     }
 }
 
-fn castle_health(buildings: &Query<(&Building, &Health)>) -> Option<Health> {
-    buildings
-        .iter()
-        .find(|(building, _)| building.kind == BuildingKind::Castle)
-        .map(|(_, health)| *health)
+#[derive(bevy::ecs::system::SystemParam)]
+struct Battlefield<'w, 's> {
+    units: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static Team,
+            &'static Health,
+            Option<&'static WaveEnemy>,
+        ),
+        With<Unit>,
+    >,
+    buildings: Query<'w, 's, (&'static Building, &'static mut Health), Without<Unit>>,
 }
 
-fn track_castle_damage(mut round: ResMut<RoundState>, buildings: Query<(&Building, &Health)>) {
-    let Some(health) = castle_health(&buildings) else {
-        return;
-    };
-    let damage = round
-        .last_castle_health
-        .map_or(0.0, |last| castle_damage_taken(last, health.current));
-    if damage > 0.0 {
-        round.castle_damage_this_round += damage;
+impl Battlefield<'_, '_> {
+    fn alive(&self, team: Team) -> impl Iterator<Item = (Entity, Option<&WaveEnemy>)> {
+        self.units
+            .iter()
+            .filter(move |(_, other, health, _)| **other == team && !health.is_dead())
+            .map(|(entity, _, _, enemy)| (entity, enemy))
     }
-    if round.last_castle_health != Some(health.current) {
-        round.last_castle_health = Some(health.current);
+
+    fn hit_castle(&mut self, damage: f32) -> bool {
+        let mut fallen = false;
+        for (building, mut health) in &mut self.buildings {
+            if building.kind == BuildingKind::Castle {
+                health.current -= damage;
+                fallen |= health.is_dead();
+            }
+        }
+        fallen
     }
 }
 
-fn conclude_siege(
+fn conclude_battle(
     mut commands: Commands,
     balance: Res<Balance>,
-    round: Res<RoundState>,
+    mut round: ResMut<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
-    buildings: Query<(&Building, &Health)>,
-    enemies: Query<(Entity, &Team, &Health, &Transform), (With<Unit>, Without<Fleeing>)>,
+    mut field: Battlefield,
     mut next: ResMut<NextState<RunPhase>>,
-    mut ended: MessageWriter<SiegeEnded>,
+    mut ended: MessageWriter<BattleEnded>,
 ) {
-    let alive: Vec<(Entity, Vec2)> = enemies
-        .iter()
-        .filter(|(_, team, health, _)| **team == Team::Enemy && !health.is_dead())
-        .map(|(entity, _, _, transform)| (entity, transform.translation.truncate()))
+    let enemies: Vec<(Entity, Option<EnemySpec>)> = field
+        .alive(Team::Enemy)
+        .map(|(entity, enemy)| (entity, enemy.map(|e| e.spec)))
         .collect();
-    let cap_hit = cap_applies(round.round, &balance.rounds)
-        && castle_health(&buildings).is_some_and(|castle| {
-            cap_reached(round.castle_damage_this_round, castle.max, &balance.waves)
-        });
-    let Some(outcome) = siege_outcome(schedule.pending_units(), alive.len(), cap_hit) else {
+    let troops = field.alive(Team::Player).count();
+    let Some(outcome) = battle_outcome(schedule.pending_units(), enemies.len(), troops) else {
         return;
     };
-    if outcome == SiegeOutcome::CastleCapReached {
+    let mut leak = 0.0;
+    let mut castle_fell = false;
+    if outcome == BattleOutcome::TroopsDefeated {
+        let remaining = enemies
+            .iter()
+            .filter_map(|(_, spec)| *spec)
+            .chain(schedule.pending_specs());
+        leak = leak_damage(remaining, &balance.waves, balance.rounds.leak_per_point);
+        castle_fell = field.hit_castle(leak);
         schedule.cancel_pending();
-        for (enemy, pos) in alive {
-            let exit = tile_center(SPAWN_TILES[nearest_spawn_point(pos)]);
-            order_retreat(&mut commands, enemy, exit);
+        for (enemy, _) in enemies {
+            commands.entity(enemy).despawn();
         }
     }
-    ended.write(SiegeEnded {
+    round.last_leak = leak;
+    ended.write(BattleEnded {
         round: round.round,
         outcome,
+        leak,
     });
-    next.set(phase_after_siege(outcome, round.round, &balance.rounds));
+    next.set(if castle_fell {
+        RunPhase::Defeat
+    } else {
+        phase_after_battle(outcome, round.round, &balance.rounds)
+    });
 }
 
 fn detect_boss_defeat(
@@ -607,28 +571,6 @@ fn detect_defeat(
     }
 }
 
-fn advance_round_end(
-    step: Res<State<RoundEndStep>>,
-    manual: Res<ManualRoundEndSteps>,
-    mut completed: MessageReader<CompleteRoundEndStep>,
-    mut round: ResMut<RoundState>,
-    mut next_step: ResMut<NextState<RoundEndStep>>,
-    mut next_phase: ResMut<NextState<RunPhase>>,
-) {
-    let current = *step.get();
-    let done = completed.read().any(|c| c.0 == current);
-    if manual.is_manual(current) && !done {
-        return;
-    }
-    match next_round_end_step(current) {
-        Some(following) => next_step.set(following),
-        None => {
-            round.round += 1;
-            next_phase.set(RunPhase::Preparation);
-        }
-    }
-}
-
 fn discard<M: Message>(mut messages: ResMut<Messages<M>>) {
     messages.clear();
 }
@@ -638,105 +580,76 @@ mod tests {
     use super::*;
     use crate::core::sim::Sim;
     use crate::units::UnitKind;
+    use crate::world::map::TILE;
 
     fn rounds() -> RoundBalance {
         RoundBalance::default()
     }
 
     #[test]
-    fn preparation_lasts_ninety_then_sixty_seconds() {
-        assert_eq!(preparation_secs(1, &rounds()), 120.0);
-        assert_eq!(preparation_secs(2, &rounds()), 75.0);
-        assert_eq!(preparation_secs(14, &rounds()), 75.0);
+    fn leak_is_the_points_left_times_the_factor() {
+        let waves = WaveBalance::default();
+        let remaining = [
+            EnemySpec::regular(UnitKind::Warrior),
+            EnemySpec::regular(UnitKind::Lancer),
+            EnemySpec::elite(UnitKind::Warrior),
+        ];
+        let points = waves.warrior.points
+            + waves.lancer.points
+            + waves.warrior.points * waves.elite_points_multiplier;
+        let leak = leak_damage(remaining, &waves, 15.0);
+        assert!((leak - points * 15.0).abs() < 1e-3);
+        assert_eq!(leak_damage([], &waves, 15.0), 0.0);
     }
 
     #[test]
-    fn income_starts_from_the_second_round() {
-        assert_eq!(preparation_income(1, &rounds()), 0);
-        assert_eq!(preparation_income(2, &rounds()), 40);
+    fn battle_ends_when_one_side_is_gone() {
+        assert_eq!(battle_outcome(3, 0, 4), None);
+        assert_eq!(battle_outcome(0, 2, 4), None);
+        assert_eq!(battle_outcome(0, 0, 4), Some(BattleOutcome::WaveDefeated));
+        assert_eq!(battle_outcome(0, 0, 0), Some(BattleOutcome::WaveDefeated));
+        assert_eq!(battle_outcome(0, 2, 0), Some(BattleOutcome::TroopsDefeated));
+        assert_eq!(battle_outcome(5, 0, 0), Some(BattleOutcome::TroopsDefeated));
     }
 
     #[test]
-    fn early_start_pays_per_second_left() {
-        let b = rounds();
-        assert_eq!(early_start_bonus(60.0, &b), 30);
-        assert_eq!(early_start_bonus(59.99, &b), 30);
-        assert_eq!(early_start_bonus(90.0, &b), 45);
-        assert_eq!(early_start_bonus(0.0, &b), 0);
-        assert_eq!(early_start_bonus(-3.0, &b), 0);
-    }
-
-    #[test]
-    fn castle_damage_counts_only_losses() {
-        assert_eq!(castle_damage_taken(100.0, 80.0), 20.0);
-        assert_eq!(castle_damage_taken(80.0, 100.0), 0.0);
-    }
-
-    #[test]
-    fn castle_floor_marks_how_far_it_may_still_fall() {
-        let full = Health::full(1000.0);
-        assert!((castle_floor_fraction(full, 0.0, 250.0) - 0.75).abs() < 1e-6);
-        let hurt = Health {
-            current: 900.0,
-            max: 1000.0,
-        };
-        assert!((castle_floor_fraction(hurt, 100.0, 250.0) - 0.75).abs() < 1e-6);
-        assert!((castle_floor_fraction(hurt, 400.0, 250.0) - 0.9).abs() < 1e-6);
-        let low = Health {
-            current: 100.0,
-            max: 1000.0,
-        };
-        assert_eq!(castle_floor_fraction(low, 0.0, 250.0), 0.0);
-    }
-
-    #[test]
-    fn cap_does_not_apply_to_the_final_round() {
-        assert!(cap_applies(14, &rounds()));
-        assert!(!cap_applies(15, &rounds()));
-    }
-
-    #[test]
-    fn siege_ends_when_wave_is_gone_or_cap_is_hit() {
-        assert_eq!(siege_outcome(3, 0, false), None);
-        assert_eq!(siege_outcome(0, 2, false), None);
-        assert_eq!(siege_outcome(0, 0, false), Some(SiegeOutcome::WaveDefeated));
-        assert_eq!(siege_outcome(0, 0, true), Some(SiegeOutcome::WaveDefeated));
-        assert_eq!(
-            siege_outcome(4, 2, true),
-            Some(SiegeOutcome::CastleCapReached)
-        );
-    }
-
-    #[test]
-    fn final_round_cleared_is_victory() {
+    fn only_clearing_the_final_round_wins() {
         let b = rounds();
         assert_eq!(
-            phase_after_siege(SiegeOutcome::WaveDefeated, 15, &b),
+            phase_after_battle(BattleOutcome::WaveDefeated, 15, &b),
             RunPhase::Victory
         );
         assert_eq!(
-            phase_after_siege(SiegeOutcome::WaveDefeated, 3, &b),
-            RunPhase::RoundEnd
+            phase_after_battle(BattleOutcome::WaveDefeated, 3, &b),
+            RunPhase::Spoils
         );
         assert_eq!(
-            phase_after_siege(SiegeOutcome::CastleCapReached, 3, &b),
-            RunPhase::RoundEnd
+            phase_after_battle(BattleOutcome::TroopsDefeated, 15, &b),
+            RunPhase::Spoils
         );
     }
 
     #[test]
-    fn card_choice_is_the_last_round_end_step() {
-        assert_eq!(next_round_end_step(RoundEndStep::CardChoice), None);
+    fn spoils_end_on_request_or_when_time_runs_out() {
+        assert!(!spoils_finished(2.0, false));
+        assert!(spoils_finished(2.0, true));
+        assert!(spoils_finished(0.0, false));
+    }
+
+    #[test]
+    fn income_follows_the_multiplier() {
+        assert_eq!(taxed_income(40, 1.0), 40);
+        assert_eq!(taxed_income(40, 1.25), 50);
     }
 
     #[test]
     fn spawn_points_are_on_the_east_far_from_the_castle() {
         let castle = tile_center(crate::world::map::CASTLE_TILE);
         for tile in SPAWN_TILES {
-            assert!(tile_center(tile).distance(castle) > 20.0 * TILE);
+            assert!(tile_center(tile).distance(castle) > 25.0 * TILE);
         }
-        assert_eq!(nearest_spawn_point(tile_center(IVec2::new(28, 18))), 1);
-        assert_eq!(nearest_spawn_point(tile_center(IVec2::new(25, 1))), 2);
+        assert_eq!(nearest_spawn_point(tile_center(IVec2::new(34, 18))), 1);
+        assert_eq!(nearest_spawn_point(tile_center(IVec2::new(33, 1))), 2);
     }
 
     fn rounds_sim() -> Sim {
@@ -786,14 +699,11 @@ mod tests {
             .unwrap()
     }
 
-    fn secs_until(sim: &mut Sim, max: f32, wanted: RunPhase) -> f32 {
-        let mut steps = 0;
-        let reached = sim.run_until(max, |sim| {
-            steps += 1;
-            phase(sim) == wanted
-        });
-        assert!(reached, "never reached {wanted:?}");
-        (steps - 1) as f32 / crate::core::sim::STEPS_PER_SEC
+    fn battle(sim: &mut Sim) {
+        sim.world_mut().write_message(StartBattle);
+        sim.step();
+        sim.step();
+        assert_eq!(phase(sim), RunPhase::Battle);
     }
 
     fn clear_round(sim: &mut Sim) {
@@ -802,7 +712,7 @@ mod tests {
             if sim.resource::<WaveSchedule>().pending_units() == 0 {
                 kill_enemies(sim);
             }
-            phase(sim) != RunPhase::Siege
+            phase(sim) != RunPhase::Battle
         });
     }
 
@@ -814,52 +724,27 @@ mod tests {
     }
 
     #[test]
-    fn new_run_starts_in_preparation_of_round_one() {
+    fn new_run_starts_in_planning_of_round_one() {
         let mut sim = Sim::new_run();
         sim.step();
-        assert_eq!(phase(&sim), RunPhase::Preparation);
+        assert_eq!(phase(&sim), RunPhase::Planning);
         assert_eq!(round(&sim).round, 1);
         assert!(sim.resource::<WaveSchedule>().plan.is_some());
     }
 
     #[test]
-    fn siege_starts_when_the_clock_runs_out_after_120_then_75_seconds() {
+    fn planning_has_no_clock_and_waits_for_the_battle_order() {
         let mut sim = rounds_sim();
-        assert_eq!(phase(&sim), RunPhase::Preparation);
-        let first = secs_until(&mut sim, 130.0, RunPhase::Siege);
-        assert!(
-            (first - 120.0).abs() < 0.1,
-            "first preparation took {first}"
-        );
-        clear_round(&mut sim);
-        secs_until(&mut sim, 5.0, RunPhase::Preparation);
-        assert_eq!(round(&sim).round, 2);
-        let second = secs_until(&mut sim, 85.0, RunPhase::Siege);
-        assert!(
-            (second - 75.0).abs() < 0.1,
-            "second preparation took {second}"
-        );
-    }
-
-    #[test]
-    fn start_now_begins_the_siege_and_pays_for_time_left() {
-        let mut sim = rounds_sim();
-        sim.run_secs(60.0);
-        let left = round(&sim).preparation_left;
-        let before = gold(&sim);
-        sim.world_mut().write_message(StartSiegeNow);
-        sim.step();
-        sim.step();
-        assert_eq!(phase(&sim), RunPhase::Siege);
-        let expected = early_start_bonus(left, &sim.resource::<Balance>().rounds);
-        assert_eq!(expected, 30);
-        assert_eq!(gold(&sim), before + expected);
+        sim.run_secs(200.0);
+        assert_eq!(phase(&sim), RunPhase::Planning);
+        battle(&mut sim);
     }
 
     #[test]
     fn wave_enemies_come_ashore_at_the_spawn_points() {
         let mut sim = rounds_sim();
-        sim.world_mut().write_message(StartSiegeNow);
+        sim.hold_the_line();
+        battle(&mut sim);
         sim.run_until(1.0, |sim| !enemies(sim).is_empty());
         let wave = enemies(&mut sim);
         let planned = sim.resource::<WaveSchedule>().plan.unwrap().unit_count();
@@ -875,7 +760,8 @@ mod tests {
     #[test]
     fn later_groups_enter_after_their_delay() {
         let mut sim = rounds_sim_with(|b| b.waves.units_per_group = 1);
-        sim.world_mut().write_message(StartSiegeNow);
+        sim.hold_the_line();
+        battle(&mut sim);
         sim.run_until(1.0, |sim| !enemies(sim).is_empty());
         assert_eq!(enemies(&mut sim).len(), 1);
         let interval = sim.resource::<Balance>().waves.group_interval_secs;
@@ -908,49 +794,84 @@ mod tests {
     }
 
     #[test]
-    fn cleared_siege_leads_to_next_preparation_with_income_and_healing() {
+    fn cleared_battle_pays_income_in_the_spoils_then_plans_the_next_round() {
         let mut sim = rounds_sim();
-        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 4));
-        sim.world_mut().write_message(StartSiegeNow);
-        sim.step();
-        clear_round(&mut sim);
-        sim.edit::<Health>(warrior, |h| h.current = 10.0);
+        sim.hold_the_line();
+        battle(&mut sim);
         let before = gold(&sim);
-        secs_until(&mut sim, 5.0, RunPhase::Preparation);
+        clear_round(&mut sim);
         sim.step();
+        assert_eq!(phase(&sim), RunPhase::Spoils);
+        let kills = sim.resource::<RoundGold>().from_kills;
+        assert_eq!(sim.resource::<RoundGold>().income, 40);
+        assert_eq!(gold(&sim), before + kills + 40);
+        let spoils = sim.resource::<Balance>().rounds.spoils_secs;
+        sim.run_secs(spoils - 0.5);
+        assert_eq!(phase(&sim), RunPhase::Spoils);
+        sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning);
+        assert_eq!(phase(&sim), RunPhase::Planning);
         assert_eq!(round(&sim).round, 2);
-        assert_eq!(gold(&sim), before + 40);
-        let healed = sim.get::<Health>(warrior);
-        assert_eq!(healed.current, healed.max);
-        assert!((round(&sim).preparation_left - 75.0).abs() < 0.1);
+        assert_eq!(sim.resource::<WaveSchedule>().plan.unwrap().round, 2);
+    }
+
+    #[test]
+    fn continue_leaves_the_spoils_at_once() {
+        let mut sim = rounds_sim();
+        sim.hold_the_line();
+        battle(&mut sim);
+        clear_round(&mut sim);
+        sim.step();
+        assert_eq!(phase(&sim), RunPhase::Spoils);
+        sim.world_mut().write_message(LeaveSpoils);
+        sim.step();
+        sim.step();
+        assert_eq!(phase(&sim), RunPhase::Planning);
+        assert_eq!(round(&sim).round, 2);
     }
 
     #[test]
     fn wave_marches_from_the_shore_and_hits_the_castle() {
         let mut sim = rounds_sim();
-        sim.world_mut().write_message(StartSiegeNow);
-        sim.run_until(1.0, |sim| !enemies(sim).is_empty());
+        sim.hold_the_line();
+        battle(&mut sim);
         let castle = castle(&mut sim);
         let hit = sim.run_until(60.0, |sim| sim.get::<Health>(castle).is_wounded());
         assert!(hit);
     }
 
     #[test]
-    fn losing_a_quarter_of_the_castle_makes_enemies_flee_and_ends_the_siege() {
+    fn without_troops_the_wave_leaks_into_the_castle_and_the_round_ends() {
         let mut sim = rounds_sim();
-        sim.world_mut().write_message(StartSiegeNow);
-        sim.run_until(1.0, |sim| !enemies(sim).is_empty());
-        let wave = enemies(&mut sim);
         let castle = castle(&mut sim);
-        sim.edit::<Health>(castle, |h| h.current = h.max * 0.7);
+        let plan = sim.resource::<WaveSchedule>().plan.unwrap();
+        let balance = sim.resource::<Balance>();
+        let expected = leak_damage(
+            plan.units().copied(),
+            &balance.waves,
+            balance.rounds.leak_per_point,
+        );
+        assert!(expected > 0.0);
+        battle(&mut sim);
         sim.step();
-        assert!(wave.iter().all(|e| sim.has::<Fleeing>(*e)));
-        sim.run_until(5.0, |sim| phase(sim) == RunPhase::Preparation);
-        assert_eq!(round(&sim).round, 2);
-        let gone = sim.run_until(20.0, |sim| wave.iter().all(|e| !sim.is_alive(*e)));
-        assert!(gone);
+        assert_eq!(phase(&sim), RunPhase::Spoils);
+        assert!(enemies(&mut sim).is_empty());
+        assert_eq!(sim.resource::<WaveSchedule>().pending_units(), 0);
         let health = sim.get::<Health>(castle);
-        assert!((health.current - health.max * 0.7).abs() < 1.0);
+        assert!((health.max - health.current - expected).abs() < 1e-3);
+        assert!((round(&sim).last_leak - expected).abs() < 1e-3);
+        sim.world_mut().write_message(LeaveSpoils);
+        sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning);
+        assert_eq!(round(&sim).round, 2);
+    }
+
+    #[test]
+    fn a_leak_that_empties_the_castle_is_defeat() {
+        let mut sim = rounds_sim();
+        let castle = castle(&mut sim);
+        sim.edit::<Health>(castle, |h| h.current = 1.0);
+        battle(&mut sim);
+        sim.run_until(1.0, |sim| phase(sim) == RunPhase::Defeat);
+        assert_eq!(phase(&sim), RunPhase::Defeat);
     }
 
     #[test]
@@ -966,45 +887,23 @@ mod tests {
     #[test]
     fn clearing_the_final_round_is_victory() {
         let mut sim = rounds_sim_with(|b| b.rounds.final_round = 1);
-        sim.world_mut().write_message(StartSiegeNow);
-        sim.step();
+        sim.hold_the_line();
+        battle(&mut sim);
         clear_round(&mut sim);
         sim.step();
         assert_eq!(phase(&sim), RunPhase::Victory);
     }
 
     #[test]
-    fn manual_round_end_step_waits_for_completion() {
-        let mut sim = rounds_sim();
-        sim.world_mut()
-            .resource_mut::<ManualRoundEndSteps>()
-            .claim(RoundEndStep::CardChoice);
-        sim.world_mut().write_message(StartSiegeNow);
-        sim.step();
-        clear_round(&mut sim);
-        sim.run_secs(1.0);
-        assert_eq!(phase(&sim), RunPhase::RoundEnd);
-        assert_eq!(
-            *sim.world().resource::<State<RoundEndStep>>().get(),
-            RoundEndStep::CardChoice
-        );
-        sim.world_mut()
-            .write_message(CompleteRoundEndStep(RoundEndStep::CardChoice));
-        secs_until(&mut sim, 1.0, RunPhase::Preparation);
-    }
-
-    #[test]
-    fn paused_game_ignores_start_now_and_stops_the_clock() {
+    fn paused_game_ignores_the_battle_order() {
         let mut sim = rounds_sim();
         sim.set_paused(true);
-        let left = round(&sim).preparation_left;
-        sim.world_mut().write_message(StartSiegeNow);
-        sim.run_secs(2.0);
-        assert_eq!(round(&sim).preparation_left, left);
+        sim.world_mut().write_message(StartBattle);
+        sim.run_secs(1.0);
+        assert_eq!(phase(&sim), RunPhase::Planning);
         sim.set_paused(false);
-        sim.run_secs(2.0);
-        assert_eq!(phase(&sim), RunPhase::Preparation);
-        assert!(round(&sim).preparation_left < left);
+        sim.run_secs(1.0);
+        assert_eq!(phase(&sim), RunPhase::Planning);
     }
 
     fn spawn_group(
@@ -1040,7 +939,12 @@ mod tests {
             b.waves.max_alive_enemies = 3;
         });
         sim.world_mut().resource_mut::<RoundState>().round = 4;
-        sim.world_mut().write_message(StartSiegeNow);
+        sim.world_mut()
+            .resource_mut::<NextState<RunPhase>>()
+            .set(RunPhase::Planning);
+        sim.step();
+        sim.hold_the_line();
+        battle(&mut sim);
         sim.run_until(1.0, |sim| !enemies(sim).is_empty());
         let planned = sim.resource::<WaveSchedule>().plan.unwrap().unit_count();
         assert!(planned > 4);
@@ -1113,12 +1017,12 @@ mod tests {
         let regular = first_hit(
             &mut sim,
             EnemySpec::regular(UnitKind::Warrior),
-            IVec2::new(16, 4),
+            IVec2::new(26, 4),
         );
         let elite = first_hit(
             &mut sim,
             EnemySpec::elite(UnitKind::Warrior),
-            IVec2::new(16, 14),
+            IVec2::new(26, 14),
         );
         let base = sim.resource::<Balance>().warrior_combat.damage;
         assert!((regular - base).abs() < 1e-3, "regular hit {regular}");
@@ -1156,7 +1060,8 @@ mod tests {
     fn final_wave_brings_the_boss_and_its_escort() {
         let mut sim = boss_round_sim(|_| {});
         let plan = sim.resource::<WaveSchedule>().plan.unwrap();
-        sim.world_mut().write_message(StartSiegeNow);
+        sim.hold_the_line();
+        battle(&mut sim);
         let all_in = sim.run_until(10.0, |sim| {
             sim.resource::<WaveSchedule>().pending_units() == 0 && !enemies(sim).is_empty()
         });
@@ -1179,7 +1084,7 @@ mod tests {
         let escort_points: f32 = wave
             .iter()
             .filter(|(_, enemy)| !enemy.spec.boss)
-            .map(|(_, enemy)| crate::rounds::waves::enemy_points(enemy.spec, &balance))
+            .map(|(_, enemy)| enemy_points(enemy.spec, &balance))
             .sum();
         let escort_budget =
             crate::rounds::waves::round_budget(14, &balance) * balance.boss_escort_share;
@@ -1196,11 +1101,10 @@ mod tests {
     }
 
     #[test]
-    fn killing_the_boss_wins_at_once_without_a_card() {
+    fn killing_the_boss_wins_at_once_without_spoils() {
         let mut sim = boss_round_sim(|_| {});
-        sim.spawn_player(UnitKind::Warrior, IVec2::new(2, 2));
-        sim.spawn_player(UnitKind::Warrior, IVec2::new(2, 4));
-        sim.world_mut().write_message(StartSiegeNow);
+        sim.hold_the_line();
+        battle(&mut sim);
         let arrived = sim.run_until(5.0, |sim| the_boss(sim).is_some());
         assert!(arrived);
         sim.run_secs(0.5);
@@ -1212,14 +1116,9 @@ mod tests {
             phase(sim) == RunPhase::Victory
         });
         assert_eq!(phase(&sim), RunPhase::Victory);
-        assert!(!phases.contains(&RunPhase::RoundEnd));
+        assert!(!phases.contains(&RunPhase::Spoils));
         assert!(!enemies(&mut sim).is_empty(), "escort still on the field");
         sim.run_secs(2.0);
         assert_eq!(phase(&sim), RunPhase::Victory);
-        assert!(
-            sim.resource::<crate::cards::offer::CardOffer>()
-                .cards
-                .is_empty()
-        );
     }
 }

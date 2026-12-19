@@ -5,19 +5,16 @@ use bevy::ui_widgets::Activate;
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::rounds::restart::RestartRun;
-use crate::rounds::waves::castle_damage_cap;
 use crate::rounds::{
-    PauseState, RoundState, RunPhase, StartSiegeNow, WaveGroupSpawned, WaveSchedule,
-    castle_floor_fraction, early_start_bonus,
+    LeaveSpoils, PauseState, RoundState, RunPhase, StartBattle, WaveGroupSpawned, WaveSchedule,
 };
 use crate::ui::hud::TOP_BAR_HEIGHT;
 use crate::ui::kit::{
-    HEALTH_COLOR, Icon, KitButton, MUTED_INK, Skin, TRACK_COLOR, Tint, Tone, bar_fill_image,
-    bold_text, centered_text, full_screen_shade, icon, kit_button, skin_image,
+    HEALTH_COLOR, Icon, KitButton, MUTED_INK, Skin, TRACK_COLOR, Tint, Tone, bold_text,
+    centered_text, full_screen_shade, icon, kit_button, skin_image,
 };
 use crate::ui::pointer::{BlocksWorldPointer, WorldInput};
 use crate::units::combat::{EffectLifetime, Health};
-use crate::units::enemy_ai::Fleeing;
 use crate::units::{Team, Unit};
 use crate::world::sprites::{Sheet, y_sort_z};
 
@@ -27,7 +24,7 @@ impl Plugin for RoundViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_observer(press_round_button)
             .add_systems(Startup, (spawn_round_hud, spawn_pause_overlay))
-            .add_systems(Update, toggle_pause.before(WorldInput))
+            .add_systems(Update, (toggle_pause, press_space).before(WorldInput))
             .add_systems(
                 Update,
                 (
@@ -43,7 +40,7 @@ impl Plugin for RoundViewPlugin {
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 enum RoundButton {
-    StartNow,
+    Battle,
     Resume,
     Restart,
     Quit,
@@ -56,19 +53,13 @@ struct PhaseShown(RunPhase);
 struct RoundLabel;
 
 #[derive(Component)]
-struct StartNowLabel;
-
-#[derive(Component)]
-struct SiegeLabel;
+struct BattleLabel;
 
 #[derive(Component)]
 struct CastleBar;
 
 #[derive(Component)]
 struct CastleFill;
-
-#[derive(Component)]
-struct CastleCapZone;
 
 #[derive(Component)]
 struct CastleTrack;
@@ -84,36 +75,26 @@ const BUTTON_HOVER_COLOR: Color = Color::srgb(0.28, 0.55, 0.33);
 const PAUSE_SHADE: Color = Color::srgba(0.04, 0.05, 0.07, 0.55);
 const PAUSE_PANEL_SIZE: Vec2 = Vec2::new(320.0, 300.0);
 const HUD_TOP: f32 = TOP_BAR_HEIGHT - 2.0;
-const SIEGE_BAR_SIZE: Vec2 = Vec2::new(340.0, 64.0);
-const PREPARATION_BAR_SIZE: Vec2 = Vec2::new(260.0, 46.0);
+const BATTLE_BAR_SIZE: Vec2 = Vec2::new(340.0, 64.0);
+const PLANNING_BAR_SIZE: Vec2 = Vec2::new(260.0, 46.0);
 const SWORD_IMAGE_HEIGHT: f32 = 128.0;
 const SWORD_HILT: f32 = 105.0;
 const SWORD_TIP: f32 = 92.0;
 const SWORD_CORNER_SCALE: f32 = 0.5;
 const RIBBON_SIZE: Vec2 = Vec2::new(440.0, 52.0);
-const CAP_ZONE_ALPHA: f32 = 0.85;
-const SIEGE_HINT: &str = "Faixa vermelha: dano que o castelo ainda pode levar nesta rodada";
+const BATTLE_BUTTON_LABEL: &str = "Batalhar";
 const SPLASH_PATH: &str = "tiny_swords/Particle FX/Water Splash.png";
 const SPLASH_FRAME: u32 = 192;
 const SPLASH_FRAMES: usize = 9;
 const SPLASH_FPS: f32 = 14.0;
 const SPLASH_Z_OFFSET: f32 = -0.01;
 
-pub fn format_clock(secs: f32) -> String {
-    let whole = secs.max(0.0).ceil() as u32;
-    format!("{}:{:02}", whole / 60, whole % 60)
-}
-
 pub fn round_label(round: u32, final_round: u32) -> String {
     format!("Rodada {round}/{final_round}")
 }
 
-pub fn preparation_label(round: u32, final_round: u32, secs: f32) -> String {
-    format!(
-        "{} · Preparação · {}",
-        round_label(round, final_round),
-        format_clock(secs)
-    )
+pub fn planning_label(round: u32, final_round: u32) -> String {
+    format!("{} · Planejamento", round_label(round, final_round))
 }
 
 pub fn castle_label(health: Health) -> String {
@@ -129,13 +110,9 @@ pub fn sword_insets(height: f32) -> (f32, f32) {
     (SWORD_HILT * scale, SWORD_TIP * scale)
 }
 
-pub fn start_now_label(bonus: u32) -> String {
-    format!("Começar já · +{bonus} ouro")
-}
-
-pub fn siege_label(round: u32, enemies: usize) -> String {
+pub fn battle_label(round: u32, enemies: usize) -> String {
     let noun = if enemies == 1 { "inimigo" } else { "inimigos" };
-    format!("Rodada {round} · Cerco · {enemies} {noun}")
+    format!("Rodada {round} · Batalha · {enemies} {noun}")
 }
 
 fn spawn_round_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
@@ -154,14 +131,14 @@ fn spawn_round_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
             Pickable::IGNORE,
         ))
         .id();
-    spawn_round_ribbon(&mut commands, &asset_server, root, RunPhase::Preparation);
-    spawn_round_ribbon(&mut commands, &asset_server, root, RunPhase::Siege);
+    spawn_round_ribbon(&mut commands, &asset_server, root, RunPhase::Planning);
+    spawn_round_ribbon(&mut commands, &asset_server, root, RunPhase::Battle);
     spawn_castle_sword(&mut commands, &asset_server, root);
     commands
         .spawn((
-            Name::new("StartNow"),
-            PhaseShown(RunPhase::Preparation),
-            RoundButton::StartNow,
+            Name::new("StartBattle"),
+            PhaseShown(RunPhase::Planning),
+            RoundButton::Battle,
             BlocksWorldPointer,
             kit_button(&asset_server, Tone::Red),
             Node {
@@ -176,17 +153,8 @@ fn spawn_round_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
         ))
         .with_children(|button| {
             button.spawn(icon(&asset_server, Icon::Sword, 22.0));
-            button.spawn((StartNowLabel, bold_text("", 18.0)));
+            button.spawn(bold_text(BATTLE_BUTTON_LABEL, 18.0));
         });
-    commands.spawn((
-        PhaseShown(RunPhase::Siege),
-        bold_text(SIEGE_HINT, 13.0),
-        Node {
-            margin: UiRect::top(Val::Px(-6.0)),
-            ..default()
-        },
-        ChildOf(root),
-    ));
 }
 
 fn spawn_round_ribbon(
@@ -195,7 +163,7 @@ fn spawn_round_ribbon(
     root: Entity,
     phase: RunPhase,
 ) {
-    let tint = if phase == RunPhase::Siege {
+    let tint = if phase == RunPhase::Battle {
         Tint::Red
     } else {
         Tint::Blue
@@ -218,8 +186,8 @@ fn spawn_round_ribbon(
         ))
         .id();
     let text = bold_text("", 20.0);
-    if phase == RunPhase::Siege {
-        commands.spawn((SiegeLabel, text, ChildOf(label)));
+    if phase == RunPhase::Battle {
+        commands.spawn((BattleLabel, text, ChildOf(label)));
     } else {
         commands.spawn((RoundLabel, text, ChildOf(label)));
     }
@@ -232,8 +200,8 @@ fn spawn_castle_sword(commands: &mut Commands, asset_server: &AssetServer, root:
             CastleBar,
             Node {
                 display: Display::None,
-                width: Val::Px(PREPARATION_BAR_SIZE.x),
-                height: Val::Px(PREPARATION_BAR_SIZE.y),
+                width: Val::Px(PLANNING_BAR_SIZE.x),
+                height: Val::Px(PLANNING_BAR_SIZE.y),
                 margin: UiRect::top(Val::Px(-8.0)),
                 ..default()
             },
@@ -268,20 +236,6 @@ fn spawn_castle_sword(commands: &mut Commands, asset_server: &AssetServer, root:
                             ..default()
                         },
                         BackgroundColor(HEALTH_COLOR),
-                    ));
-                    let mut zone = bar_fill_image(asset_server);
-                    zone.color = Color::WHITE.with_alpha(CAP_ZONE_ALPHA);
-                    track.spawn((
-                        CastleCapZone,
-                        Node {
-                            position_type: PositionType::Absolute,
-                            top: Val::Px(0.0),
-                            bottom: Val::Px(0.0),
-                            left: Val::Percent(75.0),
-                            width: Val::Percent(25.0),
-                            ..default()
-                        },
-                        zone,
                     ));
                     track.spawn((CastleLabel, bold_text("", 11.0)));
                 });
@@ -394,10 +348,30 @@ fn toggle_pause(
     });
 }
 
+fn press_space(
+    keys: Res<ButtonInput<KeyCode>>,
+    phase: Res<State<RunPhase>>,
+    mut start_battle: MessageWriter<StartBattle>,
+    mut leave_spoils: MessageWriter<LeaveSpoils>,
+) {
+    if !keys.just_pressed(KeyCode::Space) {
+        return;
+    }
+    match phase.get() {
+        RunPhase::Planning => {
+            start_battle.write(StartBattle);
+        }
+        RunPhase::Spoils => {
+            leave_spoils.write(LeaveSpoils);
+        }
+        _ => {}
+    }
+}
+
 fn press_round_button(
     activate: On<Activate>,
     buttons: Query<&RoundButton>,
-    mut start_now: MessageWriter<StartSiegeNow>,
+    mut start_battle: MessageWriter<StartBattle>,
     mut pause: ResMut<NextState<PauseState>>,
     mut restart: MessageWriter<RestartRun>,
     mut exit: MessageWriter<AppExit>,
@@ -406,8 +380,8 @@ fn press_round_button(
         return;
     };
     match button {
-        RoundButton::StartNow => {
-            start_now.write(StartSiegeNow);
+        RoundButton::Battle => {
+            start_battle.write(StartBattle);
         }
         RoundButton::Resume => pause.set(PauseState::Running),
         RoundButton::Restart => {
@@ -436,24 +410,15 @@ fn set_text(text: &mut Text, wanted: String) {
     }
 }
 
-type HudTexts<'w, 's> = Query<
-    'w,
-    's,
-    (
-        &'static mut Text,
-        Has<RoundLabel>,
-        Has<StartNowLabel>,
-        Has<SiegeLabel>,
-    ),
-    Or<(With<RoundLabel>, With<StartNowLabel>, With<SiegeLabel>)>,
->;
+type HudTexts<'w, 's> =
+    Query<'w, 's, (&'static mut Text, Has<RoundLabel>), Or<(With<RoundLabel>, With<BattleLabel>)>>;
 
 fn refresh_round_hud(
     phase: Res<State<RunPhase>>,
     round: Res<RoundState>,
     schedule: Res<WaveSchedule>,
     balance: Res<Balance>,
-    enemies: Query<&Team, (With<Unit>, Without<Fleeing>)>,
+    enemies: Query<&Team, With<Unit>>,
     mut shown: Query<(&PhaseShown, &mut Node)>,
     mut texts: HudTexts,
 ) {
@@ -463,19 +428,11 @@ fn refresh_round_hud(
     }
     let alive = enemies.iter().filter(|team| **team == Team::Enemy).count();
     let remaining = alive + schedule.pending_units();
-    for (mut text, is_round, is_start, is_siege) in &mut texts {
+    for (mut text, is_round) in &mut texts {
         let wanted = if is_round {
-            preparation_label(
-                round.round,
-                balance.rounds.final_round,
-                round.preparation_left,
-            )
-        } else if is_start {
-            start_now_label(early_start_bonus(round.preparation_left, &balance.rounds))
-        } else if is_siege {
-            siege_label(round.round, remaining)
+            planning_label(round.round, balance.rounds.final_round)
         } else {
-            continue;
+            battle_label(round.round, remaining)
         };
         set_text(&mut text, wanted);
     }
@@ -490,24 +447,17 @@ type CastleBarParts<'w, 's> = Query<
         Has<CastleTrack>,
         Has<CastleFill>,
     ),
-    Or<(
-        With<CastleBar>,
-        With<CastleTrack>,
-        With<CastleFill>,
-        With<CastleCapZone>,
-    )>,
+    Or<(With<CastleBar>, With<CastleTrack>, With<CastleFill>)>,
 >;
 
 fn refresh_castle_bar(
     phase: Res<State<RunPhase>>,
-    round: Res<RoundState>,
-    balance: Res<Balance>,
     asset_server: Res<AssetServer>,
     buildings: Query<(&Building, &Health)>,
     mut parts: CastleBarParts,
     mut sword: Single<&mut ImageNode, With<CastleBar>>,
     mut label: Single<&mut Text, With<CastleLabel>>,
-    mut shown_siege: Local<Option<bool>>,
+    mut shown_battle: Local<Option<bool>>,
 ) {
     let phase = *phase.get();
     let castle = buildings
@@ -516,25 +466,23 @@ fn refresh_castle_bar(
         .map(|(_, health)| *health);
     let shown = matches!(
         phase,
-        RunPhase::Preparation | RunPhase::Siege | RunPhase::RoundEnd
+        RunPhase::Planning | RunPhase::Battle | RunPhase::Spoils
     );
-    let siege = phase == RunPhase::Siege;
-    if *shown_siege != Some(siege) {
-        *shown_siege = Some(siege);
-        let tint = if siege { Tint::Red } else { Tint::Blue };
+    let battle = phase == RunPhase::Battle;
+    if *shown_battle != Some(battle) {
+        *shown_battle = Some(battle);
+        let tint = if battle { Tint::Red } else { Tint::Blue };
         sword.image = skin_image(&asset_server, Skin::Sword(tint)).image;
     }
-    let size = if siege {
-        SIEGE_BAR_SIZE
+    let size = if battle {
+        BATTLE_BAR_SIZE
     } else {
-        PREPARATION_BAR_SIZE
+        PLANNING_BAR_SIZE
     };
     let (hilt, tip) = sword_insets(size.y);
     let health = castle.unwrap_or(Health::full(1.0));
     set_text(&mut label, castle_label(health));
     let fraction = health.fraction();
-    let cap = castle_damage_cap(health.max, &balance.waves);
-    let floor = castle_floor_fraction(health, round.castle_damage_this_round, cap);
     for (mut node, is_bar, is_track, is_fill) in &mut parts {
         if is_bar {
             set_display(&mut node, shown && castle.is_some());
@@ -545,10 +493,6 @@ fn refresh_castle_bar(
             node.right = Val::Px(tip * 0.6);
         } else if is_fill {
             node.width = Val::Percent(fraction * 100.0);
-        } else {
-            set_display(&mut node, siege);
-            node.left = Val::Percent(floor * 100.0);
-            node.width = Val::Percent((fraction - floor).max(0.0) * 100.0);
         }
     }
 }
@@ -612,15 +556,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn clock_shows_minutes_and_seconds_rounded_up() {
-        assert_eq!(format_clock(90.0), "1:30");
-        assert_eq!(format_clock(59.2), "1:00");
-        assert_eq!(format_clock(5.0), "0:05");
-        assert_eq!(format_clock(0.0), "0:00");
-        assert_eq!(format_clock(-2.0), "0:00");
-    }
-
-    #[test]
     fn castle_label_shows_current_over_max() {
         let health = Health {
             current: 819.4,
@@ -639,12 +574,8 @@ mod tests {
     #[test]
     fn labels_follow_the_gdd_wording() {
         assert_eq!(round_label(3, 15), "Rodada 3/15");
-        assert_eq!(
-            preparation_label(3, 15, 42.0),
-            "Rodada 3/15 · Preparação · 0:42"
-        );
-        assert_eq!(start_now_label(45), "Começar já · +45 ouro");
-        assert_eq!(siege_label(4, 12), "Rodada 4 · Cerco · 12 inimigos");
-        assert_eq!(siege_label(4, 1), "Rodada 4 · Cerco · 1 inimigo");
+        assert_eq!(planning_label(3, 15), "Rodada 3/15 · Planejamento");
+        assert_eq!(battle_label(4, 12), "Rodada 4 · Batalha · 12 inimigos");
+        assert_eq!(battle_label(4, 1), "Rodada 4 · Batalha · 1 inimigo");
     }
 }

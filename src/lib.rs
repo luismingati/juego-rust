@@ -1,3 +1,4 @@
+pub mod board;
 pub mod buildings;
 pub mod cards;
 pub mod core;

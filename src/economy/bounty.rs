@@ -6,7 +6,7 @@ use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::waves::{WaveBalance, enemy_points, gold_for_kill};
-use crate::rounds::{PreparationStarted, WaveEnemy};
+use crate::rounds::{PlanningStarted, WaveEnemy};
 use crate::units::combat::{Health, despawn_dead};
 
 pub struct BountyPlugin;
@@ -25,7 +25,14 @@ impl Plugin for BountyPlugin {
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RoundGold {
+    pub income: u32,
     pub from_kills: u32,
+}
+
+impl RoundGold {
+    pub fn total(&self) -> u32 {
+        self.income + self.from_kills
+    }
 }
 
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
@@ -41,7 +48,7 @@ pub fn bounty(enemy: &WaveEnemy, cards: &PlayerCards, balance: &WaveBalance) -> 
 }
 
 fn reset_round_gold(
-    mut started: MessageReader<PreparationStarted>,
+    mut started: MessageReader<PlanningStarted>,
     mut round_gold: ResMut<RoundGold>,
 ) {
     if started.read().count() > 0 {
@@ -79,7 +86,7 @@ mod tests {
     use crate::cards::effects::CardPicked;
     use crate::core::sim::Sim;
     use crate::rounds::waves::{EnemySpec, WaveGroup};
-    use crate::rounds::{StartSiegeNow, spawn_wave_group};
+    use crate::rounds::{StartBattle, spawn_wave_group};
     use crate::units::{Faction, UnitKind};
 
     fn spawn_enemy(sim: &mut Sim, spec: EnemySpec) -> Entity {
@@ -162,11 +169,12 @@ mod tests {
     }
 
     #[test]
-    fn round_gold_resets_each_preparation() {
+    fn round_gold_resets_each_planning() {
         let mut sim = Sim::new();
         sim.spawn_castle();
         sim.start_rounds();
-        sim.world_mut().write_message(StartSiegeNow);
+        sim.hold_the_line();
+        sim.world_mut().write_message(StartBattle);
         sim.run_until(2.0, |sim| sim.count::<WaveEnemy>() > 0);
         let enemy = sim
             .world_mut()
@@ -176,8 +184,7 @@ mod tests {
             .unwrap();
         kill(&mut sim, enemy);
         assert!(sim.resource::<RoundGold>().from_kills > 0);
-        sim.world_mut()
-            .write_message(PreparationStarted { round: 2 });
+        sim.world_mut().write_message(PlanningStarted { round: 2 });
         sim.step();
         assert_eq!(sim.resource::<RoundGold>().from_kills, 0);
     }

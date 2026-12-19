@@ -147,7 +147,7 @@ mod tests {
         assert_eq!(stats(&sim).play_secs, paused_at);
         assert_eq!(
             *sim.world().resource::<State<RunPhase>>().get(),
-            RunPhase::Preparation
+            RunPhase::Planning
         );
     }
 }

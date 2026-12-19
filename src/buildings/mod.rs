@@ -185,7 +185,7 @@ mod tests {
 
     #[test]
     fn castle_keeps_its_place_on_the_map() {
-        assert_eq!(castle_min_tile(), IVec2::new(4, 9));
+        assert_eq!(castle_min_tile(), IVec2::new(2, 9));
         let footprint = Footprint {
             min: castle_min_tile(),
             size: IVec2::new(5, 3),
