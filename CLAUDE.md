@@ -6,7 +6,7 @@ RTS 2D medieval com rodadas e escolha de cartas, em Rust + Bevy 0.20, usando os 
 
 - **Sem comentários no código.** Nada de `//`, `///` ou `//!`, nem em testes, nem no `Cargo.toml`. Nomes claros e funções pequenas substituem comentários. Única exceção: algo extremamente importante que o código não consegue expressar sozinho (ex.: workaround de bug da engine). Na dúvida, não comente.
 - Conversa e documentação em pt-BR; identificadores de código em inglês.
-- Um plugin Bevy por assunto, um arquivo por plugin em `src/`.
+- Cada assunto é uma pasta em `src/` (`core`, `world`, `units`, `economy`, `buildings`, `rounds`, `cards`, `ui`); o `mod.rs` expõe um plugin de lógica e um de view (ex.: `EconomyPlugin` e `EconomyViewPlugin`) que agregam os plugins dos arquivos da pasta, e o `game.rs` registra só esses agregadores. A view de cada assunto fica na pasta dele.
 - Lógica pura (cálculos, regras) em funções livres com testes unitários no próprio arquivo; sistemas Bevy ficam finos.
 - Antes de concluir uma mudança: `cargo fmt`, `cargo clippy --all-targets` sem avisos e `cargo test` passando.
 - Commits no formato `<tipo>: <descrição>` (feat, fix, refactor, docs, test, chore, perf).
