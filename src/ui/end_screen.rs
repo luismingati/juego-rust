@@ -4,7 +4,7 @@ use bevy::ui_widgets::Activate;
 
 use crate::cards::decrees::Decrees;
 use crate::core::balance::Balance;
-use crate::meta::crests::crest_short_name;
+use crate::meta::crests::crest_name;
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::tribute::Tribute;
@@ -257,10 +257,9 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                             ..default()
                         })
                         .with_children(|row| {
-                            row.spawn(text("Casa", 19.0, MUTED_INK));
                             row.spawn(text(lineage.name(), 19.0, VALUE_INK));
-                            row.spawn(text("Brasão", 19.0, MUTED_INK));
-                            row.spawn(text(crest_short_name(crest), 19.0, VALUE_INK));
+                            row.spawn(text("·", 19.0, MUTED_INK));
+                            row.spawn(text(crest_name(crest), 19.0, VALUE_INK));
                         });
                     panel.spawn((
                         TributeSlot,
