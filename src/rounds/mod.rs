@@ -422,7 +422,8 @@ pub fn begin_spoils(
     round_gold.interest = interest(
         treasury.gold,
         rounds.interest_step,
-        interest_cap(&decrees, &balance.decrees),
+        interest_cap(&decrees, &balance.decrees)
+            + loadout.lineage.interest_cap_bonus(&balance.lineages),
     );
     round_gold.income = rounds.round_income + loadout_effects(&loadout, &balance).round_income;
     round_gold.market = market_income(&board, &balance.board);

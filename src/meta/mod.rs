@@ -6,6 +6,7 @@ pub mod crest_hud_view;
 pub mod crest_section_view;
 pub mod crests;
 pub mod house_section_view;
+pub mod lineage;
 pub mod loadout;
 pub mod profile;
 pub mod profile_file;
@@ -26,6 +27,7 @@ impl Plugin for MetaPlugin {
             relics::RelicsPlugin,
             tribute::TributePlugin,
             crests::CrestsPlugin,
+            lineage::LineagePlugin,
         ));
     }
 }

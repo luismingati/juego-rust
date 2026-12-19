@@ -6,6 +6,7 @@ use crate::buildings::BuildingKind;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
 use crate::meta::crests::CrestBalance;
+use crate::meta::lineage::LineageBalance;
 use crate::meta::relics::RelicBalance;
 use crate::rounds::RoundBalance;
 use crate::rounds::speed::SpeedBalance;
@@ -201,6 +202,7 @@ pub struct Balance {
     pub speed: SpeedBalance,
     pub relics: RelicBalance,
     pub crests: CrestBalance,
+    pub lineages: LineageBalance,
 }
 
 impl Default for Balance {
@@ -285,6 +287,7 @@ impl Default for Balance {
             speed: SpeedBalance::default(),
             relics: RelicBalance::default(),
             crests: CrestBalance::default(),
+            lineages: LineageBalance::default(),
         }
     }
 }

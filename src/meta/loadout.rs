@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::core::balance::Balance;
 use crate::meta::crests::{CrestRules, crest_rules};
+use crate::meta::lineage::Lineage;
 use crate::meta::relics::RelicId;
 
 pub struct LoadoutPlugin;
@@ -16,6 +17,7 @@ impl Plugin for LoadoutPlugin {
 pub struct RunLoadout {
     pub relics: Vec<RelicId>,
     pub crest: u32,
+    pub lineage: Lineage,
 }
 
 impl RunLoadout {

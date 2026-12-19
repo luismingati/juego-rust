@@ -5,6 +5,7 @@ use bevy::ui_widgets::Activate;
 use crate::cards::decrees::Decrees;
 use crate::core::balance::Balance;
 use crate::meta::crests::crest_short_name;
+use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::tribute::Tribute;
 use crate::meta::tribute_view::TributeSlot;
@@ -105,6 +106,7 @@ struct EndContext<'a> {
     outcome: Outcome,
     stats: &'a RunStats,
     decrees: &'a Decrees,
+    lineage: Lineage,
     round: u32,
     final_round: u32,
     crest: u32,
@@ -123,6 +125,7 @@ fn show_victory(
         outcome: Outcome::Victory,
         stats: &stats,
         decrees: &decrees,
+        lineage: loadout.lineage,
         round: round.round,
         final_round: balance.rounds.final_round,
         crest: loadout.crest,
@@ -143,6 +146,7 @@ fn show_defeat(
         outcome: Outcome::Defeat,
         stats: &stats,
         decrees: &decrees,
+        lineage: loadout.lineage,
         round: round.round,
         final_round: balance.rounds.final_round,
         crest: loadout.crest,
@@ -168,6 +172,7 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
         outcome,
         stats,
         decrees,
+        lineage,
         round,
         final_round,
         crest,
@@ -246,6 +251,17 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                             row.spawn(text("Decretos", 19.0, MUTED_INK));
                             row.spawn(text(decrees, 19.0, VALUE_INK));
                         });
+                    panel
+                        .spawn(Node {
+                            column_gap: Val::Px(12.0),
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            row.spawn(text("Casa", 19.0, MUTED_INK));
+                            row.spawn(text(lineage.name(), 19.0, VALUE_INK));
+                            row.spawn(text("Brasão", 19.0, MUTED_INK));
+                            row.spawn(text(crest_short_name(crest), 19.0, VALUE_INK));
+                        });
                     panel.spawn((
                         TributeSlot,
                         Node {
@@ -254,15 +270,6 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                             ..default()
                         },
                     ));
-                    panel
-                        .spawn(Node {
-                            column_gap: Val::Px(12.0),
-                            ..default()
-                        })
-                        .with_children(|row| {
-                            row.spawn(text("Brasão", 19.0, MUTED_INK));
-                            row.spawn(text(crest_short_name(crest), 19.0, VALUE_INK));
-                        });
                     panel
                         .spawn(Node {
                             column_gap: Val::Px(24.0),

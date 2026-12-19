@@ -14,6 +14,7 @@ use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
 use crate::meta::council::SkipCouncilAtStart;
+use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
@@ -124,6 +125,8 @@ fn council_demo_profile() -> Profile {
         equipped_relics: vec![RelicId::Mill],
         best_crest_won: Some(2),
         last_crest: 2,
+        last_lineage: Lineage::Bow,
+        ..Profile::default()
     }
 }
 
