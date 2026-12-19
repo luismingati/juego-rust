@@ -361,7 +361,6 @@ struct GatherContext<'a> {
     grid: &'a Grid,
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_gatherers(
     mut commands: Commands,
     time: Res<Time>,

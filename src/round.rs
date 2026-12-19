@@ -383,7 +383,6 @@ fn heal_player_units(units: &mut Query<(&Team, &mut Health), (With<Unit>, Withou
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn begin_preparation(
     balance: Res<Balance>,
     mut round: ResMut<RoundState>,

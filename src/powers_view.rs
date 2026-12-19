@@ -389,7 +389,6 @@ fn press_power_button(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn aim_or_cancel(
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
@@ -440,7 +439,6 @@ fn swallow_panel_clicks(
     }
 }
 
-#[allow(clippy::type_complexity)]
 fn refresh_power_panel(
     cards: Res<PlayerCards>,
     charges: Res<PowerCharges>,
