@@ -2,9 +2,11 @@ use bevy::prelude::*;
 
 use crate::balance::Balance;
 use crate::grid::tile_center;
+use crate::hud::TOP_BAR_HEIGHT;
 use crate::map::TILE;
 use crate::round::{RunPhase, SPAWN_TILES, WaveSchedule};
 use crate::sprites::y_sort_z;
+use crate::ui_kit::{ALERT_INK, INK, MUTED_INK, Skin, Tint, bold_text, skin_image, text};
 use crate::units::{Faction, UnitAnim, UnitKind, unit_anim_file, unit_frame};
 use crate::waves::{
     EnemySpec, PreviewEntry, PreviewHighlight, WaveBalance, WavePreview, enemy_faction,
@@ -35,13 +37,9 @@ struct EntryArrow {
     base: Vec2,
 }
 
-const PANEL_COLOR: Color = Color::srgba(0.12, 0.09, 0.07, 0.88);
-const TEXT_COLOR: Color = Color::srgb(0.98, 0.94, 0.84);
-const MUTED_COLOR: Color = Color::srgb(0.78, 0.72, 0.62);
-const ELITE_COLOR: Color = Color::srgba(0.3, 0.27, 0.36, 0.95);
-const BOSS_COLOR: Color = Color::srgba(0.55, 0.1, 0.08, 0.95);
 const ICON_SIZE: f32 = 40.0;
-const PANEL_WIDTH: f32 = 250.0;
+const PANEL_WIDTH: f32 = 270.0;
+const PANEL_TOP: f32 = TOP_BAR_HEIGHT + 4.0;
 const ARROW_PATH: &str = "Archer/Arrow.png";
 const ARROW_SCALE: f32 = 1.3;
 const ARROW_INSET: f32 = 0.6;
@@ -61,11 +59,11 @@ pub fn faction_name(faction: Faction) -> &'static str {
 
 pub fn faction_color(faction: Faction) -> Color {
     match faction {
-        Faction::Blue => Color::srgb(0.4, 0.6, 0.98),
-        Faction::Red => Color::srgb(0.95, 0.36, 0.3),
-        Faction::Yellow => Color::srgb(0.98, 0.84, 0.3),
-        Faction::Purple => Color::srgb(0.78, 0.55, 0.98),
-        Faction::Black => Color::srgb(0.72, 0.72, 0.78),
+        Faction::Blue => Color::srgb(0.18, 0.4, 0.62),
+        Faction::Red => Color::srgb(0.66, 0.16, 0.12),
+        Faction::Yellow => Color::srgb(0.6, 0.48, 0.05),
+        Faction::Purple => Color::srgb(0.45, 0.25, 0.6),
+        Faction::Black => Color::srgb(0.2, 0.2, 0.26),
     }
 }
 
@@ -137,38 +135,29 @@ pub fn highlight_label(
     }
 }
 
-fn highlight_color(highlight: PreviewHighlight) -> Color {
+fn highlight_tint(highlight: PreviewHighlight) -> Tint {
     match highlight {
-        PreviewHighlight::Elite => ELITE_COLOR,
-        PreviewHighlight::Boss => BOSS_COLOR,
+        PreviewHighlight::Elite => Tint::Black,
+        PreviewHighlight::Boss => Tint::Red,
     }
 }
 
-fn text(content: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (
-        Text::new(content),
-        TextFont::from_font_size(size),
-        TextColor(color),
-    )
-}
-
-fn spawn_preview_panel(mut commands: Commands) {
+fn spawn_preview_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn((
         Name::new("WavePreview"),
         PreviewPanel,
         Node {
             display: Display::None,
             position_type: PositionType::Absolute,
-            top: Val::Px(8.0),
+            top: Val::Px(PANEL_TOP),
             right: Val::Px(10.0),
             width: Val::Px(PANEL_WIDTH),
             flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(4.0),
-            padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
-            border_radius: BorderRadius::all(Val::Px(8.0)),
+            row_gap: Val::Px(2.0),
+            padding: UiRect::new(Val::Px(22.0), Val::Px(22.0), Val::Px(16.0), Val::Px(20.0)),
             ..default()
         },
-        BackgroundColor(PANEL_COLOR),
+        skin_image(&asset_server, Skin::Paper),
         Pickable::IGNORE,
     ));
 }
@@ -206,9 +195,9 @@ fn fill_panel(
     layouts: &mut Assets<TextureAtlasLayout>,
 ) {
     panel.spawn(text(
-        format!("Próxima onda · Rodada {}", preview.round),
-        14.0,
-        MUTED_COLOR,
+        format!("PRÓXIMA ONDA · RODADA {}", preview.round),
+        13.0,
+        ALERT_INK,
     ));
     panel.spawn(text(
         faction_label(preview.faction),
@@ -222,13 +211,16 @@ fn fill_panel(
         panel
             .spawn((
                 Node {
-                    padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
-                    border_radius: BorderRadius::all(Val::Px(4.0)),
+                    min_height: Val::Px(40.0),
+                    margin: UiRect::horizontal(Val::Px(-14.0)),
+                    padding: UiRect::new(Val::Px(30.0), Val::Px(30.0), Val::Px(4.0), Val::Px(10.0)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
                     ..default()
                 },
-                BackgroundColor(highlight_color(highlight)),
+                skin_image(asset_server, Skin::Ribbon(highlight_tint(highlight))),
             ))
-            .with_child(text(label, 14.0, TEXT_COLOR));
+            .with_child(bold_text(label, 13.0));
     }
     for entry in &preview.entries {
         panel
@@ -246,13 +238,13 @@ fn fill_panel(
                         ..default()
                     },
                 ));
-                row.spawn(text(entry_label(entry), 16.0, TEXT_COLOR));
+                row.spawn(text(entry_label(entry), 16.0, INK));
             });
     }
     panel.spawn(text(
         entry_points_label(&preview.spawn_points),
         15.0,
-        TEXT_COLOR,
+        MUTED_INK,
     ));
 }
 

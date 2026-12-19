@@ -1,13 +1,19 @@
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+use bevy::ui_widgets::{Activate, Button};
 
 use crate::buildings::Population;
+use crate::command_bar::BlocksWorldPointer;
 use crate::economy::{ResourceKind, Stockpile};
+use crate::round::{PauseState, RunPhase};
+use crate::ui_kit::{Icon, Skin, avatar_path, bold_text, icon, skin_image_scaled};
 
 pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_resource_bar)
+        app.add_observer(press_pause_button)
+            .add_systems(Startup, spawn_resource_bar)
             .add_systems(Update, update_resource_bar);
     }
 }
@@ -18,78 +24,110 @@ enum HudField {
     Population,
 }
 
-const BAR_COLOR: Color = Color::srgba(0.12, 0.09, 0.07, 0.82);
-const TEXT_COLOR: Color = Color::srgb(0.98, 0.94, 0.84);
-const FONT_SIZE: f32 = 22.0;
-const ICON_SIZE: f32 = 34.0;
+#[derive(Component)]
+pub struct HudBadgeSlot;
 
-const FIELDS: [(HudField, &str); 4] = [
-    (
-        HudField::Stock(ResourceKind::Wood),
-        "tiny_swords/UI Elements/UI Elements/Icons/Icon_02.png",
-    ),
-    (
-        HudField::Stock(ResourceKind::Gold),
-        "tiny_swords/UI Elements/UI Elements/Icons/Icon_03.png",
-    ),
-    (
-        HudField::Stock(ResourceKind::Meat),
-        "tiny_swords/UI Elements/UI Elements/Icons/Icon_04.png",
-    ),
-    (
-        HudField::Population,
-        "tiny_swords/UI Elements/UI Elements/Icons/Icon_06.png",
-    ),
+#[derive(Component)]
+struct PauseButton;
+
+pub const TOP_BAR_HEIGHT: f32 = 50.0;
+const FONT_SIZE: f32 = 22.0;
+const ICON_SIZE: f32 = 30.0;
+const PAWN_AVATAR: u32 = 5;
+const TOP_BAR_CORNER_SCALE: f32 = 0.22;
+
+const STOCKS: [(ResourceKind, Icon); 3] = [
+    (ResourceKind::Wood, Icon::Wood),
+    (ResourceKind::Gold, Icon::Gold),
+    (ResourceKind::Meat, Icon::Meat),
 ];
 
 pub fn population_label(population: Population) -> String {
     format!("{}/{}", population.used, population.limit)
 }
 
+fn field_item(parent: &mut ChildSpawnerCommands, image: impl Bundle, field: HudField) {
+    parent
+        .spawn(Node {
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(6.0),
+            ..default()
+        })
+        .with_children(|item| {
+            item.spawn(image);
+            item.spawn((field, bold_text("0", FONT_SIZE)));
+        });
+}
+
 fn spawn_resource_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let bar = commands
+    commands
         .spawn((
             Name::new("ResourceBar"),
+            BlocksWorldPointer,
+            Hovered::default(),
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(8.0),
-                left: Val::Percent(50.0),
-                margin: UiRect::left(Val::Px(-260.0)),
-                width: Val::Px(520.0),
-                padding: UiRect::axes(Val::Px(16.0), Val::Px(6.0)),
-                justify_content: JustifyContent::SpaceBetween,
+                top: Val::Px(0.0),
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                height: Val::Px(TOP_BAR_HEIGHT),
+                padding: UiRect::new(Val::Px(18.0), Val::Px(14.0), Val::Px(4.0), Val::Px(8.0)),
+                column_gap: Val::Px(22.0),
                 align_items: AlignItems::Center,
-                border_radius: BorderRadius::all(Val::Px(8.0)),
                 ..default()
             },
-            BackgroundColor(BAR_COLOR),
+            skin_image_scaled(&asset_server, Skin::Wood, TOP_BAR_CORNER_SCALE),
         ))
-        .id();
-    for (field, icon) in FIELDS {
-        let item = commands
-            .spawn(Node {
-                align_items: AlignItems::Center,
-                column_gap: Val::Px(6.0),
-                ..default()
-            })
-            .with_children(|item| {
-                item.spawn((
-                    ImageNode::new(asset_server.load(icon)),
+        .with_children(|bar| {
+            for (kind, kind_icon) in STOCKS {
+                field_item(
+                    bar,
+                    icon(&asset_server, kind_icon, ICON_SIZE),
+                    HudField::Stock(kind),
+                );
+            }
+            field_item(
+                bar,
+                (
+                    ImageNode::new(asset_server.load(avatar_path(PAWN_AVATAR))),
                     Node {
-                        width: Val::Px(ICON_SIZE),
-                        height: Val::Px(ICON_SIZE),
+                        width: Val::Px(ICON_SIZE + 4.0),
+                        height: Val::Px(ICON_SIZE + 4.0),
                         ..default()
                     },
-                ));
-                item.spawn((
-                    field,
-                    Text::new("0"),
-                    TextFont::from_font_size(FONT_SIZE),
-                    TextColor(TEXT_COLOR),
-                ));
-            })
-            .id();
-        commands.entity(bar).add_child(item);
+                ),
+                HudField::Population,
+            );
+            bar.spawn((
+                HudBadgeSlot,
+                Node {
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+            ));
+            bar.spawn((
+                PauseButton,
+                Button,
+                Hovered::default(),
+                Node {
+                    margin: UiRect::left(Val::Auto),
+                    ..default()
+                },
+            ))
+            .with_child(icon(&asset_server, Icon::Gear, ICON_SIZE));
+        });
+}
+
+fn press_pause_button(
+    activate: On<Activate>,
+    buttons: Query<(), With<PauseButton>>,
+    phase: Res<State<RunPhase>>,
+    mut pause: ResMut<NextState<PauseState>>,
+) {
+    if buttons.contains(activate.event().entity)
+        && !matches!(phase.get(), RunPhase::Victory | RunPhase::Defeat)
+    {
+        pause.set(PauseState::Paused);
     }
 }
 

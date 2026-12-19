@@ -735,6 +735,10 @@ fn building_art(kind: BuildingKind, style: usize) -> BuildingArt {
     }
 }
 
+pub fn building_image_path(kind: BuildingKind) -> &'static str {
+    building_art(kind, 0).path
+}
+
 pub fn building_sprite(
     asset_server: &AssetServer,
     kind: BuildingKind,

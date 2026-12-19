@@ -10,6 +10,10 @@ use crate::command_bar::BlocksWorldPointer;
 use crate::economy::Stockpile;
 use crate::round::{PauseState, RunPhase};
 use crate::selection::WorldInput;
+use crate::ui_kit::{
+    KitButton, SHADE, Skin, Tint, Tone, bold_text, centered_text, full_screen_shade, kit_button,
+    set_button_enabled, skin_image,
+};
 
 pub struct CardViewPlugin;
 
@@ -151,12 +155,12 @@ pub fn card_art(card: CardId) -> CardArt {
     }
 }
 
-pub fn type_color(card_type: CardType) -> Color {
+pub fn type_tint(card_type: CardType) -> Tint {
     match card_type {
-        CardType::Upgrade => Color::srgb(0.2, 0.42, 0.75),
-        CardType::Unlock => Color::srgb(0.85, 0.66, 0.14),
-        CardType::Power => Color::srgb(0.72, 0.17, 0.14),
-        CardType::Boon => Color::srgb(0.5, 0.28, 0.68),
+        CardType::Upgrade => Tint::Blue,
+        CardType::Unlock => Tint::Yellow,
+        CardType::Power => Tint::Red,
+        CardType::Boon => Tint::Purple,
     }
 }
 
@@ -207,32 +211,15 @@ struct RerollLabel;
 #[derive(Component)]
 struct SkipLabel;
 
-const SHADE_COLOR: Color = Color::srgba(0.04, 0.05, 0.07, 0.72);
-const CARD_COLOR: Color = Color::srgb(0.2, 0.15, 0.11);
-const CARD_HOVER_COLOR: Color = Color::srgb(0.27, 0.2, 0.15);
-const ART_BACK_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.25);
 const TEXT_COLOR: Color = Color::srgb(0.95, 0.9, 0.77);
 const MUTED_COLOR: Color = Color::srgb(0.74, 0.68, 0.56);
-const REROLL_COLOR: Color = Color::srgb(0.2, 0.4, 0.7);
-const REROLL_HOVER_COLOR: Color = Color::srgb(0.27, 0.5, 0.84);
-const SKIP_COLOR: Color = Color::srgb(0.62, 0.18, 0.14);
-const SKIP_HOVER_COLOR: Color = Color::srgb(0.76, 0.24, 0.18);
-const DISABLED_COLOR: Color = Color::srgb(0.32, 0.3, 0.28);
-const TITLE_COLOR: Color = Color::srgb(0.85, 0.66, 0.14);
-const CARD_SIZE: Vec2 = Vec2::new(220.0, 320.0);
-const ART_HEIGHT: f32 = 110.0;
+const CARD_SIZE: Vec2 = Vec2::new(214.0, 306.0);
+const ART_HEIGHT: f32 = 104.0;
+const HOVER_LIFT: f32 = -10.0;
+const OVERLAY_LIFT: f32 = 110.0;
 const CARD_KEYS: [KeyCode; 3] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3];
 
-fn text(content: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (
-        Text::new(content),
-        TextFont::from_font_size(size),
-        TextColor(color),
-        TextLayout::justify(Justify::Center),
-    )
-}
-
-fn spawn_card_overlay(mut commands: Commands) {
+fn spawn_card_overlay(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands
         .spawn((
             Name::new("CardOverlay"),
@@ -240,42 +227,42 @@ fn spawn_card_overlay(mut commands: Commands) {
             BlocksWorldPointer,
             Hovered::default(),
             Node {
-                display: Display::None,
-                position_type: PositionType::Absolute,
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
-                top: Val::Px(0.0),
-                bottom: Val::Px(0.0),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(28.0),
-                ..default()
+                row_gap: Val::Px(22.0),
+                padding: UiRect::bottom(Val::Px(OVERLAY_LIFT)),
+                ..full_screen_shade()
             },
-            BackgroundColor(SHADE_COLOR),
+            BackgroundColor(SHADE),
             GlobalZIndex(9),
         ))
         .with_children(|overlay| {
             overlay
-                .spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        padding: UiRect::axes(Val::Px(48.0), Val::Px(8.0)),
-                        border_radius: BorderRadius::all(Val::Px(6.0)),
-                        ..default()
-                    },
-                    BackgroundColor(TITLE_COLOR),
-                ))
+                .spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
                 .with_children(|title| {
-                    title.spawn(text("Escolha uma carta", 28.0, Color::WHITE));
-                    title.spawn(text("teclas 1, 2, 3", 13.0, Color::srgb(0.3, 0.2, 0.05)));
+                    title
+                        .spawn((
+                            Node {
+                                width: Val::Px(440.0),
+                                height: Val::Px(60.0),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                padding: UiRect::bottom(Val::Px(10.0)),
+                                ..default()
+                            },
+                            skin_image(&asset_server, Skin::Ribbon(Tint::Yellow)),
+                        ))
+                        .with_child(bold_text("Escolha uma carta", 26.0));
+                    title.spawn(bold_text("teclas 1, 2, 3", 13.0));
                 });
             overlay.spawn((
                 CardRow,
                 Node {
                     column_gap: Val::Px(34.0),
                     align_items: AlignItems::Center,
+                    padding: UiRect::top(Val::Px(14.0)),
                     ..default()
                 },
             ));
@@ -285,33 +272,37 @@ fn spawn_card_overlay(mut commands: Commands) {
                     ..default()
                 })
                 .with_children(|row| {
-                    spawn_action_button(row, CardButton::Reroll, RerollLabel, REROLL_COLOR);
-                    spawn_action_button(row, CardButton::Skip, SkipLabel, SKIP_COLOR);
+                    spawn_action_button(row, &asset_server, CardButton::Reroll, RerollLabel);
+                    spawn_action_button(row, &asset_server, CardButton::Skip, SkipLabel);
                 });
         });
 }
 
 fn spawn_action_button(
     parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
     action: CardButton,
     label: impl Component,
-    color: Color,
 ) {
+    let tone = if action == CardButton::Skip {
+        Tone::Red
+    } else {
+        Tone::Blue
+    };
     parent
         .spawn((
-            Button,
-            Hovered::default(),
             action,
+            kit_button(asset_server, tone),
             Node {
                 min_width: Val::Px(220.0),
-                padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
+                height: Val::Px(54.0),
+                padding: UiRect::new(Val::Px(20.0), Val::Px(20.0), Val::Px(0.0), Val::Px(5.0)),
                 justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(Val::Px(8.0)),
+                align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(color),
         ))
-        .with_child((label, text("", 20.0, Color::WHITE)));
+        .with_child((label, bold_text("", 20.0)));
 }
 
 fn art_node(asset_server: &AssetServer, art: CardArt) -> impl Bundle {
@@ -321,7 +312,7 @@ fn art_node(asset_server: &AssetServer, art: CardArt) -> impl Bundle {
         image,
         Node {
             height: Val::Px(ART_HEIGHT),
-            max_width: Val::Px(CARD_SIZE.x - 40.0),
+            max_width: Val::Px(CARD_SIZE.x - 50.0),
             ..default()
         },
     )
@@ -337,7 +328,7 @@ fn spawn_card(
     let def = card_def(card);
     let rarity = rarity_color(def.rarity);
     let shadow = rarity_glow(def.rarity).map_or_else(BoxShadow::default, |(color, blur)| {
-        BoxShadow::new(color, Val::ZERO, Val::ZERO, Val::Px(2.0), Val::Px(blur))
+        BoxShadow::new(color, Val::ZERO, Val::ZERO, Val::Px(3.0), Val::Px(blur))
     });
     parent
         .spawn((
@@ -350,42 +341,39 @@ fn spawn_card(
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 row_gap: Val::Px(6.0),
-                padding: UiRect::new(Val::Px(12.0), Val::Px(12.0), Val::Px(0.0), Val::Px(10.0)),
-                border: UiRect::all(Val::Px(3.0)),
-                border_radius: BorderRadius::all(Val::Px(10.0)),
+                padding: UiRect::new(Val::Px(22.0), Val::Px(22.0), Val::Px(0.0), Val::Px(20.0)),
                 ..default()
             },
-            BackgroundColor(CARD_COLOR),
-            BorderColor::all(rarity),
+            skin_image(asset_server, Skin::SpecialPaper),
             shadow,
         ))
         .with_children(|body| {
             body.spawn((
                 Node {
-                    width: Val::Percent(100.0),
-                    justify_content: JustifyContent::Center,
-                    padding: UiRect::vertical(Val::Px(6.0)),
-                    border_radius: BorderRadius::bottom(Val::Px(8.0)),
-                    ..default()
-                },
-                BackgroundColor(type_color(def.card_type)),
-            ))
-            .with_child(text(def.card_type.label(), 16.0, Color::WHITE));
-            body.spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Px(ART_HEIGHT + 12.0),
+                    width: Val::Px(CARD_SIZE.x - 16.0),
+                    height: Val::Px(46.0),
+                    margin: UiRect::top(Val::Px(-24.0)),
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
-                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    padding: UiRect::bottom(Val::Px(8.0)),
+                    flex_shrink: 0.0,
                     ..default()
                 },
-                BackgroundColor(ART_BACK_COLOR),
+                skin_image(asset_server, Skin::Ribbon(type_tint(def.card_type))),
             ))
+            .with_child(bold_text(def.card_type.label(), 16.0));
+            body.spawn(Node {
+                width: Val::Percent(100.0),
+                height: Val::Px(ART_HEIGHT + 8.0),
+                flex_shrink: 0.0,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            })
             .with_child(art_node(asset_server, card_art(card)));
-            body.spawn(text(def.name, 20.0, TEXT_COLOR));
-            body.spawn(text(def.text, 14.0, TEXT_COLOR));
-            body.spawn(text(status, 13.0, MUTED_COLOR));
+            body.spawn(centered_text(def.name, 20.0, TEXT_COLOR));
+            body.spawn(centered_text(def.text, 14.0, TEXT_COLOR));
+            body.spawn(centered_text(status, 13.0, MUTED_COLOR));
             body.spawn((Node {
                 width: Val::Percent(100.0),
                 margin: UiRect::top(Val::Auto),
@@ -393,8 +381,12 @@ fn spawn_card(
                 ..default()
             },))
                 .with_children(|footer| {
-                    footer.spawn(text(format!("[{}]", index + 1), 13.0, MUTED_COLOR));
-                    footer.spawn(text(def.rarity.label(), 13.0, rarity));
+                    footer.spawn(centered_text(format!("[{}]", index + 1), 13.0, MUTED_COLOR));
+                    footer.spawn(centered_text(
+                        def.rarity.label().to_uppercase(),
+                        13.0,
+                        rarity,
+                    ));
                 });
         });
 }
@@ -461,33 +453,20 @@ fn refresh_card_overlay(
     }
 }
 
-fn button_color(action: CardButton, hovered: bool, can_afford_reroll: bool) -> Color {
-    match action {
-        CardButton::Card(_) if hovered => CARD_HOVER_COLOR,
-        CardButton::Card(_) => CARD_COLOR,
-        CardButton::Reroll if !can_afford_reroll => DISABLED_COLOR,
-        CardButton::Reroll if hovered => REROLL_HOVER_COLOR,
-        CardButton::Reroll => REROLL_COLOR,
-        CardButton::Skip if hovered => SKIP_HOVER_COLOR,
-        CardButton::Skip => SKIP_COLOR,
-    }
-}
-
 fn paint_card_buttons(
     balance: Res<Balance>,
     offer: Res<CardOffer>,
     cards: Res<PlayerCards>,
     stockpile: Res<Stockpile>,
-    mut buttons: Query<(&CardButton, &Hovered, &mut BackgroundColor, &mut Node)>,
+    mut buttons: Query<(&CardButton, &Hovered, &mut Node, Option<&mut KitButton>)>,
 ) {
     let can_afford = stockpile.gold >= offer.reroll_price(&cards, &balance);
-    for (action, hovered, mut background, mut node) in &mut buttons {
-        let color = button_color(*action, hovered.get(), can_afford);
-        if background.0 != color {
-            background.0 = color;
+    for (action, hovered, mut node, kit) in &mut buttons {
+        if let (CardButton::Reroll, Some(mut kit)) = (action, kit) {
+            set_button_enabled(&mut kit, can_afford);
         }
         if let CardButton::Card(_) = action {
-            let lift = if hovered.get() { -8.0 } else { 0.0 };
+            let lift = if hovered.get() { HOVER_LIFT } else { 0.0 };
             if node.top != Val::Px(lift) {
                 node.top = Val::Px(lift);
             }
@@ -592,8 +571,8 @@ mod tests {
     }
 
     #[test]
-    fn each_card_type_has_its_own_color() {
-        let colors: Vec<Color> = CardType::ALL.iter().map(|t| type_color(*t)).collect();
+    fn each_card_type_has_its_own_ribbon() {
+        let colors: Vec<Tint> = CardType::ALL.iter().map(|t| type_tint(*t)).collect();
         for (i, a) in colors.iter().enumerate() {
             for b in &colors[i + 1..] {
                 assert_ne!(a, b);
