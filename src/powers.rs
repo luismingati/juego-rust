@@ -6,6 +6,7 @@ use crate::combat::Health;
 use crate::game::GameSet;
 use crate::orders::{Order, OrderKind};
 use crate::round::PreparationStarted;
+use crate::shelter::Sheltered;
 use crate::troops::healed;
 use crate::units::{Team, Unit, UnitKind};
 
@@ -179,7 +180,7 @@ type PowerTargets<'w, 's> = Query<
         &'static Transform,
         &'static mut Health,
     ),
-    With<Unit>,
+    (With<Unit>, Without<Sheltered>),
 >;
 
 fn recharge_powers(

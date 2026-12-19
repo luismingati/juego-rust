@@ -25,6 +25,7 @@ pub mod rng;
 pub mod round;
 pub mod round_view;
 pub mod selection;
+pub mod shelter;
 #[cfg(test)]
 pub mod sim;
 pub mod sprites;

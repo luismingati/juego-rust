@@ -20,6 +20,7 @@ use crate::modifiers::{
 };
 use crate::orders::{ActiveOrder, Order, OrderKind};
 use crate::rng::GameRng;
+use crate::shelter::{SeekingShelter, Sheltered};
 use crate::sprites::YSort;
 use crate::units::{Facing, MoveTarget, Path, Team, Unit, UnitKind, spawn_player_unit};
 use crate::unlocks::Unlocks;
@@ -326,6 +327,8 @@ type IdlePawnQuery<'w, 's> = Query<
         Without<MoveTarget>,
         Without<Path>,
         Without<ActiveOrder>,
+        Without<Sheltered>,
+        Without<SeekingShelter>,
     ),
 >;
 

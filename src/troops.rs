@@ -13,6 +13,7 @@ use crate::modifiers::{
     combat_stats, heal_multiplier, pilgrim_heal_radius, sweep_width_multiplier, upgrades_for,
 };
 use crate::orders::ActiveOrder;
+use crate::shelter::Sheltered;
 use crate::sprites::{Sheet, YSort};
 use crate::units::{
     AttackPose, Facing, Faction, MoveTarget, Path, Team, Unit, UnitKind, step_towards,
@@ -142,7 +143,7 @@ fn deliver_sweeps(
     cards: Res<PlayerCards>,
     mut swings: MessageReader<Swing>,
     teams: Query<&Team>,
-    targets: Query<(Entity, &Team, &Transform), With<Health>>,
+    targets: Query<(Entity, &Team, &Transform), (With<Health>, Without<Sheltered>)>,
     mut strikes: MessageWriter<Strike>,
 ) {
     let mut hits = Vec::new();
@@ -213,7 +214,10 @@ fn fly_projectiles(
     mut projectiles: Query<(Entity, &mut Projectile, &mut Transform, Option<&Splash>)>,
     targets: Query<(&Transform, &Health), Without<Projectile>>,
     teams: Query<&Team>,
-    bystanders: Query<(Entity, &Team, &Transform, &Health), (With<Unit>, Without<Projectile>)>,
+    bystanders: Query<
+        (Entity, &Team, &Transform, &Health),
+        (With<Unit>, Without<Projectile>, Without<Sheltered>),
+    >,
     mut strikes: MessageWriter<Strike>,
 ) {
     for (entity, mut projectile, mut transform, splash) in &mut projectiles {

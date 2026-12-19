@@ -10,6 +10,7 @@ use crate::modifiers::{DamageBlocked, block_fraction, blocked_damage, combat_sta
 use crate::orders::{Order, OrderKind};
 use crate::powers::{WarCryBuff, damage_factor};
 use crate::round::Starving;
+use crate::shelter::Sheltered;
 use crate::sprites::Sheet;
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
 use crate::upkeep::hunger_damage_factor;
@@ -245,7 +246,7 @@ fn resolve_attacks(
         Option<&WarCryBuff>,
         Has<Starving>,
     )>,
-    targets: Query<(&Team, &Transform, Option<&Footprint>), With<Health>>,
+    targets: Query<(&Team, &Transform, Option<&Footprint>), (With<Health>, Without<Sheltered>)>,
     mut swings: MessageWriter<Swing>,
 ) {
     let mut started = Vec::new();
