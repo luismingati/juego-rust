@@ -14,8 +14,8 @@ O jogo continua abrindo: castelo, ilha, rodadas, ondas atacando o castelo, Poder
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Nenhum código, asset carregado ou teste referente a peão, coleta, madeira, carne, manutenção, abrigo, reparo, demolição, fundação, treino ou população.
-- [ ] `cargo test` e `cargo clippy --all-targets` limpos; os testes que sobraram passam.
-- [ ] O jogo abre e uma onda ataca o castelo (captura com `JUEGO_OFFSCREEN=1`).
+- [x] Nenhum código, asset carregado ou teste referente a peão, coleta, madeira, carne, manutenção, abrigo, reparo, demolição, fundação, treino ou população.
+- [x] `cargo test` e `cargo clippy --all-targets` limpos; os testes que sobraram passam.
+- [x] O jogo abre e uma onda ataca o castelo (captura com `JUEGO_OFFSCREEN=1`).

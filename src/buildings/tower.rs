@@ -1,13 +1,12 @@
 use bevy::prelude::*;
 
-use crate::buildings::{Building, BuildingKind, Foundation};
+use crate::buildings::{Building, BuildingKind};
 use crate::cards::effects::PlayerCards;
 use crate::cards::modifiers::{tower_range_multiplier, tower_splash_radius, upgrades_for};
 use crate::core::balance::Balance;
-use crate::economy::footprint_rect;
+use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
 use crate::units::combat::{AttackCooldown, CombatStep, Health, are_enemies, in_range};
-use crate::units::shelter::Sheltered;
 use crate::units::troops::{Projectile, Splash};
 use crate::units::{Faction, Team, Unit};
 use crate::world::map::{Footprint, TILE};
@@ -44,10 +43,7 @@ pub fn tower_center(footprint: &Footprint) -> Vec2 {
     footprint_rect(footprint).center()
 }
 
-fn arm_towers(
-    mut commands: Commands,
-    towers: Query<(Entity, &Building), (Without<TowerGun>, Without<Foundation>)>,
-) {
+fn arm_towers(mut commands: Commands, towers: Query<(Entity, &Building), Without<TowerGun>>) {
     for (entity, building) in &towers {
         if building.kind == BuildingKind::Tower {
             commands
@@ -62,7 +58,7 @@ fn fire_towers(
     balance: Res<Balance>,
     cards: Res<PlayerCards>,
     mut towers: Query<(Entity, &Team, &Footprint, &mut AttackCooldown), With<TowerGun>>,
-    units: Query<(Entity, &Team, &Transform, &Health), (With<Unit>, Without<Sheltered>)>,
+    units: Query<(Entity, &Team, &Transform, &Health), With<Unit>>,
 ) {
     let stats = balance.tower_attack;
     for (tower, team, footprint, mut cooldown) in &mut towers {
@@ -144,11 +140,6 @@ mod tests {
     }
 
     #[test]
-    fn tower_is_offered_in_the_build_menu() {
-        assert!(BuildingKind::Tower.is_buildable());
-    }
-
-    #[test]
     fn tower_shoots_and_kills_enemy_in_range() {
         let mut sim = tower_sim();
         sim.spawn_building(BuildingKind::Tower, TOWER_MIN);
@@ -167,18 +158,6 @@ mod tests {
         let enemy = sim.spawn_enemy(UnitKind::Warrior, tiles_away(range_tiles + 3.0));
         sim.run_secs(3.0);
         assert!(sim.is_alive(enemy));
-        assert_eq!(sim.get::<Health>(enemy).current, 60.0);
-    }
-
-    #[test]
-    fn unfinished_tower_does_not_shoot() {
-        let mut sim = tower_sim();
-        let tower = sim.spawn_building(BuildingKind::Tower, TOWER_MIN);
-        sim.world_mut()
-            .entity_mut(tower)
-            .insert(Foundation::default());
-        let enemy = sim.spawn_enemy(UnitKind::Warrior, tiles_away(4.0));
-        sim.run_secs(2.0);
         assert_eq!(sim.get::<Health>(enemy).current, 60.0);
     }
 }

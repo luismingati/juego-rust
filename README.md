@@ -16,19 +16,21 @@ cargo run --features dev   # build de desenvolvimento, com linking dinâmico (co
 
 | Ação | Comando |
 |------|---------|
-| Selecionar unidade | Clique esquerdo |
-| Selecionar várias | Arrastar com o botão esquerdo |
-| Adicionar à seleção | Shift + clique/arraste |
-| Mover selecionadas | Clique direito |
+| Usar um Poder | 1–4 e clique no alvo (Esc ou clique direito cancela) |
+| Escolher carta | Clique ou 1–3 |
+| Pausar | Esc |
 | Mover a câmera | WASD / setas, ou arrastar com o botão do meio |
 | Zoom | Rodinha do mouse / pinça no trackpad |
+| Debug: tropa inimiga no cursor | F1 guerreiros, F2 lanceiros, F3 arqueiros, F4 monges |
+| Debug: tropa aliada no cursor | Shift + F1–F4 |
+| Debug: Poderes de teste | F6 (Shift + F6 para mais) |
 
 ## Desenvolvimento
 
 ```sh
 cargo test                                          # testes unitários
 JUEGO_SCREENSHOT=/tmp/shot.png cargo run            # salva uma captura e fecha
-JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=1 cargo run   # idem, com unidades selecionadas/andando
+JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=wave cargo run   # idem, com uma onda atacando o castelo
 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_ZOOM=2 cargo run   # idem, com zoom inicial
 ```
 

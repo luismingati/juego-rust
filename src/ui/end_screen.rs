@@ -6,11 +6,11 @@ use crate::core::balance::Balance;
 use crate::rounds::restart::RestartRun;
 use crate::rounds::run_stats::{RunStats, format_play_time, rounds_survived};
 use crate::rounds::{RoundState, RunPhase};
-use crate::ui::command_bar::BlocksWorldPointer;
 use crate::ui::kit::{
     CREAM, INK, MUTED_INK, SHADE, Skin, Tint, Tone, bold_text, centered_text, full_screen_shade,
     kit_button, skin_image, text,
 };
+use crate::ui::pointer::BlocksWorldPointer;
 
 pub struct EndScreenPlugin;
 
@@ -61,12 +61,7 @@ pub fn stat_lines(stats: &RunStats, rounds: u32, final_round: u32) -> Vec<(&'sta
         ("Rodadas sobrevividas", format!("{rounds}/{final_round}")),
         ("Inimigos abatidos", stats.enemies_killed.to_string()),
         ("Ouro por abates", stats.kill_gold.to_string()),
-        ("Ouro coletado", stats.gold_gathered.to_string()),
-        ("Madeira coletada", stats.wood_gathered.to_string()),
-        ("Carne coletada", stats.meat_gathered.to_string()),
-        ("Unidades treinadas", stats.units_trained.to_string()),
         ("Unidades perdidas", stats.units_lost.to_string()),
-        ("Construções erguidas", stats.buildings_built.to_string()),
         ("Cartas escolhidas", stats.cards_chosen.to_string()),
         ("Tempo de jogo", format_play_time(stats.play_secs)),
     ]
@@ -295,12 +290,7 @@ mod tests {
         let stats = RunStats {
             enemies_killed: 42,
             units_lost: 3,
-            units_trained: 9,
-            buildings_built: 5,
             cards_chosen: 6,
-            wood_gathered: 120,
-            gold_gathered: 300,
-            meat_gathered: 80,
             kill_gold: 77,
             play_secs: 754.0,
         };
@@ -312,12 +302,11 @@ mod tests {
                 .map(|(_, v)| v.clone())
                 .unwrap()
         };
-        assert_eq!(lines.len(), 11);
+        assert_eq!(lines.len(), 6);
         assert_eq!(value("Rodadas sobrevividas"), "6/15");
         assert_eq!(value("Inimigos abatidos"), "42");
-        assert_eq!(value("Ouro coletado"), "300");
         assert_eq!(value("Unidades perdidas"), "3");
-        assert_eq!(value("Construções erguidas"), "5");
+        assert_eq!(value("Ouro por abates"), "77");
         assert_eq!(value("Tempo de jogo"), "12:34");
     }
 }

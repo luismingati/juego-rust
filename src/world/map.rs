@@ -129,8 +129,6 @@ fn spawn_island(
 pub enum PropKind {
     Tree,
     TreeAlt,
-    Gold,
-    Sheep,
     Bush,
     Rock,
 }
@@ -144,10 +142,8 @@ pub struct Footprint {
 impl PropKind {
     pub fn footprint_size(self) -> Option<IVec2> {
         match self {
-            PropKind::Tree | PropKind::TreeAlt | PropKind::Gold | PropKind::Rock => {
-                Some(IVec2::ONE)
-            }
-            PropKind::Sheep | PropKind::Bush => None,
+            PropKind::Tree | PropKind::TreeAlt | PropKind::Rock => Some(IVec2::ONE),
+            PropKind::Bush => None,
         }
     }
 }
@@ -172,13 +168,6 @@ pub const PROP_PLACEMENTS: &[(PropKind, f32, f32)] = &[
     (PropKind::Tree, 26.0, 16.5),
     (PropKind::TreeAlt, 28.0, 15.0),
     (PropKind::TreeAlt, 14.0, 2.0),
-    (PropKind::Gold, 14.0, 4.0),
-    (PropKind::Gold, 15.5, 5.0),
-    (PropKind::Gold, 16.5, 3.5),
-    (PropKind::Gold, 27.5, 4.0),
-    (PropKind::Sheep, 15.0, 15.0),
-    (PropKind::Sheep, 16.5, 16.0),
-    (PropKind::Sheep, 17.0, 14.5),
     (PropKind::Bush, 11.0, 13.0),
     (PropKind::Bush, 20.0, 6.0),
     (PropKind::Bush, 4.0, 3.0),
@@ -241,20 +230,6 @@ const BUSH: PropArt = PropArt {
     anchor_y: -0.09,
     fps: 8.0,
 };
-const SHEEP: PropArt = PropArt {
-    path: "tiny_swords/Terrain/Resources/Meat/Sheep/Sheep_Idle.png",
-    frame_size: UVec2::splat(128),
-    frames: 6,
-    anchor_y: -0.11,
-    fps: 8.0,
-};
-const GOLD: PropArt = PropArt {
-    path: "tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 6.png",
-    frame_size: UVec2::splat(128),
-    frames: 1,
-    anchor_y: -0.09,
-    fps: 1.0,
-};
 const ROCK: PropArt = PropArt {
     path: "tiny_swords/Terrain/Decorations/Rocks/Rock1.png",
     frame_size: UVec2::splat(64),
@@ -267,8 +242,6 @@ fn prop_art(kind: PropKind) -> &'static PropArt {
     match kind {
         PropKind::Tree => &TREE,
         PropKind::TreeAlt => &TREE_ALT,
-        PropKind::Gold => &GOLD,
-        PropKind::Sheep => &SHEEP,
         PropKind::Bush => &BUSH,
         PropKind::Rock => &ROCK,
     }

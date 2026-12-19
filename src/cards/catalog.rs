@@ -1,12 +1,10 @@
 use crate::cards::{CardDef, CardId, CardType, EffectValues, Rarity, SynergyTag};
 
-use CardType::{Boon, Power, Unlock, Upgrade};
+use CardType::{Boon, Power, Upgrade};
 use Rarity::{Common, Rare, Uncommon};
-use SynergyTag::{Archer, Archery, Barracks, House, Lancer, Monastery, Monk, Pawn, Tower, Warrior};
+use SynergyTag::{Archer, Lancer, Monk, Tower, Warrior};
 
 const TROOPS: &[SynergyTag] = &[Warrior, Lancer, Archer, Monk];
-const TRAINING_BUILDINGS: &[SynergyTag] = &[Barracks, Archery, Monastery];
-const BUILDINGS: &[SynergyTag] = &[House, Barracks, Tower, Archery, Monastery];
 
 const fn upgrade(
     id: CardId,
@@ -28,25 +26,6 @@ const fn upgrade(
         prerequisite,
         tags,
         values,
-    }
-}
-
-const fn unlock(
-    id: CardId,
-    name: &'static str,
-    text: &'static str,
-    tags: &'static [SynergyTag],
-) -> CardDef {
-    CardDef {
-        id,
-        card_type: Unlock,
-        rarity: Common,
-        name,
-        text,
-        max_stacks: Some(1),
-        prerequisite: None,
-        tags,
-        values: EffectValues::NONE,
     }
 }
 
@@ -92,54 +71,6 @@ const fn boon(
 }
 
 pub static CATALOG: [CardDef; CardId::COUNT] = [
-    unlock(
-        CardId::Lancers,
-        "Lanceiros",
-        "Libera o treino de lanceiros no quartel",
-        &[Barracks],
-    ),
-    unlock(
-        CardId::Archery,
-        "Arquearia",
-        "Libera a construção da arquearia, que treina arqueiros",
-        &[],
-    ),
-    unlock(
-        CardId::Monastery,
-        "Monastério",
-        "Libera a construção do monastério, que treina monges",
-        &[],
-    ),
-    upgrade(
-        CardId::SharpAxes,
-        Common,
-        "Machados afiados",
-        "Madeira coletada 25% mais rápido",
-        3,
-        None,
-        &[Pawn],
-        EffectValues::amount(0.25),
-    ),
-    upgrade(
-        CardId::ReinforcedPickaxes,
-        Common,
-        "Picaretas reforçadas",
-        "Ouro coletado 25% mais rápido",
-        3,
-        None,
-        &[Pawn],
-        EffectValues::amount(0.25),
-    ),
-    upgrade(
-        CardId::Herding,
-        Common,
-        "Pastoreio",
-        "Mais ovelhas no pasto e renascimento mais rápido",
-        2,
-        None,
-        &[Pawn],
-        EffectValues::amount_and_secondary(2.0, 0.25),
-    ),
     upgrade(
         CardId::Taxes,
         Common,
@@ -149,36 +80,6 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         None,
         &[],
         EffectValues::amount(0.5),
-    ),
-    upgrade(
-        CardId::WideHouses,
-        Common,
-        "Casas amplas",
-        "Cada casa +2 de população",
-        2,
-        None,
-        &[House],
-        EffectValues::amount(2.0),
-    ),
-    upgrade(
-        CardId::Backpacks,
-        Uncommon,
-        "Mochilas",
-        "Carga dos peões +1",
-        2,
-        None,
-        &[Pawn],
-        EffectValues::amount(1.0),
-    ),
-    upgrade(
-        CardId::Rations,
-        Uncommon,
-        "Ração",
-        "Peões não pagam manutenção",
-        1,
-        None,
-        &[Pawn],
-        EffectValues::amount(1.0),
     ),
     upgrade(
         CardId::Fencing,
@@ -196,7 +97,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Flechas de ferro",
         "Arqueiros +15% de dano",
         3,
-        Some(CardId::Archery),
+        None,
         &[Archer],
         EffectValues::amount(0.15),
     ),
@@ -206,7 +107,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Bênção",
         "Monges curam +30%",
         3,
-        Some(CardId::Monastery),
+        None,
         &[Monk],
         EffectValues::amount(0.3),
     ),
@@ -219,16 +120,6 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         None,
         TROOPS,
         EffectValues::amount(0.1),
-    ),
-    upgrade(
-        CardId::Recruitment,
-        Common,
-        "Recrutamento",
-        "Treino 25% mais rápido",
-        2,
-        None,
-        TRAINING_BUILDINGS,
-        EffectValues::amount(0.25),
     ),
     upgrade(
         CardId::Shields,
@@ -246,7 +137,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Lanças longas",
         "Lanceiros com mais alcance e linha de golpe maior",
         2,
-        Some(CardId::Lancers),
+        None,
         &[Lancer],
         EffectValues::amount_and_secondary(0.25, 0.25),
     ),
@@ -256,19 +147,9 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Arco longo",
         "Arqueiros +20% de alcance",
         2,
-        Some(CardId::Archery),
+        None,
         &[Archer],
         EffectValues::amount(0.2),
-    ),
-    upgrade(
-        CardId::Veterans,
-        Rare,
-        "Veteranos",
-        "Tropas treinadas nascem com +25% de vida",
-        1,
-        None,
-        TROOPS,
-        EffectValues::amount(0.25),
     ),
     upgrade(
         CardId::Pilgrims,
@@ -284,21 +165,11 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::Masonry,
         Common,
         "Alvenaria",
-        "Construções +30% de vida",
+        "Castelo e construções +30% de vida",
         3,
         None,
-        BUILDINGS,
+        &[],
         EffectValues::amount(0.3),
-    ),
-    upgrade(
-        CardId::Carpenters,
-        Common,
-        "Carpinteiros",
-        "Obras 30% mais rápidas e reparo mais barato",
-        2,
-        None,
-        BUILDINGS,
-        EffectValues::amount_and_secondary(0.3, 0.3),
     ),
     upgrade(
         CardId::Watchtowers,
@@ -347,14 +218,6 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         EffectValues::power(0.3, 0.3, 10.0, 1),
     ),
     power(
-        CardId::Harvest,
-        Common,
-        "Colheita",
-        "Peões coletam em dobro por 20 s",
-        &[Pawn],
-        EffectValues::power(2.0, 0.0, 20.0, 1),
-    ),
-    power(
         CardId::DivineHeal,
         Uncommon,
         "Cura divina",
@@ -385,22 +248,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Castelo recupera 30% da vida",
         0.3,
     ),
-    boon(
-        CardId::WoodShipment,
-        Common,
-        "Carregamento de madeira",
-        "Ganha madeira",
-        60.0,
-    ),
     boon(CardId::GoldChest, Common, "Baú de ouro", "Ganha ouro", 60.0),
-    boon(CardId::Feast, Common, "Banquete", "Ganha carne", 20.0),
-    boon(
-        CardId::NewSettlers,
-        Uncommon,
-        "Novos colonos",
-        "Ganha 2 peões, mesmo acima do limite de população",
-        2.0,
-    ),
     boon(
         CardId::Restoration,
         Rare,

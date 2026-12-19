@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::buildings::{Building, BuildingKind};
-use crate::economy::footprint_rect;
+use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
 use crate::units::combat::{CombatStep, EffectLifetime, Health, HealthBarPlacement};
 use crate::world::map::Footprint;

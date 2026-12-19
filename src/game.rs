@@ -5,7 +5,7 @@ use crate::cards::{CardsPlugin, CardsViewPlugin};
 use crate::core::CorePlugin;
 use crate::core::rng::GameRng;
 use crate::debug::DebugPlugin;
-use crate::economy::{EconomyPlugin, EconomyViewPlugin};
+use crate::economy::EconomyPlugin;
 use crate::rounds::{RoundsPlugin, accepting_orders, world_running};
 use crate::ui::UiPlugin;
 use crate::units::{UnitsPlugin, UnitsViewPlugin};
@@ -80,7 +80,6 @@ impl Plugin for GameViewPlugin {
         app.add_plugins((
             WorldViewPlugin,
             UnitsViewPlugin,
-            EconomyViewPlugin,
             BuildingsViewPlugin,
             CardsViewPlugin,
             UiPlugin,

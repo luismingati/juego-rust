@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use bevy::prelude::{App, Plugin};
 
@@ -37,47 +37,31 @@ pub const OFFER_SIZE: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum CardId {
-    Lancers,
-    Archery,
-    Monastery,
-    SharpAxes,
-    ReinforcedPickaxes,
-    Herding,
     Taxes,
-    WideHouses,
-    Backpacks,
-    Rations,
     Fencing,
     IronArrows,
     Blessing,
     Boots,
-    Recruitment,
     Shields,
     LongSpears,
     Longbow,
-    Veterans,
     Pilgrims,
     Masonry,
-    Carpenters,
     Watchtowers,
     FireArrows,
     Plunder,
     ArrowRain,
     WarCry,
-    Harvest,
     DivineHeal,
     Wildfire,
     Explosion,
     CastleRepair,
-    WoodShipment,
     GoldChest,
-    Feast,
-    NewSettlers,
     Restoration,
 }
 
 impl CardId {
-    pub const COUNT: usize = 37;
+    pub const COUNT: usize = 21;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -87,18 +71,16 @@ impl CardId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CardType {
     Upgrade,
-    Unlock,
     Power,
     Boon,
 }
 
 impl CardType {
-    pub const ALL: [CardType; 4] = [Self::Upgrade, Self::Unlock, Self::Power, Self::Boon];
+    pub const ALL: [CardType; 3] = [Self::Upgrade, Self::Power, Self::Boon];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Upgrade => "Melhoria",
-            Self::Unlock => "Desbloqueio",
             Self::Power => "Poder",
             Self::Boon => "Dádiva",
         }
@@ -132,20 +114,15 @@ impl Rarity {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SynergyTag {
-    Pawn,
     Warrior,
     Lancer,
     Archer,
     Monk,
-    House,
-    Barracks,
     Tower,
-    Archery,
-    Monastery,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct TagSet(u16);
+pub struct TagSet(u8);
 
 impl TagSet {
     pub fn of(tags: &[SynergyTag]) -> Self {
@@ -168,8 +145,8 @@ impl TagSet {
         tags.iter().any(|tag| self.contains(*tag))
     }
 
-    fn bit(tag: SynergyTag) -> u16 {
-        1 << tag as u16
+    fn bit(tag: SynergyTag) -> u8 {
+        1 << tag as u8
     }
 }
 
@@ -244,7 +221,6 @@ pub struct PowerSlot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PickOutcome {
     UpgradeStacked { count: u32, max: u32 },
-    Unlocked,
     PowerAdded { slot: usize },
     PowerUsesIncreased { slot: usize, uses_per_round: u32 },
     BoonGranted,
@@ -280,17 +256,12 @@ impl CardStatus {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CardCollection {
     upgrades: BTreeMap<CardId, u32>,
-    unlocks: BTreeSet<CardId>,
     powers: Vec<PowerSlot>,
 }
 
 impl CardCollection {
     pub fn upgrade_count(&self, id: CardId) -> u32 {
         self.upgrades.get(&id).copied().unwrap_or(0)
-    }
-
-    pub fn has_unlock(&self, id: CardId) -> bool {
-        self.unlocks.contains(&id)
     }
 
     pub fn powers(&self) -> &[PowerSlot] {
@@ -302,7 +273,7 @@ impl CardCollection {
     }
 
     pub fn owns(&self, id: CardId) -> bool {
-        self.upgrade_count(id) > 0 || self.has_unlock(id) || self.power_slot_of(id).is_some()
+        self.upgrade_count(id) > 0 || self.power_slot_of(id).is_some()
     }
 
     pub fn is_maxed(&self, id: CardId) -> bool {
@@ -311,7 +282,6 @@ impl CardCollection {
             CardType::Upgrade => def
                 .max_stacks
                 .is_some_and(|max| self.upgrade_count(id) >= max),
-            CardType::Unlock => self.has_unlock(id),
             CardType::Power | CardType::Boon => false,
         }
     }
@@ -323,10 +293,6 @@ impl CardCollection {
         let def = card_def(id);
         match def.card_type {
             CardType::Upgrade => self.stack_upgrade(def),
-            CardType::Unlock => {
-                self.unlocks.insert(id);
-                PickOutcome::Unlocked
-            }
             CardType::Power => self.add_power(def, balance.max_power_slots),
             CardType::Boon => PickOutcome::BoonGranted,
         }
@@ -356,7 +322,6 @@ impl CardCollection {
                     max: def.max_stacks.unwrap_or(count),
                 },
             },
-            CardType::Unlock => CardStatus::New,
             CardType::Power => self.power_status(id, balance.max_power_slots),
             CardType::Boon => CardStatus::Instant,
         }
@@ -418,24 +383,13 @@ impl PlayerContext {
     pub fn new_run() -> Self {
         use SynergyTag::*;
         Self {
-            present: TagSet::of(&[Pawn, Warrior]),
-            available: TagSet::of(&[Pawn, Warrior, House, Barracks, Tower]),
+            present: TagSet::default(),
+            available: TagSet::of(&[Warrior, Lancer, Archer, Monk]),
         }
     }
 
-    pub fn reachable(&self, collection: &CardCollection) -> TagSet {
-        use SynergyTag::*;
-        let mut tags = self.available.union(self.present);
-        if collection.has_unlock(CardId::Lancers) {
-            tags = tags.with(Lancer);
-        }
-        if collection.has_unlock(CardId::Archery) {
-            tags = tags.with(Archery).with(Archer);
-        }
-        if collection.has_unlock(CardId::Monastery) {
-            tags = tags.with(Monastery).with(Monk);
-        }
-        tags
+    pub fn reachable(&self) -> TagSet {
+        self.available.union(self.present)
     }
 }
 
@@ -465,7 +419,7 @@ impl PityCounter {
 pub fn is_offerable(id: CardId, collection: &CardCollection, context: &PlayerContext) -> bool {
     let def = card_def(id);
     let prerequisite_met = def.prerequisite.is_none_or(|req| collection.owns(req));
-    let relevant = def.tags.is_empty() || context.reachable(collection).contains_any(def.tags);
+    let relevant = def.tags.is_empty() || context.reachable().contains_any(def.tags);
     prerequisite_met && relevant && !collection.is_maxed(id)
 }
 
@@ -541,15 +495,14 @@ pub fn generate_offer(
                     balance,
                 )
             })
-            .expect("six boons always fill a three-card offer");
+            .expect("three boons always fill a three-card offer");
         pity.record(card_def(card).rarity, balance);
         offer.push(card);
     }
     [offer[0], offer[1], offer[2]]
 }
 
-const VARIETY_SLOTS: [CardType; OFFER_SIZE] =
-    [CardType::Upgrade, CardType::Unlock, CardType::Power];
+const VARIETY_SLOTS: [CardType; OFFER_SIZE] = [CardType::Upgrade, CardType::Power, CardType::Boon];
 
 fn boons() -> Vec<CardId> {
     catalog()
@@ -625,9 +578,7 @@ mod tests {
 
     fn everything() -> PlayerContext {
         use SynergyTag::*;
-        let all = TagSet::of(&[
-            Pawn, Warrior, Lancer, Archer, Monk, House, Barracks, Tower, Archery, Monastery,
-        ]);
+        let all = TagSet::of(&[Warrior, Lancer, Archer, Monk, Tower]);
         PlayerContext {
             present: all,
             available: all,
@@ -699,20 +650,19 @@ mod tests {
     }
 
     #[test]
-    fn catalog_has_37_cards_in_id_order() {
-        assert_eq!(catalog().len(), 37);
+    fn catalog_has_21_cards_in_id_order() {
+        assert_eq!(catalog().len(), 21);
         for (index, def) in catalog().iter().enumerate() {
             assert_eq!(def.id as usize, index);
         }
     }
 
     #[test]
-    fn catalog_counts_match_the_gdd() {
+    fn catalog_counts_by_type() {
         let count = |t| catalog().iter().filter(|d| d.card_type == t).count();
-        assert_eq!(count(CardType::Upgrade), 22);
-        assert_eq!(count(CardType::Unlock), 3);
-        assert_eq!(count(CardType::Power), 6);
-        assert_eq!(count(CardType::Boon), 6);
+        assert_eq!(count(CardType::Upgrade), 13);
+        assert_eq!(count(CardType::Power), 5);
+        assert_eq!(count(CardType::Boon), 3);
     }
 
     #[test]
@@ -721,10 +671,6 @@ mod tests {
             assert!(!def.name.is_empty() && !def.text.is_empty());
             match def.card_type {
                 CardType::Upgrade => assert!(def.max_stacks.is_some_and(|m| m >= 1)),
-                CardType::Unlock => {
-                    assert_eq!(def.rarity, Rarity::Common);
-                    assert_eq!(def.max_stacks, Some(1));
-                }
                 CardType::Power => assert!(def.values.uses_per_round >= 1),
                 CardType::Boon => assert!(def.values.amount > 0.0),
             }
@@ -773,21 +719,6 @@ mod tests {
     }
 
     #[test]
-    fn unlock_is_marked_once() {
-        let b = balance();
-        let mut collection = CardCollection::default();
-        assert_eq!(
-            collection.apply_pick(CardId::Archery, &b),
-            PickOutcome::Unlocked
-        );
-        assert!(collection.has_unlock(CardId::Archery));
-        assert_eq!(
-            collection.apply_pick(CardId::Archery, &b),
-            PickOutcome::Rejected
-        );
-    }
-
-    #[test]
     fn boon_changes_nothing_in_the_collection() {
         let b = balance();
         let mut collection = CardCollection::default();
@@ -822,7 +753,7 @@ mod tests {
         let mut collection = collection_with(&[
             CardId::ArrowRain,
             CardId::WarCry,
-            CardId::Harvest,
+            CardId::Wildfire,
             CardId::DivineHeal,
         ]);
         let before = collection.clone();
@@ -849,7 +780,7 @@ mod tests {
         let mut collection = collection_with(&[
             CardId::ArrowRain,
             CardId::WarCry,
-            CardId::Harvest,
+            CardId::Wildfire,
             CardId::DivineHeal,
         ]);
         assert_eq!(
@@ -878,7 +809,6 @@ mod tests {
             "Você tem 1 de 3"
         );
         assert_eq!(collection.status_of(CardId::Boots, &b).label(), "Novo");
-        assert_eq!(collection.status_of(CardId::Archery, &b).label(), "Novo");
         assert_eq!(
             collection.status_of(CardId::WarCry, &b).label(),
             "Ocupa 2 dos 4 espaços"
@@ -887,7 +817,10 @@ mod tests {
             collection.status_of(CardId::ArrowRain, &b),
             CardStatus::MoreUses { uses_per_round: 1 }
         );
-        assert_eq!(collection.status_of(CardId::Feast, &b), CardStatus::Instant);
+        assert_eq!(
+            collection.status_of(CardId::GoldChest, &b),
+            CardStatus::Instant
+        );
     }
 
     #[test]
@@ -1021,7 +954,7 @@ mod tests {
     }
 
     #[test]
-    fn early_rounds_offer_one_upgrade_one_unlock_one_power() {
+    fn early_rounds_offer_one_upgrade_one_power_one_boon() {
         let collection = CardCollection::default();
         let context = PlayerContext::new_run();
         for round in 1..=3 {
@@ -1030,17 +963,6 @@ mod tests {
                 let types: Vec<CardType> = offer.iter().map(|id| card_def(*id).card_type).collect();
                 assert_eq!(types, VARIETY_SLOTS.to_vec());
             }
-        }
-    }
-
-    #[test]
-    fn early_rounds_fill_missing_unlock_with_boon() {
-        let collection = collection_with(&[CardId::Lancers, CardId::Archery, CardId::Monastery]);
-        for seed in 0..200 {
-            let offer = offer_with_seed(seed, 2, &collection, &PlayerContext::new_run());
-            assert_eq!(card_def(offer[0]).card_type, CardType::Upgrade);
-            assert_eq!(card_def(offer[1]).card_type, CardType::Boon);
-            assert_eq!(card_def(offer[2]).card_type, CardType::Power);
         }
     }
 
@@ -1076,24 +998,11 @@ mod tests {
     }
 
     #[test]
-    fn obtained_unlock_is_never_offered() {
-        let collection = collection_with(&[CardId::Archery]);
-        assert!(!is_offerable(
-            CardId::Archery,
-            &collection,
-            &PlayerContext::new_run()
-        ));
-        let offers = many_offers(2, &collection, &PlayerContext::new_run(), false, &balance());
-        assert_eq!(appearances(&offers, CardId::Archery), 0);
-        assert!(appearances(&offers, CardId::Lancers) > 0);
-    }
-
-    #[test]
     fn maxed_upgrade_is_never_offered() {
-        let collection = collection_with(&[CardId::Rations]);
-        assert!(!is_offerable(CardId::Rations, &collection, &everything()));
+        let collection = collection_with(&[CardId::Plunder]);
+        assert!(!is_offerable(CardId::Plunder, &collection, &everything()));
         let offers = many_offers(10, &collection, &everything(), false, &balance());
-        assert_eq!(appearances(&offers, CardId::Rations), 0);
+        assert_eq!(appearances(&offers, CardId::Plunder), 0);
     }
 
     #[test]
@@ -1102,67 +1011,44 @@ mod tests {
         let empty = CardCollection::default();
         assert!(!is_offerable(CardId::Pilgrims, &empty, &context));
         assert!(!is_offerable(CardId::FireArrows, &empty, &context));
-        assert!(!is_offerable(CardId::LongSpears, &empty, &context));
-        let ready = collection_with(&[
-            CardId::Monastery,
-            CardId::Blessing,
-            CardId::Watchtowers,
-            CardId::Lancers,
-        ]);
+        let ready = collection_with(&[CardId::Blessing, CardId::Watchtowers]);
         assert!(is_offerable(CardId::Pilgrims, &ready, &context));
         assert!(is_offerable(CardId::FireArrows, &ready, &context));
-        assert!(is_offerable(CardId::LongSpears, &ready, &context));
-    }
-
-    #[test]
-    fn archer_cards_need_the_archery() {
-        let context = PlayerContext::new_run();
-        let empty = CardCollection::default();
-        let offers = many_offers(10, &empty, &context, false, &balance());
-        assert_eq!(appearances(&offers, CardId::IronArrows), 0);
-        assert_eq!(appearances(&offers, CardId::Longbow), 0);
-        let with_archery = collection_with(&[CardId::Archery]);
-        assert!(is_offerable(CardId::IronArrows, &with_archery, &context));
-        assert!(is_offerable(CardId::Longbow, &with_archery, &context));
     }
 
     #[test]
     fn cards_for_things_the_player_cannot_have_are_filtered() {
-        let no_towers = PlayerContext {
-            present: TagSet::of(&[SynergyTag::Pawn]),
-            available: TagSet::of(&[SynergyTag::Pawn, SynergyTag::Warrior]),
-        };
+        let no_towers = PlayerContext::new_run();
         let empty = CardCollection::default();
         assert!(!is_offerable(CardId::Watchtowers, &empty, &no_towers));
-        assert!(!is_offerable(CardId::WideHouses, &empty, &no_towers));
         assert!(is_offerable(CardId::Fencing, &empty, &no_towers));
         assert!(is_offerable(CardId::Taxes, &empty, &no_towers));
-        assert!(is_offerable(
-            CardId::Watchtowers,
-            &empty,
-            &PlayerContext::new_run()
-        ));
+        let with_tower = PlayerContext {
+            present: TagSet::of(&[SynergyTag::Tower]),
+            ..no_towers
+        };
+        assert!(is_offerable(CardId::Watchtowers, &empty, &with_tower));
     }
 
     #[test]
     fn synergy_doubles_weight_of_matching_cards() {
         let b = balance();
         let def = card_def(CardId::Fencing);
-        assert_eq!(synergy_weight(def, &PlayerContext::new_run(), &b), 2.0);
-        let without_warriors = PlayerContext {
-            present: TagSet::of(&[SynergyTag::Pawn]),
+        let with_warriors = PlayerContext {
+            present: TagSet::of(&[SynergyTag::Warrior]),
             ..PlayerContext::new_run()
         };
-        assert_eq!(synergy_weight(def, &without_warriors, &b), 1.0);
+        assert_eq!(synergy_weight(def, &with_warriors, &b), 2.0);
+        assert_eq!(synergy_weight(def, &PlayerContext::new_run(), &b), 1.0);
     }
 
     #[test]
     fn synergy_makes_matching_cards_more_frequent() {
         let empty = CardCollection::default();
-        let with_warriors = PlayerContext::new_run();
-        let without_warriors = PlayerContext {
-            present: TagSet::of(&[SynergyTag::Pawn]),
-            ..with_warriors
+        let without_warriors = PlayerContext::new_run();
+        let with_warriors = PlayerContext {
+            present: TagSet::of(&[SynergyTag::Warrior]),
+            ..without_warriors
         };
         let b = no_pity();
         let boosted = appearances(
@@ -1178,12 +1064,11 @@ mod tests {
 
     #[test]
     fn boons_fill_the_offer_when_valid_cards_run_out() {
-        let collection = collection_with(&[CardId::Lancers, CardId::Archery, CardId::Monastery]);
         let barren = PlayerContext {
             present: TagSet::default(),
             available: TagSet::default(),
         };
-        let mut maxed = collection;
+        let mut maxed = CardCollection::default();
         let b = balance();
         for def in catalog() {
             while def.card_type == CardType::Upgrade && is_offerable(def.id, &maxed, &barren) {

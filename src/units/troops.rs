@@ -5,15 +5,13 @@ use crate::cards::modifiers::{
     combat_stats, heal_multiplier, pilgrim_heal_radius, sweep_width_multiplier, upgrades_for,
 };
 use crate::core::balance::Balance;
-use crate::core::orders::ActiveOrder;
 use crate::game::GameSet;
 use crate::units::ai::{POST_TOLERANCE, beyond_leash, needs_repath};
 use crate::units::combat::{
-    AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Holding, Post, Returning,
-    Strike, Swing, are_enemies, attack_style, in_range,
+    AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Post, Returning, Strike,
+    Swing, are_enemies, attack_style, in_range,
 };
 use crate::units::enemy_ai::Fleeing;
-use crate::units::shelter::Sheltered;
 use crate::units::{
     AttackPose, Facing, Faction, MoveTarget, Path, Team, Unit, UnitKind, step_towards,
 };
@@ -143,7 +141,7 @@ fn deliver_sweeps(
     cards: Res<PlayerCards>,
     mut swings: MessageReader<Swing>,
     teams: Query<&Team>,
-    targets: Query<(Entity, &Team, &Transform), (With<Health>, Without<Sheltered>)>,
+    targets: Query<(Entity, &Team, &Transform), With<Health>>,
     mut strikes: MessageWriter<Strike>,
 ) {
     let mut hits = Vec::new();
@@ -214,10 +212,7 @@ fn fly_projectiles(
     mut projectiles: Query<(Entity, &mut Projectile, &mut Transform, Option<&Splash>)>,
     targets: Query<(&Transform, &Health), Without<Projectile>>,
     teams: Query<&Team>,
-    bystanders: Query<
-        (Entity, &Team, &Transform, &Health),
-        (With<Unit>, Without<Projectile>, Without<Sheltered>),
-    >,
+    bystanders: Query<(Entity, &Team, &Transform, &Health), (With<Unit>, Without<Projectile>)>,
     mut strikes: MessageWriter<Strike>,
 ) {
     for (entity, mut projectile, mut transform, splash) in &mut projectiles {
@@ -275,8 +270,6 @@ type MonkBrain<'a> = (
     &'a Post,
     Option<&'a HealTarget>,
     Option<&'a MoveTarget>,
-    Has<ActiveOrder>,
-    Has<Holding>,
     Has<Returning>,
 );
 
@@ -286,29 +279,11 @@ fn guide_monks(
     monks: Query<MonkBrain, Without<Fleeing>>,
     units: Query<(Entity, &Team, &Transform, &Health), With<Unit>>,
 ) {
-    for (
-        entity,
-        kind,
-        team,
-        transform,
-        post,
-        heal_target,
-        move_target,
-        ordered,
-        holding,
-        returning,
-    ) in &monks
-    {
+    for (entity, kind, team, transform, post, heal_target, move_target, returning) in &monks {
         if *kind != UnitKind::Monk {
             continue;
         }
         let mut monk = commands.entity(entity);
-        if ordered {
-            if heal_target.is_some() {
-                monk.remove::<HealTarget>();
-            }
-            continue;
-        }
         let player = *team == Team::Player;
         if player && returning {
             if move_target.is_none() {
@@ -317,17 +292,13 @@ fn guide_monks(
             continue;
         }
         let pos = transform.translation.truncate();
-        if player && !holding && beyond_leash(pos, post.0, balance.leash_radius) {
+        if player && beyond_leash(pos, post.0, balance.leash_radius) {
             monk.remove::<HealTarget>();
             monk.insert((Returning, MoveTarget(post.0)));
             continue;
         }
         let reach = balance.combat(UnitKind::Monk).range;
-        let radius = if holding {
-            reach
-        } else {
-            balance.detection_for(UnitKind::Monk)
-        };
+        let radius = balance.detection_for(UnitKind::Monk);
         let patients: Vec<Patient> = units
             .iter()
             .filter(|(_, other, _, _)| *other == team)
@@ -345,7 +316,7 @@ fn guide_monks(
                     if move_target.is_some() {
                         monk.remove::<(MoveTarget, Path)>();
                     }
-                } else if !holding && needs_repath(move_target, patient.pos) {
+                } else if needs_repath(move_target, patient.pos) {
                     monk.insert(MoveTarget(patient.pos));
                 }
             }
@@ -353,11 +324,7 @@ fn guide_monks(
                 if heal_target.is_some() {
                     monk.remove::<HealTarget>();
                 }
-                if player
-                    && !holding
-                    && move_target.is_none()
-                    && !in_range(pos, post.0, POST_TOLERANCE)
-                {
+                if player && move_target.is_none() && !in_range(pos, post.0, POST_TOLERANCE) {
                     monk.insert(MoveTarget(post.0));
                 }
             }
@@ -655,11 +622,12 @@ mod tests {
         let mut sim = Sim::with_balance(|b| {
             b.lancer_combat.range = 2.0 * TILE;
             b.lancer_combat.attack_interval = 10.0;
+            b.warrior_combat.damage = 0.0;
         });
         let lancer = sim.spawn_player(UnitKind::Lancer, IVec2::new(5, 10));
         let origin = sim.pos(lancer);
         let spawn_at = |sim: &mut Sim, offset: Vec2| {
-            let enemy = sim.spawn_enemy(UnitKind::Pawn, IVec2::new(0, 0));
+            let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(0, 0));
             sim.world_mut()
                 .entity_mut(enemy)
                 .insert(Transform::from_translation((origin + offset).extend(0.0)));
@@ -685,7 +653,7 @@ mod tests {
             b.archer_combat.range = 6.0 * TILE;
         });
         let archer = sim.spawn_player(UnitKind::Archer, IVec2::new(4, 10));
-        let enemy = sim.spawn_enemy(UnitKind::Pawn, IVec2::new(9, 10));
+        let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(9, 10));
         let hit = sim.run_until(4.0, |sim| !full(sim, enemy));
         assert!(hit);
         assert!(sim.pos(archer).distance(tile_center(IVec2::new(4, 10))) < 1.0);
@@ -695,10 +663,10 @@ mod tests {
     fn arrow_hits_moving_target_and_vanishes_if_target_dies() {
         let mut sim = Sim::with_balance(|b| b.archer_combat.attack_interval = 100.0);
         sim.spawn_player(UnitKind::Archer, IVec2::new(4, 10));
-        let runner = sim.spawn_enemy(UnitKind::Pawn, IVec2::new(9, 10));
+        let runner = sim.spawn_enemy(UnitKind::Monk, IVec2::new(9, 10));
         let fired = sim.run_until(2.0, |sim| sim.count::<Projectile>() > 0);
         assert!(fired);
-        sim.order_single_move(runner, tile_center(IVec2::new(9, 2)));
+        sim.walk_to(runner, tile_center(IVec2::new(9, 2)));
         let hit = sim.run_until(3.0, |sim| !full(sim, runner));
         assert!(hit);
         assert_eq!(sim.count::<Projectile>(), 0);
@@ -706,7 +674,7 @@ mod tests {
 
         let mut sim = Sim::with_balance(|b| b.archer_combat.attack_interval = 100.0);
         sim.spawn_player(UnitKind::Archer, IVec2::new(4, 10));
-        let doomed = sim.spawn_enemy(UnitKind::Pawn, IVec2::new(9, 10));
+        let doomed = sim.spawn_enemy(UnitKind::Monk, IVec2::new(9, 10));
         let fired = sim.run_until(2.0, |sim| sim.count::<Projectile>() > 0);
         assert!(fired);
         wound(&mut sim, doomed, 0.0);
@@ -751,7 +719,7 @@ mod tests {
         let mut sim = Sim::with_balance(|b| b.warrior_combat.damage = 0.0);
         let monk = sim.spawn_enemy(UnitKind::Monk, IVec2::new(6, 10));
         let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(7, 10));
-        let ally = sim.spawn_player(UnitKind::Pawn, IVec2::new(5, 10));
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(5, 10));
         wound(&mut sim, enemy, 40.0);
         wound(&mut sim, ally, 10.0);
         let healed = sim.run_until(1.0, |sim| current(sim, enemy) > 40.0);
@@ -765,7 +733,7 @@ mod tests {
         let mut sim = Sim::new();
         let post = tile_center(IVec2::new(4, 10));
         let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(4, 10));
-        let ally = sim.spawn_player(UnitKind::Pawn, IVec2::new(8, 10));
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(8, 10));
         wound(&mut sim, ally, 30.0);
         let healed = sim.run_until(30.0, |sim| full(sim, ally));
         assert!(healed);
@@ -779,7 +747,7 @@ mod tests {
     fn monk_never_attacks() {
         let mut sim = Sim::new();
         sim.spawn_player(UnitKind::Monk, IVec2::new(4, 10));
-        let enemy = sim.spawn_enemy(UnitKind::Pawn, IVec2::new(5, 10));
+        let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(5, 10));
         sim.run_secs(3.0);
         assert!(full(&sim, enemy));
     }

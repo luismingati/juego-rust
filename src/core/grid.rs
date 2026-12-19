@@ -3,7 +3,7 @@ use std::collections::BinaryHeap;
 
 use bevy::prelude::*;
 
-use crate::world::map::{MAP_HEIGHT, MAP_WIDTH, TILE, tile_to_world};
+use crate::world::map::{Footprint, MAP_HEIGHT, MAP_WIDTH, TILE, tile_to_world};
 
 #[derive(Resource, Clone, Debug)]
 pub struct Grid {
@@ -237,9 +237,43 @@ pub fn find_path_weighted(
     None
 }
 
+pub fn footprint_rect(footprint: &Footprint) -> Rect {
+    let half = Vec2::splat(TILE / 2.0);
+    let max_tile = footprint.min + footprint.size - IVec2::ONE;
+    Rect::from_corners(
+        tile_center(footprint.min) - half,
+        tile_center(max_tile) + half,
+    )
+}
+
+pub fn distance_to_rect(point: Vec2, rect: Rect) -> f32 {
+    point.distance(point.clamp(rect.min, rect.max))
+}
+
+pub fn ring_around(min: IVec2, size: IVec2) -> impl Iterator<Item = IVec2> {
+    let lo = min - IVec2::ONE;
+    let hi = min + size;
+    (lo.y..=hi.y).flat_map(move |y| {
+        (lo.x..=hi.x)
+            .filter(move |x| *x == lo.x || *x == hi.x || y == lo.y || y == hi.y)
+            .map(move |x| IVec2::new(x, y))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ring_surrounds_footprint() {
+        let ring: Vec<IVec2> = ring_around(IVec2::new(2, 2), IVec2::ONE).collect();
+        assert_eq!(ring.len(), 8);
+        assert!(!ring.contains(&IVec2::new(2, 2)));
+        assert_eq!(
+            ring_around(IVec2::ZERO, IVec2::new(5, 3)).count(),
+            7 * 5 - 15
+        );
+    }
 
     fn grid_with_wall(wall: &[IVec2]) -> Grid {
         let mut grid = Grid::new(10, 10);

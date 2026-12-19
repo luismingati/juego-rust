@@ -2,13 +2,12 @@ use bevy::prelude::*;
 
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::effects::{CardPicked, PlayerCards, PowerReplaced};
-use crate::cards::effects::{Unlock, Unlocks};
 use crate::cards::powers::DeclinePendingPower;
 use crate::cards::{CardId, CardStatus, PlayerContext, SynergyTag, TagSet, generate_offer};
 use crate::cards::{reroll_price, skip_reward};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
-use crate::economy::Stockpile;
+use crate::economy::Treasury;
 use crate::game::{GameSet, Scenario};
 use crate::rounds::waves::WaveKind;
 use crate::rounds::{
@@ -72,7 +71,6 @@ pub fn claim_card_choice(mut manual: ResMut<ManualRoundEndSteps>) {
 
 pub fn unit_tag(kind: UnitKind) -> SynergyTag {
     match kind {
-        UnitKind::Pawn => SynergyTag::Pawn,
         UnitKind::Warrior => SynergyTag::Warrior,
         UnitKind::Lancer => SynergyTag::Lancer,
         UnitKind::Archer => SynergyTag::Archer,
@@ -82,45 +80,27 @@ pub fn unit_tag(kind: UnitKind) -> SynergyTag {
 
 pub fn building_tag(kind: BuildingKind) -> Option<SynergyTag> {
     match kind {
-        BuildingKind::Castle => None,
-        BuildingKind::House => Some(SynergyTag::House),
-        BuildingKind::Barracks => Some(SynergyTag::Barracks),
         BuildingKind::Tower => Some(SynergyTag::Tower),
-        BuildingKind::Archery => Some(SynergyTag::Archery),
-        BuildingKind::Monastery => Some(SynergyTag::Monastery),
-    }
-}
-
-pub fn unlock_tags(unlock: Unlock) -> &'static [SynergyTag] {
-    match unlock {
-        Unlock::Lancers => &[SynergyTag::Lancer],
-        Unlock::Archery => &[SynergyTag::Archery, SynergyTag::Archer],
-        Unlock::Monastery => &[SynergyTag::Monastery, SynergyTag::Monk],
+        BuildingKind::Castle
+        | BuildingKind::House
+        | BuildingKind::Barracks
+        | BuildingKind::Archery
+        | BuildingKind::Monastery => None,
     }
 }
 
 pub fn player_context(
     units: impl IntoIterator<Item = UnitKind>,
     buildings: impl IntoIterator<Item = BuildingKind>,
-    unlocks: &Unlocks,
 ) -> PlayerContext {
     let present = units
         .into_iter()
         .map(unit_tag)
         .chain(buildings.into_iter().filter_map(building_tag))
         .fold(TagSet::default(), TagSet::with);
-    let unlocked = Unlock::ALL
-        .into_iter()
-        .filter(|unlock| unlocks.is_unlocked(*unlock))
-        .fold(TagSet::default(), |set, unlock| {
-            set.union(TagSet::of(unlock_tags(unlock)))
-        });
     PlayerContext {
         present,
-        available: PlayerContext::new_run()
-            .available
-            .union(present)
-            .union(unlocked),
+        available: PlayerContext::new_run().available.union(present),
     }
 }
 
@@ -136,7 +116,6 @@ struct OfferSource<'w, 's> {
     balance: Res<'w, Balance>,
     round: Res<'w, RoundState>,
     schedule: Res<'w, WaveSchedule>,
-    unlocks: Res<'w, Unlocks>,
     rng: ResMut<'w, GameRng>,
     units: Query<'w, 's, (&'static UnitKind, &'static Team), With<Unit>>,
     buildings: Query<'w, 's, &'static Building>,
@@ -150,7 +129,6 @@ impl OfferSource<'_, '_> {
                 .filter(|(_, team)| **team == Team::Player)
                 .map(|(kind, _)| *kind),
             self.buildings.iter().map(|building| building.kind),
-            &self.unlocks,
         );
         generate_offer(
             self.round.round,
@@ -219,14 +197,14 @@ fn skip_card(
     balance: Res<Balance>,
     mut skips: MessageReader<SkipCard>,
     mut offer: ResMut<CardOffer>,
-    mut stockpile: ResMut<Stockpile>,
+    mut treasury: ResMut<Treasury>,
     mut completed: MessageWriter<CompleteRoundEndStep>,
 ) {
     for SkipCard in skips.read() {
         if !offer.is_open() {
             continue;
         }
-        stockpile.gold += skip_reward(&balance.cards);
+        treasury.gold += skip_reward(&balance.cards);
         complete(&mut offer, &mut completed);
     }
 }
@@ -236,17 +214,17 @@ fn reroll_offer(
     mut source: OfferSource,
     mut cards: ResMut<PlayerCards>,
     mut offer: ResMut<CardOffer>,
-    mut stockpile: ResMut<Stockpile>,
+    mut treasury: ResMut<Treasury>,
 ) {
     for RerollOffer in rerolls.read() {
         if !offer.is_open() {
             continue;
         }
         let price = offer.reroll_price(&cards, &source.balance);
-        if stockpile.gold < price {
+        if treasury.gold < price {
             continue;
         }
-        stockpile.gold -= price;
+        treasury.gold -= price;
         if cards.free_reroll_used {
             offer.paid_rerolls += 1;
         } else {
@@ -300,10 +278,6 @@ mod tests {
         sim.world_mut()
             .resource_mut::<NextState<RunPhase>>()
             .set(RunPhase::RoundEnd);
-        let summary = sim.run_until(1.0, |sim| step(sim) == Some(RoundEndStep::Summary));
-        assert!(summary, "summary never opened");
-        sim.world_mut()
-            .write_message(CompleteRoundEndStep(RoundEndStep::Summary));
         let reached = sim.run_until(1.0, |sim| step(sim) == Some(RoundEndStep::CardChoice));
         assert!(reached, "card choice never opened");
     }
@@ -313,11 +287,11 @@ mod tests {
     }
 
     fn gold(sim: &Sim) -> u32 {
-        sim.resource::<Stockpile>().gold
+        sim.resource::<Treasury>().gold
     }
 
     fn set_gold(sim: &mut Sim, gold: u32) {
-        sim.world_mut().resource_mut::<Stockpile>().gold = gold;
+        sim.world_mut().resource_mut::<Treasury>().gold = gold;
     }
 
     fn send<M: Message>(sim: &mut Sim, message: M) {
@@ -335,22 +309,18 @@ mod tests {
     }
 
     #[test]
-    fn context_tags_come_from_units_buildings_and_unlocks() {
-        let mut unlocks = Unlocks::default();
-        unlocks.unlock(Unlock::Monastery);
+    fn context_tags_come_from_units_and_buildings() {
         let context = player_context(
-            [UnitKind::Pawn, UnitKind::Archer],
+            [UnitKind::Archer],
             [BuildingKind::Castle, BuildingKind::Tower],
-            &unlocks,
         );
-        assert!(context.present.contains(SynergyTag::Pawn));
         assert!(context.present.contains(SynergyTag::Archer));
         assert!(context.present.contains(SynergyTag::Tower));
         assert!(!context.present.contains(SynergyTag::Warrior));
         assert!(context.available.contains(SynergyTag::Warrior));
-        assert!(context.available.contains(SynergyTag::Monk));
-        assert!(context.available.contains(SynergyTag::Monastery));
-        assert!(!context.available.contains(SynergyTag::Lancer));
+        assert!(context.available.contains(SynergyTag::Tower));
+        let empty = player_context([], [BuildingKind::Castle]);
+        assert!(!empty.available.contains(SynergyTag::Tower));
     }
 
     #[test]
@@ -378,13 +348,13 @@ mod tests {
     }
 
     #[test]
-    fn rounds_one_to_three_offer_an_upgrade_an_unlock_and_a_power() {
+    fn rounds_one_to_three_offer_an_upgrade_a_power_and_a_boon() {
         let mut sim = card_choice_sim();
         for round in 1..=3 {
             end_round(&mut sim, round);
             assert_eq!(
                 types(&offer(&sim).cards),
-                vec![CardType::Upgrade, CardType::Unlock, CardType::Power],
+                vec![CardType::Upgrade, CardType::Power, CardType::Boon],
                 "round {round}"
             );
             send(&mut sim, SkipCard);
@@ -393,22 +363,23 @@ mod tests {
     }
 
     #[test]
-    fn choosing_archery_unlocks_it_and_it_is_never_offered_again() {
+    fn choosing_a_maxed_upgrade_keeps_it_out_of_later_offers() {
         let mut sim = card_choice_sim();
         end_round(&mut sim, 1);
-        force_offer(&mut sim, [CardId::Fencing, CardId::Archery, CardId::WarCry]);
+        force_offer(&mut sim, [CardId::Fencing, CardId::Plunder, CardId::WarCry]);
         send(&mut sim, ChooseCard(1));
-        assert!(sim.resource::<Unlocks>().is_unlocked(Unlock::Archery));
-        assert!(
-            sim.resource::<Unlocks>()
-                .allows_building(BuildingKind::Archery)
+        assert_eq!(
+            sim.resource::<PlayerCards>()
+                .collection
+                .upgrade_count(CardId::Plunder),
+            1
         );
         assert_eq!(phase(&sim), RunPhase::Preparation);
         set_gold(&mut sim, 100_000);
         for round in 2..=12 {
             end_round(&mut sim, round);
             for _ in 0..5 {
-                assert!(!offer(&sim).cards.contains(&CardId::Archery));
+                assert!(!offer(&sim).cards.contains(&CardId::Plunder));
                 send(&mut sim, RerollOffer);
             }
             send(&mut sim, SkipCard);
@@ -494,7 +465,7 @@ mod tests {
         for card in [
             CardId::ArrowRain,
             CardId::WarCry,
-            CardId::Harvest,
+            CardId::Wildfire,
             CardId::DivineHeal,
         ] {
             sim.world_mut().write_message(CardPicked(card));
@@ -523,7 +494,7 @@ mod tests {
         for card in [
             CardId::ArrowRain,
             CardId::WarCry,
-            CardId::Harvest,
+            CardId::Wildfire,
             CardId::DivineHeal,
         ] {
             sim.world_mut().write_message(CardPicked(card));
