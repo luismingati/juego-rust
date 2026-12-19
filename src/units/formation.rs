@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::units::UnitKind;
+use crate::units::interception::Zone;
 use crate::world::map::TILE;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -14,6 +15,7 @@ pub struct FormationBalance {
     pub slot_slack: f32,
     pub step_in_reach: f32,
     pub dress_tolerance: f32,
+    pub interception_width: f32,
 }
 
 impl Default for FormationBalance {
@@ -28,6 +30,7 @@ impl Default for FormationBalance {
             slot_slack: 8.0,
             step_in_reach: 2.0 * TILE,
             dress_tolerance: 0.5 * TILE,
+            interception_width: 6.0 * TILE,
         }
     }
 }
@@ -115,7 +118,10 @@ pub fn line_spot(
     clash: Option<Vec2>,
     rules: &FormationBalance,
 ) -> LineSpot {
-    let ahead = threat.map_or(rally, |t| Vec2::new(t.front_x - rules.meet_gap, t.center_y));
+    let zone = Zone::new(rally.x, rules.interception_width);
+    let ahead = threat.map_or(rally, |t| {
+        Vec2::new(zone.advance_to(t.front_x, rules.meet_gap), t.center_y)
+    });
     LineSpot {
         x: clash.map_or(ahead.x, |c| c.x),
         center_y: ahead.y,
@@ -328,6 +334,7 @@ mod tests {
         slot_slack: 12.0,
         step_in_reach: 100.0,
         dress_tolerance: 20.0,
+        interception_width: 600.0,
     };
     const FIELD: (f32, f32) = (-1000.0, 1000.0);
     const SPOT: LineSpot = LineSpot {
@@ -487,6 +494,13 @@ mod tests {
                 max_files: 2
             }
         );
+        let far = Threat {
+            front_x: 1200.0,
+            ..threat
+        };
+        let waiting = line_spot(Vec2::new(300.0, 0.0), Some(far), None, &RULES);
+        assert_eq!(waiting.x, 300.0);
+        assert_eq!(waiting.center_y, 150.0);
         let idle = line_spot(Vec2::new(300.0, 20.0), None, None, &RULES);
         assert_eq!(
             idle,

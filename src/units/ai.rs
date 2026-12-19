@@ -12,6 +12,7 @@ use crate::units::formation::{
     FormationBalance, Member, Rank, Slot, clash_center, dress_then_advance, form_line, line_spot,
     threat_around,
 };
+use crate::units::interception::{Zone, most_pressing};
 use crate::units::role::Role;
 use crate::units::runner::runner_in_reach;
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
@@ -241,7 +242,8 @@ fn front_line_slots(
     };
     let (enemies, _) = enemies_of(snapshot, Team::Player, castle);
     let positions: Vec<Vec2> = enemies.iter().map(|(_, pos)| *pos).collect();
-    let threat = primary_threat(army, &enemies, castle)
+    let zone = Zone::new(rally.x, rules.interception_width);
+    let threat = primary_threat(army, &most_pressing(zone, &enemies), castle)
         .map(|primary| threat_around(primary, &positions, rules.threat_group_radius));
     let reach = balance.clash.contact_reach;
     let engaged: Vec<Vec2> = members
@@ -681,10 +683,10 @@ mod tests {
     }
 
     #[test]
-    fn the_line_marches_to_an_enemy_on_the_far_side_of_the_field() {
+    fn the_line_marches_to_an_enemy_on_the_far_side_of_the_zone() {
         let mut sim = Sim::new();
         let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(20, 17));
-        let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(30, 2));
+        let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(28, 2));
         let killed = sim.run_until(40.0, |sim| !sim.is_alive(enemy));
         assert!(killed);
         assert!(sim.is_alive(warrior));
@@ -692,12 +694,12 @@ mod tests {
 
     #[test]
     fn backliners_follow_front_liners_fighting_beyond_the_rally_line() {
-        let mut sim = Sim::new();
+        let mut sim = Sim::with_balance(|b| b.detection_radius = TILE);
         sim.spawn_player(UnitKind::Warrior, IVec2::new(16, 10));
         let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(12, 11));
-        let brute = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(33, 10));
+        let brute = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(28, 10));
         sim.edit::<Health>(brute, |h| *h = Health::full(100_000.0));
-        let followed = sim.run_until(20.0, |sim| sim.pos(monk).x > rally_x() + 4.0 * TILE);
+        let followed = sim.run_until(20.0, |sim| sim.pos(monk).x > rally_x() + 1.5 * TILE);
         assert!(followed, "monk stayed at {}", sim.pos(monk).x / TILE);
     }
 
@@ -742,10 +744,14 @@ mod tests {
     }
 
     fn spawn_front(sim: &mut Sim) -> (Vec<Entity>, Vec<Entity>) {
+        spawn_front_at(sim, 0)
+    }
+
+    fn spawn_front_at(sim: &mut Sim, shift: i32) -> (Vec<Entity>, Vec<Entity>) {
         let mut warriors = Vec::new();
         let mut lancers = Vec::new();
         for (kind, tile) in front_kinds() {
-            let unit = sim.spawn_player(kind, tile);
+            let unit = sim.spawn_player(kind, tile + IVec2::X * shift);
             match kind {
                 UnitKind::Warrior => warriors.push(unit),
                 _ => lancers.push(unit),
@@ -764,25 +770,100 @@ mod tests {
         ys
     }
 
+    fn assert_wall_at_the_rally_line(sim: &Sim, warriors: &[Entity], lancers: &[Entity]) {
+        let rules = sim.resource::<Balance>().formation;
+        let slack = rules.slot_slack + 4.0;
+        for warrior in warriors {
+            assert!((sim.pos(*warrior).x - rally_x()).abs() <= slack);
+        }
+        for lancer in lancers {
+            let behind = rally_x() - sim.pos(*lancer).x;
+            assert!((behind - rules.rank_gap).abs() <= 2.0 * slack, "{behind}");
+        }
+        let heights = sorted_heights(sim, warriors);
+        for pair in heights.windows(2) {
+            assert!((pair[1] - pair[0] - rules.file_spacing).abs() <= slack);
+        }
+        assert!((mean_y(sim, warriors) - rally_point().y).abs() <= slack);
+    }
+
     #[test]
     fn the_front_line_forms_a_vertical_wall_at_the_rally_line() {
         let mut sim = Sim::new();
         let (warriors, lancers) = spawn_front(&mut sim);
         sim.run_secs(15.0);
-        let rules = sim.resource::<Balance>().formation;
-        let slack = rules.slot_slack + 4.0;
-        for warrior in &warriors {
-            assert!((sim.pos(*warrior).x - rally_x()).abs() <= slack);
-        }
-        for lancer in &lancers {
-            let behind = rally_x() - sim.pos(*lancer).x;
-            assert!((behind - rules.rank_gap).abs() <= 2.0 * slack, "{behind}");
-        }
-        let heights = sorted_heights(&sim, &warriors);
-        for pair in heights.windows(2) {
-            assert!((pair[1] - pair[0] - rules.file_spacing).abs() <= slack);
-        }
-        assert!((mean_y(&sim, &warriors) - rally_point().y).abs() <= slack);
+        assert_wall_at_the_rally_line(&sim, &warriors, &lancers);
+    }
+
+    #[test]
+    fn without_enemies_the_front_walks_back_to_the_rally_line_in_formation() {
+        let mut sim = Sim::new();
+        let (warriors, lancers) = spawn_front_at(&mut sim, 18);
+        sim.run_secs(15.0);
+        assert_wall_at_the_rally_line(&sim, &warriors, &lancers);
+    }
+
+    fn zone_limit(sim: &Sim) -> f32 {
+        rally_x() + sim.resource::<Balance>().formation.interception_width
+    }
+
+    #[test]
+    fn an_enemy_waiting_beyond_the_zone_does_not_draw_the_line() {
+        let mut sim = Sim::new();
+        let (warriors, lancers) = spawn_front(&mut sim);
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(33, 10));
+        assert!(sim.pos(enemy).x > zone_limit(&sim) + 2.0 * TILE);
+        sim.run_secs(15.0);
+        assert!(sim.is_alive(enemy));
+        assert_wall_at_the_rally_line(&sim, &warriors, &lancers);
+    }
+
+    #[test]
+    fn an_enemy_inside_the_zone_is_met_by_the_line() {
+        let mut sim = Sim::new();
+        let (warriors, _) = spawn_front(&mut sim);
+        sim.run_secs(10.0);
+        let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(28, 10));
+        sim.edit::<Health>(enemy, |h| *h = Health::full(1e6));
+        assert!(sim.pos(enemy).x < zone_limit(&sim));
+        let reach = sim.resource::<Balance>().clash.contact_reach;
+        let met = sim.run_until(10.0, |sim| {
+            warriors
+                .iter()
+                .any(|w| in_range(sim.pos(*w), sim.pos(enemy), reach))
+        });
+        assert!(met);
+        let furthest = warriors
+            .iter()
+            .map(|w| sim.pos(*w).x)
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(furthest > rally_x() + 3.0 * TILE);
+        assert!(furthest < zone_limit(&sim));
+    }
+
+    #[test]
+    fn an_enemy_past_the_zone_pulls_the_nearest_front_back_to_the_castle() {
+        let mut sim = Sim::new();
+        let castle = sim.spawn_castle();
+        let (warriors, _) = spawn_front(&mut sim);
+        sim.run_secs(10.0);
+        let raider = sim.spawn_enemy(UnitKind::Monk, IVec2::new(22, 18));
+        assert!(sim.pos(raider).x < rally_x());
+        let castle_pos = sim.pos(castle);
+        let mut closest_to_the_castle = f32::INFINITY;
+        let caught = sim.run_until(30.0, |sim| {
+            for warrior in &warriors {
+                closest_to_the_castle =
+                    closest_to_the_castle.min(sim.pos(*warrior).distance(castle_pos));
+            }
+            !sim.is_alive(raider)
+        });
+        assert!(caught);
+        assert!(
+            closest_to_the_castle < rally_x() - castle_pos.x - 6.0 * TILE,
+            "{}",
+            closest_to_the_castle / TILE
+        );
     }
 
     #[test]
