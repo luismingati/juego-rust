@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::cards::decrees::{Decrees, kill_gold};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::game::GameSet;
@@ -58,6 +59,7 @@ fn reset_round_gold(
 
 fn pay_kill_gold(
     balance: Res<Balance>,
+    decrees: Res<Decrees>,
     mut treasury: ResMut<Treasury>,
     mut round_gold: ResMut<RoundGold>,
     enemies: Query<(Entity, &WaveEnemy, &Health, &Transform)>,
@@ -67,7 +69,7 @@ fn pay_kill_gold(
         if !health.is_dead() {
             continue;
         }
-        let amount = bounty(enemy, &balance.waves);
+        let amount = kill_gold(bounty(enemy, &balance.waves), &decrees, &balance.decrees);
         treasury.gold += amount;
         round_gold.from_kills += amount;
         earned.write(KillGoldEarned {

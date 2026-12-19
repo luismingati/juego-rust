@@ -1,0 +1,754 @@
+use std::collections::{HashMap, VecDeque};
+
+use bevy::prelude::*;
+
+use crate::board::squads::{SquadMember, field_squads};
+use crate::cards::decrees::{
+    DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor, martyr_heal,
+    vanguard_health,
+};
+use crate::core::balance::Balance;
+use crate::game::GameSet;
+use crate::rounds::RunPhase;
+use crate::units::combat::{CombatStep, EffectLifetime, Health, UnitDied, in_range};
+use crate::units::troops::healed;
+use crate::units::{Team, Unit, UnitKind};
+use crate::world::sprites::{Sheet, y_sort_z};
+
+pub struct DecreeEffectsPlugin;
+
+impl Plugin for DecreeEffectsPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<DeathTriggerQueue>()
+            .init_resource::<BloodPactTally>()
+            .init_resource::<DeathTriggerStats>()
+            .add_message::<DeathTriggerFired>()
+            .add_systems(
+                OnEnter(RunPhase::Battle),
+                (reset_battle_effects, crown_vanguards.after(field_squads)),
+            )
+            .add_systems(OnExit(RunPhase::Battle), reset_battle_effects)
+            .add_systems(FixedUpdate, empower_troops.in_set(GameSet::Ai))
+            .add_systems(
+                FixedUpdate,
+                (queue_death_triggers, fire_death_triggers)
+                    .chain()
+                    .in_set(GameSet::Combat)
+                    .after(CombatStep::Apply),
+            );
+    }
+}
+
+pub struct DecreeEffectsViewPlugin;
+
+impl Plugin for DecreeEffectsViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Update, show_death_triggers);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BattleLimits {
+    pub max_allied_troops: u32,
+    pub max_death_triggers_per_step: usize,
+    pub max_queued_death_triggers: usize,
+}
+
+impl Default for BattleLimits {
+    fn default() -> Self {
+        Self {
+            max_allied_troops: 80,
+            max_death_triggers_per_step: 6,
+            max_queued_death_triggers: 256,
+        }
+    }
+}
+
+pub fn troop_room(alive: u32, limits: &BattleLimits) -> u32 {
+    limits.max_allied_troops.saturating_sub(alive)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DeathTrigger {
+    Explosion { at: Vec2, damage: f32, radius: f32 },
+    MartyrHeal { at: Vec2, amount: f32, radius: f32 },
+}
+
+pub fn death_triggers(
+    kind: UnitKind,
+    at: Vec2,
+    decrees: &Decrees,
+    balance: &DecreeBalance,
+) -> Vec<DeathTrigger> {
+    let mut triggers = Vec::new();
+    let damage = explosion_damage(decrees, balance);
+    if damage > 0.0 {
+        triggers.push(DeathTrigger::Explosion {
+            at,
+            damage,
+            radius: balance.explosion_radius,
+        });
+    }
+    let amount = martyr_heal(decrees, balance);
+    if kind == UnitKind::Monk && amount > 0.0 {
+        triggers.push(DeathTrigger::MartyrHeal {
+            at,
+            amount,
+            radius: balance.martyr_radius,
+        });
+    }
+    triggers
+}
+
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct DeathTriggerQueue {
+    pending: VecDeque<DeathTrigger>,
+    pub dropped: u32,
+}
+
+impl DeathTriggerQueue {
+    pub fn push(&mut self, trigger: DeathTrigger, limits: &BattleLimits) {
+        if self.pending.len() >= limits.max_queued_death_triggers {
+            self.dropped += 1;
+            return;
+        }
+        self.pending.push_back(trigger);
+    }
+
+    pub fn take(&mut self, limits: &BattleLimits) -> Vec<DeathTrigger> {
+        let count = self.pending.len().min(limits.max_death_triggers_per_step);
+        self.pending.drain(..count).collect()
+    }
+
+    pub fn len(&self) -> usize {
+        self.pending.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.pending.is_empty()
+    }
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BloodPactTally {
+    pub allied_deaths: u32,
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DeathTriggerStats {
+    pub fired: u32,
+    pub peak_per_step: usize,
+    pub peak_queued: usize,
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct DeathTriggerFired(pub DeathTrigger);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct DecreeDamage(pub f32);
+
+pub fn decree_damage(bonus: Option<&DecreeDamage>) -> f32 {
+    bonus.map_or(1.0, |bonus| bonus.0)
+}
+
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Vanguard;
+
+pub fn squad_leaders(troops: impl IntoIterator<Item = (Entity, SquadMember, Vec2)>) -> Vec<Entity> {
+    let mut leaders: HashMap<SquadMember, (Entity, Vec2)> = HashMap::new();
+    for (entity, member, pos) in troops {
+        let leader = leaders.entry(member).or_insert((entity, pos));
+        if (pos.x, entity) > (leader.1.x, leader.0) {
+            *leader = (entity, pos);
+        }
+    }
+    let mut chosen: Vec<Entity> = leaders.into_values().map(|(entity, _)| entity).collect();
+    chosen.sort();
+    chosen
+}
+
+fn reset_battle_effects(
+    mut queue: ResMut<DeathTriggerQueue>,
+    mut tally: ResMut<BloodPactTally>,
+    mut stats: ResMut<DeathTriggerStats>,
+) {
+    *queue = DeathTriggerQueue::default();
+    *tally = BloodPactTally::default();
+    *stats = DeathTriggerStats::default();
+}
+
+fn crown_vanguards(
+    mut commands: Commands,
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+    mut troops: Query<(Entity, &SquadMember, &Transform, &mut Health)>,
+) {
+    if decrees.count(crate::cards::decrees::Decree::Vanguard) == 0 {
+        return;
+    }
+    let leaders =
+        squad_leaders(troops.iter().map(|(entity, member, transform, _)| {
+            (entity, *member, transform.translation.truncate())
+        }));
+    for leader in leaders {
+        let Ok((_, _, _, mut health)) = troops.get_mut(leader) else {
+            continue;
+        };
+        *health = Health::full(vanguard_health(health.max, &decrees, &balance.decrees));
+        commands.entity(leader).insert(Vanguard);
+    }
+}
+
+fn empower_troops(
+    mut commands: Commands,
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+    tally: Res<BloodPactTally>,
+    mut troops: Query<(Entity, &Team, &Health, Option<&mut DecreeDamage>), With<Unit>>,
+) {
+    let pact = blood_pact_factor(tally.allied_deaths, &decrees, &balance.decrees);
+    for (entity, team, health, bonus) in &mut troops {
+        if *team != Team::Player {
+            continue;
+        }
+        let factor = pact * fury_factor(*health, &decrees, &balance.decrees);
+        match bonus {
+            Some(mut bonus) if bonus.0 != factor => bonus.0 = factor,
+            Some(_) => {}
+            None if factor != 1.0 => {
+                commands.entity(entity).insert(DecreeDamage(factor));
+            }
+            None => {}
+        }
+    }
+}
+
+fn queue_death_triggers(
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+    mut deaths: MessageReader<UnitDied>,
+    mut queue: ResMut<DeathTriggerQueue>,
+    mut tally: ResMut<BloodPactTally>,
+) {
+    for death in deaths.read().filter(|death| death.team == Team::Player) {
+        tally.allied_deaths += 1;
+        for trigger in death_triggers(death.kind, death.position, &decrees, &balance.decrees) {
+            queue.push(trigger, &balance.limits);
+        }
+    }
+}
+
+fn fire_death_triggers(
+    balance: Res<Balance>,
+    mut queue: ResMut<DeathTriggerQueue>,
+    mut stats: ResMut<DeathTriggerStats>,
+    mut units: Query<(&Team, &Transform, &mut Health), With<Unit>>,
+    mut fired: MessageWriter<DeathTriggerFired>,
+) {
+    stats.peak_queued = stats.peak_queued.max(queue.len());
+    let batch = queue.take(&balance.limits);
+    stats.peak_per_step = stats.peak_per_step.max(batch.len());
+    stats.fired += batch.len() as u32;
+    for trigger in batch {
+        for (team, transform, mut health) in &mut units {
+            if health.is_dead() {
+                continue;
+            }
+            let pos = transform.translation.truncate();
+            match trigger {
+                DeathTrigger::Explosion { at, damage, radius }
+                    if *team == Team::Enemy && in_range(at, pos, radius) =>
+                {
+                    health.current -= damage;
+                }
+                DeathTrigger::MartyrHeal { at, amount, radius }
+                    if *team == Team::Player && in_range(at, pos, radius) =>
+                {
+                    *health = healed(*health, amount);
+                }
+                _ => {}
+            }
+        }
+        fired.write(DeathTriggerFired(trigger));
+    }
+}
+
+const EXPLOSION_PATH: &str = "tiny_swords/Particle FX/Explosion_01.png";
+const EXPLOSION_FRAME: u32 = 192;
+const EXPLOSION_FRAMES: usize = 8;
+const EXPLOSION_FPS: f32 = 14.0;
+const EXPLOSION_CONTENT: f32 = 72.0;
+const MARTYR_PATH: &str = "tiny_swords/Units/Blue Units/Monk/Heal_Effect.png";
+const MARTYR_FRAME: u32 = 192;
+const MARTYR_FRAMES: usize = 11;
+const MARTYR_FPS: f32 = 14.0;
+const MARTYR_CONTENT: f32 = 128.0;
+const EFFECT_Z_OFFSET: f32 = 0.5;
+
+struct EffectSheet {
+    path: &'static str,
+    frame: u32,
+    frames: usize,
+    fps: f32,
+    content: f32,
+}
+
+const EXPLOSION_SHEET: EffectSheet = EffectSheet {
+    path: EXPLOSION_PATH,
+    frame: EXPLOSION_FRAME,
+    frames: EXPLOSION_FRAMES,
+    fps: EXPLOSION_FPS,
+    content: EXPLOSION_CONTENT,
+};
+
+const MARTYR_SHEET: EffectSheet = EffectSheet {
+    path: MARTYR_PATH,
+    frame: MARTYR_FRAME,
+    frames: MARTYR_FRAMES,
+    fps: MARTYR_FPS,
+    content: MARTYR_CONTENT,
+};
+
+pub fn effect_scale(radius: f32, content: f32) -> f32 {
+    2.0 * radius / content
+}
+
+fn show_death_triggers(
+    mut commands: Commands,
+    mut fired: MessageReader<DeathTriggerFired>,
+    asset_server: Res<AssetServer>,
+    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+) {
+    for DeathTriggerFired(trigger) in fired.read() {
+        let (effect, at, radius) = match *trigger {
+            DeathTrigger::Explosion { at, radius, .. } => (&EXPLOSION_SHEET, at, radius),
+            DeathTrigger::MartyrHeal { at, radius, .. } => (&MARTYR_SHEET, at, radius),
+        };
+        let sheet = Sheet::load(
+            &asset_server,
+            &mut layouts,
+            effect.path,
+            UVec2::splat(effect.frame),
+            effect.frames,
+        );
+        commands.spawn((
+            Name::new("DeathTrigger"),
+            sheet.sprite(0),
+            sheet.animation(effect.fps),
+            Transform::from_translation(at.extend(y_sort_z(at.y) + EFFECT_Z_OFFSET))
+                .with_scale(Vec3::splat(effect_scale(radius, effect.content))),
+            EffectLifetime(Timer::from_seconds(
+                effect.frames as f32 / effect.fps,
+                TimerMode::Once,
+            )),
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::{Board, Lot};
+    use crate::cards::decrees::Decree;
+    use crate::core::sim::Sim;
+    use crate::game::Scenario;
+    use crate::rounds::StartBattle;
+    use crate::units::combat::{DamageScale, despawn_dead};
+    use crate::units::spawn_player_unit;
+
+    fn entity(n: u32) -> Entity {
+        Entity::from_raw_u32(n).unwrap()
+    }
+
+    #[test]
+    fn troop_room_never_goes_below_zero() {
+        let limits = BattleLimits {
+            max_allied_troops: 10,
+            ..default()
+        };
+        assert_eq!(troop_room(3, &limits), 7);
+        assert_eq!(troop_room(10, &limits), 0);
+        assert_eq!(troop_room(15, &limits), 0);
+    }
+
+    #[test]
+    fn deaths_trigger_only_the_enacted_decrees() {
+        let b = DecreeBalance::default();
+        let at = Vec2::new(5.0, 7.0);
+        assert!(death_triggers(UnitKind::Monk, at, &Decrees::default(), &b).is_empty());
+        let both = Decrees::with(&[Decree::ExplosiveDeath, Decree::Martyrs]);
+        assert_eq!(death_triggers(UnitKind::Warrior, at, &both, &b).len(), 1);
+        let monk = death_triggers(UnitKind::Monk, at, &both, &b);
+        assert_eq!(monk.len(), 2);
+        assert!(
+            matches!(monk[1], DeathTrigger::MartyrHeal { amount, .. } if amount == b.martyr_heal)
+        );
+    }
+
+    #[test]
+    fn queue_releases_a_capped_batch_per_step_and_drops_overflow() {
+        let limits = BattleLimits {
+            max_allied_troops: 10,
+            max_death_triggers_per_step: 3,
+            max_queued_death_triggers: 7,
+        };
+        let mut queue = DeathTriggerQueue::default();
+        let boom = DeathTrigger::Explosion {
+            at: Vec2::ZERO,
+            damage: 1.0,
+            radius: 1.0,
+        };
+        for _ in 0..10 {
+            queue.push(boom, &limits);
+        }
+        assert_eq!(queue.len(), 7);
+        assert_eq!(queue.dropped, 3);
+        let batches: Vec<usize> = (0..4).map(|_| queue.take(&limits).len()).collect();
+        assert_eq!(batches, vec![3, 3, 1, 0]);
+        assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn the_frontmost_troop_leads_each_squad() {
+        let left = SquadMember {
+            lot: Lot::new(0, 0),
+        };
+        let right = SquadMember {
+            lot: Lot::new(1, 0),
+        };
+        let leaders = squad_leaders([
+            (entity(1), left, Vec2::new(10.0, 0.0)),
+            (entity(2), left, Vec2::new(30.0, 5.0)),
+            (entity(3), left, Vec2::new(20.0, 0.0)),
+            (entity(4), right, Vec2::new(5.0, 0.0)),
+        ]);
+        let mut expected = vec![entity(2), entity(4)];
+        expected.sort();
+        assert_eq!(leaders, expected);
+    }
+
+    #[test]
+    fn effect_covers_the_trigger_radius() {
+        assert_eq!(effect_scale(96.0, 192.0), 1.0);
+    }
+
+    fn decreed(sim: &mut Sim, decrees: &[Decree]) {
+        sim.world_mut().insert_resource(Decrees::with(decrees));
+    }
+
+    fn harmless_enemy(sim: &mut Sim, tile: IVec2) -> Entity {
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, tile);
+        sim.world_mut().entity_mut(enemy).insert(DamageScale(0.0));
+        enemy
+    }
+
+    fn kill(sim: &mut Sim, unit: Entity) {
+        sim.edit::<Health>(unit, |h| h.current = 0.0);
+    }
+
+    fn missing(sim: &Sim, unit: Entity) -> f32 {
+        let health = sim.get::<Health>(unit);
+        health.max - health.current
+    }
+
+    fn first_hit(sim: &mut Sim, ally: Entity) -> f32 {
+        let target = harmless_enemy(sim, IVec2::new(5, 4));
+        sim.world_mut()
+            .entity_mut(ally)
+            .insert(crate::units::combat::Target(target));
+        assert!(sim.run_until(5.0, |sim| sim.get::<Health>(target).is_wounded()));
+        missing(sim, target)
+    }
+
+    fn sacrifice(sim: &mut Sim, count: i32) {
+        for n in 0..count {
+            let doomed = sim.spawn_player(UnitKind::Warrior, IVec2::new(2 + n, 16));
+            kill(sim, doomed);
+        }
+        sim.run_secs(0.1);
+    }
+
+    fn alive_allies(sim: &mut Sim) -> u32 {
+        sim.world_mut()
+            .query_filtered::<(&Team, &Health), With<Unit>>()
+            .iter(sim.world())
+            .filter(|(team, health)| **team == Team::Player && !health.is_dead())
+            .count() as u32
+    }
+
+    fn start_battle(sim: &mut Sim) {
+        sim.world_mut().write_message(StartBattle);
+        sim.step();
+        sim.step();
+    }
+
+    fn phase(sim: &Sim) -> RunPhase {
+        *sim.world().resource::<State<RunPhase>>().get()
+    }
+
+    #[test]
+    fn blood_pact_makes_every_allied_death_strengthen_the_survivors() {
+        let mut sim = Sim::new();
+        decreed(&mut sim, &[Decree::BloodPact]);
+        sacrifice(&mut sim, 10);
+        assert_eq!(sim.resource::<BloodPactTally>().allied_deaths, 10);
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(4, 4));
+        let damage = sim.resource::<Balance>().warrior_combat.damage;
+        assert!((first_hit(&mut sim, ally) - damage * 1.3).abs() < 1e-3);
+    }
+
+    #[test]
+    fn without_blood_pact_deaths_change_nothing() {
+        let mut sim = Sim::new();
+        sacrifice(&mut sim, 10);
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(4, 4));
+        let damage = sim.resource::<Balance>().warrior_combat.damage;
+        assert!((first_hit(&mut sim, ally) - damage).abs() < 1e-3);
+        assert!(!sim.has::<DecreeDamage>(ally));
+    }
+
+    #[test]
+    fn fury_makes_wounded_troops_hit_harder() {
+        let mut sim = Sim::new();
+        decreed(&mut sim, &[Decree::Fury]);
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(4, 4));
+        sim.edit::<Health>(ally, |h| h.current = h.max * 0.4);
+        let damage = sim.resource::<Balance>().warrior_combat.damage;
+        assert!((first_hit(&mut sim, ally) - damage * 1.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn explosive_death_damages_only_nearby_enemies() {
+        let mut sim = Sim::new();
+        decreed(&mut sim, &[Decree::ExplosiveDeath]);
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 10));
+        let bystander = sim.spawn_player(UnitKind::Warrior, IVec2::new(9, 10));
+        sim.world_mut()
+            .entity_mut(bystander)
+            .insert(DamageScale(0.0));
+        let near = harmless_enemy(&mut sim, IVec2::new(11, 10));
+        let diagonal = harmless_enemy(&mut sim, IVec2::new(11, 11));
+        let far = harmless_enemy(&mut sim, IVec2::new(16, 10));
+        sim.world_mut().entity_mut(ally).insert(DamageScale(0.0));
+        kill(&mut sim, ally);
+        sim.run_secs(0.1);
+        let boom = sim.resource::<Balance>().decrees.explosion_damage;
+        assert!((missing(&sim, near) - boom).abs() < 1e-3);
+        assert!((missing(&sim, diagonal) - boom).abs() < 1e-3);
+        assert!(!sim.get::<Health>(far).is_wounded());
+        assert!(!sim.get::<Health>(bystander).is_wounded());
+        assert_eq!(sim.resource::<DeathTriggerStats>().fired, 1);
+    }
+
+    #[test]
+    fn explosions_can_finish_off_enemies() {
+        let mut sim = Sim::new();
+        decreed(&mut sim, &[Decree::ExplosiveDeath, Decree::ExplosiveDeath]);
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 10));
+        let enemy = harmless_enemy(&mut sim, IVec2::new(11, 10));
+        sim.edit::<Health>(enemy, |h| h.current = 80.0);
+        kill(&mut sim, ally);
+        sim.run_secs(0.1);
+        assert!(!sim.is_alive(enemy));
+    }
+
+    #[test]
+    fn mass_deaths_detonate_in_capped_batches_per_step() {
+        let mut sim = Sim::with_balance(|b| b.limits.max_death_triggers_per_step = 2);
+        decreed(&mut sim, &[Decree::ExplosiveDeath]);
+        let doomed: Vec<Entity> = (0..10)
+            .map(|n| sim.spawn_player(UnitKind::Warrior, IVec2::new(4 + n, 6)))
+            .collect();
+        for unit in doomed {
+            kill(&mut sim, unit);
+        }
+        sim.step();
+        sim.step();
+        let early = sim.resource::<DeathTriggerStats>();
+        assert_eq!(early.peak_per_step, 2);
+        assert!(early.fired <= 2);
+        sim.run_secs(0.5);
+        let stats = sim.resource::<DeathTriggerStats>();
+        assert_eq!(stats.fired, 10);
+        assert_eq!(stats.peak_per_step, 2);
+        assert!(sim.resource::<DeathTriggerQueue>().is_empty());
+    }
+
+    #[test]
+    fn a_dying_monk_heals_allies_around_it_as_a_martyr() {
+        let mut sim = Sim::new();
+        decreed(&mut sim, &[Decree::Martyrs]);
+        let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(10, 10));
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(11, 10));
+        let far_ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(16, 10));
+        let enemy = harmless_enemy(&mut sim, IVec2::new(10, 12));
+        for unit in [ally, far_ally] {
+            sim.world_mut().entity_mut(unit).insert(DamageScale(0.0));
+            sim.edit::<Health>(unit, |h| h.current = 20.0);
+        }
+        sim.edit::<Health>(enemy, |h| h.current = 20.0);
+        kill(&mut sim, monk);
+        sim.run_secs(0.1);
+        let heal = sim.resource::<Balance>().decrees.martyr_heal;
+        assert!(sim.get::<Health>(ally).current >= 20.0 + heal);
+        assert_eq!(sim.get::<Health>(far_ally).current, 20.0);
+        assert_eq!(sim.get::<Health>(enemy).current, 20.0);
+    }
+
+    #[test]
+    fn vanguard_doubles_the_health_of_the_frontmost_troop_of_each_squad() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        decreed(&mut sim, &[Decree::Vanguard]);
+        let mut board = sim.resource::<Board>();
+        board.place(
+            Lot::new(0, 0),
+            crate::board::Construction::new(crate::board::ConstructionKind::Archery),
+        );
+        sim.world_mut().insert_resource(board);
+        start_battle(&mut sim);
+        let troops: Vec<(Entity, SquadMember, f32, f32, bool)> = sim
+            .world_mut()
+            .query::<(Entity, &SquadMember, &Transform, &Health, Has<Vanguard>)>()
+            .iter(sim.world())
+            .map(|(e, m, t, h, v)| (e, *m, t.translation.x, h.max, v))
+            .collect();
+        let balance = sim.resource::<Balance>();
+        for lot in [Lot::new(1, 1), Lot::new(0, 0)] {
+            let squad: Vec<_> = troops.iter().filter(|t| t.1.lot == lot).collect();
+            let leaders: Vec<_> = squad.iter().filter(|t| t.4).collect();
+            assert_eq!(leaders.len(), 1, "{lot:?}");
+            let leader = leaders[0];
+            let base = balance.combat(if lot == Lot::new(0, 0) {
+                UnitKind::Archer
+            } else {
+                UnitKind::Warrior
+            });
+            assert_eq!(leader.3, base.max_health * 2.0);
+            assert_eq!(sim.get::<Health>(leader.0).current, leader.3);
+            assert!(squad.iter().all(|t| t.2 <= leader.2));
+            assert!(
+                squad
+                    .iter()
+                    .filter(|t| !t.4)
+                    .all(|t| t.3 == base.max_health)
+            );
+        }
+    }
+
+    #[test]
+    fn squads_never_exceed_the_allied_troop_cap() {
+        let mut sim = Sim::build(Scenario::NewRun, |b| {
+            b.board.squad_sizes = [30; 3];
+            b.limits.max_allied_troops = 40;
+        });
+        sim.step();
+        let mut board = sim.resource::<Board>();
+        board.place(
+            Lot::new(0, 0),
+            crate::board::Construction::new(crate::board::ConstructionKind::Barracks),
+        );
+        sim.world_mut().insert_resource(board);
+        start_battle(&mut sim);
+        assert_eq!(alive_allies(&mut sim), 40);
+    }
+
+    #[derive(Component)]
+    struct PendingResurrection;
+
+    #[derive(Resource, Default)]
+    struct Graves(Vec<(UnitKind, Vec2, SquadMember)>);
+
+    fn mark_for_resurrection(
+        mut commands: Commands,
+        fresh: Query<Entity, (Added<SquadMember>, Without<Resurrected>)>,
+    ) {
+        for troop in &fresh {
+            commands.entity(troop).insert(PendingResurrection);
+        }
+    }
+
+    #[derive(Component)]
+    struct Resurrected;
+
+    fn dig_graves(
+        mut graves: ResMut<Graves>,
+        fallen: Query<(&Health, &UnitKind, &Transform, &SquadMember), With<PendingResurrection>>,
+    ) {
+        for (health, kind, transform, member) in &fallen {
+            if health.is_dead() {
+                graves
+                    .0
+                    .push((*kind, transform.translation.truncate(), *member));
+            }
+        }
+    }
+
+    fn raise_the_dead(
+        mut commands: Commands,
+        balance: Res<Balance>,
+        mut graves: ResMut<Graves>,
+        allies: Query<(&Team, &Health), With<Unit>>,
+    ) {
+        let mut alive = allies
+            .iter()
+            .filter(|(team, health)| **team == Team::Player && !health.is_dead())
+            .count() as u32;
+        for (kind, pos, member) in graves.0.drain(..) {
+            if troop_room(alive, &balance.limits) == 0 {
+                continue;
+            }
+            alive += 1;
+            let troop = spawn_player_unit(&mut commands, kind, pos);
+            commands.entity(troop).insert((member, Resurrected));
+        }
+    }
+
+    #[test]
+    fn explosive_death_graveyard_and_blood_pact_with_fifty_troops_end_the_battle_within_caps() {
+        let mut sim = Sim::build(Scenario::NewRun, |b| {
+            b.board.squad_sizes = [50; 3];
+            b.limits.max_allied_troops = 50;
+            b.limits.max_death_triggers_per_step = 1;
+            b.waves.first_round_budget = 1000.0;
+            b.waves.units_per_group = 80;
+            b.waves.group_interval_secs = 1.0;
+        });
+        sim.app.init_resource::<Graves>().add_systems(
+            FixedUpdate,
+            (
+                mark_for_resurrection.in_set(GameSet::Ai),
+                dig_graves.in_set(GameSet::Cleanup).before(despawn_dead),
+                raise_the_dead.in_set(GameSet::Cleanup).after(despawn_dead),
+            ),
+        );
+        sim.step();
+        decreed(
+            &mut sim,
+            &[Decree::ExplosiveDeath, Decree::BloodPact, Decree::BloodPact],
+        );
+        start_battle(&mut sim);
+        assert_eq!(alive_allies(&mut sim), 50);
+        let mut peak_allies = 0;
+        let mut resurrected = 0;
+        let mut seen = DeathTriggerStats::default();
+        let ended = sim.run_until(240.0, |sim| {
+            peak_allies = peak_allies.max(alive_allies(sim));
+            resurrected = resurrected.max(sim.count::<Resurrected>());
+            let stats = sim.resource::<DeathTriggerStats>();
+            seen.fired = seen.fired.max(stats.fired);
+            seen.peak_per_step = seen.peak_per_step.max(stats.peak_per_step);
+            seen.peak_queued = seen.peak_queued.max(stats.peak_queued);
+            phase(sim) != RunPhase::Battle
+        });
+        assert!(ended, "a Batalha não terminou");
+        let limits = sim.resource::<Balance>().limits;
+        assert!(peak_allies <= limits.max_allied_troops, "{peak_allies}");
+        assert!(resurrected > 0);
+        assert!(seen.fired >= 50, "{seen:?}");
+        assert!(seen.peak_per_step <= limits.max_death_triggers_per_step);
+        assert!(seen.peak_queued <= limits.max_queued_death_triggers);
+        assert!(sim.resource::<BloodPactTally>().allied_deaths == 0);
+        assert!(sim.resource::<DeathTriggerQueue>().is_empty());
+    }
+}

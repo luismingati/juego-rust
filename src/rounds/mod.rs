@@ -4,6 +4,7 @@ use bevy::prelude::*;
 use crate::board::{Board, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::decrees::{Decrees, interest_cap};
 use crate::cards::powers::UsePower;
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
@@ -121,7 +122,6 @@ pub struct RoundBalance {
     pub spoils_secs: f32,
     pub leak_per_point: f32,
     pub interest_step: u32,
-    pub interest_cap: u32,
     pub red_reward_gold: u32,
     pub yellow_reward_gold: u32,
     pub reward_gold_per_round: u32,
@@ -135,7 +135,6 @@ impl Default for RoundBalance {
             spoils_secs: 6.0,
             leak_per_point: 15.0,
             interest_step: 10,
-            interest_cap: 5,
             red_reward_gold: 10,
             yellow_reward_gold: 20,
             reward_gold_per_round: 2,
@@ -403,12 +402,17 @@ pub fn begin_spoils(
     balance: Res<Balance>,
     board: Res<Board>,
     choice: Res<EnemyChoice>,
+    decrees: Res<Decrees>,
     mut round: ResMut<RoundState>,
     mut treasury: ResMut<Treasury>,
     mut round_gold: ResMut<RoundGold>,
 ) {
     let rounds = &balance.rounds;
-    round_gold.interest = interest(treasury.gold, rounds.interest_step, rounds.interest_cap);
+    round_gold.interest = interest(
+        treasury.gold,
+        rounds.interest_step,
+        interest_cap(&decrees, &balance.decrees),
+    );
     round_gold.income = rounds.round_income;
     round_gold.market = market_income(&board, &balance.board);
     round_gold.reward = choice.gold_reward_for(round.round);

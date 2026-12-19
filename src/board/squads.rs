@@ -1,9 +1,11 @@
 use bevy::prelude::*;
 
 use crate::board::{Board, Lot, squad_for, squad_origin};
+use crate::cards::decrees::{Decrees, recruited};
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
 use crate::rounds::RunPhase;
+use crate::units::decree_effects::troop_room;
 use crate::units::{Team, Unit, spawn_player_unit};
 use crate::world::map::walkable_rect;
 
@@ -16,19 +18,28 @@ impl Plugin for SquadsPlugin {
     }
 }
 
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SquadMember {
     pub lot: Lot,
 }
 
-fn field_squads(mut commands: Commands, board: Res<Board>, balance: Res<Balance>) {
+pub fn field_squads(
+    mut commands: Commands,
+    board: Res<Board>,
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+) {
     let bounds = walkable_rect();
+    let mut fielded = 0;
     for (lot, _) in board.constructions() {
         let Some(squad) = squad_for(&board, lot, &balance.board) else {
             continue;
         };
+        let squad = recruited(squad, &decrees, &balance.decrees);
+        let size = squad.size.min(troop_room(fielded, &balance.limits));
+        fielded += size;
         let origin = squad_origin(board.size(), lot);
-        for offset in formation_offsets(squad.size as usize, balance.formation_spacing) {
+        for offset in formation_offsets(size as usize, balance.formation_spacing) {
             let pos = (origin + offset).clamp(bounds.min, bounds.max);
             let troop = spawn_player_unit(&mut commands, squad.kind, pos);
             commands

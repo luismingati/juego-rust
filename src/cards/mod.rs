@@ -7,6 +7,7 @@ use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
 
 pub mod catalog;
+pub mod decrees;
 pub mod effects;
 pub mod hand;
 pub mod powers;
@@ -19,6 +20,7 @@ impl Plugin for CardsPlugin {
             effects::CardEffectsPlugin,
             hand::HandPlugin,
             powers::PowersPlugin,
+            decrees::DecreesPlugin,
         ));
     }
 }
@@ -50,10 +52,18 @@ pub enum CardId {
     Workshop,
     Lighthouse,
     Treasury,
+    BloodPact,
+    ExplosiveDeath,
+    Recruitment,
+    WarSpoils,
+    Fury,
+    Martyrs,
+    Vanguard,
+    Usury,
 }
 
 impl CardId {
-    pub const COUNT: usize = 23;
+    pub const COUNT: usize = 31;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -382,6 +392,7 @@ pub fn playable_somewhere(
         }
         CardKind::Boon => Ok(()),
         CardKind::Upgrade(_) => upgrade_playable(kingdom.board),
+        CardKind::Decree if decrees::decree_dealable(card) => Ok(()),
         CardKind::Decree => Err(Refusal::NotYetPlayable),
     }
 }
@@ -599,13 +610,13 @@ mod tests {
     }
 
     #[test]
-    fn catalog_has_the_eight_constructions_powers_and_boons() {
+    fn catalog_has_the_constructions_powers_boons_and_decrees() {
         let count = |t| catalog().iter().filter(|d| d.card_type() == t).count();
         assert_eq!(count(CardType::Construction), 8);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 2);
         assert_eq!(count(CardType::Upgrade), 8);
-        assert_eq!(count(CardType::Decree), 0);
+        assert_eq!(count(CardType::Decree), 8);
         for kind in ConstructionKind::ALL {
             assert!(catalog().iter().any(|d| d.id.building() == Some(kind)));
         }

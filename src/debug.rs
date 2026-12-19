@@ -6,6 +6,7 @@ use bevy::window::PrimaryWindow;
 
 use crate::board::{Board, Construction, ConstructionKind, Lot, lot_at, raised};
 use crate::buildings::{BuildingKind, spawn_building};
+use crate::cards::decrees::{Decree, Decrees};
 use crate::core::balance::Balance;
 use crate::core::grid::Grid;
 use crate::core::rng::GameRng;
@@ -18,7 +19,8 @@ use crate::rounds::{
     PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_wave_group,
 };
 use crate::ui::pointer::cursor_world;
-use crate::units::{Faction, Team, UnitKind, spawn_unit};
+use crate::units::combat::Health;
+use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
 use crate::world::camera::MainCamera;
 use crate::world::map::{TILE, tile_to_world};
 
@@ -41,6 +43,7 @@ impl Plugin for DebugPlugin {
             Ok("defeat") => Some(Demo::End(RunPhase::Defeat)),
             Ok("boss") => Some(Demo::Boss),
             Ok("pause") => Some(Demo::Pause),
+            Ok("chain") => Some(Demo::Chain),
             _ => None,
         };
         let capture_frame = std::env::var("JUEGO_CAPTURE_FRAME")
@@ -49,6 +52,7 @@ impl Plugin for DebugPlugin {
             .unwrap_or(match demo {
                 Some(Demo::Wave | Demo::Boss) => WAVE_CAPTURE_FRAME,
                 Some(Demo::Battle) => u32::MAX - EXIT_DELAY,
+                Some(Demo::Chain) => CHAIN_CAPTURE_FRAME,
                 _ => DEFAULT_CAPTURE_FRAME,
             });
         let zoom = std::env::var("JUEGO_ZOOM")
@@ -75,6 +79,7 @@ impl Plugin for DebugPlugin {
                 run_battle_demo,
                 time_battle_capture,
                 run_spoils_demo,
+                run_chain_demo,
             ),
         );
     }
@@ -91,6 +96,7 @@ enum Demo {
     End(RunPhase),
     Boss,
     Pause,
+    Chain,
 }
 
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
@@ -231,6 +237,67 @@ fn build_at_cursor(
     };
     let built = raised(board.construction(lot), kind);
     board.place(lot, built);
+}
+
+const CHAIN_DEMO_BOARD: [(Lot, ConstructionKind, u8); 5] = [
+    (Lot::new(1, 1), ConstructionKind::Barracks, 3),
+    (Lot::new(1, 2), ConstructionKind::Barracks, 2),
+    (Lot::new(1, 0), ConstructionKind::Lancery, 2),
+    (Lot::new(0, 1), ConstructionKind::Archery, 2),
+    (Lot::new(0, 2), ConstructionKind::Monastery, 2),
+];
+const CHAIN_DEMO_DECREES: [Decree; 7] = [
+    Decree::ExplosiveDeath,
+    Decree::ExplosiveDeath,
+    Decree::BloodPact,
+    Decree::Fury,
+    Decree::Vanguard,
+    Decree::Martyrs,
+    Decree::Recruitment,
+];
+const CHAIN_DEMO_ROUND: u32 = 6;
+const CHAIN_FIRST_BLAST_FRAME: u32 = 150;
+const CHAIN_BLAST_EVERY: u32 = 7;
+const CHAIN_BLASTS: u32 = 8;
+const CHAIN_CAPTURE_FRAME: u32 = CHAIN_FIRST_BLAST_FRAME + CHAIN_BLAST_EVERY * CHAIN_BLASTS;
+
+fn run_chain_demo(
+    plan: Res<ScreenshotPlan>,
+    balance: Res<Balance>,
+    mut board: ResMut<Board>,
+    mut decrees: ResMut<Decrees>,
+    mut round: ResMut<RoundState>,
+    mut schedule: ResMut<WaveSchedule>,
+    mut rng: ResMut<GameRng>,
+    mut start_battle: MessageWriter<StartBattle>,
+    mut troops: Query<(&Team, &Transform, &mut Health), With<Unit>>,
+) {
+    if plan.demo != Some(Demo::Chain) {
+        return;
+    }
+    if plan.frame == COMBAT_DEMO_FRAME {
+        for (lot, kind, level) in CHAIN_DEMO_BOARD {
+            board.place(lot, Construction::at_level(kind, level));
+        }
+        *decrees = Decrees::with(&CHAIN_DEMO_DECREES);
+        round.round = CHAIN_DEMO_ROUND;
+        schedule.plan = Some(plan_wave(CHAIN_DEMO_ROUND, &balance.waves, &mut rng));
+        start_battle.write(StartBattle);
+    }
+    let since = plan.frame.saturating_sub(CHAIN_FIRST_BLAST_FRAME);
+    if plan.frame < CHAIN_FIRST_BLAST_FRAME
+        || !since.is_multiple_of(CHAIN_BLAST_EVERY)
+        || since / CHAIN_BLAST_EVERY >= CHAIN_BLASTS
+    {
+        return;
+    }
+    let frontmost = troops
+        .iter_mut()
+        .filter(|(team, _, health)| **team == Team::Player && !health.is_dead())
+        .max_by(|a, b| a.1.translation.x.total_cmp(&b.1.translation.x));
+    if let Some((_, _, mut health)) = frontmost {
+        health.current = 0.0;
+    }
 }
 
 fn run_spoils_demo(

@@ -1,0 +1,205 @@
+use bevy::prelude::*;
+
+use crate::cards::decrees::{Decree, Decrees};
+use crate::rounds::RunPhase;
+use crate::ui::hand_view::CardArt;
+use crate::ui::kit::{Skin, Tint, bold_text, set_display, skin_image, slot_image};
+
+pub struct DecreesViewPlugin;
+
+impl Plugin for DecreesViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Startup, spawn_decree_panel).add_systems(
+            Update,
+            (
+                fill_decree_chips.run_if(resource_changed::<Decrees>),
+                show_decree_panel,
+            )
+                .chain(),
+        );
+    }
+}
+
+const PANEL_TOP: f32 = 58.0;
+const PANEL_LEFT: f32 = 12.0;
+const RIBBON_SIZE: Vec2 = Vec2::new(150.0, 40.0);
+const CHIP_SIZE: f32 = 52.0;
+const CHIP_ART: f32 = 42.0;
+const CHIPS_MAX_WIDTH: f32 = 4.0 * (CHIP_SIZE + 4.0);
+
+const UNIT_CROP: [f32; 4] = [48.0, 40.0, 144.0, 152.0];
+
+pub fn decree_art(decree: Decree) -> CardArt {
+    match decree {
+        Decree::BloodPact => {
+            CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_04.png")
+        }
+        Decree::ExplosiveDeath => CardArt::frame(
+            "tiny_swords/Particle FX/Explosion_01.png",
+            [436.0, 52.0, 524.0, 140.0],
+        ),
+        Decree::Recruitment => CardArt::frame(
+            "tiny_swords/Units/Blue Units/Warrior/Warrior_Idle.png",
+            UNIT_CROP,
+        ),
+        Decree::WarSpoils => {
+            CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_03.png")
+        }
+        Decree::Fury => CardArt::frame(
+            "tiny_swords/Particle FX/Fire_02.png",
+            [256.0, 0.0, 320.0, 64.0],
+        ),
+        Decree::Martyrs => CardArt::frame("tiny_swords/Units/Blue Units/Monk/Idle.png", UNIT_CROP),
+        Decree::Vanguard => CardArt::frame(
+            "tiny_swords/Units/Blue Units/Warrior/Warrior_Guard.png",
+            UNIT_CROP,
+        ),
+        Decree::Usury => {
+            CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png")
+        }
+    }
+}
+
+pub fn count_label(count: u32) -> String {
+    format!("×{count}")
+}
+
+pub fn panel_visible(phase: RunPhase, decrees: &Decrees) -> bool {
+    matches!(phase, RunPhase::Planning | RunPhase::Battle) && decrees.active().next().is_some()
+}
+
+#[derive(Component)]
+struct DecreePanel;
+
+#[derive(Component)]
+struct DecreeChips;
+
+fn spawn_decree_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
+    commands
+        .spawn((
+            Name::new("DecreePanel"),
+            DecreePanel,
+            Node {
+                display: Display::None,
+                position_type: PositionType::Absolute,
+                top: Val::Px(PANEL_TOP),
+                left: Val::Px(PANEL_LEFT),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexStart,
+                row_gap: Val::Px(2.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|panel| {
+            panel
+                .spawn((
+                    Node {
+                        width: Val::Px(RIBBON_SIZE.x),
+                        height: Val::Px(RIBBON_SIZE.y),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        padding: UiRect::bottom(Val::Px(6.0)),
+                        ..default()
+                    },
+                    skin_image(&asset_server, Skin::Ribbon(Tint::Black)),
+                ))
+                .with_child(bold_text("Decretos", 16.0));
+            panel.spawn((
+                DecreeChips,
+                Node {
+                    flex_direction: FlexDirection::Row,
+                    flex_wrap: FlexWrap::Wrap,
+                    max_width: Val::Px(CHIPS_MAX_WIDTH),
+                    column_gap: Val::Px(4.0),
+                    row_gap: Val::Px(4.0),
+                    padding: UiRect::horizontal(Val::Px(6.0)),
+                    ..default()
+                },
+            ));
+        });
+}
+
+fn fill_decree_chips(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    decrees: Res<Decrees>,
+    chips: Single<Entity, With<DecreeChips>>,
+) {
+    commands.entity(*chips).despawn_children();
+    for (decree, count) in decrees.active() {
+        commands
+            .spawn((
+                Name::new(decree.name()),
+                Node {
+                    width: Val::Px(CHIP_SIZE),
+                    height: Val::Px(CHIP_SIZE),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                slot_image(&asset_server),
+                ChildOf(*chips),
+            ))
+            .with_children(|chip| {
+                chip.spawn(art_image(&asset_server, decree_art(decree)));
+                chip.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        right: Val::Px(3.0),
+                        bottom: Val::Px(0.0),
+                        ..default()
+                    },
+                    bold_text(count_label(count), 14.0),
+                ));
+            });
+    }
+}
+
+fn art_image(asset_server: &AssetServer, art: CardArt) -> impl Bundle {
+    let mut image = ImageNode::new(asset_server.load(art.path));
+    image.rect = art.frame.map(|[x0, y0, x1, y1]| Rect::new(x0, y0, x1, y1));
+    (
+        image,
+        Node {
+            width: Val::Px(CHIP_ART),
+            height: Val::Px(CHIP_ART),
+            ..default()
+        },
+    )
+}
+
+fn show_decree_panel(
+    phase: Res<State<RunPhase>>,
+    decrees: Res<Decrees>,
+    mut panel: Single<&mut Node, With<DecreePanel>>,
+) {
+    set_display(&mut panel, panel_visible(*phase.get(), &decrees));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn every_decree_has_art_from_the_pack() {
+        for decree in Decree::ALL {
+            let art = decree_art(decree);
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("assets")
+                .join(art.path);
+            assert!(path.exists(), "{decree:?}: {}", art.path);
+        }
+    }
+
+    #[test]
+    fn panel_shows_only_with_decrees_in_planning_or_battle() {
+        let fury = Decrees::with(&[Decree::Fury]);
+        assert!(panel_visible(RunPhase::Planning, &fury));
+        assert!(panel_visible(RunPhase::Battle, &fury));
+        assert!(!panel_visible(RunPhase::Spoils, &fury));
+        assert!(!panel_visible(RunPhase::Battle, &Decrees::default()));
+        assert_eq!(count_label(2), "×2");
+    }
+}
