@@ -3,9 +3,11 @@ use bevy::prelude::*;
 use crate::board::BoardBalance;
 use crate::buildings::BuildingKind;
 use crate::cards::CardId;
+use crate::cards::decrees::DecreeBalance;
 use crate::rounds::RoundBalance;
 use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
+use crate::units::decree_effects::BattleLimits;
 use crate::world::map::TILE;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,6 +43,7 @@ pub struct CardPrices {
     pub power: u32,
     pub castle_repair: u32,
     pub gold_chest: u32,
+    pub decree: u32,
 }
 
 impl Default for CardPrices {
@@ -57,6 +60,7 @@ impl Default for CardPrices {
             power: 40,
             castle_repair: 25,
             gold_chest: 0,
+            decree: 50,
         }
     }
 }
@@ -79,6 +83,14 @@ impl CardPrices {
             | CardId::Explosion => self.power,
             CardId::CastleRepair => self.castle_repair,
             CardId::GoldChest => self.gold_chest,
+            CardId::BloodPact
+            | CardId::ExplosiveDeath
+            | CardId::Recruitment
+            | CardId::WarSpoils
+            | CardId::Fury
+            | CardId::Martyrs
+            | CardId::Vanguard
+            | CardId::Usury => self.decree,
         }
     }
 }
@@ -168,6 +180,8 @@ pub struct Balance {
     pub tower_attack: TowerStats,
     pub breach_cost_per_health: f32,
     pub enemy_replan_secs: f32,
+    pub decrees: DecreeBalance,
+    pub limits: BattleLimits,
 }
 
 impl Default for Balance {
@@ -246,6 +260,8 @@ impl Default for Balance {
             },
             breach_cost_per_health: 0.05,
             enemy_replan_secs: 0.5,
+            decrees: DecreeBalance::default(),
+            limits: BattleLimits::default(),
         }
     }
 }

@@ -5,6 +5,7 @@ use crate::cards::powers::{WarCryBuff, damage_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
+use crate::units::decree_effects::{DecreeDamage, decree_damage};
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
 use crate::world::map::Footprint;
 use crate::world::sprites::Sheet;
@@ -207,12 +208,13 @@ fn resolve_attacks(
         &mut Facing,
         Option<&WarCryBuff>,
         Option<&DamageScale>,
+        Option<&DecreeDamage>,
     )>,
     targets: Query<(&Team, &Transform, Option<&Footprint>), With<Health>>,
     mut swings: MessageWriter<Swing>,
 ) {
     let mut started = Vec::new();
-    for (entity, kind, team, target, transform, mut cooldown, mut facing, buff, scale) in
+    for (entity, kind, team, target, transform, mut cooldown, mut facing, buff, scale, bonus) in
         &mut attackers
     {
         let Ok((target_team, target_transform, footprint)) = targets.get(target.0) else {
@@ -237,7 +239,7 @@ fn resolve_attacks(
             target: target.0,
             from,
             to,
-            damage: stats.damage * damage_factor(buff) * damage_scale(scale),
+            damage: stats.damage * damage_factor(buff) * damage_scale(scale) * decree_damage(bonus),
         });
     }
     swings.write_batch(started);

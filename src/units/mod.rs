@@ -12,6 +12,7 @@ use crate::world::sprites::{FrameAnimation, Sheet, YSort};
 
 pub mod ai;
 pub mod combat;
+pub mod decree_effects;
 pub mod enemy_ai;
 pub mod troops;
 
@@ -30,6 +31,7 @@ impl Plugin for UnitsPlugin {
             ai::AiPlugin,
             enemy_ai::EnemyAiPlugin,
             troops::TroopsPlugin,
+            decree_effects::DecreeEffectsPlugin,
         ));
     }
 }
@@ -42,7 +44,11 @@ impl Plugin for UnitsViewPlugin {
             Update,
             (attach_unit_sprites, sync_unit_animation, sync_facing).chain(),
         );
-        app.add_plugins((combat::CombatViewPlugin, troops::TroopsViewPlugin));
+        app.add_plugins((
+            combat::CombatViewPlugin,
+            troops::TroopsViewPlugin,
+            decree_effects::DecreeEffectsViewPlugin,
+        ));
     }
 }
 

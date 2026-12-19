@@ -7,6 +7,7 @@ use bevy::window::PrimaryWindow;
 use crate::board::view::{LotHighlights, construction_image_path};
 use crate::board::{Board, Lot, lot_at};
 use crate::buildings::Building;
+use crate::cards::decrees::Decree;
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
 use crate::cards::{
@@ -15,6 +16,7 @@ use crate::cards::{
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::rounds::{PauseState, RunPhase, StartBattle};
+use crate::ui::decrees_view::decree_art;
 use crate::ui::kit::{
     CREAM, Icon, KitButton, MUTED_CREAM, Skin, Tint, Tone, WARNING_CREAM, bold_text, centered_text,
     icon, kit_button, set_button_enabled, set_display, set_text, skin_image,
@@ -69,11 +71,11 @@ pub struct CardArt {
 }
 
 impl CardArt {
-    const fn image(path: &'static str) -> Self {
+    pub const fn image(path: &'static str) -> Self {
         Self { path, frame: None }
     }
 
-    const fn frame(path: &'static str, frame: [f32; 4]) -> Self {
+    pub const fn frame(path: &'static str, frame: [f32; 4]) -> Self {
         Self {
             path,
             frame: Some(frame),
@@ -106,6 +108,9 @@ const LAND: CardArt = CardArt::frame(
 pub fn card_art(card: CardId) -> CardArt {
     if let Some(kind) = card.building() {
         return CardArt::image(construction_image_path(kind));
+    }
+    if let Some(decree) = Decree::of_card(card) {
+        return decree_art(decree);
     }
     match card {
         CardId::Expand => LAND,

@@ -54,6 +54,17 @@ const fn boon(
     }
 }
 
+const fn decree(id: CardId, rarity: Rarity, name: &'static str, text: &'static str) -> CardDef {
+    CardDef {
+        id,
+        kind: CardKind::Decree,
+        rarity,
+        name,
+        text,
+        values: EffectValues::NONE,
+    }
+}
+
 pub static CATALOG: [CardDef; CardId::COUNT] = [
     building(
         CardId::Barracks,
@@ -161,4 +172,47 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Ganha 35 de ouro",
         35.0,
     ),
+    decree(
+        CardId::BloodPact,
+        Uncommon,
+        "Pacto de sangue",
+        "Cada morte aliada dá +dano a todos até o fim da Batalha",
+    ),
+    decree(
+        CardId::ExplosiveDeath,
+        Rare,
+        "Morte explosiva",
+        "Aliados explodem ao morrer",
+    ),
+    decree(
+        CardId::Recruitment,
+        Uncommon,
+        "Recrutamento",
+        "+1 tropa por Esquadrão",
+    ),
+    decree(
+        CardId::WarSpoils,
+        Common,
+        "Espólio de guerra",
+        "Ouro por abate em dobro",
+    ),
+    decree(
+        CardId::Fury,
+        Common,
+        "Fúria",
+        "Tropas abaixo de 50% de vida batem mais",
+    ),
+    decree(
+        CardId::Martyrs,
+        Uncommon,
+        "Mártires",
+        "A morte de um monge cura em área",
+    ),
+    decree(
+        CardId::Vanguard,
+        Common,
+        "Vanguarda",
+        "A primeira tropa de cada Esquadrão tem vida em dobro",
+    ),
+    decree(CardId::Usury, Uncommon, "Usura", "Teto de Juros maior"),
 ];

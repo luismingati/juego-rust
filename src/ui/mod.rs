@@ -1,6 +1,7 @@
 use bevy::asset::AssetId;
 use bevy::prelude::*;
 
+pub mod decrees_view;
 pub mod end_screen;
 pub mod hand_view;
 pub mod hud;
@@ -26,6 +27,7 @@ impl Plugin for UiPlugin {
             round_view::RoundViewPlugin,
             spoils_view::SpoilsViewPlugin,
             hand_view::HandViewPlugin,
+            decrees_view::DecreesViewPlugin,
             wave_preview::WavePreviewPlugin,
             end_screen::EndScreenPlugin,
         ));
