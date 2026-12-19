@@ -8,6 +8,8 @@ Spec: [MVP jogável](../spec.md)
 
 **Status:** ready-for-agent
 
+Parcial: núcleo puro (orçamento, composição, plano da onda) feito em `waves.rs`; falta spawn, prévia no HUD e integração.
+
 - [ ] Testes unitários: orçamento por rodada, regras de elite e respiro, pontos de surgimento ativos por rodada, composição dentro do orçamento.
 - [ ] Teste de simulação: a onda do Cerco corresponde à prévia.
 - [ ] Teste de simulação: a onda entra em grupos espaçados e respeita o teto de inimigos vivos.

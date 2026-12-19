@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::economy::{ResourceKind, Stockpile};
 use crate::map::TILE;
 use crate::units::UnitKind;
+use crate::waves::WaveBalance;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct UnitStats {
@@ -51,6 +52,7 @@ pub struct Balance {
     pub interact_reach: f32,
     pub starting_stock: Stockpile,
     pub base_population: u32,
+    pub waves: WaveBalance,
 }
 
 impl Default for Balance {
@@ -120,6 +122,7 @@ impl Default for Balance {
                 meat: 10,
             },
             base_population: 10,
+            waves: WaveBalance::default(),
         }
     }
 }
