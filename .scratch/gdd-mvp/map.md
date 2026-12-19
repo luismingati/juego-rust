@@ -24,6 +24,7 @@ Um documento de design (GDD) da primeira versão jogável do jogo: uma run compl
 - [Ciclo da rodada](issues/06-ciclo-da-rodada.md): Preparação de 90 s (1ª) / 60 s, adiantar paga ouro; prévia da onda; Cerco termina quando a onda morre, economia segue ativa; fim da rodada pausado: manutenção → resumo → carta; cura total das unidades no início da Preparação; vitória imediata no chefe da rodada 15; pausa sem ordens.
 - [Catálogo de cartas](issues/09-catalogo-de-cartas.md): 4 tipos (Melhoria acumulável, Desbloqueio, Poder com usos por rodada e máx. 4, Dádiva imediata); oferta de 3 com raridade 65/30/5 e contador de azar; rodadas 1–3 uma de cada tipo; filtro de cartas inúteis e peso para sinergias; reroll pago e pular; 37 cartas.
 - [Combate e IA das unidades](issues/07-combate-e-ia.md): tropas com posto, raio de detecção ~5 e coleira ~6, revidam; clique direito move ignorando inimigos, A+clique move atacando; inimigos priorizam unidades, depois torres, e só derrubam outras construções se bloquearem o caminho; peões se abrigam até a onda morrer; unidades colidem. Protótipo na branch `prototype/combate-e-ia`.
+- [Ondas e inimigos](issues/08-ondas-e-inimigos.md): facções por cor (vermelho equilibrado, amarelo arqueiros, roxo lanceiros e monges, preto elite e chefe); tipos entram aos poucos; 3 pontos de surgimento na beira; onda em grupos; orçamento de pontos com elites nas rodadas 5 e 10 e respiros nas 6 e 11; chefe lanceiro preto gigante na 15; castelo perde no máx. 25% por rodada.
 
 ## Not yet specified
 

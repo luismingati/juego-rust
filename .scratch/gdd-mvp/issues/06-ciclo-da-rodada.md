@@ -18,6 +18,7 @@ Como funciona cada transição da rodada: duração exata da Preparação, o que
 **Cerco**
 - A economia não para: peões seguem coletando e construindo e só fogem quando um inimigo se aproxima. Treino e construção continuam permitidos.
 - Termina quando todos os inimigos da onda morrem, sem limite de tempo. Se o castelo cair, a run termina em derrota imediatamente.
+- Exceção decidida em [Ondas e inimigos](08-ondas-e-inimigos.md): se o castelo perder 25% da vida máxima na rodada, os inimigos restantes fogem e o Cerco termina.
 
 **Fim da rodada** (jogo pausado, cronômetro parado)
 1. Cobrança da manutenção; quem não comer entra em Fome.
