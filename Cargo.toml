@@ -1,0 +1,20 @@
+[package]
+name = "juego"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+
+[dependencies]
+bevy = "0.20.1"
+
+[features]
+# Compila mais rápido durante o desenvolvimento: `cargo run --features dev`
+dev = ["bevy/dynamic_linking"]
+
+# Recomendação do Bevy: um pouco de otimização no nosso código
+# e otimização total nas dependências, senão o jogo roda lento em debug.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
