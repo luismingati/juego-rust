@@ -18,6 +18,7 @@ pub struct FormationBalance {
     pub dress_tolerance: f32,
     pub interception_width: f32,
     pub sight: f32,
+    pub lane_gap: f32,
 }
 
 impl Default for FormationBalance {
@@ -34,6 +35,7 @@ impl Default for FormationBalance {
             dress_tolerance: 0.5 * TILE,
             interception_width: 6.0 * TILE,
             sight: 7.0 * TILE,
+            lane_gap: 2.0 * TILE,
         }
     }
 }
@@ -391,6 +393,7 @@ mod tests {
         dress_tolerance: 20.0,
         interception_width: 600.0,
         sight: 700.0,
+        lane_gap: 200.0,
     };
     const FIELD: (f32, f32) = (-1000.0, 1000.0);
     const SPOT: LineSpot = LineSpot {
