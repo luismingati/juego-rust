@@ -2,7 +2,9 @@ use bevy::prelude::*;
 
 pub mod council;
 pub mod council_view;
+pub mod crest_hud_view;
 pub mod crest_section_view;
+pub mod crests;
 pub mod house_section_view;
 pub mod loadout;
 pub mod profile;
@@ -23,6 +25,7 @@ impl Plugin for MetaPlugin {
             council::CouncilPlugin,
             relics::RelicsPlugin,
             tribute::TributePlugin,
+            crests::CrestsPlugin,
         ));
     }
 }
@@ -37,6 +40,7 @@ impl Plugin for MetaViewPlugin {
             crest_section_view::CrestSectionViewPlugin,
             relics_section_view::RelicsSectionViewPlugin,
             tribute_view::TributeViewPlugin,
+            crest_hud_view::CrestHudViewPlugin,
         ));
     }
 }

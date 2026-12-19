@@ -1,5 +1,7 @@
 use bevy::prelude::*;
 
+use crate::core::balance::Balance;
+use crate::meta::crests::{CrestRules, crest_rules};
 use crate::meta::relics::RelicId;
 
 pub struct LoadoutPlugin;
@@ -13,6 +15,13 @@ impl Plugin for LoadoutPlugin {
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct RunLoadout {
     pub relics: Vec<RelicId>,
+    pub crest: u32,
+}
+
+impl RunLoadout {
+    pub fn crest_rules(&self, balance: &Balance) -> CrestRules {
+        crest_rules(self.crest, &balance.crests)
+    }
 }
 
 #[cfg(test)]

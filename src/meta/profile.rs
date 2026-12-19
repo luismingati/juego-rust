@@ -22,6 +22,8 @@ pub struct Profile {
     pub best_round: u32,
     pub relics: Vec<RelicId>,
     pub equipped_relics: Vec<RelicId>,
+    pub best_crest_won: Option<u32>,
+    pub last_crest: u32,
 }
 
 impl Profile {
@@ -39,6 +41,10 @@ impl Profile {
         if !self.owns(relic) {
             self.relics.push(relic);
         }
+    }
+
+    pub fn record_crest_victory(&mut self, crest: u32) {
+        self.best_crest_won = Some(self.best_crest_won.map_or(crest, |best| best.max(crest)));
     }
 }
 
@@ -72,10 +78,15 @@ fn read_entry(profile: &mut Profile, key: &str, value: &str) {
         *relics = parse_relics(value);
         return;
     }
+    if key == "best_crest_won" {
+        profile.best_crest_won = value.parse().ok().or(profile.best_crest_won);
+        return;
+    }
     let field = match key {
         "runs_played" => &mut profile.runs_played,
         "victories" => &mut profile.victories,
         "best_round" => &mut profile.best_round,
+        "last_crest" => &mut profile.last_crest,
         _ => return,
     };
     if let Ok(number) = value.parse() {
@@ -112,9 +123,14 @@ pub fn serialize(profile: &Profile) -> String {
         ("best_round", profile.best_round.to_string()),
         ("relics", relic_list(&profile.relics)),
         ("equipped_relics", relic_list(&profile.equipped_relics)),
+        ("last_crest", profile.last_crest.to_string()),
     ];
+    let crest = profile
+        .best_crest_won
+        .map(|crest| ("best_crest_won", crest.to_string()));
     entries
-        .iter()
+        .into_iter()
+        .chain(crest)
         .map(|(key, value)| format!("{key}={value}\n"))
         .collect()
 }
@@ -141,6 +157,8 @@ mod tests {
             best_round: 15,
             relics: vec![RelicId::Mill, RelicId::OldVault],
             equipped_relics: vec![RelicId::OldVault],
+            best_crest_won: Some(2),
+            last_crest: 3,
         }
     }
 
@@ -277,6 +295,7 @@ mod tests {
                 runs_played: 1,
                 victories: 1,
                 best_round: 15,
+                best_crest_won: Some(0),
                 ..Profile::default()
             }
         );

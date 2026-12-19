@@ -65,9 +65,11 @@ impl Hand {
         self.slots.iter().flatten().copied()
     }
 
-    pub fn reroll_price(&self, balance: &Balance) -> u32 {
+    pub fn reroll_price(&self, balance: &Balance, loadout: &RunLoadout) -> u32 {
         match self.rerolls.checked_sub(self.free_rerolls) {
-            Some(paid) => reroll_price(paid, &balance.cards),
+            Some(paid) => {
+                reroll_price(paid, &balance.cards) * loadout.crest_rules(balance).reroll_price
+            }
             None => 0,
         }
     }
@@ -145,11 +147,12 @@ fn discard_hand(mut hand: ResMut<Hand>) {
 fn reroll_hand(
     mut requests: MessageReader<RerollHand>,
     mut dealer: Dealer,
+    loadout: Res<RunLoadout>,
     mut hand: ResMut<Hand>,
     mut treasury: ResMut<Treasury>,
 ) {
     for RerollHand in requests.read() {
-        let price = hand.reroll_price(&dealer.balance);
+        let price = hand.reroll_price(&dealer.balance, &loadout);
         if treasury.gold < price {
             continue;
         }

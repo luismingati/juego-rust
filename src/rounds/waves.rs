@@ -85,6 +85,7 @@ pub struct WaveBalance {
     pub group_interval_secs: f32,
     pub max_alive_enemies: usize,
     pub gold_per_point: f32,
+    pub budget_multiplier: f32,
 }
 
 impl Default for WaveBalance {
@@ -163,6 +164,7 @@ impl Default for WaveBalance {
             group_interval_secs: 10.0,
             max_alive_enemies: 80,
             gold_per_point: 1.0,
+            budget_multiplier: 1.0,
         }
     }
 }
@@ -279,8 +281,9 @@ fn base_budget(round: u32, balance: &WaveBalance) -> f32 {
     let round = round.max(1);
     let growth_rounds = round.min(balance.early_growth_until_round) - 1;
     let late_rounds = round.saturating_sub(balance.early_growth_until_round);
-    balance.first_round_budget * balance.early_growth.powi(growth_rounds as i32)
-        + balance.late_increment * late_rounds as f32
+    let base = balance.first_round_budget * balance.early_growth.powi(growth_rounds as i32)
+        + balance.late_increment * late_rounds as f32;
+    base * balance.budget_multiplier
 }
 
 pub fn round_budget(round: u32, balance: &WaveBalance) -> f32 {

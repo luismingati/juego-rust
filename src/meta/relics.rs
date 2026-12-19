@@ -415,8 +415,9 @@ mod tests {
         let mut sim = run_with(&[RelicId::ScoutMap]);
         sim.step();
         let balance = sim.resource::<Balance>();
+        let loadout = sim.resource::<RunLoadout>();
         let hand = sim.resource::<Hand>();
-        assert_eq!(hand.reroll_price(&balance), 0);
+        assert_eq!(hand.reroll_price(&balance, &loadout), 0);
         let gold = sim.resource::<Treasury>().gold;
         sim.world_mut().write_message(RerollHand);
         sim.run_secs(0.1);
@@ -424,8 +425,10 @@ mod tests {
         let hand = sim.resource::<Hand>();
         assert_eq!(hand.rerolls, 1);
         assert_eq!(
-            hand.reroll_price(&balance),
-            run_with(&[]).resource::<Hand>().reroll_price(&balance)
+            hand.reroll_price(&balance, &loadout),
+            run_with(&[])
+                .resource::<Hand>()
+                .reroll_price(&balance, &RunLoadout::default())
         );
     }
 
