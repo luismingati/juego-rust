@@ -3,10 +3,12 @@ use bevy::window::PrimaryWindow;
 
 use crate::buildings::{Building, Foundation, RallyPoint, TrainingQueue};
 use crate::camera::MainCamera;
+use crate::combat::Health;
 use crate::command_bar::{Placement, PointerOverUi};
 use crate::economy::{Source, footprint_rect};
 use crate::map::{Footprint, TILE};
 use crate::orders::{Order, OrderKind};
+use crate::repair::can_repair;
 use crate::units::{Team, Unit, UnitKind};
 
 pub struct SelectionPlugin;
@@ -179,6 +181,14 @@ fn order_move(
     selected: Query<(Entity, &UnitKind), (With<Selected>, With<Unit>)>,
     sources: Query<(Entity, &Transform), With<Source>>,
     foundations: Query<(Entity, &Footprint), With<Foundation>>,
+    damaged: Query<(
+        Entity,
+        &Footprint,
+        &Building,
+        &Team,
+        &Health,
+        Has<Foundation>,
+    )>,
     mut orders: MessageWriter<Order>,
 ) {
     if !buttons.just_pressed(MouseButton::Right) || !pointer_is_free(&over_ui, &placement) {
@@ -204,9 +214,18 @@ fn order_move(
         .iter()
         .find(|(_, footprint)| building_click_area(footprint).contains(target))
         .map(|(entity, _)| entity);
-    let kind = match (clicked_source, clicked_foundation) {
-        (_, Some(foundation)) if has_pawn => OrderKind::Construct(foundation),
-        (Some(source), _) if has_pawn => OrderKind::Gather(source),
+    let clicked_damaged = damaged
+        .iter()
+        .find(|(_, footprint, building, team, health, foundation)| {
+            **team == Team::Player
+                && can_repair(building.kind, *foundation, health)
+                && building_click_area(footprint).contains(target)
+        })
+        .map(|(entity, ..)| entity);
+    let kind = match (clicked_source, clicked_foundation, clicked_damaged) {
+        (_, Some(foundation), _) if has_pawn => OrderKind::Construct(foundation),
+        (_, _, Some(building)) if has_pawn => OrderKind::Repair(building),
+        (Some(source), _, _) if has_pawn => OrderKind::Gather(source),
         _ if keys.pressed(ATTACK_MOVE_KEY) => OrderKind::AttackMove(target),
         _ => OrderKind::Move(target),
     };

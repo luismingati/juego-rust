@@ -6,10 +6,10 @@ Spec: [MVP jogável](../spec.md)
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Teste de simulação: torre ataca e mata inimigo dentro do alcance.
-- [ ] Teste de simulação: reparo restaura a vida e desconta madeira proporcional.
-- [ ] Teste de simulação: ordem de reparo no castelo é recusada.
-- [ ] Teste de simulação: demolir devolve 50% da madeira e libera a grade.
-- [ ] No jogo, a torre dispara flechas visíveis.
+- [x] Teste de simulação: torre ataca e mata inimigo dentro do alcance.
+- [x] Teste de simulação: reparo restaura a vida e desconta madeira proporcional.
+- [x] Teste de simulação: ordem de reparo no castelo é recusada.
+- [x] Teste de simulação: demolir devolve 50% da madeira e libera a grade.
+- [x] No jogo, a torre dispara flechas visíveis.

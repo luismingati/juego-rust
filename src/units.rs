@@ -9,6 +9,7 @@ use crate::economy::{Carrying, Gathering, ResourceKind, pawn_anim};
 use crate::game::{GameSet, Scenario};
 use crate::grid::{Grid, tile_center, world_to_tile};
 use crate::map::{tile_to_world, walkable_rect};
+use crate::repair::Repairing;
 use crate::sprites::{FrameAnimation, Sheet, YSort};
 
 pub struct UnitsPlugin;
@@ -502,6 +503,7 @@ fn sync_unit_animation(
             Option<&Gathering>,
             Option<&Carrying>,
             Option<&Constructing>,
+            Option<&Repairing>,
         ),
         With<Unit>,
     >,
@@ -517,12 +519,16 @@ fn sync_unit_animation(
         gathering,
         carrying,
         constructing,
+        repairing,
     ) in &mut query
     {
-        let wanted = match (pose, constructing) {
+        let hammering = constructing
+            .map(|job| job.working)
+            .or(repairing.map(|job| job.working));
+        let wanted = match (pose, hammering) {
             (Some(pose), _) => pose.anim,
-            (None, Some(job)) if job.working => UnitAnim::Hammer,
-            (None, Some(_)) if moving && carrying.is_none() => UnitAnim::RunHammer,
+            (None, Some(true)) => UnitAnim::Hammer,
+            (None, Some(false)) if moving && carrying.is_none() => UnitAnim::RunHammer,
             _ => pawn_anim(moving, gathering, carrying),
         };
         if *current == wanted {

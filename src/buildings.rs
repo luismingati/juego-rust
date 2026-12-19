@@ -68,9 +68,10 @@ pub enum BuildingKind {
 }
 
 impl BuildingKind {
-    pub const BUILDABLE: [BuildingKind; 4] = [
+    pub const BUILDABLE: [BuildingKind; 5] = [
         BuildingKind::House,
         BuildingKind::Barracks,
+        BuildingKind::Tower,
         BuildingKind::Archery,
         BuildingKind::Monastery,
     ];
