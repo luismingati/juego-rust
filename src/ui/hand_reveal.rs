@@ -232,6 +232,25 @@ fn settling_glow(flourish: Flourish, since_face_up: f32) -> f32 {
     1.0 + PULSE_PEAK * (1.0 - progress) * beat
 }
 
+const TREMOR_PX: f32 = 3.0;
+const TREMOR_RATE: f32 = 55.0;
+
+pub fn pose_transform(pose: CardPose, now: f32) -> UiTransform {
+    let shake = pose.tremor * TREMOR_PX * (now * TREMOR_RATE).sin();
+    UiTransform {
+        translation: Val2::px(shake, 0.0),
+        scale: Vec2::new(pose.flip, 1.0),
+        ..default()
+    }
+}
+
+pub fn back_display(pose: CardPose) -> Display {
+    match pose.side {
+        CardSide::Back => Display::Flex,
+        CardSide::Front => Display::None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
