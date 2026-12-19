@@ -21,7 +21,7 @@ Toda regra de jogo roda numa simulação sem janela, que os testes dirigem com a
 
 1. Como jogador, quero começar a run com castelo, 3 peões, 2 guerreiros e um pouco de madeira e ouro, para conseguir fazer a primeira casa ou a primeira tropa logo de cara.
 2. Como jogador, quero que cada rodada siga Preparação, Cerco e fim da rodada, para entender sempre em que momento estou.
-3. Como jogador, quero 90 s de Preparação na primeira rodada e 60 s nas demais, para ter tempo de aprender sem que o jogo fique arrastado.
+3. Como jogador, quero 120 s de Preparação na primeira rodada e 75 s nas demais, para ter tempo de aprender sem que o jogo fique arrastado.
 4. Como jogador, quero ver um cronômetro na Preparação, para planejar o que dá tempo de fazer.
 5. Como jogador, quero um botão "Começar já" que encerra a Preparação e me dá ouro proporcional ao tempo restante, para ser recompensado quando estou pronto antes.
 6. Como jogador, quero receber a renda fixa de ouro no início de cada Preparação, para sempre ter algum ouro para treinar.

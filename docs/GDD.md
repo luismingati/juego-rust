@@ -27,7 +27,7 @@ Rodada = Preparação → Cerco → Fim da rodada (manutenção → resumo → E
 
 ### 2.1 Preparação
 
-- Cronômetro de **90 s na rodada 1** e **60 s nas demais**.
+- Cronômetro de **120 s na rodada 1** e **75 s nas demais**.
 - Botão **"Começar já"** encerra a Preparação antes e dá ouro proporcional ao tempo restante.
 - No início de cada Preparação:
   - renda fixa de ouro;

@@ -122,8 +122,8 @@ impl Default for RoundBalance {
     fn default() -> Self {
         Self {
             final_round: 15,
-            first_preparation_secs: 90.0,
-            preparation_secs: 60.0,
+            first_preparation_secs: 120.0,
+            preparation_secs: 75.0,
             preparation_gold_income: 40,
             early_start_gold_per_sec: 0.5,
             flee_vanish_radius: TILE,
@@ -646,9 +646,9 @@ mod tests {
 
     #[test]
     fn preparation_lasts_ninety_then_sixty_seconds() {
-        assert_eq!(preparation_secs(1, &rounds()), 90.0);
-        assert_eq!(preparation_secs(2, &rounds()), 60.0);
-        assert_eq!(preparation_secs(14, &rounds()), 60.0);
+        assert_eq!(preparation_secs(1, &rounds()), 120.0);
+        assert_eq!(preparation_secs(2, &rounds()), 75.0);
+        assert_eq!(preparation_secs(14, &rounds()), 75.0);
     }
 
     #[test]
@@ -832,17 +832,20 @@ mod tests {
     }
 
     #[test]
-    fn siege_starts_when_the_clock_runs_out_after_90_then_60_seconds() {
+    fn siege_starts_when_the_clock_runs_out_after_120_then_75_seconds() {
         let mut sim = rounds_sim();
         assert_eq!(phase(&sim), RunPhase::Preparation);
-        let first = secs_until(&mut sim, 100.0, RunPhase::Siege);
-        assert!((first - 90.0).abs() < 0.1, "first preparation took {first}");
+        let first = secs_until(&mut sim, 130.0, RunPhase::Siege);
+        assert!(
+            (first - 120.0).abs() < 0.1,
+            "first preparation took {first}"
+        );
         clear_round(&mut sim);
         secs_until(&mut sim, 5.0, RunPhase::Preparation);
         assert_eq!(round(&sim).round, 2);
-        let second = secs_until(&mut sim, 70.0, RunPhase::Siege);
+        let second = secs_until(&mut sim, 85.0, RunPhase::Siege);
         assert!(
-            (second - 60.0).abs() < 0.1,
+            (second - 75.0).abs() < 0.1,
             "second preparation took {second}"
         );
     }
@@ -850,7 +853,7 @@ mod tests {
     #[test]
     fn start_now_begins_the_siege_and_pays_for_time_left() {
         let mut sim = rounds_sim();
-        sim.run_secs(30.0);
+        sim.run_secs(60.0);
         let left = round(&sim).preparation_left;
         let before = gold(&sim);
         sim.world_mut().write_message(StartSiegeNow);
@@ -931,7 +934,7 @@ mod tests {
         let healed = sim.get::<Health>(warrior);
         assert_eq!(healed.current, healed.max);
         assert_eq!(sim.get::<Health>(hungry).current, 10.0);
-        assert!((round(&sim).preparation_left - 60.0).abs() < 0.1);
+        assert!((round(&sim).preparation_left - 75.0).abs() < 0.1);
     }
 
     #[test]
