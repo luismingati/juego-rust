@@ -13,7 +13,7 @@ Jogo 2D medieval de construção de reino com cartas e batalhas automáticas. Ca
 **Pilar central:** o jogador deve se sentir um gênio por descobrir uma combinação que parece quebrar o jogo. Combinações absurdas são permitidas e desejadas. Os limites existem só para evitar travamentos: teto de tropas vivas e de reações em cadeia por quadro.
 
 - Desktop, mouse e teclado. Rust + Bevy, assets Tiny Swords (Free Pack).
-- Run de 15–25 min, com 15 rodadas e 1 rei.
+- Run de 15–25 min, com 15 rodadas.
 - **Vitória**: derrotar o chefe da rodada 15. **Derrota**: o castelo chega a zero.
 
 ## 2. Estrutura da run
@@ -177,19 +177,33 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 | WASD / roda do mouse | Câmera e zoom |
 | Esc | Pausa |
 
-## 10. Depois do MVP
+## 10. Entre runs
 
-- Vários reis, cada um com uma regra exclusiva.
-- Relíquias e eventos a cada 5 rodadas.
+O loop entre runs dá variedade e um objetivo de longo prazo sem virar grind: o poder ganho é limitado pelos Espaços de Relíquia e compensado pelos Brasões.
+
+```
+Conselho → Run → Tributo → Conselho
+```
+
+- **Perfil**: salvo em disco; guarda Relíquias conquistadas, Casas liberadas, maior Brasão vencido e contadores de marcos.
+- **Conselho**: antes de cada run, o jogador escolhe a Casa, o Brasão (até o maior liberado) e as Relíquias que cabem nos Espaços.
+- **Tributo**: no fim de toda run, vencida ou perdida, o jogador escolhe 1 entre 3 Relíquias que ainda não tem. O desempenho (rodadas vencidas, vitória e Brasão) aumenta a chance de opções raras e lendárias.
+- **Relíquias**: comuns, raras e lendárias. A maioria muda o começo ou o ritmo da run; algumas são trocas (ganha algo, perde algo). Repetidas não saem.
+- **Espaços de Relíquia**: 1 no início; +1 na primeira vitória; +1 na primeira vitória no Brasão III.
+- **Brasões**: do 0 ao V, cumulativos. Vencer no Brasão N libera o N+1. Cada Brasão soma uma regra adversa: inimigos mais resistentes, castelo mais frágil, entradas extras desde o início, Ondas maiores, trocas de Mão mais caras.
+- **Casas**: cada uma define a construção inicial e uma regra própria. A Casa do Ferro começa liberada; as outras são liberadas por marcos do Perfil.
+
+## 11. Depois do MVP
+
+- Eventos a cada 5 rodadas.
 - Fusões secretas entre cartas.
-- Progressão entre runs.
 - Desafio diário com seed fixa.
 - PvP assíncrono.
 - Modo infinito.
 - Terrenos com propriedades.
 - Som e música.
 
-## 11. Fora do escopo
+## 12. Fora do escopo
 
 - Controle direto de tropas.
 - Coleta de recursos.

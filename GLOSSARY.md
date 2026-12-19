@@ -111,3 +111,33 @@ _Evitar_: magia, feitiço, skill
 **Dádiva**:
 Carta de efeito único aplicado ao ser jogada (ex.: curar o castelo, ganhar ouro).
 _Evitar_: bônus, presente
+
+## Entre runs
+
+**Perfil**:
+O progresso guardado entre runs: Relíquias conquistadas, Casas liberadas e o maior Brasão vencido.
+_Evitar_: save, conta, progresso
+
+**Conselho**:
+A tela antes de cada run em que o jogador escolhe a Casa e o Brasão e equipa as Relíquias.
+_Evitar_: menu, lobby, preparação
+
+**Casa**:
+A linhagem escolhida no Conselho; define a construção inicial e uma regra própria que vale a run inteira.
+_Evitar_: rei, classe, personagem, facção
+
+**Relíquia**:
+Bônus permanente conquistado no fim de uma run e equipado no Conselho; vale a run inteira em que estiver equipado.
+_Evitar_: perk, buff, talento, Decreto
+
+**Espaço de Relíquia**:
+A quantidade de Relíquias que podem ser equipadas numa run; aumenta com marcos do Perfil.
+_Evitar_: slot
+
+**Tributo**:
+A escolha de uma entre três Relíquias ao fim de cada run, vencida ou perdida; quanto melhor o desempenho, mais raras as opções.
+_Evitar_: recompensa, drop, loot
+
+**Brasão**:
+Nível de dificuldade escolhido no Conselho; cada Brasão soma uma regra adversa às anteriores e é liberado ao vencer uma run no Brasão anterior.
+_Evitar_: dificuldade, ascensão, coroa, heat
