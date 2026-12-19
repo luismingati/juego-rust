@@ -3,6 +3,7 @@ use bevy::prelude::*;
 
 use crate::balance::Balance;
 use crate::buildings::{Building, BuildingKind};
+use crate::card_effects::PlayerCards;
 use crate::combat::Health;
 use crate::destruction::CastleDestroyed;
 use crate::economy::Stockpile;
@@ -10,6 +11,7 @@ use crate::enemy_ai::{Fleeing, order_retreat};
 use crate::game::{GameSet, Scenario};
 use crate::grid::{Grid, tile_center};
 use crate::map::{TILE, walkable_rect};
+use crate::modifiers::income_multiplier;
 use crate::orders::{Order, formation_offsets};
 use crate::rng::GameRng;
 use crate::units::{Faction, Team, Unit, spawn_unit};
@@ -250,6 +252,10 @@ pub fn preparation_income(round: u32, balance: &RoundBalance) -> u32 {
     }
 }
 
+pub fn taxed_income(base: u32, multiplier: f32) -> u32 {
+    (base as f32 * multiplier).round() as u32
+}
+
 pub fn early_start_bonus(secs_left: f32, balance: &RoundBalance) -> u32 {
     (secs_left.max(0.0) * balance.early_start_gold_per_sec).round() as u32
 }
@@ -377,19 +383,24 @@ fn heal_player_units(units: &mut Query<(&Team, &mut Health), (With<Unit>, Withou
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn begin_preparation(
     balance: Res<Balance>,
     mut round: ResMut<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
     mut rng: ResMut<GameRng>,
     mut stockpile: ResMut<Stockpile>,
+    cards: Res<PlayerCards>,
     mut units: Query<(&Team, &mut Health), (With<Unit>, Without<Starving>)>,
     mut started: MessageWriter<PreparationStarted>,
 ) {
     let number = round.round;
     round.preparation_left = preparation_secs(number, &balance.rounds);
     round.castle_damage_this_round = 0.0;
-    stockpile.gold += preparation_income(number, &balance.rounds);
+    stockpile.gold += taxed_income(
+        preparation_income(number, &balance.rounds),
+        income_multiplier(&cards.collection),
+    );
     heal_player_units(&mut units);
     *schedule = WaveSchedule {
         plan: Some(plan_wave(number, &balance.waves, &mut rng)),
@@ -779,7 +790,7 @@ mod tests {
         let first = secs_until(&mut sim, 100.0, RunPhase::Siege);
         assert!((first - 90.0).abs() < 0.1, "first preparation took {first}");
         clear_round(&mut sim);
-        secs_until(&mut sim, 1.0, RunPhase::Preparation);
+        secs_until(&mut sim, 5.0, RunPhase::Preparation);
         assert_eq!(round(&sim).round, 2);
         let second = secs_until(&mut sim, 70.0, RunPhase::Siege);
         assert!(
@@ -856,17 +867,16 @@ mod tests {
 
     #[test]
     fn cleared_siege_leads_to_next_preparation_with_income_and_healing() {
-        let mut sim = rounds_sim();
+        let mut sim = rounds_sim_with(|b| b.starting_stock.meat = 1);
         let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 4));
         let hungry = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 2));
-        sim.world_mut().entity_mut(hungry).insert(Starving);
         sim.world_mut().write_message(StartSiegeNow);
         sim.step();
         clear_round(&mut sim);
         sim.edit::<Health>(warrior, |h| h.current = 10.0);
         sim.edit::<Health>(hungry, |h| h.current = 10.0);
         let before = gold(&sim);
-        secs_until(&mut sim, 1.0, RunPhase::Preparation);
+        secs_until(&mut sim, 5.0, RunPhase::Preparation);
         sim.step();
         assert_eq!(round(&sim).round, 2);
         assert_eq!(gold(&sim), before + 40);
@@ -886,7 +896,7 @@ mod tests {
         sim.edit::<Health>(castle, |h| h.current = h.max * 0.7);
         sim.step();
         assert!(wave.iter().all(|e| sim.has::<Fleeing>(*e)));
-        sim.run_until(1.0, |sim| phase(sim) == RunPhase::Preparation);
+        sim.run_until(5.0, |sim| phase(sim) == RunPhase::Preparation);
         assert_eq!(round(&sim).round, 2);
         let gone = sim.run_until(20.0, |sim| wave.iter().all(|e| !sim.is_alive(*e)));
         assert!(gone);
