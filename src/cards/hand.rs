@@ -1,0 +1,498 @@
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+
+use crate::board::{Board, Construction, Lot};
+use crate::buildings::{Building, BuildingKind};
+use crate::cards::effects::{PlayerCards, heal_fraction};
+use crate::cards::{
+    CardId, CardKind, Construct, Kingdom, Refusal, card_price, deal_hand, reroll_price,
+    validate_play,
+};
+use crate::core::balance::Balance;
+use crate::core::rng::GameRng;
+use crate::economy::Treasury;
+use crate::game::GameSet;
+use crate::rounds::waves::{WaveBalance, WaveKind, wave_kind};
+use crate::rounds::{RoundState, RunPhase, begin_planning};
+use crate::units::combat::Health;
+
+pub struct HandPlugin;
+
+impl Plugin for HandPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Hand>()
+            .add_message::<PlayCard>()
+            .add_message::<RerollHand>()
+            .add_message::<CardPlayed>()
+            .add_systems(
+                OnEnter(RunPhase::Planning),
+                deal_new_hand.after(begin_planning),
+            )
+            .add_systems(OnEnter(RunPhase::Battle), discard_hand)
+            .add_systems(
+                FixedUpdate,
+                (play_cards, reroll_hand)
+                    .chain()
+                    .in_set(GameSet::Orders)
+                    .run_if(in_state(RunPhase::Planning)),
+            );
+    }
+}
+
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Hand {
+    pub slots: Vec<Option<CardId>>,
+    pub rerolls: u32,
+}
+
+impl Hand {
+    pub fn dealt(cards: Vec<CardId>) -> Self {
+        Self {
+            slots: cards.into_iter().map(Some).collect(),
+            rerolls: 0,
+        }
+    }
+
+    pub fn card(&self, slot: usize) -> Option<CardId> {
+        self.slots.get(slot).copied().flatten()
+    }
+
+    pub fn cards(&self) -> impl Iterator<Item = CardId> + '_ {
+        self.slots.iter().flatten().copied()
+    }
+
+    pub fn reroll_price(&self, balance: &Balance) -> u32 {
+        reroll_price(self.rerolls, &balance.cards)
+    }
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayCard {
+    pub slot_in_hand: usize,
+    pub lot: Option<Lot>,
+}
+
+#[derive(Message, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RerollHand;
+
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CardPlayed {
+    pub card: CardId,
+    pub lot: Option<Lot>,
+}
+
+pub fn after_elite(round: u32, waves: &WaveBalance) -> bool {
+    round > 1
+        && matches!(
+            wave_kind(round - 1, waves),
+            WaveKind::Elite | WaveKind::Boss
+        )
+}
+
+pub fn castle_wounded<'a>(buildings: impl IntoIterator<Item = (&'a Building, &'a Health)>) -> bool {
+    buildings
+        .into_iter()
+        .any(|(building, health)| building.kind == BuildingKind::Castle && health.is_wounded())
+}
+
+#[derive(SystemParam)]
+struct Dealer<'w, 's> {
+    balance: Res<'w, Balance>,
+    round: Res<'w, RoundState>,
+    board: Res<'w, Board>,
+    rng: ResMut<'w, GameRng>,
+    cards: ResMut<'w, PlayerCards>,
+    buildings: Query<'w, 's, (&'static Building, &'static Health)>,
+}
+
+impl Dealer<'_, '_> {
+    fn deal(&mut self) -> Vec<CardId> {
+        let wounded = castle_wounded(self.buildings.iter());
+        let PlayerCards { collection, pity } = &mut *self.cards;
+        let kingdom = Kingdom {
+            board: &self.board,
+            collection,
+            castle_wounded: wounded,
+        };
+        deal_hand(
+            &mut self.rng,
+            &kingdom,
+            pity,
+            after_elite(self.round.round, &self.balance.waves),
+            &self.balance.cards,
+        )
+    }
+}
+
+fn deal_new_hand(mut dealer: Dealer, mut hand: ResMut<Hand>) {
+    *hand = Hand::dealt(dealer.deal());
+}
+
+fn discard_hand(mut hand: ResMut<Hand>) {
+    hand.slots.clear();
+}
+
+fn reroll_hand(
+    mut requests: MessageReader<RerollHand>,
+    mut dealer: Dealer,
+    mut hand: ResMut<Hand>,
+    mut treasury: ResMut<Treasury>,
+) {
+    for RerollHand in requests.read() {
+        let price = hand.reroll_price(&dealer.balance);
+        if treasury.gold < price {
+            continue;
+        }
+        treasury.gold -= price;
+        let rerolls = hand.rerolls + 1;
+        *hand = Hand {
+            rerolls,
+            ..Hand::dealt(dealer.deal())
+        };
+    }
+}
+
+#[derive(SystemParam)]
+struct Kingdoms<'w, 's> {
+    board: ResMut<'w, Board>,
+    cards: ResMut<'w, PlayerCards>,
+    treasury: ResMut<'w, Treasury>,
+    buildings: Query<'w, 's, (&'static Building, &'static mut Health)>,
+}
+
+impl Kingdoms<'_, '_> {
+    fn check(&self, card: CardId, lot: Option<Lot>, balance: &Balance) -> Result<(), Refusal> {
+        let kingdom = Kingdom {
+            board: &self.board,
+            collection: &self.cards.collection,
+            castle_wounded: castle_wounded(self.buildings.iter()),
+        };
+        validate_play(card, lot, self.treasury.gold, &kingdom, &balance.cards)
+    }
+
+    fn apply(&mut self, card: CardId, lot: Option<Lot>, balance: &Balance) {
+        self.treasury.gold -= card_price(card, &balance.cards);
+        match (card.def().kind, lot) {
+            (CardKind::Construction(Construct::Building(kind)), Some(lot)) => {
+                self.board.place(lot, Construction::new(kind));
+            }
+            (CardKind::Construction(Construct::Expand), _) => {
+                self.board.expand();
+            }
+            (CardKind::Power, _) => {
+                self.cards
+                    .collection
+                    .take_power(card, balance.cards.max_power_slots);
+            }
+            (CardKind::Boon, _) => self.grant_boon(card),
+            _ => {}
+        }
+    }
+
+    fn grant_boon(&mut self, card: CardId) {
+        let amount = card.def().values.amount;
+        if card == CardId::GoldChest {
+            self.treasury.gold += amount as u32;
+            return;
+        }
+        for (building, mut health) in &mut self.buildings {
+            if building.kind == BuildingKind::Castle {
+                *health = heal_fraction(*health, amount);
+            }
+        }
+    }
+}
+
+fn play_cards(
+    balance: Res<Balance>,
+    mut requests: MessageReader<PlayCard>,
+    mut hand: ResMut<Hand>,
+    mut kingdoms: Kingdoms,
+    mut played: MessageWriter<CardPlayed>,
+) {
+    for &PlayCard { slot_in_hand, lot } in requests.read() {
+        let Some(card) = hand.card(slot_in_hand) else {
+            continue;
+        };
+        if kingdoms.check(card, lot, &balance).is_err() {
+            continue;
+        }
+        kingdoms.apply(card, lot, &balance);
+        hand.slots[slot_in_hand] = None;
+        played.write(CardPlayed { card, lot });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::{ConstructionKind, MAX_SIZE, squads::SquadMember};
+    use crate::cards::HAND_SIZE;
+    use crate::core::sim::Sim;
+    use crate::rounds::StartBattle;
+    use crate::units::{Team, UnitKind};
+    use bevy::math::UVec2;
+
+    fn planning_sim() -> Sim {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim
+    }
+
+    fn give_hand(sim: &mut Sim, cards: &[CardId]) {
+        *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(cards.to_vec());
+    }
+
+    fn set_gold(sim: &mut Sim, gold: u32) {
+        sim.world_mut().resource_mut::<Treasury>().gold = gold;
+    }
+
+    fn gold(sim: &Sim) -> u32 {
+        sim.resource::<Treasury>().gold
+    }
+
+    fn send<M: Message>(sim: &mut Sim, message: M) {
+        sim.world_mut().write_message(message);
+        sim.step();
+        sim.step();
+    }
+
+    fn play(sim: &mut Sim, slot_in_hand: usize, lot: Option<Lot>) {
+        send(sim, PlayCard { slot_in_hand, lot });
+    }
+
+    fn price(sim: &Sim, card: CardId) -> u32 {
+        card_price(card, &sim.resource::<Balance>().cards)
+    }
+
+    fn start_battle(sim: &mut Sim) {
+        send(sim, StartBattle);
+        assert_eq!(
+            *sim.world().resource::<State<RunPhase>>().get(),
+            RunPhase::Battle
+        );
+    }
+
+    fn fielded(sim: &mut Sim, kind: UnitKind, lot: Lot) -> usize {
+        sim.world_mut()
+            .query::<(&UnitKind, &Team, &SquadMember)>()
+            .iter(sim.world())
+            .filter(|(k, t, m)| **k == kind && **t == Team::Player && m.lot == lot)
+            .count()
+    }
+
+    #[test]
+    fn planning_deals_three_cards() {
+        let sim = planning_sim();
+        let hand = sim.resource::<Hand>();
+        assert_eq!(hand.cards().count(), HAND_SIZE);
+        assert_eq!(hand.rerolls, 0);
+    }
+
+    #[test]
+    fn same_seed_deals_the_same_first_hand() {
+        assert_eq!(
+            planning_sim().resource::<Hand>(),
+            planning_sim().resource::<Hand>()
+        );
+    }
+
+    #[test]
+    fn playing_an_archery_charges_gold_and_fields_archers_next_battle() {
+        let mut sim = planning_sim();
+        give_hand(
+            &mut sim,
+            &[CardId::GoldChest, CardId::Archery, CardId::Tower],
+        );
+        let lot = Lot::new(0, 2);
+        let before = gold(&sim);
+        play(&mut sim, 1, Some(lot));
+        assert_eq!(gold(&sim), before - price(&sim, CardId::Archery));
+        assert_eq!(
+            sim.resource::<Board>().construction(lot),
+            Some(Construction::new(ConstructionKind::Archery))
+        );
+        let hand = sim.resource::<Hand>();
+        assert_eq!(hand.card(1), None);
+        assert_eq!(hand.cards().count(), 2);
+        start_battle(&mut sim);
+        let expected = sim.resource::<Balance>().board.squad_sizes[0] as usize;
+        assert_eq!(fielded(&mut sim, UnitKind::Archer, lot), expected);
+        assert!(sim.resource::<Hand>().slots.is_empty());
+    }
+
+    #[test]
+    fn refused_plays_change_nothing() {
+        let mut sim = planning_sim();
+        give_hand(&mut sim, &[CardId::Archery, CardId::Lancery, CardId::Tower]);
+        let board = sim.resource::<Board>();
+        set_gold(&mut sim, 1000);
+        play(&mut sim, 0, Some(board.center()));
+        play(&mut sim, 1, None);
+        play(&mut sim, 2, Some(Lot::new(7, 7)));
+        play(&mut sim, 5, Some(Lot::new(0, 0)));
+        set_gold(&mut sim, 1);
+        play(&mut sim, 0, Some(Lot::new(0, 0)));
+        assert_eq!(gold(&sim), 1);
+        assert_eq!(sim.resource::<Board>(), board);
+        assert_eq!(sim.resource::<Hand>().cards().count(), 3);
+    }
+
+    #[test]
+    fn rerolling_costs_more_each_time_and_resets_next_round() {
+        let mut sim = planning_sim();
+        let b = sim.resource::<Balance>().cards;
+        set_gold(&mut sim, 100);
+        send(&mut sim, RerollHand);
+        assert_eq!(gold(&sim), 100 - b.reroll_base_price);
+        send(&mut sim, RerollHand);
+        let spent = 2 * b.reroll_base_price + b.reroll_price_step;
+        assert_eq!(gold(&sim), 100 - spent);
+        let hand = sim.resource::<Hand>();
+        assert_eq!(hand.rerolls, 2);
+        assert_eq!(hand.cards().count(), HAND_SIZE);
+        set_gold(&mut sim, 1);
+        send(&mut sim, RerollHand);
+        assert_eq!(gold(&sim), 1);
+        assert_eq!(sim.resource::<Hand>(), hand);
+    }
+
+    #[test]
+    fn expanding_grows_the_board_up_to_five_by_five_and_keeps_buildings() {
+        let mut sim = planning_sim();
+        set_gold(&mut sim, 10_000);
+        let start = sim.resource::<Board>();
+        let mut sizes = vec![start.size()];
+        for _ in 0..6 {
+            give_hand(&mut sim, &[CardId::Expand]);
+            play(&mut sim, 0, None);
+            sizes.push(sim.resource::<Board>().size());
+        }
+        assert_eq!(
+            sizes,
+            vec![
+                UVec2::new(3, 3),
+                UVec2::new(4, 3),
+                UVec2::new(4, 4),
+                UVec2::new(5, 4),
+                MAX_SIZE,
+                MAX_SIZE,
+                MAX_SIZE,
+            ]
+        );
+        let board = sim.resource::<Board>();
+        assert_eq!(
+            board.construction(start.center()),
+            start.construction(start.center())
+        );
+        assert_eq!(sim.resource::<Hand>().card(0), Some(CardId::Expand));
+        let spent = 10_000 - gold(&sim);
+        assert_eq!(spent, 4 * price(&sim, CardId::Expand));
+    }
+
+    #[test]
+    fn houses_add_troops_to_squads_in_cross_and_markets_raise_income() {
+        let mut sim = planning_sim();
+        set_gold(&mut sim, 10_000);
+        let center = sim.resource::<Board>().center();
+        give_hand(&mut sim, &[CardId::House, CardId::House, CardId::Market]);
+        play(&mut sim, 0, Some(Lot::new(center.x + 1, center.y)));
+        play(&mut sim, 1, Some(Lot::new(0, 0)));
+        play(&mut sim, 2, Some(Lot::new(0, 2)));
+        let balance = sim.resource::<Balance>();
+        let gold_before_battle = gold(&sim);
+        start_battle(&mut sim);
+        let expected = balance.board.squad_sizes[0] + balance.board.house_bonus;
+        assert_eq!(
+            fielded(&mut sim, UnitKind::Warrior, center),
+            expected as usize
+        );
+        sim.run_until(60.0, |sim| {
+            let enemies: Vec<Entity> = sim
+                .world_mut()
+                .query_filtered::<Entity, With<crate::rounds::WaveEnemy>>()
+                .iter(sim.world())
+                .collect();
+            for enemy in enemies {
+                sim.edit::<Health>(enemy, |h| h.current = 0.0);
+            }
+            *sim.world().resource::<State<RunPhase>>().get() == RunPhase::Spoils
+        });
+        let round_gold = sim.resource::<crate::economy::bounty::RoundGold>();
+        assert_eq!(
+            round_gold.income,
+            balance.rounds.round_income + balance.board.market_income
+        );
+        assert_eq!(gold(&sim), gold_before_battle + round_gold.total());
+    }
+
+    #[test]
+    fn powers_take_a_free_slot_and_full_slots_refuse_new_ones() {
+        let mut sim = planning_sim();
+        set_gold(&mut sim, 10_000);
+        give_hand(
+            &mut sim,
+            &[CardId::ArrowRain, CardId::WarCry, CardId::Wildfire],
+        );
+        for slot in 0..3 {
+            play(&mut sim, slot, None);
+        }
+        give_hand(
+            &mut sim,
+            &[CardId::DivineHeal, CardId::Explosion, CardId::WarCry],
+        );
+        play(&mut sim, 0, None);
+        play(&mut sim, 1, None);
+        play(&mut sim, 2, None);
+        let cards = sim.resource::<PlayerCards>();
+        assert_eq!(cards.collection.powers().len(), 4);
+        assert_eq!(cards.collection.power_slot_of(CardId::Explosion), None);
+        assert_eq!(cards.collection.powers()[1].uses_per_round, 2);
+        assert_eq!(sim.resource::<Hand>().card(1), Some(CardId::Explosion));
+    }
+
+    #[test]
+    fn boons_pay_gold_or_repair_the_castle() {
+        let mut sim = planning_sim();
+        let castle = sim
+            .world_mut()
+            .query::<(Entity, &Building)>()
+            .iter(sim.world())
+            .find(|(_, b)| b.kind == BuildingKind::Castle)
+            .map(|(e, _)| e)
+            .unwrap();
+        give_hand(&mut sim, &[CardId::CastleRepair, CardId::GoldChest]);
+        set_gold(&mut sim, 100);
+        play(&mut sim, 0, None);
+        assert_eq!(gold(&sim), 100);
+        sim.edit::<Health>(castle, |h| h.current = h.max * 0.5);
+        play(&mut sim, 0, None);
+        let health = sim.get::<Health>(castle);
+        assert!((health.current - health.max * 0.8).abs() < 1e-3);
+        let after_repair = gold(&sim);
+        assert_eq!(after_repair, 100 - price(&sim, CardId::CastleRepair));
+        play(&mut sim, 1, None);
+        let chest = CardId::GoldChest.def().values.amount as u32;
+        assert_eq!(
+            gold(&sim),
+            after_repair - price(&sim, CardId::GoldChest) + chest
+        );
+    }
+
+    #[test]
+    fn restarting_during_planning_deals_a_fresh_hand() {
+        let mut sim = planning_sim();
+        give_hand(&mut sim, &[CardId::GoldChest]);
+        play(&mut sim, 0, None);
+        send(&mut sim, crate::rounds::restart::RestartRun);
+        assert_eq!(sim.resource::<Hand>().cards().count(), HAND_SIZE);
+    }
+
+    #[test]
+    fn after_elite_rounds_have_better_odds() {
+        let waves = WaveBalance::default();
+        assert!(!after_elite(1, &waves));
+        assert!(after_elite(6, &waves));
+        assert!(!after_elite(7, &waves));
+    }
+}

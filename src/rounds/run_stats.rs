@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::cards::effects::CardPicked;
+use crate::cards::hand::CardPlayed;
 use crate::economy::bounty::KillGoldEarned;
 use crate::game::GameSet;
 use crate::rounds::{PauseState, run_active};
@@ -71,7 +71,7 @@ fn count_kill_gold(mut earned: MessageReader<KillGoldEarned>, mut stats: ResMut<
     stats.kill_gold += earned.read().map(|e| e.amount).sum::<u32>();
 }
 
-fn count_cards(mut picks: MessageReader<CardPicked>, mut stats: ResMut<RunStats>) {
+fn count_cards(mut picks: MessageReader<CardPlayed>, mut stats: ResMut<RunStats>) {
     let count = picks.read().count();
     if count > 0 {
         stats.cards_chosen += count as u32;

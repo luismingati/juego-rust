@@ -38,6 +38,7 @@ impl Plugin for BoardViewPlugin {
 pub const LOT_SIZE: f32 = 2.5 * TILE;
 pub const MAX_LEVEL: u8 = 3;
 pub const STARTING_SIZE: UVec2 = UVec2::new(3, 3);
+pub const MAX_SIZE: UVec2 = UVec2::new(5, 5);
 const BOARD_WEST_TILE: f32 = 7.5;
 const BOARD_CENTER_ROW: f32 = 10.0;
 const SQUAD_GAP: f32 = TILE;
@@ -62,9 +63,21 @@ pub enum ConstructionKind {
     Archery,
     Monastery,
     Tower,
+    Market,
+    House,
 }
 
 impl ConstructionKind {
+    pub const ALL: [ConstructionKind; 7] = [
+        ConstructionKind::Barracks,
+        ConstructionKind::Lancery,
+        ConstructionKind::Archery,
+        ConstructionKind::Monastery,
+        ConstructionKind::Tower,
+        ConstructionKind::Market,
+        ConstructionKind::House,
+    ];
+
     pub fn name(self) -> &'static str {
         match self {
             ConstructionKind::Barracks => "Quartel",
@@ -72,6 +85,8 @@ impl ConstructionKind {
             ConstructionKind::Archery => "Arquearia",
             ConstructionKind::Monastery => "Monastério",
             ConstructionKind::Tower => "Torre",
+            ConstructionKind::Market => "Mercado",
+            ConstructionKind::House => "Casa",
         }
     }
 
@@ -81,7 +96,7 @@ impl ConstructionKind {
             ConstructionKind::Lancery => Some(UnitKind::Lancer),
             ConstructionKind::Archery => Some(UnitKind::Archer),
             ConstructionKind::Monastery => Some(UnitKind::Monk),
-            ConstructionKind::Tower => None,
+            ConstructionKind::Tower | ConstructionKind::Market | ConstructionKind::House => None,
         }
     }
 }
@@ -171,6 +186,38 @@ impl Board {
         true
     }
 
+    pub fn is_free(&self, lot: Lot) -> bool {
+        self.contains(lot) && self.content(lot).is_none()
+    }
+
+    pub fn free_lots(&self) -> impl Iterator<Item = Lot> + '_ {
+        self.lots().filter(|lot| self.is_free(*lot))
+    }
+
+    pub fn count(&self, kind: ConstructionKind) -> usize {
+        self.constructions()
+            .filter(|(_, construction)| construction.kind == kind)
+            .count()
+    }
+
+    pub fn can_expand(&self) -> bool {
+        expanded_size(self.size).is_some()
+    }
+
+    pub fn expand(&mut self) -> bool {
+        let Some(size) = expanded_size(self.size) else {
+            return false;
+        };
+        let mut grown = Self::new(size);
+        for lot in self.lots() {
+            if let (Some(i), content) = (grown.index(lot), self.content(lot)) {
+                grown.lots[i] = content;
+            }
+        }
+        *self = grown;
+        true
+    }
+
     pub fn lots(&self) -> impl Iterator<Item = Lot> + '_ {
         (0..self.size.y).flat_map(move |y| (0..self.size.x).map(move |x| Lot::new(x, y)))
     }
@@ -179,6 +226,42 @@ impl Board {
         self.lots()
             .filter_map(|lot| self.construction(lot).map(|c| (lot, c)))
     }
+}
+
+pub fn expanded_size(size: UVec2) -> Option<UVec2> {
+    let wider = size.x < MAX_SIZE.x && (size.x <= size.y || size.y >= MAX_SIZE.y);
+    let taller = size.y < MAX_SIZE.y;
+    if wider {
+        Some(size + UVec2::X)
+    } else if taller {
+        Some(size + UVec2::Y)
+    } else {
+        None
+    }
+}
+
+pub fn cross(board: &Board, lot: Lot) -> impl Iterator<Item = Lot> + '_ {
+    let offsets = [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y];
+    let origin = IVec2::new(lot.x as i32, lot.y as i32);
+    offsets.into_iter().filter_map(move |offset| {
+        let cell = origin + offset;
+        let lot = Lot::new(u32::try_from(cell.x).ok()?, u32::try_from(cell.y).ok()?);
+        board.contains(lot).then_some(lot)
+    })
+}
+
+pub fn houses_around(board: &Board, lot: Lot) -> u32 {
+    cross(board, lot)
+        .filter(|near| {
+            board
+                .construction(*near)
+                .is_some_and(|c| c.kind == ConstructionKind::House)
+        })
+        .count() as u32
+}
+
+pub fn market_income(board: &Board, balance: &BoardBalance) -> u32 {
+    board.count(ConstructionKind::Market) as u32 * balance.market_income
 }
 
 pub fn raised(current: Option<Construction>, kind: ConstructionKind) -> Construction {
@@ -228,6 +311,8 @@ pub fn squad_origin(size: UVec2, lot: Lot) -> Vec2 {
 pub struct BoardBalance {
     pub squad_sizes: [u32; MAX_LEVEL as usize],
     pub healer_squad_sizes: [u32; MAX_LEVEL as usize],
+    pub house_bonus: u32,
+    pub market_income: u32,
 }
 
 impl Default for BoardBalance {
@@ -235,6 +320,8 @@ impl Default for BoardBalance {
         Self {
             squad_sizes: [3, 5, 7],
             healer_squad_sizes: [1, 2, 3],
+            house_bonus: 1,
+            market_income: 15,
         }
     }
 }
@@ -259,9 +346,10 @@ pub struct Squad {
 pub fn squad_for(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<Squad> {
     let construction = board.construction(lot)?;
     let kind = construction.kind.troop()?;
+    let housing = houses_around(board, lot) * balance.house_bonus;
     Some(Squad {
         kind,
-        size: balance.squad_size(kind, construction.level),
+        size: balance.squad_size(kind, construction.level) + housing,
     })
 }
 
@@ -432,6 +520,87 @@ mod tests {
         assert_eq!(squad_for(&board, Lot::new(0, 0), &balance), None);
         assert_eq!(squad_for(&board, Lot::new(1, 0), &balance), None);
         assert_eq!(squad_for(&board, Lot::new(9, 9), &balance), None);
+    }
+
+    #[test]
+    fn board_expands_column_then_row_until_five_by_five() {
+        let mut size = STARTING_SIZE;
+        let mut steps = Vec::new();
+        while let Some(next) = expanded_size(size) {
+            steps.push(next);
+            size = next;
+        }
+        assert_eq!(
+            steps,
+            vec![
+                UVec2::new(4, 3),
+                UVec2::new(4, 4),
+                UVec2::new(5, 4),
+                MAX_SIZE
+            ]
+        );
+    }
+
+    #[test]
+    fn expanding_keeps_every_construction_on_its_lot() {
+        let mut board = Board::starting();
+        board.place(Lot::new(2, 2), Construction::new(ConstructionKind::Tower));
+        assert!(board.expand());
+        assert_eq!(board.size(), UVec2::new(4, 3));
+        assert_eq!(
+            board.construction(Lot::new(2, 2)),
+            Some(Construction::new(ConstructionKind::Tower))
+        );
+        assert_eq!(board.constructions().count(), 2);
+        assert!(board.is_free(Lot::new(3, 2)));
+        while board.expand() {}
+        assert_eq!(board.size(), MAX_SIZE);
+        assert!(!board.can_expand());
+        assert_eq!(board.constructions().count(), 2);
+    }
+
+    #[test]
+    fn cross_holds_the_four_neighbours_inside_the_board() {
+        let board = Board::new(size());
+        let mut middle: Vec<Lot> = cross(&board, Lot::new(1, 1)).collect();
+        middle.sort();
+        assert_eq!(
+            middle,
+            vec![
+                Lot::new(0, 1),
+                Lot::new(1, 0),
+                Lot::new(1, 2),
+                Lot::new(2, 1)
+            ]
+        );
+        assert_eq!(cross(&board, Lot::new(0, 0)).count(), 2);
+    }
+
+    #[test]
+    fn houses_in_cross_add_troops_and_diagonal_ones_do_not() {
+        let balance = BoardBalance::default();
+        let mut board = Board::starting();
+        let center = board.center();
+        let base = squad_for(&board, center, &balance).unwrap().size;
+        board.place(Lot::new(0, 0), Construction::new(ConstructionKind::House));
+        assert_eq!(squad_for(&board, center, &balance).unwrap().size, base);
+        board.place(Lot::new(1, 0), Construction::new(ConstructionKind::House));
+        board.place(Lot::new(1, 2), Construction::new(ConstructionKind::House));
+        assert_eq!(
+            squad_for(&board, center, &balance).unwrap().size,
+            base + 2 * balance.house_bonus
+        );
+        assert_eq!(squad_for(&board, Lot::new(1, 0), &balance), None);
+    }
+
+    #[test]
+    fn each_market_adds_its_income() {
+        let balance = BoardBalance::default();
+        let mut board = Board::starting();
+        assert_eq!(market_income(&board, &balance), 0);
+        board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Market));
+        board.place(Lot::new(2, 2), Construction::new(ConstructionKind::Market));
+        assert_eq!(market_income(&board, &balance), 2 * balance.market_income);
     }
 
     #[test]

@@ -1,7 +1,5 @@
 use bevy::prelude::*;
 
-use crate::cards::effects::PlayerCards;
-use crate::cards::modifiers::kill_gold;
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::game::GameSet;
@@ -42,9 +40,8 @@ pub struct KillGoldEarned {
     pub position: Vec2,
 }
 
-pub fn bounty(enemy: &WaveEnemy, cards: &PlayerCards, balance: &WaveBalance) -> u32 {
-    let base = gold_for_kill(enemy_points(enemy.spec, balance), balance);
-    kill_gold(&cards.collection, base)
+pub fn bounty(enemy: &WaveEnemy, balance: &WaveBalance) -> u32 {
+    gold_for_kill(enemy_points(enemy.spec, balance), balance)
 }
 
 fn reset_round_gold(
@@ -58,7 +55,6 @@ fn reset_round_gold(
 
 fn pay_kill_gold(
     balance: Res<Balance>,
-    cards: Res<PlayerCards>,
     mut treasury: ResMut<Treasury>,
     mut round_gold: ResMut<RoundGold>,
     enemies: Query<(Entity, &WaveEnemy, &Health, &Transform)>,
@@ -68,7 +64,7 @@ fn pay_kill_gold(
         if !health.is_dead() {
             continue;
         }
-        let amount = bounty(enemy, &cards, &balance.waves);
+        let amount = bounty(enemy, &balance.waves);
         treasury.gold += amount;
         round_gold.from_kills += amount;
         earned.write(KillGoldEarned {
@@ -82,8 +78,6 @@ fn pay_kill_gold(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::CardId;
-    use crate::cards::effects::CardPicked;
     use crate::core::sim::Sim;
     use crate::rounds::waves::{EnemySpec, WaveGroup};
     use crate::rounds::{StartBattle, spawn_wave_group};
@@ -144,19 +138,6 @@ mod tests {
         kill(&mut sim, elite);
         let elite_gold = gold(&sim) - start - regular_gold;
         assert!(elite_gold >= regular_gold * 2);
-    }
-
-    #[test]
-    fn plunder_doubles_kill_gold() {
-        let mut sim = Sim::new();
-        sim.world_mut().write_message(CardPicked(CardId::Plunder));
-        sim.step();
-        let waves = sim.resource::<Balance>().waves;
-        let warrior = spawn_enemy(&mut sim, EnemySpec::regular(UnitKind::Warrior));
-        let before = gold(&sim);
-        kill(&mut sim, warrior);
-        let base = gold_for_kill(waves.warrior.points, &waves);
-        assert_eq!(gold(&sim), before + base * 2);
     }
 
     #[test]

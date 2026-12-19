@@ -13,10 +13,10 @@ O catálogo novo substitui o antigo, com as construções Quartel, Lançaria, Ar
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Testes puros: validação de jogada (ouro, Lote livre, carta válida), sorteio da Mão com seed, preço da troca.
-- [ ] Teste de simulação: jogar uma Arquearia num Lote cobra ouro e gera arqueiros na Batalha seguinte.
-- [ ] Teste de simulação: Expandir território aumenta o Tabuleiro e o teto é 5×5.
-- [ ] Teste de simulação: Casa aumenta o Esquadrão das construções em Cruz; Mercado aumenta a renda.
-- [ ] Captura da Mão no Planejamento.
+- [x] Testes puros: validação de jogada (ouro, Lote livre, carta válida), sorteio da Mão com seed, preço da troca.
+- [x] Teste de simulação: jogar uma Arquearia num Lote cobra ouro e gera arqueiros na Batalha seguinte.
+- [x] Teste de simulação: Expandir território aumenta o Tabuleiro e o teto é 5×5.
+- [x] Teste de simulação: Casa aumenta o Esquadrão das construções em Cruz; Mercado aumenta a renda.
+- [x] Captura da Mão no Planejamento.

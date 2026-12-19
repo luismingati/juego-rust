@@ -1,9 +1,5 @@
 use bevy::prelude::*;
 
-use crate::cards::effects::PlayerCards;
-use crate::cards::modifiers::{
-    combat_stats, heal_multiplier, pilgrim_heal_radius, sweep_width_multiplier, upgrades_for,
-};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::units::ai::{hold_line_x, needs_repath, player_front_line, steer_to_battle_line};
@@ -137,7 +133,6 @@ pub fn healed(health: Health, amount: f32) -> Health {
 
 fn deliver_sweeps(
     balance: Res<Balance>,
-    cards: Res<PlayerCards>,
     mut swings: MessageReader<Swing>,
     teams: Query<&Team>,
     targets: Query<(Entity, &Team, &Transform), With<Health>>,
@@ -151,8 +146,7 @@ fn deliver_sweeps(
         let Ok(team) = teams.get(swing.attacker) else {
             continue;
         };
-        let upgrades = upgrades_for(&cards, *team);
-        let reach = combat_stats(&balance, upgrades, swing.kind).range;
+        let reach = balance.combat(swing.kind).range;
         let enemies = targets
             .iter()
             .filter(|(_, other, _)| are_enemies(*team, **other))
@@ -161,7 +155,7 @@ fn deliver_sweeps(
             swing.from,
             swing.to,
             reach,
-            balance.lancer_sweep_half_width * sweep_width_multiplier(upgrades),
+            balance.lancer_sweep_half_width,
             enemies,
         );
         if !victims.contains(&swing.target) {
@@ -325,7 +319,6 @@ fn guide_monks(
 
 fn heal_allies(
     balance: Res<Balance>,
-    cards: Res<PlayerCards>,
     mut monks: Query<(
         Entity,
         &Team,
@@ -355,9 +348,7 @@ fn heal_allies(
         {
             continue;
         }
-        let upgrades = upgrades_for(&cards, *team);
-        let amount = balance.monk_heal * heal_multiplier(upgrades);
-        *health = healed(*health, amount);
+        *health = healed(*health, balance.monk_heal);
         cooldown.0 = stats.attack_interval;
         if (to.x - from.x).abs() > f32::EPSILON {
             facing.left = to.x < from.x;
@@ -368,27 +359,6 @@ fn heal_allies(
             from,
             to,
         });
-        let Some(radius) = pilgrim_heal_radius(upgrades) else {
-            continue;
-        };
-        for (other, other_team, other_transform, mut other_health) in &mut patients {
-            let at = other_transform.translation.truncate();
-            let eligible = other != target.0
-                && other_team == team
-                && other_health.is_wounded()
-                && !other_health.is_dead()
-                && in_range(to, at, radius);
-            if !eligible {
-                continue;
-            }
-            *other_health = healed(*other_health, amount);
-            heals.write(Healed {
-                healer: entity,
-                target: other,
-                from,
-                to: at,
-            });
-        }
     }
 }
 

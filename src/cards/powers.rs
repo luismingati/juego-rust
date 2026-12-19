@@ -15,16 +15,10 @@ impl Plugin for PowersPlugin {
         app.init_resource::<PowerCharges>()
             .add_message::<UsePower>()
             .add_message::<RechargePowers>()
-            .add_message::<DeclinePendingPower>()
             .add_message::<PowerUsed>()
             .add_systems(
                 FixedUpdate,
-                (
-                    recharge_on_planning,
-                    recharge_powers,
-                    decline_pending_power,
-                    use_powers,
-                )
+                (recharge_on_planning, recharge_powers, use_powers)
                     .chain()
                     .in_set(GameSet::Orders),
             )
@@ -50,9 +44,6 @@ fn recharge_on_planning(
         recharges.write(RechargePowers);
     }
 }
-
-#[derive(Message, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DeclinePendingPower;
 
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub struct PowerUsed {
@@ -172,15 +163,6 @@ fn recharge_powers(
     }
 }
 
-fn decline_pending_power(
-    mut declines: MessageReader<DeclinePendingPower>,
-    mut cards: ResMut<PlayerCards>,
-) {
-    if declines.read().count() > 0 {
-        cards.pending_power = None;
-    }
-}
-
 fn use_powers(
     mut commands: Commands,
     mut requests: MessageReader<UsePower>,
@@ -290,7 +272,6 @@ fn burn_wildfires(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::effects::{CardPicked, PowerReplaced};
     use crate::core::balance::Balance;
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
@@ -319,7 +300,11 @@ mod tests {
     }
 
     fn pick(sim: &mut Sim, card: CardId) {
-        sim.world_mut().write_message(CardPicked(card));
+        let slots = sim.resource::<Balance>().cards.max_power_slots;
+        sim.world_mut()
+            .resource_mut::<PlayerCards>()
+            .collection
+            .take_power(card, slots);
         sim.step();
     }
 
@@ -343,7 +328,7 @@ mod tests {
         let balance = Balance::default();
         let mut collection = CardCollection::default();
         for card in cards {
-            collection.apply_pick(*card, &balance.cards);
+            collection.take_power(*card, balance.cards.max_power_slots);
         }
         collection
     }
@@ -572,40 +557,9 @@ mod tests {
     }
 
     #[test]
-    fn fifth_power_requires_discard_or_decline() {
-        let mut sim = sim_with_powers(&[
-            CardId::ArrowRain,
-            CardId::WarCry,
-            CardId::DivineHeal,
-            CardId::Explosion,
-        ]);
-        use_power(&mut sim, 1, None);
-        pick(&mut sim, CardId::Wildfire);
-        assert_eq!(
-            sim.resource::<PlayerCards>().pending_power,
-            Some(CardId::Wildfire)
-        );
-        assert_eq!(sim.resource::<PlayerCards>().collection.powers().len(), 4);
-        sim.world_mut().write_message(PowerReplaced { slot: 1 });
-        sim.step();
-        let cards = sim.resource::<PlayerCards>();
-        assert_eq!(cards.pending_power, None);
-        assert_eq!(cards.collection.powers()[1].card, CardId::Wildfire);
-        assert_eq!(remaining(&sim, 1), 1);
-
-        pick(&mut sim, CardId::WarCry);
-        sim.world_mut().write_message(DeclinePendingPower);
-        sim.step();
-        let cards = sim.resource::<PlayerCards>();
-        assert_eq!(cards.pending_power, None);
-        assert!(cards.collection.power_slot_of(CardId::WarCry).is_none());
-    }
-
-    #[test]
     fn powers_recharge_when_planning_starts() {
         let mut sim = Sim::new_run();
-        sim.world_mut().write_message(CardPicked(CardId::Explosion));
-        sim.step();
+        pick(&mut sim, CardId::Explosion);
         sim.world_mut().write_message(UsePower {
             slot: 0,
             target: Some(Vec2::ZERO),
