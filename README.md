@@ -16,6 +16,7 @@ cargo run --features dev   # build de desenvolvimento, com linking dinâmico (co
 
 | Ação | Comando |
 |------|---------|
+| Começar a run | Botão "Começar" no Conselho |
 | Jogar uma carta | Clique na carta; construções e Melhorias pedem um clique no Lote |
 | Subir o nível de uma construção | Jogue a mesma carta de construção em cima dela (os Lotes válidos ficam em azul) |
 | Mover uma construção | Arraste-a para outro Lote, ou clique nela e depois no destino (custa ouro) |
@@ -41,7 +42,13 @@ JUEGO_SCREENSHOT=/tmp/shot.png cargo run            # salva uma captura e fecha
 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=battle cargo run   # idem, no meio de uma Batalha
 JUEGO_OFFSCREEN=1 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=victory cargo run   # renderiza fora da janela
 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_ZOOM=2 cargo run   # idem, com zoom inicial
+JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=council cargo run   # captura o Conselho com um Perfil de exemplo
+JUEGO_PROFILE=/tmp/perfil.txt cargo run             # joga com outro arquivo de Perfil
 ```
+
+## Perfil
+
+O jogo abre no Conselho, que mostra o Perfil: runs jogadas, vitórias e maior rodada alcançada. O Perfil é salvo em texto ao fim de cada run, em `JUEGO_PROFILE` se a variável estiver definida, senão em `~/Library/Application Support/juego/perfil.txt` no macOS (`$XDG_DATA_HOME/juego` ou `~/.local/share/juego` no Linux, `%APPDATA%\juego` no Windows) e, se nada disso der certo, em `perfil.txt` no diretório atual. Um arquivo corrompido ou de versão desconhecida vira um Perfil novo.
 
 ## Assets
 

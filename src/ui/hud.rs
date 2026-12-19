@@ -89,7 +89,10 @@ fn press_pause_button(
     mut pause: ResMut<NextState<PauseState>>,
 ) {
     if buttons.contains(activate.event().entity)
-        && !matches!(phase.get(), RunPhase::Victory | RunPhase::Defeat)
+        && !matches!(
+            phase.get(),
+            RunPhase::Council | RunPhase::Victory | RunPhase::Defeat
+        )
     {
         pause.set(PauseState::Paused);
     }

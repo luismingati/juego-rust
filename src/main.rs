@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use juego::game::{GameLogicPlugin, GameViewPlugin, Scenario};
+use juego::meta::profile_file::ProfileFilePlugin;
 
 fn main() {
     App::new()
@@ -21,6 +22,7 @@ fn main() {
                 scenario: Scenario::NewRun,
             },
             GameViewPlugin,
+            ProfileFilePlugin,
         ))
         .run();
 }

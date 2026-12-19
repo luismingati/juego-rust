@@ -7,6 +7,7 @@ use crate::core::CorePlugin;
 use crate::core::rng::GameRng;
 use crate::debug::DebugPlugin;
 use crate::economy::EconomyPlugin;
+use crate::meta::{MetaPlugin, MetaViewPlugin};
 use crate::rounds::{RoundsPlugin, accepting_orders, world_running};
 use crate::ui::UiPlugin;
 use crate::units::{UnitsPlugin, UnitsViewPlugin};
@@ -68,6 +69,7 @@ impl Plugin for GameLogicPlugin {
                 BoardPlugin,
                 UnitsPlugin,
                 CardsPlugin,
+                MetaPlugin,
             ));
         if !app.world().contains_resource::<GameRng>() {
             app.insert_resource(GameRng::from_clock());
@@ -85,6 +87,7 @@ impl Plugin for GameViewPlugin {
             BuildingsViewPlugin,
             BoardViewPlugin,
             UiPlugin,
+            MetaViewPlugin,
             DebugPlugin,
         ));
     }
