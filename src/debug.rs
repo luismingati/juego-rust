@@ -20,10 +20,8 @@ use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
 use crate::rounds::battle_report::{BattleReport, Hit};
 use crate::rounds::run_stats::{RunStats, TopDamage};
-use crate::rounds::waves::{EnemySpec, WaveGroup, enemy_modifiers, plan_wave};
-use crate::rounds::{
-    PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_wave_group,
-};
+use crate::rounds::waves::{Assault, EnemySpec, enemy_modifiers, plan_wave};
+use crate::rounds::{PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_assault};
 use crate::ui::pointer::cursor_world;
 use crate::units::combat::Health;
 use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
@@ -511,20 +509,20 @@ fn run_boss_demo(
     }
     let boss = std::iter::once(EnemySpec::boss(balance.waves.boss_kind));
     let escort = BOSS_DEMO_ESCORT.into_iter().map(EnemySpec::elite);
-    let group = WaveGroup {
+    let assault = Assault {
         spawn_point: BOSS_DEMO_POINT,
         units: boss.chain(escort).collect(),
     };
     let round = balance.rounds.final_round;
-    let spawned = spawn_wave_group(
+    let spawned = spawn_assault(
         &mut commands,
         &grid,
         &balance,
         Faction::Black,
         round,
-        &group,
+        &assault,
     );
-    for ((enemy, pos), spec) in spawned.enemies.into_iter().zip(&group.units) {
+    for ((enemy, pos), spec) in spawned.enemies.into_iter().zip(&assault.units) {
         let scale = enemy_modifiers(*spec, round, &balance.waves).scale;
         commands.entity(enemy).insert(
             Transform::from_translation((pos + BOSS_DEMO_SHIFT).extend(0.0))

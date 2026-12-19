@@ -9,6 +9,7 @@ use crate::core::grid::{
 use crate::game::GameSet;
 use crate::units::ai::{choose_target, needs_repath, sight_for};
 use crate::units::combat::{Health, LastAttacker, Target, in_range};
+use crate::units::role::Role;
 use crate::units::troops::HealTarget;
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
 use crate::world::map::Footprint;
@@ -20,9 +21,6 @@ impl Plugin for EnemyAiPlugin {
         app.add_systems(FixedUpdate, guide_enemies.in_set(GameSet::Ai));
     }
 }
-
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Wrecker;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Breach {
@@ -60,6 +58,36 @@ pub fn siege_target(
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SiegeGoals {
+    pub tower: Option<Entity>,
+    pub building: Option<Entity>,
+    pub castle: Option<Entity>,
+}
+
+impl SiegeGoals {
+    pub fn goal(&self, role: Role) -> Option<Entity> {
+        match role {
+            Role::Common => self.tower.or(self.castle),
+            Role::Besieger => self.tower.or(self.building).or(self.castle),
+        }
+    }
+
+    fn structure_first(&self, role: Role) -> bool {
+        role == Role::Besieger && self.tower.or(self.building).is_some()
+    }
+}
+
+pub fn role_target(
+    role: Role,
+    unit: Option<Entity>,
+    goals: SiegeGoals,
+    breach: Option<Breach>,
+) -> Option<Entity> {
+    let unit = unit.filter(|_| !goals.structure_first(role));
+    siege_target(unit, goals.goal(role), None, breach)
+}
+
 pub fn nearest_tower(from: Vec2, radius: f32, structures: &[Structure]) -> Option<Entity> {
     structures
         .iter()
@@ -75,16 +103,24 @@ pub fn nearest_tower(from: Vec2, radius: f32, structures: &[Structure]) -> Optio
         .map(|(entity, _)| entity)
 }
 
-pub fn structure_in_reach(from: Vec2, reach: f32, structures: &[Structure]) -> Option<Entity> {
-    structures
-        .iter()
+pub fn besieged_building(
+    from: Vec2,
+    radius: f32,
+    current: Option<Entity>,
+    structures: &[Structure],
+) -> Option<Entity> {
+    let buildings = || structures.iter().filter(|s| s.kind != BuildingKind::Castle);
+    if let Some(kept) = current.filter(|c| buildings().any(|s| s.entity == *c)) {
+        return Some(kept);
+    }
+    buildings()
         .map(|s| {
             (
                 s.entity,
                 distance_to_rect(from, footprint_rect(&s.footprint)),
             )
         })
-        .filter(|(_, distance)| *distance <= reach)
+        .filter(|(_, distance)| *distance <= radius)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(entity, _)| entity)
 }
@@ -211,7 +247,7 @@ type EnemyBrain<'a> = (
     Option<&'a Breach>,
     Option<&'a mut March>,
     Has<HealTarget>,
-    Has<Wrecker>,
+    Option<&'a Role>,
 );
 
 fn guide_enemies(
@@ -257,7 +293,7 @@ fn guide_enemies(
         breach,
         mut march,
         healing,
-        wrecker,
+        role,
     ) in &mut brains
     {
         if *team != Team::Enemy {
@@ -299,25 +335,16 @@ fn guide_enemies(
         let current = target.and_then(|t| position_of(t.0));
         let retaliation = attacker.and_then(|a| position_of(a.0)).map(|(e, _)| e);
         let foe = choose_target(pos, sight, current, &players, retaliation);
-        let tower = nearest_tower(pos, sight.detection, &structures);
-        let castle = siege.castle().map(|c| c.entity);
-        let smashed = wrecker
-            .then(|| structure_in_reach(pos, stats.range, &structures))
-            .flatten();
+        let role = role.copied().unwrap_or_default();
+        let goals = SiegeGoals {
+            tower: nearest_tower(pos, sight.detection, &structures),
+            building: (role == Role::Besieger)
+                .then(|| besieged_building(pos, sight.detection, target.map(|t| t.0), &structures))
+                .flatten(),
+            castle: siege.castle().map(|c| c.entity),
+        };
 
-        if foe.is_none()
-            && let Some(building) = smashed
-        {
-            if target.map(|t| t.0) != Some(building) {
-                unit.insert(Target(building));
-            }
-            if move_target.is_some() {
-                unit.remove::<(MoveTarget, Path)>();
-            }
-            continue;
-        }
-
-        let Some(chosen) = siege_target(foe, tower, castle, valid_breach) else {
+        let Some(chosen) = role_target(role, foe, goals, valid_breach) else {
             if target.is_some() {
                 unit.remove::<Target>();
             }
@@ -343,7 +370,7 @@ fn guide_enemies(
         if !matches!(approach, Approach::Blocked) {
             continue;
         }
-        let goal = tower.or(castle).and_then(|g| siege.structure(g));
+        let goal = goals.goal(role).and_then(|g| siege.structure(g));
         if let Some(found) = goal.and_then(|goal| siege.breach_toward(pos, goal)) {
             unit.insert((found, Target(found.obstacle)));
         }
@@ -412,6 +439,99 @@ mod tests {
             siege_target(Some(entity(1)), None, castle, Some(breach)),
             Some(entity(1))
         );
+    }
+
+    fn goals(tower: Option<u32>, building: Option<u32>, castle: Option<u32>) -> SiegeGoals {
+        SiegeGoals {
+            tower: tower.map(entity),
+            building: building.map(entity),
+            castle: castle.map(entity),
+        }
+    }
+
+    #[test]
+    fn common_enemies_keep_units_then_towers_then_castle() {
+        let unit = Some(entity(1));
+        let all = goals(Some(2), Some(4), Some(3));
+        assert_eq!(role_target(Role::Common, unit, all, None), unit);
+        assert_eq!(role_target(Role::Common, None, all, None), Some(entity(2)));
+        let no_tower = goals(None, Some(4), Some(3));
+        assert_eq!(
+            role_target(Role::Common, None, no_tower, None),
+            Some(entity(3))
+        );
+    }
+
+    #[test]
+    fn besiegers_put_towers_and_buildings_before_units() {
+        let unit = Some(entity(1));
+        let besieger = Role::Besieger;
+        assert_eq!(
+            role_target(besieger, unit, goals(Some(2), Some(4), Some(3)), None),
+            Some(entity(2))
+        );
+        assert_eq!(
+            role_target(besieger, unit, goals(None, Some(4), Some(3)), None),
+            Some(entity(4))
+        );
+        assert_eq!(
+            role_target(besieger, unit, goals(None, None, Some(3)), None),
+            unit
+        );
+        assert_eq!(
+            role_target(besieger, None, goals(None, None, Some(3)), None),
+            Some(entity(3))
+        );
+    }
+
+    #[test]
+    fn besiegers_breach_toward_the_building_they_want() {
+        let breach = Breach {
+            obstacle: entity(9),
+            toward: entity(4),
+        };
+        let wanted = goals(None, Some(4), Some(3));
+        assert_eq!(
+            role_target(Role::Besieger, None, wanted, Some(breach)),
+            Some(entity(9))
+        );
+        assert_eq!(wanted.goal(Role::Besieger), Some(entity(4)));
+        assert_eq!(wanted.goal(Role::Common), Some(entity(3)));
+    }
+
+    fn structure(n: u32, kind: BuildingKind, min: IVec2) -> Structure {
+        Structure {
+            entity: entity(n),
+            kind,
+            footprint: Footprint {
+                min,
+                size: IVec2::ONE,
+            },
+            health: 100.0,
+        }
+    }
+
+    #[test]
+    fn besieged_building_keeps_its_choice_and_ignores_the_castle() {
+        let castle = structure(1, BuildingKind::Castle, IVec2::new(5, 5));
+        let near = structure(2, BuildingKind::House, IVec2::new(7, 5));
+        let far = structure(3, BuildingKind::House, IVec2::new(9, 5));
+        let structures = [castle, near, far];
+        let from = tile_center(IVec2::new(6, 5));
+        let radius = 4.0 * crate::world::map::TILE;
+        assert_eq!(
+            besieged_building(from, radius, None, &structures),
+            Some(entity(2))
+        );
+        assert_eq!(
+            besieged_building(from, radius, Some(entity(3)), &structures),
+            Some(entity(3))
+        );
+        assert_eq!(
+            besieged_building(from, radius, Some(entity(1)), &structures),
+            Some(entity(2))
+        );
+        assert_eq!(besieged_building(from, 10.0, None, &[castle]), None);
     }
 
     fn wall(grid: &mut Grid, x: i32, ys: std::ops::Range<i32>, owner: Entity) {
@@ -604,18 +724,18 @@ mod tests {
 
     fn spawn_boss(sim: &mut Sim, tile: IVec2) -> Entity {
         let balance = sim.resource::<Balance>();
-        let group = crate::rounds::waves::WaveGroup {
+        let assault = crate::rounds::waves::Assault {
             spawn_point: 0,
             units: vec![crate::rounds::waves::EnemySpec::boss(UnitKind::Lancer)],
         };
         let mut commands = sim.world_mut().commands();
-        let spawned = crate::rounds::spawn_wave_group(
+        let spawned = crate::rounds::spawn_assault(
             &mut commands,
             &Grid::default(),
             &balance,
             crate::units::Faction::Black,
             15,
-            &group,
+            &assault,
         );
         sim.world_mut().flush();
         let boss = spawned.enemies[0].0;
@@ -634,11 +754,66 @@ mod tests {
             .map(|y| sim.spawn_building(BuildingKind::House, IVec2::new(14, y)))
             .collect();
         let boss = spawn_boss(&mut sim, IVec2::new(24, 10));
-        assert!(sim.has::<Wrecker>(boss));
+        assert_eq!(sim.get::<Role>(boss), Role::Besieger);
         let smashed = sim.run_until(60.0, |sim| houses.iter().any(|h| !sim.is_alive(*h)));
         assert!(smashed, "the boss walked past every house");
         let hit = sim.run_until(60.0, |sim| castle_hurt(sim, castle));
         assert!(hit);
+    }
+
+    fn spawn_besieger(sim: &mut Sim, kind: UnitKind, tile: IVec2) -> Entity {
+        let besieger = sim.spawn_enemy(kind, tile);
+        sim.world_mut().entity_mut(besieger).insert(Role::Besieger);
+        besieger
+    }
+
+    #[test]
+    fn besieger_attacks_a_nearby_tower_before_a_nearby_troop() {
+        let mut sim = Sim::with_balance(|b| {
+            b.tower_attack.damage = 0.0;
+            b.warrior_combat.max_health = 10_000.0;
+        });
+        let castle = sim.spawn_castle();
+        let tower = sim.spawn_building(BuildingKind::Tower, IVec2::new(17, 13));
+        let troop = sim.spawn_player(UnitKind::Monk, IVec2::new(20, 10));
+        spawn_besieger(&mut sim, UnitKind::Warrior, IVec2::new(21, 10));
+        let hit = sim.run_until(15.0, |sim| !untouched(sim, tower));
+        assert!(hit, "the besieger never hit the tower");
+        assert!(!sim.get::<Health>(troop).is_wounded());
+        assert!(untouched(&sim, castle));
+    }
+
+    #[test]
+    fn common_enemy_attacks_the_troop_before_the_tower() {
+        let mut sim = Sim::with_balance(|b| b.tower_attack.damage = 0.0);
+        let tower = sim.spawn_building(BuildingKind::Tower, IVec2::new(17, 13));
+        let troop = sim.spawn_player(UnitKind::Monk, IVec2::new(20, 10));
+        sim.spawn_enemy(UnitKind::Warrior, IVec2::new(21, 10));
+        let hit = sim.run_until(15.0, |sim| sim.get::<Health>(troop).is_wounded());
+        assert!(hit);
+        assert!(untouched(&sim, tower));
+    }
+
+    #[test]
+    fn blocked_besieger_breaks_a_building_to_reach_its_tower() {
+        let mut sim = Sim::with_balance(|b| {
+            b.house.size = IVec2::ONE;
+            b.house.max_health = 30.0;
+            b.tower_attack.damage = 0.0;
+        });
+        let tower = sim.spawn_building(BuildingKind::Tower, IVec2::new(14, 9));
+        let footprint = sim.get::<Footprint>(tower);
+        let houses: Vec<Entity> = ring_around(footprint.min, footprint.size)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|tile| sim.spawn_building(BuildingKind::House, tile))
+            .collect();
+        spawn_besieger(&mut sim, UnitKind::Warrior, IVec2::new(19, 10));
+        let hit = sim.run_until(40.0, |sim| !untouched(sim, tower));
+        assert!(hit, "the besieger never opened a way to the tower");
+        let fallen = houses.iter().filter(|h| !sim.is_alive(**h)).count();
+        assert!(fallen >= 1);
+        assert!(fallen < houses.len());
     }
 
     #[test]

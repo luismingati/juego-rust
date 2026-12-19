@@ -20,11 +20,10 @@ use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::restart::RunSetup;
 use crate::rounds::speed::FinalBlow;
 use crate::rounds::waves::{
-    EnemySpec, WaveBalance, WaveGroup, WavePlan, admit_group, enemy_faction, enemy_modifiers,
-    enemy_points, group_entry_delay, plan_wave,
+    Assault, EnemySpec, WaveBalance, WavePlan, admit_assault, assault_entry_delay, enemy_faction,
+    enemy_modifiers, enemy_points, plan_wave,
 };
 use crate::units::combat::{DamageScale, Health, despawn_dead};
-use crate::units::enemy_ai::Wrecker;
 use crate::units::{Faction, Team, Unit, spawn_unit};
 use crate::world::map::walkable_rect;
 
@@ -48,7 +47,7 @@ impl Plugin for RoundsPlugin {
             .add_message::<BattleEnded>()
             .add_message::<StartBattle>()
             .add_message::<LeaveSpoils>()
-            .add_message::<WaveGroupSpawned>()
+            .add_message::<AssaultSpawned>()
             .add_systems(RunSetup, begin_run)
             .add_systems(OnEnter(RunPhase::Planning), begin_planning)
             .add_systems(OnEnter(RunPhase::Battle), begin_battle)
@@ -67,7 +66,7 @@ impl Plugin for RoundsPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                release_wave_groups
+                release_assaults
                     .in_set(GameSet::Economy)
                     .run_if(in_state(RunPhase::Battle)),
             )
@@ -170,24 +169,24 @@ impl Default for RoundState {
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct WaveSchedule {
     pub plan: Option<WavePlan>,
-    pub next_group: usize,
+    pub next_assault: usize,
     pub elapsed: f32,
-    pub held: Vec<WaveGroup>,
+    pub held: Vec<Assault>,
 }
 
 impl WaveSchedule {
-    pub fn pending_groups(&self) -> &[WaveGroup] {
+    pub fn pending_assaults(&self) -> &[Assault] {
         self.plan
             .as_ref()
-            .and_then(|plan| plan.groups.get(self.next_group..))
+            .and_then(|plan| plan.assaults.get(self.next_assault..))
             .unwrap_or_default()
     }
 
     pub fn pending_specs(&self) -> impl Iterator<Item = EnemySpec> + '_ {
-        self.pending_groups()
+        self.pending_assaults()
             .iter()
             .chain(&self.held)
-            .flat_map(|group| group.units.iter().copied())
+            .flat_map(|assault| assault.units.iter().copied())
     }
 
     pub fn pending_units(&self) -> usize {
@@ -196,7 +195,7 @@ impl WaveSchedule {
 
     pub fn cancel_pending(&mut self) {
         if let Some(plan) = &self.plan {
-            self.next_group = plan.groups.len();
+            self.next_assault = plan.assaults.len();
         }
         self.held.clear();
     }
@@ -232,7 +231,7 @@ pub struct StartBattle;
 pub struct LeaveSpoils;
 
 #[derive(Message, Clone, Debug, PartialEq)]
-pub struct WaveGroupSpawned {
+pub struct AssaultSpawned {
     pub spawn_point: usize,
     pub faction: Faction,
     pub enemies: Vec<(Entity, Vec2)>,
@@ -329,18 +328,18 @@ pub fn run_active(phase: Res<State<RunPhase>>) -> bool {
     )
 }
 
-pub fn spawn_wave_group(
+pub fn spawn_assault(
     commands: &mut Commands,
     grid: &Grid,
     balance: &Balance,
     faction: Faction,
     round: u32,
-    group: &WaveGroup,
-) -> WaveGroupSpawned {
-    let center = spawn_point_position(grid, group.spawn_point);
+    assault: &Assault,
+) -> AssaultSpawned {
+    let center = spawn_point_position(grid, assault.spawn_point);
     let bounds = walkable_rect();
-    let offsets = formation_offsets(group.units.len(), balance.formation_spacing);
-    let enemies = group
+    let offsets = formation_offsets(assault.units.len(), balance.formation_spacing);
+    let enemies = assault
         .units
         .iter()
         .zip(offsets)
@@ -349,10 +348,8 @@ pub fn spawn_wave_group(
             let modifiers = enemy_modifiers(*spec, round, &balance.waves);
             let faction = enemy_faction(*spec, faction);
             let enemy = spawn_unit(commands, spec.kind, Team::Enemy, faction, pos);
-            if spec.boss {
-                commands.entity(enemy).insert(Wrecker);
-            }
             commands.entity(enemy).insert((
+                spec.role,
                 WaveEnemy { spec: *spec, round },
                 UnscaledHealth,
                 DamageScale(modifiers.damage),
@@ -362,8 +359,8 @@ pub fn spawn_wave_group(
             (enemy, pos)
         })
         .collect();
-    WaveGroupSpawned {
-        spawn_point: group.spawn_point,
+    AssaultSpawned {
+        spawn_point: assault.spawn_point,
         faction,
         enemies,
     }
@@ -389,7 +386,7 @@ pub fn begin_planning(
     };
     *schedule = WaveSchedule {
         plan: Some(plan),
-        next_group: 0,
+        next_assault: 0,
         elapsed: 0.0,
         held: Vec::new(),
     };
@@ -402,7 +399,7 @@ fn begin_battle(
     mut started: MessageWriter<BattleStarted>,
 ) {
     round.last_leak = 0.0;
-    schedule.next_group = 0;
+    schedule.next_assault = 0;
     schedule.elapsed = 0.0;
     schedule.held.clear();
     started.write(BattleStarted { round: round.round });
@@ -466,7 +463,7 @@ pub fn leave_spoils(
     }
 }
 
-fn release_wave_groups(
+fn release_assaults(
     mut commands: Commands,
     time: Res<Time>,
     balance: Res<Balance>,
@@ -474,28 +471,28 @@ fn release_wave_groups(
     round: Res<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
     units: Query<(&Team, &Health), With<Unit>>,
-    mut spawned: MessageWriter<WaveGroupSpawned>,
+    mut spawned: MessageWriter<AssaultSpawned>,
 ) {
     let Some(plan) = schedule.plan.clone() else {
         return;
     };
     let mut ready = std::mem::take(&mut schedule.held);
-    while let Some(group) = plan.groups.get(schedule.next_group) {
-        if group_entry_delay(schedule.next_group, &balance.waves) > schedule.elapsed {
+    while let Some(assault) = plan.assaults.get(schedule.next_assault) {
+        if assault_entry_delay(schedule.next_assault, &balance.waves) > schedule.elapsed {
             break;
         }
-        ready.push(group.clone());
-        schedule.next_group += 1;
+        ready.push(assault.clone());
+        schedule.next_assault += 1;
     }
     let mut alive = units
         .iter()
         .filter(|(team, health)| **team == Team::Enemy && !health.is_dead())
         .count();
-    for group in ready {
-        let (entering, waiting) = admit_group(&group, alive, balance.waves.max_alive_enemies);
+    for assault in ready {
+        let (entering, waiting) = admit_assault(&assault, alive, balance.waves.max_alive_enemies);
         if !entering.units.is_empty() {
             alive += entering.units.len();
-            spawned.write(spawn_wave_group(
+            spawned.write(spawn_assault(
                 &mut commands,
                 &grid,
                 &balance,
@@ -845,13 +842,13 @@ mod tests {
     }
 
     #[test]
-    fn later_groups_enter_after_their_delay() {
-        let mut sim = rounds_sim_with(|b| b.waves.units_per_group = 1);
+    fn later_assaults_enter_after_their_delay() {
+        let mut sim = rounds_sim_with(|b| b.waves.units_per_assault = 1);
         sim.hold_the_line();
         battle(&mut sim);
         sim.run_until(1.0, |sim| !enemies(sim).is_empty());
         assert_eq!(enemies(&mut sim).len(), 1);
-        let interval = sim.resource::<Balance>().waves.group_interval_secs;
+        let interval = sim.resource::<Balance>().waves.assault_interval_secs;
         sim.run_secs(interval + 0.1);
         assert_eq!(enemies(&mut sim).len(), 2);
     }
@@ -860,18 +857,18 @@ mod tests {
     fn elite_enemies_get_more_health() {
         let mut sim = rounds_sim();
         let mut commands = sim.world_mut().commands();
-        let group = WaveGroup {
+        let assault = Assault {
             spawn_point: 0,
             units: vec![EnemySpec::elite(UnitKind::Warrior)],
         };
         let balance = Balance::default();
-        let spawned = spawn_wave_group(
+        let spawned = spawn_assault(
             &mut commands,
             &Grid::default(),
             &balance,
             Faction::Black,
             1,
-            &group,
+            &assault,
         );
         sim.world_mut().flush();
         sim.step();
@@ -993,25 +990,25 @@ mod tests {
         assert_eq!(phase(&sim), RunPhase::Planning);
     }
 
-    fn spawn_group(
+    fn spawn_assault_of(
         sim: &mut Sim,
         faction: Faction,
         round: u32,
         units: Vec<EnemySpec>,
     ) -> Vec<Entity> {
         let balance = sim.resource::<Balance>();
-        let group = WaveGroup {
+        let assault = Assault {
             spawn_point: 0,
             units,
         };
         let mut commands = sim.world_mut().commands();
-        let spawned = spawn_wave_group(
+        let spawned = spawn_assault(
             &mut commands,
             &Grid::default(),
             &balance,
             faction,
             round,
-            &group,
+            &assault,
         );
         sim.world_mut().flush();
         sim.step();
@@ -1019,10 +1016,10 @@ mod tests {
     }
 
     #[test]
-    fn wave_enters_in_spaced_groups_and_respects_the_alive_cap() {
+    fn wave_enters_in_spaced_assaults_and_respects_the_alive_cap() {
         let mut sim = rounds_sim_with(|b| {
-            b.waves.units_per_group = 2;
-            b.waves.group_interval_secs = 2.0;
+            b.waves.units_per_assault = 2;
+            b.waves.assault_interval_secs = 2.0;
             b.waves.max_alive_enemies = 3;
         });
         sim.world_mut().resource_mut::<RoundState>().round = 4;
@@ -1061,7 +1058,7 @@ mod tests {
     #[test]
     fn elites_and_boss_wear_black_and_boss_is_bigger() {
         let mut sim = rounds_sim();
-        let spawned = spawn_group(
+        let spawned = spawn_assault_of(
             &mut sim,
             Faction::Red,
             15,
@@ -1087,7 +1084,7 @@ mod tests {
     fn first_hit(sim: &mut Sim, spec: EnemySpec, tile: IVec2) -> f32 {
         let target = sim.spawn_player(UnitKind::Warrior, tile);
         let max = sim.get::<Health>(target).max;
-        let enemy = spawn_group(sim, Faction::Red, 1, vec![spec])[0];
+        let enemy = spawn_assault_of(sim, Faction::Red, 1, vec![spec])[0];
         let near = tile_center(tile) + Vec2::new(TILE * 0.5, 0.0);
         sim.edit::<Transform>(enemy, |t| t.translation = near.extend(0.0));
         let hit = sim.run_until(5.0, |sim| sim.get::<Health>(target).current < max);
@@ -1118,7 +1115,7 @@ mod tests {
 
     fn boss_round_sim(edit: impl FnOnce(&mut Balance)) -> Sim {
         let mut sim = Sim::with_balance(|b| {
-            b.waves.group_interval_secs = 0.1;
+            b.waves.assault_interval_secs = 0.1;
             b.waves.max_alive_enemies = 500;
             edit(b);
         });
@@ -1165,7 +1162,10 @@ mod tests {
         assert_eq!(sim.get::<UnitKind>(boss), UnitKind::Lancer);
         assert_eq!(sim.get::<Faction>(boss), Faction::Black);
         assert!((sim.get::<Transform>(boss).scale.x - 1.6).abs() < 1e-6);
-        assert!(sim.has::<Wrecker>(boss));
+        assert_eq!(
+            sim.get::<crate::units::role::Role>(boss),
+            crate::units::role::Role::Besieger
+        );
 
         let balance = sim.resource::<Balance>().waves;
         let escort_points: f32 = wave

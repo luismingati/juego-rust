@@ -416,7 +416,7 @@ mod tests {
     }
 
     fn battle_matches_preview(round: u32) {
-        let mut sim = Sim::with_balance(|b| b.waves.group_interval_secs = 0.5);
+        let mut sim = Sim::with_balance(|b| b.waves.assault_interval_secs = 0.5);
         sim.spawn_castle();
         sim.world_mut().resource_mut::<RoundState>().round = round;
         sim.start_rounds();
@@ -459,6 +459,7 @@ mod tests {
                 kind: *kind,
                 elite: *elite,
                 boss: *boss,
+                role: Default::default(),
             };
             assert_eq!(*faction, enemy_faction(spec, preview.faction));
             points.push(*point);

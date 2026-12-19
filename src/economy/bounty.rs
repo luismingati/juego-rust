@@ -84,19 +84,19 @@ fn pay_kill_gold(
 mod tests {
     use super::*;
     use crate::core::sim::Sim;
-    use crate::rounds::waves::{EnemySpec, WaveGroup};
-    use crate::rounds::{StartBattle, spawn_wave_group};
+    use crate::rounds::waves::{Assault, EnemySpec};
+    use crate::rounds::{StartBattle, spawn_assault};
     use crate::units::{Faction, UnitKind};
 
     fn spawn_enemy(sim: &mut Sim, spec: EnemySpec) -> Entity {
         let balance = sim.resource::<Balance>();
         let grid = sim.resource::<crate::core::grid::Grid>();
-        let group = WaveGroup {
+        let assault = Assault {
             spawn_point: 0,
             units: vec![spec],
         };
         let mut commands = sim.world_mut().commands();
-        let spawned = spawn_wave_group(&mut commands, &grid, &balance, Faction::Red, 1, &group);
+        let spawned = spawn_assault(&mut commands, &grid, &balance, Faction::Red, 1, &assault);
         sim.world_mut().flush();
         sim.step();
         spawned.enemies[0].0
