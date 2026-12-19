@@ -10,6 +10,7 @@ use crate::balance::Balance;
 use crate::camera::MainCamera;
 use crate::card_effects::{CardPicked, PlayerCards, PowerReplaced};
 use crate::card_offer::CardOffer;
+use crate::card_view::card_art;
 use crate::cards::CardId;
 use crate::combat::EffectLifetime;
 use crate::command_bar::{FallbackCursor, Placement, PointerOverUi};
@@ -21,6 +22,10 @@ use crate::powers::{
 };
 use crate::selection::{WorldInput, cursor_world};
 use crate::sprites::{Sheet, y_sort_z};
+use crate::ui_kit::{
+    ALERT_INK, CREAM, MUTED_CREAM, Skin, Tone, bold_text, centered_text, kit_button, set_display,
+    set_text, shadowed_text, skin_image, slot_image, text,
+};
 use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
 
 pub struct PowersViewPlugin;
@@ -139,21 +144,16 @@ const DEBUG_POWERS: [CardId; 4] = [
 ];
 const DEBUG_EXTRA_POWERS: [CardId; 2] = [CardId::Wildfire, CardId::Explosion];
 
-const PANEL_COLOR: Color = Color::srgba(0.12, 0.09, 0.07, 0.9);
-const SLOT_COLOR: Color = Color::srgb(0.32, 0.22, 0.14);
-const SLOT_HOVER_COLOR: Color = Color::srgb(0.45, 0.32, 0.2);
-const SLOT_AIMING_COLOR: Color = Color::srgb(0.55, 0.38, 0.18);
-const SLOT_EMPTY_COLOR: Color = Color::srgba(0.2, 0.17, 0.15, 0.6);
-const SLOT_SPENT_COLOR: Color = Color::srgb(0.2, 0.17, 0.15);
-const SLOT_BORDER_COLOR: Color = Color::srgb(0.18, 0.13, 0.09);
+const SLOT_SIZE: f32 = 70.0;
+const SLOT_ART: f32 = 34.0;
+const SLOT_EMPTY_ALPHA: f32 = 0.55;
+const AIM_BORDER_COLOR: Color = Color::srgb(1.0, 0.85, 0.35);
 const DISCARD_BORDER_COLOR: Color = Color::srgb(1.0, 0.45, 0.35);
-const TEXT_COLOR: Color = Color::srgb(0.98, 0.94, 0.84);
-const DIM_TEXT_COLOR: Color = Color::srgb(0.55, 0.5, 0.45);
+const SPENT_COLOR: Color = Color::srgba(0.06, 0.04, 0.03, 0.85);
 const KEY_TEXT_COLOR: Color = Color::srgb(1.0, 0.85, 0.4);
-const WARNING_COLOR: Color = Color::srgb(1.0, 0.55, 0.4);
-const SLOT_WIDTH: f32 = 112.0;
-const SLOT_HEIGHT: f32 = 62.0;
-const NAME_SIZE: f32 = 16.0;
+const PANEL_BOTTOM: f32 = 26.0;
+const PANEL_RIGHT: f32 = 28.0;
+const NAME_SIZE: f32 = 11.0;
 const SMALL_SIZE: f32 = 12.0;
 
 const DAMAGE_AIM_COLOR: Color = Color::srgba(1.0, 0.4, 0.25, 0.9);
@@ -204,6 +204,12 @@ enum SlotText {
     Uses(usize),
 }
 
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct SlotArt(usize);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct SpentCover(usize);
+
 #[derive(Component)]
 struct FallingArrow {
     landing: Vec2,
@@ -214,16 +220,7 @@ struct FallingArrow {
 type CameraQuery<'w, 's> =
     Single<'w, 's, (&'static Camera, &'static GlobalTransform), With<MainCamera>>;
 
-fn text(content: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (
-        Text::new(content),
-        TextFont::from_font_size(size),
-        TextColor(color),
-        TextLayout::justify(Justify::Center),
-    )
-}
-
-fn spawn_power_panel(mut commands: Commands) {
+fn spawn_power_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
     let root = commands
         .spawn((
             Name::new("PowerPanel"),
@@ -231,103 +228,143 @@ fn spawn_power_panel(mut commands: Commands) {
             Hovered::default(),
             Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(10.0),
-                right: Val::Px(10.0),
+                bottom: Val::Px(PANEL_BOTTOM),
+                right: Val::Px(PANEL_RIGHT),
                 flex_direction: FlexDirection::Column,
-                align_items: AlignItems::FlexEnd,
-                row_gap: Val::Px(6.0),
+                align_items: AlignItems::FlexStart,
+                row_gap: Val::Px(4.0),
                 ..default()
             },
         ))
         .id();
-    spawn_discard_notice(&mut commands, root);
-    let grid = commands
+    spawn_discard_notice(&mut commands, &asset_server, root);
+    commands.spawn((text("PODERES", SMALL_SIZE, CREAM), ChildOf(root)));
+    let row = commands
         .spawn((
             Node {
-                display: Display::Grid,
-                grid_template_columns: RepeatedGridTrack::px(2, SLOT_WIDTH),
-                row_gap: Val::Px(6.0),
                 column_gap: Val::Px(6.0),
-                padding: UiRect::all(Val::Px(8.0)),
-                border_radius: BorderRadius::all(Val::Px(8.0)),
                 ..default()
             },
-            BackgroundColor(PANEL_COLOR),
             ChildOf(root),
         ))
         .id();
     for slot in 0..SLOT_KEYS.len() {
-        spawn_slot(&mut commands, grid, slot);
+        spawn_slot(&mut commands, &asset_server, row, slot);
     }
+    commands.spawn((
+        text(
+            "Teclas 1–4 · clique no mapa para o alvo",
+            SMALL_SIZE,
+            MUTED_CREAM,
+        ),
+        ChildOf(root),
+    ));
 }
 
-fn spawn_discard_notice(commands: &mut Commands, root: Entity) {
+fn spawn_discard_notice(commands: &mut Commands, asset_server: &AssetServer, root: Entity) {
     commands
         .spawn((
             DiscardNotice,
             Node {
                 display: Display::None,
-                width: Val::Px(SLOT_WIDTH * 2.0 + 22.0),
+                width: Val::Px(SLOT_SIZE * 4.0 + 18.0),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 row_gap: Val::Px(6.0),
-                padding: UiRect::all(Val::Px(8.0)),
-                border_radius: BorderRadius::all(Val::Px(8.0)),
+                margin: UiRect::bottom(Val::Px(6.0)),
+                padding: UiRect::new(Val::Px(18.0), Val::Px(18.0), Val::Px(14.0), Val::Px(16.0)),
                 ..default()
             },
-            BackgroundColor(PANEL_COLOR),
+            skin_image(asset_server, Skin::Paper),
             ChildOf(root),
         ))
         .with_children(|notice| {
-            notice.spawn((DiscardText, text("", SMALL_SIZE + 2.0, WARNING_COLOR)));
+            notice.spawn((DiscardText, centered_text("", SMALL_SIZE + 2.0, ALERT_INK)));
             notice
                 .spawn((
-                    Button,
-                    Hovered::default(),
                     PowerButton::Decline,
+                    kit_button(asset_server, Tone::Red),
                     Node {
-                        padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
-                        border_radius: BorderRadius::all(Val::Px(6.0)),
+                        width: Val::Px(130.0),
+                        height: Val::Px(38.0),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        padding: UiRect::bottom(Val::Px(3.0)),
                         ..default()
                     },
-                    BackgroundColor(SLOT_COLOR),
                 ))
-                .with_child(text("Desistir", NAME_SIZE, TEXT_COLOR));
+                .with_child(bold_text("Desistir", 16.0));
         });
 }
 
-fn spawn_slot(commands: &mut Commands, parent: Entity, slot: usize) {
+fn spawn_slot(commands: &mut Commands, asset_server: &AssetServer, parent: Entity, slot: usize) {
     commands
         .spawn((
             Button,
             Hovered::default(),
             PowerButton::Slot(slot),
             Node {
-                width: Val::Px(SLOT_WIDTH),
-                height: Val::Px(SLOT_HEIGHT),
+                width: Val::Px(SLOT_SIZE),
+                height: Val::Px(SLOT_SIZE),
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 border: UiRect::all(Val::Px(2.0)),
-                border_radius: BorderRadius::all(Val::Px(6.0)),
+                border_radius: BorderRadius::all(Val::Px(8.0)),
                 ..default()
             },
-            BackgroundColor(SLOT_EMPTY_COLOR),
-            BorderColor::all(SLOT_BORDER_COLOR),
+            slot_image(asset_server),
+            BorderColor::all(Color::NONE),
             ChildOf(parent),
         ))
         .with_children(|button| {
             button.spawn((
-                text(format!("{}", slot + 1), SMALL_SIZE, KEY_TEXT_COLOR),
+                shadowed_text(format!("{}", slot + 1), SMALL_SIZE, KEY_TEXT_COLOR),
                 Node {
                     position_type: PositionType::Absolute,
-                    top: Val::Px(2.0),
+                    top: Val::Px(3.0),
                     left: Val::Px(6.0),
                     ..default()
                 },
             ));
-            button.spawn((SlotText::Name(slot), text("", NAME_SIZE, TEXT_COLOR)));
-            button.spawn((SlotText::Uses(slot), text("", SMALL_SIZE, TEXT_COLOR)));
+            button.spawn((
+                SlotArt(slot),
+                ImageNode::default(),
+                Node {
+                    height: Val::Px(SLOT_ART),
+                    max_width: Val::Px(SLOT_ART * 1.4),
+                    ..default()
+                },
+            ));
+            button.spawn((SlotText::Name(slot), bold_text("", NAME_SIZE)));
+            button.spawn((
+                SlotText::Uses(slot),
+                bold_text("", SMALL_SIZE),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(3.0),
+                    right: Val::Px(6.0),
+                    ..default()
+                },
+            ));
+            button
+                .spawn((
+                    SpentCover(slot),
+                    Node {
+                        display: Display::None,
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(4.0),
+                        right: Val::Px(4.0),
+                        top: Val::Px(18.0),
+                        bottom: Val::Px(4.0),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border_radius: BorderRadius::all(Val::Px(6.0)),
+                        ..default()
+                    },
+                    BackgroundColor(SPENT_COLOR),
+                ))
+                .with_child(bold_text(RECHARGE_LABEL, 10.0));
         });
 }
 
@@ -444,81 +481,93 @@ fn swallow_panel_clicks(
     }
 }
 
+type SlotParts<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static PowerButton,
+        &'static Hovered,
+        &'static mut ImageNode,
+        &'static mut BorderColor,
+    ),
+    Without<SlotArt>,
+>;
+
+#[allow(clippy::too_many_arguments)]
 fn refresh_power_panel(
+    asset_server: Res<AssetServer>,
     cards: Res<PlayerCards>,
     charges: Res<PowerCharges>,
     aim: Res<PowerAim>,
-    mut slots: Query<(
-        &PowerButton,
-        &Hovered,
-        &mut BackgroundColor,
-        Option<&mut BorderColor>,
-    )>,
-    mut texts: Query<(&SlotText, &mut Text, &mut TextColor)>,
-    mut notice: Single<&mut Node, With<DiscardNotice>>,
+    mut slots: SlotParts,
+    mut arts: Query<(&SlotArt, &mut ImageNode, &mut Node), Without<PowerButton>>,
+    mut covers: Query<(&SpentCover, &mut Node), (Without<SlotArt>, Without<DiscardNotice>)>,
+    mut texts: Query<(&SlotText, &mut Text)>,
+    mut notice: Single<&mut Node, (With<DiscardNotice>, Without<SlotArt>)>,
     mut prompt: Single<&mut Text, (With<DiscardText>, Without<SlotText>)>,
 ) {
     let pending = cards.pending_power;
-    for (button, hovered, mut background, border) in &mut slots {
+    for (button, hovered, mut image, mut border) in &mut slots {
         let PowerButton::Slot(slot) = *button else {
-            background.0 = if hovered.get() {
-                SLOT_HOVER_COLOR
-            } else {
-                SLOT_COLOR
-            };
             continue;
         };
         let state = slot_state(&cards, &charges, slot);
-        background.0 = match state {
-            None => SLOT_EMPTY_COLOR,
-            Some(_) if aim.0 == Some(slot) => SLOT_AIMING_COLOR,
-            Some(_) if hovered.get() => SLOT_HOVER_COLOR,
-            Some((_, 0)) if pending.is_none() => SLOT_SPENT_COLOR,
-            Some(_) => SLOT_COLOR,
+        let alpha = match state {
+            None => SLOT_EMPTY_ALPHA,
+            Some(_) if hovered.get() => 0.85,
+            Some(_) => 1.0,
         };
-        if let Some(mut border) = border {
-            let color = if pending.is_some() && state.is_some() {
-                DISCARD_BORDER_COLOR
-            } else {
-                SLOT_BORDER_COLOR
-            };
-            *border = BorderColor::all(color);
+        if image.color.alpha() != alpha {
+            image.color = Color::WHITE.with_alpha(alpha);
+        }
+        let color = match state {
+            Some(_) if pending.is_some() => DISCARD_BORDER_COLOR,
+            Some(_) if aim.0 == Some(slot) => AIM_BORDER_COLOR,
+            _ => Color::NONE,
+        };
+        let wanted = BorderColor::all(color);
+        if *border != wanted {
+            *border = wanted;
         }
     }
-    for (part, mut content, mut color) in &mut texts {
+    for (art, mut image, mut node) in &mut arts {
+        let power = cards.collection.powers().get(art.0).map(|power| power.card);
+        set_display(&mut node, power.is_some());
+        let Some(card) = power else {
+            continue;
+        };
+        let wanted = card_art(card);
+        let rect = wanted
+            .frame
+            .map(|[x0, y0, x1, y1]| Rect::new(x0, y0, x1, y1));
+        let handle = asset_server.load(wanted.path);
+        if image.image != handle || image.rect != rect {
+            image.image = handle;
+            image.rect = rect;
+        }
+    }
+    for (cover, mut node) in &mut covers {
+        let spent = matches!(slot_state(&cards, &charges, cover.0), Some((_, 0)));
+        set_display(&mut node, spent && pending.is_none());
+    }
+    for (part, mut content) in &mut texts {
         let (slot, is_name) = match *part {
             SlotText::Name(slot) => (slot, true),
             SlotText::Uses(slot) => (slot, false),
         };
         let power = cards.collection.powers().get(slot);
         let remaining = charges.remaining(&cards.collection, slot);
-        let (label, tint) = match (power, is_name) {
-            (None, true) => ("vazio".to_owned(), DIM_TEXT_COLOR),
-            (None, false) => (String::new(), DIM_TEXT_COLOR),
-            (Some(power), true) => (short_name(power.card).to_owned(), TEXT_COLOR),
-            (Some(power), false) if remaining == 0 => {
-                (uses_label(0, power.uses_per_round), WARNING_COLOR)
-            }
-            (Some(power), false) => (uses_label(remaining, power.uses_per_round), TEXT_COLOR),
+        let label = match (power, is_name) {
+            (None, true) => "vazio".to_owned(),
+            (None, false) => String::new(),
+            (Some(power), true) => short_name(power.card).to_owned(),
+            (Some(power), false) => format!("{remaining}/{}", power.uses_per_round),
         };
-        if content.0 != label {
-            content.0 = label;
-        }
-        color.0 = tint;
+        set_text(&mut content, label);
     }
-    let display = if pending.is_some() {
-        Display::Flex
-    } else {
-        Display::None
-    };
-    if notice.display != display {
-        notice.display = display;
-    }
+    set_display(&mut notice, pending.is_some());
     if let Some(card) = pending {
-        let label = discard_prompt(card);
-        if prompt.0 != label {
-            prompt.0 = label;
-        }
+        set_text(&mut prompt, discard_prompt(card));
     }
 }
 

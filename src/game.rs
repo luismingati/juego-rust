@@ -102,6 +102,8 @@ impl Plugin for GameViewPlugin {
                 crate::troops::TroopsViewPlugin,
                 crate::economy::EconomyViewPlugin,
                 crate::buildings::BuildingsViewPlugin,
+                crate::ui_kit::UiKitPlugin,
+                crate::idle_pawns::IdlePawnsPlugin,
             ),
             (
                 crate::destruction::DestructionViewPlugin,

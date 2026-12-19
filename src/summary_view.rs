@@ -3,7 +3,11 @@ use bevy::prelude::*;
 
 use crate::command_bar::BlocksWorldPointer;
 use crate::round::RoundEndStep;
-use crate::upkeep::RoundSummary;
+use crate::ui_kit::{
+    INK, Icon, MUTED_INK, SHADE, Skin, Tint, bold_text, centered_text, full_screen_shade, icon,
+    set_display, set_text, skin_image,
+};
+use crate::upkeep::{RoundSummary, SummaryClock};
 
 pub struct SummaryViewPlugin;
 
@@ -20,18 +24,14 @@ struct SummaryOverlay;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 enum SummaryText {
     Title,
-    Card(usize),
+    Heading(usize),
+    Body(usize),
+    Countdown,
 }
 
-const SHADE_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.45);
-const RIBBON_COLOR: Color = Color::srgb(0.2, 0.45, 0.62);
-const RIBBON_TEXT_COLOR: Color = Color::srgb(0.98, 0.94, 0.84);
-const PAPER_COLOR: Color = Color::srgb(0.93, 0.87, 0.74);
-const PAPER_BORDER_COLOR: Color = Color::srgb(0.17, 0.15, 0.2);
-const INK_COLOR: Color = Color::srgb(0.24, 0.17, 0.12);
 const CARD_COUNT: usize = 3;
-const CARD_WIDTH: f32 = 230.0;
-const CARD_HEIGHT: f32 = 150.0;
+const CARD_SIZE: Vec2 = Vec2::new(220.0, 170.0);
+const CARD_ICONS: [Icon; CARD_COUNT] = [Icon::Sword, Icon::Shield, Icon::Meat];
 
 pub fn summary_title(round: u32) -> String {
     format!("Rodada {round} concluída")
@@ -58,7 +58,11 @@ pub fn summary_cards(summary: &RoundSummary) -> [String; CARD_COUNT] {
     ]
 }
 
-fn spawn_summary_overlay(mut commands: Commands) {
+pub fn countdown_label(secs: f32) -> String {
+    format!("As cartas aparecem em {} s…", secs.max(0.0).ceil() as u32)
+}
+
+fn spawn_summary_overlay(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands
         .spawn((
             Name::new("SummaryOverlay"),
@@ -66,82 +70,69 @@ fn spawn_summary_overlay(mut commands: Commands) {
             BlocksWorldPointer,
             Hovered::default(),
             Node {
-                display: Display::None,
-                position_type: PositionType::Absolute,
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
-                top: Val::Px(0.0),
-                bottom: Val::Px(0.0),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(24.0),
-                ..default()
+                row_gap: Val::Px(16.0),
+                ..full_screen_shade()
             },
-            BackgroundColor(SHADE_COLOR),
+            BackgroundColor(SHADE),
             GlobalZIndex(9),
         ))
         .with_children(|overlay| {
             overlay
                 .spawn((
                     Node {
-                        padding: UiRect::axes(Val::Px(48.0), Val::Px(10.0)),
-                        border: UiRect::all(Val::Px(3.0)),
-                        border_radius: BorderRadius::all(Val::Px(6.0)),
+                        width: Val::Px(520.0),
+                        height: Val::Px(64.0),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        padding: UiRect::bottom(Val::Px(10.0)),
                         ..default()
                     },
-                    BorderColor::all(PAPER_BORDER_COLOR),
-                    BackgroundColor(RIBBON_COLOR),
+                    skin_image(&asset_server, Skin::Ribbon(Tint::Blue)),
                 ))
-                .with_child((
-                    SummaryText::Title,
-                    Text::new(""),
-                    TextFont::from_font_size(34.0),
-                    TextColor(RIBBON_TEXT_COLOR),
-                ));
+                .with_child((SummaryText::Title, bold_text("", 28.0)));
             overlay
                 .spawn(Node {
-                    column_gap: Val::Px(20.0),
+                    column_gap: Val::Px(14.0),
                     ..default()
                 })
                 .with_children(|row| {
-                    for index in 0..CARD_COUNT {
+                    for (index, card_icon) in CARD_ICONS.into_iter().enumerate() {
                         row.spawn((
                             Node {
-                                width: Val::Px(CARD_WIDTH),
-                                height: Val::Px(CARD_HEIGHT),
+                                width: Val::Px(CARD_SIZE.x),
+                                height: Val::Px(CARD_SIZE.y),
+                                flex_direction: FlexDirection::Column,
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
-                                border: UiRect::all(Val::Px(3.0)),
-                                border_radius: BorderRadius::all(Val::Px(8.0)),
+                                row_gap: Val::Px(4.0),
+                                padding: UiRect::all(Val::Px(18.0)),
                                 ..default()
                             },
-                            BorderColor::all(PAPER_BORDER_COLOR),
-                            BackgroundColor(PAPER_COLOR),
+                            skin_image(&asset_server, Skin::Paper),
                         ))
-                        .with_child((
-                            SummaryText::Card(index),
-                            Text::new(""),
-                            TextFont::from_font_size(20.0),
-                            TextColor(INK_COLOR),
-                            TextLayout::justify(Justify::Center),
-                        ));
+                        .with_children(|card| {
+                            card.spawn(icon(&asset_server, card_icon, 44.0));
+                            card.spawn((SummaryText::Heading(index), centered_text("", 20.0, INK)));
+                            card.spawn((
+                                SummaryText::Body(index),
+                                centered_text("", 15.0, MUTED_INK),
+                            ));
+                        });
                     }
                 });
+            overlay.spawn((SummaryText::Countdown, bold_text("", 16.0)));
         });
 }
 
 fn refresh_summary(
     step: Option<Res<State<RoundEndStep>>>,
     summary: Res<RoundSummary>,
+    clock: Res<SummaryClock>,
     mut overlay: Single<&mut Node, With<SummaryOverlay>>,
     mut texts: Query<(&mut Text, &SummaryText)>,
 ) {
     let shown = step.is_some_and(|step| *step.get() == RoundEndStep::Summary);
-    let wanted = if shown { Display::Flex } else { Display::None };
-    if overlay.display != wanted {
-        overlay.display = wanted;
-    }
+    set_display(&mut overlay, shown);
     if !shown {
         return;
     }
@@ -149,17 +140,38 @@ fn refresh_summary(
     for (mut text, slot) in &mut texts {
         let content = match slot {
             SummaryText::Title => summary_title(summary.round),
-            SummaryText::Card(index) => cards[*index].clone(),
+            SummaryText::Heading(index) => card_heading(&cards[*index]).to_owned(),
+            SummaryText::Body(index) => card_body(&cards[*index]).to_owned(),
+            SummaryText::Countdown => countdown_label(clock.left),
         };
-        if text.0 != content {
-            text.0 = content;
-        }
+        set_text(&mut text, content);
     }
+}
+
+fn card_heading(card: &str) -> &str {
+    card.split_once('\n').map_or(card, |(head, _)| head)
+}
+
+fn card_body(card: &str) -> &str {
+    card.split_once('\n').map_or("", |(_, body)| body)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn countdown_rounds_up_the_seconds_left() {
+        assert_eq!(countdown_label(2.2), "As cartas aparecem em 3 s…");
+        assert_eq!(countdown_label(-1.0), "As cartas aparecem em 0 s…");
+    }
+
+    #[test]
+    fn card_text_splits_heading_from_body() {
+        assert_eq!(card_heading("Castelo\n-3 de vida"), "Castelo");
+        assert_eq!(card_body("Castelo\n-3 de vida"), "-3 de vida");
+        assert_eq!(card_body("Castelo"), "");
+    }
 
     #[test]
     fn title_names_the_finished_round() {

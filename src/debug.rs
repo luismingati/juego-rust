@@ -1,4 +1,6 @@
+use bevy::camera::{ImageRenderTarget, RenderTarget};
 use bevy::prelude::*;
+use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::PrimaryWindow;
 
@@ -13,7 +15,7 @@ use crate::economy::{ResourceKind, Source, Stockpile, nearest_within};
 use crate::grid::Grid;
 use crate::map::{TILE, tile_to_world};
 use crate::orders::{Order, OrderKind};
-use crate::round::StartSiegeNow;
+use crate::round::{PauseState, StartSiegeNow};
 use crate::selection::{Selected, cursor_world};
 use crate::units::{Faction, Team, UnitKind, spawn_unit};
 
@@ -35,6 +37,7 @@ impl Plugin for DebugPlugin {
             Ok("siege") => Some(Demo::Siege),
             Ok("siege-walled") => Some(Demo::SiegeWalled),
             Ok("wave") => Some(Demo::Wave),
+            Ok("pause") => Some(Demo::Pause),
             Ok(_) => Some(Demo::Move),
             Err(_) => None,
         };
@@ -48,6 +51,9 @@ impl Plugin for DebugPlugin {
         let zoom = std::env::var("JUEGO_ZOOM")
             .ok()
             .and_then(|z| z.parse().ok());
+        if std::env::var("JUEGO_OFFSCREEN").is_ok() {
+            app.add_systems(PostStartup, render_offscreen);
+        }
         app.insert_resource(ScreenshotPlan {
             path,
             demo,
@@ -78,6 +84,7 @@ enum Demo {
     Siege,
     SiegeWalled,
     Wave,
+    Pause,
 }
 
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
@@ -117,6 +124,7 @@ const DEMO_TOWER_TILE: IVec2 = IVec2::new(12, 8);
 const DEMO_DAMAGED_HOUSE_TILE: IVec2 = IVec2::new(9, 6);
 const DEMO_TOWER_ENEMIES: (f32, f32) = (17.5, 9.5);
 const SIEGE_CAPTURE_FRAME: u32 = 420;
+const OFFSCREEN_SIZE: UVec2 = UVec2::new(1280, 720);
 const SIEGE_ENEMY_TILE: (f32, f32) = (21.0, 10.0);
 const SIEGE_ENEMIES: [(UnitKind, Vec2); 6] = [
     (UnitKind::Warrior, Vec2::new(0.0, 0.0)),
@@ -267,9 +275,20 @@ fn run_tower_demo(
     });
 }
 
-fn run_wave_demo(plan: Res<ScreenshotPlan>, mut start_now: MessageWriter<StartSiegeNow>) {
-    if plan.demo == Some(Demo::Wave) && plan.frame == COMBAT_DEMO_FRAME {
-        start_now.write(StartSiegeNow);
+fn run_wave_demo(
+    plan: Res<ScreenshotPlan>,
+    mut start_now: MessageWriter<StartSiegeNow>,
+    mut pause: ResMut<NextState<PauseState>>,
+) {
+    if plan.frame != COMBAT_DEMO_FRAME {
+        return;
+    }
+    match plan.demo {
+        Some(Demo::Wave) => {
+            start_now.write(StartSiegeNow);
+        }
+        Some(Demo::Pause) => pause.set(PauseState::Paused),
+        _ => {}
     }
 }
 
@@ -285,6 +304,7 @@ fn run_screenshot_plan(
     mut stockpile: ResMut<Stockpile>,
     mut placement: ResMut<Placement>,
     mut fallback: ResMut<FallbackCursor>,
+    offscreen: Option<Res<OffscreenTarget>>,
 ) {
     plan.frame += 1;
     if let (1, Some(zoom), Projection::Orthographic(ortho)) =
@@ -400,8 +420,12 @@ fn run_screenshot_plan(
             }
         }
         frame if frame == plan.capture_frame => {
+            let shot = match offscreen {
+                Some(target) => Screenshot::image(target.0.clone()),
+                None => Screenshot::primary_window(),
+            };
             commands
-                .spawn(Screenshot::primary_window())
+                .spawn(shot)
                 .observe(save_to_disk(plan.path.clone()));
         }
         frame if frame == plan.capture_frame + EXIT_DELAY => {
@@ -454,4 +478,27 @@ fn stage_siege_demo(
         center,
         &SIEGE_ENEMIES,
     );
+}
+
+#[derive(Resource)]
+struct OffscreenTarget(Handle<Image>);
+
+fn render_offscreen(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    camera: Single<Entity, With<MainCamera>>,
+) {
+    let mut image = Image::new_target_texture(
+        OFFSCREEN_SIZE.x,
+        OFFSCREEN_SIZE.y,
+        TextureFormat::Rgba8UnormSrgb,
+        None,
+    );
+    image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    let handle = images.add(image);
+    commands.entity(*camera).insert((
+        RenderTarget::Image(ImageRenderTarget::from(handle.clone())),
+        IsDefaultUiCamera,
+    ));
+    commands.insert_resource(OffscreenTarget(handle));
 }
