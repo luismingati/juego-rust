@@ -7,6 +7,10 @@ use crate::board::{MAX_SIZE, board_rect};
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
+use crate::units::backline::{
+    ArcherAim, Battlefield, Guard, archer_target, assign_rescuers, nearest_threat,
+    read_battlefield, retreat_point,
+};
 use crate::units::combat::{Health, Target, are_enemies, in_range};
 use crate::units::formation::{
     FormationBalance, Member, Rank, Slot, clash_center, dress_then_advance, form_line, line_spot,
@@ -299,6 +303,12 @@ fn think(
     };
     let front = player_front_line(snapshot.iter().map(|s| (s.team, s.kind, s.pos)));
     let slots = front_line_slots(&snapshot, castle, &balance);
+    let field = backline_field(&snapshot, castle, &balance);
+    let targets: HashMap<Entity, Entity> = brains
+        .iter()
+        .filter_map(|(entity, _, _, _, target, ..)| target.map(|t| (entity, t.0)))
+        .collect();
+    let rescues = rescue_orders(&snapshot, &targets, &field, castle, &balance);
     for (entity, kind, team, transform, target, move_target, boost) in &brains {
         if *team != Team::Player {
             continue;
@@ -316,6 +326,22 @@ fn think(
             .filter(|(e, _)| enemies.iter().any(|(other, _)| other == e));
         let engaged = current.is_some_and(|(_, p)| in_range(pos, p, stats.range));
         let is_archer = *kind == UnitKind::Archer;
+        if is_archer {
+            let aim = ArcherAim {
+                from: pos,
+                range: stats.range,
+                front_x: front,
+            };
+            let shot = archer_target(aim, &runners, &field);
+            let rules = &balance.backline;
+            let retreat = nearest_threat(pos, rules.threat_radius, &enemies)
+                .map(|threat| retreat_point(pos, threat, rules.retreat_step, walkable_rect()));
+            if shot.is_some() || retreat.is_some() {
+                let tolerance = rules.retreat_step / 2.0;
+                shoot_and_back_away(&mut unit, target, shot, retreat, move_target, tolerance);
+                continue;
+            }
+        }
         if let Some(runner) = runner_in_reach(pos, stats.range, engaged, is_archer, front, &runners)
         {
             strike_in_place(&mut unit, target, runner, move_target);
@@ -326,6 +352,10 @@ fn think(
             && let Some(foe) = contact_target(pos, current, &enemies, balance.clash.contact_reach)
         {
             engage(&mut unit, pos, found(foe), stats.range, move_target);
+            continue;
+        }
+        if let Some(threat) = rescues.get(&entity) {
+            engage(&mut unit, pos, found(*threat), stats.range, move_target);
             continue;
         }
         let chosen = choose_battle_target(pos, current, &enemies, castle);
@@ -360,6 +390,75 @@ fn think(
                 }
                 let hold = hold_line_x(*kind, front, stats.range, balance.backline_range_fraction);
                 steer_to_battle_line(&mut unit, pos, hold, move_target);
+            }
+        }
+    }
+}
+
+fn backline_field(snapshot: &[Snapshot], castle: Option<Vec2>, balance: &Balance) -> Battlefield {
+    let (enemies, _) = enemies_of(snapshot, Team::Player, castle);
+    let positions = |front: bool| -> Vec<Vec2> {
+        snapshot
+            .iter()
+            .filter(|s| s.team == Team::Player && is_front_liner(s.kind) == front)
+            .map(|s| s.pos)
+            .collect()
+    };
+    read_battlefield(
+        &positions(false),
+        &positions(true),
+        &enemies,
+        balance.backline.threat_radius,
+        balance.clash.contact_reach,
+    )
+}
+
+fn rescue_orders(
+    snapshot: &[Snapshot],
+    targets: &HashMap<Entity, Entity>,
+    field: &Battlefield,
+    castle: Option<Vec2>,
+    balance: &Balance,
+) -> HashMap<Entity, Entity> {
+    let (enemies, _) = enemies_of(snapshot, Team::Player, castle);
+    let reach = balance.clash.contact_reach;
+    let guards: Vec<Guard> = snapshot
+        .iter()
+        .filter(|s| s.team == Team::Player && is_front_liner(s.kind))
+        .map(|s| Guard {
+            entity: s.entity,
+            pos: s.pos,
+            target: targets.get(&s.entity).copied(),
+            free: !enemies.iter().any(|(_, foe)| in_range(s.pos, *foe, reach)),
+        })
+        .collect();
+    assign_rescuers(&field.threats, &guards, reach)
+        .into_iter()
+        .collect()
+}
+
+fn shoot_and_back_away(
+    unit: &mut EntityCommands,
+    current: Option<&Target>,
+    shot: Option<Entity>,
+    retreat: Option<Vec2>,
+    move_target: Option<Vec2>,
+    tolerance: f32,
+) {
+    if let Some(shot) = shot
+        && current.map(|t| t.0) != Some(shot)
+    {
+        unit.insert(Target(shot));
+    }
+    match retreat {
+        Some(goal) => {
+            if move_target.is_none_or(|current| !in_range(current, goal, tolerance)) {
+                unit.insert(MoveTarget(goal));
+            }
+        }
+        None => {
+            if move_target.is_some() {
+                unit.remove::<(MoveTarget, Path)>();
             }
         }
     }

@@ -4,12 +4,12 @@
 
 **Blocked by:** 02 (Formação da Linha de frente)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Função pura de prioridade de tiro do arqueiro, com testes: ameaça à Retaguarda antes do centro do choque; deixar um ponto de extensão para o Corredor do ticket 06 entrar no topo
-- [ ] Teste no `Sim`: um inimigo que alcança um arqueiro faz o arqueiro recuar atirando
-- [ ] Teste no `Sim`: um inimigo que alcança um monge faz o monge fugir para trás da linha
-- [ ] Teste no `Sim`: a tropa da frente mais próxima vai socorrer a Retaguarda alcançada
-- [ ] Teste no `Sim`: durante o choque, o monge não atravessa a linha para curar
-- [ ] O teste atual do monge que cura além da própria visão continua valendo para o período entre Investidas
-- [ ] O teste atual de a Retaguarda acompanhar a frente além da Linha de reunião continua passando
+- [x] Função pura de prioridade de tiro do arqueiro, com testes: ameaça à Retaguarda antes do centro do choque; deixar um ponto de extensão para o Corredor do ticket 06 entrar no topo
+- [x] Teste no `Sim`: um inimigo que alcança um arqueiro faz o arqueiro recuar atirando
+- [x] Teste no `Sim`: um inimigo que alcança um monge faz o monge fugir para trás da linha
+- [x] Teste no `Sim`: a tropa da frente mais próxima vai socorrer a Retaguarda alcançada
+- [x] Teste no `Sim`: durante o choque, o monge não atravessa a linha para curar
+- [x] O teste atual do monge que cura além da própria visão continua valendo para o período entre Investidas
+- [x] O teste atual de a Retaguarda acompanhar a frente além da Linha de reunião continua passando

@@ -4,6 +4,9 @@ use crate::board::influence::{UpgradeBoost, boosted};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::units::ai::{hold_line_x, needs_repath, player_front_line, steer_to_battle_line};
+use crate::units::backline::{
+    heal_limit, heal_spot, nearest_threat, reachable_from_behind, refuge_point,
+};
 use crate::units::combat::{
     AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Strike, Swing, are_enemies,
     attack_style, in_range,
@@ -11,6 +14,7 @@ use crate::units::combat::{
 use crate::units::{
     AttackPose, Facing, Faction, MoveTarget, Path, Team, Unit, UnitKind, step_towards,
 };
+use crate::world::map::walkable_rect;
 use crate::world::sprites::{Sheet, YSort};
 
 pub struct TroopsPlugin;
@@ -292,6 +296,7 @@ fn guide_monks(
             continue;
         }
         let mut monk = commands.entity(entity);
+        let mut limit = None;
         let pos = transform.translation.truncate();
         let reach = balance.combat(UnitKind::Monk).range;
         let radius = heal_search_radius(*team, balance.detection_for(UnitKind::Monk));
@@ -305,15 +310,41 @@ fn guide_monks(
             })
             .collect();
         let move_target = move_target.map(|m| m.0);
+        let hold = hold_line_x(*kind, front, reach, balance.backline_range_fraction);
+        if *team == Team::Player {
+            let foes: Vec<(Entity, Vec2)> = units
+                .iter()
+                .filter(|(_, other, ..)| are_enemies(*team, **other))
+                .map(|(foe, _, _, t, _)| (foe, t.translation.truncate()))
+                .collect();
+            let rules = &balance.backline;
+            if let Some(threat) = nearest_threat(pos, rules.threat_radius, &foes) {
+                let refuge = refuge_point(pos, threat, front, rules, walkable_rect());
+                if move_target.is_none_or(|m| !in_range(m, refuge, rules.retreat_step / 2.0)) {
+                    monk.insert(MoveTarget(refuge));
+                }
+                continue;
+            }
+            limit = heal_limit(!foes.is_empty(), hold);
+        }
+        let reachable = reach * balance.backline.heal_reach_share;
+        let patients: Vec<Patient> = patients
+            .into_iter()
+            .map(|p| Patient {
+                wounded: p.wounded && reachable_from_behind(p.pos, limit, reachable),
+                ..p
+            })
+            .collect();
         match nearest_wounded(entity, pos, radius, &patients) {
             Some(patient) => {
                 monk.insert(HealTarget(patient.entity));
+                let spot = heal_spot(patient.pos, limit);
                 if in_range(pos, patient.pos, reach) {
                     if move_target.is_some() {
                         monk.remove::<(MoveTarget, Path)>();
                     }
-                } else if needs_repath(move_target, patient.pos) {
-                    monk.insert(MoveTarget(patient.pos));
+                } else if needs_repath(move_target, spot) {
+                    monk.insert(MoveTarget(spot));
                 }
             }
             None => {
@@ -321,7 +352,6 @@ fn guide_monks(
                     monk.remove::<HealTarget>();
                 }
                 if *team == Team::Player {
-                    let hold = hold_line_x(*kind, front, reach, balance.backline_range_fraction);
                     steer_to_battle_line(&mut monk, pos, hold, move_target);
                 }
             }
