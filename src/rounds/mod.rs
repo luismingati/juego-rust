@@ -5,11 +5,12 @@ use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::effects::PlayerCards;
 use crate::cards::modifiers::income_multiplier;
+use crate::cards::powers::UsePower;
 use crate::core::balance::Balance;
+use crate::core::formation::formation_offsets;
 use crate::core::grid::{Grid, tile_center};
-use crate::core::orders::{Order, formation_offsets};
 use crate::core::rng::GameRng;
-use crate::economy::Stockpile;
+use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::restart::RunSetup;
 use crate::rounds::waves::{
@@ -80,7 +81,8 @@ impl Plugin for RoundsPlugin {
             )
             .add_systems(
                 PostUpdate,
-                (discard::<Order>, discard::<StartSiegeNow>).run_if(in_state(PauseState::Paused)),
+                (discard::<UsePower>, discard::<StartSiegeNow>)
+                    .run_if(in_state(PauseState::Paused)),
             );
         app.add_plugins((run_stats::RunStatsPlugin, restart::RestartPlugin));
     }
@@ -101,8 +103,6 @@ pub enum RunPhase {
 #[source(RunPhase = RunPhase::RoundEnd)]
 pub enum RoundEndStep {
     #[default]
-    Upkeep,
-    Summary,
     CardChoice,
 }
 
@@ -246,9 +246,6 @@ pub struct WaveEnemy {
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct UnscaledHealth;
 
-#[derive(Component, Clone, Copy, Debug, Default)]
-pub struct Starving;
-
 pub const SPAWN_TILES: [IVec2; 3] = [IVec2::new(30, 10), IVec2::new(30, 17), IVec2::new(30, 2)];
 
 pub fn preparation_secs(round: u32, balance: &RoundBalance) -> f32 {
@@ -310,8 +307,6 @@ pub fn phase_after_siege(outcome: SiegeOutcome, round: u32, balance: &RoundBalan
 
 pub fn next_round_end_step(step: RoundEndStep) -> Option<RoundEndStep> {
     match step {
-        RoundEndStep::Upkeep => Some(RoundEndStep::Summary),
-        RoundEndStep::Summary => Some(RoundEndStep::CardChoice),
         RoundEndStep::CardChoice => None,
     }
 }
@@ -399,7 +394,7 @@ fn begin_run(mut next: ResMut<NextState<RunPhase>>) {
     next.set(RunPhase::Preparation);
 }
 
-fn heal_player_units(units: &mut Query<(&Team, &mut Health), (With<Unit>, Without<Starving>)>) {
+fn heal_player_units(units: &mut Query<(&Team, &mut Health), With<Unit>>) {
     for (team, mut health) in units.iter_mut() {
         if *team == Team::Player && health.is_wounded() && !health.is_dead() {
             health.current = health.max;
@@ -412,15 +407,15 @@ fn begin_preparation(
     mut round: ResMut<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
     mut rng: ResMut<GameRng>,
-    mut stockpile: ResMut<Stockpile>,
+    mut treasury: ResMut<Treasury>,
     cards: Res<PlayerCards>,
-    mut units: Query<(&Team, &mut Health), (With<Unit>, Without<Starving>)>,
+    mut units: Query<(&Team, &mut Health), With<Unit>>,
     mut started: MessageWriter<PreparationStarted>,
 ) {
     let number = round.round;
     round.preparation_left = preparation_secs(number, &balance.rounds);
     round.castle_damage_this_round = 0.0;
-    stockpile.gold += taxed_income(
+    treasury.gold += taxed_income(
         preparation_income(number, &balance.rounds),
         income_multiplier(&cards.collection),
     );
@@ -450,13 +445,13 @@ fn start_siege_now(
     balance: Res<Balance>,
     mut requests: MessageReader<StartSiegeNow>,
     mut round: ResMut<RoundState>,
-    mut stockpile: ResMut<Stockpile>,
+    mut treasury: ResMut<Treasury>,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
     if requests.read().count() == 0 || round.preparation_left <= 0.0 {
         return;
     }
-    stockpile.gold += early_start_bonus(round.preparation_left, &balance.rounds);
+    treasury.gold += early_start_bonus(round.preparation_left, &balance.rounds);
     round.preparation_left = 0.0;
     next.set(RunPhase::Siege);
 }
@@ -641,7 +636,6 @@ fn discard<M: Message>(mut messages: ResMut<Messages<M>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::orders::OrderKind;
     use crate::core::sim::Sim;
     use crate::units::UnitKind;
 
@@ -731,15 +725,7 @@ mod tests {
     }
 
     #[test]
-    fn round_end_goes_upkeep_summary_card_choice() {
-        assert_eq!(
-            next_round_end_step(RoundEndStep::Upkeep),
-            Some(RoundEndStep::Summary)
-        );
-        assert_eq!(
-            next_round_end_step(RoundEndStep::Summary),
-            Some(RoundEndStep::CardChoice)
-        );
+    fn card_choice_is_the_last_round_end_step() {
         assert_eq!(next_round_end_step(RoundEndStep::CardChoice), None);
     }
 
@@ -773,7 +759,7 @@ mod tests {
     }
 
     fn gold(sim: &Sim) -> u32 {
-        sim.resource::<Stockpile>().gold
+        sim.resource::<Treasury>().gold
     }
 
     fn enemies(sim: &mut Sim) -> Vec<Entity> {
@@ -923,14 +909,12 @@ mod tests {
 
     #[test]
     fn cleared_siege_leads_to_next_preparation_with_income_and_healing() {
-        let mut sim = rounds_sim_with(|b| b.starting_stock.meat = 1);
+        let mut sim = rounds_sim();
         let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 4));
-        let hungry = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 2));
         sim.world_mut().write_message(StartSiegeNow);
         sim.step();
         clear_round(&mut sim);
         sim.edit::<Health>(warrior, |h| h.current = 10.0);
-        sim.edit::<Health>(hungry, |h| h.current = 10.0);
         let before = gold(&sim);
         secs_until(&mut sim, 5.0, RunPhase::Preparation);
         sim.step();
@@ -938,8 +922,17 @@ mod tests {
         assert_eq!(gold(&sim), before + 40);
         let healed = sim.get::<Health>(warrior);
         assert_eq!(healed.current, healed.max);
-        assert_eq!(sim.get::<Health>(hungry).current, 10.0);
         assert!((round(&sim).preparation_left - 75.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn wave_marches_from_the_shore_and_hits_the_castle() {
+        let mut sim = rounds_sim();
+        sim.world_mut().write_message(StartSiegeNow);
+        sim.run_until(1.0, |sim| !enemies(sim).is_empty());
+        let castle = castle(&mut sim);
+        let hit = sim.run_until(60.0, |sim| sim.get::<Health>(castle).is_wounded());
+        assert!(hit);
     }
 
     #[test]
@@ -985,7 +978,7 @@ mod tests {
         let mut sim = rounds_sim();
         sim.world_mut()
             .resource_mut::<ManualRoundEndSteps>()
-            .claim(RoundEndStep::Summary);
+            .claim(RoundEndStep::CardChoice);
         sim.world_mut().write_message(StartSiegeNow);
         sim.step();
         clear_round(&mut sim);
@@ -993,28 +986,23 @@ mod tests {
         assert_eq!(phase(&sim), RunPhase::RoundEnd);
         assert_eq!(
             *sim.world().resource::<State<RoundEndStep>>().get(),
-            RoundEndStep::Summary
+            RoundEndStep::CardChoice
         );
         sim.world_mut()
-            .write_message(CompleteRoundEndStep(RoundEndStep::Summary));
+            .write_message(CompleteRoundEndStep(RoundEndStep::CardChoice));
         secs_until(&mut sim, 1.0, RunPhase::Preparation);
     }
 
     #[test]
-    fn paused_game_ignores_orders_and_stops_the_clock() {
+    fn paused_game_ignores_start_now_and_stops_the_clock() {
         let mut sim = rounds_sim();
-        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 4));
-        let start = sim.pos(warrior);
         sim.set_paused(true);
         let left = round(&sim).preparation_left;
-        sim.order(&[warrior], OrderKind::Move(start + Vec2::new(300.0, 0.0)));
         sim.world_mut().write_message(StartSiegeNow);
         sim.run_secs(2.0);
-        assert_eq!(sim.pos(warrior), start);
         assert_eq!(round(&sim).preparation_left, left);
         sim.set_paused(false);
         sim.run_secs(2.0);
-        assert_eq!(sim.pos(warrior), start);
         assert_eq!(phase(&sim), RunPhase::Preparation);
         assert!(round(&sim).preparation_left < left);
     }
@@ -1208,8 +1196,8 @@ mod tests {
     }
 
     #[test]
-    fn killing_the_boss_wins_at_once_without_upkeep_or_card() {
-        let mut sim = boss_round_sim(|b| b.starting_stock.meat = 50);
+    fn killing_the_boss_wins_at_once_without_a_card() {
+        let mut sim = boss_round_sim(|_| {});
         sim.spawn_player(UnitKind::Warrior, IVec2::new(2, 2));
         sim.spawn_player(UnitKind::Warrior, IVec2::new(2, 4));
         sim.world_mut().write_message(StartSiegeNow);
@@ -1217,7 +1205,6 @@ mod tests {
         assert!(arrived);
         sim.run_secs(0.5);
         let boss = the_boss(&mut sim).unwrap();
-        let meat = sim.resource::<Stockpile>().meat;
         sim.edit::<Health>(boss, |h| h.current = 0.0);
         let mut phases = Vec::new();
         sim.run_until(1.0, |sim| {
@@ -1229,7 +1216,6 @@ mod tests {
         assert!(!enemies(&mut sim).is_empty(), "escort still on the field");
         sim.run_secs(2.0);
         assert_eq!(phase(&sim), RunPhase::Victory);
-        assert_eq!(sim.resource::<Stockpile>().meat, meat);
         assert!(
             sim.resource::<crate::cards::offer::CardOffer>()
                 .cards

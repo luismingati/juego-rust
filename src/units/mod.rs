@@ -3,31 +3,25 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
-use crate::buildings::Constructing;
-use crate::buildings::repair::Repairing;
 use crate::cards::effects::PlayerCards;
 use crate::cards::modifiers::{speed_multiplier, upgrades_for};
 use crate::cards::powers::{WarCryBuff, speed_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::{Grid, tile_center, world_to_tile};
-use crate::economy::{Carrying, Gathering, ResourceKind, pawn_anim};
 use crate::game::GameSet;
-use crate::rounds::restart::RunSetup;
-use crate::world::map::{tile_to_world, walkable_rect};
+use crate::world::map::walkable_rect;
 use crate::world::sprites::{FrameAnimation, Sheet, YSort};
 
 pub mod ai;
 pub mod combat;
 pub mod enemy_ai;
-pub mod selection;
-pub mod shelter;
 pub mod troops;
 
 pub struct UnitsPlugin;
 
 impl Plugin for UnitsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(RunSetup, spawn_starting_units).add_systems(
+        app.add_systems(
             FixedUpdate,
             (plan_paths, follow_paths, separate_units)
                 .chain()
@@ -38,7 +32,6 @@ impl Plugin for UnitsPlugin {
             ai::AiPlugin,
             enemy_ai::EnemyAiPlugin,
             troops::TroopsPlugin,
-            shelter::ShelterPlugin,
         ));
     }
 }
@@ -51,18 +44,12 @@ impl Plugin for UnitsViewPlugin {
             Update,
             (attach_unit_sprites, sync_unit_animation, sync_facing).chain(),
         );
-        app.add_plugins((
-            combat::CombatViewPlugin,
-            troops::TroopsViewPlugin,
-            shelter::ShelterViewPlugin,
-            selection::SelectionPlugin,
-        ));
+        app.add_plugins((combat::CombatViewPlugin, troops::TroopsViewPlugin));
     }
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum UnitKind {
-    Pawn,
     Warrior,
     Lancer,
     Archer,
@@ -128,6 +115,12 @@ impl Path {
     pub fn destination(&self) -> Option<Vec2> {
         self.waypoints.last().copied()
     }
+
+    fn start_leg(&mut self, next: usize) {
+        self.next = next;
+        self.best_remaining = f32::INFINITY;
+        self.stalled_for = 0.0;
+    }
 }
 
 const STALL_PROGRESS: f32 = 1.0;
@@ -165,17 +158,6 @@ pub fn spawn_unit(
 
 pub fn spawn_player_unit(commands: &mut Commands, kind: UnitKind, pos: Vec2) -> Entity {
     spawn_unit(commands, kind, Team::Player, Faction::Blue, pos)
-}
-
-fn spawn_starting_units(mut commands: Commands) {
-    let warriors = [(10.0, 10.0), (10.0, 8.5)];
-    let pawns = [(7.0, 6.5), (8.5, 6.0), (5.5, 6.0)];
-    for (x, y) in warriors {
-        spawn_player_unit(&mut commands, UnitKind::Warrior, tile_to_world(x, y));
-    }
-    for (x, y) in pawns {
-        spawn_player_unit(&mut commands, UnitKind::Pawn, tile_to_world(x, y));
-    }
 }
 
 pub fn step_towards(from: Vec2, to: Vec2, max_distance: f32) -> (Vec2, bool) {
@@ -246,11 +228,12 @@ fn follow_paths(
 ) {
     for (entity, kind, team, mut path, mut transform, mut facing, buff) in &mut query {
         let speed = balance.unit(*kind).speed
-            * speed_multiplier(upgrades_for(&cards, *team), *kind)
+            * speed_multiplier(upgrades_for(&cards, *team))
             * speed_factor(buff);
         let mut budget = speed * time.delta_secs();
         let mut pos = transform.translation.truncate();
         let start = pos;
+        let leg = path.next;
         while budget > 0.0 {
             let Some(waypoint) = path.waypoints.get(path.next).copied() else {
                 break;
@@ -273,12 +256,21 @@ fn follow_paths(
         }
         transform.translation.x = pos.x;
         transform.translation.y = pos.y;
-        let remaining = path.destination().map_or(0.0, |d| pos.distance(d));
-        let dt = time.delta_secs();
-        let on_last_leg = path.next + 1 >= path.waypoints.len();
-        if path.next >= path.waypoints.len()
-            || (on_last_leg && is_stalled(&mut path, remaining, dt))
-        {
+        if path.next != leg {
+            let next = path.next;
+            path.start_leg(next);
+        }
+        let Some(waypoint) = path.waypoints.get(path.next).copied() else {
+            commands.entity(entity).remove::<(MoveTarget, Path)>();
+            continue;
+        };
+        if !is_stalled(&mut path, pos.distance(waypoint), time.delta_secs()) {
+            continue;
+        }
+        if path.next + 1 < path.waypoints.len() {
+            let next = path.next + 1;
+            path.start_leg(next);
+        } else {
             commands.entity(entity).remove::<(MoveTarget, Path)>();
         }
     }
@@ -396,12 +388,6 @@ pub enum UnitAnim {
     Idle,
     Run,
     Attack(AimDir),
-    RunTool(ResourceKind),
-    Work(ResourceKind),
-    IdleCarry(ResourceKind),
-    RunCarry(ResourceKind),
-    RunHammer,
-    Hammer,
     Guard,
 }
 
@@ -426,31 +412,11 @@ pub fn unit_anim_duration(kind: UnitKind, anim: UnitAnim) -> f32 {
 }
 
 pub fn unit_anim_file(kind: UnitKind, anim: UnitAnim) -> (&'static str, usize) {
-    use ResourceKind::{Gold, Meat, Wood};
     match (kind, anim) {
-        (UnitKind::Pawn, UnitAnim::Idle) => ("Pawn/Pawn_Idle.png", 8),
-        (UnitKind::Pawn, UnitAnim::Run) => ("Pawn/Pawn_Run.png", 6),
-        (UnitKind::Pawn, UnitAnim::Attack(_)) => ("Pawn/Pawn_Idle.png", 8),
-        (UnitKind::Pawn, UnitAnim::RunTool(Wood)) => ("Pawn/Pawn_Run Axe.png", 6),
-        (UnitKind::Pawn, UnitAnim::RunTool(Gold)) => ("Pawn/Pawn_Run Pickaxe.png", 6),
-        (UnitKind::Pawn, UnitAnim::RunTool(Meat)) => ("Pawn/Pawn_Run Knife.png", 6),
-        (UnitKind::Pawn, UnitAnim::Work(Wood)) => ("Pawn/Pawn_Interact Axe.png", 6),
-        (UnitKind::Pawn, UnitAnim::Work(Gold)) => ("Pawn/Pawn_Interact Pickaxe.png", 6),
-        (UnitKind::Pawn, UnitAnim::Work(Meat)) => ("Pawn/Pawn_Interact Knife.png", 4),
-        (UnitKind::Pawn, UnitAnim::IdleCarry(Wood)) => ("Pawn/Pawn_Idle Wood.png", 8),
-        (UnitKind::Pawn, UnitAnim::IdleCarry(Gold)) => ("Pawn/Pawn_Idle Gold.png", 8),
-        (UnitKind::Pawn, UnitAnim::IdleCarry(Meat)) => ("Pawn/Pawn_Idle Meat.png", 8),
-        (UnitKind::Pawn, UnitAnim::RunCarry(Wood)) => ("Pawn/Pawn_Run Wood.png", 6),
-        (UnitKind::Pawn, UnitAnim::RunCarry(Gold)) => ("Pawn/Pawn_Run Gold.png", 6),
-        (UnitKind::Pawn, UnitAnim::RunCarry(Meat)) => ("Pawn/Pawn_Run Meat.png", 6),
-        (UnitKind::Pawn, UnitAnim::RunHammer) => ("Pawn/Pawn_Run Hammer.png", 6),
-        (UnitKind::Pawn, UnitAnim::Hammer) => ("Pawn/Pawn_Interact Hammer.png", 3),
-        (UnitKind::Pawn, UnitAnim::Guard) => ("Pawn/Pawn_Idle.png", 8),
         (UnitKind::Warrior, UnitAnim::Idle) => ("Warrior/Warrior_Idle.png", 8),
         (UnitKind::Warrior, UnitAnim::Run) => ("Warrior/Warrior_Run.png", 6),
         (UnitKind::Warrior, UnitAnim::Attack(_)) => ("Warrior/Warrior_Attack1.png", 4),
         (UnitKind::Warrior, UnitAnim::Guard) => ("Warrior/Warrior_Guard.png", 6),
-        (UnitKind::Warrior, _) => ("Warrior/Warrior_Run.png", 6),
         (UnitKind::Lancer, UnitAnim::Idle) => ("Lancer/Lancer_Idle.png", 12),
         (UnitKind::Lancer, UnitAnim::Attack(AimDir::Up)) => ("Lancer/Lancer_Up_Attack.png", 3),
         (UnitKind::Lancer, UnitAnim::Attack(AimDir::UpRight)) => {
@@ -535,37 +501,12 @@ fn sync_unit_animation(
             &mut FrameAnimation,
             Has<Path>,
             Option<&AttackPose>,
-            Option<&Gathering>,
-            Option<&Carrying>,
-            Option<&Constructing>,
-            Option<&Repairing>,
         ),
         With<Unit>,
     >,
 ) {
-    for (
-        kind,
-        faction,
-        mut current,
-        mut sprite,
-        mut animation,
-        moving,
-        pose,
-        gathering,
-        carrying,
-        constructing,
-        repairing,
-    ) in &mut query
-    {
-        let hammering = constructing
-            .map(|job| job.working)
-            .or(repairing.map(|job| job.working));
-        let wanted = match (pose, hammering) {
-            (Some(pose), _) => pose.anim,
-            (None, Some(true)) => UnitAnim::Hammer,
-            (None, Some(false)) if moving && carrying.is_none() => UnitAnim::RunHammer,
-            _ => pawn_anim(moving, gathering, carrying),
-        };
+    for (kind, faction, mut current, mut sprite, mut animation, moving, pose) in &mut query {
+        let wanted = idle_or_run(moving, pose);
         if *current == wanted {
             continue;
         }
@@ -575,6 +516,14 @@ fn sync_unit_animation(
         *sprite = sheet.sprite(0);
         sprite.flip_x = flip_x;
         *animation = sheet.animation(ANIMATION_FPS);
+    }
+}
+
+pub fn idle_or_run(moving: bool, pose: Option<&AttackPose>) -> UnitAnim {
+    match pose {
+        Some(pose) => pose.anim,
+        None if moving => UnitAnim::Run,
+        None => UnitAnim::Idle,
     }
 }
 
@@ -588,6 +537,14 @@ fn sync_facing(mut query: Query<(&Facing, &mut Sprite), Changed<Facing>>) {
 mod tests {
     use super::*;
     use crate::core::sim::Sim;
+
+    #[test]
+    fn attack_pose_wins_over_moving_or_standing() {
+        let pose = AttackPose::new(UnitKind::Warrior, Vec2::X);
+        assert_eq!(idle_or_run(true, Some(&pose)), pose.anim);
+        assert_eq!(idle_or_run(true, None), UnitAnim::Run);
+        assert_eq!(idle_or_run(false, None), UnitAnim::Idle);
+    }
 
     #[test]
     fn aim_picks_nearest_of_five_directions_mirrored_on_x() {
@@ -647,11 +604,11 @@ mod tests {
     }
 
     #[test]
-    fn move_order_takes_warrior_to_destination() {
+    fn move_target_takes_warrior_to_destination() {
         let mut sim = Sim::new();
-        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(2, 2));
+        let warrior = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(2, 2));
         let target = tile_center(IVec2::new(8, 5));
-        sim.move_units(&[warrior], target);
+        sim.walk_to(warrior, target);
         sim.run_secs(6.0);
         assert!(sim.pos(warrior).distance(target) < 1.0);
         assert!(!sim.has::<MoveTarget>(warrior));
@@ -661,9 +618,9 @@ mod tests {
     fn warrior_walks_around_obstacle() {
         let mut sim = Sim::new();
         sim.block_area(IVec2::new(5, 0), IVec2::new(1, 9));
-        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(2, 3));
+        let warrior = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(2, 3));
         let target = tile_center(IVec2::new(8, 3));
-        sim.move_units(&[warrior], target);
+        sim.walk_to(warrior, target);
         for _ in 0..(12 * 64) {
             sim.step();
             let tile = world_to_tile(sim.pos(warrior));
@@ -676,11 +633,11 @@ mod tests {
     fn units_sent_to_same_point_do_not_overlap() {
         let mut sim = Sim::new();
         let units: Vec<Entity> = (0..4)
-            .map(|i| sim.spawn_player(UnitKind::Warrior, IVec2::new(2 + i, 2)))
+            .map(|i| sim.spawn_enemy(UnitKind::Warrior, IVec2::new(2 + i, 2)))
             .collect();
         let target = tile_center(IVec2::new(10, 8));
         for unit in &units {
-            sim.order_single_move(*unit, target);
+            sim.walk_to(*unit, target);
         }
         sim.run_secs(10.0);
         let min = sim.world().resource::<Balance>().unit_radius * 2.0;

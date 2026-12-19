@@ -7,12 +7,8 @@ use crate::cards::modifiers::{
 };
 use crate::cards::powers::{WarCryBuff, damage_factor};
 use crate::core::balance::Balance;
-use crate::core::orders::{Order, OrderKind};
-use crate::economy::footprint_rect;
-use crate::economy::upkeep::hunger_damage_factor;
+use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
-use crate::rounds::Starving;
-use crate::units::shelter::Sheltered;
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
 use crate::world::map::Footprint;
 use crate::world::sprites::Sheet;
@@ -31,7 +27,6 @@ impl Plugin for CombatPlugin {
                     .chain()
                     .in_set(GameSet::Combat),
             )
-            .add_systems(FixedUpdate, apply_combat_orders.in_set(GameSet::Orders))
             .add_systems(
                 FixedUpdate,
                 (tick_cooldowns, resolve_attacks)
@@ -78,7 +73,7 @@ pub enum AttackStyle {
 
 pub fn attack_style(kind: UnitKind) -> AttackStyle {
     match kind {
-        UnitKind::Pawn | UnitKind::Warrior => AttackStyle::Melee,
+        UnitKind::Warrior => AttackStyle::Melee,
         UnitKind::Lancer => AttackStyle::Sweep,
         UnitKind::Archer => AttackStyle::Projectile,
         UnitKind::Monk => AttackStyle::Unarmed,
@@ -133,9 +128,6 @@ pub struct DamageScale(pub f32);
 pub fn damage_scale(scale: Option<&DamageScale>) -> f32 {
     scale.map_or(1.0, |scale| scale.0)
 }
-
-#[derive(Component, Clone, Copy, Debug, Default)]
-pub struct Holding;
 
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub struct Swing {
@@ -206,32 +198,6 @@ fn equip_new_unit(
     ));
 }
 
-fn apply_combat_orders(
-    mut commands: Commands,
-    mut orders: MessageReader<Order>,
-    units: Query<&Transform, With<Unit>>,
-) {
-    for order in orders.read() {
-        for entity in &order.units {
-            let Ok(transform) = units.get(*entity) else {
-                continue;
-            };
-            let here = Post(transform.translation.truncate());
-            let mut entity = commands.entity(*entity);
-            entity.remove::<(Target, Returning, Holding)>();
-            match order.kind {
-                OrderKind::Stop => {
-                    entity.insert(here);
-                }
-                OrderKind::HoldPosition => {
-                    entity.insert((here, Holding));
-                }
-                _ => {}
-            }
-        }
-    }
-}
-
 fn tick_cooldowns(time: Res<Time>, mut query: Query<&mut AttackCooldown>) {
     let dt = time.delta_secs();
     for mut cooldown in &mut query {
@@ -253,14 +219,13 @@ fn resolve_attacks(
         &mut AttackCooldown,
         &mut Facing,
         Option<&WarCryBuff>,
-        Has<Starving>,
         Option<&DamageScale>,
     )>,
-    targets: Query<(&Team, &Transform, Option<&Footprint>), (With<Health>, Without<Sheltered>)>,
+    targets: Query<(&Team, &Transform, Option<&Footprint>), With<Health>>,
     mut swings: MessageWriter<Swing>,
 ) {
     let mut started = Vec::new();
-    for (entity, kind, team, target, transform, mut cooldown, mut facing, buff, starving, scale) in
+    for (entity, kind, team, target, transform, mut cooldown, mut facing, buff, scale) in
         &mut attackers
     {
         let Ok((target_team, target_transform, footprint)) = targets.get(target.0) else {
@@ -285,10 +250,7 @@ fn resolve_attacks(
             target: target.0,
             from,
             to,
-            damage: stats.damage
-                * damage_factor(buff)
-                * hunger_damage_factor(starving, &balance.upkeep)
-                * damage_scale(scale),
+            damage: stats.damage * damage_factor(buff) * damage_scale(scale),
         });
     }
     swings.write_batch(started);

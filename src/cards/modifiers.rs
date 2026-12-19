@@ -2,11 +2,10 @@ use std::sync::LazyLock;
 
 use bevy::prelude::*;
 
-use crate::buildings::{Building, Foundation, Trained};
+use crate::buildings::Building;
 use crate::cards::effects::PlayerCards;
 use crate::cards::{CardCollection, CardId};
 use crate::core::balance::{Balance, CombatStats};
-use crate::economy::ResourceKind;
 use crate::game::GameSet;
 use crate::units::combat::Health;
 use crate::units::{AttackPose, Team, UnitAnim, UnitKind, unit_anim_duration};
@@ -15,10 +14,8 @@ pub struct ModifiersPlugin;
 
 impl Plugin for ModifiersPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<DamageBlocked>().add_systems(
-            FixedUpdate,
-            (sync_building_health, promote_veterans).in_set(GameSet::Ai),
-        );
+        app.add_message::<DamageBlocked>()
+            .add_systems(FixedUpdate, sync_building_health.in_set(GameSet::Ai));
     }
 }
 
@@ -62,10 +59,6 @@ fn owned_amount(collection: &CardCollection, id: CardId) -> Option<f32> {
     (collection.upgrade_count(id) > 0).then(|| id.def().values.amount)
 }
 
-pub fn is_troop(kind: UnitKind) -> bool {
-    kind != UnitKind::Pawn
-}
-
 pub fn damage_multiplier(collection: &CardCollection, kind: UnitKind) -> f32 {
     match kind {
         UnitKind::Warrior => 1.0 + bonus(collection, CardId::Fencing),
@@ -86,12 +79,8 @@ pub fn sweep_width_multiplier(collection: &CardCollection) -> f32 {
     1.0 + secondary_bonus(collection, CardId::LongSpears)
 }
 
-pub fn speed_multiplier(collection: &CardCollection, kind: UnitKind) -> f32 {
-    if is_troop(kind) {
-        1.0 + bonus(collection, CardId::Boots)
-    } else {
-        1.0
-    }
+pub fn speed_multiplier(collection: &CardCollection) -> f32 {
+    1.0 + bonus(collection, CardId::Boots)
 }
 
 pub fn heal_multiplier(collection: &CardCollection) -> f32 {
@@ -113,60 +102,12 @@ pub fn blocked_damage(damage: f32, block: f32) -> f32 {
     damage * (1.0 - block.clamp(0.0, 1.0))
 }
 
-pub fn veteran_health_multiplier(collection: &CardCollection, kind: UnitKind) -> f32 {
-    if is_troop(kind) {
-        1.0 + bonus(collection, CardId::Veterans)
-    } else {
-        1.0
-    }
-}
-
-pub fn gather_speed_multiplier(collection: &CardCollection, resource: ResourceKind) -> f32 {
-    match resource {
-        ResourceKind::Wood => 1.0 + bonus(collection, CardId::SharpAxes),
-        ResourceKind::Gold => 1.0 + bonus(collection, CardId::ReinforcedPickaxes),
-        ResourceKind::Meat => 1.0,
-    }
-}
-
-pub fn carry_bonus(collection: &CardCollection) -> u32 {
-    bonus(collection, CardId::Backpacks) as u32
-}
-
-pub fn extra_sheep(collection: &CardCollection) -> u32 {
-    bonus(collection, CardId::Herding) as u32
-}
-
-pub fn sheep_respawn_speed_multiplier(collection: &CardCollection) -> f32 {
-    1.0 + secondary_bonus(collection, CardId::Herding)
-}
-
 pub fn income_multiplier(collection: &CardCollection) -> f32 {
     1.0 + bonus(collection, CardId::Taxes)
 }
 
-pub fn house_population_bonus(collection: &CardCollection, base: u32) -> u32 {
-    base + bonus(collection, CardId::WideHouses) as u32
-}
-
-pub fn pays_upkeep(collection: &CardCollection, kind: UnitKind) -> bool {
-    kind != UnitKind::Pawn || collection.upgrade_count(CardId::Rations) == 0
-}
-
-pub fn training_speed_multiplier(collection: &CardCollection) -> f32 {
-    1.0 + bonus(collection, CardId::Recruitment)
-}
-
 pub fn building_health_multiplier(collection: &CardCollection) -> f32 {
     1.0 + bonus(collection, CardId::Masonry)
-}
-
-pub fn construction_speed_multiplier(collection: &CardCollection) -> f32 {
-    1.0 + bonus(collection, CardId::Carpenters)
-}
-
-pub fn repair_cost_multiplier(collection: &CardCollection) -> f32 {
-    (1.0 - secondary_bonus(collection, CardId::Carpenters)).max(0.0)
 }
 
 pub fn tower_range_multiplier(collection: &CardCollection) -> f32 {
@@ -180,10 +121,6 @@ pub fn tower_splash_radius(collection: &CardCollection) -> Option<f32> {
 pub fn kill_gold(collection: &CardCollection, base: u32) -> u32 {
     let multiplier = owned_amount(collection, CardId::Plunder).unwrap_or(1.0);
     (base as f32 * multiplier).round() as u32
-}
-
-pub fn faster_secs(base_secs: f32, speed_multiplier: f32) -> f32 {
-    base_secs / speed_multiplier.max(f32::EPSILON)
 }
 
 pub fn combat_stats(balance: &Balance, collection: &CardCollection, kind: UnitKind) -> CombatStats {
@@ -214,7 +151,7 @@ pub fn rescaled_health(health: Health, new_max: f32) -> Health {
 fn sync_building_health(
     balance: Res<Balance>,
     cards: Res<PlayerCards>,
-    mut buildings: Query<(&Building, &Team, &mut Health), Without<Foundation>>,
+    mut buildings: Query<(&Building, &Team, &mut Health)>,
 ) {
     for (building, team, mut health) in &mut buildings {
         let multiplier = building_health_multiplier(upgrades_for(&cards, *team));
@@ -222,18 +159,6 @@ fn sync_building_health(
         if (health.max - wanted).abs() > f32::EPSILON && !health.is_dead() {
             *health = rescaled_health(*health, wanted);
         }
-    }
-}
-
-fn promote_veterans(
-    mut commands: Commands,
-    cards: Res<PlayerCards>,
-    mut recruits: Query<(Entity, &UnitKind, &Team, &mut Health), With<Trained>>,
-) {
-    for (entity, kind, team, mut health) in &mut recruits {
-        let multiplier = veteran_health_multiplier(upgrades_for(&cards, *team), *kind);
-        *health = Health::full(health.max * multiplier);
-        commands.entity(entity).remove::<Trained>();
     }
 }
 
@@ -274,17 +199,15 @@ mod tests {
     #[test]
     fn no_upgrades_means_no_change() {
         let none = CardCollection::default();
-        for kind in [UnitKind::Pawn, UnitKind::Warrior, UnitKind::Archer] {
+        for kind in [UnitKind::Warrior, UnitKind::Archer] {
             assert_eq!(damage_multiplier(&none, kind), 1.0);
             assert_eq!(range_multiplier(&none, kind), 1.0);
-            assert_eq!(speed_multiplier(&none, kind), 1.0);
             assert_eq!(block_fraction(&none, kind), 0.0);
         }
-        assert_eq!(carry_bonus(&none), 0);
+        assert_eq!(speed_multiplier(&none), 1.0);
         assert_eq!(kill_gold(&none, 7), 7);
         assert_eq!(pilgrim_heal_radius(&none), None);
         assert_eq!(tower_splash_radius(&none), None);
-        assert!(pays_upkeep(&none, UnitKind::Pawn));
     }
 
     #[test]
@@ -304,7 +227,7 @@ mod tests {
 
     #[test]
     fn iron_arrows_and_longbow_affect_archers() {
-        let archer = with(&[CardId::Archery, CardId::IronArrows, CardId::Longbow]);
+        let archer = with(&[CardId::IronArrows, CardId::Longbow]);
         assert!(close(damage_multiplier(&archer, UnitKind::Archer), 1.15));
         assert!(close(range_multiplier(&archer, UnitKind::Archer), 1.2));
         assert_eq!(range_multiplier(&archer, UnitKind::Warrior), 1.0);
@@ -312,16 +235,15 @@ mod tests {
 
     #[test]
     fn long_spears_extend_reach_and_sweep() {
-        let spears = with(&[CardId::Lancers, CardId::LongSpears, CardId::LongSpears]);
+        let spears = with(&[CardId::LongSpears, CardId::LongSpears]);
         assert!(close(range_multiplier(&spears, UnitKind::Lancer), 1.5));
         assert!(close(sweep_width_multiplier(&spears), 1.5));
     }
 
     #[test]
-    fn boots_speed_up_troops_but_not_pawns() {
-        let boots = with(&[CardId::Boots]);
-        assert!(close(speed_multiplier(&boots, UnitKind::Monk), 1.1));
-        assert_eq!(speed_multiplier(&boots, UnitKind::Pawn), 1.0);
+    fn boots_speed_up_troops() {
+        let boots = with(&[CardId::Boots, CardId::Boots]);
+        assert!(close(speed_multiplier(&boots), 1.2));
     }
 
     #[test]
@@ -334,74 +256,25 @@ mod tests {
     }
 
     #[test]
-    fn veterans_boost_trained_troops_not_pawns() {
-        let veterans = with(&[CardId::Veterans]);
-        assert!(close(
-            veteran_health_multiplier(&veterans, UnitKind::Warrior),
-            1.25
-        ));
-        assert_eq!(veteran_health_multiplier(&veterans, UnitKind::Pawn), 1.0);
-    }
-
-    #[test]
     fn monk_upgrades() {
-        let monks = with(&[CardId::Monastery, CardId::Blessing, CardId::Pilgrims]);
+        let monks = with(&[CardId::Blessing, CardId::Pilgrims]);
         assert!(close(heal_multiplier(&monks), 1.3));
         assert_eq!(pilgrim_heal_radius(&monks), Some(96.0));
     }
 
     #[test]
     fn economy_upgrades() {
-        let economy = with(&[
-            CardId::SharpAxes,
-            CardId::SharpAxes,
-            CardId::ReinforcedPickaxes,
-            CardId::Herding,
-            CardId::Taxes,
-            CardId::WideHouses,
-            CardId::Backpacks,
-            CardId::Rations,
-        ]);
-        assert!(close(
-            gather_speed_multiplier(&economy, ResourceKind::Wood),
-            1.5
-        ));
-        assert!(close(
-            gather_speed_multiplier(&economy, ResourceKind::Gold),
-            1.25
-        ));
-        assert_eq!(gather_speed_multiplier(&economy, ResourceKind::Meat), 1.0);
-        assert_eq!(extra_sheep(&economy), 2);
-        assert!(close(sheep_respawn_speed_multiplier(&economy), 1.25));
+        let economy = with(&[CardId::Taxes, CardId::Plunder]);
         assert!(close(income_multiplier(&economy), 1.5));
-        assert_eq!(house_population_bonus(&economy, 5), 7);
-        assert_eq!(carry_bonus(&economy), 1);
-        assert!(!pays_upkeep(&economy, UnitKind::Pawn));
-        assert!(pays_upkeep(&economy, UnitKind::Warrior));
+        assert_eq!(kill_gold(&economy, 7), 14);
     }
 
     #[test]
     fn building_upgrades() {
-        let builds = with(&[
-            CardId::Masonry,
-            CardId::Carpenters,
-            CardId::Carpenters,
-            CardId::Watchtowers,
-            CardId::FireArrows,
-            CardId::Plunder,
-        ]);
+        let builds = with(&[CardId::Masonry, CardId::Watchtowers, CardId::FireArrows]);
         assert!(close(building_health_multiplier(&builds), 1.3));
-        assert!(close(construction_speed_multiplier(&builds), 1.6));
-        assert!(close(repair_cost_multiplier(&builds), 0.4));
         assert!(close(tower_range_multiplier(&builds), 1.25));
         assert_eq!(tower_splash_radius(&builds), Some(48.0));
-        assert_eq!(kill_gold(&builds, 7), 14);
-    }
-
-    #[test]
-    fn faster_secs_divides_by_speed() {
-        assert!(close(faster_secs(12.0, 1.5), 8.0));
-        assert_eq!(faster_secs(12.0, 1.0), 12.0);
     }
 
     #[test]
@@ -432,7 +305,7 @@ mod tests {
     #[test]
     fn longbow_extends_archer_detection() {
         let balance = Balance::default();
-        let bow = with(&[CardId::Archery, CardId::Longbow, CardId::Longbow]);
+        let bow = with(&[CardId::Longbow, CardId::Longbow]);
         let none = CardCollection::default();
         assert!(
             detection_radius(&balance, &bow, UnitKind::Archer)
@@ -456,14 +329,12 @@ mod tests {
 
     mod simulation {
         use super::*;
-        use crate::buildings::{BuildingKind, Population};
+        use crate::buildings::BuildingKind;
         use crate::cards::effects::CardPicked;
         use crate::cards::{PlayerContext, generate_offer, is_offerable};
-        use crate::core::orders::OrderKind;
         use crate::core::rng::GameRng;
         use crate::core::sim::Sim;
-        use crate::economy::{Source, Stockpile};
-        use crate::world::map::{PropKind, TILE};
+        use crate::world::map::TILE;
 
         const TOUGH: f32 = 10_000.0;
 
@@ -568,7 +439,7 @@ mod tests {
             }
             let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(3, 4));
             let start = sim.pos(warrior);
-            sim.move_units(&[warrior], start + Vec2::X * 12.0 * TILE);
+            sim.walk_to(warrior, start + Vec2::X * 12.0 * TILE);
             sim.run_secs(2.0);
             sim.pos(warrior).distance(start)
         }
@@ -581,40 +452,9 @@ mod tests {
         }
 
         #[test]
-        fn veterans_are_trained_with_more_health() {
-            let mut sim = Sim::with_balance(|b| {
-                b.starting_stock = Stockpile {
-                    wood: 0,
-                    gold: 500,
-                    meat: 0,
-                };
-                b.warrior_training.train_secs = 0.5;
-            });
-            let barracks = sim.spawn_building(BuildingKind::Barracks, IVec2::new(8, 8));
-            pick(&mut sim, CardId::Veterans);
-            sim.order(
-                &[],
-                OrderKind::Train {
-                    building: barracks,
-                    unit: UnitKind::Warrior,
-                },
-            );
-            sim.run_secs(2.0);
-            let healths: Vec<Health> = sim
-                .world_mut()
-                .query::<(&UnitKind, &Health)>()
-                .iter(sim.app.world())
-                .filter(|(kind, _)| **kind == UnitKind::Warrior)
-                .map(|(_, health)| *health)
-                .collect();
-            let base = sim.resource::<Balance>().warrior_combat.max_health;
-            assert_eq!(healths, vec![Health::full(base * 1.25)]);
-        }
-
-        #[test]
         fn pilgrims_heal_every_wounded_ally_around_the_patient() {
             let mut sim = Sim::with_balance(|b| b.monk_heal = 5.0);
-            for card in [CardId::Monastery, CardId::Blessing, CardId::Pilgrims] {
+            for card in [CardId::Blessing, CardId::Pilgrims] {
                 pick(&mut sim, card);
             }
             sim.spawn_player(UnitKind::Monk, IVec2::new(4, 4));
@@ -629,61 +469,6 @@ mod tests {
             assert!(near(sim.get::<Health>(a).current, 10.0 + 5.0 * 1.3));
         }
 
-        fn sim_with_tree() -> (Sim, Entity, Entity) {
-            let mut sim = Sim::with_balance(|b| {
-                b.pawn.speed = 4000.0;
-                b.starting_stock = Stockpile::default();
-                b.wood.work_secs = 2.0;
-            });
-            sim.spawn_castle();
-            let tree = sim.spawn_prop(PropKind::Tree, IVec2::new(2, 7));
-            let pawn = sim.spawn_player(UnitKind::Pawn, IVec2::new(3, 7));
-            (sim, tree, pawn)
-        }
-
-        #[test]
-        fn backpacks_let_pawns_carry_one_more() {
-            let (mut sim, tree, pawn) = sim_with_tree();
-            pick(&mut sim, CardId::Backpacks);
-            sim.gather(&[pawn], tree);
-            assert!(sim.run_until(10.0, |s| s.resource::<Stockpile>().wood > 0));
-            assert_eq!(sim.resource::<Stockpile>().wood, 6);
-        }
-
-        fn wood_after(secs: f32, axes: u32) -> u32 {
-            let (mut sim, tree, pawn) = sim_with_tree();
-            for _ in 0..axes {
-                pick(&mut sim, CardId::SharpAxes);
-            }
-            sim.edit::<Source>(tree, |s| s.amount = 1000);
-            sim.gather(&[pawn], tree);
-            sim.run_secs(secs);
-            sim.resource::<Stockpile>().wood
-        }
-
-        #[test]
-        fn sharp_axes_gather_wood_faster() {
-            let plain = wood_after(9.0, 0);
-            let sharp = wood_after(9.0, 3);
-            assert!(sharp > plain, "sem: {plain}, com: {sharp}");
-        }
-
-        #[test]
-        fn wide_houses_raise_population_of_existing_houses() {
-            let mut sim = Sim::new();
-            sim.spawn_building(BuildingKind::House, IVec2::new(8, 8));
-            sim.step();
-            let balance = sim.resource::<Balance>();
-            let before = sim.resource::<Population>().limit;
-            assert_eq!(
-                before,
-                balance.base_population + balance.house_population_bonus
-            );
-            pick(&mut sim, CardId::WideHouses);
-            sim.step();
-            assert_eq!(sim.resource::<Population>().limit, before + 2);
-        }
-
         #[test]
         fn masonry_raises_health_of_existing_and_new_buildings_keeping_proportion() {
             let mut sim = Sim::new();
@@ -695,10 +480,10 @@ mod tests {
             let health = sim.get::<Health>(barracks);
             assert!(near(health.max, base * 1.3));
             assert!(near(health.current, base * 0.65));
-            let house = sim.spawn_building(BuildingKind::House, IVec2::new(14, 8));
+            let tower = sim.spawn_building(BuildingKind::Tower, IVec2::new(14, 8));
             sim.step();
-            let house_base = sim.resource::<Balance>().house.max_health;
-            assert_eq!(sim.get::<Health>(house), Health::full(house_base * 1.3));
+            let tower_base = sim.resource::<Balance>().tower.max_health;
+            assert_eq!(sim.get::<Health>(tower), Health::full(tower_base * 1.3));
         }
 
         const TOWER_MIN: IVec2 = IVec2::new(12, 6);

@@ -2,17 +2,13 @@ use bevy::ecs::message::Messages;
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::prelude::*;
 
-use crate::buildings::{Building, Population};
-use crate::cards::effects::Unlocks;
+use crate::buildings::Building;
 use crate::cards::effects::init_player_cards;
 use crate::cards::offer::CardOffer;
-use crate::cards::powers::{HarvestBoost, PowerCharges, Wildfire};
+use crate::cards::powers::{PowerCharges, Wildfire};
 use crate::core::grid::Grid;
 use crate::economy::bounty::RoundGold;
-use crate::economy::fill_starting_stock;
-use crate::economy::upkeep::{
-    RoundSummary, RoundTally, SheepRegrowth, SpawnCounter, SummaryClock, UpkeepOutcome,
-};
+use crate::economy::fill_starting_gold;
 use crate::game::Scenario;
 use crate::rounds::run_stats::RunStats;
 use crate::rounds::{PauseState, RoundState, RunPhase, WaveSchedule};
@@ -89,21 +85,12 @@ fn reset_run_resources(world: &mut World) {
     reset::<RunStats>(world);
     reset::<RoundState>(world);
     reset::<WaveSchedule>(world);
-    reset::<Unlocks>(world);
     reset::<PowerCharges>(world);
-    reset::<HarvestBoost>(world);
-    reset::<Population>(world);
     reset::<CardOffer>(world);
     reset::<RoundGold>(world);
-    reset::<SpawnCounter>(world);
-    reset::<RoundTally>(world);
-    reset::<UpkeepOutcome>(world);
-    reset::<RoundSummary>(world);
-    reset::<SummaryClock>(world);
-    reset::<SheepRegrowth>(world);
     world
-        .run_system_cached(fill_starting_stock)
-        .expect("estoque inicial");
+        .run_system_cached(fill_starting_gold)
+        .expect("ouro inicial");
     world
         .run_system_cached(init_player_cards)
         .expect("cartas iniciais");
@@ -117,7 +104,7 @@ mod tests {
     use crate::cards::{CardCollection, CardId};
     use crate::core::balance::Balance;
     use crate::core::sim::Sim;
-    use crate::economy::Stockpile;
+    use crate::economy::Treasury;
     use crate::rounds::StartSiegeNow;
     use crate::units::combat::Health;
     use crate::units::{Team, UnitKind};
@@ -128,9 +115,8 @@ mod tests {
         buildings: Vec<(BuildingKind, bool)>,
         props: usize,
         occupied: usize,
-        stockpile: Stockpile,
+        treasury: Treasury,
         cards: CardCollection,
-        unlocks: Unlocks,
         round: u32,
         phase: RunPhase,
         pause: PauseState,
@@ -162,9 +148,8 @@ mod tests {
             buildings,
             props,
             occupied,
-            stockpile: sim.resource::<Stockpile>(),
+            treasury: sim.resource::<Treasury>(),
             cards: sim.world().resource::<PlayerCards>().collection.clone(),
-            unlocks: sim.resource::<Unlocks>(),
             round: sim.resource::<RoundState>().round,
             phase: *sim.world().resource::<State<RunPhase>>().get(),
             pause: *sim.world().resource::<State<PauseState>>().get(),
@@ -187,12 +172,12 @@ mod tests {
     }
 
     fn mess_up_the_run(sim: &mut Sim) {
-        sim.world_mut().write_message(CardPicked(CardId::Lancers));
+        sim.world_mut().write_message(CardPicked(CardId::Fencing));
         sim.world_mut().write_message(StartSiegeNow);
         sim.run_secs(3.0);
-        sim.spawn_building(BuildingKind::House, IVec2::new(14, 6));
+        sim.spawn_building(BuildingKind::Tower, IVec2::new(14, 6));
         sim.spawn_enemy(UnitKind::Warrior, IVec2::new(16, 10));
-        sim.world_mut().resource_mut::<Stockpile>().gold = 999;
+        sim.world_mut().resource_mut::<Treasury>().gold = 999;
         sim.world_mut().resource_mut::<RoundState>().round = 7;
         sim.world_mut().resource_mut::<RunStats>().enemies_killed = 12;
     }

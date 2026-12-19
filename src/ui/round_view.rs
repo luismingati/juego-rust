@@ -10,15 +10,14 @@ use crate::rounds::{
     PauseState, RoundState, RunPhase, StartSiegeNow, WaveGroupSpawned, WaveSchedule,
     castle_floor_fraction, early_start_bonus,
 };
-use crate::ui::command_bar::{BlocksWorldPointer, Placement};
 use crate::ui::hud::TOP_BAR_HEIGHT;
 use crate::ui::kit::{
     HEALTH_COLOR, Icon, KitButton, MUTED_INK, Skin, TRACK_COLOR, Tint, Tone, bar_fill_image,
     bold_text, centered_text, full_screen_shade, icon, kit_button, skin_image,
 };
+use crate::ui::pointer::{BlocksWorldPointer, WorldInput};
 use crate::units::combat::{EffectLifetime, Health};
 use crate::units::enemy_ai::Fleeing;
-use crate::units::selection::WorldInput;
 use crate::units::{Team, Unit};
 use crate::world::sprites::{Sheet, y_sort_z};
 
@@ -379,12 +378,11 @@ fn spawn_pause_overlay(mut commands: Commands, asset_server: Res<AssetServer>) {
 
 fn toggle_pause(
     keys: Res<ButtonInput<KeyCode>>,
-    placement: Res<Placement>,
     phase: Res<State<RunPhase>>,
     pause: Res<State<PauseState>>,
     mut next: ResMut<NextState<PauseState>>,
 ) {
-    if !keys.just_pressed(KeyCode::Escape) || placement.0.is_some() {
+    if !keys.just_pressed(KeyCode::Escape) {
         return;
     }
     if matches!(phase.get(), RunPhase::Victory | RunPhase::Defeat) {

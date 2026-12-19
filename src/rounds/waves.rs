@@ -31,7 +31,6 @@ impl KindWeights {
             UnitKind::Archer => self.archer,
             UnitKind::Lancer => self.lancer,
             UnitKind::Monk => self.monk,
-            UnitKind::Pawn => 0.0,
         }
     }
 }
@@ -171,13 +170,12 @@ impl Default for WaveBalance {
 }
 
 impl WaveBalance {
-    pub fn kind_stats(&self, kind: UnitKind) -> Option<&EnemyKindStats> {
+    pub fn kind_stats(&self, kind: UnitKind) -> &EnemyKindStats {
         match kind {
-            UnitKind::Warrior => Some(&self.warrior),
-            UnitKind::Archer => Some(&self.archer),
-            UnitKind::Lancer => Some(&self.lancer),
-            UnitKind::Monk => Some(&self.monk),
-            UnitKind::Pawn => None,
+            UnitKind::Warrior => &self.warrior,
+            UnitKind::Archer => &self.archer,
+            UnitKind::Lancer => &self.lancer,
+            UnitKind::Monk => &self.monk,
         }
     }
 
@@ -304,9 +302,7 @@ pub fn round_budget(round: u32, balance: &WaveBalance) -> f32 {
 }
 
 pub fn kind_available(kind: UnitKind, round: u32, balance: &WaveBalance) -> bool {
-    balance
-        .kind_stats(kind)
-        .is_some_and(|stats| round >= stats.unlock_round)
+    round >= balance.kind_stats(kind).unlock_round
 }
 
 pub fn available_kinds(round: u32, balance: &WaveBalance) -> Vec<UnitKind> {
@@ -320,9 +316,7 @@ pub fn enemy_points(spec: EnemySpec, balance: &WaveBalance) -> f32 {
     if spec.boss {
         return balance.boss_points;
     }
-    let base = balance
-        .kind_stats(spec.kind)
-        .map_or(0.0, |stats| stats.points);
+    let base = balance.kind_stats(spec.kind).points;
     if spec.elite {
         base * balance.elite_points_multiplier
     } else {
@@ -698,7 +692,6 @@ mod tests {
             vec![UnitKind::Warrior, UnitKind::Archer, UnitKind::Lancer]
         );
         assert_eq!(available_kinds(8, &b), ENEMY_KINDS.to_vec());
-        assert!(!kind_available(UnitKind::Pawn, 15, &b));
     }
 
     #[test]

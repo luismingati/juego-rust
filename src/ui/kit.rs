@@ -281,10 +281,7 @@ pub fn shadowed_text(content: impl Into<String>, size: f32, color: Color) -> imp
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
-    Hammer,
-    Wood,
     Gold,
-    Meat,
     Sword,
     Shield,
     Play,
@@ -296,10 +293,7 @@ pub enum Icon {
 
 pub fn icon_path(icon: Icon) -> String {
     let index = match icon {
-        Icon::Hammer => 1,
-        Icon::Wood => 2,
         Icon::Gold => 3,
-        Icon::Meat => 4,
         Icon::Sword => 5,
         Icon::Shield => 6,
         Icon::Play => 7,
@@ -484,7 +478,7 @@ mod tests {
 
     #[test]
     fn icons_and_avatars_exist_in_the_pack() {
-        for icon in [Icon::Hammer, Icon::Wood, Icon::Gold, Icon::Meat, Icon::Info] {
+        for icon in [Icon::Gold, Icon::Sword, Icon::Gear, Icon::Info] {
             assert!(asset(&icon_path(icon)).exists(), "{icon:?}");
         }
         for index in 1..=25 {

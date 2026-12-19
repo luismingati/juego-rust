@@ -6,14 +6,13 @@ use crate::cards::effects::PlayerCards;
 use crate::cards::offer::{CardOffer, ChooseCard, RerollOffer, SkipCard};
 use crate::cards::{CardId, CardType, Rarity, card_def, skip_reward};
 use crate::core::balance::Balance;
-use crate::economy::Stockpile;
+use crate::economy::Treasury;
 use crate::rounds::{PauseState, RunPhase};
-use crate::ui::command_bar::BlocksWorldPointer;
 use crate::ui::kit::{
     KitButton, SHADE, Skin, Tint, Tone, bold_text, centered_text, full_screen_shade, kit_button,
     set_button_enabled, skin_image,
 };
-use crate::units::selection::WorldInput;
+use crate::ui::pointer::{BlocksWorldPointer, WorldInput};
 
 pub struct CardViewPlugin;
 
@@ -63,28 +62,12 @@ impl CardArt {
 }
 
 const UNIT_CROP: [f32; 4] = [48.0, 40.0, 152.0, 144.0];
-const PAWN_CROP: [f32; 4] = [50.0, 46.0, 146.0, 142.0];
 const LANCER_CROP: [f32; 4] = [100.0, 90.0, 230.0, 220.0];
 
-const PAWN: CardArt = CardArt::frame("tiny_swords/Units/Blue Units/Pawn/Pawn_Idle.png", PAWN_CROP);
-const PAWN_AXE: CardArt = CardArt::frame(
-    "tiny_swords/Units/Blue Units/Pawn/Pawn_Interact Axe.png",
-    PAWN_CROP,
-);
-const PAWN_WOOD: CardArt = CardArt::frame(
-    "tiny_swords/Units/Blue Units/Pawn/Pawn_Idle Wood.png",
-    PAWN_CROP,
-);
-const PAWN_HAMMER: CardArt = CardArt::frame(
-    "tiny_swords/Units/Blue Units/Pawn/Pawn_Interact Hammer.png",
-    PAWN_CROP,
-);
 const WARRIOR: CardArt = CardArt::unit("tiny_swords/Units/Blue Units/Warrior/Warrior_Idle.png");
 const WARRIOR_GUARD: CardArt =
     CardArt::unit("tiny_swords/Units/Blue Units/Warrior/Warrior_Guard.png");
 const WARRIOR_RUN: CardArt = CardArt::unit("tiny_swords/Units/Blue Units/Warrior/Warrior_Run.png");
-const WARRIOR_ATTACK: CardArt =
-    CardArt::unit("tiny_swords/Units/Blue Units/Warrior/Warrior_Attack1.png");
 const LANCER: CardArt = CardArt::frame(
     "tiny_swords/Units/Blue Units/Lancer/Lancer_Idle.png",
     LANCER_CROP,
@@ -106,59 +89,34 @@ const EXPLOSION: CardArt = CardArt::frame(
 );
 const SWORD_ICON: CardArt = CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_05.png");
 const GOLD_ICON: CardArt = CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_03.png");
-const WOOD: CardArt =
-    CardArt::image("tiny_swords/Terrain/Resources/Wood/Wood Resource/Wood Resource.png");
 const GOLD: CardArt =
     CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png");
-const MEAT: CardArt =
-    CardArt::image("tiny_swords/Terrain/Resources/Meat/Meat Resource/Meat Resource.png");
-const SHEEP: CardArt = CardArt::frame(
-    "tiny_swords/Terrain/Resources/Meat/Sheep/Sheep_Idle.png",
-    [0.0, 0.0, 128.0, 128.0],
-);
 const CASTLE: CardArt = CardArt::image("tiny_swords/Buildings/Blue Buildings/Castle.png");
-const HOUSE: CardArt = CardArt::image("tiny_swords/Buildings/Blue Buildings/House1.png");
-const BARRACKS: CardArt = CardArt::image("tiny_swords/Buildings/Blue Buildings/Barracks.png");
 const TOWER: CardArt = CardArt::image("tiny_swords/Buildings/Blue Buildings/Tower.png");
-const ARCHERY: CardArt = CardArt::image("tiny_swords/Buildings/Blue Buildings/Archery.png");
-const MONASTERY: CardArt = CardArt::image("tiny_swords/Buildings/Blue Buildings/Monastery.png");
 
 pub fn card_art(card: CardId) -> CardArt {
     match card {
-        CardId::Lancers | CardId::LongSpears => LANCER,
-        CardId::Archery => ARCHERY,
-        CardId::Monastery => MONASTERY,
-        CardId::SharpAxes | CardId::WoodShipment => WOOD,
-        CardId::ReinforcedPickaxes | CardId::GoldChest | CardId::Plunder => GOLD,
-        CardId::Herding => SHEEP,
+        CardId::LongSpears => LANCER,
+        CardId::GoldChest | CardId::Plunder => GOLD,
         CardId::Taxes => GOLD_ICON,
-        CardId::WideHouses => HOUSE,
-        CardId::Backpacks => PAWN_WOOD,
-        CardId::Rations | CardId::Feast => MEAT,
         CardId::Fencing => WARRIOR,
         CardId::IronArrows | CardId::ArrowRain => ARROW,
         CardId::Blessing => MONK,
         CardId::Boots => WARRIOR_RUN,
-        CardId::Recruitment => BARRACKS,
         CardId::Shields => WARRIOR_GUARD,
         CardId::Longbow => ARCHER,
-        CardId::Veterans => WARRIOR_ATTACK,
         CardId::Pilgrims | CardId::DivineHeal => HEAL,
         CardId::Masonry | CardId::CastleRepair | CardId::Restoration => CASTLE,
-        CardId::Carpenters => PAWN_HAMMER,
         CardId::Watchtowers => TOWER,
         CardId::FireArrows | CardId::Wildfire => FIRE,
         CardId::WarCry => SWORD_ICON,
-        CardId::Harvest => PAWN_AXE,
         CardId::Explosion => EXPLOSION,
-        CardId::NewSettlers => PAWN,
     }
 }
 
 pub fn type_tint(card_type: CardType) -> Tint {
     match card_type {
         CardType::Upgrade => Tint::Blue,
-        CardType::Unlock => Tint::Yellow,
         CardType::Power => Tint::Red,
         CardType::Boon => Tint::Purple,
     }
@@ -457,10 +415,10 @@ fn paint_card_buttons(
     balance: Res<Balance>,
     offer: Res<CardOffer>,
     cards: Res<PlayerCards>,
-    stockpile: Res<Stockpile>,
+    treasury: Res<Treasury>,
     mut buttons: Query<(&CardButton, &Hovered, &mut Node, Option<&mut KitButton>)>,
 ) {
-    let can_afford = stockpile.gold >= offer.reroll_price(&cards, &balance);
+    let can_afford = treasury.gold >= offer.reroll_price(&cards, &balance);
     for (action, hovered, mut node, kit) in &mut buttons {
         if let (CardButton::Reroll, Some(mut kit)) = (action, kit) {
             set_button_enabled(&mut kit, can_afford);
@@ -549,10 +507,9 @@ mod tests {
     }
 
     #[test]
-    fn unlock_and_unit_cards_show_their_unit_or_building() {
-        assert!(card_art(CardId::Archery).path.ends_with("Archery.png"));
-        assert!(card_art(CardId::Monastery).path.ends_with("Monastery.png"));
-        assert!(card_art(CardId::Lancers).path.contains("Lancer"));
+    fn unit_and_tower_cards_show_their_unit_or_building() {
+        assert!(card_art(CardId::Watchtowers).path.ends_with("Tower.png"));
+        assert!(card_art(CardId::LongSpears).path.contains("Lancer"));
         assert!(card_art(CardId::Fencing).path.contains("Warrior"));
     }
 

@@ -6,13 +6,10 @@ use bevy::time::TimeUpdateStrategy;
 use crate::buildings::{BuildingKind, castle_min_tile, spawn_building};
 use crate::core::balance::Balance;
 use crate::core::grid::{Grid, tile_center};
-use crate::core::orders::{Order, OrderKind};
 use crate::core::rng::GameRng;
-use crate::economy::source_for_prop;
 use crate::game::{GameLogicPlugin, Scenario};
 use crate::rounds::{PauseState, RunPhase};
 use crate::units::{Faction, MoveTarget, Team, UnitKind, spawn_player_unit, spawn_unit};
-use crate::world::map::{PropKind, spawn_prop};
 
 pub const SIM_SEED: u64 = 42;
 pub const STEPS_PER_SEC: f32 = 64.0;
@@ -118,28 +115,13 @@ impl Sim {
         entity
     }
 
-    pub fn spawn_prop(&mut self, kind: PropKind, tile: IVec2) -> Entity {
-        let source = source_for_prop(kind, self.world().resource::<Balance>());
-        let entity = self
-            .world_mut()
-            .resource_scope(|world, mut grid: Mut<Grid>| {
-                let mut commands = world.commands();
-                spawn_prop(&mut commands, &mut grid, kind, tile.x as f32, tile.y as f32)
-            });
-        self.world_mut().flush();
-        if let Some(source) = source {
-            self.world_mut().entity_mut(entity).insert(source);
-        }
-        entity
-    }
-
     pub fn spawn_building(&mut self, kind: BuildingKind, min: IVec2) -> Entity {
         let entity = self
             .world_mut()
             .resource_scope(|world, mut grid: Mut<Grid>| {
                 let balance = world.resource::<Balance>().clone();
                 let mut commands = world.commands();
-                spawn_building(&mut commands, &mut grid, &balance, kind, min, 0)
+                spawn_building(&mut commands, &mut grid, &balance, kind, min)
             });
         self.world_mut().flush();
         entity
@@ -147,10 +129,6 @@ impl Sim {
 
     pub fn spawn_castle(&mut self) -> Entity {
         self.spawn_building(BuildingKind::Castle, castle_min_tile())
-    }
-
-    pub fn gather(&mut self, units: &[Entity], source: Entity) {
-        self.order(units, OrderKind::Gather(source));
     }
 
     pub fn block_area(&mut self, min: IVec2, size: IVec2) -> Entity {
@@ -161,18 +139,7 @@ impl Sim {
         blocker
     }
 
-    pub fn order(&mut self, units: &[Entity], kind: OrderKind) {
-        self.world_mut().write_message(Order {
-            units: units.to_vec(),
-            kind,
-        });
-    }
-
-    pub fn move_units(&mut self, units: &[Entity], target: Vec2) {
-        self.order(units, OrderKind::Move(target));
-    }
-
-    pub fn order_single_move(&mut self, unit: Entity, target: Vec2) {
+    pub fn walk_to(&mut self, unit: Entity, target: Vec2) {
         self.world_mut().entity_mut(unit).insert(MoveTarget(target));
     }
 
@@ -238,10 +205,10 @@ mod tests {
     }
 
     #[test]
-    fn new_run_places_castle_on_grid() {
+    fn new_run_places_castle_on_grid_without_troops() {
         let mut sim = Sim::new_run();
         assert!(!sim.grid().is_free(IVec2::new(6, 10)));
-        assert!(sim.count::<crate::units::Unit>() > 0);
+        assert_eq!(sim.count::<crate::units::Unit>(), 0);
     }
 
     #[test]

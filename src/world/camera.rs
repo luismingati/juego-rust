@@ -2,7 +2,6 @@ use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseSc
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::units::selection::{ATTACK_MOVE_KEY, Selected};
 use crate::world::map::{map_half_size, tile_to_world};
 
 pub struct CameraPlugin;
@@ -42,7 +41,7 @@ pub fn apply_zoom(scale: f32, scroll_lines: f32) -> f32 {
     (scale * (1.0 - scroll_lines * ZOOM_STEP)).clamp(MIN_ZOOM, MAX_ZOOM)
 }
 
-fn pan_direction(keys: &ButtonInput<KeyCode>, attack_move_armed: bool) -> Vec2 {
+fn pan_direction(keys: &ButtonInput<KeyCode>) -> Vec2 {
     let mut dir = Vec2::ZERO;
     if keys.any_pressed([KeyCode::KeyW, KeyCode::ArrowUp]) {
         dir.y += 1.0;
@@ -53,7 +52,7 @@ fn pan_direction(keys: &ButtonInput<KeyCode>, attack_move_armed: bool) -> Vec2 {
     if keys.any_pressed([KeyCode::KeyD, KeyCode::ArrowRight]) {
         dir.x += 1.0;
     }
-    if keys.pressed(KeyCode::ArrowLeft) || (!attack_move_armed && keys.pressed(ATTACK_MOVE_KEY)) {
+    if keys.any_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]) {
         dir.x -= 1.0;
     }
     dir.normalize_or_zero()
@@ -69,11 +68,10 @@ fn current_scale(projection: &Projection) -> f32 {
 fn pan_with_keys(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
-    selected: Query<(), With<Selected>>,
     camera: Single<(&mut Transform, &Projection), With<MainCamera>>,
 ) {
     let (mut transform, projection) = camera.into_inner();
-    let dir = pan_direction(&keys, !selected.is_empty());
+    let dir = pan_direction(&keys);
     if dir == Vec2::ZERO {
         return;
     }

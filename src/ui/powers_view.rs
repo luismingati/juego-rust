@@ -10,19 +10,17 @@ use crate::cards::CardId;
 use crate::cards::effects::{CardPicked, PlayerCards, PowerReplaced};
 use crate::cards::offer::CardOffer;
 use crate::cards::powers::{
-    DeclinePendingPower, HarvestBoost, PowerCharges, PowerUsed, WarCryBuff, Wildfire, area_radius,
+    DeclinePendingPower, PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, area_radius,
     in_area, needs_target,
 };
 use crate::core::balance::Balance;
-use crate::core::orders::{Order, OrderKind};
 use crate::ui::card_view::card_art;
-use crate::ui::command_bar::{FallbackCursor, Placement, PointerOverUi};
 use crate::ui::kit::{
     ALERT_INK, CREAM, MUTED_CREAM, Skin, Tone, bold_text, centered_text, kit_button, set_display,
     set_text, shadowed_text, skin_image, slot_image, text,
 };
+use crate::ui::pointer::{FallbackCursor, PointerOverUi, WorldInput, cursor_world};
 use crate::units::combat::EffectLifetime;
-use crate::units::selection::{WorldInput, cursor_world};
 use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
 use crate::world::camera::MainCamera;
 use crate::world::map::tile_to_world;
@@ -94,7 +92,6 @@ pub fn short_name(card: CardId) -> &'static str {
     match card {
         CardId::ArrowRain => "Flechas",
         CardId::WarCry => "Grito",
-        CardId::Harvest => "Colheita",
         CardId::DivineHeal => "Cura",
         CardId::Wildfire => "Incêndio",
         CardId::Explosion => "Explosão",
@@ -139,10 +136,10 @@ const DEBUG_POWERS_KEY: KeyCode = KeyCode::F6;
 const DEBUG_POWERS: [CardId; 4] = [
     CardId::ArrowRain,
     CardId::WarCry,
-    CardId::Harvest,
     CardId::DivineHeal,
+    CardId::Wildfire,
 ];
-const DEBUG_EXTRA_POWERS: [CardId; 2] = [CardId::Wildfire, CardId::Explosion];
+const DEBUG_EXTRA_POWERS: [CardId; 1] = [CardId::Explosion];
 
 const SLOT_SIZE: f32 = 70.0;
 const SLOT_ART: f32 = 34.0;
@@ -159,7 +156,6 @@ const SMALL_SIZE: f32 = 12.0;
 const DAMAGE_AIM_COLOR: Color = Color::srgba(1.0, 0.4, 0.25, 0.9);
 const HEAL_AIM_COLOR: Color = Color::srgba(0.45, 1.0, 0.55, 0.9);
 const WAR_CRY_COLOR: Color = Color::srgba(1.0, 0.55, 0.2, 0.8);
-const HARVEST_COLOR: Color = Color::srgba(1.0, 0.9, 0.3, 0.8);
 
 const PARTICLES: &str = "tiny_swords/Particle FX";
 const FX_FPS: f32 = 14.0;
@@ -379,8 +375,7 @@ struct SlotControls<'w> {
     charges: Res<'w, PowerCharges>,
     offer: Res<'w, CardOffer>,
     aim: ResMut<'w, PowerAim>,
-    placement: ResMut<'w, Placement>,
-    orders: MessageWriter<'w, Order>,
+    casts: MessageWriter<'w, UsePower>,
     replacements: MessageWriter<'w, PowerReplaced>,
 }
 
@@ -396,14 +391,10 @@ impl SlotControls<'_> {
             }
             SlotAction::Aim => {
                 self.aim.0 = Some(slot);
-                self.placement.0 = None;
             }
             SlotAction::Cast => {
                 self.aim.0 = None;
-                self.orders.write(Order {
-                    units: Vec::new(),
-                    kind: OrderKind::UsePower { slot, target: None },
-                });
+                self.casts.write(UsePower { slot, target: None });
             }
             SlotAction::Nothing => {}
         }
@@ -435,20 +426,15 @@ fn aim_or_cancel(
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
     mut aim: ResMut<PowerAim>,
-    placement: Res<Placement>,
     over_ui: Res<PointerOverUi>,
     panel: Single<&Hovered, With<PowerPanel>>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: CameraQuery,
-    mut orders: MessageWriter<Order>,
+    mut casts: MessageWriter<UsePower>,
 ) {
     let Some(slot) = aim.0 else {
         return;
     };
-    if placement.0.is_some() {
-        aim.0 = None;
-        return;
-    }
     if keys.clear_just_pressed(KeyCode::Escape) | mouse.clear_just_pressed(MouseButton::Right) {
         aim.0 = None;
         return;
@@ -462,12 +448,9 @@ fn aim_or_cancel(
         return;
     };
     aim.0 = None;
-    orders.write(Order {
-        units: Vec::new(),
-        kind: OrderKind::UsePower {
-            slot,
-            target: Some(target),
-        },
+    casts.write(UsePower {
+        slot,
+        target: Some(target),
     });
 }
 
@@ -603,30 +586,13 @@ fn draw_aim(
     gizmos.circle_2d(cursor, 4.0, color);
 }
 
-fn draw_active_buffs(
-    mut gizmos: Gizmos,
-    harvest: Res<HarvestBoost>,
-    buffed: Query<&Transform, With<WarCryBuff>>,
-    pawns: Query<(&Transform, &UnitKind, &Team), With<Unit>>,
-) {
+fn draw_active_buffs(mut gizmos: Gizmos, buffed: Query<&Transform, With<WarCryBuff>>) {
     for transform in &buffed {
         gizmos.ellipse_2d(
             transform.translation.truncate(),
             Vec2::new(30.0, 13.0),
             WAR_CRY_COLOR,
         );
-    }
-    if !harvest.is_active() {
-        return;
-    }
-    for (transform, kind, team) in &pawns {
-        if *kind == UnitKind::Pawn && *team == Team::Player {
-            gizmos.ellipse_2d(
-                transform.translation.truncate(),
-                Vec2::new(24.0, 10.0),
-                HARVEST_COLOR,
-            );
-        }
     }
 }
 
@@ -666,7 +632,7 @@ fn spawn_power_effects(
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     mut used: MessageReader<PowerUsed>,
-    units: Query<(&Transform, &UnitKind, &Team, Has<WarCryBuff>), With<Unit>>,
+    units: Query<(&Transform, &Team), With<Unit>>,
 ) {
     let mut fx = FxAssets {
         asset_server: &asset_server,
@@ -693,7 +659,7 @@ fn spawn_power_effects(
                     center,
                     values.secondary * 2.0 / EXPLOSION_FRAME as f32,
                 );
-                for (transform, _, team, _) in &units {
+                for (transform, team) in &units {
                     let pos = transform.translation.truncate();
                     if *team == Team::Player && in_area(center, values.secondary, pos) {
                         fx.burst(
@@ -707,15 +673,8 @@ fn spawn_power_effects(
                 }
             }
             CardId::WarCry => {
-                for (transform, kind, team, _) in &units {
-                    if *team == Team::Player && *kind != UnitKind::Pawn {
-                        fx.dust(transform.translation.truncate());
-                    }
-                }
-            }
-            CardId::Harvest => {
-                for (transform, kind, team, _) in &units {
-                    if *team == Team::Player && *kind == UnitKind::Pawn {
+                for (transform, team) in &units {
+                    if *team == Team::Player {
                         fx.dust(transform.translation.truncate());
                     }
                 }
@@ -845,16 +804,13 @@ fn run_powers_demo(
     mut demo: ResMut<PowersDemo>,
     mut balance: ResMut<Balance>,
     mut picks: MessageWriter<CardPicked>,
-    mut orders: MessageWriter<Order>,
+    mut casts: MessageWriter<UsePower>,
     mut aim: ResMut<PowerAim>,
     mut fallback: ResMut<FallbackCursor>,
 ) {
     demo.frame += 1;
     let enemies = tile_to_world(DEMO_ENEMY_TILE.0, DEMO_ENEMY_TILE.1);
-    let cast = |slot: usize, target: Option<Vec2>| Order {
-        units: Vec::new(),
-        kind: OrderKind::UsePower { slot, target },
-    };
+    let cast = |slot: usize, target: Option<Vec2>| UsePower { slot, target };
     match demo.frame {
         DEMO_GRANT_FRAME => {
             picks.write_batch(DEMO_POWERS.map(CardPicked));
@@ -873,14 +829,14 @@ fn run_powers_demo(
             }
         }
         DEMO_CAST_FRAME => {
-            orders.write(cast(1, None));
-            orders.write(cast(2, Some(enemies)));
-            orders.write(cast(0, Some(enemies + Vec2::new(-200.0, 60.0))));
+            casts.write(cast(1, None));
+            casts.write(cast(2, Some(enemies)));
+            casts.write(cast(0, Some(enemies + Vec2::new(-200.0, 60.0))));
             fallback.0 = Some(enemies + Vec2::new(160.0, -120.0));
             aim.0 = Some(0);
         }
         DEMO_EXPLOSION_FRAME => {
-            orders.write(cast(3, Some(enemies + Vec2::new(40.0, 0.0))));
+            casts.write(cast(3, Some(enemies + Vec2::new(40.0, 0.0))));
         }
         _ => {}
     }
@@ -919,7 +875,7 @@ mod tests {
             SlotAction::Aim
         );
         assert_eq!(
-            slot_action(false, Some((CardId::Harvest, 1))),
+            slot_action(false, Some((CardId::WarCry, 1))),
             SlotAction::Cast
         );
     }
@@ -936,7 +892,6 @@ mod tests {
         for card in [
             CardId::ArrowRain,
             CardId::WarCry,
-            CardId::Harvest,
             CardId::DivineHeal,
             CardId::Wildfire,
             CardId::Explosion,

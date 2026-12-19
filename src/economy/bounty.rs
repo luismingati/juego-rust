@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::cards::effects::PlayerCards;
 use crate::cards::modifiers::kill_gold;
 use crate::core::balance::Balance;
-use crate::economy::Stockpile;
+use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::waves::{WaveBalance, enemy_points, gold_for_kill};
 use crate::rounds::{PreparationStarted, WaveEnemy};
@@ -52,7 +52,7 @@ fn reset_round_gold(
 fn pay_kill_gold(
     balance: Res<Balance>,
     cards: Res<PlayerCards>,
-    mut stockpile: ResMut<Stockpile>,
+    mut treasury: ResMut<Treasury>,
     mut round_gold: ResMut<RoundGold>,
     enemies: Query<(Entity, &WaveEnemy, &Health, &Transform)>,
     mut earned: MessageWriter<KillGoldEarned>,
@@ -62,7 +62,7 @@ fn pay_kill_gold(
             continue;
         }
         let amount = bounty(enemy, &cards, &balance.waves);
-        stockpile.gold += amount;
+        treasury.gold += amount;
         round_gold.from_kills += amount;
         earned.write(KillGoldEarned {
             enemy: entity,
@@ -102,7 +102,7 @@ mod tests {
     }
 
     fn gold(sim: &Sim) -> u32 {
-        sim.resource::<Stockpile>().gold
+        sim.resource::<Treasury>().gold
     }
 
     #[test]

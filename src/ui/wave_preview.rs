@@ -70,8 +70,6 @@ pub fn faction_color(faction: Faction) -> Color {
 pub fn kind_name(kind: UnitKind, count: usize) -> &'static str {
     let plural = count != 1;
     match (kind, plural) {
-        (UnitKind::Pawn, false) => "Peão",
-        (UnitKind::Pawn, true) => "Peões",
         (UnitKind::Warrior, false) => "Guerreiro",
         (UnitKind::Warrior, true) => "Guerreiros",
         (UnitKind::Archer, false) => "Arqueiro",

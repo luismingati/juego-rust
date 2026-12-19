@@ -18,11 +18,11 @@ cargo run
 cargo test
 cargo clippy --all-targets
 JUEGO_SCREENSHOT=/tmp/shot.png cargo run
-JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=1 JUEGO_ZOOM=2 cargo run
+JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=wave JUEGO_ZOOM=2 cargo run
 JUEGO_OFFSCREEN=1 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=victory cargo run
 ```
 
-O modo `JUEGO_SCREENSHOT` salva uma captura e fecha o jogo; use para conferir mudanças visuais. No macOS a captura às vezes sai preta (tela bloqueada): rode de novo ou use `JUEGO_OFFSCREEN=1`, que renderiza numa imagem fora da janela. Demos: `JUEGO_DEMO=combat|units|build|place|tower|siege|wave|powers|cards|pause|boss|victory|defeat`.
+O modo `JUEGO_SCREENSHOT` salva uma captura e fecha o jogo; use para conferir mudanças visuais. No macOS a captura às vezes sai preta (tela bloqueada): rode de novo ou use `JUEGO_OFFSCREEN=1`, que renderiza numa imagem fora da janela. Demos: `JUEGO_DEMO=combat|units|tower|siege|siege-walled|wave|powers|cards|pause|boss|victory|defeat`.
 
 ## Assets
 

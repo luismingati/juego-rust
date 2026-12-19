@@ -2,20 +2,18 @@ use bevy::prelude::*;
 
 use crate::cards::effects::PlayerCards;
 use crate::cards::{CardCollection, CardId, EffectValues};
-use crate::core::orders::{Order, OrderKind};
 use crate::game::GameSet;
 use crate::rounds::PreparationStarted;
 use crate::units::combat::Health;
-use crate::units::shelter::Sheltered;
 use crate::units::troops::healed;
-use crate::units::{Team, Unit, UnitKind};
+use crate::units::{Team, Unit};
 
 pub struct PowersPlugin;
 
 impl Plugin for PowersPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PowerCharges>()
-            .init_resource::<HarvestBoost>()
+            .add_message::<UsePower>()
             .add_message::<RechargePowers>()
             .add_message::<DeclinePendingPower>()
             .add_message::<PowerUsed>()
@@ -30,12 +28,15 @@ impl Plugin for PowersPlugin {
                     .chain()
                     .in_set(GameSet::Orders),
             )
-            .add_systems(
-                FixedUpdate,
-                (tick_war_cry, tick_harvest).in_set(GameSet::Economy),
-            )
+            .add_systems(FixedUpdate, tick_war_cry.in_set(GameSet::Economy))
             .add_systems(FixedUpdate, burn_wildfires.in_set(GameSet::Combat));
     }
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct UsePower {
+    pub slot: usize,
+    pub target: Option<Vec2>,
 }
 
 #[derive(Message, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -98,26 +99,6 @@ impl PowerCharges {
     }
 }
 
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
-pub struct HarvestBoost {
-    pub remaining: f32,
-    pub factor: f32,
-}
-
-impl HarvestBoost {
-    pub fn is_active(&self) -> bool {
-        self.remaining > 0.0
-    }
-
-    pub fn scale(&self, amount: u32) -> u32 {
-        if self.is_active() {
-            (amount as f32 * self.factor).round() as u32
-        } else {
-            amount
-        }
-    }
-}
-
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct WarCryBuff {
     pub remaining: f32,
@@ -151,7 +132,7 @@ pub struct Wildfire {
 }
 
 pub fn needs_target(card: CardId) -> bool {
-    !matches!(card, CardId::WarCry | CardId::Harvest)
+    card != CardId::WarCry
 }
 
 pub fn area_radius(card: CardId) -> Option<f32> {
@@ -162,8 +143,8 @@ pub fn in_area(center: Vec2, radius: f32, point: Vec2) -> bool {
     center.distance_squared(point) <= radius * radius
 }
 
-pub fn receives_war_cry(team: Team, kind: UnitKind) -> bool {
-    team == Team::Player && kind != UnitKind::Pawn
+pub fn receives_war_cry(team: Team) -> bool {
+    team == Team::Player
 }
 
 pub fn remaining_after(remaining: f32, dt: f32) -> f32 {
@@ -176,11 +157,10 @@ type PowerTargets<'w, 's> = Query<
     (
         Entity,
         &'static Team,
-        &'static UnitKind,
         &'static Transform,
         &'static mut Health,
     ),
-    (With<Unit>, Without<Sheltered>),
+    With<Unit>,
 >;
 
 fn recharge_powers(
@@ -203,17 +183,13 @@ fn decline_pending_power(
 
 fn use_powers(
     mut commands: Commands,
-    mut orders: MessageReader<Order>,
+    mut requests: MessageReader<UsePower>,
     cards: Res<PlayerCards>,
     mut charges: ResMut<PowerCharges>,
-    mut harvest: ResMut<HarvestBoost>,
     mut units: PowerTargets,
     mut used: MessageWriter<PowerUsed>,
 ) {
-    for order in orders.read() {
-        let OrderKind::UsePower { slot, target } = order.kind else {
-            continue;
-        };
+    for &UsePower { slot, target } in requests.read() {
         let Some(power) = cards.collection.powers().get(slot) else {
             continue;
         };
@@ -231,12 +207,6 @@ fn use_powers(
             }
             CardId::DivineHeal => heal_allies_in_area(&mut units, center, values),
             CardId::WarCry => rally_troops(&mut commands, &units, values),
-            CardId::Harvest => {
-                *harvest = HarvestBoost {
-                    remaining: values.duration_secs,
-                    factor: values.amount,
-                };
-            }
             CardId::Wildfire => {
                 commands.spawn((
                     Name::new("Wildfire"),
@@ -255,7 +225,7 @@ fn use_powers(
 }
 
 fn damage_enemies_in_area(units: &mut PowerTargets, center: Vec2, radius: f32, damage: f32) {
-    for (_, team, _, transform, mut health) in units.iter_mut() {
+    for (_, team, transform, mut health) in units.iter_mut() {
         if *team == Team::Enemy && in_area(center, radius, transform.translation.truncate()) {
             health.current -= damage;
         }
@@ -263,7 +233,7 @@ fn damage_enemies_in_area(units: &mut PowerTargets, center: Vec2, radius: f32, d
 }
 
 fn heal_allies_in_area(units: &mut PowerTargets, center: Vec2, values: EffectValues) {
-    for (_, team, _, transform, mut health) in units.iter_mut() {
+    for (_, team, transform, mut health) in units.iter_mut() {
         let inside = in_area(center, values.secondary, transform.translation.truncate());
         if *team == Team::Player && inside && health.is_wounded() {
             *health = healed(*health, values.amount);
@@ -272,8 +242,8 @@ fn heal_allies_in_area(units: &mut PowerTargets, center: Vec2, values: EffectVal
 }
 
 fn rally_troops(commands: &mut Commands, units: &PowerTargets, values: EffectValues) {
-    for (entity, team, kind, ..) in units.iter() {
-        if receives_war_cry(*team, *kind) {
+    for (entity, team, ..) in units.iter() {
+        if receives_war_cry(*team) {
             commands
                 .entity(entity)
                 .insert(WarCryBuff::from_values(values));
@@ -292,12 +262,6 @@ fn tick_war_cry(
         if buff.remaining <= 0.0 {
             commands.entity(entity).remove::<WarCryBuff>();
         }
-    }
-}
-
-fn tick_harvest(time: Res<Time>, mut harvest: ResMut<HarvestBoost>) {
-    if harvest.is_active() {
-        harvest.remaining = remaining_after(harvest.remaining, time.delta_secs());
     }
 }
 
@@ -330,15 +294,13 @@ mod tests {
     use crate::core::balance::Balance;
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
-    use crate::economy::{ResourceKind, Stockpile};
-    use crate::world::map::PropKind;
+    use crate::units::UnitKind;
 
     const ENEMY_TILE: IVec2 = IVec2::new(12, 8);
     const FAR_TILE: IVec2 = IVec2::new(3, 3);
 
     fn peaceful(balance: &mut Balance) {
         for kind in [
-            UnitKind::Pawn,
             UnitKind::Warrior,
             UnitKind::Lancer,
             UnitKind::Archer,
@@ -362,7 +324,7 @@ mod tests {
     }
 
     fn use_power(sim: &mut Sim, slot: usize, target: Option<Vec2>) {
-        sim.order(&[], OrderKind::UsePower { slot, target });
+        sim.world_mut().write_message(UsePower { slot, target });
         sim.step();
     }
 
@@ -387,9 +349,8 @@ mod tests {
     }
 
     #[test]
-    fn only_war_cry_and_harvest_fire_without_target() {
+    fn only_war_cry_fires_without_target() {
         assert!(!needs_target(CardId::WarCry));
-        assert!(!needs_target(CardId::Harvest));
         for card in [
             CardId::ArrowRain,
             CardId::DivineHeal,
@@ -409,11 +370,9 @@ mod tests {
     }
 
     #[test]
-    fn war_cry_skips_pawns_and_enemies() {
-        assert!(receives_war_cry(Team::Player, UnitKind::Warrior));
-        assert!(receives_war_cry(Team::Player, UnitKind::Monk));
-        assert!(!receives_war_cry(Team::Player, UnitKind::Pawn));
-        assert!(!receives_war_cry(Team::Enemy, UnitKind::Warrior));
+    fn war_cry_skips_enemies() {
+        assert!(receives_war_cry(Team::Player));
+        assert!(!receives_war_cry(Team::Enemy));
     }
 
     #[test]
@@ -424,17 +383,6 @@ mod tests {
         assert!((damage_factor(Some(&buff)) - 1.3).abs() < 1e-6);
         assert!((speed_factor(Some(&buff)) - 1.3).abs() < 1e-6);
         assert_eq!(buff.remaining, 10.0);
-    }
-
-    #[test]
-    fn harvest_scales_only_while_active() {
-        let idle = HarvestBoost::default();
-        assert_eq!(idle.scale(5), 5);
-        let active = HarvestBoost {
-            remaining: 3.0,
-            factor: 2.0,
-        };
-        assert_eq!(active.scale(5), 10);
     }
 
     #[test]
@@ -535,12 +483,12 @@ mod tests {
     fn war_cry_buffs_troops_and_wears_off() {
         let mut sim = sim_with_powers(&[CardId::WarCry]);
         let warrior = sim.spawn_player(UnitKind::Warrior, FAR_TILE);
-        let pawn = sim.spawn_player(UnitKind::Pawn, FAR_TILE + IVec2::X);
+        let monk = sim.spawn_player(UnitKind::Monk, FAR_TILE + IVec2::X);
         let enemy = sim.spawn_enemy(UnitKind::Warrior, ENEMY_TILE);
         use_power(&mut sim, 0, None);
         sim.step();
         assert!(sim.has::<WarCryBuff>(warrior));
-        assert!(!sim.has::<WarCryBuff>(pawn));
+        assert!(sim.has::<WarCryBuff>(monk));
         assert!(!sim.has::<WarCryBuff>(enemy));
         sim.run_secs(10.5);
         assert!(!sim.has::<WarCryBuff>(warrior));
@@ -556,7 +504,7 @@ mod tests {
             }
             sim.step();
             let start = sim.pos(warrior);
-            sim.move_units(&[warrior], tile_center(FAR_TILE + IVec2::new(8, 0)));
+            sim.walk_to(warrior, tile_center(FAR_TILE + IVec2::new(8, 0)));
             sim.run_secs(1.0);
             sim.pos(warrior).distance(start)
         };
@@ -590,40 +538,6 @@ mod tests {
         let strong = first_hit(true);
         assert!(normal > 0.0);
         assert!((strong / normal - 1.3).abs() < 1e-3);
-    }
-
-    #[test]
-    fn harvest_doubles_delivered_resources() {
-        let gathered = |boosted: bool| {
-            let mut sim = Sim::with_balance(|b| {
-                b.pawn.speed = 4000.0;
-                b.starting_stock = Stockpile::default();
-                b.carry_capacity = 5;
-                b.gather_mut(ResourceKind::Gold).work_secs = 2.0;
-            });
-            sim.spawn_castle();
-            pick(&mut sim, CardId::Harvest);
-            let gold = sim.spawn_prop(PropKind::Gold, IVec2::new(7, 6));
-            let pawn = sim.spawn_player(UnitKind::Pawn, IVec2::new(6, 7));
-            if boosted {
-                use_power(&mut sim, 0, None);
-            }
-            sim.gather(&[pawn], gold);
-            sim.run_secs(15.0);
-            sim.resource::<Stockpile>().gold
-        };
-        let normal = gathered(false);
-        assert!(normal > 0);
-        assert_eq!(gathered(true), normal * 2);
-    }
-
-    #[test]
-    fn harvest_ends_after_its_duration() {
-        let mut sim = sim_with_powers(&[CardId::Harvest]);
-        use_power(&mut sim, 0, None);
-        assert!(sim.resource::<HarvestBoost>().is_active());
-        sim.run_secs(20.5);
-        assert!(!sim.resource::<HarvestBoost>().is_active());
     }
 
     #[test]
@@ -662,8 +576,8 @@ mod tests {
         let mut sim = sim_with_powers(&[
             CardId::ArrowRain,
             CardId::WarCry,
-            CardId::Harvest,
             CardId::DivineHeal,
+            CardId::Explosion,
         ]);
         use_power(&mut sim, 1, None);
         pick(&mut sim, CardId::Wildfire);
@@ -679,12 +593,12 @@ mod tests {
         assert_eq!(cards.collection.powers()[1].card, CardId::Wildfire);
         assert_eq!(remaining(&sim, 1), 1);
 
-        pick(&mut sim, CardId::Explosion);
+        pick(&mut sim, CardId::WarCry);
         sim.world_mut().write_message(DeclinePendingPower);
         sim.step();
         let cards = sim.resource::<PlayerCards>();
         assert_eq!(cards.pending_power, None);
-        assert!(cards.collection.power_slot_of(CardId::Explosion).is_none());
+        assert!(cards.collection.power_slot_of(CardId::WarCry).is_none());
     }
 
     #[test]
@@ -692,13 +606,10 @@ mod tests {
         let mut sim = Sim::new_run();
         sim.world_mut().write_message(CardPicked(CardId::Explosion));
         sim.step();
-        sim.order(
-            &[],
-            OrderKind::UsePower {
-                slot: 0,
-                target: Some(Vec2::ZERO),
-            },
-        );
+        sim.world_mut().write_message(UsePower {
+            slot: 0,
+            target: Some(Vec2::ZERO),
+        });
         sim.step();
         let spent = sim.resource::<PowerCharges>();
         sim.world_mut()

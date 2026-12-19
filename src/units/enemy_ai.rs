@@ -3,12 +3,13 @@ use bevy::prelude::*;
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::CardCollection;
 use crate::core::balance::Balance;
-use crate::core::grid::{Grid, find_path_weighted, tile_center, world_to_tile};
-use crate::economy::{distance_to_rect, footprint_rect, ring_around};
+use crate::core::grid::{
+    Grid, distance_to_rect, find_path_weighted, footprint_rect, ring_around, tile_center,
+    world_to_tile,
+};
 use crate::game::GameSet;
 use crate::units::ai::{choose_target, needs_repath, sight_for};
 use crate::units::combat::{Health, LastAttacker, Target, in_range};
-use crate::units::shelter::Sheltered;
 use crate::units::troops::HealTarget;
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
 use crate::world::map::Footprint;
@@ -251,7 +252,7 @@ fn guide_enemies(
     time: Res<Time>,
     balance: Res<Balance>,
     grid: Res<Grid>,
-    units: Query<(Entity, &Transform, &Team), (With<Unit>, With<Health>, Without<Sheltered>)>,
+    units: Query<(Entity, &Transform, &Team), (With<Unit>, With<Health>)>,
     buildings: Query<(Entity, &Building, &Footprint, &Health)>,
     mut brains: Query<EnemyBrain, Without<Fleeing>>,
 ) {
@@ -410,7 +411,6 @@ fn chase(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::buildings::Foundation;
     use crate::core::sim::Sim;
 
     fn entity(n: u32) -> Entity {
@@ -598,36 +598,12 @@ mod tests {
     }
 
     #[test]
-    fn enemy_breaks_through_a_foundation_too() {
-        let mut sim = Sim::with_balance(|b| b.house.size = IVec2::ONE);
-        let castle = sim.spawn_castle();
-        let footprint = sim.get::<Footprint>(castle);
-        let ring: Vec<IVec2> = ring_around(footprint.min, footprint.size).collect();
-        let east = ring
-            .iter()
-            .copied()
-            .find(|t| t.x == footprint.min.x + footprint.size.x && t.y == footprint.min.y + 1)
-            .unwrap();
-        for tile in ring.iter().filter(|t| **t != east) {
-            sim.spawn_building(BuildingKind::House, *tile);
-        }
-        let foundation = sim.spawn_building(BuildingKind::House, east);
-        sim.world_mut()
-            .entity_mut(foundation)
-            .insert((Foundation::default(), Health::full(40.0)));
-        sim.spawn_enemy(UnitKind::Warrior, IVec2::new(24, 10));
-        let hit = sim.run_until(40.0, |sim| castle_hurt(sim, castle));
-        assert!(hit);
-        assert!(!sim.is_alive(foundation));
-    }
-
-    #[test]
     fn enemy_prefers_a_unit_in_range_over_the_castle() {
-        let mut sim = Sim::with_balance(|b| b.pawn_flee_radius = 0.0);
+        let mut sim = Sim::new();
         let castle = sim.spawn_castle();
-        let pawn = sim.spawn_player(UnitKind::Pawn, IVec2::new(17, 10));
+        let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(17, 10));
         sim.spawn_enemy(UnitKind::Warrior, IVec2::new(21, 10));
-        let killed = sim.run_until(20.0, |sim| !sim.is_alive(pawn));
+        let killed = sim.run_until(20.0, |sim| !sim.is_alive(monk));
         assert!(killed);
         assert!(untouched(&sim, castle));
         let hit = sim.run_until(20.0, |sim| castle_hurt(sim, castle));
