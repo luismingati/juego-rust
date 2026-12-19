@@ -3,7 +3,7 @@ use bevy::prelude::*;
 
 use crate::balance::Balance;
 use crate::buildings::{Building, BuildingKind};
-use crate::combat::Health;
+use crate::combat::{DamageScale, Health};
 use crate::destruction::CastleDestroyed;
 use crate::economy::Stockpile;
 use crate::enemy_ai::{Fleeing, order_retreat};
@@ -14,7 +14,8 @@ use crate::orders::{Order, formation_offsets};
 use crate::rng::GameRng;
 use crate::units::{Faction, Team, Unit, spawn_unit};
 use crate::waves::{
-    EnemySpec, WaveGroup, WavePlan, cap_reached, enemy_modifiers, group_entry_delay, plan_wave,
+    EnemySpec, WaveGroup, WavePlan, admit_group, cap_reached, enemy_faction, enemy_modifiers,
+    group_entry_delay, plan_wave,
 };
 
 pub struct RoundPlugin;
@@ -149,6 +150,7 @@ pub struct WaveSchedule {
     pub plan: Option<WavePlan>,
     pub next_group: usize,
     pub elapsed: f32,
+    pub held: Vec<WaveGroup>,
 }
 
 impl WaveSchedule {
@@ -160,13 +162,18 @@ impl WaveSchedule {
     }
 
     pub fn pending_units(&self) -> usize {
-        self.pending_groups().iter().map(|g| g.units.len()).sum()
+        self.pending_groups()
+            .iter()
+            .chain(&self.held)
+            .map(|g| g.units.len())
+            .sum()
     }
 
     pub fn cancel_pending(&mut self) {
         if let Some(plan) = &self.plan {
             self.next_group = plan.groups.len();
         }
+        self.held.clear();
     }
 }
 
@@ -351,10 +358,16 @@ pub fn spawn_wave_group(
         .zip(offsets)
         .map(|(spec, offset)| {
             let pos = (center + offset).clamp(bounds.min, bounds.max);
+            let modifiers = enemy_modifiers(*spec, round, &balance.waves);
+            let faction = enemy_faction(*spec, faction);
             let enemy = spawn_unit(commands, spec.kind, Team::Enemy, faction, pos);
-            commands
-                .entity(enemy)
-                .insert((WaveEnemy { spec: *spec, round }, UnscaledHealth));
+            commands.entity(enemy).insert((
+                WaveEnemy { spec: *spec, round },
+                UnscaledHealth,
+                DamageScale(modifiers.damage),
+                Transform::from_translation(pos.extend(0.0))
+                    .with_scale(Vec3::splat(modifiers.scale)),
+            ));
             (enemy, pos)
         })
         .collect();
@@ -395,6 +408,7 @@ fn begin_preparation(
         plan: Some(plan_wave(number, &balance.waves, &mut rng)),
         next_group: 0,
         elapsed: 0.0,
+        held: Vec::new(),
     };
     started.write(PreparationStarted { round: number });
 }
@@ -407,6 +421,7 @@ fn begin_siege(
     round.preparation_left = 0.0;
     schedule.next_group = 0;
     schedule.elapsed = 0.0;
+    schedule.held.clear();
     started.write(SiegeStarted { round: round.round });
 }
 
@@ -447,24 +462,40 @@ fn release_wave_groups(
     grid: Res<Grid>,
     round: Res<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
+    units: Query<(&Team, &Health), With<Unit>>,
     mut spawned: MessageWriter<WaveGroupSpawned>,
 ) {
     let Some(plan) = schedule.plan.clone() else {
         return;
     };
+    let mut ready = std::mem::take(&mut schedule.held);
     while let Some(group) = plan.groups.get(schedule.next_group) {
         if group_entry_delay(schedule.next_group, &balance.waves) > schedule.elapsed {
             break;
         }
-        spawned.write(spawn_wave_group(
-            &mut commands,
-            &grid,
-            &balance,
-            plan.faction,
-            round.round,
-            group,
-        ));
+        ready.push(group.clone());
         schedule.next_group += 1;
+    }
+    let mut alive = units
+        .iter()
+        .filter(|(team, health)| **team == Team::Enemy && !health.is_dead())
+        .count();
+    for group in ready {
+        let (entering, waiting) = admit_group(&group, alive, balance.waves.max_alive_enemies);
+        if !entering.units.is_empty() {
+            alive += entering.units.len();
+            spawned.write(spawn_wave_group(
+                &mut commands,
+                &grid,
+                &balance,
+                plan.faction,
+                round.round,
+                &entering,
+            ));
+        }
+        if !waiting.units.is_empty() {
+            schedule.held.push(waiting);
+        }
     }
     schedule.elapsed += time.delta_secs();
 }
@@ -951,5 +982,123 @@ mod tests {
         assert_eq!(sim.pos(warrior), start);
         assert_eq!(phase(&sim), RunPhase::Preparation);
         assert!(round(&sim).preparation_left < left);
+    }
+
+    fn spawn_group(
+        sim: &mut Sim,
+        faction: Faction,
+        round: u32,
+        units: Vec<EnemySpec>,
+    ) -> Vec<Entity> {
+        let balance = sim.resource::<Balance>();
+        let group = WaveGroup {
+            spawn_point: 0,
+            units,
+        };
+        let mut commands = sim.world_mut().commands();
+        let spawned = spawn_wave_group(
+            &mut commands,
+            &Grid::default(),
+            &balance,
+            faction,
+            round,
+            &group,
+        );
+        sim.world_mut().flush();
+        sim.step();
+        spawned.enemies.into_iter().map(|(e, _)| e).collect()
+    }
+
+    #[test]
+    fn wave_enters_in_spaced_groups_and_respects_the_alive_cap() {
+        let mut sim = rounds_sim_with(|b| {
+            b.waves.units_per_group = 2;
+            b.waves.group_interval_secs = 2.0;
+            b.waves.max_alive_enemies = 3;
+        });
+        sim.world_mut().resource_mut::<RoundState>().round = 4;
+        sim.world_mut().write_message(StartSiegeNow);
+        sim.run_until(1.0, |sim| !enemies(sim).is_empty());
+        let planned = sim.resource::<WaveSchedule>().plan.unwrap().unit_count();
+        assert!(planned > 4);
+        assert_eq!(enemies(&mut sim).len(), 2);
+        sim.run_secs(1.0);
+        assert_eq!(enemies(&mut sim).len(), 2);
+        sim.run_secs(1.5);
+        assert_eq!(enemies(&mut sim).len(), 3);
+        sim.run_secs(6.0);
+        assert_eq!(enemies(&mut sim).len(), 3);
+        assert_eq!(sim.resource::<WaveSchedule>().pending_units(), planned - 3);
+        let mut entered = 3;
+        while entered < planned {
+            let victim = enemies(&mut sim)[0];
+            sim.edit::<Health>(victim, |h| h.current = 0.0);
+            sim.run_secs(0.1);
+            assert!(enemies(&mut sim).len() <= 3);
+            entered += 1;
+            assert_eq!(
+                sim.resource::<WaveSchedule>().pending_units(),
+                planned - entered
+            );
+        }
+        assert_eq!(enemies(&mut sim).len(), 3);
+    }
+
+    #[test]
+    fn elites_and_boss_wear_black_and_boss_is_bigger() {
+        let mut sim = rounds_sim();
+        let spawned = spawn_group(
+            &mut sim,
+            Faction::Red,
+            15,
+            vec![
+                EnemySpec::regular(UnitKind::Warrior),
+                EnemySpec::elite(UnitKind::Warrior),
+                EnemySpec::boss(UnitKind::Lancer),
+            ],
+        );
+        assert_eq!(sim.get::<Faction>(spawned[0]), Faction::Red);
+        assert_eq!(sim.get::<Faction>(spawned[1]), Faction::Black);
+        assert_eq!(sim.get::<Faction>(spawned[2]), Faction::Black);
+        let boss = sim.get::<Transform>(spawned[2]).scale;
+        assert!((boss.x - 1.6).abs() < 1e-6);
+        assert_eq!(sim.get::<Transform>(spawned[0]).scale, Vec3::ONE);
+        let balance = sim.resource::<Balance>();
+        let growth = crate::waves::enemy_health_multiplier(15, &balance.waves);
+        let boss_health = sim.get::<Health>(spawned[2]).max;
+        let expected = balance.combat(UnitKind::Lancer).max_health * 25.0 * growth;
+        assert!((boss_health - expected).abs() < 1e-2);
+    }
+
+    fn first_hit(sim: &mut Sim, spec: EnemySpec, tile: IVec2) -> f32 {
+        let target = sim.spawn_player(UnitKind::Warrior, tile);
+        let max = sim.get::<Health>(target).max;
+        let enemy = spawn_group(sim, Faction::Red, 1, vec![spec])[0];
+        let near = tile_center(tile) + Vec2::new(TILE * 0.5, 0.0);
+        sim.edit::<Transform>(enemy, |t| t.translation = near.extend(0.0));
+        let hit = sim.run_until(5.0, |sim| sim.get::<Health>(target).current < max);
+        assert!(hit);
+        let damage = max - sim.get::<Health>(target).current;
+        sim.world_mut().entity_mut(target).despawn();
+        sim.world_mut().entity_mut(enemy).despawn();
+        damage
+    }
+
+    #[test]
+    fn elite_enemies_hit_harder() {
+        let mut sim = rounds_sim_with(|b| b.waves.max_alive_enemies = 10);
+        let regular = first_hit(
+            &mut sim,
+            EnemySpec::regular(UnitKind::Warrior),
+            IVec2::new(16, 4),
+        );
+        let elite = first_hit(
+            &mut sim,
+            EnemySpec::elite(UnitKind::Warrior),
+            IVec2::new(16, 14),
+        );
+        let base = sim.resource::<Balance>().warrior_combat.damage;
+        assert!((regular - base).abs() < 1e-3, "regular hit {regular}");
+        assert!((elite - base * 2.0).abs() < 1e-3, "elite hit {elite}");
     }
 }

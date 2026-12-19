@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod balance;
+pub mod bounty;
 pub mod buildings;
 pub mod camera;
 pub mod card_catalog;
@@ -32,4 +33,5 @@ pub mod tower;
 pub mod troops;
 pub mod units;
 pub mod unlocks;
+pub mod wave_preview;
 pub mod waves;

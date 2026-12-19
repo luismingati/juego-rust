@@ -122,6 +122,13 @@ pub struct LastAttacker(pub Entity);
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Returning;
 
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct DamageScale(pub f32);
+
+pub fn damage_scale(scale: Option<&DamageScale>) -> f32 {
+    scale.map_or(1.0, |scale| scale.0)
+}
+
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Holding;
 
@@ -241,12 +248,15 @@ fn resolve_attacks(
         &mut AttackCooldown,
         &mut Facing,
         Option<&WarCryBuff>,
+        Option<&DamageScale>,
     )>,
     targets: Query<(&Team, &Transform, Option<&Footprint>), With<Health>>,
     mut swings: MessageWriter<Swing>,
 ) {
     let mut started = Vec::new();
-    for (entity, kind, team, target, transform, mut cooldown, mut facing, buff) in &mut attackers {
+    for (entity, kind, team, target, transform, mut cooldown, mut facing, buff, scale) in
+        &mut attackers
+    {
         let Ok((target_team, target_transform, footprint)) = targets.get(target.0) else {
             continue;
         };
@@ -269,7 +279,7 @@ fn resolve_attacks(
             target: target.0,
             from,
             to,
-            damage: stats.damage * damage_factor(buff),
+            damage: stats.damage * damage_factor(buff) * damage_scale(scale),
         });
     }
     swings.write_batch(started);
@@ -313,7 +323,7 @@ fn apply_strikes(
     }
 }
 
-fn despawn_dead(
+pub fn despawn_dead(
     mut commands: Commands,
     dead: Query<(Entity, &Health, &Team, &UnitKind, &Transform)>,
     mut deaths: MessageWriter<UnitDied>,
