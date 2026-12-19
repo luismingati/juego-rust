@@ -70,7 +70,7 @@ Matar o chefe dá vitória imediata.
 | Monastério | Esquadrão de monges |
 | Torre | Atira do Lote durante a Batalha |
 | Mercado | Aumenta a renda fixa |
-| Casa | +1 tropa nos Esquadrões das construções vizinhas (Cruz) |
+| Alojamento | +1 tropa nos Esquadrões das construções vizinhas (Cruz) |
 
 - Jogar a carta de uma construção em cima da mesma construção sobe o Nível (1 a 3). Cada nível dá mais tropas e atributos.
 - No nível 3, o jogador escolhe 1 entre 2 Especializações que mudam o comportamento da construção. Por exemplo, a Arquearia escolhe entre flechas de fogo (dano em área) e flechas perfurantes (atravessam inimigos).
@@ -124,7 +124,7 @@ Matar o chefe dá vitória imediata.
 
 | Tipo | Cartas |
 |---|---|
-| Construções | Quartel, Lançaria, Arquearia, Monastério, Torre, Mercado, Casa, Expandir território |
+| Construções | Quartel, Lançaria, Arquearia, Monastério, Torre, Mercado, Alojamento, Expandir território |
 | Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro) |
 | Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior) |
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |

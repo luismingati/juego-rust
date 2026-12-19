@@ -141,3 +141,7 @@ _Evitar_: recompensa, drop, loot
 **Brasão**:
 Nível de dificuldade escolhido no Conselho; cada Brasão soma uma regra adversa às anteriores e é liberado ao vencer uma run no Brasão anterior.
 _Evitar_: dificuldade, ascensão, coroa, heat
+
+## Ambiguidades resolvidas
+
+- "Casa" é só a linhagem escolhida no Conselho. A construção que dá +1 tropa aos vizinhos se chama **Alojamento**.

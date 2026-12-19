@@ -124,7 +124,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::House,
         ConstructionKind::House,
         Uncommon,
-        "Casa",
+        "Alojamento",
         "+1 tropa nos Esquadrões vizinhos (Cruz)",
     ),
     CardDef {

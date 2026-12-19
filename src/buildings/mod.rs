@@ -46,7 +46,7 @@ impl BuildingKind {
     pub fn name(self) -> &'static str {
         match self {
             BuildingKind::Castle => "Castelo",
-            BuildingKind::House => "Casa",
+            BuildingKind::House => "Alojamento",
             BuildingKind::Barracks => "Quartel",
             BuildingKind::Tower => "Torre",
             BuildingKind::Archery => "Arquearia",

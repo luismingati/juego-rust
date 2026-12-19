@@ -96,7 +96,7 @@ impl ConstructionKind {
             ConstructionKind::Monastery => "Monastério",
             ConstructionKind::Tower => "Torre",
             ConstructionKind::Market => "Mercado",
-            ConstructionKind::House => "Casa",
+            ConstructionKind::House => "Alojamento",
         }
     }
 
