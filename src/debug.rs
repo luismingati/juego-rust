@@ -15,6 +15,7 @@ use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
 use crate::meta::council::SkipCouncilAtStart;
 use crate::meta::profile::Profile;
+use crate::meta::relics::RelicId;
 use crate::rounds::battle_report::{BattleReport, Hit};
 use crate::rounds::run_stats::{RunStats, TopDamage};
 use crate::rounds::waves::{EnemySpec, WaveGroup, enemy_modifiers, plan_wave};
@@ -48,10 +49,14 @@ impl Plugin for DebugPlugin {
             Ok("pause") => Some(Demo::Pause),
             Ok("chain") => Some(Demo::Chain),
             Ok("council") => Some(Demo::Council),
+            Ok("tribute") => Some(Demo::End(RunPhase::Defeat)),
             _ => None,
         };
+        if std::env::var("JUEGO_DEMO").as_deref() == Ok("tribute") {
+            app.insert_resource(tribute_demo_profile());
+        }
         if demo == Some(Demo::Council) {
-            app.insert_resource(COUNCIL_DEMO_PROFILE);
+            app.insert_resource(council_demo_profile());
         } else {
             app.insert_resource(SkipCouncilAtStart);
         }
@@ -109,11 +114,24 @@ enum Demo {
     Council,
 }
 
-const COUNCIL_DEMO_PROFILE: Profile = Profile {
-    runs_played: 12,
-    victories: 3,
-    best_round: 15,
-};
+fn council_demo_profile() -> Profile {
+    Profile {
+        runs_played: 12,
+        victories: 3,
+        best_round: 15,
+        relics: vec![RelicId::OldVault, RelicId::Mill, RelicId::ScoutMap],
+        equipped_relics: vec![RelicId::Mill],
+    }
+}
+
+fn tribute_demo_profile() -> Profile {
+    Profile {
+        runs_played: 4,
+        best_round: 8,
+        relics: vec![RelicId::Mill],
+        ..Profile::default()
+    }
+}
 
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
     (KeyCode::F1, UnitKind::Warrior),

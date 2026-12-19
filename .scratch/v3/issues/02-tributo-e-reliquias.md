@@ -4,12 +4,12 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Catálogo de Relíquias com raridade, nome, descrição e arte; as 5 Comuns da spec com efeito
-- [ ] `tribute_offer` puro: até 3 distintas, nunca possuídas; com menos de 3 disponíveis oferece o que houver; com nenhuma, o Tributo é pulado
-- [ ] Tributo na tela de fim de Vitória e Derrota; a escolha é salva no Perfil na hora; "Jogar de novo" só depois de escolher (ou sem Tributo)
-- [ ] Conselho lista as Relíquias conquistadas e permite equipar/desequipar até o número de Espaços
-- [ ] Equipadas e últimas escolhas lembradas no Perfil
-- [ ] Testes no `Sim`: run com cada Comum equipada começa com o efeito
-- [ ] `JUEGO_DEMO=tribute` captura o Tributo
+- [x] Catálogo de Relíquias com raridade, nome, descrição e arte; as 5 Comuns da spec com efeito
+- [x] `tribute_offer` puro: até 3 distintas, nunca possuídas; com menos de 3 disponíveis oferece o que houver; com nenhuma, o Tributo é pulado
+- [x] Tributo na tela de fim de Vitória e Derrota; a escolha é salva no Perfil na hora; "Jogar de novo" só depois de escolher (ou sem Tributo)
+- [x] Conselho lista as Relíquias conquistadas e permite equipar/desequipar até o número de Espaços
+- [x] Equipadas e últimas escolhas lembradas no Perfil
+- [x] Testes no `Sim`: run com cada Comum equipada começa com o efeito
+- [x] `JUEGO_DEMO=tribute` captura o Tributo

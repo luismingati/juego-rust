@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::meta::relics::RelicId;
 use crate::rounds::{RoundState, RunPhase};
 
 pub const PROFILE_VERSION: u32 = 1;
@@ -19,6 +20,8 @@ pub struct Profile {
     pub runs_played: u32,
     pub victories: u32,
     pub best_round: u32,
+    pub relics: Vec<RelicId>,
+    pub equipped_relics: Vec<RelicId>,
 }
 
 impl Profile {
@@ -26,6 +29,16 @@ impl Profile {
         self.runs_played += 1;
         self.victories += u32::from(won);
         self.best_round = self.best_round.max(round);
+    }
+
+    pub fn owns(&self, relic: RelicId) -> bool {
+        self.relics.contains(&relic)
+    }
+
+    pub fn gain_relic(&mut self, relic: RelicId) {
+        if !self.owns(relic) {
+            self.relics.push(relic);
+        }
     }
 }
 
@@ -50,6 +63,15 @@ pub fn parse(text: &str) -> Profile {
 }
 
 fn read_entry(profile: &mut Profile, key: &str, value: &str) {
+    let relics = match key {
+        "relics" => Some(&mut profile.relics),
+        "equipped_relics" => Some(&mut profile.equipped_relics),
+        _ => None,
+    };
+    if let Some(relics) = relics {
+        *relics = parse_relics(value);
+        return;
+    }
     let field = match key {
         "runs_played" => &mut profile.runs_played,
         "victories" => &mut profile.victories,
@@ -61,12 +83,35 @@ fn read_entry(profile: &mut Profile, key: &str, value: &str) {
     }
 }
 
+fn parse_relics(value: &str) -> Vec<RelicId> {
+    let mut relics = Vec::new();
+    for relic in value
+        .split(',')
+        .filter_map(|key| RelicId::from_key(key.trim()))
+    {
+        if !relics.contains(&relic) {
+            relics.push(relic);
+        }
+    }
+    relics
+}
+
+fn relic_list(relics: &[RelicId]) -> String {
+    relics
+        .iter()
+        .map(|relic| relic.key())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 pub fn serialize(profile: &Profile) -> String {
     let entries = [
         ("version", PROFILE_VERSION.to_string()),
         ("runs_played", profile.runs_played.to_string()),
         ("victories", profile.victories.to_string()),
         ("best_round", profile.best_round.to_string()),
+        ("relics", relic_list(&profile.relics)),
+        ("equipped_relics", relic_list(&profile.equipped_relics)),
     ];
     entries
         .iter()
@@ -94,6 +139,8 @@ mod tests {
             runs_played: 12,
             victories: 3,
             best_round: 15,
+            relics: vec![RelicId::Mill, RelicId::OldVault],
+            equipped_relics: vec![RelicId::OldVault],
         }
     }
 
@@ -119,7 +166,22 @@ mod tests {
                 runs_played: 0,
                 victories: 2,
                 best_round: 9,
+                ..Profile::default()
             }
+        );
+    }
+
+    #[test]
+    fn relic_lists_skip_unknown_and_repeated_relics() {
+        let profile = parse("relics=mill, lixo,mill,old_vault\nequipped_relics=\n");
+        assert_eq!(profile.relics, vec![RelicId::Mill, RelicId::OldVault]);
+        assert!(profile.equipped_relics.is_empty());
+        let mut gained = profile.clone();
+        gained.gain_relic(RelicId::Mill);
+        gained.gain_relic(RelicId::ScoutMap);
+        assert_eq!(
+            gained.relics,
+            vec![RelicId::Mill, RelicId::OldVault, RelicId::ScoutMap]
         );
     }
 
@@ -146,6 +208,7 @@ mod tests {
                 runs_played: 2,
                 victories: 1,
                 best_round: 15,
+                ..Profile::default()
             }
         );
     }
@@ -178,6 +241,7 @@ mod tests {
                 runs_played: 1,
                 victories: 0,
                 best_round: 6,
+                ..Profile::default()
             }
         );
     }
@@ -213,6 +277,7 @@ mod tests {
                 runs_played: 1,
                 victories: 1,
                 best_round: 15,
+                ..Profile::default()
             }
         );
     }
