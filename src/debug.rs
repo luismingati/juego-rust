@@ -13,12 +13,13 @@ pub struct DebugPlugin;
 
 impl Plugin for DebugPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, spawn_enemies_at_cursor);
+        app.add_systems(Update, spawn_squad_at_cursor);
         let Ok(path) = std::env::var("JUEGO_SCREENSHOT") else {
             return;
         };
         let demo = match std::env::var("JUEGO_DEMO").as_deref() {
             Ok("combat") => Some(Demo::Combat),
+            Ok("units") => Some(Demo::Units),
             Ok(_) => Some(Demo::Move),
             Err(_) => None,
         };
@@ -44,9 +45,31 @@ impl Plugin for DebugPlugin {
 enum Demo {
     Move,
     Combat,
+    Units,
 }
 
-const SPAWN_ENEMIES_KEY: KeyCode = KeyCode::F1;
+const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
+    (KeyCode::F1, UnitKind::Warrior),
+    (KeyCode::F2, UnitKind::Lancer),
+    (KeyCode::F3, UnitKind::Archer),
+    (KeyCode::F4, UnitKind::Monk),
+];
+const UNITS_DEMO_ENEMY_TILE: (f32, f32) = (14.5, 9.5);
+const UNITS_DEMO_ALLY_TILE: (f32, f32) = (11.0, 8.5);
+const UNITS_DEMO_ENEMIES: [(UnitKind, Vec2); 6] = [
+    (UnitKind::Lancer, Vec2::new(0.0, 0.0)),
+    (UnitKind::Lancer, Vec2::new(0.0, -TILE)),
+    (UnitKind::Warrior, Vec2::new(0.0, TILE)),
+    (UnitKind::Archer, Vec2::new(TILE * 1.5, TILE * 0.5)),
+    (UnitKind::Archer, Vec2::new(TILE * 1.5, -TILE * 0.5)),
+    (UnitKind::Monk, Vec2::new(TILE * 2.5, 0.0)),
+];
+const UNITS_DEMO_ALLIES: [(UnitKind, Vec2); 4] = [
+    (UnitKind::Lancer, Vec2::new(0.0, -TILE * 1.5)),
+    (UnitKind::Archer, Vec2::new(-TILE * 1.5, 0.0)),
+    (UnitKind::Archer, Vec2::new(-TILE * 1.5, -TILE)),
+    (UnitKind::Monk, Vec2::new(-TILE * 2.0, TILE * 0.5)),
+];
 const DEBUG_SQUAD: [Vec2; 3] = [
     Vec2::new(0.0, 0.0),
     Vec2::new(0.0, TILE),
@@ -54,30 +77,49 @@ const DEBUG_SQUAD: [Vec2; 3] = [
 ];
 const COMBAT_DEMO_TILE: (f32, f32) = (13.5, 9.0);
 
-fn spawn_red_squad(commands: &mut Commands, center: Vec2) {
+fn spawn_squad(commands: &mut Commands, kind: UnitKind, team: Team, center: Vec2) {
+    let faction = match team {
+        Team::Player => Faction::Blue,
+        Team::Enemy => Faction::Red,
+    };
     for offset in DEBUG_SQUAD {
-        spawn_unit(
-            commands,
-            UnitKind::Warrior,
-            Team::Enemy,
-            Faction::Red,
-            center + offset,
-        );
+        spawn_unit(commands, kind, team, faction, center + offset);
     }
 }
 
-fn spawn_enemies_at_cursor(
+fn spawn_mixed(
+    commands: &mut Commands,
+    team: Team,
+    faction: Faction,
+    center: Vec2,
+    units: &[(UnitKind, Vec2)],
+) {
+    for (kind, offset) in units {
+        spawn_unit(commands, *kind, team, faction, center + *offset);
+    }
+}
+
+fn spawn_squad_at_cursor(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
 ) {
-    if !keys.just_pressed(SPAWN_ENEMIES_KEY) {
+    let Some(kind) = SQUAD_KEYS
+        .iter()
+        .find(|(key, _)| keys.just_pressed(*key))
+        .map(|(_, kind)| *kind)
+    else {
         return;
-    }
+    };
+    let team = if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
+        Team::Player
+    } else {
+        Team::Enemy
+    };
     let (camera, camera_transform) = *camera;
     if let Some(center) = cursor_world(&window, camera, camera_transform) {
-        spawn_red_squad(&mut commands, center);
+        spawn_squad(&mut commands, kind, team, center);
     }
 }
 
@@ -115,13 +157,31 @@ fn run_screenshot_plan(
     match plan.frame {
         COMBAT_DEMO_FRAME if plan.demo == Some(Demo::Combat) => {
             let center = tile_to_world(COMBAT_DEMO_TILE.0, COMBAT_DEMO_TILE.1);
-            spawn_red_squad(&mut commands, center);
+            spawn_squad(&mut commands, UnitKind::Warrior, Team::Enemy, center);
+        }
+        COMBAT_DEMO_FRAME if plan.demo == Some(Demo::Units) => {
+            let enemies = tile_to_world(UNITS_DEMO_ENEMY_TILE.0, UNITS_DEMO_ENEMY_TILE.1);
+            let allies = tile_to_world(UNITS_DEMO_ALLY_TILE.0, UNITS_DEMO_ALLY_TILE.1);
+            spawn_mixed(
+                &mut commands,
+                Team::Enemy,
+                Faction::Purple,
+                enemies,
+                &UNITS_DEMO_ENEMIES,
+            );
+            spawn_mixed(
+                &mut commands,
+                Team::Player,
+                Faction::Blue,
+                allies,
+                &UNITS_DEMO_ALLIES,
+            );
         }
         DEMO_FRAME if plan.demo == Some(Demo::Move) => {
             let mut pawn_index = 0;
             for (entity, kind, _, transform) in units.iter().filter(|u| *u.2 == Team::Player) {
                 match kind {
-                    UnitKind::Warrior => {
+                    UnitKind::Warrior | UnitKind::Lancer | UnitKind::Archer | UnitKind::Monk => {
                         commands.entity(entity).insert(Selected);
                     }
                     UnitKind::Pawn => {

@@ -42,6 +42,9 @@ impl Plugin for UnitsViewPlugin {
 pub enum UnitKind {
     Pawn,
     Warrior,
+    Lancer,
+    Archer,
+    Monk,
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -292,14 +295,63 @@ fn separate_units(
 }
 
 const UNIT_FRAME: u32 = 192;
+const LANCER_FRAME: u32 = 320;
 const UNIT_ANCHOR: Anchor = Anchor(Vec2::new(0.0, -0.167));
+const LANCER_ANCHOR: Anchor = Anchor(Vec2::new(0.0, -0.09));
+const MONK_ANCHOR: Anchor = Anchor(Vec2::new(0.0, -0.15));
+
+pub fn unit_frame(kind: UnitKind) -> u32 {
+    match kind {
+        UnitKind::Lancer => LANCER_FRAME,
+        _ => UNIT_FRAME,
+    }
+}
+
+pub fn unit_anchor(kind: UnitKind) -> Anchor {
+    match kind {
+        UnitKind::Lancer => LANCER_ANCHOR,
+        UnitKind::Monk => MONK_ANCHOR,
+        _ => UNIT_ANCHOR,
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum AimDir {
+    Up,
+    UpRight,
+    #[default]
+    Right,
+    DownRight,
+    Down,
+}
+
+pub fn aim_dir(offset: Vec2) -> AimDir {
+    if offset == Vec2::ZERO {
+        return AimDir::Right;
+    }
+    let degrees = offset.y.atan2(offset.x.abs()).to_degrees();
+    match degrees {
+        d if d > 67.5 => AimDir::Up,
+        d if d > 22.5 => AimDir::UpRight,
+        d if d >= -22.5 => AimDir::Right,
+        d if d >= -67.5 => AimDir::DownRight,
+        _ => AimDir::Down,
+    }
+}
+
+pub fn attack_anim(kind: UnitKind, offset: Vec2) -> UnitAnim {
+    match kind {
+        UnitKind::Lancer => UnitAnim::Attack(aim_dir(offset)),
+        _ => UnitAnim::Attack(AimDir::Right),
+    }
+}
 const ANIMATION_FPS: f32 = 10.0;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum UnitAnim {
     Idle,
     Run,
-    Attack,
+    Attack(AimDir),
     RunTool(ResourceKind),
     Work(ResourceKind),
     IdleCarry(ResourceKind),
@@ -307,7 +359,20 @@ pub enum UnitAnim {
 }
 
 #[derive(Component, Clone, Debug)]
-pub struct AttackPose(pub Timer);
+pub struct AttackPose {
+    pub timer: Timer,
+    pub anim: UnitAnim,
+}
+
+impl AttackPose {
+    pub fn new(kind: UnitKind, offset: Vec2) -> Self {
+        let anim = attack_anim(kind, offset);
+        Self {
+            timer: Timer::from_seconds(unit_anim_duration(kind, anim), TimerMode::Once),
+            anim,
+        }
+    }
+}
 
 pub fn unit_anim_duration(kind: UnitKind, anim: UnitAnim) -> f32 {
     unit_anim_file(kind, anim).1 as f32 / ANIMATION_FPS
@@ -318,7 +383,7 @@ pub fn unit_anim_file(kind: UnitKind, anim: UnitAnim) -> (&'static str, usize) {
     match (kind, anim) {
         (UnitKind::Pawn, UnitAnim::Idle) => ("Pawn/Pawn_Idle.png", 8),
         (UnitKind::Pawn, UnitAnim::Run) => ("Pawn/Pawn_Run.png", 6),
-        (UnitKind::Pawn, UnitAnim::Attack) => ("Pawn/Pawn_Idle.png", 8),
+        (UnitKind::Pawn, UnitAnim::Attack(_)) => ("Pawn/Pawn_Idle.png", 8),
         (UnitKind::Pawn, UnitAnim::RunTool(Wood)) => ("Pawn/Pawn_Run Axe.png", 6),
         (UnitKind::Pawn, UnitAnim::RunTool(Gold)) => ("Pawn/Pawn_Run Pickaxe.png", 6),
         (UnitKind::Pawn, UnitAnim::RunTool(Meat)) => ("Pawn/Pawn_Run Knife.png", 6),
@@ -333,8 +398,27 @@ pub fn unit_anim_file(kind: UnitKind, anim: UnitAnim) -> (&'static str, usize) {
         (UnitKind::Pawn, UnitAnim::RunCarry(Meat)) => ("Pawn/Pawn_Run Meat.png", 6),
         (UnitKind::Warrior, UnitAnim::Idle) => ("Warrior/Warrior_Idle.png", 8),
         (UnitKind::Warrior, UnitAnim::Run) => ("Warrior/Warrior_Run.png", 6),
-        (UnitKind::Warrior, UnitAnim::Attack) => ("Warrior/Warrior_Attack1.png", 4),
+        (UnitKind::Warrior, UnitAnim::Attack(_)) => ("Warrior/Warrior_Attack1.png", 4),
         (UnitKind::Warrior, _) => ("Warrior/Warrior_Run.png", 6),
+        (UnitKind::Lancer, UnitAnim::Idle) => ("Lancer/Lancer_Idle.png", 12),
+        (UnitKind::Lancer, UnitAnim::Attack(AimDir::Up)) => ("Lancer/Lancer_Up_Attack.png", 3),
+        (UnitKind::Lancer, UnitAnim::Attack(AimDir::UpRight)) => {
+            ("Lancer/Lancer_UpRight_Attack.png", 3)
+        }
+        (UnitKind::Lancer, UnitAnim::Attack(AimDir::Right)) => {
+            ("Lancer/Lancer_Right_Attack.png", 3)
+        }
+        (UnitKind::Lancer, UnitAnim::Attack(AimDir::DownRight)) => {
+            ("Lancer/Lancer_DownRight_Attack.png", 3)
+        }
+        (UnitKind::Lancer, UnitAnim::Attack(AimDir::Down)) => ("Lancer/Lancer_Down_Attack.png", 3),
+        (UnitKind::Lancer, _) => ("Lancer/Lancer_Run.png", 6),
+        (UnitKind::Archer, UnitAnim::Idle) => ("Archer/Archer_Idle.png", 6),
+        (UnitKind::Archer, UnitAnim::Attack(_)) => ("Archer/Archer_Shoot.png", 8),
+        (UnitKind::Archer, _) => ("Archer/Archer_Run.png", 4),
+        (UnitKind::Monk, UnitAnim::Idle) => ("Monk/Idle.png", 6),
+        (UnitKind::Monk, UnitAnim::Attack(_)) => ("Monk/Heal.png", 11),
+        (UnitKind::Monk, _) => ("Monk/Run.png", 4),
     }
 }
 
@@ -360,7 +444,7 @@ impl UnitSprites {
                     asset_server,
                     layouts,
                     &format!("tiny_swords/Units/{} Units/{file}", faction.folder()),
-                    UVec2::splat(UNIT_FRAME),
+                    UVec2::splat(unit_frame(kind)),
                     frames,
                 )
             })
@@ -381,7 +465,7 @@ fn attach_unit_sprites(
             UnitAnim::Idle,
             sheet.sprite(entity.index_u32() as usize),
             sheet.animation(ANIMATION_FPS),
-            UNIT_ANCHOR,
+            unit_anchor(*kind),
             YSort,
         ));
     }
@@ -399,7 +483,7 @@ fn sync_unit_animation(
             &mut Sprite,
             &mut FrameAnimation,
             Has<Path>,
-            Has<AttackPose>,
+            Option<&AttackPose>,
             Option<&Gathering>,
             Option<&Carrying>,
         ),
@@ -413,15 +497,14 @@ fn sync_unit_animation(
         mut sprite,
         mut animation,
         moving,
-        attacking,
+        pose,
         gathering,
         carrying,
     ) in &mut query
     {
-        let wanted = if attacking {
-            UnitAnim::Attack
-        } else {
-            pawn_anim(moving, gathering, carrying)
+        let wanted = match pose {
+            Some(pose) => pose.anim,
+            None => pawn_anim(moving, gathering, carrying),
         };
         if *current == wanted {
             continue;
@@ -445,6 +528,30 @@ fn sync_facing(mut query: Query<(&Facing, &mut Sprite), Changed<Facing>>) {
 mod tests {
     use super::*;
     use crate::sim::Sim;
+
+    #[test]
+    fn aim_picks_nearest_of_five_directions_mirrored_on_x() {
+        assert_eq!(aim_dir(Vec2::new(10.0, 0.0)), AimDir::Right);
+        assert_eq!(aim_dir(Vec2::new(-10.0, 1.0)), AimDir::Right);
+        assert_eq!(aim_dir(Vec2::new(0.0, 10.0)), AimDir::Up);
+        assert_eq!(aim_dir(Vec2::new(0.0, -10.0)), AimDir::Down);
+        assert_eq!(aim_dir(Vec2::new(10.0, 9.0)), AimDir::UpRight);
+        assert_eq!(aim_dir(Vec2::new(-10.0, -9.0)), AimDir::DownRight);
+        assert_eq!(aim_dir(Vec2::new(10.0, 30.0)), AimDir::Up);
+    }
+
+    #[test]
+    fn only_the_lancer_aims_its_attack_animation() {
+        let up = Vec2::new(0.0, 10.0);
+        assert_eq!(
+            attack_anim(UnitKind::Lancer, up),
+            UnitAnim::Attack(AimDir::Up)
+        );
+        assert_eq!(
+            attack_anim(UnitKind::Warrior, up),
+            UnitAnim::Attack(AimDir::Right)
+        );
+    }
 
     #[test]
     fn step_moves_by_max_distance() {

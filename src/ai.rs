@@ -16,7 +16,7 @@ impl Plugin for AiPlugin {
     }
 }
 
-const POST_TOLERANCE: f32 = 32.0;
+pub const POST_TOLERANCE: f32 = 32.0;
 const REPATH_DISTANCE: f32 = 24.0;
 
 pub fn nearest_within(
@@ -126,10 +126,7 @@ fn think(
             let attack = matches!(order, ActiveOrder::AttackMove(_)) && armed;
             if attack {
                 let enemies = enemies_of(&snapshot, *team);
-                let sight = Sight {
-                    detection: balance.detection_radius,
-                    keep: balance.detection_radius * balance.target_keep_factor,
-                };
+                let sight = sight_for(&balance, *kind);
                 let current = target.and_then(|t| position_of(t.0));
                 if let Some(chosen) = choose_target(pos, sight, current, &enemies, None) {
                     let chosen_pos = position_of(chosen).map_or(pos, |(_, p)| p);
@@ -198,10 +195,7 @@ fn think(
             continue;
         }
 
-        let sight = Sight {
-            detection: balance.detection_radius,
-            keep: balance.detection_radius * balance.target_keep_factor,
-        };
+        let sight = sight_for(&balance, *kind);
 
         if *team == Team::Player && beyond_leash(pos, post.0, balance.leash_radius) {
             unit.remove::<Target>();
@@ -244,6 +238,14 @@ fn think(
                 }
             }
         }
+    }
+}
+
+fn sight_for(balance: &Balance, kind: UnitKind) -> Sight {
+    let detection = balance.detection_for(kind);
+    Sight {
+        detection,
+        keep: detection * balance.target_keep_factor,
     }
 }
 

@@ -8,9 +8,11 @@ Spec: [MVP jogável](../spec.md)
 
 **Status:** ready-for-agent
 
-- [ ] Teste de simulação: golpe do lanceiro acerta todos os inimigos em linha dentro do alcance.
-- [ ] Teste de simulação: flecha do arqueiro acerta alvo em movimento e some se o alvo morrer.
-- [ ] Teste de simulação: monge cura o aliado ferido mais próximo e não cura construções.
-- [ ] Teste de simulação: monge inimigo cura inimigos.
+Parcial: unidades e combate feitos; falta arquearia, monastério, treino e bloqueio por desbloqueio.
+
+- [x] Teste de simulação: golpe do lanceiro acerta todos os inimigos em linha dentro do alcance.
+- [x] Teste de simulação: flecha do arqueiro acerta alvo em movimento e some se o alvo morrer.
+- [x] Teste de simulação: monge cura o aliado ferido mais próximo e não cura construções.
+- [x] Teste de simulação: monge inimigo cura inimigos.
 - [ ] Teste de simulação: sem desbloqueio, os botões de lanceiro, arquearia e monastério ficam indisponíveis.
-- [ ] No jogo, cada tipo usa suas animações; o lanceiro ataca na direção certa.
+- [x] No jogo, cada tipo usa suas animações; o lanceiro ataca na direção certa.
