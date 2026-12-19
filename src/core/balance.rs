@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::board::BoardBalance;
 use crate::buildings::BuildingKind;
+use crate::cards::CardId;
 use crate::rounds::RoundBalance;
 use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
@@ -27,6 +28,61 @@ pub struct RarityWeights {
     pub rare: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CardPrices {
+    pub barracks: u32,
+    pub lancery: u32,
+    pub archery: u32,
+    pub monastery: u32,
+    pub tower: u32,
+    pub market: u32,
+    pub house: u32,
+    pub expand: u32,
+    pub power: u32,
+    pub castle_repair: u32,
+    pub gold_chest: u32,
+}
+
+impl Default for CardPrices {
+    fn default() -> Self {
+        Self {
+            barracks: 30,
+            lancery: 35,
+            archery: 35,
+            monastery: 40,
+            tower: 35,
+            market: 45,
+            house: 30,
+            expand: 45,
+            power: 40,
+            castle_repair: 25,
+            gold_chest: 0,
+        }
+    }
+}
+
+impl CardPrices {
+    pub fn of(&self, card: CardId) -> u32 {
+        match card {
+            CardId::Barracks => self.barracks,
+            CardId::Lancery => self.lancery,
+            CardId::Archery => self.archery,
+            CardId::Monastery => self.monastery,
+            CardId::Tower => self.tower,
+            CardId::Market => self.market,
+            CardId::House => self.house,
+            CardId::Expand => self.expand,
+            CardId::ArrowRain
+            | CardId::WarCry
+            | CardId::DivineHeal
+            | CardId::Wildfire
+            | CardId::Explosion => self.power,
+            CardId::CastleRepair => self.castle_repair,
+            CardId::GoldChest => self.gold_chest,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CardBalance {
     pub offer_rarity: RarityWeights,
@@ -35,12 +91,10 @@ pub struct CardBalance {
     pub pity_step: f32,
     pub pity_cap: f32,
     pub synergy_weight: f32,
-    pub variety_rounds: u32,
-    pub max_cards_per_type: usize,
     pub max_power_slots: usize,
     pub reroll_base_price: u32,
     pub reroll_price_step: u32,
-    pub skip_gold: u32,
+    pub prices: CardPrices,
 }
 
 impl Default for CardBalance {
@@ -60,12 +114,10 @@ impl Default for CardBalance {
             pity_step: 1.0,
             pity_cap: 25.0,
             synergy_weight: 2.0,
-            variety_rounds: 3,
-            max_cards_per_type: 2,
             max_power_slots: 4,
-            reroll_base_price: 15,
+            reroll_base_price: 10,
             reroll_price_step: 10,
-            skip_gold: 20,
+            prices: CardPrices::default(),
         }
     }
 }

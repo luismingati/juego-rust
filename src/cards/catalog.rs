@@ -1,31 +1,22 @@
-use crate::cards::{CardDef, CardId, CardType, EffectValues, Rarity, SynergyTag};
+use crate::board::ConstructionKind;
+use crate::cards::{CardDef, CardId, CardKind, Construct, EffectValues, Rarity};
 
-use CardType::{Boon, Power, Upgrade};
 use Rarity::{Common, Rare, Uncommon};
-use SynergyTag::{Archer, Lancer, Monk, Tower, Warrior};
 
-const TROOPS: &[SynergyTag] = &[Warrior, Lancer, Archer, Monk];
-
-const fn upgrade(
+const fn building(
     id: CardId,
+    kind: ConstructionKind,
     rarity: Rarity,
     name: &'static str,
     text: &'static str,
-    max_stacks: u32,
-    prerequisite: Option<CardId>,
-    tags: &'static [SynergyTag],
-    values: EffectValues,
 ) -> CardDef {
     CardDef {
         id,
-        card_type: Upgrade,
+        kind: CardKind::Construction(Construct::Building(kind)),
         rarity,
         name,
         text,
-        max_stacks: Some(max_stacks),
-        prerequisite,
-        tags,
-        values,
+        values: EffectValues::NONE,
     }
 }
 
@@ -34,18 +25,14 @@ const fn power(
     rarity: Rarity,
     name: &'static str,
     text: &'static str,
-    tags: &'static [SynergyTag],
     values: EffectValues,
 ) -> CardDef {
     CardDef {
         id,
-        card_type: Power,
+        kind: CardKind::Power,
         rarity,
         name,
         text,
-        max_stacks: None,
-        prerequisite: None,
-        tags,
         values,
     }
 }
@@ -59,154 +46,77 @@ const fn boon(
 ) -> CardDef {
     CardDef {
         id,
-        card_type: Boon,
+        kind: CardKind::Boon,
         rarity,
         name,
         text,
-        max_stacks: None,
-        prerequisite: None,
-        tags: &[],
         values: EffectValues::amount(amount),
     }
 }
 
 pub static CATALOG: [CardDef; CardId::COUNT] = [
-    upgrade(
-        CardId::Taxes,
+    building(
+        CardId::Barracks,
+        ConstructionKind::Barracks,
         Common,
-        "Impostos",
-        "Renda fixa +50%",
-        3,
-        None,
-        &[],
-        EffectValues::amount(0.5),
+        "Quartel",
+        "Esquadrão de guerreiros",
     ),
-    upgrade(
-        CardId::Fencing,
+    building(
+        CardId::Lancery,
+        ConstructionKind::Lancery,
         Common,
-        "Esgrima",
-        "Guerreiros +15% de dano",
-        3,
-        None,
-        &[Warrior],
-        EffectValues::amount(0.15),
+        "Lançaria",
+        "Esquadrão de lanceiros",
     ),
-    upgrade(
-        CardId::IronArrows,
+    building(
+        CardId::Archery,
+        ConstructionKind::Archery,
         Common,
-        "Flechas de ferro",
-        "Arqueiros +15% de dano",
-        3,
-        None,
-        &[Archer],
-        EffectValues::amount(0.15),
+        "Arquearia",
+        "Esquadrão de arqueiros",
     ),
-    upgrade(
-        CardId::Blessing,
-        Common,
-        "Bênção",
-        "Monges curam +30%",
-        3,
-        None,
-        &[Monk],
-        EffectValues::amount(0.3),
-    ),
-    upgrade(
-        CardId::Boots,
-        Common,
-        "Botas",
-        "Tropas +10% de velocidade",
-        2,
-        None,
-        TROOPS,
-        EffectValues::amount(0.1),
-    ),
-    upgrade(
-        CardId::Shields,
+    building(
+        CardId::Monastery,
+        ConstructionKind::Monastery,
         Uncommon,
-        "Escudos",
-        "Guerreiros bloqueiam 20% do dano",
-        2,
-        None,
-        &[Warrior],
-        EffectValues::amount(0.2),
+        "Monastério",
+        "Esquadrão de monges que curam",
     ),
-    upgrade(
-        CardId::LongSpears,
-        Uncommon,
-        "Lanças longas",
-        "Lanceiros com mais alcance e linha de golpe maior",
-        2,
-        None,
-        &[Lancer],
-        EffectValues::amount_and_secondary(0.25, 0.25),
+    building(
+        CardId::Tower,
+        ConstructionKind::Tower,
+        Common,
+        "Torre",
+        "Atira do Lote na Batalha",
     ),
-    upgrade(
-        CardId::Longbow,
-        Uncommon,
-        "Arco longo",
-        "Arqueiros +20% de alcance",
-        2,
-        None,
-        &[Archer],
-        EffectValues::amount(0.2),
-    ),
-    upgrade(
-        CardId::Pilgrims,
+    building(
+        CardId::Market,
+        ConstructionKind::Market,
         Rare,
-        "Peregrinos",
-        "Cura dos monges em área",
-        1,
-        Some(CardId::Blessing),
-        &[Monk],
-        EffectValues::amount(96.0),
+        "Mercado",
+        "Mais ouro de renda no Espólio",
     ),
-    upgrade(
-        CardId::Masonry,
-        Common,
-        "Alvenaria",
-        "Castelo e construções +30% de vida",
-        3,
-        None,
-        &[],
-        EffectValues::amount(0.3),
-    ),
-    upgrade(
-        CardId::Watchtowers,
+    building(
+        CardId::House,
+        ConstructionKind::House,
         Uncommon,
-        "Torres de vigia",
-        "Torres +25% de alcance",
-        2,
-        None,
-        &[Tower],
-        EffectValues::amount(0.25),
+        "Casa",
+        "+1 tropa nos Esquadrões vizinhos (Cruz)",
     ),
-    upgrade(
-        CardId::FireArrows,
-        Rare,
-        "Flechas incendiárias",
-        "Flechas das torres causam dano em área",
-        1,
-        Some(CardId::Watchtowers),
-        &[Tower],
-        EffectValues::amount(48.0),
-    ),
-    upgrade(
-        CardId::Plunder,
-        Rare,
-        "Espólio",
-        "Ouro por abate em dobro",
-        1,
-        None,
-        &[],
-        EffectValues::amount(2.0),
-    ),
+    CardDef {
+        id: CardId::Expand,
+        kind: CardKind::Construction(Construct::Expand),
+        rarity: Uncommon,
+        name: "Expandir território",
+        text: "+1 coluna ou linha de Lotes, até 5×5",
+        values: EffectValues::NONE,
+    },
     power(
         CardId::ArrowRain,
         Common,
         "Chuva de flechas",
         "Dano numa área escolhida",
-        &[],
         EffectValues::power(40.0, 96.0, 0.0, 1),
     ),
     power(
@@ -214,7 +124,6 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Common,
         "Grito de guerra",
         "Tropas +30% de dano e velocidade por 10 s",
-        TROOPS,
         EffectValues::power(0.3, 0.3, 10.0, 1),
     ),
     power(
@@ -222,15 +131,13 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Uncommon,
         "Cura divina",
         "Cura todas as unidades numa área",
-        &[],
         EffectValues::power(60.0, 128.0, 0.0, 1),
     ),
     power(
         CardId::Wildfire,
         Uncommon,
         "Incêndio",
-        "Área de fogo com dano contínuo por alguns segundos",
-        &[],
+        "Área de fogo com dano contínuo",
         EffectValues::power(15.0, 96.0, 5.0, 1),
     ),
     power(
@@ -238,7 +145,6 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Rare,
         "Explosão",
         "Dano muito alto numa área pequena",
-        &[],
         EffectValues::power(150.0, 64.0, 0.0, 1),
     ),
     boon(
@@ -248,12 +154,11 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Castelo recupera 30% da vida",
         0.3,
     ),
-    boon(CardId::GoldChest, Common, "Baú de ouro", "Ganha ouro", 60.0),
     boon(
-        CardId::Restoration,
-        Rare,
-        "Restauração",
-        "Castelo recupera toda a vida",
-        1.0,
+        CardId::GoldChest,
+        Common,
+        "Baú de ouro",
+        "Ganha 35 de ouro",
+        35.0,
     ),
 ];

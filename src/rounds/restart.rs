@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use crate::board::{Board, BoardBuilding};
 use crate::buildings::Building;
 use crate::cards::effects::init_player_cards;
-use crate::cards::offer::CardOffer;
+use crate::cards::hand::Hand;
 use crate::cards::powers::{PowerCharges, Wildfire};
 use crate::core::grid::Grid;
 use crate::economy::bounty::RoundGold;
@@ -89,7 +89,7 @@ fn reset_run_resources(world: &mut World) {
     reset::<RoundState>(world);
     reset::<WaveSchedule>(world);
     reset::<PowerCharges>(world);
-    reset::<CardOffer>(world);
+    reset::<Hand>(world);
     reset::<RoundGold>(world);
     world
         .run_system_cached(fill_starting_gold)
@@ -104,7 +104,7 @@ mod tests {
     use super::*;
     use crate::board::{Construction, ConstructionKind, Lot};
     use crate::buildings::BuildingKind;
-    use crate::cards::effects::{CardPicked, PlayerCards};
+    use crate::cards::effects::PlayerCards;
     use crate::cards::{CardCollection, CardId};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
@@ -180,7 +180,10 @@ mod tests {
     }
 
     fn mess_up_the_run(sim: &mut Sim) {
-        sim.world_mut().write_message(CardPicked(CardId::Fencing));
+        sim.world_mut()
+            .resource_mut::<PlayerCards>()
+            .collection
+            .take_power(CardId::WarCry, 4);
         sim.world_mut()
             .resource_mut::<Board>()
             .place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));

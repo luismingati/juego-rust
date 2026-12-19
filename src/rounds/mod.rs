@@ -1,10 +1,9 @@
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
+use crate::board::{Board, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
-use crate::cards::effects::PlayerCards;
-use crate::cards::modifiers::income_multiplier;
 use crate::cards::powers::UsePower;
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
@@ -225,8 +224,8 @@ pub struct UnscaledHealth;
 
 pub const SPAWN_TILES: [IVec2; 3] = [IVec2::new(36, 10), IVec2::new(36, 16), IVec2::new(36, 4)];
 
-pub fn taxed_income(base: u32, multiplier: f32) -> u32 {
-    (base as f32 * multiplier).round() as u32
+pub fn round_income(base: u32, markets: u32) -> u32 {
+    base + markets
 }
 
 pub fn leak_damage(
@@ -349,7 +348,7 @@ fn begin_run(mut next: ResMut<NextState<RunPhase>>) {
     next.set(RunPhase::Planning);
 }
 
-fn begin_planning(
+pub fn begin_planning(
     balance: Res<Balance>,
     round: Res<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
@@ -379,14 +378,14 @@ fn begin_battle(
 
 pub fn begin_spoils(
     balance: Res<Balance>,
-    cards: Res<PlayerCards>,
+    board: Res<Board>,
     mut round: ResMut<RoundState>,
     mut treasury: ResMut<Treasury>,
     mut round_gold: ResMut<RoundGold>,
 ) {
-    let income = taxed_income(
+    let income = round_income(
         balance.rounds.round_income,
-        income_multiplier(&cards.collection),
+        market_income(&board, &balance.board),
     );
     treasury.gold += income;
     round_gold.income = income;
@@ -637,9 +636,9 @@ mod tests {
     }
 
     #[test]
-    fn income_follows_the_multiplier() {
-        assert_eq!(taxed_income(40, 1.0), 40);
-        assert_eq!(taxed_income(40, 1.25), 50);
+    fn markets_add_to_the_round_income() {
+        assert_eq!(round_income(40, 0), 40);
+        assert_eq!(round_income(40, 30), 70);
     }
 
     #[test]

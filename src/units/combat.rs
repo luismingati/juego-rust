@@ -1,10 +1,6 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
-use crate::cards::effects::PlayerCards;
-use crate::cards::modifiers::{
-    DamageBlocked, block_fraction, blocked_damage, combat_stats, upgrades_for,
-};
 use crate::cards::powers::{WarCryBuff, damage_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
@@ -201,7 +197,6 @@ fn tick_cooldowns(time: Res<Time>, mut query: Query<&mut AttackCooldown>) {
 
 fn resolve_attacks(
     balance: Res<Balance>,
-    cards: Res<PlayerCards>,
     mut attackers: Query<(
         Entity,
         &UnitKind,
@@ -226,7 +221,7 @@ fn resolve_attacks(
         if !are_enemies(*team, *target_team) {
             continue;
         }
-        let stats = combat_stats(&balance, upgrades_for(&cards, *team), *kind);
+        let stats = *balance.combat(*kind);
         let from = transform.translation.truncate();
         let to = strike_point(from, target_transform.translation.truncate(), footprint);
         if !can_strike(stats.damage, cooldown.0, from, to, stats.range) {
@@ -263,22 +258,12 @@ fn deliver_melee(mut swings: MessageReader<Swing>, mut strikes: MessageWriter<St
 
 fn apply_strikes(
     mut commands: Commands,
-    cards: Res<PlayerCards>,
     mut strikes: MessageReader<Strike>,
-    mut healths: Query<(&mut Health, Option<(&UnitKind, &Team)>)>,
-    mut blocks: MessageWriter<DamageBlocked>,
+    mut healths: Query<&mut Health>,
 ) {
     for strike in strikes.read() {
-        if let Ok((mut health, unit)) = healths.get_mut(strike.target) {
-            let block = unit.map_or(0.0, |(kind, team)| {
-                block_fraction(upgrades_for(&cards, *team), *kind)
-            });
-            health.current -= blocked_damage(strike.damage, block);
-            if block > 0.0 && strike.damage > 0.0 {
-                blocks.write(DamageBlocked {
-                    unit: strike.target,
-                });
-            }
+        if let Ok(mut health) = healths.get_mut(strike.target) {
+            health.current -= strike.damage;
             commands
                 .entity(strike.target)
                 .insert(LastAttacker(strike.attacker));

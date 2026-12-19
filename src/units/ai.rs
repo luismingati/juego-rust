@@ -1,8 +1,5 @@
 use bevy::prelude::*;
 
-use crate::cards::CardCollection;
-use crate::cards::effects::PlayerCards;
-use crate::cards::modifiers::{combat_stats, detection_radius, upgrades_for};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::units::combat::{Health, LastAttacker, Target, are_enemies, in_range};
@@ -140,7 +137,6 @@ type Brain<'a> = (
 fn think(
     mut commands: Commands,
     balance: Res<Balance>,
-    cards: Res<PlayerCards>,
     everyone: Query<(Entity, &Transform, &Team, &UnitKind), (With<Unit>, With<Health>)>,
     brains: Query<Brain>,
 ) {
@@ -165,8 +161,7 @@ fn think(
             continue;
         }
         let pos = transform.translation.truncate();
-        let upgrades = upgrades_for(&cards, *team);
-        let stats = combat_stats(&balance, upgrades, *kind);
+        let stats = *balance.combat(*kind);
         if stats.damage <= 0.0 {
             continue;
         }
@@ -178,7 +173,7 @@ fn think(
         if attacker.is_some() && retaliation.is_none() {
             unit.remove::<LastAttacker>();
         }
-        let sight = sight_for(&balance, upgrades, *kind);
+        let sight = sight_for(&balance, *kind);
         match choose_target(pos, sight, current, &enemies, retaliation) {
             Some(chosen) => {
                 let chosen_pos = position_of(chosen).map_or(pos, |(_, p)| p);
@@ -201,8 +196,8 @@ fn think(
     }
 }
 
-pub fn sight_for(balance: &Balance, upgrades: &CardCollection, kind: UnitKind) -> Sight {
-    let detection = detection_radius(balance, upgrades, kind);
+pub fn sight_for(balance: &Balance, kind: UnitKind) -> Sight {
+    let detection = balance.detection_for(kind);
     Sight {
         detection,
         keep: detection * balance.target_keep_factor,

@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::board::{BoardPlugin, BoardViewPlugin};
 use crate::buildings::{BuildingsPlugin, BuildingsViewPlugin};
-use crate::cards::{CardsPlugin, CardsViewPlugin};
+use crate::cards::CardsPlugin;
 use crate::core::CorePlugin;
 use crate::core::rng::GameRng;
 use crate::debug::DebugPlugin;
@@ -84,7 +84,6 @@ impl Plugin for GameViewPlugin {
             UnitsViewPlugin,
             BuildingsViewPlugin,
             BoardViewPlugin,
-            CardsViewPlugin,
             UiPlugin,
             DebugPlugin,
         ));

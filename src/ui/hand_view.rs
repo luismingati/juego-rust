@@ -1,0 +1,738 @@
+use bevy::ecs::system::SystemParam;
+use bevy::picking::hover::Hovered;
+use bevy::prelude::*;
+use bevy::ui_widgets::{Activate, Button};
+use bevy::window::PrimaryWindow;
+
+use crate::board::view::{LotHighlights, construction_image_path};
+use crate::board::{Board, Lot, lot_at};
+use crate::buildings::Building;
+use crate::cards::effects::PlayerCards;
+use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
+use crate::cards::{
+    CardId, CardType, Kingdom, Rarity, Refusal, card_def, card_price, lot_refusal, validate_play,
+};
+use crate::core::balance::Balance;
+use crate::economy::Treasury;
+use crate::rounds::{PauseState, RunPhase, StartBattle};
+use crate::ui::kit::{
+    CREAM, Icon, KitButton, MUTED_CREAM, Skin, Tint, Tone, WARNING_CREAM, bold_text, centered_text,
+    icon, kit_button, set_button_enabled, set_display, set_text, skin_image,
+};
+use crate::ui::pointer::{
+    BlocksWorldPointer, FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world,
+};
+use crate::units::combat::Health;
+use crate::world::camera::MainCamera;
+
+pub struct HandViewPlugin;
+
+impl Plugin for HandViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<HandSelection>()
+            .add_observer(press_hand_button)
+            .add_systems(Startup, spawn_hand_bar)
+            .add_systems(
+                Update,
+                (cancel_selection, play_on_clicked_lot)
+                    .chain()
+                    .before(WorldInput)
+                    .before(PauseInput),
+            )
+            .add_systems(
+                Update,
+                (
+                    forget_stale_selection,
+                    rebuild_hand,
+                    refresh_hand_bar,
+                    lift_cards,
+                    highlight_lots,
+                )
+                    .chain()
+                    .after(WorldInput),
+            );
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("hand")
+        {
+            app.add_systems(Update, run_hand_demo);
+        }
+    }
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HandSelection(pub Option<usize>);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CardArt {
+    pub path: &'static str,
+    pub frame: Option<[f32; 4]>,
+}
+
+impl CardArt {
+    const fn image(path: &'static str) -> Self {
+        Self { path, frame: None }
+    }
+
+    const fn frame(path: &'static str, frame: [f32; 4]) -> Self {
+        Self {
+            path,
+            frame: Some(frame),
+        }
+    }
+}
+
+const ARROW: CardArt = CardArt::image("tiny_swords/Units/Blue Units/Archer/Arrow.png");
+const HEAL: CardArt = CardArt::frame(
+    "tiny_swords/Units/Blue Units/Monk/Heal_Effect.png",
+    [960.0, 0.0, 1152.0, 192.0],
+);
+const FIRE: CardArt = CardArt::frame(
+    "tiny_swords/Particle FX/Fire_01.png",
+    [192.0, 0.0, 256.0, 64.0],
+);
+const EXPLOSION: CardArt = CardArt::frame(
+    "tiny_swords/Particle FX/Explosion_01.png",
+    [576.0, 0.0, 768.0, 192.0],
+);
+const SWORD_ICON: CardArt = CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_05.png");
+const GOLD: CardArt =
+    CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png");
+const CASTLE: CardArt = CardArt::image("tiny_swords/Buildings/Blue Buildings/Castle.png");
+const LAND: CardArt = CardArt::frame(
+    "tiny_swords/Terrain/Tileset/Tilemap_color1.png",
+    [0.0, 0.0, 192.0, 192.0],
+);
+
+pub fn card_art(card: CardId) -> CardArt {
+    if let Some(kind) = card.building() {
+        return CardArt::image(construction_image_path(kind));
+    }
+    match card {
+        CardId::Expand => LAND,
+        CardId::ArrowRain => ARROW,
+        CardId::DivineHeal => HEAL,
+        CardId::Wildfire => FIRE,
+        CardId::WarCry => SWORD_ICON,
+        CardId::Explosion => EXPLOSION,
+        CardId::CastleRepair => CASTLE,
+        _ => GOLD,
+    }
+}
+
+pub fn type_tint(card_type: CardType) -> Tint {
+    match card_type {
+        CardType::Construction => Tint::Blue,
+        CardType::Upgrade => Tint::Yellow,
+        CardType::Decree => Tint::Black,
+        CardType::Power => Tint::Red,
+        CardType::Boon => Tint::Purple,
+    }
+}
+
+pub fn rarity_glow(rarity: Rarity) -> Option<(Color, f32)> {
+    match rarity {
+        Rarity::Common => None,
+        Rarity::Uncommon => Some((Color::srgba(0.62, 0.78, 0.91, 0.75), 16.0)),
+        Rarity::Rare => Some((Color::srgba(0.96, 0.77, 0.26, 0.85), 24.0)),
+    }
+}
+
+pub fn reroll_label(price: u32) -> String {
+    format!("Trocar Mão ({price})")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardClick {
+    Select,
+    Play,
+    Deselect,
+    Refuse,
+}
+
+pub fn card_click(needs_lot: bool, already_selected: bool, playable: bool) -> CardClick {
+    match (playable, needs_lot, already_selected) {
+        (false, _, _) => CardClick::Refuse,
+        (true, true, true) => CardClick::Deselect,
+        (true, true, false) => CardClick::Select,
+        (true, false, _) => CardClick::Play,
+    }
+}
+
+pub fn valid_lots(card: CardId, board: &Board) -> Vec<Lot> {
+    board
+        .lots()
+        .filter(|lot| lot_refusal(card, Some(*lot), board).is_none())
+        .collect()
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+enum HandButton {
+    Card(usize),
+    Reroll,
+    Battle,
+}
+
+#[derive(Component)]
+struct HandBar;
+
+#[derive(Component)]
+struct CardRow;
+
+#[derive(Component)]
+struct RerollLabel;
+
+const CARD_SIZE: Vec2 = Vec2::new(160.0, 220.0);
+pub const HAND_HEIGHT: f32 = CARD_SIZE.y + BAR_BOTTOM + SELECTED_LIFT;
+const CARD_GAP: f32 = 14.0;
+const CARDS_RIGHT: f32 = 20.0;
+const ART_HEIGHT: f32 = 66.0;
+const HOVER_LIFT: f32 = 10.0;
+const SELECTED_LIFT: f32 = 26.0;
+const BAR_BOTTOM: f32 = 12.0;
+const BUTTONS_LEFT: f32 = 12.0;
+const BUTTONS_BOTTOM: f32 = 24.0;
+const BUTTON_SIZE: Vec2 = Vec2::new(176.0, 50.0);
+const SELECTED_BORDER: Color = Color::srgb(1.0, 0.86, 0.35);
+const DISABLED_TINT: Color = Color::srgba(0.55, 0.55, 0.55, 1.0);
+const EMPTY_SLOT_COLOR: Color = Color::srgba(0.98, 0.93, 0.82, 0.12);
+const HINT_SIZE: f32 = 13.0;
+
+fn spawn_hand_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
+    let bar = commands
+        .spawn((
+            Name::new("HandBar"),
+            HandBar,
+            Node {
+                display: Display::None,
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                bottom: Val::Px(0.0),
+                height: Val::Px(HAND_HEIGHT),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.spawn((
+        Name::new("HandCards"),
+        CardRow,
+        BlocksWorldPointer,
+        Hovered::default(),
+        Node {
+            position_type: PositionType::Absolute,
+            right: Val::Px(CARDS_RIGHT),
+            bottom: Val::Px(BAR_BOTTOM),
+            column_gap: Val::Px(CARD_GAP),
+            align_items: AlignItems::FlexEnd,
+            ..default()
+        },
+        ChildOf(bar),
+    ));
+    commands
+        .spawn((
+            Name::new("HandButtons"),
+            BlocksWorldPointer,
+            Hovered::default(),
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(BUTTONS_LEFT),
+                bottom: Val::Px(BUTTONS_BOTTOM),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(10.0),
+                ..default()
+            },
+            ChildOf(bar),
+        ))
+        .with_children(|column| {
+            spawn_action_button(column, &asset_server, HandButton::Reroll, Tone::Blue);
+            spawn_action_button(column, &asset_server, HandButton::Battle, Tone::Red);
+            column.spawn(bold_text("Clique direito ou Esc cancela", HINT_SIZE));
+        });
+}
+
+fn spawn_action_button(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    action: HandButton,
+    tone: Tone,
+) {
+    let mut button = parent.spawn((
+        action,
+        kit_button(asset_server, tone),
+        Node {
+            width: Val::Px(BUTTON_SIZE.x),
+            height: Val::Px(BUTTON_SIZE.y),
+            column_gap: Val::Px(8.0),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            padding: UiRect::bottom(Val::Px(5.0)),
+            ..default()
+        },
+    ));
+    match action {
+        HandButton::Battle => {
+            button.with_children(|inside| {
+                inside.spawn(icon(asset_server, Icon::Sword, 22.0));
+                inside.spawn(bold_text("Batalhar", 18.0));
+            });
+        }
+        _ => {
+            button.with_children(|inside| {
+                inside.spawn(icon(asset_server, Icon::Gold, 22.0));
+                inside.spawn((RerollLabel, bold_text("", 16.0)));
+            });
+        }
+    }
+}
+
+fn art_node(asset_server: &AssetServer, art: CardArt, tint: Color) -> impl Bundle {
+    let mut image = ImageNode::new(asset_server.load(art.path)).with_color(tint);
+    image.rect = art.frame.map(|[x0, y0, x1, y1]| Rect::new(x0, y0, x1, y1));
+    (
+        image,
+        Node {
+            height: Val::Px(ART_HEIGHT),
+            max_width: Val::Px(CARD_SIZE.x - 40.0),
+            ..default()
+        },
+    )
+}
+
+struct CardFace {
+    card: CardId,
+    price: u32,
+    refusal: Option<Refusal>,
+    selected: bool,
+}
+
+fn spawn_empty_slot(parent: &mut ChildSpawnerCommands) {
+    parent.spawn((
+        Node {
+            width: Val::Px(CARD_SIZE.x),
+            height: Val::Px(CARD_SIZE.y),
+            border: UiRect::all(Val::Px(2.0)),
+            border_radius: BorderRadius::all(Val::Px(10.0)),
+            ..default()
+        },
+        BorderColor::all(EMPTY_SLOT_COLOR),
+        Pickable::IGNORE,
+    ));
+}
+
+fn spawn_card(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    index: usize,
+    face: CardFace,
+) {
+    let def = card_def(face.card);
+    let enabled = face.refusal.is_none();
+    let tint = if enabled { Color::WHITE } else { DISABLED_TINT };
+    let shadow = match (face.selected, rarity_glow(def.rarity)) {
+        (true, _) => BoxShadow::new(
+            SELECTED_BORDER,
+            Val::ZERO,
+            Val::ZERO,
+            Val::Px(4.0),
+            Val::Px(14.0),
+        ),
+        (false, Some((color, blur))) if enabled => {
+            BoxShadow::new(color, Val::ZERO, Val::ZERO, Val::Px(2.0), Val::Px(blur))
+        }
+        _ => BoxShadow::default(),
+    };
+    let text_color = if enabled { CREAM } else { MUTED_CREAM };
+    let mut paper = skin_image(asset_server, Skin::SpecialPaper);
+    paper.color = tint;
+    parent
+        .spawn((
+            Button,
+            Hovered::default(),
+            HandButton::Card(index),
+            Node {
+                width: Val::Px(CARD_SIZE.x),
+                height: Val::Px(CARD_SIZE.y),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(4.0),
+                padding: UiRect::new(Val::Px(16.0), Val::Px(16.0), Val::Px(0.0), Val::Px(16.0)),
+                ..default()
+            },
+            paper,
+            shadow,
+        ))
+        .with_children(|body| {
+            let mut ribbon = skin_image(asset_server, Skin::Ribbon(type_tint(def.card_type())));
+            ribbon.color = tint;
+            body.spawn((
+                Node {
+                    width: Val::Px(CARD_SIZE.x - 6.0),
+                    height: Val::Px(40.0),
+                    margin: UiRect::top(Val::Px(-16.0)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::bottom(Val::Px(7.0)),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                ribbon,
+            ))
+            .with_child(bold_text(def.card_type().label(), 14.0));
+            body.spawn(Node {
+                width: Val::Percent(100.0),
+                height: Val::Px(ART_HEIGHT + 4.0),
+                flex_shrink: 0.0,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_child(art_node(asset_server, card_art(face.card), tint));
+            body.spawn(centered_text(def.name, 17.0, text_color));
+            body.spawn(centered_text(def.text, 12.0, text_color));
+            body.spawn(Node {
+                margin: UiRect::top(Val::Auto),
+                column_gap: Val::Px(4.0),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|footer| match face.refusal {
+                Some(refusal) if refusal != Refusal::NotEnoughGold => {
+                    footer.spawn(centered_text(refusal.label(), 12.0, WARNING_CREAM));
+                }
+                _ => {
+                    footer.spawn(icon(asset_server, Icon::Gold, 22.0));
+                    let price_color = if enabled { CREAM } else { WARNING_CREAM };
+                    footer.spawn(centered_text(face.price.to_string(), 18.0, price_color));
+                }
+            });
+        });
+}
+
+#[derive(SystemParam)]
+struct HandState<'w, 's> {
+    balance: Res<'w, Balance>,
+    hand: Res<'w, Hand>,
+    board: Res<'w, Board>,
+    cards: Res<'w, PlayerCards>,
+    treasury: Res<'w, Treasury>,
+    buildings: Query<'w, 's, (&'static Building, &'static Health)>,
+}
+
+impl HandState<'_, '_> {
+    fn changed(&self) -> bool {
+        self.hand.is_changed()
+            || self.board.is_changed()
+            || self.treasury.is_changed()
+            || self.cards.is_changed()
+    }
+
+    fn refusal(&self, card: CardId) -> Option<Refusal> {
+        let kingdom = Kingdom {
+            board: &self.board,
+            collection: &self.cards.collection,
+            castle_wounded: castle_wounded(self.buildings.iter()),
+        };
+        let lot = card_def(card)
+            .needs_lot()
+            .then(|| self.board.free_lots().next())
+            .flatten();
+        validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards).err()
+    }
+
+    fn faces(&self, selection: HandSelection) -> Vec<Option<CardFace>> {
+        self.hand
+            .slots
+            .iter()
+            .enumerate()
+            .map(|(index, slot)| {
+                slot.map(|card| CardFace {
+                    card,
+                    price: card_price(card, &self.balance.cards),
+                    refusal: self.refusal(card),
+                    selected: selection.0 == Some(index),
+                })
+            })
+            .collect()
+    }
+}
+
+fn rebuild_hand(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    state: HandState,
+    selection: Res<HandSelection>,
+    row: Single<Entity, With<CardRow>>,
+) {
+    if !state.changed() && !selection.is_changed() {
+        return;
+    }
+    let row = *row;
+    commands.entity(row).despawn_children();
+    let faces = state.faces(*selection);
+    let server = asset_server.clone();
+    commands.entity(row).with_children(|parent| {
+        for (index, face) in faces.into_iter().enumerate() {
+            match face {
+                Some(face) => spawn_card(parent, &server, index, face),
+                None => spawn_empty_slot(parent),
+            }
+        }
+    });
+}
+
+fn refresh_hand_bar(
+    phase: Res<State<RunPhase>>,
+    balance: Res<Balance>,
+    hand: Res<Hand>,
+    treasury: Res<Treasury>,
+    mut bar: Single<&mut Node, With<HandBar>>,
+    mut label: Single<&mut Text, With<RerollLabel>>,
+    mut buttons: Query<(&HandButton, &mut KitButton)>,
+) {
+    set_display(&mut bar, *phase.get() == RunPhase::Planning);
+    let price = hand.reroll_price(&balance);
+    set_text(&mut label, reroll_label(price));
+    for (action, mut kit) in &mut buttons {
+        if *action == HandButton::Reroll {
+            set_button_enabled(&mut kit, treasury.gold >= price);
+        }
+    }
+}
+
+fn lift_cards(selection: Res<HandSelection>, mut cards: Query<(&HandButton, &Hovered, &mut Node)>) {
+    for (action, hovered, mut node) in &mut cards {
+        let HandButton::Card(index) = *action else {
+            continue;
+        };
+        let lift = if selection.0 == Some(index) {
+            SELECTED_LIFT
+        } else if hovered.get() {
+            HOVER_LIFT
+        } else {
+            0.0
+        };
+        let wanted = Val::Px(-lift);
+        if node.top != wanted {
+            node.top = wanted;
+        }
+    }
+}
+
+fn selected_card(selection: &HandSelection, hand: &Hand) -> Option<CardId> {
+    selection.0.and_then(|slot| hand.card(slot))
+}
+
+#[derive(SystemParam)]
+struct Cursor<'w, 's> {
+    window: Single<'w, 's, &'static Window, With<PrimaryWindow>>,
+    camera: Single<'w, 's, (&'static Camera, &'static GlobalTransform), With<MainCamera>>,
+    fallback: Res<'w, FallbackCursor>,
+}
+
+impl Cursor<'_, '_> {
+    fn world(&self) -> Option<Vec2> {
+        let (camera, transform) = *self.camera;
+        cursor_world(&self.window, camera, transform).or(self.fallback.0)
+    }
+}
+
+fn highlight_lots(
+    selection: Res<HandSelection>,
+    hand: Res<Hand>,
+    board: Res<Board>,
+    cursor: Cursor,
+    mut highlights: ResMut<LotHighlights>,
+) {
+    let wanted = match selected_card(&selection, &hand) {
+        Some(card) => LotHighlights {
+            valid: valid_lots(card, &board),
+            hovered: cursor.world().and_then(|pos| lot_at(board.size(), pos)),
+        },
+        None => LotHighlights::default(),
+    };
+    if *highlights != wanted {
+        *highlights = wanted;
+    }
+}
+
+fn forget_stale_selection(
+    phase: Res<State<RunPhase>>,
+    hand: Res<Hand>,
+    mut selection: ResMut<HandSelection>,
+) {
+    let stale = *phase.get() != RunPhase::Planning || selected_card(&selection, &hand).is_none();
+    if stale && selection.0.is_some() {
+        selection.0 = None;
+    }
+}
+
+fn cancel_selection(
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    mut selection: ResMut<HandSelection>,
+) {
+    if selection.0.is_none() {
+        return;
+    }
+    if keys.clear_just_pressed(KeyCode::Escape) | mouse.clear_just_pressed(MouseButton::Right) {
+        selection.0 = None;
+    }
+}
+
+fn play_on_clicked_lot(
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
+    over_ui: Res<PointerOverUi>,
+    hand: Res<Hand>,
+    board: Res<Board>,
+    cursor: Cursor,
+    mut selection: ResMut<HandSelection>,
+    mut plays: MessageWriter<PlayCard>,
+) {
+    let (Some(slot), Some(card)) = (selection.0, selected_card(&selection, &hand)) else {
+        return;
+    };
+    if over_ui.0 || !mouse.just_pressed(MouseButton::Left) {
+        return;
+    }
+    mouse.clear_just_pressed(MouseButton::Left);
+    let lot = cursor.world().and_then(|pos| lot_at(board.size(), pos));
+    if lot.is_some_and(|lot| lot_refusal(card, Some(lot), &board).is_none()) {
+        plays.write(PlayCard {
+            slot_in_hand: slot,
+            lot,
+        });
+    }
+    selection.0 = None;
+}
+
+fn press_hand_button(
+    activate: On<Activate>,
+    buttons: Query<&HandButton>,
+    pause: Res<State<PauseState>>,
+    state: HandState,
+    mut selection: ResMut<HandSelection>,
+    mut plays: MessageWriter<PlayCard>,
+    mut rerolls: MessageWriter<RerollHand>,
+    mut battles: MessageWriter<StartBattle>,
+) {
+    let Ok(button) = buttons.get(activate.event().entity) else {
+        return;
+    };
+    if *pause.get() == PauseState::Paused {
+        return;
+    }
+    match *button {
+        HandButton::Card(index) => {
+            let Some(card) = state.hand.card(index) else {
+                return;
+            };
+            let click = card_click(
+                card_def(card).needs_lot(),
+                selection.0 == Some(index),
+                state.refusal(card).is_none(),
+            );
+            match click {
+                CardClick::Select => selection.0 = Some(index),
+                CardClick::Deselect | CardClick::Refuse => selection.0 = None,
+                CardClick::Play => {
+                    selection.0 = None;
+                    plays.write(PlayCard {
+                        slot_in_hand: index,
+                        lot: None,
+                    });
+                }
+            }
+        }
+        HandButton::Reroll => {
+            selection.0 = None;
+            rerolls.write(RerollHand);
+        }
+        HandButton::Battle => {
+            selection.0 = None;
+            battles.write(StartBattle);
+        }
+    }
+}
+
+const DEMO_FRAME: u32 = 30;
+const DEMO_HAND: [CardId; 3] = [CardId::Archery, CardId::Market, CardId::WarCry];
+const DEMO_GOLD: u32 = 42;
+
+fn run_hand_demo(
+    mut frame: Local<u32>,
+    board: Res<Board>,
+    mut hand: ResMut<Hand>,
+    mut treasury: ResMut<Treasury>,
+    mut selection: ResMut<HandSelection>,
+    mut fallback: ResMut<FallbackCursor>,
+) {
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    *hand = Hand::dealt(DEMO_HAND.to_vec());
+    treasury.gold = DEMO_GOLD;
+    selection.0 = Some(0);
+    fallback.0 = Some(crate::board::lot_center(board.size(), Lot::new(0, 2)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::catalog;
+    use std::path::Path;
+
+    #[test]
+    fn every_card_has_art_from_the_pack() {
+        for def in catalog() {
+            let art = card_art(def.id);
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("assets")
+                .join(art.path);
+            assert!(path.exists(), "{:?} art missing: {}", def.id, art.path);
+            if let Some([x0, y0, x1, y1]) = art.frame {
+                assert!(x1 > x0 && y1 > y0, "{:?} has an empty frame", def.id);
+            }
+        }
+    }
+
+    #[test]
+    fn each_card_type_has_its_own_ribbon() {
+        let tints: Vec<Tint> = CardType::ALL.iter().map(|t| type_tint(*t)).collect();
+        for (i, a) in tints.iter().enumerate() {
+            for b in &tints[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+    }
+
+    #[test]
+    fn only_uncommon_and_rare_cards_glow() {
+        assert!(rarity_glow(Rarity::Common).is_none());
+        assert!(rarity_glow(Rarity::Uncommon).is_some());
+        assert!(rarity_glow(Rarity::Rare).is_some());
+    }
+
+    #[test]
+    fn reroll_label_shows_the_price() {
+        assert_eq!(reroll_label(20), "Trocar Mão (20)");
+    }
+
+    #[test]
+    fn clicking_a_card_selects_buildings_and_plays_the_rest() {
+        assert_eq!(card_click(true, false, true), CardClick::Select);
+        assert_eq!(card_click(true, true, true), CardClick::Deselect);
+        assert_eq!(card_click(false, false, true), CardClick::Play);
+        assert_eq!(card_click(true, false, false), CardClick::Refuse);
+        assert_eq!(card_click(false, false, false), CardClick::Refuse);
+    }
+
+    #[test]
+    fn only_free_lots_are_valid_for_a_building() {
+        let board = Board::starting();
+        let lots = valid_lots(CardId::Tower, &board);
+        assert_eq!(lots.len(), 8);
+        assert!(!lots.contains(&board.center()));
+    }
+}

@@ -54,6 +54,7 @@ Matar o chefe dá vitória imediata.
 ## 3. Tabuleiro
 
 - O Tabuleiro é uma grade de Lotes à direita do castelo. Começa 3×3 e cresce com a carta "Expandir território", até 5×5.
+- Cada "Expandir território" alterna: primeiro uma coluna a leste, depois uma linha (3×3 → 4×3 → 4×4 → 5×4 → 5×5). As construções ficam nos seus Lotes.
 - Cada Lote recebe uma construção ou uma Melhoria.
 - O campo de batalha fica à direita do Tabuleiro, e os inimigos entram pela borda leste.
 - Construções do Tabuleiro não bloqueiam a passagem nem são alvo de inimigos. O alvo inimigo são as tropas e o castelo.

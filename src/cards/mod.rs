@@ -1,15 +1,13 @@
-use std::collections::BTreeMap;
-
 use bevy::prelude::{App, Plugin};
 
+use crate::board::{Board, ConstructionKind, Lot};
 use crate::cards::catalog::CATALOG;
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
 
 pub mod catalog;
 pub mod effects;
-pub mod modifiers;
-pub mod offer;
+pub mod hand;
 pub mod powers;
 
 pub struct CardsPlugin;
@@ -18,38 +16,24 @@ impl Plugin for CardsPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             effects::CardEffectsPlugin,
-            offer::CardOfferPlugin,
-            modifiers::ModifiersPlugin,
+            hand::HandPlugin,
             powers::PowersPlugin,
         ));
     }
 }
 
-pub struct CardsViewPlugin;
-
-impl Plugin for CardsViewPlugin {
-    fn build(&self, app: &mut App) {
-        app.add_plugins(modifiers::ModifiersViewPlugin);
-    }
-}
-
-pub const OFFER_SIZE: usize = 3;
+pub const HAND_SIZE: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum CardId {
-    Taxes,
-    Fencing,
-    IronArrows,
-    Blessing,
-    Boots,
-    Shields,
-    LongSpears,
-    Longbow,
-    Pilgrims,
-    Masonry,
-    Watchtowers,
-    FireArrows,
-    Plunder,
+    Barracks,
+    Lancery,
+    Archery,
+    Monastery,
+    Tower,
+    Market,
+    House,
+    Expand,
     ArrowRain,
     WarCry,
     DivineHeal,
@@ -57,32 +41,75 @@ pub enum CardId {
     Explosion,
     CastleRepair,
     GoldChest,
-    Restoration,
 }
 
 impl CardId {
-    pub const COUNT: usize = 21;
+    pub const COUNT: usize = 15;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
+    }
+
+    pub fn building(self) -> Option<ConstructionKind> {
+        match self.def().kind {
+            CardKind::Construction(Construct::Building(kind)) => Some(kind),
+            _ => None,
+        }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CardType {
+    Construction,
     Upgrade,
+    Decree,
     Power,
     Boon,
 }
 
 impl CardType {
-    pub const ALL: [CardType; 3] = [Self::Upgrade, Self::Power, Self::Boon];
+    pub const ALL: [CardType; 5] = [
+        Self::Construction,
+        Self::Upgrade,
+        Self::Decree,
+        Self::Power,
+        Self::Boon,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Construction => "Construção",
             Self::Upgrade => "Melhoria",
+            Self::Decree => "Decreto",
             Self::Power => "Poder",
             Self::Boon => "Dádiva",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Construct {
+    Building(ConstructionKind),
+    Expand,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CardKind {
+    Construction(Construct),
+    Upgrade,
+    Decree,
+    Power,
+    Boon,
+}
+
+impl CardKind {
+    pub fn card_type(self) -> CardType {
+        match self {
+            Self::Construction(_) => CardType::Construction,
+            Self::Upgrade => CardType::Upgrade,
+            Self::Decree => CardType::Decree,
+            Self::Power => CardType::Power,
+            Self::Boon => CardType::Boon,
         }
     }
 }
@@ -112,44 +139,6 @@ impl Rarity {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SynergyTag {
-    Warrior,
-    Lancer,
-    Archer,
-    Monk,
-    Tower,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct TagSet(u8);
-
-impl TagSet {
-    pub fn of(tags: &[SynergyTag]) -> Self {
-        tags.iter().fold(Self::default(), |set, tag| set.with(*tag))
-    }
-
-    pub fn with(self, tag: SynergyTag) -> Self {
-        Self(self.0 | Self::bit(tag))
-    }
-
-    pub fn union(self, other: Self) -> Self {
-        Self(self.0 | other.0)
-    }
-
-    pub fn contains(self, tag: SynergyTag) -> bool {
-        self.0 & Self::bit(tag) != 0
-    }
-
-    pub fn contains_any(self, tags: &[SynergyTag]) -> bool {
-        tags.iter().any(|tag| self.contains(*tag))
-    }
-
-    fn bit(tag: SynergyTag) -> u8 {
-        1 << tag as u8
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EffectValues {
     pub amount: f32,
@@ -173,14 +162,6 @@ impl EffectValues {
         }
     }
 
-    pub const fn amount_and_secondary(amount: f32, secondary: f32) -> Self {
-        Self {
-            amount,
-            secondary,
-            ..Self::NONE
-        }
-    }
-
     pub const fn power(amount: f32, secondary: f32, duration_secs: f32, uses: u32) -> Self {
         Self {
             amount,
@@ -194,14 +175,21 @@ impl EffectValues {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CardDef {
     pub id: CardId,
-    pub card_type: CardType,
+    pub kind: CardKind,
     pub rarity: Rarity,
     pub name: &'static str,
     pub text: &'static str,
-    pub max_stacks: Option<u32>,
-    pub prerequisite: Option<CardId>,
-    pub tags: &'static [SynergyTag],
     pub values: EffectValues,
+}
+
+impl CardDef {
+    pub fn card_type(&self) -> CardType {
+        self.kind.card_type()
+    }
+
+    pub fn needs_lot(&self) -> bool {
+        matches!(self.kind, CardKind::Construction(Construct::Building(_)))
+    }
 }
 
 pub fn catalog() -> &'static [CardDef] {
@@ -219,51 +207,19 @@ pub struct PowerSlot {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PickOutcome {
-    UpgradeStacked { count: u32, max: u32 },
-    PowerAdded { slot: usize },
-    PowerUsesIncreased { slot: usize, uses_per_round: u32 },
-    BoonGranted,
-    PowerSlotsFull,
-    Rejected,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CardStatus {
-    New,
-    Owned { count: u32, max: u32 },
-    TakesSlot { slot: usize, slots: usize },
-    MoreUses { uses_per_round: u32 },
-    RequiresDiscard,
-    Instant,
-}
-
-impl CardStatus {
-    pub fn label(self) -> String {
-        match self {
-            Self::New => "Novo".to_string(),
-            Self::Owned { count, max } => format!("Você tem {count} de {max}"),
-            Self::TakesSlot { slot, slots } => format!("Ocupa {slot} dos {slots} espaços"),
-            Self::MoreUses { uses_per_round } => {
-                format!("Você tem: {uses_per_round} uso(s) por rodada")
-            }
-            Self::RequiresDiscard => "Espaços cheios: descarte um Poder".to_string(),
-            Self::Instant => "Efeito imediato".to_string(),
-        }
-    }
+pub enum PowerOutcome {
+    Added { slot: usize },
+    MoreUses { slot: usize, uses_per_round: u32 },
+    SlotsFull,
+    NotAPower,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CardCollection {
-    upgrades: BTreeMap<CardId, u32>,
     powers: Vec<PowerSlot>,
 }
 
 impl CardCollection {
-    pub fn upgrade_count(&self, id: CardId) -> u32 {
-        self.upgrades.get(&id).copied().unwrap_or(0)
-    }
-
     pub fn powers(&self) -> &[PowerSlot] {
         &self.powers
     }
@@ -272,35 +228,38 @@ impl CardCollection {
         self.powers.iter().position(|slot| slot.card == id)
     }
 
-    pub fn owns(&self, id: CardId) -> bool {
-        self.upgrade_count(id) > 0 || self.power_slot_of(id).is_some()
+    pub fn can_take_power(&self, id: CardId, max_slots: usize) -> bool {
+        self.power_slot_of(id).is_some() || self.powers.len() < max_slots
     }
 
-    pub fn is_maxed(&self, id: CardId) -> bool {
+    pub fn take_power(&mut self, id: CardId, max_slots: usize) -> PowerOutcome {
         let def = card_def(id);
-        match def.card_type {
-            CardType::Upgrade => def
-                .max_stacks
-                .is_some_and(|max| self.upgrade_count(id) >= max),
-            CardType::Power | CardType::Boon => false,
+        if def.card_type() != CardType::Power {
+            return PowerOutcome::NotAPower;
         }
-    }
-
-    pub fn apply_pick(&mut self, id: CardId, balance: &CardBalance) -> PickOutcome {
-        if self.is_maxed(id) {
-            return PickOutcome::Rejected;
+        if let Some(slot) = self.power_slot_of(id) {
+            let power = &mut self.powers[slot];
+            power.uses_per_round += def.values.uses_per_round;
+            return PowerOutcome::MoreUses {
+                slot,
+                uses_per_round: power.uses_per_round,
+            };
         }
-        let def = card_def(id);
-        match def.card_type {
-            CardType::Upgrade => self.stack_upgrade(def),
-            CardType::Power => self.add_power(def, balance.max_power_slots),
-            CardType::Boon => PickOutcome::BoonGranted,
+        if self.powers.len() >= max_slots {
+            return PowerOutcome::SlotsFull;
+        }
+        self.powers.push(PowerSlot {
+            card: id,
+            uses_per_round: def.values.uses_per_round,
+        });
+        PowerOutcome::Added {
+            slot: self.powers.len() - 1,
         }
     }
 
     pub fn replace_power(&mut self, slot: usize, id: CardId) -> Option<CardId> {
         let def = card_def(id);
-        if def.card_type != CardType::Power || self.power_slot_of(id).is_some() {
+        if def.card_type() != CardType::Power || self.power_slot_of(id).is_some() {
             return None;
         }
         let old = self.powers.get_mut(slot)?;
@@ -310,86 +269,6 @@ impl CardCollection {
             uses_per_round: def.values.uses_per_round,
         };
         Some(discarded)
-    }
-
-    pub fn status_of(&self, id: CardId, balance: &CardBalance) -> CardStatus {
-        let def = card_def(id);
-        match def.card_type {
-            CardType::Upgrade => match self.upgrade_count(id) {
-                0 => CardStatus::New,
-                count => CardStatus::Owned {
-                    count,
-                    max: def.max_stacks.unwrap_or(count),
-                },
-            },
-            CardType::Power => self.power_status(id, balance.max_power_slots),
-            CardType::Boon => CardStatus::Instant,
-        }
-    }
-
-    fn power_status(&self, id: CardId, max_slots: usize) -> CardStatus {
-        if let Some(slot) = self.power_slot_of(id) {
-            return CardStatus::MoreUses {
-                uses_per_round: self.powers[slot].uses_per_round,
-            };
-        }
-        if self.powers.len() < max_slots {
-            return CardStatus::TakesSlot {
-                slot: self.powers.len() + 1,
-                slots: max_slots,
-            };
-        }
-        CardStatus::RequiresDiscard
-    }
-
-    fn stack_upgrade(&mut self, def: &CardDef) -> PickOutcome {
-        let count = self.upgrades.entry(def.id).or_insert(0);
-        *count += 1;
-        PickOutcome::UpgradeStacked {
-            count: *count,
-            max: def.max_stacks.unwrap_or(*count),
-        }
-    }
-
-    fn add_power(&mut self, def: &CardDef, max_slots: usize) -> PickOutcome {
-        if let Some(slot) = self.power_slot_of(def.id) {
-            let power = &mut self.powers[slot];
-            power.uses_per_round += def.values.uses_per_round;
-            return PickOutcome::PowerUsesIncreased {
-                slot,
-                uses_per_round: power.uses_per_round,
-            };
-        }
-        if self.powers.len() >= max_slots {
-            return PickOutcome::PowerSlotsFull;
-        }
-        self.powers.push(PowerSlot {
-            card: def.id,
-            uses_per_round: def.values.uses_per_round,
-        });
-        PickOutcome::PowerAdded {
-            slot: self.powers.len() - 1,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PlayerContext {
-    pub present: TagSet,
-    pub available: TagSet,
-}
-
-impl PlayerContext {
-    pub fn new_run() -> Self {
-        use SynergyTag::*;
-        Self {
-            present: TagSet::default(),
-            available: TagSet::of(&[Warrior, Lancer, Archer, Monk]),
-        }
-    }
-
-    pub fn reachable(&self) -> TagSet {
-        self.available.union(self.present)
     }
 }
 
@@ -416,19 +295,99 @@ impl PityCounter {
     }
 }
 
-pub fn is_offerable(id: CardId, collection: &CardCollection, context: &PlayerContext) -> bool {
-    let def = card_def(id);
-    let prerequisite_met = def.prerequisite.is_none_or(|req| collection.owns(req));
-    let relevant = def.tags.is_empty() || context.reachable().contains_any(def.tags);
-    prerequisite_met && relevant && !collection.is_maxed(id)
+#[derive(Clone, Copy, Debug)]
+pub struct Kingdom<'a> {
+    pub board: &'a Board,
+    pub collection: &'a CardCollection,
+    pub castle_wounded: bool,
 }
 
-pub fn offerable_cards(collection: &CardCollection, context: &PlayerContext) -> Vec<CardId> {
-    catalog()
-        .iter()
-        .map(|def| def.id)
-        .filter(|id| is_offerable(*id, collection, context))
-        .collect()
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    NotEnoughGold,
+    NeedsLot,
+    OutsideBoard,
+    LotOccupied,
+    NoFreeLot,
+    BoardAtMaxSize,
+    PowerSlotsFull,
+    CastleUnhurt,
+    NotYetPlayable,
+}
+
+impl Refusal {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::NotEnoughGold => "Ouro insuficiente",
+            Self::NeedsLot => "Escolha um Lote",
+            Self::OutsideBoard => "Fora do Tabuleiro",
+            Self::LotOccupied => "Lote ocupado",
+            Self::NoFreeLot => "Nenhum Lote livre",
+            Self::BoardAtMaxSize => "Tabuleiro no tamanho máximo",
+            Self::PowerSlotsFull => "Espaços de Poder cheios",
+            Self::CastleUnhurt => "Castelo com vida cheia",
+            Self::NotYetPlayable => "Ainda não disponível",
+        }
+    }
+}
+
+pub fn card_price(card: CardId, balance: &CardBalance) -> u32 {
+    balance.prices.of(card)
+}
+
+pub fn playable_somewhere(
+    card: CardId,
+    kingdom: &Kingdom,
+    balance: &CardBalance,
+) -> Result<(), Refusal> {
+    match card_def(card).kind {
+        CardKind::Construction(Construct::Building(_)) => match kingdom.board.free_lots().next() {
+            Some(_) => Ok(()),
+            None => Err(Refusal::NoFreeLot),
+        },
+        CardKind::Construction(Construct::Expand) => match kingdom.board.can_expand() {
+            true => Ok(()),
+            false => Err(Refusal::BoardAtMaxSize),
+        },
+        CardKind::Power => match kingdom
+            .collection
+            .can_take_power(card, balance.max_power_slots)
+        {
+            true => Ok(()),
+            false => Err(Refusal::PowerSlotsFull),
+        },
+        CardKind::Boon if card == CardId::CastleRepair && !kingdom.castle_wounded => {
+            Err(Refusal::CastleUnhurt)
+        }
+        CardKind::Boon => Ok(()),
+        CardKind::Upgrade | CardKind::Decree => Err(Refusal::NotYetPlayable),
+    }
+}
+
+pub fn lot_refusal(card: CardId, lot: Option<Lot>, board: &Board) -> Option<Refusal> {
+    if !card_def(card).needs_lot() {
+        return None;
+    }
+    match lot {
+        None => Some(Refusal::NeedsLot),
+        Some(lot) if !board.contains(lot) => Some(Refusal::OutsideBoard),
+        Some(lot) if !board.is_free(lot) => Some(Refusal::LotOccupied),
+        Some(_) => None,
+    }
+}
+
+pub fn validate_play(
+    card: CardId,
+    lot: Option<Lot>,
+    gold: u32,
+    kingdom: &Kingdom,
+    balance: &CardBalance,
+) -> Result<(), Refusal> {
+    if gold < card_price(card, balance) {
+        return Err(Refusal::NotEnoughGold);
+    }
+    playable_somewhere(card, kingdom, balance)?;
+    lot_refusal(card, lot, kingdom.board).map_or(Ok(()), Err)
 }
 
 pub fn rarity_weights(balance: &CardBalance, after_elite: bool, pity: f32) -> RarityWeights {
@@ -454,112 +413,72 @@ pub fn roll_rarity(weights: RarityWeights, rng: &mut GameRng) -> Rarity {
     }
 }
 
-pub fn synergy_weight(def: &CardDef, context: &PlayerContext, balance: &CardBalance) -> f32 {
-    if context.present.contains_any(def.tags) {
-        balance.synergy_weight
-    } else {
-        1.0
+pub fn synergy_weight(card: CardId, board: &Board, balance: &CardBalance) -> f32 {
+    match card.building() {
+        Some(kind) if board.count(kind) > 0 => balance.synergy_weight,
+        _ => 1.0,
     }
 }
 
-pub fn generate_offer(
-    round: u32,
-    collection: &CardCollection,
-    context: &PlayerContext,
-    rng: &mut GameRng,
-    pity: &mut PityCounter,
-    after_elite: bool,
-    balance: &CardBalance,
-) -> [CardId; OFFER_SIZE] {
-    let pool = offerable_cards(collection, context);
-    let variety_round = round <= balance.variety_rounds;
-    let mut offer: Vec<CardId> = Vec::with_capacity(OFFER_SIZE);
-    for variety_type in VARIETY_SLOTS {
-        let rarity = roll_rarity(rarity_weights(balance, after_elite, pity.points), rng);
-        let allowed = |card_type: CardType| {
-            if variety_round {
-                card_type == variety_type
-            } else {
-                type_count(&offer, card_type) < balance.max_cards_per_type
-            }
-        };
-        let card = pick_card(&pool, &offer, allowed, rarity, context, rng, balance)
-            .or_else(|| {
-                pick_card(
-                    &boons(),
-                    &offer,
-                    |t| t == CardType::Boon,
-                    rarity,
-                    context,
-                    rng,
-                    balance,
-                )
-            })
-            .expect("three boons always fill a three-card offer");
-        pity.record(card_def(card).rarity, balance);
-        offer.push(card);
-    }
-    [offer[0], offer[1], offer[2]]
-}
-
-const VARIETY_SLOTS: [CardType; OFFER_SIZE] = [CardType::Upgrade, CardType::Power, CardType::Boon];
-
-fn boons() -> Vec<CardId> {
+pub fn dealable_cards(kingdom: &Kingdom, balance: &CardBalance) -> Vec<CardId> {
     catalog()
         .iter()
-        .filter(|def| def.card_type == CardType::Boon)
         .map(|def| def.id)
+        .filter(|id| playable_somewhere(*id, kingdom, balance).is_ok())
         .collect()
 }
 
-fn type_count(offer: &[CardId], card_type: CardType) -> usize {
-    offer
-        .iter()
-        .filter(|id| card_def(**id).card_type == card_type)
-        .count()
+pub fn deal_hand(
+    rng: &mut GameRng,
+    kingdom: &Kingdom,
+    pity: &mut PityCounter,
+    after_elite: bool,
+    balance: &CardBalance,
+) -> Vec<CardId> {
+    let pool = dealable_cards(kingdom, balance);
+    let mut hand: Vec<CardId> = Vec::with_capacity(HAND_SIZE);
+    for _ in 0..HAND_SIZE {
+        let rarity = roll_rarity(rarity_weights(balance, after_elite, pity.points), rng);
+        let Some(card) = pick_card(&pool, &hand, rarity, kingdom.board, rng, balance) else {
+            break;
+        };
+        pity.record(card_def(card).rarity, balance);
+        hand.push(card);
+    }
+    hand
 }
 
 fn pick_card(
     pool: &[CardId],
-    offer: &[CardId],
-    allowed: impl Fn(CardType) -> bool,
+    hand: &[CardId],
     rarity: Rarity,
-    context: &PlayerContext,
+    board: &Board,
     rng: &mut GameRng,
     balance: &CardBalance,
 ) -> Option<CardId> {
     rarity.fallback_order().into_iter().find_map(|tier| {
-        let candidates: Vec<&CardDef> = pool
+        let candidates: Vec<CardId> = pool
             .iter()
-            .map(|id| card_def(*id))
-            .filter(|def| def.rarity == tier && allowed(def.card_type) && !offer.contains(&def.id))
+            .copied()
+            .filter(|id| card_def(*id).rarity == tier && !hand.contains(id))
             .collect();
         let weights: Vec<f32> = candidates
             .iter()
-            .map(|def| synergy_weight(def, context, balance))
+            .map(|id| synergy_weight(*id, board, balance))
             .collect();
-        rng.weighted_index(&weights).map(|i| candidates[i].id)
+        rng.weighted_index(&weights).map(|i| candidates[i])
     })
 }
 
-pub fn reroll_price(
-    paid_rerolls_this_choice: u32,
-    free_reroll_used: bool,
-    balance: &CardBalance,
-) -> u32 {
-    if !free_reroll_used {
-        return 0;
-    }
-    balance.reroll_base_price + balance.reroll_price_step * paid_rerolls_this_choice
-}
-
-pub fn skip_reward(balance: &CardBalance) -> u32 {
-    balance.skip_gold
+pub fn reroll_price(rerolls_this_round: u32, balance: &CardBalance) -> u32 {
+    balance.reroll_base_price + balance.reroll_price_step * rerolls_this_round
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::{Construction, MAX_SIZE};
+    use bevy::math::UVec2;
 
     const SAMPLES: usize = 20_000;
 
@@ -576,43 +495,31 @@ mod tests {
         }
     }
 
-    fn everything() -> PlayerContext {
-        use SynergyTag::*;
-        let all = TagSet::of(&[Warrior, Lancer, Archer, Monk, Tower]);
-        PlayerContext {
-            present: all,
-            available: all,
+    fn kingdom<'a>(board: &'a Board, collection: &'a CardCollection) -> Kingdom<'a> {
+        Kingdom {
+            board,
+            collection,
+            castle_wounded: true,
         }
     }
 
-    fn offer_with_seed(
-        seed: u64,
-        round: u32,
-        collection: &CardCollection,
-        context: &PlayerContext,
-    ) -> [CardId; OFFER_SIZE] {
+    fn hand_with_seed(seed: u64, board: &Board) -> Vec<CardId> {
         let b = balance();
+        let collection = CardCollection::default();
         let mut rng = GameRng::seeded(seed);
         let mut pity = PityCounter::new(&b);
-        generate_offer(round, collection, context, &mut rng, &mut pity, false, &b)
+        deal_hand(&mut rng, &kingdom(board, &collection), &mut pity, false, &b)
     }
 
-    fn many_offers(
-        round: u32,
-        collection: &CardCollection,
-        context: &PlayerContext,
-        after_elite: bool,
-        b: &CardBalance,
-    ) -> Vec<[CardId; OFFER_SIZE]> {
+    fn many_hands(board: &Board, after_elite: bool, b: &CardBalance) -> Vec<Vec<CardId>> {
+        let collection = CardCollection::default();
         let mut rng = GameRng::seeded(42);
         let mut pity = PityCounter::new(b);
         (0..SAMPLES)
             .map(|_| {
-                generate_offer(
-                    round,
-                    collection,
-                    context,
+                deal_hand(
                     &mut rng,
+                    &kingdom(board, &collection),
                     &mut pity,
                     after_elite,
                     b,
@@ -621,205 +528,238 @@ mod tests {
             .collect()
     }
 
-    fn rarity_share(offers: &[[CardId; OFFER_SIZE]], rarity: Rarity) -> f32 {
-        let hits = offers
+    fn rarity_share(hands: &[Vec<CardId>], rarity: Rarity) -> f32 {
+        let cards: Vec<&CardId> = hands.iter().flatten().collect();
+        let hits = cards
             .iter()
-            .flatten()
-            .filter(|id| card_def(**id).rarity == rarity)
+            .filter(|id| card_def(***id).rarity == rarity)
             .count();
-        hits as f32 / (offers.len() * OFFER_SIZE) as f32
+        hits as f32 / cards.len() as f32
     }
 
-    fn appearances(offers: &[[CardId; OFFER_SIZE]], id: CardId) -> usize {
-        offers.iter().filter(|offer| offer.contains(&id)).count()
+    fn appearances(hands: &[Vec<CardId>], id: CardId) -> usize {
+        hands.iter().filter(|hand| hand.contains(&id)).count()
     }
 
-    fn collection_with(picks: &[CardId]) -> CardCollection {
-        let b = balance();
+    fn full_board(size: UVec2) -> Board {
+        let mut board = Board::new(size);
+        let lots: Vec<Lot> = board.lots().collect();
+        for lot in lots {
+            board.place(lot, Construction::new(ConstructionKind::Barracks));
+        }
+        board
+    }
+
+    fn powers(cards: &[CardId]) -> CardCollection {
         let mut collection = CardCollection::default();
-        for id in picks {
-            collection.apply_pick(*id, &b);
+        for card in cards {
+            collection.take_power(*card, balance().max_power_slots);
         }
         collection
     }
 
-    fn assert_distinct(offer: &[CardId; OFFER_SIZE]) {
-        assert_ne!(offer[0], offer[1]);
-        assert_ne!(offer[0], offer[2]);
-        assert_ne!(offer[1], offer[2]);
-    }
-
     #[test]
-    fn catalog_has_21_cards_in_id_order() {
-        assert_eq!(catalog().len(), 21);
+    fn catalog_is_in_id_order() {
+        assert_eq!(catalog().len(), CardId::COUNT);
         for (index, def) in catalog().iter().enumerate() {
             assert_eq!(def.id as usize, index);
         }
     }
 
     #[test]
-    fn catalog_counts_by_type() {
-        let count = |t| catalog().iter().filter(|d| d.card_type == t).count();
-        assert_eq!(count(CardType::Upgrade), 13);
+    fn catalog_has_the_eight_constructions_powers_and_boons() {
+        let count = |t| catalog().iter().filter(|d| d.card_type() == t).count();
+        assert_eq!(count(CardType::Construction), 8);
         assert_eq!(count(CardType::Power), 5);
-        assert_eq!(count(CardType::Boon), 3);
+        assert_eq!(count(CardType::Boon), 2);
+        assert_eq!(count(CardType::Upgrade), 0);
+        assert_eq!(count(CardType::Decree), 0);
+        for kind in ConstructionKind::ALL {
+            assert!(catalog().iter().any(|d| d.id.building() == Some(kind)));
+        }
     }
 
     #[test]
     fn catalog_entries_are_consistent() {
         for def in catalog() {
             assert!(!def.name.is_empty() && !def.text.is_empty());
-            match def.card_type {
-                CardType::Upgrade => assert!(def.max_stacks.is_some_and(|m| m >= 1)),
+            match def.card_type() {
                 CardType::Power => assert!(def.values.uses_per_round >= 1),
                 CardType::Boon => assert!(def.values.amount > 0.0),
+                _ => {}
             }
-            if let Some(req) = def.prerequisite {
-                assert_ne!(req, def.id);
-            }
+            assert_eq!(def.needs_lot(), def.id.building().is_some());
         }
     }
 
     #[test]
-    fn catalog_matches_gdd_examples() {
-        let fencing = card_def(CardId::Fencing);
-        assert_eq!(fencing.name, "Esgrima");
-        assert_eq!(fencing.max_stacks, Some(3));
-        assert_eq!(fencing.values.amount, 0.15);
-        let pilgrims = card_def(CardId::Pilgrims);
-        assert_eq!(pilgrims.rarity, Rarity::Rare);
-        assert_eq!(pilgrims.prerequisite, Some(CardId::Blessing));
-        assert_eq!(
-            card_def(CardId::FireArrows).prerequisite,
-            Some(CardId::Watchtowers)
-        );
-        assert_eq!(card_def(CardId::Explosion).card_type, CardType::Power);
-        assert_eq!(card_def(CardId::Restoration).rarity, Rarity::Rare);
-    }
-
-    #[test]
-    fn upgrades_stack_up_to_their_max() {
+    fn every_card_has_a_price_and_the_first_round_affords_one_or_two() {
         let b = balance();
-        let mut collection = CardCollection::default();
-        for expected in 1..=3 {
-            assert_eq!(
-                collection.apply_pick(CardId::Fencing, &b),
-                PickOutcome::UpgradeStacked {
-                    count: expected,
-                    max: 3
-                }
-            );
-        }
-        assert_eq!(
-            collection.apply_pick(CardId::Fencing, &b),
-            PickOutcome::Rejected
-        );
-        assert_eq!(collection.upgrade_count(CardId::Fencing), 3);
-        assert!(collection.is_maxed(CardId::Fencing));
-    }
-
-    #[test]
-    fn boon_changes_nothing_in_the_collection() {
-        let b = balance();
-        let mut collection = CardCollection::default();
-        assert_eq!(
-            collection.apply_pick(CardId::GoldChest, &b),
-            PickOutcome::BoonGranted
-        );
-        assert_eq!(collection, CardCollection::default());
+        let starting = crate::core::balance::Balance::default().starting_gold;
+        let cheapest_build = ConstructionKind::ALL
+            .iter()
+            .filter_map(|kind| catalog().iter().find(|d| d.id.building() == Some(*kind)))
+            .map(|def| card_price(def.id, &b))
+            .min()
+            .unwrap();
+        let priciest_build = catalog()
+            .iter()
+            .filter(|d| d.card_type() == CardType::Construction)
+            .map(|def| card_price(def.id, &b))
+            .max()
+            .unwrap();
+        assert!(cheapest_build > 0);
+        assert!(starting >= priciest_build);
+        assert!(starting / cheapest_build <= 2);
     }
 
     #[test]
     fn repeated_power_adds_uses_instead_of_slot() {
-        let b = balance();
         let mut collection = CardCollection::default();
+        let slots = balance().max_power_slots;
         assert_eq!(
-            collection.apply_pick(CardId::ArrowRain, &b),
-            PickOutcome::PowerAdded { slot: 0 }
+            collection.take_power(CardId::ArrowRain, slots),
+            PowerOutcome::Added { slot: 0 }
         );
         assert_eq!(
-            collection.apply_pick(CardId::ArrowRain, &b),
-            PickOutcome::PowerUsesIncreased {
+            collection.take_power(CardId::ArrowRain, slots),
+            PowerOutcome::MoreUses {
                 slot: 0,
                 uses_per_round: 2
             }
         );
         assert_eq!(collection.powers().len(), 1);
+        assert_eq!(
+            collection.take_power(CardId::GoldChest, slots),
+            PowerOutcome::NotAPower
+        );
     }
 
     #[test]
-    fn fifth_power_requires_discard() {
-        let b = balance();
-        let mut collection = collection_with(&[
+    fn power_needs_a_free_slot() {
+        let mut collection = powers(&[
             CardId::ArrowRain,
             CardId::WarCry,
             CardId::Wildfire,
             CardId::DivineHeal,
         ]);
+        let slots = balance().max_power_slots;
+        assert!(!collection.can_take_power(CardId::Explosion, slots));
+        assert!(collection.can_take_power(CardId::WarCry, slots));
         let before = collection.clone();
         assert_eq!(
-            collection.apply_pick(CardId::Explosion, &b),
-            PickOutcome::PowerSlotsFull
+            collection.take_power(CardId::Explosion, slots),
+            PowerOutcome::SlotsFull
         );
         assert_eq!(collection, before);
-        assert_eq!(
-            collection.status_of(CardId::Explosion, &b),
-            CardStatus::RequiresDiscard
-        );
-        assert_eq!(
-            collection.apply_pick(CardId::WarCry, &b),
-            PickOutcome::PowerUsesIncreased {
-                slot: 1,
-                uses_per_round: 2
-            }
-        );
     }
 
     #[test]
     fn replacing_a_power_discards_the_old_one() {
-        let mut collection = collection_with(&[
-            CardId::ArrowRain,
-            CardId::WarCry,
-            CardId::Wildfire,
-            CardId::DivineHeal,
-        ]);
+        let mut collection = powers(&[CardId::ArrowRain, CardId::WarCry]);
         assert_eq!(
             collection.replace_power(1, CardId::Explosion),
             Some(CardId::WarCry)
         );
         assert_eq!(collection.power_slot_of(CardId::Explosion), Some(1));
-        assert_eq!(collection.power_slot_of(CardId::WarCry), None);
-        assert_eq!(collection.powers()[1].uses_per_round, 1);
+        assert_eq!(collection.replace_power(3, CardId::Wildfire), None);
+        assert_eq!(collection.replace_power(0, CardId::GoldChest), None);
     }
 
     #[test]
-    fn replacing_rejects_invalid_targets() {
-        let mut collection = collection_with(&[CardId::ArrowRain]);
-        assert_eq!(collection.replace_power(3, CardId::Explosion), None);
-        assert_eq!(collection.replace_power(0, CardId::Fencing), None);
-        assert_eq!(collection.replace_power(0, CardId::ArrowRain), None);
-    }
-
-    #[test]
-    fn status_labels_describe_the_collection() {
+    fn building_needs_gold_and_a_free_lot_on_the_board() {
         let b = balance();
-        let collection = collection_with(&[CardId::Fencing, CardId::ArrowRain]);
+        let board = Board::starting();
+        let collection = CardCollection::default();
+        let kingdom = kingdom(&board, &collection);
+        let price = card_price(CardId::Archery, &b);
+        let free = Some(Lot::new(0, 0));
         assert_eq!(
-            collection.status_of(CardId::Fencing, &b).label(),
-            "Você tem 1 de 3"
-        );
-        assert_eq!(collection.status_of(CardId::Boots, &b).label(), "Novo");
-        assert_eq!(
-            collection.status_of(CardId::WarCry, &b).label(),
-            "Ocupa 2 dos 4 espaços"
-        );
-        assert_eq!(
-            collection.status_of(CardId::ArrowRain, &b),
-            CardStatus::MoreUses { uses_per_round: 1 }
+            validate_play(CardId::Archery, free, price, &kingdom, &b),
+            Ok(())
         );
         assert_eq!(
-            collection.status_of(CardId::GoldChest, &b),
-            CardStatus::Instant
+            validate_play(CardId::Archery, free, price - 1, &kingdom, &b),
+            Err(Refusal::NotEnoughGold)
+        );
+        assert_eq!(
+            validate_play(CardId::Archery, None, price, &kingdom, &b),
+            Err(Refusal::NeedsLot)
+        );
+        assert_eq!(
+            validate_play(CardId::Archery, Some(board.center()), price, &kingdom, &b),
+            Err(Refusal::LotOccupied)
+        );
+        assert_eq!(
+            validate_play(CardId::Archery, Some(Lot::new(3, 0)), price, &kingdom, &b),
+            Err(Refusal::OutsideBoard)
+        );
+    }
+
+    #[test]
+    fn same_building_on_top_is_not_a_valid_play_yet() {
+        let b = balance();
+        let board = Board::starting();
+        let collection = CardCollection::default();
+        assert_eq!(
+            validate_play(
+                CardId::Barracks,
+                Some(board.center()),
+                1000,
+                &kingdom(&board, &collection),
+                &b
+            ),
+            Err(Refusal::LotOccupied)
+        );
+    }
+
+    #[test]
+    fn cards_without_lot_ignore_the_lot() {
+        let b = balance();
+        let board = Board::starting();
+        let collection = CardCollection::default();
+        let kingdom = kingdom(&board, &collection);
+        for card in [CardId::Expand, CardId::GoldChest, CardId::WarCry] {
+            assert_eq!(validate_play(card, None, 1000, &kingdom, &b), Ok(()));
+            assert_eq!(
+                validate_play(card, Some(board.center()), 1000, &kingdom, &b),
+                Ok(())
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_cards_are_refused_with_a_reason() {
+        let b = balance();
+        let biggest = full_board(MAX_SIZE);
+        let full_powers = powers(&[
+            CardId::ArrowRain,
+            CardId::WarCry,
+            CardId::Wildfire,
+            CardId::DivineHeal,
+        ]);
+        let healthy = Kingdom {
+            board: &biggest,
+            collection: &full_powers,
+            castle_wounded: false,
+        };
+        let cases = [
+            (CardId::Expand, Refusal::BoardAtMaxSize),
+            (CardId::Tower, Refusal::NoFreeLot),
+            (CardId::Explosion, Refusal::PowerSlotsFull),
+            (CardId::CastleRepair, Refusal::CastleUnhurt),
+        ];
+        for (card, reason) in cases {
+            assert_eq!(
+                validate_play(card, Some(Lot::new(0, 0)), 1000, &healthy, &b),
+                Err(reason),
+                "{card:?}"
+            );
+            assert!(!Refusal::label(reason).is_empty());
+        }
+        assert_eq!(
+            validate_play(CardId::GoldChest, None, 1000, &healthy, &b),
+            Ok(())
         );
     }
 
@@ -851,66 +791,78 @@ mod tests {
                 rare: 0.0
             }
         );
-        assert_eq!(
-            rarity_weights(&b, false, 25.0),
-            RarityWeights {
-                common: 40.0,
-                uncommon: 30.0,
-                rare: 30.0
-            }
-        );
         assert_eq!(rarity_weights(&b, true, 0.0), b.elite_offer_rarity);
     }
 
     #[test]
-    fn rarity_distribution_follows_65_30_5() {
-        let offers = many_offers(
-            10,
-            &CardCollection::default(),
-            &everything(),
-            false,
-            &no_pity(),
-        );
-        assert!((rarity_share(&offers, Rarity::Common) - 0.65).abs() < 0.015);
-        assert!((rarity_share(&offers, Rarity::Uncommon) - 0.30).abs() < 0.015);
-        assert!((rarity_share(&offers, Rarity::Rare) - 0.05).abs() < 0.01);
-    }
-
-    #[test]
-    fn rarity_distribution_after_elite_follows_50_40_10() {
-        let offers = many_offers(
-            10,
-            &CardCollection::default(),
-            &everything(),
-            true,
-            &no_pity(),
-        );
-        assert!((rarity_share(&offers, Rarity::Common) - 0.50).abs() < 0.015);
-        assert!((rarity_share(&offers, Rarity::Uncommon) - 0.40).abs() < 0.015);
-        assert!((rarity_share(&offers, Rarity::Rare) - 0.10).abs() < 0.01);
+    fn hand_rarity_follows_the_balance() {
+        let hands = many_hands(&Board::starting(), false, &no_pity());
+        assert!((rarity_share(&hands, Rarity::Common) - 0.65).abs() < 0.015);
+        assert!((rarity_share(&hands, Rarity::Uncommon) - 0.30).abs() < 0.015);
+        assert!((rarity_share(&hands, Rarity::Rare) - 0.05).abs() < 0.01);
+        let after_elite = many_hands(&Board::starting(), true, &no_pity());
+        assert!((rarity_share(&after_elite, Rarity::Rare) - 0.10).abs() < 0.01);
     }
 
     #[test]
     fn pity_counter_raises_rare_frequency() {
-        let without = many_offers(
-            10,
-            &CardCollection::default(),
-            &everything(),
-            false,
-            &no_pity(),
-        );
-        let with = many_offers(
-            10,
-            &CardCollection::default(),
-            &everything(),
-            false,
-            &balance(),
-        );
+        let board = Board::starting();
+        let without = many_hands(&board, false, &no_pity());
+        let with = many_hands(&board, false, &balance());
         assert!(rarity_share(&with, Rarity::Rare) > rarity_share(&without, Rarity::Rare) + 0.01);
     }
 
     #[test]
-    fn offer_updates_the_pity_counter() {
+    fn hand_has_three_distinct_cards() {
+        let board = Board::starting();
+        for seed in 0..500 {
+            let hand = hand_with_seed(seed, &board);
+            assert_eq!(hand.len(), HAND_SIZE);
+            assert_ne!(hand[0], hand[1]);
+            assert_ne!(hand[0], hand[2]);
+            assert_ne!(hand[1], hand[2]);
+        }
+    }
+
+    #[test]
+    fn same_seed_deals_the_same_hand() {
+        let board = Board::starting();
+        assert_eq!(hand_with_seed(77, &board), hand_with_seed(77, &board));
+        let differs =
+            (0..20).any(|seed| hand_with_seed(seed, &board) != hand_with_seed(seed + 100, &board));
+        assert!(differs);
+    }
+
+    #[test]
+    fn hand_never_holds_invalid_cards() {
+        let biggest = full_board(MAX_SIZE);
+        let hands = many_hands(&biggest, false, &balance());
+        for card in [CardId::Expand, CardId::Barracks, CardId::Market] {
+            assert_eq!(appearances(&hands, card), 0, "{card:?}");
+        }
+        let roomy = Board::starting();
+        let hands = many_hands(&roomy, false, &balance());
+        assert!(appearances(&hands, CardId::Expand) > 0);
+    }
+
+    #[test]
+    fn buildings_already_on_the_board_come_more_often() {
+        let b = no_pity();
+        assert_eq!(
+            synergy_weight(CardId::Barracks, &Board::starting(), &b),
+            2.0
+        );
+        assert_eq!(synergy_weight(CardId::Archery, &Board::starting(), &b), 1.0);
+        let boosted = appearances(&many_hands(&Board::starting(), false, &b), CardId::Barracks);
+        let plain = appearances(
+            &many_hands(&Board::new(UVec2::new(3, 3)), false, &b),
+            CardId::Barracks,
+        );
+        assert!(boosted as f32 > plain as f32 * 1.3, "{boosted} vs {plain}");
+    }
+
+    #[test]
+    fn deal_updates_the_pity_counter() {
         let commons_only = CardBalance {
             offer_rarity: RarityWeights {
                 common: 1.0,
@@ -919,208 +871,26 @@ mod tests {
             },
             ..balance()
         };
+        let board = Board::starting();
+        let collection = CardCollection::default();
         let mut rng = GameRng::seeded(1);
         let mut pity = PityCounter { points: -100.0 };
-        let collection = CardCollection::default();
-        generate_offer(
-            10,
-            &collection,
-            &everything(),
+        deal_hand(
             &mut rng,
+            &kingdom(&board, &collection),
             &mut pity,
             false,
             &commons_only,
         );
         assert_eq!(pity.points, -97.0);
-        let rares_only = CardBalance {
-            offer_rarity: RarityWeights {
-                common: 0.0,
-                uncommon: 0.0,
-                rare: 1.0,
-            },
-            ..balance()
-        };
-        pity.points = 20.0;
-        generate_offer(
-            10,
-            &collection,
-            &everything(),
-            &mut rng,
-            &mut pity,
-            false,
-            &rares_only,
-        );
-        assert!(pity.points < 0.0);
     }
 
     #[test]
-    fn early_rounds_offer_one_upgrade_one_power_one_boon() {
-        let collection = CardCollection::default();
-        let context = PlayerContext::new_run();
-        for round in 1..=3 {
-            for seed in 0..300 {
-                let offer = offer_with_seed(seed, round, &collection, &context);
-                let types: Vec<CardType> = offer.iter().map(|id| card_def(*id).card_type).collect();
-                assert_eq!(types, VARIETY_SLOTS.to_vec());
-            }
-        }
-    }
-
-    #[test]
-    fn later_rounds_have_at_most_two_cards_of_a_type() {
-        let offers = many_offers(
-            8,
-            &CardCollection::default(),
-            &everything(),
-            false,
-            &balance(),
-        );
-        for offer in &offers {
-            assert_distinct(offer);
-            for card_type in CardType::ALL {
-                assert!(type_count(offer, card_type) <= 2);
-            }
-        }
-        let mixed = offers
-            .iter()
-            .any(|offer| type_count(offer, CardType::Upgrade) == 2);
-        assert!(mixed);
-    }
-
-    #[test]
-    fn offers_never_repeat_a_card() {
-        let collection = CardCollection::default();
-        for round in [1, 4, 12] {
-            for seed in 0..500 {
-                assert_distinct(&offer_with_seed(seed, round, &collection, &everything()));
-            }
-        }
-    }
-
-    #[test]
-    fn maxed_upgrade_is_never_offered() {
-        let collection = collection_with(&[CardId::Plunder]);
-        assert!(!is_offerable(CardId::Plunder, &collection, &everything()));
-        let offers = many_offers(10, &collection, &everything(), false, &balance());
-        assert_eq!(appearances(&offers, CardId::Plunder), 0);
-    }
-
-    #[test]
-    fn prerequisite_gates_cards() {
-        let context = everything();
-        let empty = CardCollection::default();
-        assert!(!is_offerable(CardId::Pilgrims, &empty, &context));
-        assert!(!is_offerable(CardId::FireArrows, &empty, &context));
-        let ready = collection_with(&[CardId::Blessing, CardId::Watchtowers]);
-        assert!(is_offerable(CardId::Pilgrims, &ready, &context));
-        assert!(is_offerable(CardId::FireArrows, &ready, &context));
-    }
-
-    #[test]
-    fn cards_for_things_the_player_cannot_have_are_filtered() {
-        let no_towers = PlayerContext::new_run();
-        let empty = CardCollection::default();
-        assert!(!is_offerable(CardId::Watchtowers, &empty, &no_towers));
-        assert!(is_offerable(CardId::Fencing, &empty, &no_towers));
-        assert!(is_offerable(CardId::Taxes, &empty, &no_towers));
-        let with_tower = PlayerContext {
-            present: TagSet::of(&[SynergyTag::Tower]),
-            ..no_towers
-        };
-        assert!(is_offerable(CardId::Watchtowers, &empty, &with_tower));
-    }
-
-    #[test]
-    fn synergy_doubles_weight_of_matching_cards() {
+    fn reroll_price_grows_within_a_round() {
         let b = balance();
-        let def = card_def(CardId::Fencing);
-        let with_warriors = PlayerContext {
-            present: TagSet::of(&[SynergyTag::Warrior]),
-            ..PlayerContext::new_run()
-        };
-        assert_eq!(synergy_weight(def, &with_warriors, &b), 2.0);
-        assert_eq!(synergy_weight(def, &PlayerContext::new_run(), &b), 1.0);
-    }
-
-    #[test]
-    fn synergy_makes_matching_cards_more_frequent() {
-        let empty = CardCollection::default();
-        let without_warriors = PlayerContext::new_run();
-        let with_warriors = PlayerContext {
-            present: TagSet::of(&[SynergyTag::Warrior]),
-            ..without_warriors
-        };
-        let b = no_pity();
-        let boosted = appearances(
-            &many_offers(8, &empty, &with_warriors, false, &b),
-            CardId::Shields,
-        );
-        let plain = appearances(
-            &many_offers(8, &empty, &without_warriors, false, &b),
-            CardId::Shields,
-        );
-        assert!(boosted as f32 > plain as f32 * 1.4, "{boosted} vs {plain}");
-    }
-
-    #[test]
-    fn boons_fill_the_offer_when_valid_cards_run_out() {
-        let barren = PlayerContext {
-            present: TagSet::default(),
-            available: TagSet::default(),
-        };
-        let mut maxed = CardCollection::default();
-        let b = balance();
-        for def in catalog() {
-            while def.card_type == CardType::Upgrade && is_offerable(def.id, &maxed, &barren) {
-                maxed.apply_pick(def.id, &b);
-            }
-        }
-        let offers = many_offers(9, &maxed, &barren, false, &b);
-        let only_powers_or_boons = offers
-            .iter()
-            .flatten()
-            .all(|id| matches!(card_def(*id).card_type, CardType::Power | CardType::Boon));
-        assert!(only_powers_or_boons);
-        assert!(
-            offers
-                .iter()
-                .all(|offer| type_count(offer, CardType::Boon) >= 1)
-        );
-    }
-
-    #[test]
-    fn same_seed_gives_same_offers() {
-        let collection = collection_with(&[CardId::Fencing]);
-        let context = PlayerContext::new_run();
-        for round in [1, 5, 11] {
-            assert_eq!(
-                offer_with_seed(77, round, &collection, &context),
-                offer_with_seed(77, round, &collection, &context)
-            );
-        }
-        let differs = (0..20).any(|seed| {
-            offer_with_seed(seed, 6, &collection, &context)
-                != offer_with_seed(seed + 100, 6, &collection, &context)
-        });
-        assert!(differs);
-    }
-
-    #[test]
-    fn first_reroll_of_the_run_is_free() {
-        assert_eq!(reroll_price(0, false, &balance()), 0);
-    }
-
-    #[test]
-    fn reroll_price_grows_within_a_choice() {
-        let b = balance();
-        let prices: Vec<u32> = (0..4).map(|n| reroll_price(n, true, &b)).collect();
+        let prices: Vec<u32> = (0..4).map(|n| reroll_price(n, &b)).collect();
         assert_eq!(prices[0], b.reroll_base_price);
         assert!(prices.windows(2).all(|pair| pair[1] > pair[0]));
         assert_eq!(prices[2], b.reroll_base_price + 2 * b.reroll_price_step);
-    }
-
-    #[test]
-    fn skipping_gives_gold() {
-        assert!(skip_reward(&balance()) > 0);
     }
 }

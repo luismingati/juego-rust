@@ -7,19 +7,17 @@ use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
 use crate::cards::CardId;
-use crate::cards::effects::{CardPicked, PlayerCards, PowerReplaced};
-use crate::cards::offer::CardOffer;
+use crate::cards::effects::PlayerCards;
 use crate::cards::powers::{
-    DeclinePendingPower, PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, area_radius,
-    in_area, needs_target,
+    PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, area_radius, in_area, needs_target,
 };
 use crate::core::balance::Balance;
-use crate::ui::card_view::card_art;
+use crate::rounds::RunPhase;
+use crate::ui::hand_view::{HAND_HEIGHT, card_art};
 use crate::ui::kit::{
-    ALERT_INK, CREAM, MUTED_CREAM, Skin, Tone, bold_text, centered_text, kit_button, set_display,
-    set_text, shadowed_text, skin_image, slot_image, text,
+    CREAM, MUTED_CREAM, bold_text, set_display, set_text, shadowed_text, slot_image, text,
 };
-use crate::ui::pointer::{FallbackCursor, PointerOverUi, WorldInput, cursor_world};
+use crate::ui::pointer::{FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world};
 use crate::units::combat::EffectLifetime;
 use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
 use crate::world::camera::MainCamera;
@@ -37,12 +35,14 @@ impl Plugin for PowersViewPlugin {
                 Update,
                 (press_power_keys, aim_or_cancel, swallow_panel_clicks)
                     .chain()
-                    .before(WorldInput),
+                    .before(WorldInput)
+                    .before(PauseInput),
             )
             .add_systems(
                 Update,
                 (
                     refresh_power_panel,
+                    place_power_panel,
                     draw_aim,
                     draw_active_buffs,
                     spawn_power_effects,
@@ -65,19 +65,15 @@ pub struct PowerAim(pub Option<usize>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SlotAction {
-    Replace,
     Aim,
     Cast,
     Nothing,
 }
 
-pub fn slot_action(pending: bool, power: Option<(CardId, u32)>) -> SlotAction {
+pub fn slot_action(power: Option<(CardId, u32)>) -> SlotAction {
     let Some((card, remaining)) = power else {
         return SlotAction::Nothing;
     };
-    if pending {
-        return SlotAction::Replace;
-    }
     if remaining == 0 {
         return SlotAction::Nothing;
     }
@@ -109,13 +105,6 @@ pub fn uses_label(remaining: u32, per_round: u32) -> String {
     }
 }
 
-pub fn discard_prompt(card: CardId) -> String {
-    format!(
-        "Espaços cheios: clique num Poder para trocar por {}",
-        card.def().name
-    )
-}
-
 pub fn spiral_offsets(count: usize, radius: f32) -> Vec<Vec2> {
     const GOLDEN_ANGLE: f32 = 2.399_963;
     (0..count)
@@ -145,10 +134,10 @@ const SLOT_SIZE: f32 = 70.0;
 const SLOT_ART: f32 = 34.0;
 const SLOT_EMPTY_ALPHA: f32 = 0.55;
 const AIM_BORDER_COLOR: Color = Color::srgb(1.0, 0.85, 0.35);
-const DISCARD_BORDER_COLOR: Color = Color::srgb(1.0, 0.45, 0.35);
 const SPENT_COLOR: Color = Color::srgba(0.06, 0.04, 0.03, 0.85);
 const KEY_TEXT_COLOR: Color = Color::srgb(1.0, 0.85, 0.4);
 const PANEL_BOTTOM: f32 = 26.0;
+const PLANNING_PANEL_BOTTOM: f32 = HAND_HEIGHT + 12.0;
 const PANEL_RIGHT: f32 = 28.0;
 const NAME_SIZE: f32 = 11.0;
 const SMALL_SIZE: f32 = 12.0;
@@ -182,17 +171,8 @@ const UNIT_FX_OFFSET: Vec2 = Vec2::new(0.0, 20.0);
 #[derive(Component)]
 struct PowerPanel;
 
-#[derive(Component)]
-struct DiscardNotice;
-
-#[derive(Component)]
-struct DiscardText;
-
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-enum PowerButton {
-    Slot(usize),
-    Decline,
-}
+struct PowerButton(usize);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 enum SlotText {
@@ -233,7 +213,6 @@ fn spawn_power_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
             },
         ))
         .id();
-    spawn_discard_notice(&mut commands, &asset_server, root);
     commands.spawn((text("PODERES", SMALL_SIZE, CREAM), ChildOf(root)));
     let row = commands
         .spawn((
@@ -257,48 +236,12 @@ fn spawn_power_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
     ));
 }
 
-fn spawn_discard_notice(commands: &mut Commands, asset_server: &AssetServer, root: Entity) {
-    commands
-        .spawn((
-            DiscardNotice,
-            Node {
-                display: Display::None,
-                width: Val::Px(SLOT_SIZE * 4.0 + 18.0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(6.0),
-                margin: UiRect::bottom(Val::Px(6.0)),
-                padding: UiRect::new(Val::Px(18.0), Val::Px(18.0), Val::Px(14.0), Val::Px(16.0)),
-                ..default()
-            },
-            skin_image(asset_server, Skin::Paper),
-            ChildOf(root),
-        ))
-        .with_children(|notice| {
-            notice.spawn((DiscardText, centered_text("", SMALL_SIZE + 2.0, ALERT_INK)));
-            notice
-                .spawn((
-                    PowerButton::Decline,
-                    kit_button(asset_server, Tone::Red),
-                    Node {
-                        width: Val::Px(130.0),
-                        height: Val::Px(38.0),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        padding: UiRect::bottom(Val::Px(3.0)),
-                        ..default()
-                    },
-                ))
-                .with_child(bold_text("Desistir", 16.0));
-        });
-}
-
 fn spawn_slot(commands: &mut Commands, asset_server: &AssetServer, parent: Entity, slot: usize) {
     commands
         .spawn((
             Button,
             Hovered::default(),
-            PowerButton::Slot(slot),
+            PowerButton(slot),
             Node {
                 width: Val::Px(SLOT_SIZE),
                 height: Val::Px(SLOT_SIZE),
@@ -373,22 +316,14 @@ fn slot_state(cards: &PlayerCards, charges: &PowerCharges, slot: usize) -> Optio
 struct SlotControls<'w> {
     cards: Res<'w, PlayerCards>,
     charges: Res<'w, PowerCharges>,
-    offer: Res<'w, CardOffer>,
     aim: ResMut<'w, PowerAim>,
     casts: MessageWriter<'w, UsePower>,
-    replacements: MessageWriter<'w, PowerReplaced>,
 }
 
 impl SlotControls<'_> {
     fn activate(&mut self, slot: usize) {
-        if self.offer.is_open() {
-            return;
-        }
         let state = slot_state(&self.cards, &self.charges, slot);
-        match slot_action(self.cards.pending_power.is_some(), state) {
-            SlotAction::Replace => {
-                self.replacements.write(PowerReplaced { slot });
-            }
+        match slot_action(state) {
             SlotAction::Aim => {
                 self.aim.0 = Some(slot);
             }
@@ -411,14 +346,9 @@ fn press_power_button(
     activate: On<Activate>,
     buttons: Query<&PowerButton>,
     mut controls: SlotControls,
-    mut declines: MessageWriter<DeclinePendingPower>,
 ) {
-    match buttons.get(activate.event().entity) {
-        Ok(PowerButton::Slot(slot)) => controls.activate(*slot),
-        Ok(PowerButton::Decline) => {
-            declines.write(DeclinePendingPower);
-        }
-        Err(_) => {}
+    if let Ok(PowerButton(slot)) = buttons.get(activate.event().entity) {
+        controls.activate(*slot);
     }
 }
 
@@ -476,7 +406,6 @@ type SlotParts<'w, 's> = Query<
     Without<SlotArt>,
 >;
 
-#[allow(clippy::too_many_arguments)]
 fn refresh_power_panel(
     asset_server: Res<AssetServer>,
     cards: Res<PlayerCards>,
@@ -484,16 +413,11 @@ fn refresh_power_panel(
     aim: Res<PowerAim>,
     mut slots: SlotParts,
     mut arts: Query<(&SlotArt, &mut ImageNode, &mut Node), Without<PowerButton>>,
-    mut covers: Query<(&SpentCover, &mut Node), (Without<SlotArt>, Without<DiscardNotice>)>,
+    mut covers: Query<(&SpentCover, &mut Node), Without<SlotArt>>,
     mut texts: Query<(&SlotText, &mut Text)>,
-    mut notice: Single<&mut Node, (With<DiscardNotice>, Without<SlotArt>)>,
-    mut prompt: Single<&mut Text, (With<DiscardText>, Without<SlotText>)>,
 ) {
-    let pending = cards.pending_power;
     for (button, hovered, mut image, mut border) in &mut slots {
-        let PowerButton::Slot(slot) = *button else {
-            continue;
-        };
+        let PowerButton(slot) = *button;
         let state = slot_state(&cards, &charges, slot);
         let alpha = match state {
             None => SLOT_EMPTY_ALPHA,
@@ -504,7 +428,6 @@ fn refresh_power_panel(
             image.color = Color::WHITE.with_alpha(alpha);
         }
         let color = match state {
-            Some(_) if pending.is_some() => DISCARD_BORDER_COLOR,
             Some(_) if aim.0 == Some(slot) => AIM_BORDER_COLOR,
             _ => Color::NONE,
         };
@@ -531,7 +454,7 @@ fn refresh_power_panel(
     }
     for (cover, mut node) in &mut covers {
         let spent = matches!(slot_state(&cards, &charges, cover.0), Some((_, 0)));
-        set_display(&mut node, spent && pending.is_none());
+        set_display(&mut node, spent);
     }
     for (part, mut content) in &mut texts {
         let (slot, is_name) = match *part {
@@ -548,9 +471,20 @@ fn refresh_power_panel(
         };
         set_text(&mut content, label);
     }
-    set_display(&mut notice, pending.is_some());
-    if let Some(card) = pending {
-        set_text(&mut prompt, discard_prompt(card));
+}
+
+pub fn panel_bottom(phase: RunPhase) -> f32 {
+    if phase == RunPhase::Planning {
+        PLANNING_PANEL_BOTTOM
+    } else {
+        PANEL_BOTTOM
+    }
+}
+
+fn place_power_panel(phase: Res<State<RunPhase>>, mut panel: Single<&mut Node, With<PowerPanel>>) {
+    let wanted = Val::Px(panel_bottom(*phase.get()));
+    if panel.bottom != wanted {
+        panel.bottom = wanted;
     }
 }
 
@@ -770,7 +704,19 @@ fn light_wildfires(
     }
 }
 
-fn grant_debug_powers(keys: Res<ButtonInput<KeyCode>>, mut picks: MessageWriter<CardPicked>) {
+fn grant_powers(cards: &mut PlayerCards, balance: &Balance, powers: &[CardId]) {
+    for card in powers {
+        cards
+            .collection
+            .take_power(*card, balance.cards.max_power_slots);
+    }
+}
+
+fn grant_debug_powers(
+    keys: Res<ButtonInput<KeyCode>>,
+    balance: Res<Balance>,
+    mut player: ResMut<PlayerCards>,
+) {
     if !keys.just_pressed(DEBUG_POWERS_KEY) {
         return;
     }
@@ -779,7 +725,7 @@ fn grant_debug_powers(keys: Res<ButtonInput<KeyCode>>, mut picks: MessageWriter<
     } else {
         &DEBUG_POWERS
     };
-    picks.write_batch(cards.iter().map(|card| CardPicked(*card)));
+    grant_powers(&mut player, &balance, cards);
 }
 
 #[derive(Resource, Default)]
@@ -803,7 +749,7 @@ fn run_powers_demo(
     mut commands: Commands,
     mut demo: ResMut<PowersDemo>,
     mut balance: ResMut<Balance>,
-    mut picks: MessageWriter<CardPicked>,
+    mut player: ResMut<PlayerCards>,
     mut casts: MessageWriter<UsePower>,
     mut aim: ResMut<PowerAim>,
     mut fallback: ResMut<FallbackCursor>,
@@ -813,7 +759,7 @@ fn run_powers_demo(
     let cast = |slot: usize, target: Option<Vec2>| UsePower { slot, target };
     match demo.frame {
         DEMO_GRANT_FRAME => {
-            picks.write_batch(DEMO_POWERS.map(CardPicked));
+            grant_powers(&mut player, &balance, &DEMO_POWERS);
             balance.warrior_combat.damage = 0.0;
         }
         DEMO_SPAWN_FRAME => {
@@ -847,37 +793,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn empty_slot_does_nothing() {
-        assert_eq!(slot_action(false, None), SlotAction::Nothing);
-        assert_eq!(slot_action(true, None), SlotAction::Nothing);
+    fn power_panel_rises_above_the_hand_while_planning() {
+        assert!(panel_bottom(RunPhase::Planning) > HAND_HEIGHT);
+        assert_eq!(panel_bottom(RunPhase::Battle), PANEL_BOTTOM);
     }
 
     #[test]
-    fn pending_power_turns_slots_into_discard_choices() {
-        assert_eq!(
-            slot_action(true, Some((CardId::WarCry, 0))),
-            SlotAction::Replace
-        );
+    fn empty_slot_does_nothing() {
+        assert_eq!(slot_action(None), SlotAction::Nothing);
     }
 
     #[test]
     fn spent_slot_does_nothing() {
         assert_eq!(
-            slot_action(false, Some((CardId::Explosion, 0))),
+            slot_action(Some((CardId::Explosion, 0))),
             SlotAction::Nothing
         );
     }
 
     #[test]
     fn targeted_powers_aim_and_others_cast() {
-        assert_eq!(
-            slot_action(false, Some((CardId::Explosion, 1))),
-            SlotAction::Aim
-        );
-        assert_eq!(
-            slot_action(false, Some((CardId::WarCry, 1))),
-            SlotAction::Cast
-        );
+        assert_eq!(slot_action(Some((CardId::Explosion, 1))), SlotAction::Aim);
+        assert_eq!(slot_action(Some((CardId::WarCry, 1))), SlotAction::Cast);
     }
 
     #[test]

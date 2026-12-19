@@ -1,8 +1,8 @@
 use bevy::asset::AssetId;
 use bevy::prelude::*;
 
-pub mod card_view;
 pub mod end_screen;
+pub mod hand_view;
 pub mod hud;
 pub mod kit;
 pub mod pointer;
@@ -25,7 +25,7 @@ impl Plugin for UiPlugin {
             powers_view::PowersViewPlugin,
             round_view::RoundViewPlugin,
             spoils_view::SpoilsViewPlugin,
-            card_view::CardViewPlugin,
+            hand_view::HandViewPlugin,
             wave_preview::WavePreviewPlugin,
             end_screen::EndScreenPlugin,
         ));

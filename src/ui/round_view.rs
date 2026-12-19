@@ -10,10 +10,10 @@ use crate::rounds::{
 };
 use crate::ui::hud::TOP_BAR_HEIGHT;
 use crate::ui::kit::{
-    HEALTH_COLOR, Icon, KitButton, MUTED_INK, Skin, TRACK_COLOR, Tint, Tone, bold_text,
-    centered_text, full_screen_shade, icon, kit_button, skin_image,
+    HEALTH_COLOR, KitButton, MUTED_INK, Skin, TRACK_COLOR, Tint, Tone, bold_text, centered_text,
+    full_screen_shade, kit_button, skin_image,
 };
-use crate::ui::pointer::{BlocksWorldPointer, WorldInput};
+use crate::ui::pointer::{BlocksWorldPointer, PauseInput, WorldInput};
 use crate::units::combat::{EffectLifetime, Health};
 use crate::units::{Team, Unit};
 use crate::world::sprites::{Sheet, y_sort_z};
@@ -24,7 +24,10 @@ impl Plugin for RoundViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_observer(press_round_button)
             .add_systems(Startup, (spawn_round_hud, spawn_pause_overlay))
-            .add_systems(Update, (toggle_pause, press_space).before(WorldInput))
+            .add_systems(
+                Update,
+                (toggle_pause.in_set(PauseInput), press_space).before(WorldInput),
+            )
             .add_systems(
                 Update,
                 (
@@ -40,7 +43,6 @@ impl Plugin for RoundViewPlugin {
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 enum RoundButton {
-    Battle,
     Resume,
     Restart,
     Quit,
@@ -82,7 +84,6 @@ const SWORD_HILT: f32 = 105.0;
 const SWORD_TIP: f32 = 92.0;
 const SWORD_CORNER_SCALE: f32 = 0.5;
 const RIBBON_SIZE: Vec2 = Vec2::new(440.0, 52.0);
-const BATTLE_BUTTON_LABEL: &str = "Batalhar";
 const SPLASH_PATH: &str = "tiny_swords/Particle FX/Water Splash.png";
 const SPLASH_FRAME: u32 = 192;
 const SPLASH_FRAMES: usize = 9;
@@ -134,27 +135,6 @@ fn spawn_round_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
     spawn_round_ribbon(&mut commands, &asset_server, root, RunPhase::Planning);
     spawn_round_ribbon(&mut commands, &asset_server, root, RunPhase::Battle);
     spawn_castle_sword(&mut commands, &asset_server, root);
-    commands
-        .spawn((
-            Name::new("StartBattle"),
-            PhaseShown(RunPhase::Planning),
-            RoundButton::Battle,
-            BlocksWorldPointer,
-            kit_button(&asset_server, Tone::Red),
-            Node {
-                height: Val::Px(44.0),
-                margin: UiRect::top(Val::Px(-4.0)),
-                padding: UiRect::new(Val::Px(14.0), Val::Px(16.0), Val::Px(0.0), Val::Px(4.0)),
-                column_gap: Val::Px(8.0),
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            ChildOf(root),
-        ))
-        .with_children(|button| {
-            button.spawn(icon(&asset_server, Icon::Sword, 22.0));
-            button.spawn(bold_text(BATTLE_BUTTON_LABEL, 18.0));
-        });
 }
 
 fn spawn_round_ribbon(
@@ -371,7 +351,6 @@ fn press_space(
 fn press_round_button(
     activate: On<Activate>,
     buttons: Query<&RoundButton>,
-    mut start_battle: MessageWriter<StartBattle>,
     mut pause: ResMut<NextState<PauseState>>,
     mut restart: MessageWriter<RestartRun>,
     mut exit: MessageWriter<AppExit>,
@@ -380,9 +359,6 @@ fn press_round_button(
         return;
     };
     match button {
-        RoundButton::Battle => {
-            start_battle.write(StartBattle);
-        }
         RoundButton::Resume => pause.set(PauseState::Running),
         RoundButton::Restart => {
             restart.write(RestartRun);
