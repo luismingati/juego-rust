@@ -22,7 +22,7 @@ JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=wave JUEGO_ZOOM=2 cargo run
 JUEGO_OFFSCREEN=1 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=victory cargo run
 ```
 
-O modo `JUEGO_SCREENSHOT` salva uma captura e fecha o jogo; use para conferir mudanças visuais. No macOS a captura às vezes sai preta (tela bloqueada): rode de novo ou use `JUEGO_OFFSCREEN=1`, que renderiza numa imagem fora da janela. Demos: `JUEGO_DEMO=combat|units|tower|wave|battle|spoils|powers|hand|pause|boss|victory|defeat|chain` (`battle` monta o Tabuleiro e captura em plena Batalha; `hand` mostra a Mão com uma carta selecionada; `chain` mostra Decretos ativos e uma explosão em cadeia da Morte explosiva).
+O modo `JUEGO_SCREENSHOT` salva uma captura e fecha o jogo; use para conferir mudanças visuais. No macOS a captura às vezes sai preta (tela bloqueada): rode de novo ou use `JUEGO_OFFSCREEN=1`, que renderiza numa imagem fora da janela. Demos: `JUEGO_DEMO=combat|units|tower|wave|battle|chain|boss|spoils|hand|upgrades|specialize|move|speed|discard|powers|pause|victory|defeat` (`battle` monta o Tabuleiro e captura em plena Batalha, com números de dano; `hand` mostra a Mão com uma carta selecionada e outra que sobe nível; `chain` mostra Decretos ativos e uma explosão em cadeia da Morte explosiva; `move` mostra o fantasma de uma construção sendo movida; `specialize` abre a escolha de Especialização; `speed` acelera a Batalha a 4×; `discard` abre o descarte do 5º Poder).
 
 Teclas de debug: F1–F4 criam inimigos sob o cursor (com Shift, tropas aliadas); F7–F11 constroem no Lote sob o cursor (Quartel, Arquearia, Lançaria, Monastério, Torre), e repetir a tecla sobe o nível.
 

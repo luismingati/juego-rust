@@ -16,21 +16,30 @@ cargo run --features dev   # build de desenvolvimento, com linking dinâmico (co
 
 | Ação | Comando |
 |------|---------|
-| Usar um Poder | 1–4 e clique no alvo (Esc ou clique direito cancela) |
-| Escolher carta | Clique ou 1–3 |
-| Pausar | Esc |
+| Jogar uma carta | Clique na carta; construções e Melhorias pedem um clique no Lote |
+| Subir o nível de uma construção | Jogue a mesma carta de construção em cima dela (os Lotes válidos ficam em azul) |
+| Mover uma construção | Arraste-a para outro Lote, ou clique nela e depois no destino (custa ouro) |
+| Trocar a Mão | Botão "Trocar Mão" (preço crescente) |
+| Começar a Batalha | Botão "Batalhar" ou Espaço (bloqueado enquanto houver Especialização pendente) |
+| Velocidade da Batalha | Tab ou Espaço alterna 1×/2×/4× |
+| Usar um Poder | 1–4 e clique no alvo |
+| Sair do Espólio | Escolha a facção da próxima rodada ou Espaço |
+| Cancelar seleção | Clique direito ou Esc |
+| Pausar | Esc ou a engrenagem |
 | Mover a câmera | WASD / setas, ou arrastar com o botão do meio |
 | Zoom | Rodinha do mouse / pinça no trackpad |
 | Debug: tropa inimiga no cursor | F1 guerreiros, F2 lanceiros, F3 arqueiros, F4 monges |
 | Debug: tropa aliada no cursor | Shift + F1–F4 |
 | Debug: Poderes de teste | F6 (Shift + F6 para mais) |
+| Debug: construir no Lote sob o cursor | F7 Quartel, F8 Arquearia, F9 Lançaria, F10 Monastério, F11 Torre |
 
 ## Desenvolvimento
 
 ```sh
 cargo test                                          # testes unitários
 JUEGO_SCREENSHOT=/tmp/shot.png cargo run            # salva uma captura e fecha
-JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=wave cargo run   # idem, com uma onda atacando o castelo
+JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=battle cargo run   # idem, no meio de uma Batalha
+JUEGO_OFFSCREEN=1 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=victory cargo run   # renderiza fora da janela
 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_ZOOM=2 cargo run   # idem, com zoom inicial
 ```
 

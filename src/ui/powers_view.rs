@@ -15,7 +15,8 @@ use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
 use crate::ui::hand_view::{HAND_HEIGHT, card_art};
 use crate::ui::kit::{
-    CREAM, MUTED_CREAM, bold_text, set_display, set_text, shadowed_text, slot_image, text,
+    CREAM, MUTED_CREAM, Skin, bold_text, set_display, set_text, shadowed_text, skin_image_scaled,
+    slot_image, text,
 };
 use crate::ui::pointer::{FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world};
 use crate::units::combat::EffectLifetime;
@@ -131,6 +132,7 @@ const DEBUG_POWERS: [CardId; 4] = [
 const DEBUG_EXTRA_POWERS: [CardId; 1] = [CardId::Explosion];
 
 const SLOT_SIZE: f32 = 70.0;
+const PANEL_CORNER_SCALE: f32 = 0.22;
 const SLOT_ART: f32 = 34.0;
 const SLOT_EMPTY_ALPHA: f32 = 0.55;
 const AIM_BORDER_COLOR: Color = Color::srgb(1.0, 0.85, 0.35);
@@ -209,8 +211,10 @@ fn spawn_power_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::FlexStart,
                 row_gap: Val::Px(4.0),
+                padding: UiRect::new(Val::Px(14.0), Val::Px(14.0), Val::Px(8.0), Val::Px(12.0)),
                 ..default()
             },
+            skin_image_scaled(&asset_server, Skin::Wood, PANEL_CORNER_SCALE),
         ))
         .id();
     commands.spawn((text("PODERES", SMALL_SIZE, CREAM), ChildOf(root)));

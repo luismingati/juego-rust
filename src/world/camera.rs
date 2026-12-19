@@ -2,14 +2,19 @@ use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseSc
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
+use crate::world::camera_shake::{CameraShake, apply_shake, undo_shake};
 use crate::world::map::{map_half_size, tile_to_world};
 
 pub struct CameraPlugin;
 
 impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_camera)
-            .add_systems(Update, (pan_with_keys, pan_with_mouse, zoom).chain());
+        app.init_resource::<CameraShake>()
+            .add_systems(Startup, spawn_camera)
+            .add_systems(
+                Update,
+                (undo_shake, pan_with_keys, pan_with_mouse, zoom, apply_shake).chain(),
+            );
     }
 }
 

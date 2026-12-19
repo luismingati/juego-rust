@@ -374,6 +374,20 @@ pub fn fill_width(bar_width: f32, bar_height: f32, fraction: f32) -> f32 {
     (bar_width - cap * 2.0).max(0.0) * fraction.clamp(0.0, 1.0)
 }
 
+const HINT_CORNER_SCALE: f32 = 0.18;
+
+pub fn hint_plate(asset_server: &AssetServer) -> impl Bundle {
+    (
+        Node {
+            padding: UiRect::new(Val::Px(12.0), Val::Px(12.0), Val::Px(5.0), Val::Px(7.0)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        skin_image_scaled(asset_server, Skin::Paper, HINT_CORNER_SCALE),
+    )
+}
+
 pub fn full_screen_shade() -> Node {
     Node {
         display: Display::None,

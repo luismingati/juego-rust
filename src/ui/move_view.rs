@@ -3,13 +3,15 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::board::levels::{MoveConstruction, pending_specialization, validate_move};
-use crate::board::view::{ChooseLotHighlights, LotHighlights, PaintLotHighlights};
-use crate::board::{Board, Lot, lot_at};
+use crate::board::view::{
+    BOARD_SPRITE_SCALE, ChooseLotHighlights, LotHighlights, PaintLotHighlights, construction_sprite,
+};
+use crate::board::{Board, ConstructionKind, Lot, lot_at};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::rounds::RunPhase;
 use crate::ui::hand_view::HandSelection;
-use crate::ui::kit::{CREAM, WARNING_CREAM, set_display, set_text, shadowed_text};
+use crate::ui::kit::{ALERT_INK, INK, hint_plate, set_display, set_text, text};
 use crate::ui::pointer::{FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world};
 use crate::world::camera::MainCamera;
 
@@ -33,6 +35,7 @@ impl Plugin for MoveViewPlugin {
                         .after(ChooseLotHighlights)
                         .before(PaintLotHighlights),
                     show_move_hint,
+                    follow_with_ghost,
                 )
                     .after(WorldInput),
             );
@@ -104,15 +107,62 @@ struct Cursor<'w, 's> {
 }
 
 impl Cursor<'_, '_> {
-    fn lot(&self, board: &Board) -> Option<Lot> {
+    fn world(&self) -> Option<Vec2> {
         let (camera, transform) = *self.camera;
-        cursor_world(&self.window, camera, transform)
-            .or(self.fallback.0)
-            .and_then(|pos| lot_at(board.size(), pos))
+        cursor_world(&self.window, camera, transform).or(self.fallback.0)
+    }
+
+    fn lot(&self, board: &Board) -> Option<Lot> {
+        self.world().and_then(|pos| lot_at(board.size(), pos))
     }
 }
 
-fn spawn_move_hint(mut commands: Commands) {
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct MoveGhost(ConstructionKind);
+
+const GHOST_ALPHA: f32 = 0.55;
+const GHOST_Z: f32 = 40.0;
+
+fn follow_with_ghost(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    grab: Res<MoveGrab>,
+    board: Res<Board>,
+    cursor: Cursor,
+    mut ghosts: Query<(Entity, &MoveGhost, &mut Transform)>,
+) {
+    let wanted = grab
+        .from
+        .and_then(|lot| board.construction(lot))
+        .zip(cursor.world());
+    let mut kept = false;
+    for (entity, ghost, mut transform) in &mut ghosts {
+        match wanted {
+            Some((construction, at)) if ghost.0 == construction.kind && !kept => {
+                transform.translation = at.extend(GHOST_Z);
+                kept = true;
+            }
+            _ => commands.entity(entity).despawn(),
+        }
+    }
+    let Some((construction, at)) = wanted.filter(|_| !kept) else {
+        return;
+    };
+    let (mut sprite, anchor) = construction_sprite(&asset_server, construction.kind);
+    sprite.color = Color::WHITE.with_alpha(GHOST_ALPHA);
+    commands.spawn((
+        Name::new("MoveGhost"),
+        MoveGhost(construction.kind),
+        sprite,
+        anchor,
+        Transform::from_translation(at.extend(GHOST_Z)).with_scale(Vec3::splat(BOARD_SPRITE_SCALE)),
+    ));
+}
+
+#[derive(Component)]
+struct MoveHintText;
+
+fn spawn_move_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands
         .spawn((
             Name::new("MoveHint"),
@@ -128,7 +178,10 @@ fn spawn_move_hint(mut commands: Commands) {
             },
             Pickable::IGNORE,
         ))
-        .with_child(shadowed_text("", 20.0, CREAM));
+        .with_children(|hint| {
+            hint.spawn((hint_plate(&asset_server), Pickable::IGNORE))
+                .with_child((MoveHintText, text("", 18.0, INK)));
+        });
 }
 
 fn drop_stale_grab(
@@ -237,6 +290,7 @@ fn highlight_move_targets(
         valid,
         hovered,
         area: Vec::new(),
+        level_up: Vec::new(),
     };
     if *highlights != wanted {
         *highlights = wanted;
@@ -248,25 +302,21 @@ fn show_move_hint(
     board: Res<Board>,
     balance: Res<Balance>,
     treasury: Res<Treasury>,
-    mut hint: Single<(&mut Node, &Children), With<MoveHint>>,
-    mut texts: Query<(&mut Text, &mut TextColor)>,
+    mut hint: Single<&mut Node, With<MoveHint>>,
+    mut label: Single<(&mut Text, &mut TextColor), With<MoveHintText>>,
 ) {
     let grabbed = grab.from.and_then(|lot| board.construction(lot));
-    let (node, children) = &mut *hint;
-    set_display(node, grabbed.is_some());
+    set_display(&mut hint, grabbed.is_some());
     let Some(construction) = grabbed else {
         return;
     };
     let price = balance.constructions.move_price;
     let (line, affordable) = move_hint(construction.kind.name(), price, treasury.gold);
-    let color = if affordable { CREAM } else { WARNING_CREAM };
-    for child in children.iter() {
-        if let Ok((mut text, mut text_color)) = texts.get_mut(child) {
-            set_text(&mut text, line.clone());
-            if text_color.0 != color {
-                text_color.0 = color;
-            }
-        }
+    let color = if affordable { INK } else { ALERT_INK };
+    let (text, text_color) = &mut *label;
+    set_text(text, line);
+    if text_color.0 != color {
+        text_color.0 = color;
     }
 }
 
