@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use crate::board::influence::{UpgradeBoost, boosted};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
-use crate::units::ai::{hold_line_x, needs_repath, player_front_line, steer_to_battle_line};
+use crate::units::ai::{hold_line_x, needs_repath, steer_to_battle_line, think};
 use crate::units::backline::{
     heal_limit, heal_spot, nearest_threat, reachable_from_behind, refuge_point,
 };
@@ -14,6 +14,7 @@ use crate::units::combat::{
     attack_style, in_range,
 };
 use crate::units::enemy_line::{ENEMY_SIDE, Fighter, group_fronts};
+use crate::units::fronts::{RearPost, within_band};
 use crate::units::role::Role;
 use crate::units::side::Side;
 use crate::units::{
@@ -27,7 +28,7 @@ pub struct TroopsPlugin;
 impl Plugin for TroopsPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Healed>()
-            .add_systems(FixedUpdate, guide_monks.in_set(GameSet::Ai))
+            .add_systems(FixedUpdate, guide_monks.in_set(GameSet::Ai).after(think))
             .add_systems(
                 FixedUpdate,
                 (deliver_sweeps, fly_projectiles, fire_arrows, heal_allies)
@@ -285,15 +286,10 @@ type MonkBrain<'a> = (
     Option<&'a MoveTarget>,
 );
 
-fn monk_fronts(
+fn enemy_monk_fronts(
     units: &Query<MonkView, With<Unit>>,
     balance: &Balance,
-) -> (Option<f32>, HashMap<Entity, f32>) {
-    let player = player_front_line(
-        units
-            .iter()
-            .map(|(_, team, kind, t, ..)| (*team, *kind, t.translation.truncate())),
-    );
+) -> HashMap<Entity, f32> {
     let assaults: Vec<Fighter> = units
         .iter()
         .filter(|(_, team, _, _, _, role)| {
@@ -306,8 +302,7 @@ fn monk_fronts(
             target: None,
         })
         .collect();
-    let enemy = group_fronts(&assaults, ENEMY_SIDE, balance.formation.threat_group_radius);
-    (player, enemy)
+    group_fronts(&assaults, ENEMY_SIDE, balance.formation.threat_group_radius)
 }
 
 type MonkView<'a> = (
@@ -322,17 +317,18 @@ type MonkView<'a> = (
 fn guide_monks(
     mut commands: Commands,
     balance: Res<Balance>,
+    rear: Res<RearPost>,
     monks: Query<MonkBrain>,
     units: Query<MonkView, With<Unit>>,
 ) {
-    let (player_front, enemy_fronts) = monk_fronts(&units, &balance);
+    let enemy_fronts = enemy_monk_fronts(&units, &balance);
     for (entity, kind, team, transform, heal_target, move_target) in &monks {
         if *kind != UnitKind::Monk {
             continue;
         }
         let side = Side::of(*team);
         let front = match team {
-            Team::Player => player_front,
+            Team::Player => rear.front_x,
             Team::Enemy => enemy_fronts.get(&entity).copied(),
         };
         let mut monk = commands.entity(entity);
@@ -378,7 +374,9 @@ fn guide_monks(
         let patients: Vec<Patient> = patients
             .into_iter()
             .map(|p| Patient {
-                wounded: p.wounded && reachable_from_behind(side.view(p.pos), limit, reachable),
+                wounded: p.wounded
+                    && reachable_from_behind(side.view(p.pos), limit, reachable)
+                    && (*team == Team::Enemy || within_band(p.pos.y, rear.band, reachable)),
                 ..p
             })
             .collect();
@@ -399,7 +397,7 @@ fn guide_monks(
                     monk.remove::<HealTarget>();
                 }
                 if *team == Team::Player {
-                    steer_to_battle_line(&mut monk, pos, hold, move_target);
+                    steer_to_battle_line(&mut monk, pos, hold, rear.band, move_target);
                 }
             }
         }

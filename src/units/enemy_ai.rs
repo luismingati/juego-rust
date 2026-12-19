@@ -373,7 +373,7 @@ impl LineWork<'_> {
             return false;
         };
         if !me.healing && self.threatened(me.pos).is_none() {
-            steer_to_battle_line(unit, me.pos, Some(hold), me.move_target);
+            steer_to_battle_line(unit, me.pos, Some(hold), None, me.move_target);
         }
         true
     }
@@ -413,7 +413,7 @@ impl LineWork<'_> {
         let Some(hold) = self.hold_spot(me.kind, group) else {
             return false;
         };
-        steer_to_battle_line(unit, me.pos, Some(hold), me.move_target);
+        steer_to_battle_line(unit, me.pos, Some(hold), None, me.move_target);
         true
     }
 

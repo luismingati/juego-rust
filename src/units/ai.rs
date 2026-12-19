@@ -7,13 +7,19 @@ use crate::board::{MAX_SIZE, board_rect};
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
+use crate::rounds::WaveEnemy;
 use crate::units::backline::{
     ArcherAim, Battlefield, Guard, archer_target, assign_rescuers, nearest_threat,
     read_battlefield, retreat_point,
 };
+use crate::units::clash::unit_weight;
 use crate::units::combat::{Health, Target, are_enemies, in_range};
 use crate::units::formation::{
     FormationBalance, Member, Rank, Slot, clash_center, line_spot, place_line, threat_around,
+};
+use crate::units::fronts::{
+    Foe, RearPost, Recruit, assign_to_threats, band_of, distinct_threats, share_by_weight,
+    threat_weight,
 };
 use crate::units::interception::{Zone, most_pressing};
 use crate::units::outflank::{Outflank, spare_move};
@@ -26,7 +32,8 @@ pub struct AiPlugin;
 
 impl Plugin for AiPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(FixedUpdate, think.in_set(GameSet::Ai));
+        app.init_resource::<RearPost>()
+            .add_systems(FixedUpdate, think.in_set(GameSet::Ai));
     }
 }
 
@@ -126,8 +133,30 @@ pub fn hold_line_x(kind: UnitKind, front: Option<f32>, range: f32, fraction: f32
 }
 
 pub fn battle_goal(pos: Vec2, hold_x: Option<f32>, rally_x: f32) -> Option<Vec2> {
-    let goal_x = hold_x.unwrap_or(rally_x);
-    ((pos.x - goal_x).abs() > LINE_SLACK).then(|| Vec2::new(goal_x, pos.y))
+    rear_goal(pos, hold_x, rally_x, None)
+}
+
+pub fn rear_goal(
+    pos: Vec2,
+    hold_x: Option<f32>,
+    rally_x: f32,
+    band: Option<(f32, f32)>,
+) -> Option<Vec2> {
+    let goal = Vec2::new(
+        hold_x.unwrap_or(rally_x),
+        band.map_or(pos.y, |(low, high)| pos.y.clamp(low, high)),
+    );
+    let off = (pos - goal).abs();
+    (off.x > LINE_SLACK || off.y > LINE_SLACK).then_some(goal)
+}
+
+pub fn rejoin_band(pos: Vec2, hold_x: Option<f32>, band: Option<(f32, f32)>) -> Option<Vec2> {
+    band.filter(|_| outside_band(pos, band))
+        .and_then(|_| rear_goal(pos, hold_x, rally_x(), band))
+}
+
+pub fn outside_band(at: Vec2, band: Option<(f32, f32)>) -> bool {
+    band.is_some_and(|(low, high)| at.y < low - LINE_SLACK || at.y > high + LINE_SLACK)
 }
 
 pub fn needs_new_goal(current: Option<Vec2>, goal: Vec2) -> bool {
@@ -151,11 +180,14 @@ pub fn steer_to_battle_line(
     unit: &mut EntityCommands,
     pos: Vec2,
     hold_x: Option<f32>,
+    band: Option<(f32, f32)>,
     move_target: Option<Vec2>,
 ) {
-    match battle_goal(pos, hold_x, rally_x()) {
+    match rear_goal(pos, hold_x, rally_x(), band) {
         Some(goal) => {
-            if needs_new_goal(move_target, goal) {
+            if needs_new_goal(move_target, goal)
+                || move_target.is_some_and(|at| outside_band(at, band))
+            {
                 unit.insert(MoveTarget(goal));
             }
         }
@@ -174,6 +206,7 @@ struct Snapshot {
     team: Team,
     kind: UnitKind,
     role: Role,
+    weight: f32,
 }
 
 type Brain<'a> = (
@@ -222,7 +255,9 @@ pub fn slot_goal(pos: Vec2, slot: Vec2, slack: f32) -> Option<Vec2> {
 
 struct FrontLine {
     slots: HashMap<Entity, Option<Slot>>,
-    clashing: bool,
+    group_of: HashMap<Entity, usize>,
+    clashing: Vec<bool>,
+    rear: RearPost,
 }
 
 impl FrontLine {
@@ -230,6 +265,55 @@ impl FrontLine {
         self.slots
             .get(&entity)
             .is_some_and(|slot| slot.is_none_or(|s| s.rank == Rank::Reserve))
+    }
+
+    fn is_clashing(&self, entity: Entity) -> bool {
+        self.group_of
+            .get(&entity)
+            .is_some_and(|group| self.clashing[*group])
+    }
+}
+
+struct Stand {
+    slots: Vec<(Entity, Option<Slot>)>,
+    clashing: bool,
+}
+
+fn hold_ground(
+    members: &[(Entity, Member)],
+    pressing: &[(Entity, Vec2)],
+    foes: &[Vec2],
+    castle: Option<Vec2>,
+    balance: &Balance,
+) -> Stand {
+    let rules = &balance.formation;
+    let rally = rally_point();
+    let army = if members.is_empty() {
+        rally
+    } else {
+        members.iter().map(|(_, m)| m.pos).sum::<Vec2>() / members.len() as f32
+    };
+    let threat = primary_threat(army, pressing, castle)
+        .map(|primary| threat_around(primary, foes, rules.threat_group_radius));
+    let reach = balance.clash.contact_reach;
+    let engaged: Vec<Vec2> = members
+        .iter()
+        .map(|(_, m)| m.pos)
+        .filter(|pos| foes.iter().any(|foe| in_range(*pos, *foe, reach)))
+        .collect();
+    let clash = clash_center(&engaged);
+    let spot = line_spot(rally, threat, clash, rules);
+    let field = (walkable_rect().min.y, walkable_rect().max.y);
+    let only_members: Vec<Member> = members.iter().map(|(_, m)| *m).collect();
+    let advancing = threat.is_some() && clash.is_none();
+    let formation = place_line(&only_members, spot, advancing, rules, field);
+    Stand {
+        slots: members
+            .iter()
+            .zip(formation.slots)
+            .map(|((entity, _), slot)| (*entity, slot))
+            .collect(),
+        clashing: clash.is_some(),
     }
 }
 
@@ -247,37 +331,128 @@ fn front_line_slots(snapshot: &[Snapshot], castle: Option<Vec2>, balance: &Balan
         })
         .collect();
     members.sort_by_key(|(entity, _)| *entity);
-    let rally = rally_point();
-    let army = if members.is_empty() {
-        rally
-    } else {
-        members.iter().map(|(_, m)| m.pos).sum::<Vec2>() / members.len() as f32
-    };
     let (enemies, _) = enemies_of(snapshot, Team::Player, castle);
-    let positions: Vec<Vec2> = enemies.iter().map(|(_, pos)| *pos).collect();
-    let zone = Zone::new(rally.x, rules.interception_width);
-    let threat = primary_threat(army, &most_pressing(zone, &enemies), castle)
-        .map(|primary| threat_around(primary, &positions, rules.threat_group_radius));
-    let reach = balance.clash.contact_reach;
-    let engaged: Vec<Vec2> = members
+    let zone = Zone::new(rally_x(), rules.interception_width);
+    let weight_of = |entity: Entity| {
+        snapshot
+            .iter()
+            .find(|s| s.entity == entity)
+            .map_or(0.0, |s| s.weight)
+    };
+    let foes: Vec<Foe> = enemies
         .iter()
-        .map(|(_, m)| m.pos)
-        .filter(|pos| positions.iter().any(|foe| in_range(*pos, *foe, reach)))
+        .map(|(entity, pos)| Foe {
+            pos: *pos,
+            weight: weight_of(*entity),
+        })
         .collect();
-    let clash = clash_center(&engaged);
-    let spot = line_spot(rally, threat, clash, rules);
-    let field = (walkable_rect().min.y, walkable_rect().max.y);
-    let only_members: Vec<Member> = members.iter().map(|(_, m)| *m).collect();
-    let advancing = threat.is_some() && clash.is_none();
-    let formation = place_line(&only_members, spot, advancing, rules, field);
-    FrontLine {
-        slots: members
-            .into_iter()
-            .zip(formation.slots)
-            .map(|((entity, _), slot)| (entity, slot))
-            .collect(),
-        clashing: clash.is_some(),
+    let threats = distinct_threats(zone, &foes, rules.lane_gap);
+    if threats.len() < 2 || members.len() < 2 {
+        let positions: Vec<Vec2> = enemies.iter().map(|(_, pos)| *pos).collect();
+        let stand = hold_ground(
+            &members,
+            &most_pressing(zone, &enemies),
+            &positions,
+            castle,
+            balance,
+        );
+        return FrontLine {
+            group_of: stand.slots.iter().map(|(entity, _)| (*entity, 0)).collect(),
+            slots: stand.slots.into_iter().collect(),
+            clashing: vec![stand.clashing],
+            rear: RearPost {
+                front_x: front_line_x(members.iter().map(|(_, m)| m.pos)),
+                band: None,
+            },
+        };
     }
+    let sides = Sides {
+        enemies: &enemies,
+        foes: &foes,
+        zone,
+    };
+    split_front(&members, &sides, &threats, castle, balance)
+}
+
+struct Sides<'a> {
+    enemies: &'a [(Entity, Vec2)],
+    foes: &'a [Foe],
+    zone: Zone,
+}
+
+fn split_front(
+    members: &[(Entity, Member)],
+    sides: &Sides,
+    threats: &[Vec<usize>],
+    castle: Option<Vec2>,
+    balance: &Balance,
+) -> FrontLine {
+    let Sides {
+        enemies,
+        foes,
+        zone,
+    } = *sides;
+    let reach = balance.clash.contact_reach;
+    let weights: Vec<f32> = threats.iter().map(|t| threat_weight(foes, t)).collect();
+    let shares = share_by_weight(&weights, members.len());
+    let centers: Vec<Vec2> = threats
+        .iter()
+        .map(|t| t.iter().map(|i| foes[*i].pos).sum::<Vec2>() / t.len() as f32)
+        .collect();
+    let recruits: Vec<Recruit> = members
+        .iter()
+        .map(|(_, m)| Recruit {
+            pos: m.pos,
+            locked_to: threats
+                .iter()
+                .position(|t| t.iter().any(|i| in_range(m.pos, foes[*i].pos, reach))),
+        })
+        .collect();
+    let groups = assign_to_threats(&recruits, &centers, &shares);
+    let mut line = FrontLine {
+        slots: HashMap::new(),
+        group_of: HashMap::new(),
+        clashing: Vec::new(),
+        rear: RearPost::default(),
+    };
+    let mut heaviest: Option<(f32, Vec<Slot>, Vec<Vec2>)> = None;
+    for (index, threat) in threats.iter().enumerate() {
+        let squad: Vec<(Entity, Member)> = members
+            .iter()
+            .zip(&groups)
+            .filter(|(_, group)| **group == index)
+            .map(|(member, _)| *member)
+            .collect();
+        if squad.is_empty() {
+            continue;
+        }
+        let lane: Vec<(Entity, Vec2)> = threat.iter().map(|i| enemies[*i]).collect();
+        let positions: Vec<Vec2> = lane.iter().map(|(_, pos)| *pos).collect();
+        let pressing = most_pressing(zone, &lane);
+        let stand = hold_ground(&squad, &pressing, &positions, castle, balance);
+        let group = line.clashing.len();
+        line.clashing.push(stand.clashing);
+        let squad_weight: f32 = squad
+            .iter()
+            .map(|(_, m)| unit_weight(&balance.clash, m.kind, None))
+            .sum();
+        let placed: Vec<Slot> = stand.slots.iter().filter_map(|(_, slot)| *slot).collect();
+        let at: Vec<Vec2> = squad.iter().map(|(_, m)| m.pos).collect();
+        if heaviest.as_ref().is_none_or(|(w, ..)| squad_weight > *w) {
+            heaviest = Some((squad_weight, placed, at));
+        }
+        for (entity, slot) in stand.slots {
+            line.group_of.insert(entity, group);
+            line.slots.insert(entity, slot);
+        }
+    }
+    if let Some((_, placed, at)) = heaviest {
+        line.rear = RearPost {
+            front_x: front_line_x(at),
+            band: band_of(placed.iter().map(|s| s.pos.y)),
+        };
+    }
+    line
 }
 
 fn opposing_ranks(snapshot: &[Snapshot], team: Team, castle: Option<Vec2>) -> (Foes, Foes) {
@@ -288,11 +463,19 @@ fn opposing_ranks(snapshot: &[Snapshot], team: Team, castle: Option<Vec2>) -> (F
         .partition(|(entity, _)| kind_of(*entity).is_some_and(|kind| !is_front_liner(kind)))
 }
 
-fn think(
+pub fn think(
     mut commands: Commands,
     balance: Res<Balance>,
+    mut rear: ResMut<RearPost>,
     everyone: Query<
-        (Entity, &Transform, &Team, &UnitKind, Option<&Role>),
+        (
+            Entity,
+            &Transform,
+            &Team,
+            &UnitKind,
+            Option<&Role>,
+            Option<&WaveEnemy>,
+        ),
         (With<Unit>, With<Health>),
     >,
     brains: Query<Brain>,
@@ -304,12 +487,13 @@ fn think(
         .map(|(_, transform)| transform.translation.truncate());
     let snapshot: Vec<Snapshot> = everyone
         .iter()
-        .map(|(entity, transform, team, kind, role)| Snapshot {
+        .map(|(entity, transform, team, kind, role, wave)| Snapshot {
             entity,
             pos: transform.translation.truncate(),
             team: *team,
             kind: *kind,
             role: role.copied().unwrap_or_default(),
+            weight: unit_weight(&balance.clash, *kind, wave.map(|w| w.spec)),
         })
         .collect();
     let position_of = |entity: Entity| {
@@ -320,6 +504,7 @@ fn think(
     };
     let front = player_front_line(snapshot.iter().map(|s| (s.team, s.kind, s.pos)));
     let line = front_line_slots(&snapshot, castle, &balance);
+    *rear = line.rear;
     let (backline, wall) = opposing_ranks(&snapshot, Team::Player, castle);
     let flank = Flank::new(balance.unit_radius, walkable_rect());
     let field = backline_field(&snapshot, castle, &balance);
@@ -353,8 +538,15 @@ fn think(
             };
             let shot = archer_target(aim, &runners, &field);
             let rules = &balance.backline;
+            let hold = hold_line_x(
+                *kind,
+                line.rear.front_x,
+                stats.range,
+                balance.backline_range_fraction,
+            );
             let retreat = nearest_threat(pos, rules.threat_radius, &enemies)
-                .map(|threat| retreat_point(pos, threat, rules.retreat_step, walkable_rect()));
+                .map(|threat| retreat_point(pos, threat, rules.retreat_step, walkable_rect()))
+                .or_else(|| rejoin_band(pos, hold, line.rear.band));
             if shot.is_some() || retreat.is_some() {
                 let tolerance = rules.retreat_step / 2.0;
                 shoot_and_back_away(&mut unit, target, shot, retreat, move_target, tolerance);
@@ -369,7 +561,7 @@ fn think(
         let found = |chosen: Entity| (chosen, position_of(chosen).map_or(pos, |(_, p)| p));
         if line.is_spare(entity)
             && !rescues.contains_key(&entity)
-            && let Some(order) = spare_move(pos, line.clashing, &backline, &wall, flank)
+            && let Some(order) = spare_move(pos, line.is_clashing(entity), &backline, &wall, flank)
         {
             follow_outflank(&mut unit, pos, order, stats.range, move_target);
             continue;
@@ -414,8 +606,13 @@ fn think(
                 if target.is_some() {
                     unit.remove::<Target>();
                 }
-                let hold = hold_line_x(*kind, front, stats.range, balance.backline_range_fraction);
-                steer_to_battle_line(&mut unit, pos, hold, move_target);
+                let hold = hold_line_x(
+                    *kind,
+                    line.rear.front_x,
+                    stats.range,
+                    balance.backline_range_fraction,
+                );
+                steer_to_battle_line(&mut unit, pos, hold, line.rear.band, move_target);
             }
         }
     }

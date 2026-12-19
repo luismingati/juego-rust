@@ -19,6 +19,7 @@ pub mod decree_effects;
 pub mod enemy_ai;
 pub mod enemy_line;
 pub mod formation;
+pub mod fronts;
 pub mod interception;
 pub mod outflank;
 pub mod role;
