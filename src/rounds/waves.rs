@@ -39,10 +39,14 @@ impl KindWeights {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RoleShares {
     pub besieger: f32,
+    pub runner: f32,
 }
 
 impl RoleShares {
-    pub const COMMON_ONLY: Self = Self { besieger: 0.0 };
+    pub const COMMON_ONLY: Self = Self {
+        besieger: 0.0,
+        runner: 0.0,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -174,9 +178,18 @@ impl Default for WaveBalance {
                 monk: 0.5,
             },
             red_roles: RoleShares::COMMON_ONLY,
-            yellow_roles: RoleShares::COMMON_ONLY,
-            purple_roles: RoleShares { besieger: 0.3 },
-            black_roles: RoleShares { besieger: 0.15 },
+            yellow_roles: RoleShares {
+                besieger: 0.0,
+                runner: 0.3,
+            },
+            purple_roles: RoleShares {
+                besieger: 0.3,
+                runner: 0.0,
+            },
+            black_roles: RoleShares {
+                besieger: 0.15,
+                runner: 0.15,
+            },
             spawn_point_unlock_rounds: vec![1, 6, 11],
             units_per_assault: 6,
             assault_interval_secs: 10.0,
@@ -498,7 +511,7 @@ fn split_into_assaults(
     assaults
 }
 
-fn can_besiege(spec: &EnemySpec) -> bool {
+fn takes_a_role(spec: &EnemySpec) -> bool {
     spec.kind != UnitKind::Monk
 }
 
@@ -514,12 +527,18 @@ pub fn draw_roles(units: &[EnemySpec], shares: RoleShares, rng: &mut GameRng) ->
         })
         .collect();
     let mut candidates: Vec<usize> = (0..units.len())
-        .filter(|index| !units[*index].boss && can_besiege(&units[*index]))
+        .filter(|index| !units[*index].boss && takes_a_role(&units[*index]))
         .collect();
-    let quota = (candidates.len() as f32 * shares.besieger.clamp(0.0, 1.0)).round() as usize;
-    for _ in 0..quota {
-        let picked = candidates.swap_remove(rng.below(candidates.len()));
-        roles[picked] = Role::Besieger;
+    let quota = |share: f32| (candidates.len() as f32 * share.clamp(0.0, 1.0)).round() as usize;
+    let quotas = [
+        (Role::Besieger, quota(shares.besieger)),
+        (Role::Runner, quota(shares.runner)),
+    ];
+    for (role, count) in quotas {
+        for _ in 0..count.min(candidates.len()) {
+            let picked = candidates.swap_remove(rng.below(candidates.len()));
+            roles[picked] = role;
+        }
     }
     roles
 }
@@ -1061,16 +1080,16 @@ mod tests {
         assert_eq!(wave_preview(&plan(12, 1), &b).spawn_points, vec![0, 1, 2]);
     }
 
-    fn besieger_share(faction: Faction, round: u32) -> f32 {
-        let (mut besiegers, mut total) = (0, 0);
+    fn role_share(faction: Faction, round: u32, role: Role) -> f32 {
+        let (mut picked, mut total) = (0, 0);
         for seed in 0..40 {
             let wave = plan_wave_for(round, faction, &balance(), &mut GameRng::seeded(seed));
             for spec in wave.units().filter(|s| !s.boss && s.kind != UnitKind::Monk) {
                 total += 1;
-                besiegers += usize::from(spec.role == Role::Besieger);
+                picked += usize::from(spec.role == role);
             }
         }
-        besiegers as f32 / total as f32
+        picked as f32 / total as f32
     }
 
     #[test]
@@ -1089,14 +1108,24 @@ mod tests {
 
     #[test]
     fn purple_waves_bring_about_thirty_percent_besiegers() {
-        let share = besieger_share(Faction::Purple, 9);
+        let share = role_share(Faction::Purple, 9, Role::Besieger);
         assert!((0.25..=0.35).contains(&share), "share {share}");
+        assert_eq!(role_share(Faction::Purple, 9, Role::Runner), 0.0);
     }
 
     #[test]
-    fn black_waves_bring_about_fifteen_percent_besiegers() {
-        let share = besieger_share(Faction::Black, 10);
-        assert!((0.1..=0.2).contains(&share), "share {share}");
+    fn yellow_waves_bring_about_thirty_percent_runners() {
+        let share = role_share(Faction::Yellow, 6, Role::Runner);
+        assert!((0.25..=0.35).contains(&share), "share {share}");
+        assert_eq!(role_share(Faction::Yellow, 6, Role::Besieger), 0.0);
+    }
+
+    #[test]
+    fn black_waves_mix_about_fifteen_percent_of_each_role() {
+        let besiegers = role_share(Faction::Black, 10, Role::Besieger);
+        assert!((0.1..=0.2).contains(&besiegers), "besiegers {besiegers}");
+        let runners = role_share(Faction::Black, 10, Role::Runner);
+        assert!((0.1..=0.2).contains(&runners), "runners {runners}");
     }
 
     #[test]
@@ -1115,14 +1144,24 @@ mod tests {
     fn role_draw_follows_the_share_and_skips_healers() {
         let mut units = vec![EnemySpec::regular(UnitKind::Warrior); 10];
         units.extend([EnemySpec::regular(UnitKind::Monk); 4]);
-        let shares = RoleShares { besieger: 0.3 };
+        let shares = RoleShares {
+            besieger: 0.3,
+            runner: 0.2,
+        };
         for seed in 0..10 {
             let roles = draw_roles(&units, shares, &mut GameRng::seeded(seed));
-            let besiegers: Vec<usize> = (0..roles.len())
-                .filter(|i| roles[*i] == Role::Besieger)
-                .collect();
-            assert_eq!(besiegers.len(), 3);
-            assert!(besiegers.iter().all(|i| units[*i].kind != UnitKind::Monk));
+            let with_role = |role: Role| -> Vec<usize> {
+                (0..roles.len()).filter(|i| roles[*i] == role).collect()
+            };
+            assert_eq!(with_role(Role::Besieger).len(), 3);
+            assert_eq!(with_role(Role::Runner).len(), 2);
+            assert!(
+                with_role(Role::Common)
+                    .iter()
+                    .filter(|i| units[**i].kind == UnitKind::Monk)
+                    .count()
+                    == 4
+            );
         }
     }
 

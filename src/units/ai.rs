@@ -6,6 +6,8 @@ use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::units::combat::{Health, Target, are_enemies, in_range};
+use crate::units::role::Role;
+use crate::units::runner::runner_in_reach;
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
 use crate::world::map::TILE;
 
@@ -89,6 +91,10 @@ pub fn choose_battle_target(
     }
 }
 
+pub fn is_chased(role: Role, pos: Vec2, castle: Option<Vec2>) -> bool {
+    role != Role::Runner || castle.is_some_and(|castle| in_range(pos, castle, CASTLE_THREAT_RADIUS))
+}
+
 pub fn needs_repath(current: Option<Vec2>, wanted: Vec2) -> bool {
     current.is_none_or(|current| !in_range(current, wanted, REPATH_DISTANCE))
 }
@@ -156,6 +162,7 @@ struct Snapshot {
     pos: Vec2,
     team: Team,
     kind: UnitKind,
+    role: Role,
 }
 
 type Brain<'a> = (
@@ -171,7 +178,10 @@ type Brain<'a> = (
 fn think(
     mut commands: Commands,
     balance: Res<Balance>,
-    everyone: Query<(Entity, &Transform, &Team, &UnitKind), (With<Unit>, With<Health>)>,
+    everyone: Query<
+        (Entity, &Transform, &Team, &UnitKind, Option<&Role>),
+        (With<Unit>, With<Health>),
+    >,
     brains: Query<Brain>,
     buildings: Query<(&Building, &Transform)>,
 ) {
@@ -181,11 +191,12 @@ fn think(
         .map(|(_, transform)| transform.translation.truncate());
     let snapshot: Vec<Snapshot> = everyone
         .iter()
-        .map(|(entity, transform, team, kind)| Snapshot {
+        .map(|(entity, transform, team, kind, role)| Snapshot {
             entity,
             pos: transform.translation.truncate(),
             team: *team,
             kind: *kind,
+            role: role.copied().unwrap_or_default(),
         })
         .collect();
     let position_of = |entity: Entity| {
@@ -206,8 +217,17 @@ fn think(
         }
         let move_target = move_target.map(|m| m.0);
         let mut unit = commands.entity(entity);
-        let enemies = enemies_of(&snapshot, *team);
-        let current = target.and_then(|t| position_of(t.0));
+        let (enemies, runners) = enemies_of(&snapshot, *team, castle);
+        let current = target
+            .and_then(|t| position_of(t.0))
+            .filter(|(e, _)| enemies.iter().any(|(other, _)| other == e));
+        let engaged = current.is_some_and(|(_, p)| in_range(pos, p, stats.range));
+        let is_archer = *kind == UnitKind::Archer;
+        if let Some(runner) = runner_in_reach(pos, stats.range, engaged, is_archer, front, &runners)
+        {
+            strike_in_place(&mut unit, target, runner, move_target);
+            continue;
+        }
         match choose_battle_target(pos, current, &enemies, castle) {
             Some(chosen) => {
                 let chosen_pos = position_of(chosen).map_or(pos, |(_, p)| p);
@@ -238,12 +258,33 @@ pub fn sight_for(balance: &Balance, kind: UnitKind) -> Sight {
     }
 }
 
-fn enemies_of(snapshot: &[Snapshot], team: Team) -> Vec<(Entity, Vec2)> {
-    snapshot
-        .iter()
-        .filter(|s| are_enemies(team, s.team))
-        .map(|s| (s.entity, s.pos))
-        .collect()
+type Foes = Vec<(Entity, Vec2)>;
+
+fn enemies_of(snapshot: &[Snapshot], team: Team, castle: Option<Vec2>) -> (Foes, Foes) {
+    let (mut chased, mut runners) = (Vec::new(), Vec::new());
+    for s in snapshot.iter().filter(|s| are_enemies(team, s.team)) {
+        let list = if is_chased(s.role, s.pos, castle) {
+            &mut chased
+        } else {
+            &mut runners
+        };
+        list.push((s.entity, s.pos));
+    }
+    (chased, runners)
+}
+
+fn strike_in_place(
+    unit: &mut EntityCommands,
+    current: Option<&Target>,
+    runner: Entity,
+    move_target: Option<Vec2>,
+) {
+    if current.map(|t| t.0) != Some(runner) {
+        unit.insert(Target(runner));
+    }
+    if move_target.is_some() {
+        unit.remove::<(MoveTarget, Path)>();
+    }
 }
 
 fn engage(
@@ -325,6 +366,18 @@ mod tests {
             Some(entity(9))
         );
         assert_eq!(choose_target(Vec2::ZERO, SIGHT, None, &[], None), None);
+    }
+
+    #[test]
+    fn troops_chase_runners_only_once_they_threaten_the_castle() {
+        let castle = Some(Vec2::ZERO);
+        let afield = Vec2::new(20.0 * TILE, 0.0);
+        let at_the_gates = Vec2::new(3.0 * TILE, 0.0);
+        assert!(!is_chased(Role::Runner, afield, castle));
+        assert!(is_chased(Role::Runner, at_the_gates, castle));
+        assert!(is_chased(Role::Common, afield, castle));
+        assert!(is_chased(Role::Besieger, afield, None));
+        assert!(!is_chased(Role::Runner, at_the_gates, None));
     }
 
     #[test]
