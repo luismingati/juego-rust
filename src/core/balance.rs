@@ -12,6 +12,7 @@ use crate::rounds::RoundBalance;
 use crate::rounds::speed::SpeedBalance;
 use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
+use crate::units::backline::BacklineBalance;
 use crate::units::clash::ClashBalance;
 use crate::units::decree_effects::BattleLimits;
 use crate::units::formation::FormationBalance;
@@ -207,6 +208,7 @@ pub struct Balance {
     pub lineages: LineageBalance,
     pub clash: ClashBalance,
     pub formation: FormationBalance,
+    pub backline: BacklineBalance,
 }
 
 impl Default for Balance {
@@ -294,6 +296,7 @@ impl Default for Balance {
             lineages: LineageBalance::default(),
             clash: ClashBalance::default(),
             formation: FormationBalance::default(),
+            backline: BacklineBalance::default(),
         }
     }
 }

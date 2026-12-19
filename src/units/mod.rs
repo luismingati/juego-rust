@@ -11,6 +11,7 @@ use crate::game::GameSet;
 use crate::world::sprites::{FrameAnimation, Sheet, YSort};
 
 pub mod ai;
+pub mod backline;
 pub mod battle_fx;
 pub mod clash;
 pub mod combat;
