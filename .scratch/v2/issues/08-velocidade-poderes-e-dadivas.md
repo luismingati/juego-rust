@@ -14,8 +14,8 @@ Spec: [Reino de cartas](../spec.md)
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Teste de simulação: em 4× a Batalha termina 4 vezes mais rápido em tempo real e com o mesmo resultado (mesma seed).
-- [ ] Teste de simulação: jogar o mesmo Poder 2 vezes aumenta os usos; o 5º exige descarte.
-- [ ] Teste de simulação: as Dádivas aplicam o efeito na hora.
+- [x] Teste de simulação: em 4× a Batalha termina 4 vezes mais rápido em tempo real e com o mesmo resultado (mesma seed).
+- [x] Teste de simulação: jogar o mesmo Poder 2 vezes aumenta os usos; o 5º exige descarte.
+- [x] Teste de simulação: as Dádivas aplicam o efeito na hora.

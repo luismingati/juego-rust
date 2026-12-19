@@ -368,7 +368,7 @@ mod tests {
             collection: &collection,
             castle_wounded: true,
         };
-        let pool = dealable_cards(&kingdom, &Balance::default().cards);
+        let pool = dealable_cards(&kingdom);
         for decree in Decree::ALL.into_iter() {
             assert!(pool.contains(&decree.card()), "{decree:?}");
         }

@@ -6,6 +6,7 @@ use crate::buildings::BuildingKind;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
 use crate::rounds::RoundBalance;
+use crate::rounds::speed::SpeedBalance;
 use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
 use crate::units::decree_effects::BattleLimits;
@@ -195,6 +196,7 @@ pub struct Balance {
     pub enemy_replan_secs: f32,
     pub decrees: DecreeBalance,
     pub limits: BattleLimits,
+    pub speed: SpeedBalance,
 }
 
 impl Default for Balance {
@@ -276,6 +278,7 @@ impl Default for Balance {
             enemy_replan_secs: 0.5,
             decrees: DecreeBalance::default(),
             limits: BattleLimits::default(),
+            speed: SpeedBalance::default(),
         }
     }
 }

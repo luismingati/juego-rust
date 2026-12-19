@@ -15,6 +15,7 @@ use crate::economy::bounty::RoundGold;
 use crate::game::GameSet;
 use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::restart::RunSetup;
+use crate::rounds::speed::FinalBlow;
 use crate::rounds::waves::{
     EnemySpec, WaveBalance, WaveGroup, WavePlan, admit_group, enemy_faction, enemy_modifiers,
     enemy_points, group_entry_delay, plan_wave,
@@ -28,6 +29,7 @@ pub mod battle_report;
 pub mod enemy_choice;
 pub mod restart;
 pub mod run_stats;
+pub mod speed;
 pub mod waves;
 
 pub struct RoundsPlugin;
@@ -75,6 +77,7 @@ impl Plugin for RoundsPlugin {
                     detect_defeat,
                 )
                     .chain()
+                    .run_if(not(resource_exists::<FinalBlow>))
                     .in_set(GameSet::Cleanup)
                     .before(despawn_dead)
                     .run_if(run_active),
@@ -93,6 +96,7 @@ impl Plugin for RoundsPlugin {
             restart::RestartPlugin,
             battle_report::BattleReportPlugin,
             enemy_choice::EnemyChoicePlugin,
+            speed::SpeedPlugin,
         ));
     }
 }
@@ -583,14 +587,17 @@ fn conclude_battle(
 }
 
 fn detect_boss_defeat(
+    mut commands: Commands,
+    balance: Res<Balance>,
     enemies: Query<(&WaveEnemy, &Health)>,
-    mut next: ResMut<NextState<RunPhase>>,
 ) {
     let boss_fell = enemies
         .iter()
         .any(|(enemy, health)| enemy.spec.boss && health.is_dead());
     if boss_fell {
-        next.set(RunPhase::Victory);
+        commands.insert_resource(FinalBlow {
+            remaining: balance.speed.final_blow_game_secs(),
+        });
     }
 }
 
@@ -1140,7 +1147,7 @@ mod tests {
     }
 
     #[test]
-    fn killing_the_boss_wins_at_once_without_spoils() {
+    fn killing_the_boss_wins_after_a_brief_slow_motion_without_spoils() {
         let mut sim = boss_round_sim(|_| {});
         sim.hold_the_line();
         battle(&mut sim);
@@ -1150,12 +1157,21 @@ mod tests {
         let boss = the_boss(&mut sim).unwrap();
         sim.edit::<Health>(boss, |h| h.current = 0.0);
         let mut phases = Vec::new();
-        sim.run_until(1.0, |sim| {
+        let mut slowed = 0;
+        sim.run_until(2.0, |sim| {
             phases.push(phase(sim));
+            if sim.world().resource::<Time<Virtual>>().relative_speed() < 1.0 {
+                slowed += 1;
+            }
             phase(sim) == RunPhase::Victory
         });
         assert_eq!(phase(&sim), RunPhase::Victory);
         assert!(!phases.contains(&RunPhase::Spoils));
+        let real_secs = slowed as f32 / crate::core::sim::STEPS_PER_SEC;
+        assert!(
+            (real_secs - 1.0).abs() < 0.1,
+            "slow motion for {real_secs} s"
+        );
         assert!(!enemies(&mut sim).is_empty(), "escort still on the field");
         sim.run_secs(2.0);
         assert_eq!(phase(&sim), RunPhase::Victory);

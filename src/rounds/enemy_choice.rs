@@ -199,7 +199,6 @@ fn choose_faction(
 }
 
 fn grant_rare_card(
-    balance: Res<Balance>,
     round: Res<RoundState>,
     choice: Res<EnemyChoice>,
     board: Res<Board>,
@@ -219,7 +218,7 @@ fn grant_rare_card(
         collection: &cards.collection,
         castle_wounded: castle_wounded(buildings.iter()),
     };
-    let pool = dealable_cards(&kingdom, &balance.cards);
+    let pool = dealable_cards(&kingdom);
     let dealt: Vec<CardId> = hand.cards().collect();
     *hand = Hand::dealt(with_rare_card(&dealt, &pool, &mut rng));
 }
