@@ -4,9 +4,10 @@ use crate::balance::Balance;
 use crate::card_effects::PlayerCards;
 use crate::cards::CardCollection;
 use crate::combat::{
-    Health, Holding, LastAttacker, Post, Returning, Target, are_enemies, in_range,
+    Health, Holding, LastAttacker, Post, Returning, Target, are_enemies, in_range, strike_point,
 };
 use crate::game::GameSet;
+use crate::map::Footprint;
 use crate::modifiers::{combat_stats, detection_radius, upgrades_for};
 use crate::orders::ActiveOrder;
 use crate::shelter::Sheltered;
@@ -21,6 +22,7 @@ impl Plugin for AiPlugin {
 }
 
 pub const POST_TOLERANCE: f32 = 32.0;
+const ESCORT_DISTANCE: f32 = 64.0;
 const REPATH_DISTANCE: f32 = 24.0;
 
 pub fn nearest_within(
@@ -92,6 +94,7 @@ fn think(
     cards: Res<PlayerCards>,
     everyone: Query<(Entity, &Transform, &Team), (With<Unit>, With<Health>, Without<Sheltered>)>,
     brains: Query<Brain>,
+    victims: Query<(&Transform, Option<&Footprint>), (With<Health>, Without<Sheltered>)>,
 ) {
     let snapshot: Vec<Snapshot> = everyone
         .iter()
@@ -131,9 +134,24 @@ fn think(
         let move_target = move_target.map(|m| m.0);
         let mut unit = commands.entity(entity);
 
+        if let Some(ActiveOrder::Attack(victim)) = order {
+            let victim_pos = victims.get(*victim).ok().map(|(transform, footprint)| {
+                strike_point(pos, transform.translation.truncate(), footprint)
+            });
+            let reach = if armed { stats.range } else { ESCORT_DISTANCE };
+            pursue(
+                &mut unit,
+                pos,
+                (*victim, victim_pos),
+                reach,
+                armed,
+                move_target,
+            );
+            continue;
+        }
+
         if let Some(order) = order {
-            let attack = matches!(order, ActiveOrder::AttackMove(_)) && armed;
-            if attack {
+            if let (ActiveOrder::AttackMove(destination), true) = (order, armed) {
                 let enemies = enemies_of(&snapshot, *team);
                 let sight = sight_for(&balance, upgrades, *kind);
                 let current = target.and_then(|t| position_of(t.0));
@@ -151,7 +169,7 @@ fn think(
                 }
                 if target.is_some() {
                     unit.remove::<Target>();
-                    unit.insert(MoveTarget(order.destination()));
+                    unit.insert(MoveTarget(*destination));
                     continue;
                 }
             }
@@ -276,6 +294,31 @@ fn engage(
     }
     if may_chase && needs_repath(move_target, target_pos) {
         unit.insert(MoveTarget(target_pos));
+    }
+}
+
+fn pursue(
+    unit: &mut EntityCommands,
+    pos: Vec2,
+    (victim, victim_pos): (Entity, Option<Vec2>),
+    reach: f32,
+    armed: bool,
+    move_target: Option<Vec2>,
+) {
+    let Some(victim_pos) = victim_pos else {
+        unit.remove::<(ActiveOrder, Target, MoveTarget, Path)>();
+        unit.insert(Post(pos));
+        return;
+    };
+    if armed {
+        engage(unit, pos, (victim, victim_pos), reach, move_target, true);
+        return;
+    }
+    if in_range(pos, victim_pos, reach) {
+        unit.remove::<(ActiveOrder, MoveTarget, Path)>();
+        unit.insert(Post(pos));
+    } else if needs_repath(move_target, victim_pos) {
+        unit.insert(MoveTarget(victim_pos));
     }
 }
 
@@ -500,5 +543,101 @@ mod tests {
         sim.run_secs(2.0);
         assert!(sim.pos(warrior).distance(stopped_at) < 1.0);
         assert!(sim.get::<Post>(warrior).0.distance(stopped_at) < 1.0);
+    }
+
+    #[test]
+    fn attack_order_chases_a_moving_enemy_and_kills_it() {
+        let mut sim = Sim::new();
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(2, 10));
+        let enemy = sim.spawn_enemy(UnitKind::Pawn, IVec2::new(12, 10));
+        let decoy = sim.spawn_enemy(UnitKind::Pawn, IVec2::new(4, 14));
+        sim.order_single_move(enemy, tile_center(IVec2::new(25, 6)));
+        sim.order(&[warrior], OrderKind::Attack(enemy));
+        let killed = sim.run_until(20.0, |sim| !sim.is_alive(enemy));
+        assert!(killed);
+        assert!(sim.is_alive(decoy));
+        assert!(full_health(&sim, decoy));
+    }
+
+    #[test]
+    fn attack_order_against_a_crowd_stops_in_range_and_strikes() {
+        let mut sim = Sim::with_balance(|b| b.warrior_combat.max_health = 10_000.0);
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(4, 10));
+        let target = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(12, 10));
+        let crowd: Vec<Entity> = [(13, 10), (12, 11), (12, 9), (13, 11)]
+            .into_iter()
+            .map(|(x, y)| sim.spawn_enemy(UnitKind::Warrior, IVec2::new(x, y)))
+            .collect();
+        sim.order(&[warrior], OrderKind::Attack(target));
+        let hit = sim.run_until(8.0, |sim| !full_health(sim, target));
+        assert!(hit);
+        let range = sim.resource::<Balance>().warrior_combat.range;
+        for _ in 0..(3 * 64) {
+            sim.step();
+            if !sim.is_alive(target) {
+                break;
+            }
+            assert!(sim.pos(warrior).distance(sim.pos(target)) <= range + 8.0);
+            assert!(sim.pos(warrior).x < sim.pos(target).x + 8.0);
+        }
+        assert!(crowd.iter().all(|e| sim.is_alive(*e)));
+    }
+
+    #[test]
+    fn attack_order_ends_on_kill_and_the_unit_fights_the_neighbor() {
+        let mut sim = Sim::new();
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(4, 10));
+        let target = sim.spawn_enemy(UnitKind::Pawn, IVec2::new(10, 10));
+        let neighbor = sim.spawn_enemy(UnitKind::Pawn, IVec2::new(11, 12));
+        sim.order(&[warrior], OrderKind::Attack(target));
+        let killed = sim.run_until(15.0, |sim| !sim.is_alive(target));
+        assert!(killed);
+        assert!(full_health(&sim, neighbor));
+        sim.step();
+        assert!(!sim.has::<ActiveOrder>(warrior));
+        let hit = sim.run_until(8.0, |sim| !full_health(sim, neighbor));
+        assert!(hit);
+    }
+
+    #[test]
+    fn pawn_with_attack_order_only_walks_to_the_target() {
+        let mut sim = Sim::new();
+        let pawn = sim.spawn_player(UnitKind::Pawn, IVec2::new(4, 10));
+        let enemy = sim.spawn_enemy(UnitKind::Pawn, IVec2::new(12, 10));
+        sim.order(&[pawn], OrderKind::Attack(enemy));
+        sim.step();
+        assert!(sim.has::<ActiveOrder>(pawn));
+        let arrived = sim.run_until(8.0, |sim| !sim.has::<ActiveOrder>(pawn));
+        assert!(arrived);
+        assert!(sim.pos(pawn).distance(sim.pos(enemy)) <= ESCORT_DISTANCE);
+        assert!(!sim.has::<Target>(pawn));
+        sim.run_secs(2.0);
+        assert!(full_health(&sim, enemy));
+    }
+
+    #[test]
+    fn attack_move_into_a_crowd_holds_range_on_its_target() {
+        let mut sim = Sim::with_balance(|b| b.warrior_combat.max_health = 10_000.0);
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(4, 10));
+        let crowd: Vec<Entity> = [(12, 10), (13, 10), (12, 11), (12, 9), (13, 11)]
+            .into_iter()
+            .map(|(x, y)| sim.spawn_enemy(UnitKind::Warrior, IVec2::new(x, y)))
+            .collect();
+        sim.order(
+            &[warrior],
+            OrderKind::AttackMove(tile_center(IVec2::new(13, 10))),
+        );
+        let hit = sim.run_until(8.0, |sim| crowd.iter().any(|e| !full_health(sim, *e)));
+        assert!(hit);
+        let range = sim.resource::<Balance>().warrior_combat.range;
+        for _ in 0..(3 * 64) {
+            sim.step();
+            let Some(Target(target)) = sim.world().get::<Target>(warrior).copied() else {
+                continue;
+            };
+            if sim.is_alive(target) {
+                assert!(sim.pos(warrior).distance(sim.pos(target)) <= range + 8.0);
+            }
+        }
     }
 }

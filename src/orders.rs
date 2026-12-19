@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::balance::Balance;
 use crate::buildings::BuildingKind;
+use crate::combat::Health;
 use crate::game::GameSet;
 use crate::map::walkable_rect;
 use crate::units::{MoveTarget, Path, Unit, UnitKind};
@@ -25,6 +26,7 @@ pub struct Order {
 pub enum OrderKind {
     Move(Vec2),
     AttackMove(Vec2),
+    Attack(Entity),
     Stop,
     HoldPosition,
     Gather(Entity),
@@ -43,12 +45,16 @@ pub enum OrderKind {
 pub enum ActiveOrder {
     Move(Vec2),
     AttackMove(Vec2),
+    Attack(Entity),
 }
 
 impl ActiveOrder {
-    pub fn destination(self) -> Vec2 {
+    pub fn destination(self) -> Option<Vec2> {
         match self {
-            ActiveOrder::Move(destination) | ActiveOrder::AttackMove(destination) => destination,
+            ActiveOrder::Move(destination) | ActiveOrder::AttackMove(destination) => {
+                Some(destination)
+            }
+            ActiveOrder::Attack(_) => None,
         }
     }
 }
@@ -90,8 +96,22 @@ fn apply_orders(
     mut orders: MessageReader<Order>,
     balance: Res<Balance>,
     units: Query<&Transform, With<Unit>>,
+    victims: Query<&Transform, With<Health>>,
 ) {
     for order in orders.read() {
+        if let OrderKind::Attack(victim) = order.kind {
+            let Ok(victim_transform) = victims.get(victim) else {
+                continue;
+            };
+            let victim_pos = victim_transform.translation.truncate();
+            for entity in order.units.iter().filter(|e| units.contains(**e)) {
+                commands
+                    .entity(*entity)
+                    .remove::<Path>()
+                    .insert((MoveTarget(victim_pos), ActiveOrder::Attack(victim)));
+            }
+            continue;
+        }
         let (target, make_order): (Vec2, fn(Vec2) -> ActiveOrder) = match order.kind {
             OrderKind::Move(target) => (target, ActiveOrder::Move),
             OrderKind::AttackMove(target) => (target, ActiveOrder::AttackMove),
@@ -103,7 +123,8 @@ fn apply_orders(
                 }
                 continue;
             }
-            OrderKind::Gather(_)
+            OrderKind::Attack(_)
+            | OrderKind::Gather(_)
             | OrderKind::Build { .. }
             | OrderKind::Construct(_)
             | OrderKind::CancelFoundation(_)
