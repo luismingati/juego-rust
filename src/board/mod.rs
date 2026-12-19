@@ -13,6 +13,7 @@ use crate::world::map::{TILE, tile_to_world};
 
 pub mod influence;
 pub mod levels;
+pub mod sheet;
 pub mod specializations;
 pub mod squads;
 pub mod view;

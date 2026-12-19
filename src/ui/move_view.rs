@@ -289,8 +289,7 @@ fn highlight_move_targets(
     let wanted = LotHighlights {
         valid,
         hovered,
-        area: Vec::new(),
-        level_up: Vec::new(),
+        ..default()
     };
     if *highlights != wanted {
         *highlights = wanted;
