@@ -53,6 +53,9 @@ fn retreat_fleeing(
     }
 }
 
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Wrecker;
+
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Breach {
     pub obstacle: Entity,
@@ -100,6 +103,20 @@ pub fn nearest_tower(from: Vec2, radius: f32, structures: &[Structure]) -> Optio
             )
         })
         .filter(|(_, distance)| *distance <= radius)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(entity, _)| entity)
+}
+
+pub fn structure_in_reach(from: Vec2, reach: f32, structures: &[Structure]) -> Option<Entity> {
+    structures
+        .iter()
+        .map(|s| {
+            (
+                s.entity,
+                distance_to_rect(from, footprint_rect(&s.footprint)),
+            )
+        })
+        .filter(|(_, distance)| *distance <= reach)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(entity, _)| entity)
 }
@@ -226,6 +243,7 @@ type EnemyBrain<'a> = (
     Option<&'a Breach>,
     Option<&'a mut March>,
     Has<HealTarget>,
+    Has<Wrecker>,
 );
 
 fn guide_enemies(
@@ -271,6 +289,7 @@ fn guide_enemies(
         breach,
         mut march,
         healing,
+        wrecker,
     ) in &mut brains
     {
         if *team != Team::Enemy {
@@ -314,6 +333,21 @@ fn guide_enemies(
         let foe = choose_target(pos, sight, current, &players, retaliation);
         let tower = nearest_tower(pos, sight.detection, &structures);
         let castle = siege.castle().map(|c| c.entity);
+        let smashed = wrecker
+            .then(|| structure_in_reach(pos, stats.range, &structures))
+            .flatten();
+
+        if foe.is_none()
+            && let Some(building) = smashed
+        {
+            if target.map(|t| t.0) != Some(building) {
+                unit.insert(Target(building));
+            }
+            if move_target.is_some() {
+                unit.remove::<(MoveTarget, Path)>();
+            }
+            continue;
+        }
 
         let Some(chosen) = siege_target(foe, tower, castle, valid_breach) else {
             if target.is_some() {
@@ -623,6 +657,45 @@ mod tests {
         sim.spawn_enemy(UnitKind::Warrior, IVec2::new(15, 10));
         let hurt = sim.run_until(10.0, |sim| sim.get::<Health>(archer).is_wounded());
         assert!(hurt);
+    }
+
+    fn spawn_boss(sim: &mut Sim, tile: IVec2) -> Entity {
+        let balance = sim.resource::<Balance>();
+        let group = crate::waves::WaveGroup {
+            spawn_point: 0,
+            units: vec![crate::waves::EnemySpec::boss(UnitKind::Lancer)],
+        };
+        let mut commands = sim.world_mut().commands();
+        let spawned = crate::round::spawn_wave_group(
+            &mut commands,
+            &Grid::default(),
+            &balance,
+            crate::units::Faction::Black,
+            15,
+            &group,
+        );
+        sim.world_mut().flush();
+        let boss = spawned.enemies[0].0;
+        sim.edit::<Transform>(boss, |t| {
+            t.translation = tile_center(tile).extend(0.0);
+        });
+        boss
+    }
+
+    #[test]
+    fn boss_smashes_buildings_on_its_way_even_with_a_free_path() {
+        let mut sim = Sim::new();
+        let castle = sim.spawn_castle();
+        let houses: Vec<Entity> = (2..16)
+            .step_by(2)
+            .map(|y| sim.spawn_building(BuildingKind::House, IVec2::new(14, y)))
+            .collect();
+        let boss = spawn_boss(&mut sim, IVec2::new(24, 10));
+        assert!(sim.has::<Wrecker>(boss));
+        let smashed = sim.run_until(60.0, |sim| houses.iter().any(|h| !sim.is_alive(*h)));
+        assert!(smashed, "the boss walked past every house");
+        let hit = sim.run_until(60.0, |sim| castle_hurt(sim, castle));
+        assert!(hit);
     }
 
     #[test]

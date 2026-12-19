@@ -7,6 +7,7 @@ use crate::buildings::{Building, BuildingKind};
 use crate::combat::{EffectLifetime, Health};
 use crate::command_bar::{BlocksWorldPointer, Placement};
 use crate::enemy_ai::Fleeing;
+use crate::restart::RestartRun;
 use crate::round::{
     PauseState, RoundState, RunPhase, StartSiegeNow, WaveGroupSpawned, WaveSchedule,
     castle_floor_fraction, early_start_bonus,
@@ -40,6 +41,7 @@ impl Plugin for RoundViewPlugin {
 enum RoundButton {
     StartNow,
     Resume,
+    Restart,
     Quit,
 }
 
@@ -73,18 +75,6 @@ struct CastleCapZone;
 #[derive(Component)]
 struct PauseOverlay;
 
-#[derive(Component)]
-struct EndOverlay;
-
-#[derive(Component)]
-struct EndPanel;
-
-#[derive(Component)]
-struct EndTitle;
-
-#[derive(Component)]
-struct EndDetail;
-
 const PANEL_COLOR: Color = Color::srgba(0.12, 0.09, 0.07, 0.88);
 const SIEGE_COLOR: Color = Color::srgba(0.45, 0.1, 0.08, 0.9);
 const BUTTON_COLOR: Color = Color::srgb(0.2, 0.42, 0.25);
@@ -94,8 +84,6 @@ const BAR_BACK_COLOR: Color = Color::srgb(0.08, 0.06, 0.05);
 const CASTLE_FILL_COLOR: Color = Color::srgb(0.85, 0.75, 0.3);
 const CAP_ZONE_COLOR: Color = Color::srgba(0.9, 0.15, 0.12, 0.75);
 const SHADE_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.55);
-const VICTORY_COLOR: Color = Color::srgb(0.16, 0.32, 0.62);
-const DEFEAT_COLOR: Color = Color::srgb(0.62, 0.14, 0.12);
 const HUD_TOP: f32 = 62.0;
 const SIEGE_BAR_SIZE: Vec2 = Vec2::new(360.0, 16.0);
 const PREPARATION_BAR_SIZE: Vec2 = Vec2::new(220.0, 9.0);
@@ -303,25 +291,7 @@ fn spawn_overlays(mut commands: Commands) {
                 .with_children(|panel| {
                     panel.spawn(text("Pausado", 32.0));
                     spawn_button(panel, RoundButton::Resume, "Continuar");
-                    spawn_button(panel, RoundButton::Quit, "Sair");
-                });
-        });
-    commands
-        .spawn((
-            Name::new("EndOverlay"),
-            EndOverlay,
-            BlocksWorldPointer,
-            Hovered::default(),
-            overlay_node(),
-            BackgroundColor(SHADE_COLOR),
-            GlobalZIndex(10),
-        ))
-        .with_children(|overlay| {
-            overlay
-                .spawn((panel_node(), BackgroundColor(VICTORY_COLOR), EndPanel))
-                .with_children(|panel| {
-                    panel.spawn((EndTitle, text("", 44.0)));
-                    panel.spawn((EndDetail, text("", 20.0)));
+                    spawn_button(panel, RoundButton::Restart, "Reiniciar");
                     spawn_button(panel, RoundButton::Quit, "Sair");
                 });
         });
@@ -351,6 +321,7 @@ fn press_round_button(
     buttons: Query<&RoundButton>,
     mut start_now: MessageWriter<StartSiegeNow>,
     mut pause: ResMut<NextState<PauseState>>,
+    mut restart: MessageWriter<RestartRun>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Ok(button) = buttons.get(activate.event().entity) else {
@@ -361,6 +332,9 @@ fn press_round_button(
             start_now.write(StartSiegeNow);
         }
         RoundButton::Resume => pause.set(PauseState::Running),
+        RoundButton::Restart => {
+            restart.write(RestartRun);
+        }
         RoundButton::Quit => {
             exit.write(AppExit::Success);
         }
@@ -475,46 +449,14 @@ fn refresh_castle_bar(
     }
 }
 
-type OverlayParts<'w, 's> = Query<
-    'w,
-    's,
-    (&'static mut Node, Has<PauseOverlay>),
-    Or<(With<PauseOverlay>, With<EndOverlay>)>,
->;
-
 fn refresh_overlays(
     phase: Res<State<RunPhase>>,
     pause: Res<State<PauseState>>,
-    round: Res<RoundState>,
-    mut overlays: OverlayParts,
-    mut panels: Query<&mut BackgroundColor, With<EndPanel>>,
-    mut titles: Query<(&mut Text, Has<EndTitle>), Or<(With<EndTitle>, With<EndDetail>)>>,
+    mut overlay: Single<&mut Node, With<PauseOverlay>>,
 ) {
-    let phase = *phase.get();
-    let ended = matches!(phase, RunPhase::Victory | RunPhase::Defeat);
+    let ended = matches!(phase.get(), RunPhase::Victory | RunPhase::Defeat);
     let paused = *pause.get() == PauseState::Paused && !ended;
-    for (mut node, is_pause) in &mut overlays {
-        set_display(&mut node, if is_pause { paused } else { ended });
-    }
-    if !ended {
-        return;
-    }
-    let victory = phase == RunPhase::Victory;
-    for mut color in &mut panels {
-        let wanted = if victory { VICTORY_COLOR } else { DEFEAT_COLOR };
-        if color.0 != wanted {
-            color.0 = wanted;
-        }
-    }
-    for (mut text, is_title) in &mut titles {
-        let wanted = match (is_title, victory) {
-            (true, true) => "Vitória!".to_string(),
-            (true, false) => "Derrota".to_string(),
-            (false, true) => format!("O castelo resistiu às {} rodadas", round.round),
-            (false, false) => format!("O castelo caiu na rodada {}", round.round),
-        };
-        set_text(&mut text, wanted);
-    }
+    set_display(&mut overlay, paused);
 }
 
 fn paint_round_buttons(

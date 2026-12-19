@@ -42,7 +42,7 @@ pub struct PowerReplaced {
     pub slot: usize,
 }
 
-fn init_player_cards(mut commands: Commands, balance: Res<Balance>) {
+pub fn init_player_cards(mut commands: Commands, balance: Res<Balance>) {
     commands.insert_resource(PlayerCards {
         collection: CardCollection::default(),
         pity: PityCounter::new(&balance.cards),

@@ -16,6 +16,7 @@ pub struct EconomyPlugin;
 impl Plugin for EconomyPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Stockpile>()
+            .add_message::<ResourceDelivered>()
             .add_systems(Startup, fill_starting_stock)
             .add_systems(FixedUpdate, tag_props.before(GameSet::Orders))
             .add_systems(FixedUpdate, apply_gather_orders.in_set(GameSet::Orders))
@@ -62,6 +63,12 @@ impl Stockpile {
         };
         *slot += amount;
     }
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResourceDelivered {
+    pub kind: ResourceKind,
+    pub amount: u32,
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,7 +211,7 @@ pub fn pawn_anim(
     }
 }
 
-fn fill_starting_stock(mut stockpile: ResMut<Stockpile>, balance: Res<Balance>) {
+pub fn fill_starting_stock(mut stockpile: ResMut<Stockpile>, balance: Res<Balance>) {
     *stockpile = balance.starting_stock;
 }
 
@@ -372,6 +379,7 @@ fn run_gatherers(
     mut sources: SourceQuery,
     drop_offs: Query<&Footprint, With<DropOff>>,
     harvest: Res<HarvestBoost>,
+    mut delivered: MessageWriter<ResourceDelivered>,
 ) {
     let dt = time.delta_secs();
     for (entity, transform, mut gathering, carrying, mut facing, has_target, has_path) in &mut pawns
@@ -448,7 +456,12 @@ fn run_gatherers(
                 };
                 if distance_to_rect(pos, footprint_rect(&footprint)) <= ctx.reach {
                     if let Some(load) = carrying {
-                        stockpile.add(load.kind, harvest.scale(load.amount));
+                        let amount = harvest.scale(load.amount);
+                        stockpile.add(load.kind, amount);
+                        delivered.write(ResourceDelivered {
+                            kind: load.kind,
+                            amount,
+                        });
                     }
                     commands
                         .entity(entity)

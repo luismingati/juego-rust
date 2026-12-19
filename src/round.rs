@@ -4,15 +4,16 @@ use bevy::prelude::*;
 use crate::balance::Balance;
 use crate::buildings::{Building, BuildingKind};
 use crate::card_effects::PlayerCards;
-use crate::combat::{DamageScale, Health};
+use crate::combat::{DamageScale, Health, despawn_dead};
 use crate::destruction::CastleDestroyed;
 use crate::economy::Stockpile;
-use crate::enemy_ai::{Fleeing, order_retreat};
-use crate::game::{GameSet, Scenario};
+use crate::enemy_ai::{Fleeing, Wrecker, order_retreat};
+use crate::game::GameSet;
 use crate::grid::{Grid, tile_center};
 use crate::map::{TILE, walkable_rect};
 use crate::modifiers::income_multiplier;
 use crate::orders::{Order, formation_offsets};
+use crate::restart::RunSetup;
 use crate::rng::GameRng;
 use crate::units::{Faction, Team, Unit, spawn_unit};
 use crate::waves::{
@@ -36,7 +37,7 @@ impl Plugin for RoundPlugin {
             .add_message::<StartSiegeNow>()
             .add_message::<CompleteRoundEndStep>()
             .add_message::<WaveGroupSpawned>()
-            .add_systems(Startup, begin_run.run_if(resource_equals(Scenario::NewRun)))
+            .add_systems(RunSetup, begin_run)
             .add_systems(OnEnter(RunPhase::Preparation), begin_preparation)
             .add_systems(OnEnter(RunPhase::Siege), begin_siege)
             .add_systems(
@@ -58,10 +59,12 @@ impl Plugin for RoundPlugin {
                 (
                     track_castle_damage,
                     conclude_siege.run_if(in_state(RunPhase::Siege)),
+                    detect_boss_defeat,
                     detect_defeat,
                 )
                     .chain()
                     .in_set(GameSet::Cleanup)
+                    .before(despawn_dead)
                     .run_if(run_active),
             )
             .add_systems(
@@ -367,6 +370,9 @@ pub fn spawn_wave_group(
             let modifiers = enemy_modifiers(*spec, round, &balance.waves);
             let faction = enemy_faction(*spec, faction);
             let enemy = spawn_unit(commands, spec.kind, Team::Enemy, faction, pos);
+            if spec.boss {
+                commands.entity(enemy).insert(Wrecker);
+            }
             commands.entity(enemy).insert((
                 WaveEnemy { spec: *spec, round },
                 UnscaledHealth,
@@ -578,6 +584,18 @@ fn conclude_siege(
         outcome,
     });
     next.set(phase_after_siege(outcome, round.round, &balance.rounds));
+}
+
+fn detect_boss_defeat(
+    enemies: Query<(&WaveEnemy, &Health)>,
+    mut next: ResMut<NextState<RunPhase>>,
+) {
+    let boss_fell = enemies
+        .iter()
+        .any(|(enemy, health)| enemy.spec.boss && health.is_dead());
+    if boss_fell {
+        next.set(RunPhase::Victory);
+    }
 }
 
 fn detect_defeat(
@@ -1109,5 +1127,104 @@ mod tests {
         let base = sim.resource::<Balance>().warrior_combat.damage;
         assert!((regular - base).abs() < 1e-3, "regular hit {regular}");
         assert!((elite - base * 2.0).abs() < 1e-3, "elite hit {elite}");
+    }
+
+    fn boss_round_sim(edit: impl FnOnce(&mut Balance)) -> Sim {
+        let mut sim = Sim::with_balance(|b| {
+            b.waves.group_interval_secs = 0.1;
+            b.waves.max_alive_enemies = 500;
+            edit(b);
+        });
+        sim.spawn_castle();
+        sim.world_mut().resource_mut::<RoundState>().round = 15;
+        sim.start_rounds();
+        sim
+    }
+
+    fn wave_enemies(sim: &mut Sim) -> Vec<(Entity, WaveEnemy)> {
+        sim.world_mut()
+            .query::<(Entity, &WaveEnemy)>()
+            .iter(sim.world())
+            .map(|(entity, enemy)| (entity, *enemy))
+            .collect()
+    }
+
+    fn the_boss(sim: &mut Sim) -> Option<Entity> {
+        wave_enemies(sim)
+            .into_iter()
+            .find(|(_, enemy)| enemy.spec.boss)
+            .map(|(entity, _)| entity)
+    }
+
+    #[test]
+    fn final_wave_brings_the_boss_and_its_escort() {
+        let mut sim = boss_round_sim(|_| {});
+        let plan = sim.resource::<WaveSchedule>().plan.unwrap();
+        sim.world_mut().write_message(StartSiegeNow);
+        let all_in = sim.run_until(10.0, |sim| {
+            sim.resource::<WaveSchedule>().pending_units() == 0 && !enemies(sim).is_empty()
+        });
+        assert!(all_in);
+        let wave = wave_enemies(&mut sim);
+        assert_eq!(wave.len(), plan.unit_count());
+        let bosses: Vec<Entity> = wave
+            .iter()
+            .filter(|(_, enemy)| enemy.spec.boss)
+            .map(|(entity, _)| *entity)
+            .collect();
+        assert_eq!(bosses.len(), 1);
+        let boss = bosses[0];
+        assert_eq!(sim.get::<UnitKind>(boss), UnitKind::Lancer);
+        assert_eq!(sim.get::<Faction>(boss), Faction::Black);
+        assert!((sim.get::<Transform>(boss).scale.x - 1.6).abs() < 1e-6);
+        assert!(sim.has::<Wrecker>(boss));
+
+        let balance = sim.resource::<Balance>().waves;
+        let escort_points: f32 = wave
+            .iter()
+            .filter(|(_, enemy)| !enemy.spec.boss)
+            .map(|(_, enemy)| crate::waves::enemy_points(enemy.spec, &balance))
+            .sum();
+        let escort_budget = crate::waves::round_budget(14, &balance) * balance.boss_escort_share;
+        assert!(wave.len() > 10, "escort of {} units", wave.len() - 1);
+        assert!(escort_points <= escort_budget + 1e-3);
+        assert!(
+            escort_points > escort_budget * 0.8,
+            "escort worth {escort_points}"
+        );
+        assert!(
+            wave.iter()
+                .all(|(entity, _)| sim.get::<Faction>(*entity) == Faction::Black)
+        );
+    }
+
+    #[test]
+    fn killing_the_boss_wins_at_once_without_upkeep_or_card() {
+        let mut sim = boss_round_sim(|b| b.starting_stock.meat = 50);
+        sim.spawn_player(UnitKind::Warrior, IVec2::new(2, 2));
+        sim.spawn_player(UnitKind::Warrior, IVec2::new(2, 4));
+        sim.world_mut().write_message(StartSiegeNow);
+        let arrived = sim.run_until(5.0, |sim| the_boss(sim).is_some());
+        assert!(arrived);
+        sim.run_secs(0.5);
+        let boss = the_boss(&mut sim).unwrap();
+        let meat = sim.resource::<Stockpile>().meat;
+        sim.edit::<Health>(boss, |h| h.current = 0.0);
+        let mut phases = Vec::new();
+        sim.run_until(1.0, |sim| {
+            phases.push(phase(sim));
+            phase(sim) == RunPhase::Victory
+        });
+        assert_eq!(phase(&sim), RunPhase::Victory);
+        assert!(!phases.contains(&RunPhase::RoundEnd));
+        assert!(!enemies(&mut sim).is_empty(), "escort still on the field");
+        sim.run_secs(2.0);
+        assert_eq!(phase(&sim), RunPhase::Victory);
+        assert_eq!(sim.resource::<Stockpile>().meat, meat);
+        assert!(
+            sim.resource::<crate::card_offer::CardOffer>()
+                .cards
+                .is_empty()
+        );
     }
 }
