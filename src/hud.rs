@@ -133,7 +133,7 @@ mod tests {
             (BuildingKind::House, 0),
             (BuildingKind::House, 0),
         ];
-        let population = tally_population(&balance, 5, structures);
+        let population = tally_population(&balance, &Default::default(), 5, structures);
         assert_eq!(population_label(population), "6/20");
     }
 }

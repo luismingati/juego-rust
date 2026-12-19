@@ -2,11 +2,13 @@ use bevy::prelude::*;
 
 use crate::balance::Balance;
 use crate::buildings::{Building, BuildingKind, Foundation};
+use crate::card_effects::PlayerCards;
 use crate::combat::{AttackCooldown, CombatStep, Health, are_enemies, in_range};
 use crate::economy::footprint_rect;
 use crate::game::GameSet;
 use crate::map::{Footprint, TILE};
-use crate::troops::Projectile;
+use crate::modifiers::{tower_range_multiplier, tower_splash_radius, upgrades_for};
+use crate::troops::{Projectile, Splash};
 use crate::units::{Faction, Team, Unit};
 
 pub struct TowerPlugin;
@@ -57,6 +59,7 @@ fn arm_towers(
 fn fire_towers(
     mut commands: Commands,
     balance: Res<Balance>,
+    cards: Res<PlayerCards>,
     mut towers: Query<(Entity, &Team, &Footprint, &mut AttackCooldown), With<TowerGun>>,
     units: Query<(Entity, &Team, &Transform, &Health), With<Unit>>,
 ) {
@@ -65,17 +68,19 @@ fn fire_towers(
         if cooldown.0 > 0.0 || stats.damage <= 0.0 {
             continue;
         }
+        let upgrades = upgrades_for(&cards, *team);
+        let range = stats.range * tower_range_multiplier(upgrades);
         let center = tower_center(footprint);
         let enemies = units
             .iter()
             .filter(|(_, other, _, health)| are_enemies(*team, **other) && !health.is_dead())
             .map(|(entity, _, transform, _)| (entity, transform.translation.truncate()));
-        let Some((target, target_pos)) = nearest_in_range(center, stats.range, enemies) else {
+        let Some((target, target_pos)) = nearest_in_range(center, range, enemies) else {
             continue;
         };
         cooldown.0 = stats.attack_interval;
         let muzzle = center + Vec2::Y * MUZZLE_HEIGHT;
-        commands.spawn((
+        let mut arrow = commands.spawn((
             Name::new("TowerArrow"),
             Projectile {
                 shooter: tower,
@@ -87,6 +92,9 @@ fn fire_towers(
             },
             Transform::from_translation(muzzle.extend(0.0)),
         ));
+        if let Some(radius) = tower_splash_radius(upgrades) {
+            arrow.insert(Splash { radius });
+        }
     }
 }
 

@@ -5,10 +5,12 @@ use bevy::sprite::Anchor;
 
 use crate::balance::Balance;
 use crate::buildings::Constructing;
+use crate::card_effects::PlayerCards;
 use crate::economy::{Carrying, Gathering, ResourceKind, pawn_anim};
 use crate::game::{GameSet, Scenario};
 use crate::grid::{Grid, tile_center, world_to_tile};
 use crate::map::{tile_to_world, walkable_rect};
+use crate::modifiers::{speed_multiplier, upgrades_for};
 use crate::repair::Repairing;
 use crate::sprites::{FrameAnimation, Sheet, YSort};
 
@@ -213,10 +215,20 @@ fn follow_paths(
     mut commands: Commands,
     time: Res<Time>,
     balance: Res<Balance>,
-    mut query: Query<(Entity, &UnitKind, &mut Path, &mut Transform, &mut Facing)>,
+    cards: Res<PlayerCards>,
+    mut query: Query<(
+        Entity,
+        &UnitKind,
+        &Team,
+        &mut Path,
+        &mut Transform,
+        &mut Facing,
+    )>,
 ) {
-    for (entity, kind, mut path, mut transform, mut facing) in &mut query {
-        let mut budget = balance.unit(*kind).speed * time.delta_secs();
+    for (entity, kind, team, mut path, mut transform, mut facing) in &mut query {
+        let speed =
+            balance.unit(*kind).speed * speed_multiplier(upgrades_for(&cards, *team), *kind);
+        let mut budget = speed * time.delta_secs();
         let mut pos = transform.translation.truncate();
         let start = pos;
         while budget > 0.0 {
@@ -370,6 +382,7 @@ pub enum UnitAnim {
     RunCarry(ResourceKind),
     RunHammer,
     Hammer,
+    Guard,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -412,9 +425,11 @@ pub fn unit_anim_file(kind: UnitKind, anim: UnitAnim) -> (&'static str, usize) {
         (UnitKind::Pawn, UnitAnim::RunCarry(Meat)) => ("Pawn/Pawn_Run Meat.png", 6),
         (UnitKind::Pawn, UnitAnim::RunHammer) => ("Pawn/Pawn_Run Hammer.png", 6),
         (UnitKind::Pawn, UnitAnim::Hammer) => ("Pawn/Pawn_Interact Hammer.png", 3),
+        (UnitKind::Pawn, UnitAnim::Guard) => ("Pawn/Pawn_Idle.png", 8),
         (UnitKind::Warrior, UnitAnim::Idle) => ("Warrior/Warrior_Idle.png", 8),
         (UnitKind::Warrior, UnitAnim::Run) => ("Warrior/Warrior_Run.png", 6),
         (UnitKind::Warrior, UnitAnim::Attack(_)) => ("Warrior/Warrior_Attack1.png", 4),
+        (UnitKind::Warrior, UnitAnim::Guard) => ("Warrior/Warrior_Guard.png", 6),
         (UnitKind::Warrior, _) => ("Warrior/Warrior_Run.png", 6),
         (UnitKind::Lancer, UnitAnim::Idle) => ("Lancer/Lancer_Idle.png", 12),
         (UnitKind::Lancer, UnitAnim::Attack(AimDir::Up)) => ("Lancer/Lancer_Up_Attack.png", 3),

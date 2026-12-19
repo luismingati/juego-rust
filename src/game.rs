@@ -52,6 +52,7 @@ impl Plugin for GameLogicPlugin {
                 crate::card_effects::CardEffectsPlugin,
                 crate::tower::TowerPlugin,
                 crate::repair::RepairPlugin,
+                crate::modifiers::ModifiersPlugin,
             ));
         if !app.world().contains_resource::<GameRng>() {
             app.insert_resource(GameRng::from_clock());
@@ -77,6 +78,7 @@ impl Plugin for GameViewPlugin {
             crate::hud::HudPlugin,
             crate::selection::SelectionPlugin,
             crate::debug::DebugPlugin,
+            crate::modifiers::ModifiersViewPlugin,
         ));
     }
 }

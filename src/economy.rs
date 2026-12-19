@@ -1,9 +1,11 @@
 use bevy::prelude::*;
 
 use crate::balance::Balance;
+use crate::card_effects::PlayerCards;
 use crate::game::GameSet;
 use crate::grid::{Grid, tile_center};
 use crate::map::{Footprint, PropKind, TILE};
+use crate::modifiers::{carry_bonus, faster_secs, gather_speed_multiplier};
 use crate::orders::{ActiveOrder, Order, OrderKind};
 use crate::sprites::Sheet;
 use crate::units::{Facing, MoveTarget, Path, Unit, UnitAnim, UnitKind};
@@ -363,6 +365,7 @@ fn run_gatherers(
     mut commands: Commands,
     time: Res<Time>,
     balance: Res<Balance>,
+    cards: Res<PlayerCards>,
     mut grid: ResMut<Grid>,
     mut stockpile: ResMut<Stockpile>,
     mut pawns: GathererQuery,
@@ -409,7 +412,11 @@ fn run_gatherers(
                 };
                 facing.left = spot.pos.x < pos.x;
                 let elapsed = elapsed + dt;
-                if elapsed < balance.gather(gathering.kind).work_secs {
+                let work_secs = faster_secs(
+                    balance.gather(gathering.kind).work_secs,
+                    gather_speed_multiplier(&cards.collection, gathering.kind),
+                );
+                if elapsed < work_secs {
                     gathering.phase = GatherPhase::Working { elapsed };
                     continue;
                 }
@@ -417,7 +424,11 @@ fn run_gatherers(
                 let Ok((_, _, mut source, _)) = sources.get_mut(spot.entity) else {
                     continue;
                 };
-                let taken = take_load(source.amount, balance.carry_capacity, carried);
+                let taken = take_load(
+                    source.amount,
+                    balance.carry_capacity + carry_bonus(&cards.collection),
+                    carried,
+                );
                 source.amount -= taken;
                 if source.amount == 0 {
                     deplete_source(&mut commands, &mut grid, spot.entity, source.kind);
