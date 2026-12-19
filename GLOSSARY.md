@@ -43,12 +43,20 @@ Estrutura posicionada num Lote; as de tropa geram um Esquadrão a cada Batalha, 
 _Evitar_: prédio, edifício, estrutura
 
 **Nível**:
-O grau de uma construção, de 1 a 3, que sobe ao jogar a mesma carta de construção em cima dela.
+O grau de uma construção, de 1 a 3, que sobe ao jogar a mesma carta de construção em cima dela; o nível 2 traz um Aprimoramento e o nível 3 uma Especialização.
 _Evitar_: tier, rank, estrela
 
+**Aprimoramento**:
+A escolha, entre duas opções, de um bônus pequeno de atributo que uma construção ganha ao chegar ao nível 2; não muda o comportamento.
+_Evitar_: perk, upgrade, Melhoria
+
 **Especialização**:
-A escolha, entre duas opções, que uma construção ganha ao chegar ao nível 3.
+A escolha, entre três opções, que uma construção ganha ao chegar ao nível 3 e que muda o comportamento dela.
 _Evitar_: evolução, classe, ramo
+
+**Ficha**:
+O painel que aparece ao passar o mouse num Lote ocupado: mostra o que há nele e, numa construção, os efeitos que ela recebe somados por atributo e com a origem de cada um.
+_Evitar_: tooltip, detalhes, inspeção
 
 **Área de influência**:
 Os Lotes afetados por uma Melhoria, num dos formatos Cruz, Diagonais, Linha, Coluna ou Anel.
@@ -144,10 +152,26 @@ _Evitar_: magia, feitiço, skill
 Carta de efeito único aplicado ao ser jogada (ex.: curar o castelo, ganhar ouro).
 _Evitar_: bônus, presente
 
+**Raridade**:
+O quão difícil é uma carta sair na Mão: Comum, Incomum, Rara ou Lendária.
+_Evitar_: tier, qualidade
+
+**Fusão**:
+A receita que combina Ingredientes que o jogador já tem e libera uma carta Lendária; é secreta até ser descoberta pela primeira vez.
+_Evitar_: evolução, combo, receita (como termo solto)
+
+**Ingrediente**:
+Uma construção, Melhoria, Decreto ou Poder exigido por uma Fusão.
+_Evitar_: requisito, componente
+
+**Lendária**:
+A carta de maior Raridade; só aparece quando o jogador reúne os Ingredientes de uma Fusão, é de um dos tipos de carta existentes e, ao ser jogada, transforma o Ingrediente que está no Tabuleiro.
+_Evitar_: épica, mítica, fusionada
+
 ## Entre runs
 
 **Perfil**:
-O progresso guardado entre runs: Relíquias conquistadas, Casas liberadas e o maior Brasão vencido.
+O progresso guardado entre runs: Relíquias conquistadas, Casas liberadas, Fusões descobertas e o maior Brasão vencido.
 _Evitar_: save, conta, progresso
 
 **Conselho**:

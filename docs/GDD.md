@@ -73,7 +73,19 @@ Matar o chefe dá vitória imediata.
 | Alojamento | +1 tropa nos Esquadrões das construções vizinhas (Cruz) |
 
 - Jogar a carta de uma construção em cima da mesma construção sobe o Nível (1 a 3). Cada nível dá mais tropas e atributos.
-- No nível 3, o jogador escolhe 1 entre 2 Especializações que mudam o comportamento da construção. Por exemplo, a Arquearia escolhe entre flechas de fogo (dano em área) e flechas perfurantes (atravessam inimigos).
+- No nível 2, o jogador escolhe 1 entre 2 Aprimoramentos, sorteados de um conjunto de 3 da construção. São bônus pequenos de atributo, sem mudar o comportamento. Todas as construções têm Aprimoramento.
+- No nível 3, o jogador escolhe 1 entre 3 Especializações que mudam o comportamento da construção. A terceira opção de cada uma é uma ponte com outra mecânica do jogo. Mercado e Alojamento não têm Especialização.
+- As duas escolhas usam a mesma tela, e o Planejamento só continua depois da escolha.
+
+| Construção | Aprimoramentos (nível 2) | Especializações (nível 3) |
+|---|---|---|
+| Quartel | +1 tropa · +20% vida · +Peso | Escudeiros · Berserkers · Guarda real (Peso muito maior) |
+| Lançaria | +1 tropa · +20% dano · +15% alcance | Lanças longas · Investida · Caçadores (perseguem Corredores, dano dobrado neles) |
+| Arquearia | +1 tropa · +20% cadência · +20% alcance | Flechas de fogo · Flechas perfurantes · Flechas de caça (abates dão ouro extra) |
+| Monastério | +1 monge · +25% cura · +20% alcance | Cura em área · Bênção · Relicário (morte de monge vale Mártires em dobro; sem o Decreto, cura pouco em volta) |
+| Torre | +20% dano · +20% cadência · +20% alcance | Torre incendiária · Torre rápida · Torre de vigia (dano dobrado em Sitiantes) |
+| Mercado | +renda · +2 no teto de Juros · +1 ouro por abate | — |
+| Alojamento | +1 tropa a mais · área em Anel no lugar da Cruz · vizinhos +10% vida | — |
 
 ## 5. Unidades
 
@@ -115,10 +127,38 @@ Matar o chefe dá vitória imediata.
 - Ao posicionar uma carta, o Tabuleiro destaca a área.
 - Efeitos iguais se somam.
 
+**Ficha**
+- Aparece ao passar o mouse num Lote ocupado, com um pequeno atraso, no Planejamento e na Batalha. O clique continua servindo para Mover.
+- **Melhoria**: destaca a Área de influência, contorna as construções afetadas e mostra nome, formato, efeito e quantas construções afeta.
+- **Construção**: mostra nome, Nível, Aprimoramento, Especialização e Lendária. Lista os efeitos recebidos somados por atributo, com a origem de cada um (Melhorias e Decretos que mudam o Esquadrão ou a construção), e destaca no Tabuleiro os Lotes de origem. Decretos de economia ficam de fora.
+
 **Sorteio da Mão**
 - A raridade é sorteada por carta, com um contador de azar escondido que garante raras de tempos em tempos.
 - Cartas que combinam com o Tabuleiro atual pesam mais.
 - Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia.
+- As raridades sorteadas são Comum, Incomum e Rara. A Lendária fica fora do sorteio e do contador de azar e só sai por Fusão (ver [ADR 0001](adr/0001-lendaria-so-por-fusao.md)).
+
+**Revelação**
+- A Mão entra com as cartas viradas, que desviram uma a uma.
+- A Rara chega com brilho dourado.
+- A Lendária desvira por último, com suspense: a carta treme, solta um feixe roxo e a câmera dá um pequeno tremor.
+- A mesma linguagem vale para as telas de Aprimoramento e Especialização.
+
+**Fusões e Lendárias**
+- Uma Fusão é uma receita de Ingredientes que o jogador já tem. Pelo menos um Ingrediente fica no Tabuleiro.
+- Ao completar os Ingredientes, a próxima Mão traz a Lendária garantida como uma 4ª carta. Ela continua na Mão se o jogador trocar a Mão. Se a Batalha começar sem ela ser jogada, passa a ter chance alta de voltar em cada Mão seguinte.
+- A Lendária é de um dos tipos existentes, custa mais que uma Rara e cabe no ouro típico da fase. Ao ser jogada sobre o Ingrediente do Tabuleiro, transforma esse Ingrediente: a construção mantém Nível e Especialização e soma o efeito Lendário. Com mais de um Ingrediente igual, o jogador escolhe o Lote entre os destacados. Decretos usados como Ingrediente continuam ativos.
+- Uma construção como Ingrediente pede nível 3 com qualquer Especialização.
+- Cada Lendária sai no máximo uma vez por run.
+- As receitas são secretas. Na primeira vez, quando falta só um Ingrediente, a carta dele aparece na Mão com um leve brilho roxo, sem texto. Depois de descoberta, a Fusão fica no Perfil e as cartas de Ingrediente passam a mostrar a dica.
+
+| Lendária | Ingredientes | Efeito |
+|---|---|---|
+| Legião dos Mártires (Melhoria) | Cemitério + Morte explosiva | Tropas no Anel voltam até 3× por Batalha |
+| Chuva eterna (Construção) | Arquearia nv 3 + Farol | Cada disparo vira uma rajada de 3 flechas |
+| Fortaleza de ferro (Construção) | Quartel nv 3 + Muralha | Guerreiros devolvem parte do dano recebido |
+| Catedral (Construção) | Monastério nv 3 + Altar | Pulso periódico que cura todas as tropas |
+| Tesouro do Rei (Construção) | Mercado + Tesouraria + Usura | Juros sem teto |
 
 **Catálogo inicial**
 
@@ -185,7 +225,7 @@ O loop entre runs dá variedade e um objetivo de longo prazo sem virar grind: o 
 Conselho → Run → Tributo → Conselho
 ```
 
-- **Perfil**: salvo em disco; guarda Relíquias conquistadas, Casas liberadas, maior Brasão vencido e contadores de marcos.
+- **Perfil**: salvo em disco; guarda Relíquias conquistadas, Casas liberadas, Fusões descobertas, maior Brasão vencido e contadores de marcos.
 - **Conselho**: antes de cada run, o jogador escolhe a Casa, o Brasão (até o maior liberado) e as Relíquias que cabem nos Espaços.
 - **Tributo**: no fim de toda run, vencida ou perdida, o jogador escolhe 1 entre 3 Relíquias que ainda não tem. O desempenho (rodadas vencidas, vitória e Brasão) aumenta a chance de opções raras e lendárias.
 - **Relíquias**: comuns, raras e lendárias. A maioria muda o começo ou o ritmo da run; algumas são trocas (ganha algo, perde algo). Repetidas não saem.
@@ -196,7 +236,7 @@ Conselho → Run → Tributo → Conselho
 ## 11. Depois do MVP
 
 - Eventos a cada 5 rodadas.
-- Fusões secretas entre cartas.
+- Mais combinações de inimigos (variações dentro das Facções).
 - Desafio diário com seed fixa.
 - PvP assíncrono.
 - Modo infinito.
