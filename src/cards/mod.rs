@@ -247,11 +247,20 @@ pub enum PowerOutcome {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CardCollection {
     powers: Vec<PowerSlot>,
+    bonus_uses: u32,
 }
 
 impl CardCollection {
     pub fn powers(&self) -> &[PowerSlot] {
         &self.powers
+    }
+
+    pub fn set_bonus_uses(&mut self, bonus_uses: u32) {
+        self.bonus_uses = bonus_uses;
+    }
+
+    fn starting_uses(&self, def: &CardDef) -> u32 {
+        def.values.uses_per_round + self.bonus_uses
     }
 
     pub fn power_slot_of(&self, id: CardId) -> Option<usize> {
@@ -280,7 +289,7 @@ impl CardCollection {
         }
         self.powers.push(PowerSlot {
             card: id,
-            uses_per_round: def.values.uses_per_round,
+            uses_per_round: self.starting_uses(def),
         });
         PowerOutcome::Added {
             slot: self.powers.len() - 1,
@@ -292,11 +301,12 @@ impl CardCollection {
         if def.card_type() != CardType::Power || self.power_slot_of(id).is_some() {
             return None;
         }
+        let uses_per_round = self.starting_uses(def);
         let old = self.powers.get_mut(slot)?;
         let discarded = old.card;
         *old = PowerSlot {
             card: id,
-            uses_per_round: def.values.uses_per_round,
+            uses_per_round,
         };
         Some(discarded)
     }
@@ -511,17 +521,22 @@ pub fn dealable_cards(kingdom: &Kingdom) -> Vec<CardId> {
         .collect()
 }
 
+pub struct Deal {
+    pub after_elite: bool,
+    pub size: usize,
+}
+
 pub fn deal_hand(
     rng: &mut GameRng,
     kingdom: &Kingdom,
     pity: &mut PityCounter,
-    after_elite: bool,
+    deal: Deal,
     balance: &CardBalance,
 ) -> Vec<CardId> {
     let pool = dealable_cards(kingdom);
-    let mut hand: Vec<CardId> = Vec::with_capacity(HAND_SIZE);
-    for _ in 0..HAND_SIZE {
-        let rarity = roll_rarity(rarity_weights(balance, after_elite, pity.points), rng);
+    let mut hand: Vec<CardId> = Vec::with_capacity(deal.size);
+    for _ in 0..deal.size {
+        let rarity = roll_rarity(rarity_weights(balance, deal.after_elite, pity.points), rng);
         let Some(card) = pick_card(&pool, &hand, rarity, kingdom.board, rng, balance) else {
             break;
         };
@@ -591,7 +606,20 @@ mod tests {
         let collection = CardCollection::default();
         let mut rng = GameRng::seeded(seed);
         let mut pity = PityCounter::new(&b);
-        deal_hand(&mut rng, &kingdom(board, &collection), &mut pity, false, &b)
+        deal_hand(
+            &mut rng,
+            &kingdom(board, &collection),
+            &mut pity,
+            regular(false),
+            &b,
+        )
+    }
+
+    fn regular(after_elite: bool) -> Deal {
+        Deal {
+            after_elite,
+            size: HAND_SIZE,
+        }
     }
 
     fn many_hands(board: &Board, after_elite: bool, b: &CardBalance) -> Vec<Vec<CardId>> {
@@ -604,7 +632,7 @@ mod tests {
                     &mut rng,
                     &kingdom(board, &collection),
                     &mut pity,
-                    after_elite,
+                    regular(after_elite),
                     b,
                 )
             })
@@ -1072,7 +1100,7 @@ mod tests {
             &mut rng,
             &kingdom(&board, &collection),
             &mut pity,
-            false,
+            regular(false),
             &commons_only,
         );
         assert_eq!(pity.points, -97.0);

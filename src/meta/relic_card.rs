@@ -25,6 +25,35 @@ pub fn rarity_tint(rarity: RelicRarity) -> Tint {
     }
 }
 
+pub fn rarity_color(rarity: RelicRarity) -> Color {
+    match rarity {
+        RelicRarity::Common => Color::srgb(0.32, 0.55, 0.85),
+        RelicRarity::Rare => Color::srgb(0.95, 0.72, 0.18),
+        RelicRarity::Legendary => Color::srgb(0.68, 0.36, 0.9),
+    }
+}
+
+pub fn rarity_ink(rarity: RelicRarity) -> Color {
+    match rarity {
+        RelicRarity::Common => Color::srgb(0.16, 0.3, 0.55),
+        RelicRarity::Rare => Color::srgb(0.6, 0.38, 0.02),
+        RelicRarity::Legendary => Color::srgb(0.42, 0.16, 0.6),
+    }
+}
+
+pub fn rarity_glow(rarity: RelicRarity) -> BoxShadow {
+    match rarity {
+        RelicRarity::Common => BoxShadow::default(),
+        _ => BoxShadow::new(
+            rarity_color(rarity),
+            Val::ZERO,
+            Val::ZERO,
+            Val::Px(2.0),
+            Val::Px(12.0),
+        ),
+    }
+}
+
 pub fn relic_art(
     asset_server: &AssetServer,
     relic: RelicId,
@@ -68,7 +97,8 @@ pub fn spawn_relic_card(
             Val::Px(4.0),
             Val::Px(14.0),
         ),
-        _ => BoxShadow::default(),
+        RelicCardLook::Open => rarity_glow(relic.rarity()),
+        RelicCardLook::Faded => BoxShadow::default(),
     };
     let mut paper = skin_image(asset_server, Skin::SpecialPaper);
     paper.color = tint;
@@ -134,5 +164,11 @@ mod tests {
         assert_ne!(tints[0], tints[1]);
         assert_ne!(tints[1], tints[2]);
         assert_ne!(tints[0], tints[2]);
+        assert_ne!(
+            rarity_color(RelicRarity::Rare),
+            rarity_color(RelicRarity::Legendary)
+        );
+        assert_eq!(rarity_glow(RelicRarity::Common), BoxShadow::default());
+        assert_ne!(rarity_glow(RelicRarity::Legendary), BoxShadow::default());
     }
 }

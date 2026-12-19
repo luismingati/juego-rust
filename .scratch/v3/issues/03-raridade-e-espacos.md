@@ -4,9 +4,9 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Raras e Lendárias da spec com efeito, cada uma com teste no `Sim`
-- [ ] Pesos de raridade no `Balance`; função pura de desempenho → pesos, testada (run curta quase só Comuns; vitória aumenta Raras e Lendárias)
-- [ ] `relic_slots(profile)` puro e testado; Conselho mostra os Espaços livres e bloqueados, com a condição de cada um
-- [ ] Cartas do Tributo e do Conselho distinguem a raridade visualmente
+- [x] Raras e Lendárias da spec com efeito, cada uma com teste no `Sim`
+- [x] Pesos de raridade no `Balance`; função pura de desempenho → pesos, testada (run curta quase só Comuns; vitória aumenta Raras e Lendárias)
+- [x] `relic_slots(profile)` puro e testado; Conselho mostra os Espaços livres e bloqueados, com a condição de cada um
+- [x] Cartas do Tributo e do Conselho distinguem a raridade visualmente

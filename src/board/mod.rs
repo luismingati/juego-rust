@@ -426,7 +426,7 @@ pub struct BoardBuilding {
     pub construction: Construction,
 }
 
-fn set_starting_board(mut board: ResMut<Board>, loadout: Res<RunLoadout>) {
+pub fn set_starting_board(mut board: ResMut<Board>, loadout: Res<RunLoadout>) {
     *board = Board::starting_with(loadout.lineage.starting_construction());
 }
 
