@@ -419,13 +419,14 @@ pub fn begin_spoils(
     mut round_gold: ResMut<RoundGold>,
 ) {
     let rounds = &balance.rounds;
-    round_gold.interest = interest(
+    let effects = loadout_effects(&loadout, &balance);
+    round_gold.interest = effects.interest(
         treasury.gold,
         rounds.interest_step,
         interest_cap(&decrees, &balance.decrees)
             + loadout.lineage.interest_cap_bonus(&balance.lineages),
     );
-    round_gold.income = rounds.round_income + loadout_effects(&loadout, &balance).round_income;
+    round_gold.income = effects.fixed_income(rounds.round_income);
     round_gold.market = market_income(&board, &balance.board);
     round_gold.reward = choice.gold_reward_for(round.round);
     treasury.gold +=

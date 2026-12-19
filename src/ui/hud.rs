@@ -6,7 +6,8 @@ use crate::cards::decrees::{Decrees, interest_cap};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
-use crate::rounds::{PauseState, RunPhase, interest};
+use crate::meta::relics::loadout_effects;
+use crate::rounds::{PauseState, RunPhase};
 use crate::ui::kit::{Icon, Skin, bold_text, icon, skin_image_scaled};
 use crate::ui::pointer::BlocksWorldPointer;
 
@@ -120,7 +121,11 @@ fn update_resource_bar(
 ) {
     let cap = interest_cap(&decrees, &balance.decrees)
         + loadout.lineage.interest_cap_bonus(&balance.lineages);
-    let expected = interest(treasury.gold, balance.rounds.interest_step, cap);
+    let expected = loadout_effects(&loadout, &balance).interest(
+        treasury.gold,
+        balance.rounds.interest_step,
+        cap,
+    );
     let wanted = gold_label(treasury.gold, expected);
     for mut text in &mut labels {
         if text.0 != wanted {

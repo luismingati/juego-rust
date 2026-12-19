@@ -181,7 +181,7 @@ pub fn decree_dealable(card: CardId) -> bool {
     Decree::of_card(card).is_some()
 }
 
-fn repeal_decrees(mut decrees: ResMut<Decrees>) {
+pub fn repeal_decrees(mut decrees: ResMut<Decrees>) {
     *decrees = Decrees::default();
 }
 

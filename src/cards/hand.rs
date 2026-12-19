@@ -5,8 +5,8 @@ use crate::board::{Board, Lot, raised};
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::{
-    CardId, CardKind, Construct, Kingdom, Refusal, card_price, deal_hand, reroll_price,
-    validate_play,
+    CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, card_price, deal_hand,
+    reroll_price, validate_play,
 };
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
@@ -109,6 +109,7 @@ pub(crate) struct Dealer<'w, 's> {
     balance: Res<'w, Balance>,
     round: Res<'w, RoundState>,
     board: Res<'w, Board>,
+    loadout: Res<'w, RunLoadout>,
     rng: ResMut<'w, GameRng>,
     cards: ResMut<'w, PlayerCards>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
@@ -123,19 +124,18 @@ impl Dealer<'_, '_> {
             collection,
             castle_wounded: wounded,
         };
-        deal_hand(
-            &mut self.rng,
-            &kingdom,
-            pity,
-            after_elite(self.round.round, &self.balance.waves),
-            &self.balance.cards,
-        )
+        let deal = Deal {
+            after_elite: after_elite(self.round.round, &self.balance.waves),
+            size: loadout_effects(&self.loadout, &self.balance).hand_size(HAND_SIZE),
+        };
+        deal_hand(&mut self.rng, &kingdom, pity, deal, &self.balance.cards)
     }
 }
 
-pub(crate) fn deal_new_hand(mut dealer: Dealer, loadout: Res<RunLoadout>, mut hand: ResMut<Hand>) {
+pub(crate) fn deal_new_hand(mut dealer: Dealer, mut hand: ResMut<Hand>) {
+    let free_rerolls = loadout_effects(&dealer.loadout, &dealer.balance).free_rerolls;
     *hand = Hand {
-        free_rerolls: loadout_effects(&loadout, &dealer.balance).free_rerolls,
+        free_rerolls,
         ..Hand::dealt(dealer.deal())
     };
 }
@@ -245,7 +245,6 @@ fn play_cards(
 mod tests {
     use super::*;
     use crate::board::{Construction, ConstructionKind, MAX_SIZE, squads::SquadMember};
-    use crate::cards::HAND_SIZE;
     use crate::core::sim::Sim;
     use crate::rounds::StartBattle;
     use crate::units::{Team, UnitKind};

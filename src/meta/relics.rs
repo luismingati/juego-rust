@@ -1,16 +1,24 @@
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
+use crate::board::{Board, Construction, Squad, set_starting_board};
+use crate::cards::decrees::{Decree, Decrees, repeal_decrees};
+use crate::cards::effects::PlayerCards;
 use crate::core::balance::Balance;
+use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
+use crate::meta::tribute::TributeOdds;
 use crate::rounds::RunPhase;
+use crate::rounds::interest;
+use crate::rounds::restart::RunSetup;
 use crate::ui::hand_view::CardArt;
 use crate::units::combat::Health;
 use crate::units::{Team, Unit};
 
-pub const BASE_RELIC_SLOTS: usize = 1;
+pub const MAX_RELIC_SLOTS: usize = 3;
+pub const SLOT_CREST: u32 = 3;
 
 pub struct RelicsPlugin;
 
@@ -19,6 +27,14 @@ impl Plugin for RelicsPlugin {
         app.add_message::<ToggleRelic>()
             .add_systems(OnEnter(RunPhase::Council), restore_last_equipped)
             .add_systems(PreUpdate, toggle_relics.run_if(on_message::<ToggleRelic>))
+            .add_systems(
+                RunSetup,
+                (
+                    grant_starting_decrees.after(repeal_decrees),
+                    shape_starting_board.after(set_starting_board),
+                    bless_powers,
+                ),
+            )
             .add_systems(FixedUpdate, fortify_new_troops.before(GameSet::Ai));
     }
 }
@@ -47,15 +63,31 @@ pub enum RelicId {
     ScoutMap,
     OldBanner,
     Mill,
+    RoyalSeal,
+    FertileLands,
+    Reliquary,
+    UsurerPurse,
+    MiserPact,
+    GoldenChalice,
+    Cornerstone,
+    WarHorn,
 }
 
 impl RelicId {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 13] = [
         Self::OldVault,
         Self::ReinforcedWall,
         Self::ScoutMap,
         Self::OldBanner,
         Self::Mill,
+        Self::RoyalSeal,
+        Self::FertileLands,
+        Self::Reliquary,
+        Self::UsurerPurse,
+        Self::MiserPact,
+        Self::GoldenChalice,
+        Self::Cornerstone,
+        Self::WarHorn,
     ];
 
     pub fn key(self) -> &'static str {
@@ -65,6 +97,14 @@ impl RelicId {
             Self::ScoutMap => "scout_map",
             Self::OldBanner => "old_banner",
             Self::Mill => "mill",
+            Self::RoyalSeal => "royal_seal",
+            Self::FertileLands => "fertile_lands",
+            Self::Reliquary => "reliquary",
+            Self::UsurerPurse => "usurer_purse",
+            Self::MiserPact => "miser_pact",
+            Self::GoldenChalice => "golden_chalice",
+            Self::Cornerstone => "cornerstone",
+            Self::WarHorn => "war_horn",
         }
     }
 
@@ -79,6 +119,14 @@ impl RelicId {
             Self::ScoutMap => "Mapa do Batedor",
             Self::OldBanner => "Estandarte Velho",
             Self::Mill => "Moinho",
+            Self::RoyalSeal => "Selo Real",
+            Self::FertileLands => "Terras Férteis",
+            Self::Reliquary => "Relicário",
+            Self::UsurerPurse => "Bolsa do Usurário",
+            Self::MiserPact => "Pacto do Avarento",
+            Self::GoldenChalice => "Cálice Dourado",
+            Self::Cornerstone => "Pedra Fundamental",
+            Self::WarHorn => "Trombeta de Guerra",
         }
     }
 
@@ -89,6 +137,12 @@ impl RelicId {
             | Self::ScoutMap
             | Self::OldBanner
             | Self::Mill => RelicRarity::Common,
+            Self::RoyalSeal
+            | Self::FertileLands
+            | Self::Reliquary
+            | Self::UsurerPurse
+            | Self::MiserPact => RelicRarity::Rare,
+            Self::GoldenChalice | Self::Cornerstone | Self::WarHorn => RelicRarity::Legendary,
         }
     }
 
@@ -109,6 +163,33 @@ impl RelicId {
                 CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_06.png")
             }
             Self::Mill => CardArt::image("tiny_swords/Buildings/Blue Buildings/House3.png"),
+            Self::RoyalSeal => {
+                CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_04.png")
+            }
+            Self::FertileLands => CardArt::frame(
+                "tiny_swords/Terrain/Tileset/Tilemap_color1.png",
+                [0.0, 0.0, 192.0, 192.0],
+            ),
+            Self::Reliquary => {
+                CardArt::image("tiny_swords/Buildings/Yellow Buildings/Monastery.png")
+            }
+            Self::UsurerPurse => {
+                CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png")
+            }
+            Self::MiserPact => CardArt::frame(
+                "tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 3_Highlight.png",
+                [16.0, 16.0, 112.0, 112.0],
+            ),
+            Self::GoldenChalice => {
+                CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_03.png")
+            }
+            Self::Cornerstone => {
+                CardArt::image("tiny_swords/Buildings/Yellow Buildings/Barracks.png")
+            }
+            Self::WarHorn => CardArt::frame(
+                "tiny_swords/Units/Yellow Units/Warrior/Warrior_Idle.png",
+                [48.0, 40.0, 144.0, 152.0],
+            ),
         }
     }
 
@@ -128,6 +209,23 @@ impl RelicId {
                 (balance.troop_health * 100.0).round() as u32
             ),
             Self::Mill => format!("+{} de renda fixa no Espólio.", balance.round_income),
+            Self::RoyalSeal => match balance.starting_decrees {
+                1 => "Começa a run com 1 Decreto aleatório.".to_string(),
+                n => format!("Começa a run com {n} Decretos aleatórios."),
+            },
+            Self::FertileLands => "O Tabuleiro começa com uma coluna a mais (4×3).".to_string(),
+            Self::Reliquary => format!("Cada Poder tem +{} uso por rodada.", balance.power_uses),
+            Self::UsurerPurse => format!("O teto de Juros sobe +{} de ouro.", balance.interest_cap),
+            Self::MiserPact => format!(
+                "Juros ×{} no Espólio, mas sem renda fixa.",
+                balance.interest_multiplier
+            ),
+            Self::GoldenChalice => format!("A Mão tem +{} carta.", balance.hand_cards),
+            Self::Cornerstone => format!(
+                "A construção inicial começa no nível {}.",
+                balance.starting_level
+            ),
+            Self::WarHorn => format!("Cada Esquadrão tem +{} tropa.", balance.squad_troops),
         }
     }
 }
@@ -139,6 +237,15 @@ pub struct RelicBalance {
     pub free_rerolls: u32,
     pub troop_health: f32,
     pub round_income: u32,
+    pub starting_decrees: u32,
+    pub board_expansions: u32,
+    pub power_uses: u32,
+    pub interest_cap: u32,
+    pub interest_multiplier: u32,
+    pub hand_cards: usize,
+    pub starting_level: u8,
+    pub squad_troops: u32,
+    pub tribute: TributeOdds,
 }
 
 impl Default for RelicBalance {
@@ -149,17 +256,87 @@ impl Default for RelicBalance {
             free_rerolls: 1,
             troop_health: 0.15,
             round_income: 10,
+            starting_decrees: 1,
+            board_expansions: 1,
+            power_uses: 1,
+            interest_cap: 5,
+            interest_multiplier: 2,
+            hand_cards: 1,
+            starting_level: 2,
+            squad_troops: 1,
+            tribute: TributeOdds::default(),
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RelicEffects {
     pub starting_gold: u32,
     pub castle_health: f32,
     pub free_rerolls: u32,
     pub troop_health: f32,
     pub round_income: u32,
+    pub starting_decrees: u32,
+    pub board_expansions: u32,
+    pub power_uses: u32,
+    pub interest_cap: u32,
+    pub interest_multiplier: u32,
+    pub without_fixed_income: bool,
+    pub hand_cards: usize,
+    pub starting_level: u8,
+    pub squad_troops: u32,
+}
+
+impl Default for RelicEffects {
+    fn default() -> Self {
+        Self {
+            starting_gold: 0,
+            castle_health: 0.0,
+            free_rerolls: 0,
+            troop_health: 0.0,
+            round_income: 0,
+            starting_decrees: 0,
+            board_expansions: 0,
+            power_uses: 0,
+            interest_cap: 0,
+            interest_multiplier: 1,
+            without_fixed_income: false,
+            hand_cards: 0,
+            starting_level: 0,
+            squad_troops: 0,
+        }
+    }
+}
+
+impl RelicEffects {
+    pub fn fixed_income(&self, base: u32) -> u32 {
+        match self.without_fixed_income {
+            true => 0,
+            false => base + self.round_income,
+        }
+    }
+
+    pub fn interest(&self, gold: u32, step: u32, cap: u32) -> u32 {
+        interest(gold, step, cap + self.interest_cap) * self.interest_multiplier
+    }
+
+    pub fn hand_size(&self, base: usize) -> usize {
+        base + self.hand_cards
+    }
+
+    pub fn reinforced(&self, squad: Squad) -> Squad {
+        Squad {
+            size: squad.size + self.squad_troops,
+            ..squad
+        }
+    }
+
+    pub fn starting_construction(&self, construction: Construction) -> Construction {
+        Construction {
+            level: construction.level.max(self.starting_level),
+            ..construction
+        }
+    }
 }
 
 pub fn relic_effects(relics: &[RelicId], balance: &RelicBalance) -> RelicEffects {
@@ -172,6 +349,19 @@ pub fn relic_effects(relics: &[RelicId], balance: &RelicBalance) -> RelicEffects
                 RelicId::ScoutMap => effects.free_rerolls += balance.free_rerolls,
                 RelicId::OldBanner => effects.troop_health += balance.troop_health,
                 RelicId::Mill => effects.round_income += balance.round_income,
+                RelicId::RoyalSeal => effects.starting_decrees += balance.starting_decrees,
+                RelicId::FertileLands => effects.board_expansions += balance.board_expansions,
+                RelicId::Reliquary => effects.power_uses += balance.power_uses,
+                RelicId::UsurerPurse => effects.interest_cap += balance.interest_cap,
+                RelicId::MiserPact => {
+                    effects.interest_multiplier *= balance.interest_multiplier;
+                    effects.without_fixed_income = true;
+                }
+                RelicId::GoldenChalice => effects.hand_cards += balance.hand_cards,
+                RelicId::Cornerstone => {
+                    effects.starting_level = effects.starting_level.max(balance.starting_level)
+                }
+                RelicId::WarHorn => effects.squad_troops += balance.squad_troops,
             }
             effects
         })
@@ -181,8 +371,38 @@ pub fn loadout_effects(loadout: &RunLoadout, balance: &Balance) -> RelicEffects 
     relic_effects(&loadout.relics, &balance.relics)
 }
 
-pub fn relic_slots(_profile: &Profile) -> usize {
-    BASE_RELIC_SLOTS
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotMilestone {
+    Start,
+    FirstVictory,
+    CrestVictory,
+}
+
+impl SlotMilestone {
+    pub const ALL: [Self; MAX_RELIC_SLOTS] = [Self::Start, Self::FirstVictory, Self::CrestVictory];
+
+    pub fn reached(self, profile: &Profile) -> bool {
+        match self {
+            Self::Start => true,
+            Self::FirstVictory => profile.victories > 0,
+            Self::CrestVictory => profile.best_crest_won >= Some(SLOT_CREST),
+        }
+    }
+
+    pub fn condition(self) -> &'static str {
+        match self {
+            Self::Start => "Desde o início",
+            Self::FirstVictory => "Vença uma run",
+            Self::CrestVictory => "Vença no Brasão III",
+        }
+    }
+}
+
+pub fn relic_slots(profile: &Profile) -> usize {
+    SlotMilestone::ALL
+        .into_iter()
+        .filter(|milestone| milestone.reached(profile))
+        .count()
 }
 
 pub fn equippable(wanted: &[RelicId], owned: &[RelicId], slots: usize) -> Vec<RelicId> {
@@ -247,6 +467,45 @@ fn toggle_relics(world: &mut World) {
     }
 }
 
+fn grant_starting_decrees(
+    balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
+    mut rng: ResMut<GameRng>,
+    mut decrees: ResMut<Decrees>,
+) {
+    for _ in 0..loadout_effects(&loadout, &balance).starting_decrees {
+        decrees.enact(Decree::ALL[rng.below(Decree::COUNT)]);
+    }
+}
+
+fn shape_starting_board(balance: Res<Balance>, loadout: Res<RunLoadout>, mut board: ResMut<Board>) {
+    let effects = loadout_effects(&loadout, &balance);
+    for _ in 0..effects.board_expansions {
+        board.expand();
+    }
+    let raised: Vec<_> = board
+        .constructions()
+        .map(|(lot, construction)| (lot, effects.starting_construction(construction)))
+        .collect();
+    for (lot, construction) in raised {
+        if board.construction(lot) != Some(construction) {
+            board.place(lot, construction);
+        }
+    }
+}
+
+fn bless_powers(
+    balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
+    cards: Option<ResMut<PlayerCards>>,
+) {
+    if let Some(mut cards) = cards {
+        cards
+            .collection
+            .set_bonus_uses(loadout_effects(&loadout, &balance).power_uses);
+    }
+}
+
 fn fortify_new_troops(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
@@ -266,8 +525,11 @@ fn fortify_new_troops(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::squad_for;
+    use crate::board::squads::SquadMember;
     use crate::buildings::{Building, BuildingKind};
     use crate::cards::hand::{Hand, RerollHand};
+    use crate::cards::{CardId, HAND_SIZE};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::economy::bounty::RoundGold;
@@ -296,12 +558,13 @@ mod tests {
     }
 
     #[test]
-    fn the_first_relics_are_the_five_commons() {
-        assert!(
-            RelicId::ALL
-                .iter()
-                .all(|r| r.rarity() == RelicRarity::Common)
-        );
+    fn the_catalog_lists_commons_then_rares_then_legendaries() {
+        let rarities: Vec<RelicRarity> = RelicId::ALL.iter().map(|r| r.rarity()).collect();
+        let count = |rarity| rarities.iter().filter(|r| **r == rarity).count();
+        assert_eq!(count(RelicRarity::Common), 5);
+        assert_eq!(count(RelicRarity::Rare), 5);
+        assert_eq!(count(RelicRarity::Legendary), 3);
+        assert!(rarities.is_sorted());
         let labels: Vec<&str> = ALL_RARITIES.iter().map(|r| r.label()).collect();
         assert_eq!(labels, ["Comum", "Rara", "Lendária"]);
     }
@@ -365,7 +628,53 @@ mod tests {
             equippable(&[Mill, OldVault], &owned, 3),
             vec![Mill, OldVault]
         );
-        assert_eq!(relic_slots(&Profile::default()), 1);
+    }
+
+    #[test]
+    fn slots_grow_with_the_first_victory_and_the_first_crest_three_victory() {
+        let rookie = Profile::default();
+        let winner = Profile {
+            victories: 1,
+            ..Profile::default()
+        };
+        let crest_two = Profile {
+            best_crest_won: Some(2),
+            ..winner.clone()
+        };
+        let crest_three = Profile {
+            best_crest_won: Some(SLOT_CREST),
+            ..winner.clone()
+        };
+        let crest_five = Profile {
+            best_crest_won: Some(5),
+            ..winner.clone()
+        };
+        assert_eq!(relic_slots(&rookie), 1);
+        assert_eq!(relic_slots(&winner), 2);
+        assert_eq!(relic_slots(&crest_two), 2);
+        assert_eq!(relic_slots(&crest_three), MAX_RELIC_SLOTS);
+        assert_eq!(relic_slots(&crest_five), MAX_RELIC_SLOTS);
+        let reached: Vec<bool> = SlotMilestone::ALL
+            .iter()
+            .map(|milestone| milestone.reached(&winner))
+            .collect();
+        assert_eq!(reached, [true, true, false]);
+        assert!(SlotMilestone::CrestVictory.condition().contains("III"));
+    }
+
+    #[test]
+    fn miser_pact_trades_the_fixed_income_for_doubled_interest() {
+        let balance = RelicBalance::default();
+        let plain = RelicEffects::default();
+        let miser = relic_effects(&[RelicId::MiserPact, RelicId::Mill], &balance);
+        assert_eq!(plain.fixed_income(40), 40);
+        assert_eq!(miser.fixed_income(40), 0);
+        assert_eq!(plain.interest(30, 10, 5), 3);
+        assert_eq!(miser.interest(30, 10, 5), 6);
+        assert_eq!(miser.interest(500, 10, 5), 10);
+        let purse = relic_effects(&[RelicId::UsurerPurse], &balance);
+        assert_eq!(purse.interest(500, 10, 5), 10);
+        assert_eq!(purse.interest(30, 10, 5), 3);
     }
 
     fn run_with(relics: &[RelicId]) -> Sim {
@@ -447,10 +756,7 @@ mod tests {
         assert_eq!(sim.get::<Health>(enemy), Health::full(base));
     }
 
-    #[test]
-    fn mill_raises_the_fixed_income_of_every_spoils() {
-        let mut sim = run_with(&[RelicId::Mill]);
-        let balance = sim.resource::<Balance>();
+    fn reach_spoils(sim: &mut Sim) {
         sim.world_mut().write_message(StartBattle);
         let reached = sim.run_until(60.0, |sim| {
             let enemies: Vec<Entity> = sim
@@ -464,11 +770,163 @@ mod tests {
             *sim.world().resource::<State<RunPhase>>().get() == RunPhase::Spoils
         });
         assert!(reached);
+    }
+
+    #[test]
+    fn mill_raises_the_fixed_income_of_every_spoils() {
+        let mut sim = run_with(&[RelicId::Mill]);
+        let balance = sim.resource::<Balance>();
+        reach_spoils(&mut sim);
         assert_eq!(
             sim.resource::<RoundGold>().income,
             balance.rounds.round_income + balance.relics.round_income
         );
         assert_eq!(sim.resource::<RoundState>().round, 1);
+    }
+
+    fn rich_spoils(relics: &[RelicId]) -> (RoundGold, Balance) {
+        let mut sim = run_with(relics);
+        sim.world_mut().resource_mut::<Treasury>().gold = 1000;
+        reach_spoils(&mut sim);
+        (sim.resource::<RoundGold>(), sim.resource::<Balance>())
+    }
+
+    #[test]
+    fn usurer_purse_raises_the_interest_cap() {
+        let (plain, balance) = rich_spoils(&[]);
+        let (purse, _) = rich_spoils(&[RelicId::UsurerPurse]);
+        assert_eq!(plain.interest, balance.decrees.base_interest_cap);
+        assert_eq!(
+            purse.interest,
+            balance.decrees.base_interest_cap + balance.relics.interest_cap
+        );
+        assert_eq!(purse.income, plain.income);
+    }
+
+    #[test]
+    fn miser_pact_doubles_the_interest_and_drops_the_fixed_income() {
+        let (plain, balance) = rich_spoils(&[]);
+        let (miser, _) = rich_spoils(&[RelicId::MiserPact]);
+        assert_eq!(plain.income, balance.rounds.round_income);
+        assert_eq!(miser.income, 0);
+        assert_eq!(
+            miser.interest,
+            plain.interest * balance.relics.interest_multiplier
+        );
+    }
+
+    #[test]
+    fn royal_seal_starts_the_run_with_a_random_decree() {
+        let plain = run_with(&[]);
+        assert_eq!(plain.resource::<Decrees>().active().count(), 0);
+        let sealed = run_with(&[RelicId::RoyalSeal]);
+        let decrees = sealed.resource::<Decrees>();
+        let enacted: u32 = decrees.active().map(|(_, count)| count).sum();
+        assert_eq!(
+            enacted,
+            sealed.resource::<Balance>().relics.starting_decrees
+        );
+    }
+
+    #[test]
+    fn fertile_lands_start_the_run_on_a_four_by_three_board() {
+        let plain = run_with(&[]);
+        let fertile = run_with(&[RelicId::FertileLands]);
+        let board = fertile.resource::<Board>();
+        assert_eq!(plain.resource::<Board>().size(), UVec2::new(3, 3));
+        assert_eq!(board.size(), UVec2::new(4, 3));
+        let starting: Vec<_> = plain.resource::<Board>().constructions().collect();
+        assert_eq!(board.constructions().collect::<Vec<_>>(), starting);
+    }
+
+    #[test]
+    fn reliquary_gives_every_power_an_extra_use() {
+        let mut sim = run_with(&[RelicId::Reliquary]);
+        let slots = sim.resource::<Balance>().cards.max_power_slots;
+        let extra = sim.resource::<Balance>().relics.power_uses;
+        let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
+        cards.collection.take_power(CardId::WarCry, slots);
+        cards.collection.take_power(CardId::WarCry, slots);
+        cards.collection.take_power(CardId::ArrowRain, slots);
+        let base = |card: CardId| card.def().values.uses_per_round;
+        let uses: Vec<u32> = cards
+            .collection
+            .powers()
+            .iter()
+            .map(|power| power.uses_per_round)
+            .collect();
+        assert_eq!(
+            uses,
+            [
+                base(CardId::WarCry) * 2 + extra,
+                base(CardId::ArrowRain) + extra
+            ]
+        );
+        let mut plain = run_with(&[]);
+        let mut cards = plain.world_mut().resource_mut::<PlayerCards>();
+        cards.collection.take_power(CardId::WarCry, slots);
+        assert_eq!(
+            cards.collection.powers()[0].uses_per_round,
+            base(CardId::WarCry)
+        );
+    }
+
+    #[test]
+    fn golden_chalice_deals_a_bigger_hand() {
+        let mut sim = run_with(&[RelicId::GoldenChalice]);
+        sim.step();
+        let size = HAND_SIZE + sim.resource::<Balance>().relics.hand_cards;
+        assert_eq!(sim.resource::<Hand>().cards().count(), size);
+        sim.world_mut().resource_mut::<Treasury>().gold = 1000;
+        sim.world_mut().write_message(RerollHand);
+        sim.run_secs(0.1);
+        assert_eq!(sim.resource::<Hand>().rerolls, 1);
+        assert_eq!(sim.resource::<Hand>().cards().count(), size);
+        let mut plain = run_with(&[]);
+        plain.step();
+        assert_eq!(plain.resource::<Hand>().cards().count(), HAND_SIZE);
+    }
+
+    #[test]
+    fn cornerstone_starts_the_first_construction_at_level_two() {
+        let plain = run_with(&[]);
+        let stone = run_with(&[RelicId::Cornerstone]);
+        let levels = |sim: &Sim| -> Vec<u8> {
+            sim.resource::<Board>()
+                .constructions()
+                .map(|(_, construction)| construction.level)
+                .collect()
+        };
+        assert_eq!(levels(&plain), [1]);
+        assert_eq!(
+            levels(&stone),
+            [stone.resource::<Balance>().relics.starting_level]
+        );
+    }
+
+    fn fielded_troops(relics: &[RelicId]) -> usize {
+        let mut sim = run_with(relics);
+        sim.world_mut().write_message(StartBattle);
+        sim.step();
+        sim.step();
+        sim.world_mut()
+            .query::<&SquadMember>()
+            .iter(sim.world())
+            .count()
+    }
+
+    #[test]
+    fn war_horn_adds_a_troop_to_every_squad() {
+        let plain = fielded_troops(&[]);
+        let horn = fielded_troops(&[RelicId::WarHorn]);
+        let sim = run_with(&[]);
+        let board = sim.resource::<Board>();
+        let balance = sim.resource::<Balance>();
+        let expected = squad_for(&board, board.center(), &balance.board)
+            .unwrap()
+            .size;
+        assert_eq!(plain, expected as usize);
+        assert_eq!(horn, plain + balance.relics.squad_troops as usize);
     }
 
     #[test]

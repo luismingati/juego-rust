@@ -1,9 +1,11 @@
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
+use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
+use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
-use crate::meta::relics::RelicId;
+use crate::meta::relics::{RelicId, RelicRarity};
 use crate::rounds::run_stats::rounds_survived;
 use crate::rounds::{RoundState, RunPhase};
 
@@ -44,34 +46,135 @@ impl Tribute {
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChooseRelic(pub RelicId);
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TributeOdds {
+    pub common: f32,
+    pub rare: f32,
+    pub legendary: f32,
+    pub rare_per_round: f32,
+    pub legendary_per_round: f32,
+    pub rare_on_victory: f32,
+    pub legendary_on_victory: f32,
+    pub rare_per_crest: f32,
+    pub legendary_per_crest: f32,
+}
+
+impl Default for TributeOdds {
+    fn default() -> Self {
+        Self {
+            common: 100.0,
+            rare: 6.0,
+            legendary: 1.0,
+            rare_per_round: 3.0,
+            legendary_per_round: 0.6,
+            rare_on_victory: 25.0,
+            legendary_on_victory: 12.0,
+            rare_per_crest: 8.0,
+            legendary_per_crest: 5.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RelicRarityWeights {
+    pub common: f32,
+    pub rare: f32,
+    pub legendary: f32,
+}
+
+impl RelicRarityWeights {
+    pub fn of(&self, rarity: RelicRarity) -> f32 {
+        match rarity {
+            RelicRarity::Common => self.common,
+            RelicRarity::Rare => self.rare,
+            RelicRarity::Legendary => self.legendary,
+        }
+    }
+
+    pub fn share(&self, rarity: RelicRarity) -> f32 {
+        self.of(rarity) / (self.common + self.rare + self.legendary)
+    }
+}
+
+pub fn rarity_weights(performance: &RunPerformance, odds: &TributeOdds) -> RelicRarityWeights {
+    let rounds = performance.rounds_won as f32;
+    let victory = f32::from(u8::from(performance.victory));
+    let crest = performance.crest as f32;
+    RelicRarityWeights {
+        common: odds.common,
+        rare: odds.rare
+            + rounds * odds.rare_per_round
+            + victory * odds.rare_on_victory
+            + crest * odds.rare_per_crest,
+        legendary: odds.legendary
+            + rounds * odds.legendary_per_round
+            + victory * odds.legendary_on_victory
+            + crest * odds.legendary_per_crest,
+    }
+}
+
+const RARITIES: [RelicRarity; 3] = [
+    RelicRarity::Common,
+    RelicRarity::Rare,
+    RelicRarity::Legendary,
+];
+
 pub fn tribute_offer(
-    _performance: &RunPerformance,
+    performance: &RunPerformance,
     owned: &[RelicId],
+    odds: &TributeOdds,
     rng: &mut GameRng,
 ) -> Vec<RelicId> {
+    let weights = rarity_weights(performance, odds);
     let mut pool: Vec<RelicId> = RelicId::ALL
         .into_iter()
         .filter(|relic| !owned.contains(relic))
         .collect();
     let mut offer = Vec::new();
     while offer.len() < TRIBUTE_SIZE && !pool.is_empty() {
-        offer.push(pool.swap_remove(rng.below(pool.len())));
+        let available: Vec<f32> = RARITIES
+            .iter()
+            .map(
+                |rarity| match pool.iter().any(|relic| relic.rarity() == *rarity) {
+                    true => weights.of(*rarity),
+                    false => 0.0,
+                },
+            )
+            .collect();
+        let rarity = rng
+            .weighted_index(&available)
+            .map_or_else(|| pool[0].rarity(), |index| RARITIES[index]);
+        let candidates: Vec<usize> = (0..pool.len())
+            .filter(|index| pool[*index].rarity() == rarity)
+            .collect();
+        let picked = candidates[rng.below(candidates.len())];
+        offer.push(pool.swap_remove(picked));
     }
     offer
 }
 
-pub fn run_performance(round: u32, victory: bool) -> RunPerformance {
+pub fn run_performance(round: u32, victory: bool, crest: u32) -> RunPerformance {
     RunPerformance {
         rounds_won: rounds_survived(round, victory),
         victory,
-        crest: 0,
+        crest,
     }
 }
 
 fn offer_tribute(world: &mut World, victory: bool) {
-    let performance = run_performance(world.resource::<RoundState>().round, victory);
+    let performance = run_performance(
+        world.resource::<RoundState>().round,
+        victory,
+        world.resource::<RunLoadout>().crest,
+    );
     let owned = world.resource::<Profile>().relics.clone();
-    let offer = tribute_offer(&performance, &owned, &mut world.resource_mut::<GameRng>());
+    let odds = world.resource::<Balance>().relics.tribute;
+    let offer = tribute_offer(
+        &performance,
+        &owned,
+        &odds,
+        &mut world.resource_mut::<GameRng>(),
+    );
     world.insert_resource(Tribute {
         offer,
         chosen: None,
@@ -114,9 +217,67 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::units::combat::Health;
 
+    const CHAMPION: RunPerformance = RunPerformance {
+        rounds_won: 15,
+        victory: true,
+        crest: 5,
+    };
+
     fn offer_with(owned: &[RelicId], seed: u64) -> Vec<RelicId> {
         let mut rng = GameRng::seeded(seed);
-        tribute_offer(&RunPerformance::default(), owned, &mut rng)
+        tribute_offer(&CHAMPION, owned, &TributeOdds::default(), &mut rng)
+    }
+
+    fn offered_share(performance: RunPerformance, rarity: RelicRarity) -> f32 {
+        let odds = TributeOdds::default();
+        let mut rng = GameRng::seeded(9);
+        let offers: Vec<RelicId> = (0..400)
+            .flat_map(|_| tribute_offer(&performance, &[], &odds, &mut rng))
+            .collect();
+        let matching = offers.iter().filter(|r| r.rarity() == rarity).count();
+        matching as f32 / offers.len() as f32
+    }
+
+    #[test]
+    fn a_short_run_gives_almost_only_commons() {
+        let short = run_performance(2, false, 0);
+        let weights = rarity_weights(&short, &TributeOdds::default());
+        assert!(weights.share(RelicRarity::Common) > 0.85);
+        assert!(weights.share(RelicRarity::Legendary) < 0.03);
+        assert!(offered_share(short, RelicRarity::Common) > 0.8);
+    }
+
+    #[test]
+    fn victory_and_crest_raise_rares_and_legendaries() {
+        let odds = TributeOdds::default();
+        let lost = rarity_weights(&run_performance(14, false, 0), &odds);
+        let won = rarity_weights(&run_performance(15, true, 0), &odds);
+        let crested = rarity_weights(
+            &RunPerformance {
+                crest: 3,
+                ..run_performance(15, true, 0)
+            },
+            &odds,
+        );
+        for rarity in [RelicRarity::Rare, RelicRarity::Legendary] {
+            assert!(won.share(rarity) > lost.share(rarity));
+            assert!(crested.share(rarity) > won.share(rarity));
+        }
+        assert!(won.share(RelicRarity::Common) < 0.6);
+        let short = run_performance(2, false, 0);
+        assert!(
+            offered_share(CHAMPION, RelicRarity::Legendary)
+                > offered_share(short, RelicRarity::Legendary) * 4.0
+        );
+    }
+
+    #[test]
+    fn more_rounds_won_mean_better_odds() {
+        let odds = TributeOdds::default();
+        let early = rarity_weights(&run_performance(3, false, 0), &odds);
+        let late = rarity_weights(&run_performance(12, false, 0), &odds);
+        assert!(late.share(RelicRarity::Rare) > early.share(RelicRarity::Rare));
+        assert!(late.share(RelicRarity::Common) < early.share(RelicRarity::Common));
     }
 
     #[test]
@@ -152,14 +313,15 @@ mod tests {
     #[test]
     fn performance_counts_the_rounds_won_and_the_victory() {
         assert_eq!(
-            run_performance(6, false),
+            run_performance(6, false, 0),
             RunPerformance {
                 rounds_won: 5,
                 victory: false,
                 crest: 0,
             }
         );
-        assert!(run_performance(15, true).victory);
+        assert!(run_performance(15, true, 0).victory);
+        assert_eq!(run_performance(15, true, 4).crest, 4);
     }
 
     fn lose_the_run(sim: &mut Sim) {
