@@ -48,6 +48,8 @@ impl Plugin for GameLogicPlugin {
                 crate::combat::CombatPlugin,
                 crate::ai::AiPlugin,
                 crate::troops::TroopsPlugin,
+                crate::tower::TowerPlugin,
+                crate::repair::RepairPlugin,
             ));
         if !app.world().contains_resource::<GameRng>() {
             app.insert_resource(GameRng::from_clock());

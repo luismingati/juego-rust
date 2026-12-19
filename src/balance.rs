@@ -84,6 +84,13 @@ pub struct BuildingStats {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TowerStats {
+    pub damage: f32,
+    pub range: f32,
+    pub attack_interval: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TrainStats {
     pub gold_cost: u32,
     pub train_secs: f32,
@@ -127,6 +134,10 @@ pub struct Balance {
     pub archery: BuildingStats,
     pub monastery: BuildingStats,
     pub foundation_health: f32,
+    pub tower_attack: TowerStats,
+    pub repair_health_per_sec: f32,
+    pub repair_wood_per_health: f32,
+    pub demolish_refund_fraction: f32,
     pub pawn_training: TrainStats,
     pub warrior_training: TrainStats,
     pub lancer_training: TrainStats,
@@ -242,6 +253,14 @@ impl Default for Balance {
                 max_health: 500.0,
             },
             foundation_health: 40.0,
+            tower_attack: TowerStats {
+                damage: 10.0,
+                range: 7.0 * TILE,
+                attack_interval: 1.1,
+            },
+            repair_health_per_sec: 12.0,
+            repair_wood_per_health: 0.1,
+            demolish_refund_fraction: 0.5,
             pawn_training: TrainStats {
                 gold_cost: 25,
                 train_secs: 8.0,

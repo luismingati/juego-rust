@@ -67,7 +67,11 @@ pub enum BuildingKind {
 }
 
 impl BuildingKind {
-    pub const BUILDABLE: [BuildingKind; 2] = [BuildingKind::House, BuildingKind::Barracks];
+    pub const BUILDABLE: [BuildingKind; 3] = [
+        BuildingKind::House,
+        BuildingKind::Barracks,
+        BuildingKind::Tower,
+    ];
 
     pub fn trains(self) -> &'static [UnitKind] {
         match self {

@@ -14,11 +14,13 @@ pub mod grid;
 pub mod hud;
 pub mod map;
 pub mod orders;
+pub mod repair;
 pub mod rng;
 pub mod selection;
 #[cfg(test)]
 pub mod sim;
 pub mod sprites;
+pub mod tower;
 pub mod troops;
 pub mod units;
 pub mod waves;

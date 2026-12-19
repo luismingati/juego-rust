@@ -13,6 +13,7 @@ use crate::economy::{Source, Stockpile, footprint_rect};
 use crate::grid::Grid;
 use crate::map::Footprint;
 use crate::orders::{Order, OrderKind};
+use crate::repair::{can_demolish, demolish_refund};
 use crate::selection::{Selected, WorldInput, cursor_world};
 use crate::units::{Unit, UnitKind};
 
@@ -65,6 +66,7 @@ enum CommandAction {
     Train { building: Entity, unit: UnitKind },
     CancelTraining { building: Entity, index: usize },
     CancelFoundation(Entity),
+    Demolish(Entity),
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -382,6 +384,30 @@ fn spawn_building_panel(
         ));
     }
     spawn_hint(commands, info);
+    spawn_training_controls(commands, root, balance, entity, kind, queue);
+    if can_demolish(kind, false) {
+        let refund = demolish_refund(
+            balance.building(kind).wood_cost,
+            balance.demolish_refund_fraction,
+        );
+        spawn_button(
+            commands,
+            root,
+            CommandAction::Demolish(entity),
+            ["Demolir".to_owned(), format!("+{}", wood_label(refund))],
+            104.0,
+        );
+    }
+}
+
+fn spawn_training_controls(
+    commands: &mut Commands,
+    root: Entity,
+    balance: &Balance,
+    entity: Entity,
+    kind: BuildingKind,
+    queue: &[UnitKind],
+) {
     if kind.trains().is_empty() {
         return;
     }
@@ -436,7 +462,9 @@ fn is_enabled(
                 && population.has_room()
                 && !queue_full
         }
-        CommandAction::CancelTraining { .. } | CommandAction::CancelFoundation(_) => true,
+        CommandAction::CancelTraining { .. }
+        | CommandAction::CancelFoundation(_)
+        | CommandAction::Demolish(_) => true,
     }
 }
 
@@ -540,6 +568,7 @@ fn press_command_button(
             OrderKind::CancelTraining { building, index }
         }
         CommandAction::CancelFoundation(entity) => OrderKind::CancelFoundation(entity),
+        CommandAction::Demolish(entity) => OrderKind::Demolish(entity),
     };
     orders.write(Order {
         units: Vec::new(),

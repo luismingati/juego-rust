@@ -34,6 +34,8 @@ pub enum OrderKind {
     Train { building: Entity, unit: UnitKind },
     CancelTraining { building: Entity, index: usize },
     SetRallyPoint { building: Entity, point: Vec2 },
+    Repair(Entity),
+    Demolish(Entity),
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -106,7 +108,9 @@ fn apply_orders(
             | OrderKind::CancelFoundation(_)
             | OrderKind::Train { .. }
             | OrderKind::CancelTraining { .. }
-            | OrderKind::SetRallyPoint { .. } => continue,
+            | OrderKind::SetRallyPoint { .. }
+            | OrderKind::Repair(_)
+            | OrderKind::Demolish(_) => continue,
         };
         let positioned: Vec<(Entity, Vec2)> = order
             .units

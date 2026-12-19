@@ -2,10 +2,13 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::PrimaryWindow;
 
-use crate::buildings::{Building, BuildingKind};
+use crate::balance::Balance;
+use crate::buildings::{Building, BuildingKind, spawn_building};
 use crate::camera::MainCamera;
+use crate::combat::Health;
 use crate::command_bar::{FallbackCursor, Placement};
 use crate::economy::{ResourceKind, Source, Stockpile, nearest_within};
+use crate::grid::Grid;
 use crate::map::{TILE, tile_to_world};
 use crate::orders::{Order, OrderKind};
 use crate::selection::{Selected, cursor_world};
@@ -25,6 +28,7 @@ impl Plugin for DebugPlugin {
             Ok("build") => Some(Demo::Build),
             Ok("place") => Some(Demo::Place(DEMO_FREE_SPOT)),
             Ok("place-blocked") => Some(Demo::Place(DEMO_BLOCKED_SPOT)),
+            Ok("tower") => Some(Demo::Tower),
             Ok(_) => Some(Demo::Move),
             Err(_) => None,
         };
@@ -42,7 +46,7 @@ impl Plugin for DebugPlugin {
             capture_frame,
             frame: 0,
         })
-        .add_systems(Update, run_screenshot_plan);
+        .add_systems(Update, (run_screenshot_plan, run_tower_demo));
     }
 }
 
@@ -53,6 +57,7 @@ enum Demo {
     Units,
     Build,
     Place((f32, f32)),
+    Tower,
 }
 
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
@@ -88,6 +93,9 @@ const DEMO_EXTRA_WOOD: u32 = 100;
 const DEMO_FREE_SPOT: (f32, f32) = (14.0, 11.0);
 const DEMO_BLOCKED_SPOT: (f32, f32) = (6.0, 10.0);
 const DEMO_BARRACKS_TILE: IVec2 = IVec2::new(12, 8);
+const DEMO_TOWER_TILE: IVec2 = IVec2::new(12, 8);
+const DEMO_DAMAGED_HOUSE_TILE: IVec2 = IVec2::new(9, 6);
+const DEMO_TOWER_ENEMIES: (f32, f32) = (17.5, 9.5);
 
 fn spawn_squad(commands: &mut Commands, kind: UnitKind, team: Team, center: Vec2) {
     let faction = match team {
@@ -150,6 +158,51 @@ const DEFAULT_CAPTURE_FRAME: u32 = 240;
 const EXIT_DELAY: u32 = 60;
 const DEMO_GATHER_ORDER: [ResourceKind; 3] =
     [ResourceKind::Gold, ResourceKind::Wood, ResourceKind::Meat];
+
+fn run_tower_demo(
+    mut commands: Commands,
+    plan: Res<ScreenshotPlan>,
+    balance: Res<Balance>,
+    mut grid: ResMut<Grid>,
+    units: Query<(Entity, &UnitKind, &Team)>,
+    mut orders: MessageWriter<Order>,
+) {
+    if plan.demo != Some(Demo::Tower) || plan.frame != COMBAT_DEMO_FRAME {
+        return;
+    }
+    let tower = spawn_building(
+        &mut commands,
+        &mut grid,
+        &balance,
+        BuildingKind::Tower,
+        DEMO_TOWER_TILE,
+        0,
+    );
+    commands.entity(tower).insert(Selected);
+    let house = spawn_building(
+        &mut commands,
+        &mut grid,
+        &balance,
+        BuildingKind::House,
+        DEMO_DAMAGED_HOUSE_TILE,
+        1,
+    );
+    let mut wounded = Health::full(balance.house.max_health);
+    wounded.current *= 0.3;
+    commands.entity(house).insert(wounded);
+    let enemies = tile_to_world(DEMO_TOWER_ENEMIES.0, DEMO_TOWER_ENEMIES.1);
+    spawn_squad(&mut commands, UnitKind::Warrior, Team::Enemy, enemies);
+    let pawns: Vec<Entity> = units
+        .iter()
+        .filter(|(_, kind, team)| **kind == UnitKind::Pawn && **team == Team::Player)
+        .map(|(e, ..)| e)
+        .take(2)
+        .collect();
+    orders.write(Order {
+        units: pawns,
+        kind: OrderKind::Repair(house),
+    });
+}
 
 fn run_screenshot_plan(
     mut commands: Commands,
