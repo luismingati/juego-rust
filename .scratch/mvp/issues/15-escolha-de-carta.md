@@ -6,13 +6,11 @@ Spec: [MVP jogável](../spec.md)
 
 **Blocked by:** 11, 14
 
-**Status:** ready-for-agent
+**Status:** done
 
-Parcial: núcleo puro (catálogo, coleção, gerador de oferta, preços) feito em `cards.rs`; falta integração, tela e efeitos.
-
-- [ ] Testes unitários: regra das rodadas 1–3, máximo de 2 por tipo, raridade com contador de azar, filtro, peso de sinergia, Dádiva de reserva, preço crescente da troca.
-- [ ] Teste de simulação: com semente fixa, a oferta é reproduzível.
-- [ ] Teste de simulação: escolher Arquearia libera a construção; o Desbloqueio não volta a ser oferecido.
-- [ ] Teste de simulação: cada Dádiva aplica seu efeito (recursos, 2 peões acima do limite, vida do castelo).
-- [ ] Teste de simulação: trocar a oferta cobra o preço certo; pular dá ouro.
-- [ ] No jogo, a tela de cartas aparece após o resumo e a Preparação seguinte começa após a escolha.
+- [x] Testes unitários: regra das rodadas 1–3, máximo de 2 por tipo, raridade com contador de azar, filtro, peso de sinergia, Dádiva de reserva, preço crescente da troca.
+- [x] Teste de simulação: com semente fixa, a oferta é reproduzível.
+- [x] Teste de simulação: escolher Arquearia libera a construção; o Desbloqueio não volta a ser oferecido.
+- [x] Teste de simulação: cada Dádiva aplica seu efeito (recursos, 2 peões acima do limite, vida do castelo).
+- [x] Teste de simulação: trocar a oferta cobra o preço certo; pular dá ouro.
+- [x] No jogo, a tela de cartas aparece após o resumo e a Preparação seguinte começa após a escolha.

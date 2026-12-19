@@ -70,6 +70,7 @@ impl Plugin for GameLogicPlugin {
                     crate::troops::TroopsPlugin,
                     crate::unlocks::UnlocksPlugin,
                     crate::card_effects::CardEffectsPlugin,
+                    crate::card_offer::CardOfferPlugin,
                     crate::tower::TowerPlugin,
                     crate::repair::RepairPlugin,
                     crate::modifiers::ModifiersPlugin,
@@ -112,6 +113,7 @@ impl Plugin for GameViewPlugin {
                 crate::round_view::RoundViewPlugin,
                 crate::summary_view::SummaryViewPlugin,
                 crate::shelter::ShelterViewPlugin,
+                crate::card_view::CardViewPlugin,
             ),
         ));
     }
