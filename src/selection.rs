@@ -2,8 +2,9 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::camera::MainCamera;
+use crate::economy::Source;
 use crate::orders::{Order, OrderKind};
-use crate::units::{Team, Unit};
+use crate::units::{Team, Unit, UnitKind};
 
 pub struct SelectionPlugin;
 
@@ -124,6 +125,8 @@ fn select_units(
     }
 }
 
+const SOURCE_CLICK_RADIUS: f32 = 48.0;
+const SOURCE_BODY_OFFSET: Vec2 = Vec2::new(0.0, 24.0);
 pub const ATTACK_MOVE_KEY: KeyCode = KeyCode::KeyA;
 const STOP_KEY: KeyCode = KeyCode::KeyX;
 const HOLD_KEY: KeyCode = KeyCode::KeyH;
@@ -133,7 +136,8 @@ fn order_move(
     keys: Res<ButtonInput<KeyCode>>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: CameraQuery,
-    selected: Query<Entity, (With<Selected>, With<Unit>)>,
+    selected: Query<(Entity, &UnitKind), (With<Selected>, With<Unit>)>,
+    sources: Query<(Entity, &Transform), With<Source>>,
     mut orders: MessageWriter<Order>,
 ) {
     if !buttons.just_pressed(MouseButton::Right) {
@@ -143,14 +147,22 @@ fn order_move(
     let Some(target) = cursor_world(&window, camera, camera_transform) else {
         return;
     };
-    let units: Vec<Entity> = selected.iter().collect();
+    let units: Vec<Entity> = selected.iter().map(|(e, _)| e).collect();
     if units.is_empty() {
         return;
     }
-    let kind = if keys.pressed(ATTACK_MOVE_KEY) {
-        OrderKind::AttackMove(target)
-    } else {
-        OrderKind::Move(target)
+    let has_pawn = selected.iter().any(|(_, kind)| *kind == UnitKind::Pawn);
+    let clicked_source = closest_within(
+        target,
+        SOURCE_CLICK_RADIUS,
+        sources
+            .iter()
+            .map(|(e, t)| (e, t.translation.truncate() + SOURCE_BODY_OFFSET)),
+    );
+    let kind = match clicked_source {
+        Some(source) if has_pawn => OrderKind::Gather(source),
+        _ if keys.pressed(ATTACK_MOVE_KEY) => OrderKind::AttackMove(target),
+        _ => OrderKind::Move(target),
     };
     orders.write(Order { units, kind });
 }

@@ -6,10 +6,10 @@ Spec: [MVP jogável](../spec.md)
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Teste de simulação: peão coletando madeira e carne entrega ao estoque correto.
-- [ ] Teste de simulação: ao esgotar a fonte, o peão passa para a mais próxima do mesmo tipo.
-- [ ] Teste de simulação: sem fonte do mesmo tipo por perto, o peão fica parado.
-- [ ] Teste unitário: estágio visual da pedra de ouro em função da quantidade restante.
-- [ ] No jogo, a pedra encolhe, a árvore vira toco e a ovelha some.
+- [x] Teste de simulação: peão coletando madeira e carne entrega ao estoque correto.
+- [x] Teste de simulação: ao esgotar a fonte, o peão passa para a mais próxima do mesmo tipo.
+- [x] Teste de simulação: sem fonte do mesmo tipo por perto, o peão fica parado.
+- [x] Teste unitário: estágio visual da pedra de ouro em função da quantidade restante.
+- [x] No jogo, a pedra encolhe, a árvore vira toco e a ovelha some.

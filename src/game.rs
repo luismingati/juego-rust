@@ -41,6 +41,7 @@ impl Plugin for GameLogicPlugin {
             )
             .add_plugins((
                 crate::map::MapPlugin,
+                crate::economy::EconomyPlugin,
                 crate::orders::OrdersPlugin,
                 crate::units::UnitsPlugin,
                 crate::combat::CombatPlugin,
@@ -62,6 +63,8 @@ impl Plugin for GameViewPlugin {
             crate::camera::CameraPlugin,
             crate::units::UnitsViewPlugin,
             crate::combat::CombatViewPlugin,
+            crate::economy::EconomyViewPlugin,
+            crate::hud::HudPlugin,
             crate::selection::SelectionPlugin,
             crate::debug::DebugPlugin,
         ));

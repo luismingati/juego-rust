@@ -3,6 +3,7 @@ use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::PrimaryWindow;
 
 use crate::camera::MainCamera;
+use crate::economy::{ResourceKind, Source, nearest_within};
 use crate::map::{TILE, tile_to_world};
 use crate::orders::{Order, OrderKind};
 use crate::selection::{Selected, cursor_world};
@@ -21,6 +22,10 @@ impl Plugin for DebugPlugin {
             Ok(_) => Some(Demo::Move),
             Err(_) => None,
         };
+        let capture_frame = std::env::var("JUEGO_CAPTURE_FRAME")
+            .ok()
+            .and_then(|f| f.parse().ok())
+            .unwrap_or(DEFAULT_CAPTURE_FRAME);
         let zoom = std::env::var("JUEGO_ZOOM")
             .ok()
             .and_then(|z| z.parse().ok());
@@ -28,6 +33,7 @@ impl Plugin for DebugPlugin {
             path,
             demo,
             zoom,
+            capture_frame,
             frame: 0,
         })
         .add_systems(Update, run_screenshot_plan);
@@ -79,19 +85,23 @@ fn spawn_enemies_at_cursor(
 struct ScreenshotPlan {
     path: String,
     demo: Option<Demo>,
+    capture_frame: u32,
     zoom: Option<f32>,
     frame: u32,
 }
 
 const COMBAT_DEMO_FRAME: u32 = 30;
 const DEMO_FRAME: u32 = 200;
-const CAPTURE_FRAME: u32 = 240;
-const EXIT_FRAME: u32 = 300;
+const DEFAULT_CAPTURE_FRAME: u32 = 240;
+const EXIT_DELAY: u32 = 60;
+const DEMO_GATHER_ORDER: [ResourceKind; 3] =
+    [ResourceKind::Gold, ResourceKind::Wood, ResourceKind::Meat];
 
 fn run_screenshot_plan(
     mut commands: Commands,
     mut plan: ResMut<ScreenshotPlan>,
     units: Query<(Entity, &UnitKind, &Team, &Transform)>,
+    sources: Query<(Entity, &Source, &Transform)>,
     mut projection: Single<&mut Projection, With<MainCamera>>,
     mut exit: MessageWriter<AppExit>,
     mut orders: MessageWriter<Order>,
@@ -108,27 +118,39 @@ fn run_screenshot_plan(
             spawn_red_squad(&mut commands, center);
         }
         DEMO_FRAME if plan.demo == Some(Demo::Move) => {
+            let mut pawn_index = 0;
             for (entity, kind, _, transform) in units.iter().filter(|u| *u.2 == Team::Player) {
                 match kind {
                     UnitKind::Warrior => {
                         commands.entity(entity).insert(Selected);
                     }
                     UnitKind::Pawn => {
-                        let target = transform.translation.truncate() + Vec2::new(-400.0, 0.0);
-                        orders.write(Order {
-                            units: vec![entity],
-                            kind: OrderKind::Move(target),
-                        });
+                        let wanted = DEMO_GATHER_ORDER[pawn_index % DEMO_GATHER_ORDER.len()];
+                        pawn_index += 1;
+                        let candidates = sources
+                            .iter()
+                            .filter(|(_, source, _)| source.kind == wanted)
+                            .map(|(e, _, t)| (e, t.translation.truncate()));
+                        if let Some(source) = nearest_within(
+                            transform.translation.truncate(),
+                            f32::INFINITY,
+                            candidates,
+                        ) {
+                            orders.write(Order {
+                                units: vec![entity],
+                                kind: OrderKind::Gather(source),
+                            });
+                        }
                     }
                 }
             }
         }
-        CAPTURE_FRAME => {
+        frame if frame == plan.capture_frame => {
             commands
                 .spawn(Screenshot::primary_window())
                 .observe(save_to_disk(plan.path.clone()));
         }
-        EXIT_FRAME => {
+        frame if frame == plan.capture_frame + EXIT_DELAY => {
             exit.write(AppExit::Success);
         }
         _ => {}

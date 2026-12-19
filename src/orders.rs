@@ -26,6 +26,7 @@ pub enum OrderKind {
     AttackMove(Vec2),
     Stop,
     HoldPosition,
+    Gather(Entity),
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -92,6 +93,7 @@ fn apply_orders(
                 }
                 continue;
             }
+            OrderKind::Gather(_) => continue,
         };
         let positioned: Vec<(Entity, Vec2)> = order
             .units

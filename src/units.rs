@@ -4,6 +4,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::balance::Balance;
+use crate::economy::{Carrying, Gathering, ResourceKind, pawn_anim};
 use crate::game::{GameSet, Scenario};
 use crate::grid::{Grid, tile_center, world_to_tile};
 use crate::map::{tile_to_world, walkable_rect};
@@ -142,7 +143,7 @@ pub fn spawn_player_unit(commands: &mut Commands, kind: UnitKind, pos: Vec2) -> 
 }
 
 fn spawn_starting_units(mut commands: Commands) {
-    let warriors = [(9.0, 10.5), (10.0, 10.0), (9.0, 8.5), (10.0, 8.0)];
+    let warriors = [(10.0, 10.0), (10.0, 8.5)];
     let pawns = [(7.0, 6.5), (8.5, 6.0), (5.5, 6.0)];
     for (x, y) in warriors {
         spawn_player_unit(&mut commands, UnitKind::Warrior, tile_to_world(x, y));
@@ -299,6 +300,10 @@ pub enum UnitAnim {
     Idle,
     Run,
     Attack,
+    RunTool(ResourceKind),
+    Work(ResourceKind),
+    IdleCarry(ResourceKind),
+    RunCarry(ResourceKind),
 }
 
 #[derive(Component, Clone, Debug)]
@@ -309,13 +314,27 @@ pub fn unit_anim_duration(kind: UnitKind, anim: UnitAnim) -> f32 {
 }
 
 pub fn unit_anim_file(kind: UnitKind, anim: UnitAnim) -> (&'static str, usize) {
+    use ResourceKind::{Gold, Meat, Wood};
     match (kind, anim) {
         (UnitKind::Pawn, UnitAnim::Idle) => ("Pawn/Pawn_Idle.png", 8),
         (UnitKind::Pawn, UnitAnim::Run) => ("Pawn/Pawn_Run.png", 6),
         (UnitKind::Pawn, UnitAnim::Attack) => ("Pawn/Pawn_Idle.png", 8),
+        (UnitKind::Pawn, UnitAnim::RunTool(Wood)) => ("Pawn/Pawn_Run Axe.png", 6),
+        (UnitKind::Pawn, UnitAnim::RunTool(Gold)) => ("Pawn/Pawn_Run Pickaxe.png", 6),
+        (UnitKind::Pawn, UnitAnim::RunTool(Meat)) => ("Pawn/Pawn_Run Knife.png", 6),
+        (UnitKind::Pawn, UnitAnim::Work(Wood)) => ("Pawn/Pawn_Interact Axe.png", 6),
+        (UnitKind::Pawn, UnitAnim::Work(Gold)) => ("Pawn/Pawn_Interact Pickaxe.png", 6),
+        (UnitKind::Pawn, UnitAnim::Work(Meat)) => ("Pawn/Pawn_Interact Knife.png", 4),
+        (UnitKind::Pawn, UnitAnim::IdleCarry(Wood)) => ("Pawn/Pawn_Idle Wood.png", 8),
+        (UnitKind::Pawn, UnitAnim::IdleCarry(Gold)) => ("Pawn/Pawn_Idle Gold.png", 8),
+        (UnitKind::Pawn, UnitAnim::IdleCarry(Meat)) => ("Pawn/Pawn_Idle Meat.png", 8),
+        (UnitKind::Pawn, UnitAnim::RunCarry(Wood)) => ("Pawn/Pawn_Run Wood.png", 6),
+        (UnitKind::Pawn, UnitAnim::RunCarry(Gold)) => ("Pawn/Pawn_Run Gold.png", 6),
+        (UnitKind::Pawn, UnitAnim::RunCarry(Meat)) => ("Pawn/Pawn_Run Meat.png", 6),
         (UnitKind::Warrior, UnitAnim::Idle) => ("Warrior/Warrior_Idle.png", 8),
         (UnitKind::Warrior, UnitAnim::Run) => ("Warrior/Warrior_Run.png", 6),
         (UnitKind::Warrior, UnitAnim::Attack) => ("Warrior/Warrior_Attack1.png", 4),
+        (UnitKind::Warrior, _) => ("Warrior/Warrior_Run.png", 6),
     }
 }
 
@@ -381,15 +400,28 @@ fn sync_unit_animation(
             &mut FrameAnimation,
             Has<Path>,
             Has<AttackPose>,
+            Option<&Gathering>,
+            Option<&Carrying>,
         ),
         With<Unit>,
     >,
 ) {
-    for (kind, faction, mut current, mut sprite, mut animation, moving, attacking) in &mut query {
-        let wanted = match (attacking, moving) {
-            (true, _) => UnitAnim::Attack,
-            (false, true) => UnitAnim::Run,
-            (false, false) => UnitAnim::Idle,
+    for (
+        kind,
+        faction,
+        mut current,
+        mut sprite,
+        mut animation,
+        moving,
+        attacking,
+        gathering,
+        carrying,
+    ) in &mut query
+    {
+        let wanted = if attacking {
+            UnitAnim::Attack
+        } else {
+            pawn_anim(moving, gathering, carrying)
         };
         if *current == wanted {
             continue;

@@ -6,10 +6,10 @@ Spec: [MVP jogável](../spec.md)
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Teste de simulação: um peão coletando por N segundos entrega o ouro esperado ao estoque, segundo os números de balanceamento.
-- [ ] Teste de simulação: peão sem ordem não coleta.
-- [ ] A pedra de ouro perde a quantidade coletada.
-- [ ] O estado inicial da run é castelo, 3 peões, 2 guerreiros e os recursos iniciais do balanceamento.
-- [ ] No jogo, o peão alterna as animações de andar, trabalhar e carregar, e a faixa de recursos atualiza.
+- [x] Teste de simulação: um peão coletando por N segundos entrega o ouro esperado ao estoque, segundo os números de balanceamento.
+- [x] Teste de simulação: peão sem ordem não coleta.
+- [x] A pedra de ouro perde a quantidade coletada.
+- [x] O estado inicial da run é castelo, 3 peões, 2 guerreiros e os recursos iniciais do balanceamento.
+- [x] No jogo, o peão alterna as animações de andar, trabalhar e carregar, e a faixa de recursos atualiza.
