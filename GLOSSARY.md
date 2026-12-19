@@ -68,6 +68,14 @@ _Evitar_: pelotão, grupo, time
 Os inimigos de uma rodada; fica mais forte a cada rodada e a última traz um chefe.
 _Evitar_: horda, leva
 
+**Investida**:
+Cada grupo de inimigos que entra em sequência dentro de uma mesma Onda.
+_Evitar_: leva, horda, grupo
+
+**Papel**:
+A conduta de um inimigo na Batalha, independente do seu tipo: comum (enfrenta as tropas), Corredor (ignora as tropas e vai ao castelo) ou Sitiante (prioriza torres e construções); a Facção define a proporção de cada Papel.
+_Evitar_: classe, comportamento, tipo
+
 **Facção**:
 A cor e a composição de uma Onda; o jogador escolhe a facção da próxima rodada no Espólio.
 _Evitar_: reino inimigo, time
@@ -75,6 +83,30 @@ _Evitar_: reino inimigo, time
 **Vazamento**:
 O dano que o castelo sofre quando todas as tropas do jogador caem e ainda restam inimigos.
 _Evitar_: dano residual, overflow
+
+**Linha de reunião**:
+A linha à frente do Tabuleiro onde a linha de frente das tropas espera a Onda e para onde volta quando não há inimigo a interceptar.
+_Evitar_: rally, ponto de encontro, base
+
+**Zona de interceptação**:
+A faixa além da Linha de reunião até onde as tropas avançam para enfrentar inimigos; quem passa dela rumo ao castelo faz as tropas recuarem para defendê-lo.
+_Evitar_: alcance, área de ataque
+
+**Linha de frente**:
+Os guerreiros e lanceiros de um lado, que formam a parede do Choque de linhas.
+_Evitar_: vanguarda, tanques
+
+**Retaguarda**:
+Os arqueiros e monges, que ficam atrás da Linha de frente e não lutam corpo a corpo.
+_Evitar_: backline, suporte
+
+**Choque de linhas**:
+O encontro das frentes dos dois lados, em que cada um empurra o outro e a frente mais pesada faz a outra recuar aos poucos.
+_Evitar_: bolo, tumulto, melee
+
+**Peso**:
+A força com que uma unidade empurra e resiste no Choque de linhas; depende do tipo da unidade.
+_Evitar_: massa, força, empurrão
 
 ## Economia
 
@@ -145,3 +177,4 @@ _Evitar_: dificuldade, ascensão, coroa, heat
 ## Ambiguidades resolvidas
 
 - "Casa" é só a linhagem escolhida no Conselho. A construção que dá +1 tropa aos vizinhos se chama **Alojamento**.
+- "Horda" é a Onda; cada grupo que entra em sequência dentro dela é uma **Investida**.
