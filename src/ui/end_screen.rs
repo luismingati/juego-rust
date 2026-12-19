@@ -4,12 +4,14 @@ use bevy::ui_widgets::Activate;
 
 use crate::cards::decrees::Decrees;
 use crate::core::balance::Balance;
+use crate::meta::tribute::Tribute;
+use crate::meta::tribute_view::TributeSlot;
 use crate::rounds::restart::RestartRun;
 use crate::rounds::run_stats::{RunStats, TopDamage, format_play_time, rounds_survived};
 use crate::rounds::{RoundState, RunPhase};
 use crate::ui::kit::{
-    CREAM, INK, MUTED_INK, SHADE, Skin, Tint, Tone, bold_text, centered_text, full_screen_shade,
-    kit_button, skin_image, text,
+    CREAM, INK, KitButton, MUTED_INK, SHADE, Skin, Tint, Tone, bold_text, centered_text,
+    full_screen_shade, kit_button, set_button_enabled, skin_image, text,
 };
 use crate::ui::pointer::BlocksWorldPointer;
 
@@ -21,7 +23,8 @@ impl Plugin for EndScreenPlugin {
             .add_systems(OnEnter(RunPhase::Victory), show_victory)
             .add_systems(OnEnter(RunPhase::Defeat), show_defeat)
             .add_systems(OnExit(RunPhase::Victory), hide_end_screen)
-            .add_systems(OnExit(RunPhase::Defeat), hide_end_screen);
+            .add_systems(OnExit(RunPhase::Defeat), hide_end_screen)
+            .add_systems(Update, hold_play_again_for_tribute);
     }
 }
 
@@ -235,6 +238,14 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                             row.spawn(text("Decretos", 19.0, MUTED_INK));
                             row.spawn(text(decrees, 19.0, VALUE_INK));
                         });
+                    panel.spawn((
+                        TributeSlot,
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                    ));
                     panel
                         .spawn(Node {
                             column_gap: Val::Px(24.0),
@@ -302,9 +313,21 @@ fn spawn_button(
         .with_child(text(label, 22.0, CREAM));
 }
 
+fn hold_play_again_for_tribute(
+    tribute: Res<Tribute>,
+    mut buttons: Query<(&EndButton, &mut KitButton)>,
+) {
+    for (button, mut kit) in &mut buttons {
+        if *button == EndButton::PlayAgain {
+            set_button_enabled(&mut kit, !tribute.pending());
+        }
+    }
+}
+
 fn press_end_button(
     activate: On<Activate>,
     buttons: Query<&EndButton>,
+    tribute: Res<Tribute>,
     mut restart: MessageWriter<RestartRun>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -312,6 +335,7 @@ fn press_end_button(
         return;
     };
     match button {
+        EndButton::PlayAgain if tribute.pending() => {}
         EndButton::PlayAgain => {
             restart.write(RestartRun);
         }

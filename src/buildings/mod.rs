@@ -4,6 +4,8 @@ use bevy::sprite::Anchor;
 use crate::core::balance::Balance;
 use crate::core::grid::{Grid, footprint_rect, tile_center};
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::relics::loadout_effects;
 use crate::rounds::restart::RunSetup;
 use crate::units::Team;
 use crate::units::combat::Health;
@@ -97,14 +99,23 @@ pub fn spawn_building(
     entity
 }
 
-fn spawn_starting_castle(mut commands: Commands, mut grid: ResMut<Grid>, balance: Res<Balance>) {
-    spawn_building(
+fn spawn_starting_castle(
+    mut commands: Commands,
+    mut grid: ResMut<Grid>,
+    balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
+) {
+    let castle = spawn_building(
         &mut commands,
         &mut grid,
         &balance,
         BuildingKind::Castle,
         castle_min_tile(),
     );
+    let bonus = loadout_effects(&loadout, &balance).castle_health;
+    commands
+        .entity(castle)
+        .insert(Health::full(balance.castle.max_health + bonus));
 }
 
 fn destroy_buildings(

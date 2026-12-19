@@ -1,5 +1,7 @@
 use bevy::prelude::*;
 
+use crate::meta::relics::RelicId;
+
 pub struct LoadoutPlugin;
 
 impl Plugin for LoadoutPlugin {
@@ -9,7 +11,9 @@ impl Plugin for LoadoutPlugin {
 }
 
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
-pub struct RunLoadout {}
+pub struct RunLoadout {
+    pub relics: Vec<RelicId>,
+}
 
 #[cfg(test)]
 mod tests {

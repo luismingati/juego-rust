@@ -7,7 +7,11 @@ pub mod house_section_view;
 pub mod loadout;
 pub mod profile;
 pub mod profile_file;
+pub mod relic_card;
+pub mod relics;
 pub mod relics_section_view;
+pub mod tribute;
+pub mod tribute_view;
 
 pub struct MetaPlugin;
 
@@ -17,6 +21,8 @@ impl Plugin for MetaPlugin {
             profile::ProfilePlugin,
             loadout::LoadoutPlugin,
             council::CouncilPlugin,
+            relics::RelicsPlugin,
+            tribute::TributePlugin,
         ));
     }
 }
@@ -30,6 +36,7 @@ impl Plugin for MetaViewPlugin {
             house_section_view::HouseSectionViewPlugin,
             crest_section_view::CrestSectionViewPlugin,
             relics_section_view::RelicsSectionViewPlugin,
+            tribute_view::TributeViewPlugin,
         ));
     }
 }

@@ -43,6 +43,7 @@ JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=battle cargo run   # idem, no meio de 
 JUEGO_OFFSCREEN=1 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=victory cargo run   # renderiza fora da janela
 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_ZOOM=2 cargo run   # idem, com zoom inicial
 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=council cargo run   # captura o Conselho com um Perfil de exemplo
+JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=tribute cargo run   # captura o Tributo na tela de fim
 JUEGO_PROFILE=/tmp/perfil.txt cargo run             # joga com outro arquivo de Perfil
 ```
 

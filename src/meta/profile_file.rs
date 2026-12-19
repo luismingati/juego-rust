@@ -115,6 +115,7 @@ mod tests {
             runs_played: 5,
             victories: 1,
             best_round: 15,
+            ..Profile::default()
         };
         write_profile(&path, &profile).unwrap();
         assert_eq!(load_profile(&path), profile);

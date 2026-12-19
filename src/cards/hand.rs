@@ -12,6 +12,8 @@ use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::relics::loadout_effects;
 use crate::rounds::waves::{WaveBalance, WaveKind, wave_kind};
 use crate::rounds::{RoundState, RunPhase, begin_planning};
 use crate::units::combat::Health;
@@ -43,6 +45,7 @@ impl Plugin for HandPlugin {
 pub struct Hand {
     pub slots: Vec<Option<CardId>>,
     pub rerolls: u32,
+    pub free_rerolls: u32,
 }
 
 impl Hand {
@@ -50,6 +53,7 @@ impl Hand {
         Self {
             slots: cards.into_iter().map(Some).collect(),
             rerolls: 0,
+            free_rerolls: 0,
         }
     }
 
@@ -62,7 +66,10 @@ impl Hand {
     }
 
     pub fn reroll_price(&self, balance: &Balance) -> u32 {
-        reroll_price(self.rerolls, &balance.cards)
+        match self.rerolls.checked_sub(self.free_rerolls) {
+            Some(paid) => reroll_price(paid, &balance.cards),
+            None => 0,
+        }
     }
 }
 
@@ -124,8 +131,11 @@ impl Dealer<'_, '_> {
     }
 }
 
-pub(crate) fn deal_new_hand(mut dealer: Dealer, mut hand: ResMut<Hand>) {
-    *hand = Hand::dealt(dealer.deal());
+pub(crate) fn deal_new_hand(mut dealer: Dealer, loadout: Res<RunLoadout>, mut hand: ResMut<Hand>) {
+    *hand = Hand {
+        free_rerolls: loadout_effects(&loadout, &dealer.balance).free_rerolls,
+        ..Hand::dealt(dealer.deal())
+    };
 }
 
 fn discard_hand(mut hand: ResMut<Hand>) {
@@ -147,6 +157,7 @@ fn reroll_hand(
         let rerolls = hand.rerolls + 1;
         *hand = Hand {
             rerolls,
+            free_rerolls: hand.free_rerolls,
             ..Hand::dealt(dealer.deal())
         };
     }

@@ -339,6 +339,7 @@ mod tests {
             runs_played: 12,
             victories: 3,
             best_round: 15,
+            ..Profile::default()
         };
         assert_eq!(
             profile_lines(&profile),
