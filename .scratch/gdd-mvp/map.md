@@ -17,6 +17,7 @@ Um documento de design (GDD) da primeira versão jogável do jogo: uma run compl
 ## Decisions so far
 
 - [Formato geral do jogo](issues/01-formato-geral-do-jogo.md): rodada = Preparação (tempo real, cronômetro) → Cerco (ondas PvE, tropas com IA e ordens opcionais) → Escolha de carta (1 de 3); base persistente; castelo com vida; ~15 rodadas com chefe; 3 recursos, 5 unidades, construção livre, mapa fixo.
+- [Referências: ritmo de ondas e ofertas de cartas no gênero](issues/02-referencias-de-ritmo-e-ofertas.md): curva exponencial no início e linear depois, com picos de elite e respiros; preparação sem cronômetro é o padrão do gênero; ofertas 3 sem repetição, raridade com contador de azar, filtro de inúteis, peso para sinergias.
 - [Economia](issues/03-economia.md): madeira constrói, ouro treina, carne paga manutenção (sem carne → Fome); fontes finitas (ouro esgota, árvores e ovelhas renovam); peão faz viagens ao castelo em ciclo automático; casas aumentam o limite de população; renda fixa de ouro + ouro por abate; estoque ilimitado.
 
 ## Not yet specified

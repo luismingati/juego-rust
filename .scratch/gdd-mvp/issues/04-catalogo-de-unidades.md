@@ -1,7 +1,7 @@
 # Catálogo de unidades
 
 Type: grilling
-Status: open
+Status: claimed
 
 ## Question
 
