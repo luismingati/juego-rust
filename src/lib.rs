@@ -8,6 +8,7 @@ pub mod combat;
 pub mod command_bar;
 pub mod debug;
 pub mod economy;
+pub mod fonts;
 pub mod game;
 pub mod grid;
 pub mod hud;

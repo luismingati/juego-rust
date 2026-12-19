@@ -60,6 +60,7 @@ pub struct GameViewPlugin;
 impl Plugin for GameViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
+            crate::fonts::FontsPlugin,
             crate::sprites::SpritesPlugin,
             crate::map::MapViewPlugin,
             crate::camera::CameraPlugin,
