@@ -21,6 +21,7 @@ use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::{PauseState, RunPhase, StartBattle, battle_blocked};
 use crate::ui::decrees_view::decree_art;
+use crate::ui::hand_reveal::{CardPose, CardSide, HandReveal};
 use crate::ui::kit::{
     CREAM, INK, Icon, KitButton, MUTED_CREAM, Skin, Tint, Tone, WARNING_CREAM, bold_text,
     centered_text, hint_plate, icon, kit_button, set_button_enabled, set_display, set_text,
@@ -38,6 +39,7 @@ pub struct HandViewPlugin;
 impl Plugin for HandViewPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HandSelection>()
+            .init_resource::<HandReveal>()
             .add_observer(press_hand_button)
             .add_systems(Startup, spawn_hand_bar)
             .add_systems(
@@ -51,7 +53,9 @@ impl Plugin for HandViewPlugin {
                 Update,
                 (
                     forget_stale_selection,
+                    track_reveal,
                     rebuild_hand,
+                    animate_reveal,
                     refresh_hand_bar,
                     lift_cards,
                     highlight_lots.in_set(ChooseLotHighlights),
@@ -63,6 +67,11 @@ impl Plugin for HandViewPlugin {
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("hand")
         {
             app.add_systems(Update, run_hand_demo);
+        }
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("reveal")
+        {
+            app.add_systems(Update, run_reveal_demo.before(track_reveal));
         }
     }
 }
@@ -149,6 +158,16 @@ pub fn rarity_glow(rarity: Rarity) -> Option<(Color, f32)> {
         Rarity::Uncommon => Some((Color::srgba(0.62, 0.78, 0.91, 0.75), 16.0)),
         Rarity::Rare => Some((Color::srgba(0.96, 0.77, 0.26, 0.85), 24.0)),
     }
+}
+
+pub fn lit_glow(rarity: Rarity, glow: f32) -> Option<(Color, f32)> {
+    if glow <= 0.0 {
+        return None;
+    }
+    rarity_glow(rarity).map(|(color, blur)| {
+        let alpha = (color.alpha() * glow.min(1.0) + (glow - 1.0).max(0.0) * 0.15).min(1.0);
+        (color.with_alpha(alpha), blur * glow)
+    })
 }
 
 pub fn reroll_label(price: u32) -> String {
@@ -239,6 +258,15 @@ struct RerollLabel;
 #[derive(Component)]
 struct HandHint;
 
+#[derive(Component, Clone, Copy, Debug)]
+struct RevealedCard {
+    index: usize,
+    rarity: Option<Rarity>,
+}
+
+#[derive(Component, Clone, Copy, Debug)]
+struct CardBack(usize);
+
 const CARD_SIZE: Vec2 = Vec2::new(160.0, 220.0);
 pub const HAND_HEIGHT: f32 = CARD_SIZE.y + BAR_BOTTOM + SELECTED_LIFT;
 const CARD_GAP: f32 = 14.0;
@@ -255,6 +283,10 @@ const DISABLED_TINT: Color = Color::srgba(0.55, 0.55, 0.55, 1.0);
 const EMPTY_SLOT_COLOR: Color = Color::srgba(0.98, 0.93, 0.82, 0.12);
 const HINT_SIZE: f32 = 13.0;
 const LEVEL_UP_COLOR: Color = Color::srgb(0.55, 0.88, 1.0);
+const TREMOR_PX: f32 = 3.0;
+const TREMOR_RATE: f32 = 55.0;
+const BACK_CREST_SIZE: f32 = 56.0;
+const RIBBON_RISE: f32 = 16.0;
 
 fn spawn_hand_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
     let bar = commands
@@ -366,6 +398,61 @@ struct CardFace {
     price: u32,
     refusal: Option<Refusal>,
     selected: bool,
+    pose: CardPose,
+}
+
+fn glow_shadow(glow: Option<(Color, f32)>) -> BoxShadow {
+    match glow {
+        Some((color, blur)) => {
+            BoxShadow::new(color, Val::ZERO, Val::ZERO, Val::Px(2.0), Val::Px(blur))
+        }
+        None => BoxShadow::default(),
+    }
+}
+
+fn pose_transform(pose: CardPose, now: f32) -> UiTransform {
+    let shake = pose.tremor * TREMOR_PX * (now * TREMOR_RATE).sin();
+    UiTransform {
+        translation: Val2::px(shake, 0.0),
+        scale: Vec2::new(pose.flip, 1.0),
+        ..default()
+    }
+}
+
+fn back_display(pose: CardPose) -> Display {
+    match pose.side {
+        CardSide::Back => Display::Flex,
+        CardSide::Front => Display::None,
+    }
+}
+
+fn spawn_card_back(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    index: usize,
+    pose: CardPose,
+) {
+    parent
+        .spawn((
+            CardBack(index),
+            Node {
+                display: back_display(pose),
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                top: Val::Px(-RIBBON_RISE),
+                bottom: Val::Px(0.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            skin_image(asset_server, Skin::Wood),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            icon(asset_server, Icon::Shield, BACK_CREST_SIZE),
+            Pickable::IGNORE,
+        ));
 }
 
 fn spawn_empty_slot(parent: &mut ChildSpawnerCommands) {
@@ -387,22 +474,22 @@ fn spawn_card(
     asset_server: &AssetServer,
     index: usize,
     face: CardFace,
+    now: f32,
 ) {
     let def = card_def(face.card);
     let enabled = face.refusal.is_none();
     let tint = if enabled { Color::WHITE } else { DISABLED_TINT };
-    let shadow = match (face.selected, rarity_glow(def.rarity)) {
-        (true, _) => BoxShadow::new(
+    let glowing = (enabled && !face.selected).then_some(def.rarity);
+    let shadow = match glowing {
+        _ if face.selected => BoxShadow::new(
             SELECTED_BORDER,
             Val::ZERO,
             Val::ZERO,
             Val::Px(4.0),
             Val::Px(14.0),
         ),
-        (false, Some((color, blur))) if enabled => {
-            BoxShadow::new(color, Val::ZERO, Val::ZERO, Val::Px(2.0), Val::Px(blur))
-        }
-        _ => BoxShadow::default(),
+        Some(rarity) => glow_shadow(lit_glow(rarity, face.pose.glow)),
+        None => BoxShadow::default(),
     };
     let text_color = if enabled { CREAM } else { MUTED_CREAM };
     let mut paper = skin_image(asset_server, Skin::SpecialPaper);
@@ -423,6 +510,11 @@ fn spawn_card(
             },
             paper,
             shadow,
+            RevealedCard {
+                index,
+                rarity: glowing,
+            },
+            pose_transform(face.pose, now),
         ))
         .with_children(|body| {
             let mut ribbon = skin_image(asset_server, Skin::Ribbon(type_tint(def.card_type())));
@@ -431,7 +523,7 @@ fn spawn_card(
                 Node {
                     width: Val::Px(CARD_SIZE.x - 6.0),
                     height: Val::Px(40.0),
-                    margin: UiRect::top(Val::Px(-16.0)),
+                    margin: UiRect::top(Val::Px(-RIBBON_RISE)),
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
                     padding: UiRect::bottom(Val::Px(7.0)),
@@ -471,6 +563,7 @@ fn spawn_card(
                     footer.spawn(centered_text(face.price.to_string(), 18.0, price_color));
                 }
             });
+            spawn_card_back(body, asset_server, index, face.pose);
         });
 }
 
@@ -481,6 +574,8 @@ struct HandState<'w, 's> {
     board: Res<'w, Board>,
     cards: Res<'w, PlayerCards>,
     treasury: Res<'w, Treasury>,
+    reveal: Res<'w, HandReveal>,
+    time: Res<'w, Time<Real>>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
 }
 
@@ -490,6 +585,14 @@ impl HandState<'_, '_> {
             || self.board.is_changed()
             || self.treasury.is_changed()
             || self.cards.is_changed()
+    }
+
+    fn now(&self) -> f32 {
+        self.time.elapsed_secs()
+    }
+
+    fn face_up(&self, index: usize) -> bool {
+        self.reveal.pose(index, self.now()).face_up()
     }
 
     fn refusal(&self, card: CardId) -> Option<Refusal> {
@@ -519,6 +622,7 @@ impl HandState<'_, '_> {
                     price: card_price(card, &self.balance.cards),
                     refusal: self.refusal(card),
                     selected: selection.0 == Some(index),
+                    pose: self.reveal.pose(index, self.now()),
                 })
             })
             .collect()
@@ -538,15 +642,50 @@ fn rebuild_hand(
     let row = *row;
     commands.entity(row).despawn_children();
     let faces = state.faces(*selection);
+    let now = state.now();
     let server = asset_server.clone();
     commands.entity(row).with_children(|parent| {
         for (index, face) in faces.into_iter().enumerate() {
             match face {
-                Some(face) => spawn_card(parent, &server, index, face),
+                Some(face) => spawn_card(parent, &server, index, face, now),
                 None => spawn_empty_slot(parent),
             }
         }
     });
+}
+
+fn track_reveal(hand: Res<Hand>, time: Res<Time<Real>>, mut reveal: ResMut<HandReveal>) {
+    if hand.is_changed() {
+        reveal.observe(&hand, time.elapsed_secs());
+    }
+}
+
+fn animate_reveal(
+    reveal: Res<HandReveal>,
+    time: Res<Time<Real>>,
+    mut settling: Local<bool>,
+    mut cards: Query<(&RevealedCard, &mut UiTransform, &mut BoxShadow)>,
+    mut backs: Query<(&CardBack, &mut Node)>,
+) {
+    let now = time.elapsed_secs();
+    let animating = reveal.animating(now);
+    if !animating && !*settling {
+        return;
+    }
+    *settling = animating;
+    for (card, mut transform, mut shadow) in &mut cards {
+        let pose = reveal.pose(card.index, now);
+        transform.set_if_neq(pose_transform(pose, now));
+        if let Some(rarity) = card.rarity {
+            shadow.set_if_neq(glow_shadow(lit_glow(rarity, pose.glow)));
+        }
+    }
+    for (back, mut node) in &mut backs {
+        let display = back_display(reveal.pose(back.0, now));
+        if node.display != display {
+            node.display = display;
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -729,6 +868,9 @@ fn press_hand_button(
             let Some(card) = state.hand.card(index) else {
                 return;
             };
+            if !state.face_up(index) {
+                return;
+            }
             let click = card_click(
                 card_def(card).needs_lot(),
                 selection.0 == Some(index),
@@ -775,6 +917,7 @@ fn run_hand_demo(
     mut treasury: ResMut<Treasury>,
     mut selection: ResMut<HandSelection>,
     mut fallback: ResMut<FallbackCursor>,
+    mut reveal: ResMut<HandReveal>,
 ) {
     *frame += 1;
     if *frame != DEMO_FRAME {
@@ -785,9 +928,31 @@ fn run_hand_demo(
         crate::board::Construction::at_level(crate::board::ConstructionKind::Archery, 2),
     );
     *hand = Hand::dealt(DEMO_HAND.to_vec());
+    *reveal = HandReveal::settled(&hand);
     treasury.gold = DEMO_GOLD;
     selection.0 = Some(0);
     fallback.0 = Some(crate::board::lot_center(board.size(), Lot::new(0, 2)));
+}
+
+const REVEAL_DEMO_HAND: [CardId; 3] = [CardId::Barracks, CardId::Graveyard, CardId::Tower];
+const REVEAL_DEMO_ELAPSED: f32 = 1.1;
+
+fn run_reveal_demo(
+    mut frame: Local<u32>,
+    time: Res<Time<Real>>,
+    mut hand: ResMut<Hand>,
+    mut treasury: ResMut<Treasury>,
+    mut reveal: ResMut<HandReveal>,
+) {
+    *frame += 1;
+    if *frame < DEMO_FRAME {
+        return;
+    }
+    if *frame == DEMO_FRAME {
+        *hand = Hand::dealt(REVEAL_DEMO_HAND.to_vec());
+        treasury.gold = DEMO_GOLD;
+    }
+    *reveal = HandReveal::opened(&hand, time.elapsed_secs() - REVEAL_DEMO_ELAPSED);
 }
 
 #[cfg(test)]
@@ -825,6 +990,18 @@ mod tests {
         assert!(rarity_glow(Rarity::Common).is_none());
         assert!(rarity_glow(Rarity::Uncommon).is_some());
         assert!(rarity_glow(Rarity::Rare).is_some());
+    }
+
+    #[test]
+    fn the_reveal_glow_hides_settles_and_swells_the_rarity_glow() {
+        assert_eq!(lit_glow(Rarity::Rare, 0.0), None);
+        assert_eq!(lit_glow(Rarity::Rare, 1.0), rarity_glow(Rarity::Rare));
+        assert_eq!(lit_glow(Rarity::Common, 2.0), None);
+        let (_, settled_blur) = rarity_glow(Rarity::Rare).unwrap();
+        let (color, swollen_blur) = lit_glow(Rarity::Rare, 2.0).unwrap();
+        assert_eq!(swollen_blur, settled_blur * 2.0);
+        assert!(color.alpha() >= rarity_glow(Rarity::Rare).unwrap().0.alpha());
+        assert!(color.alpha() <= 1.0);
     }
 
     #[test]

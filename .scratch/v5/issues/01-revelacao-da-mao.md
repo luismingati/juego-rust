@@ -4,13 +4,20 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Função pura de pose: lado (verso/frente), escala do giro e intensidade do brilho por carta e instante, com começo escalonado por posição; testes em instantes-chave
-- [ ] A pose da Lendária desvira por último e tem pausa de suspense; testada na função
-- [ ] Função pura que detecta Mão nova (troca, nova rodada) e ignora carta jogada; testes
-- [ ] Instante de abertura guardado num recurso; cartas reconstruídas continuam a animação
-- [ ] Verso por cima da carta enquanto ela está virada; clique ignorado em carta virada
-- [ ] Pulso de brilho da Rara, que depois assenta no brilho normal de raridade
-- [ ] Demo `reveal` (Mão no meio da revelação, com uma Rara)
-- [ ] As demos `hand`, `upgrades` e `discard` capturam com a revelação terminada
+- [x] Função pura de pose: lado (verso/frente), escala do giro e intensidade do brilho por carta e instante, com começo escalonado por posição; testes em instantes-chave
+- [x] A pose da Lendária desvira por último e tem pausa de suspense; testada na função
+- [x] Função pura que detecta Mão nova (troca, nova rodada) e ignora carta jogada; testes
+- [x] Instante de abertura guardado num recurso; cartas reconstruídas continuam a animação
+- [x] Verso por cima da carta enquanto ela está virada; clique ignorado em carta virada
+- [x] Pulso de brilho da Rara, que depois assenta no brilho normal de raridade
+- [x] Demo `reveal` (Mão no meio da revelação, com uma Rara)
+- [x] As demos `hand`, `upgrades` e `discard` capturam com a revelação terminada
+
+**Notas da implementação:**
+- Lógica pura em `ui/hand_reveal.rs`: `reveal_pose(flourishes, index, elapsed)` devolve `CardPose { side, flip, glow, tremor }`; `Flourish::{Plain, Golden, Legendary}` (Rara vira `Golden`; `Legendary` já tem a pose: desvira depois das outras, após 0,7 s de tremor crescente). Mão de 3 comum termina em 1,4 s; a Rara pulsa mais 0,7 s.
+- `is_new_hand` compara com a Mão já mostrada: troca (contador `rerolls`) ou carta nova num espaço contam; jogar ou descartar não.
+- Recurso `HandReveal` guarda a Mão mostrada e o instante de abertura em `Time<Real>`; `rebuild_hand` recria as cartas já na pose atual e `animate_reveal` atualiza `UiTransform` (giro em X e tremor), o verso (`CardBack`, madeira com escudo, cobrindo também a fita) e o `BoxShadow` (`lit_glow`).
+- Clique em carta virada é ignorado em `press_hand_button` (`HandState::face_up`).
+- Demos `hand`, `upgrades` e `discard` usam `HandReveal::settled`; a demo `reveal` fixa a revelação em 1,1 s.
