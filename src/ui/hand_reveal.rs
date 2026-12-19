@@ -22,6 +22,7 @@ pub struct CardPose {
     pub flip: f32,
     pub glow: f32,
     pub tremor: f32,
+    pub beam: f32,
 }
 
 impl CardPose {
@@ -30,6 +31,7 @@ impl CardPose {
         flip: 1.0,
         glow: 0.0,
         tremor: 0.0,
+        beam: 0.0,
     };
 
     pub const SETTLED: Self = Self {
@@ -37,6 +39,7 @@ impl CardPose {
         flip: 1.0,
         glow: 1.0,
         tremor: 0.0,
+        beam: 0.0,
     };
 
     pub fn face_up(&self) -> bool {
@@ -55,6 +58,7 @@ pub fn is_new_hand(previous: &Hand, current: &Hand) -> bool {
 
 pub fn flourish(card: CardId) -> Flourish {
     match card_def(card).rarity {
+        Rarity::Legendary => Flourish::Legendary,
         Rarity::Rare => Flourish::Golden,
         Rarity::Common | Rarity::Uncommon => Flourish::Plain,
     }
@@ -105,6 +109,17 @@ impl HandReveal {
         }
     }
 
+    pub fn bursts_between(&self, before: f32, now: f32) -> bool {
+        let Some(opened_at) = self.opened_at else {
+            return false;
+        };
+        let flourishes = hand_flourishes(&self.shown);
+        (0..flourishes.len())
+            .filter(|index| flourishes[*index] == Flourish::Legendary)
+            .map(|index| opened_at + burst_at(&flourishes, index))
+            .any(|burst| before < burst && burst <= now)
+    }
+
     pub fn animating(&self, now: f32) -> bool {
         self.opened_at
             .is_some_and(|opened_at| now - opened_at <= reveal_end(&hand_flourishes(&self.shown)))
@@ -118,6 +133,11 @@ pub const PULSE_SECS: f32 = 0.7;
 pub const PULSE_PEAK: f32 = 1.2;
 pub const PULSE_BEATS: f32 = 2.0;
 pub const SUSPENSE_SECS: f32 = 0.7;
+pub const BEAM_SECS: f32 = 1.1;
+
+pub fn burst_at(flourishes: &[Flourish], index: usize) -> f32 {
+    flip_start(flourishes, index) + FLIP_SECS / 2.0
+}
 
 pub fn flip_start(flourishes: &[Flourish], index: usize) -> f32 {
     let legendary = flourishes[index] == Flourish::Legendary;
@@ -147,12 +167,12 @@ fn suspense_start(flourishes: &[Flourish]) -> f32 {
 pub fn reveal_end(flourishes: &[Flourish]) -> f32 {
     (0..flourishes.len())
         .map(|index| {
-            let pulse = if flourishes[index] == Flourish::Plain {
-                0.0
-            } else {
-                PULSE_SECS
+            let settle = match flourishes[index] {
+                Flourish::Plain => 0.0,
+                Flourish::Golden => PULSE_SECS,
+                Flourish::Legendary => PULSE_SECS.max(BEAM_SECS - FLIP_SECS / 2.0),
             };
-            flip_start(flourishes, index) + FLIP_SECS + pulse
+            flip_start(flourishes, index) + FLIP_SECS + settle
         })
         .fold(0.0, f32::max)
 }
@@ -173,16 +193,26 @@ pub fn reveal_pose(flourishes: &[Flourish], index: usize, elapsed: f32) -> CardP
             ..CardPose::FACE_DOWN
         };
     }
+    let beam = beam_strength(flourish, since_flip - half);
     if since_flip < FLIP_SECS {
         return CardPose {
             flip: (since_flip - half) / half,
+            beam,
             ..CardPose::SETTLED
         };
     }
     CardPose {
         glow: settling_glow(flourish, since_flip - FLIP_SECS),
+        beam,
         ..CardPose::SETTLED
     }
+}
+
+fn beam_strength(flourish: Flourish, since_burst: f32) -> f32 {
+    if flourish != Flourish::Legendary || since_burst >= BEAM_SECS {
+        return 0.0;
+    }
+    1.0 - since_burst / BEAM_SECS
 }
 
 fn suspense_tremor(flourishes: &[Flourish], flourish: Flourish, elapsed: f32) -> f32 {
@@ -234,6 +264,7 @@ mod tests {
     #[test]
     fn rare_cards_get_the_golden_flourish() {
         assert_eq!(flourish(CardId::Graveyard), Flourish::Golden);
+        assert_eq!(flourish(CardId::MartyrLegion), Flourish::Legendary);
         assert_eq!(flourish(CardId::Barracks), Flourish::Plain);
     }
 
@@ -353,6 +384,38 @@ mod tests {
     }
 
     #[test]
+    fn a_purple_beam_bursts_from_the_legendary_as_it_turns_face_up() {
+        let hand = [Flourish::Plain, Flourish::Golden, Flourish::Legendary];
+        let burst = burst_at(&hand, 2);
+        assert_eq!(reveal_pose(&hand, 2, burst - 0.01).beam, 0.0);
+        assert!(reveal_pose(&hand, 2, burst + 0.01).beam > 0.9);
+        assert!(reveal_pose(&hand, 2, burst + BEAM_SECS / 2.0).beam > 0.0);
+        assert_eq!(reveal_pose(&hand, 2, burst + BEAM_SECS + 0.01).beam, 0.0);
+        for elapsed in [0.0, 0.5, 1.0, burst + 0.01] {
+            assert_eq!(reveal_pose(&hand, 1, elapsed).beam, 0.0);
+        }
+        assert!(reveal_end(&hand) >= burst + BEAM_SECS);
+    }
+
+    #[test]
+    fn the_camera_shakes_once_when_the_legendary_bursts() {
+        let dealt = hand(&[
+            CardId::Tower,
+            CardId::Barracks,
+            CardId::Forge,
+            CardId::MartyrLegion,
+        ]);
+        let reveal = HandReveal::opened(&dealt, 10.0);
+        let burst = 10.0 + burst_at(&hand_flourishes(&dealt), 3);
+        assert!(!reveal.bursts_between(10.0, burst - 0.01));
+        assert!(reveal.bursts_between(burst - 0.01, burst + 0.01));
+        assert!(!reveal.bursts_between(burst + 0.01, burst + 1.0));
+        let plain = HandReveal::opened(&hand(&[CardId::Tower, CardId::Forge]), 10.0);
+        assert!(!plain.bursts_between(0.0, 100.0));
+        assert!(!HandReveal::settled(&dealt).bursts_between(0.0, 100.0));
+    }
+
+    #[test]
     fn the_legendary_flips_last_after_a_trembling_pause() {
         let hand = [
             Flourish::Plain,
@@ -372,6 +435,6 @@ mod tests {
         assert!(reveal_pose(&hand, 1, flipped).face_up());
         assert_eq!(reveal_pose(&hand, 1, flipped).tremor, 0.0);
         assert!(reveal_pose(&hand, 1, flipped + 0.1).glow > 1.0);
-        assert!((reveal_end(&hand) - (flipped + PULSE_SECS)).abs() < 1e-4);
+        assert!(reveal_end(&hand) >= flipped + PULSE_SECS);
     }
 }

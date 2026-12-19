@@ -2,9 +2,10 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::board::sheet::lot_sheet;
+use crate::board::sheet::{LotSheet, lot_sheet};
 use crate::board::view::{ChooseLotHighlights, LotHighlights, PaintLotHighlights};
 use crate::board::{Board, Lot, lot_at};
+use crate::cards::decrees::Decrees;
 use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
 use crate::ui::hand_view::HandSelection;
@@ -31,10 +32,16 @@ impl Plugin for SheetViewPlugin {
                     .chain()
                     .after(WorldInput),
             );
-        if std::env::var("JUEGO_SCREENSHOT").is_ok()
-            && std::env::var("JUEGO_DEMO").as_deref() == Ok("sheet")
-        {
-            app.add_systems(Update, run_sheet_demo);
+        if std::env::var("JUEGO_SCREENSHOT").is_ok() {
+            match std::env::var("JUEGO_DEMO").as_deref() {
+                Ok("sheet") => {
+                    app.add_systems(Update, run_sheet_demo);
+                }
+                Ok("sheet-building") => {
+                    app.add_systems(Update, run_building_sheet_demo);
+                }
+                _ => {}
+            }
         }
     }
 }
@@ -114,23 +121,24 @@ fn track_sheet_hover(
     }
 }
 
-fn shown_sheet(
-    hover: &SheetHover,
-    time: &Time<Real>,
-    board: &Board,
-    balance: &Balance,
-) -> Option<crate::board::sheet::LotSheet> {
-    sheet_lot(*hover, time.elapsed_secs()).and_then(|lot| lot_sheet(board, lot, balance))
+#[derive(SystemParam)]
+struct SheetSource<'w> {
+    hover: Res<'w, SheetHover>,
+    time: Res<'w, Time<Real>>,
+    board: Res<'w, Board>,
+    decrees: Res<'w, Decrees>,
+    balance: Res<'w, Balance>,
 }
 
-fn highlight_sheet_lots(
-    hover: Res<SheetHover>,
-    time: Res<Time<Real>>,
-    board: Res<Board>,
-    balance: Res<Balance>,
-    mut highlights: ResMut<LotHighlights>,
-) {
-    let Some(sheet) = shown_sheet(&hover, &time, &board, &balance) else {
+impl SheetSource<'_> {
+    fn shown(&self) -> Option<LotSheet> {
+        sheet_lot(*self.hover, self.time.elapsed_secs())
+            .and_then(|lot| lot_sheet(&self.board, &self.decrees, lot, &self.balance))
+    }
+}
+
+fn highlight_sheet_lots(source: SheetSource, mut highlights: ResMut<LotHighlights>) {
+    let Some(sheet) = source.shown() else {
         return;
     };
     let wanted = LotHighlights {
@@ -152,7 +160,7 @@ struct SheetLine(usize);
 const PANEL_TOP: f32 = 140.0;
 const TITLE_SIZE: f32 = 20.0;
 const DETAIL_SIZE: f32 = 16.0;
-const LINES: usize = 2;
+const LINES: usize = 12;
 
 fn spawn_sheet_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands
@@ -194,14 +202,11 @@ fn spawn_sheet_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
 }
 
 fn show_sheet_panel(
-    hover: Res<SheetHover>,
-    time: Res<Time<Real>>,
-    board: Res<Board>,
-    balance: Res<Balance>,
+    source: SheetSource,
     mut panels: Query<&mut Node, With<SheetPanel>>,
     mut lines: Query<(&SheetLine, &mut Text, &mut Node), Without<SheetPanel>>,
 ) {
-    let content = shown_sheet(&hover, &time, &board, &balance).map(|sheet| sheet.lines());
+    let content = source.shown().map(|sheet| sheet.lines());
     for mut panel in &mut panels {
         set_display(&mut panel, content.is_some());
     }
@@ -234,6 +239,34 @@ fn run_sheet_demo(
     board.place(Lot::new(2, 0), Construction::new(ConstructionKind::Market));
     board.place(Lot::new(0, 1), Construction::new(ConstructionKind::Lancery));
     fallback.0 = Some(lot_center(board.size(), DEMO_UPGRADE));
+}
+
+const DEMO_BUILDING: Lot = Lot::new(1, 1);
+
+fn run_building_sheet_demo(
+    mut frame: Local<u32>,
+    mut board: ResMut<Board>,
+    mut decrees: ResMut<Decrees>,
+    mut fallback: ResMut<FallbackCursor>,
+) {
+    use crate::board::influence::UpgradeKind;
+    use crate::board::{Construction, ConstructionKind, lot_center};
+    use crate::cards::decrees::Decree;
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    board.place(
+        DEMO_BUILDING,
+        Construction::at_level(ConstructionKind::Barracks, 2),
+    );
+    board.place_upgrade(Lot::new(0, 1), UpgradeKind::Forge);
+    board.place_upgrade(Lot::new(2, 1), UpgradeKind::Forge);
+    board.place_upgrade(Lot::new(0, 0), UpgradeKind::Altar);
+    board.place(Lot::new(1, 0), Construction::new(ConstructionKind::House));
+    decrees.enact(Decree::Recruitment);
+    decrees.enact(Decree::Fury);
+    fallback.0 = Some(lot_center(board.size(), DEMO_BUILDING));
 }
 
 #[cfg(test)]

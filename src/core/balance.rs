@@ -53,6 +53,7 @@ pub struct CardPrices {
     pub upgrade: u32,
     pub rare_upgrade: u32,
     pub decree: u32,
+    pub legendary: u32,
 }
 
 impl Default for CardPrices {
@@ -72,6 +73,7 @@ impl Default for CardPrices {
             upgrade: 35,
             rare_upgrade: 50,
             decree: 50,
+            legendary: 80,
         }
     }
 }
@@ -109,6 +111,11 @@ impl CardPrices {
             | CardId::Martyrs
             | CardId::Vanguard
             | CardId::Usury => self.decree,
+            CardId::MartyrLegion
+            | CardId::EternalRain
+            | CardId::IronFortress
+            | CardId::Cathedral
+            | CardId::KingsTreasure => self.legendary,
         }
     }
 }
@@ -124,6 +131,7 @@ pub struct CardBalance {
     pub max_power_slots: usize,
     pub reroll_base_price: u32,
     pub reroll_price_step: u32,
+    pub legendary_return_chance: f32,
     pub prices: CardPrices,
 }
 
@@ -147,6 +155,7 @@ impl Default for CardBalance {
             max_power_slots: 4,
             reroll_base_price: 10,
             reroll_price_step: 10,
+            legendary_return_chance: 0.3,
             prices: CardPrices::default(),
         }
     }

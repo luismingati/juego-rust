@@ -3,7 +3,9 @@ use bevy::prelude::*;
 
 use crate::board::{Board, Lot, raised};
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::decrees::Decrees;
 use crate::cards::effects::{PlayerCards, heal_fraction};
+use crate::cards::fusions::{Fusion, FusionRecord, fusion_progress, legendary_offer};
 use crate::cards::{
     CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, card_price, deal_hand,
     reroll_price, validate_play,
@@ -65,6 +67,10 @@ impl Hand {
         self.slots.iter().flatten().copied()
     }
 
+    pub fn legendary(&self) -> Option<CardId> {
+        self.cards().find(|card| Fusion::of_card(*card).is_some())
+    }
+
     pub fn reroll_price(&self, balance: &Balance, loadout: &RunLoadout) -> u32 {
         match self.rerolls.checked_sub(self.free_rerolls) {
             Some(paid) => {
@@ -112,10 +118,28 @@ pub(crate) struct Dealer<'w, 's> {
     loadout: Res<'w, RunLoadout>,
     rng: ResMut<'w, GameRng>,
     cards: ResMut<'w, PlayerCards>,
+    decrees: Res<'w, Decrees>,
+    fusions: ResMut<'w, FusionRecord>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
 }
 
 impl Dealer<'_, '_> {
+    fn deal_keeping(&mut self, kept: Option<CardId>) -> Vec<CardId> {
+        let mut cards = self.deal();
+        if let Some(legendary) = kept.or_else(|| self.offer_legendary()) {
+            cards.push(legendary);
+        }
+        cards
+    }
+
+    fn offer_legendary(&mut self) -> Option<CardId> {
+        let complete = fusion_progress(&self.board, &self.decrees).complete;
+        let chance = self.balance.cards.legendary_return_chance;
+        let fusion = legendary_offer(&complete, &self.fusions, chance, &mut self.rng)?;
+        self.fusions.mark_offered(fusion);
+        Some(fusion.card())
+    }
+
     fn deal(&mut self) -> Vec<CardId> {
         let wounded = castle_wounded(self.buildings.iter());
         let PlayerCards { collection, pity } = &mut *self.cards;
@@ -136,7 +160,7 @@ pub(crate) fn deal_new_hand(mut dealer: Dealer, mut hand: ResMut<Hand>) {
     let free_rerolls = loadout_effects(&dealer.loadout, &dealer.balance).free_rerolls;
     *hand = Hand {
         free_rerolls,
-        ..Hand::dealt(dealer.deal())
+        ..Hand::dealt(dealer.deal_keeping(None))
     };
 }
 
@@ -158,10 +182,11 @@ fn reroll_hand(
         }
         treasury.gold -= price;
         let rerolls = hand.rerolls + 1;
+        let kept = hand.legendary();
         *hand = Hand {
             rerolls,
             free_rerolls: hand.free_rerolls,
-            ..Hand::dealt(dealer.deal())
+            ..Hand::dealt(dealer.deal_keeping(kept))
         };
     }
 }
@@ -203,6 +228,9 @@ impl Kingdoms<'_, '_> {
                     .take_power(card, balance.cards.max_power_slots);
             }
             (CardKind::Boon, _) => self.grant_boon(card),
+            (CardKind::Legendary(fusion), Some(lot)) => {
+                self.board.transform(lot, fusion);
+            }
             _ => {}
         }
     }
