@@ -18,6 +18,7 @@ use crate::cards::{
 };
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::{PauseState, RunPhase, StartBattle, battle_blocked};
 use crate::ui::decrees_view::decree_art;
 use crate::ui::kit::{
@@ -552,6 +553,7 @@ fn rebuild_hand(
 fn refresh_hand_bar(
     phase: Res<State<RunPhase>>,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     hand: Res<Hand>,
     board: Res<Board>,
     treasury: Res<Treasury>,
@@ -561,7 +563,7 @@ fn refresh_hand_bar(
     mut buttons: Query<(&HandButton, &mut KitButton)>,
 ) {
     set_display(&mut bar, *phase.get() == RunPhase::Planning);
-    let price = hand.reroll_price(&balance);
+    let price = hand.reroll_price(&balance, &loadout);
     set_text(&mut label, reroll_label(price));
     let blocked = battle_blocked(&board);
     set_text(&mut hint, hand_hint(blocked));

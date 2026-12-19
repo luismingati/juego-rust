@@ -19,6 +19,8 @@ pub struct Profile {
     pub runs_played: u32,
     pub victories: u32,
     pub best_round: u32,
+    pub best_crest_won: Option<u32>,
+    pub last_crest: u32,
 }
 
 impl Profile {
@@ -26,6 +28,10 @@ impl Profile {
         self.runs_played += 1;
         self.victories += u32::from(won);
         self.best_round = self.best_round.max(round);
+    }
+
+    pub fn record_crest_victory(&mut self, crest: u32) {
+        self.best_crest_won = Some(self.best_crest_won.map_or(crest, |best| best.max(crest)));
     }
 }
 
@@ -50,10 +56,15 @@ pub fn parse(text: &str) -> Profile {
 }
 
 fn read_entry(profile: &mut Profile, key: &str, value: &str) {
+    if key == "best_crest_won" {
+        profile.best_crest_won = value.parse().ok().or(profile.best_crest_won);
+        return;
+    }
     let field = match key {
         "runs_played" => &mut profile.runs_played,
         "victories" => &mut profile.victories,
         "best_round" => &mut profile.best_round,
+        "last_crest" => &mut profile.last_crest,
         _ => return,
     };
     if let Ok(number) = value.parse() {
@@ -67,9 +78,14 @@ pub fn serialize(profile: &Profile) -> String {
         ("runs_played", profile.runs_played.to_string()),
         ("victories", profile.victories.to_string()),
         ("best_round", profile.best_round.to_string()),
+        ("last_crest", profile.last_crest.to_string()),
     ];
+    let crest = profile
+        .best_crest_won
+        .map(|crest| ("best_crest_won", crest.to_string()));
     entries
-        .iter()
+        .into_iter()
+        .chain(crest)
         .map(|(key, value)| format!("{key}={value}\n"))
         .collect()
 }
@@ -94,6 +110,8 @@ mod tests {
             runs_played: 12,
             victories: 3,
             best_round: 15,
+            best_crest_won: Some(2),
+            last_crest: 3,
         }
     }
 
@@ -119,6 +137,7 @@ mod tests {
                 runs_played: 0,
                 victories: 2,
                 best_round: 9,
+                ..Profile::default()
             }
         );
     }
@@ -146,6 +165,7 @@ mod tests {
                 runs_played: 2,
                 victories: 1,
                 best_round: 15,
+                ..Profile::default()
             }
         );
     }
@@ -178,6 +198,7 @@ mod tests {
                 runs_played: 1,
                 victories: 0,
                 best_round: 6,
+                ..Profile::default()
             }
         );
     }
@@ -213,6 +234,8 @@ mod tests {
                 runs_played: 1,
                 victories: 1,
                 best_round: 15,
+                best_crest_won: Some(0),
+                ..Profile::default()
             }
         );
     }

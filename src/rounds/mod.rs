@@ -14,6 +14,7 @@ use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::restart::RunSetup;
 use crate::rounds::speed::FinalBlow;
@@ -373,15 +374,17 @@ fn begin_run(mut next: ResMut<NextState<RunPhase>>) {
 
 pub fn begin_planning(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     round: Res<RoundState>,
     choice: Res<EnemyChoice>,
     mut schedule: ResMut<WaveSchedule>,
     mut rng: ResMut<GameRng>,
     mut started: MessageWriter<PlanningStarted>,
 ) {
+    let waves = loadout.crest_rules(&balance).waves(&balance.waves);
     let plan = match choice.chosen_for(round.round) {
-        Some(option) => option.plan(&balance.waves),
-        None => plan_wave(round.round, &balance.waves, &mut rng),
+        Some(option) => option.plan(&waves),
+        None => plan_wave(round.round, &waves, &mut rng),
     };
     *schedule = WaveSchedule {
         plan: Some(plan),
@@ -507,11 +510,13 @@ fn release_wave_groups(
 fn scale_wave_enemy_health(
     mut commands: Commands,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     mut enemies: Query<(Entity, &WaveEnemy, &mut Health), With<UnscaledHealth>>,
 ) {
+    let crest_health = loadout.crest_rules(&balance).enemy_health;
     for (entity, enemy, mut health) in &mut enemies {
         let modifiers = enemy_modifiers(enemy.spec, enemy.round, &balance.waves);
-        *health = Health::full(health.max * modifiers.health);
+        *health = Health::full(health.max * modifiers.health * crest_health);
         commands.entity(entity).remove::<UnscaledHealth>();
     }
 }

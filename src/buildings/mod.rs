@@ -97,7 +97,11 @@ pub fn spawn_building(
     entity
 }
 
-fn spawn_starting_castle(mut commands: Commands, mut grid: ResMut<Grid>, balance: Res<Balance>) {
+pub fn spawn_starting_castle(
+    mut commands: Commands,
+    mut grid: ResMut<Grid>,
+    balance: Res<Balance>,
+) {
     spawn_building(
         &mut commands,
         &mut grid,

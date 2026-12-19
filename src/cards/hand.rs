@@ -12,6 +12,7 @@ use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::waves::{WaveBalance, WaveKind, wave_kind};
 use crate::rounds::{RoundState, RunPhase, begin_planning};
 use crate::units::combat::Health;
@@ -61,8 +62,8 @@ impl Hand {
         self.slots.iter().flatten().copied()
     }
 
-    pub fn reroll_price(&self, balance: &Balance) -> u32 {
-        reroll_price(self.rerolls, &balance.cards)
+    pub fn reroll_price(&self, balance: &Balance, loadout: &RunLoadout) -> u32 {
+        reroll_price(self.rerolls, &balance.cards) * loadout.crest_rules(balance).reroll_price
     }
 }
 
@@ -135,11 +136,12 @@ fn discard_hand(mut hand: ResMut<Hand>) {
 fn reroll_hand(
     mut requests: MessageReader<RerollHand>,
     mut dealer: Dealer,
+    loadout: Res<RunLoadout>,
     mut hand: ResMut<Hand>,
     mut treasury: ResMut<Treasury>,
 ) {
     for RerollHand in requests.read() {
-        let price = hand.reroll_price(&dealer.balance);
+        let price = hand.reroll_price(&dealer.balance, &loadout);
         if treasury.gold < price {
             continue;
         }

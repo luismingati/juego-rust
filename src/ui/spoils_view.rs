@@ -6,6 +6,7 @@ use crate::board::Board;
 use crate::board::view::level_label;
 use crate::core::balance::Balance;
 use crate::economy::bounty::RoundGold;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::battle_report::{BattleReport, ReportLine, report_lines};
 use crate::rounds::enemy_choice::{
     ChooseFaction, EnemyChoice, FactionOption, FactionReward, offer_factions,
@@ -145,6 +146,7 @@ fn offers(choice: &EnemyChoice, next_round: u32, waves: &WaveBalance) -> Vec<Off
 #[derive(bevy::ecs::system::SystemParam)]
 struct SpoilsData<'w> {
     balance: Res<'w, Balance>,
+    loadout: Res<'w, RunLoadout>,
     gold: Res<'w, RoundGold>,
     round: Res<'w, RoundState>,
     board: Res<'w, Board>,
@@ -165,7 +167,11 @@ fn show_spoils(
         .map(report_row)
         .collect();
     let next_round = data.round.round + 1;
-    let offers = offers(&data.choice, next_round, &data.balance.waves);
+    let waves = data
+        .loadout
+        .crest_rules(&data.balance)
+        .waves(&data.balance.waves);
+    let offers = offers(&data.choice, next_round, &waves);
     let awaiting = data.choice.awaiting();
     commands
         .spawn((

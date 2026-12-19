@@ -4,10 +4,10 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `crest_rules(level)` puro e cumulativo, testado
-- [ ] Os 5 modificadores da spec aplicados aos sistemas existentes, cada um com teste no `Sim`
-- [ ] Vitória grava o maior Brasão vencido; o Conselho só permite escolher até o liberado
-- [ ] Brasão no HUD e na tela de fim
-- [ ] Brasão incluído no desempenho do Tributo (se o ticket 03 já estiver na `main`; senão deixar o valor disponível)
+- [x] `crest_rules(level)` puro e cumulativo, testado
+- [x] Os 5 modificadores da spec aplicados aos sistemas existentes, cada um com teste no `Sim`
+- [x] Vitória grava o maior Brasão vencido; o Conselho só permite escolher até o liberado
+- [x] Brasão no HUD e na tela de fim
+- [x] Brasão incluído no desempenho do Tributo (se o ticket 03 já estiver na `main`; senão deixar o valor disponível)

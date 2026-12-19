@@ -5,6 +5,7 @@ use crate::board::levels::ConstructionBalance;
 use crate::buildings::BuildingKind;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
+use crate::meta::crests::CrestBalance;
 use crate::rounds::RoundBalance;
 use crate::rounds::speed::SpeedBalance;
 use crate::rounds::waves::WaveBalance;
@@ -197,6 +198,7 @@ pub struct Balance {
     pub decrees: DecreeBalance,
     pub limits: BattleLimits,
     pub speed: SpeedBalance,
+    pub crests: CrestBalance,
 }
 
 impl Default for Balance {
@@ -279,6 +281,7 @@ impl Default for Balance {
             decrees: DecreeBalance::default(),
             limits: BattleLimits::default(),
             speed: SpeedBalance::default(),
+            crests: CrestBalance::default(),
         }
     }
 }

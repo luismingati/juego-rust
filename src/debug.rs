@@ -14,6 +14,7 @@ use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
 use crate::meta::council::SkipCouncilAtStart;
+use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::battle_report::{BattleReport, Hit};
 use crate::rounds::run_stats::{RunStats, TopDamage};
@@ -113,6 +114,8 @@ const COUNCIL_DEMO_PROFILE: Profile = Profile {
     runs_played: 12,
     victories: 3,
     best_round: 15,
+    best_crest_won: Some(2),
+    last_crest: 2,
 };
 
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
@@ -168,6 +171,7 @@ const BATTLE_DEMO_BOARD: [(Lot, ConstructionKind, u8); 6] = [
 ];
 const OFFSCREEN_SIZE: UVec2 = UVec2::new(1280, 720);
 const END_DEMO_DEFEAT_ROUND: u32 = 9;
+const END_DEMO_CREST: u32 = 2;
 const END_DEMO_STATS: RunStats = RunStats {
     enemies_killed: 312,
     gold_earned: 1874,
@@ -449,6 +453,7 @@ fn run_end_demo(
     mut stats: ResMut<RunStats>,
     mut decrees: ResMut<Decrees>,
     mut round: ResMut<RoundState>,
+    mut loadout: ResMut<RunLoadout>,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
     let Some(Demo::End(phase)) = plan.demo else {
@@ -459,6 +464,7 @@ fn run_end_demo(
     }
     *stats = END_DEMO_STATS;
     *decrees = Decrees::with(&END_DEMO_DECREES);
+    loadout.crest = END_DEMO_CREST;
     round.round = match phase {
         RunPhase::Victory => balance.rounds.final_round,
         _ => END_DEMO_DEFEAT_ROUND,

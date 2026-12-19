@@ -4,6 +4,8 @@ use bevy::ui_widgets::Activate;
 
 use crate::cards::decrees::Decrees;
 use crate::core::balance::Balance;
+use crate::meta::crests::crest_short_name;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::restart::RestartRun;
 use crate::rounds::run_stats::{RunStats, TopDamage, format_play_time, rounds_survived};
 use crate::rounds::{RoundState, RunPhase};
@@ -102,6 +104,7 @@ struct EndContext<'a> {
     decrees: &'a Decrees,
     round: u32,
     final_round: u32,
+    crest: u32,
 }
 
 fn show_victory(
@@ -111,6 +114,7 @@ fn show_victory(
     decrees: Res<Decrees>,
     round: Res<RoundState>,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
 ) {
     let context = EndContext {
         outcome: Outcome::Victory,
@@ -118,6 +122,7 @@ fn show_victory(
         decrees: &decrees,
         round: round.round,
         final_round: balance.rounds.final_round,
+        crest: loadout.crest,
     };
     spawn_end_screen(commands, &asset_server, context);
 }
@@ -129,6 +134,7 @@ fn show_defeat(
     decrees: Res<Decrees>,
     round: Res<RoundState>,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
 ) {
     let context = EndContext {
         outcome: Outcome::Defeat,
@@ -136,6 +142,7 @@ fn show_defeat(
         decrees: &decrees,
         round: round.round,
         final_round: balance.rounds.final_round,
+        crest: loadout.crest,
     };
     spawn_end_screen(commands, &asset_server, context);
 }
@@ -160,6 +167,7 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
         decrees,
         round,
         final_round,
+        crest,
     } = context;
     let rounds = rounds_survived(round, outcome == Outcome::Victory);
     let lines = stat_lines(stats, rounds, final_round);
@@ -234,6 +242,15 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                         .with_children(|row| {
                             row.spawn(text("Decretos", 19.0, MUTED_INK));
                             row.spawn(text(decrees, 19.0, VALUE_INK));
+                        });
+                    panel
+                        .spawn(Node {
+                            column_gap: Val::Px(12.0),
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            row.spawn(text("Brasão", 19.0, MUTED_INK));
+                            row.spawn(text(crest_short_name(crest), 19.0, VALUE_INK));
                         });
                     panel
                         .spawn(Node {
