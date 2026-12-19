@@ -1,0 +1,37 @@
+# Mapa: GDD do MVP
+
+Label: wayfinder:map
+
+## Destination
+
+Um documento de design (GDD) da primeira versão jogável do jogo: uma run completa de ~15 rodadas com um rei só, detalhada o bastante para ser quebrada em tickets de implementação sem decisões de design em aberto.
+
+## Notes
+
+- Domínio: design de jogo (RTS 2D com rodadas e cartas), em Rust + Bevy, assets Tiny Swords (Free Pack).
+- Toda sessão consulta `GLOSSARY.md` e usa as skills "grilling" e "domain-modeling".
+- Conversa em pt-BR; termos de código em inglês.
+- Design original inspirado em mecânicas do gênero; nunca recriar um jogo específico.
+- Os assets disponíveis limitam o design: só existem as unidades, construções, recursos e efeitos do pacote.
+
+## Decisions so far
+
+- [Formato geral do jogo](issues/01-formato-geral-do-jogo.md): rodada = Preparação (tempo real, cronômetro) → Cerco (ondas PvE, tropas com IA e ordens opcionais) → Escolha de carta (1 de 3); base persistente; castelo com vida; ~15 rodadas com chefe; 3 recursos, 5 unidades, construção livre, mapa fixo.
+
+## Not yet specified
+
+- Números de balanceamento (custos, vida, dano, escala das ondas): só depois que economia, unidades e ondas tiverem forma.
+- Feedback visual e "game feel": efeitos de partícula, números de dano, tremor de câmera, destaque de recursos.
+- Início e fim da run: menu inicial, tutorial ou dicas, como a run começa (base inicial), tela de resultado.
+- Dificuldade: se existe seleção de dificuldade ou só uma curva.
+- Colisão e pathfinding: o quanto o design depende de unidades desviarem de construções e umas das outras (ex.: funis de defesa).
+
+## Out of scope
+
+- Outros reis e poderes de rei: o destino é uma run com um rei só.
+- IA rival que coleta e constrói como jogador: substituída por ondas PvE.
+- Mapa procedural: mapa fixo no MVP.
+- Progressão entre runs (meta-progressão).
+- Som e música: o pacote não tem áudio.
+- Salvar no meio da run.
+- Multiplayer.

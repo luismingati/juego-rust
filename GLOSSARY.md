@@ -1,0 +1,71 @@
+# Juego
+
+RTS 2D medieval em que o jogador defende seu castelo contra ondas de inimigos ao longo de rodadas, evoluindo entre elas com cartas.
+
+## Estrutura da partida
+
+**Run**:
+Uma partida inteira, do início até a vitória (sobreviver à última rodada) ou a derrota (castelo destruído).
+_Evitar_: partida, jogo, sessão
+
+**Rodada**:
+A unidade de progresso da run, composta por Preparação, Cerco e Escolha de carta, nessa ordem.
+_Evitar_: turno, fase, nível
+
+**Preparação**:
+Fase da rodada, em tempo real e com cronômetro, em que o jogador coleta recursos, constrói e treina tropas.
+_Evitar_: fase de construção, build phase
+
+**Cerco**:
+Fase da rodada em que uma onda avança contra o castelo e as construções do jogador.
+_Evitar_: ataque (reservado ao golpe de uma unidade), combate, batalha, defesa
+
+**Escolha de carta**:
+Fase final da rodada em que o jogador escolhe uma entre três cartas oferecidas.
+_Evitar_: draft, loja, recompensa
+
+## Mundo
+
+**Castelo**:
+A construção central do jogador; sua vida persiste entre rodadas e, quando chega a zero, a run termina em derrota.
+_Evitar_: base, fortaleza, núcleo
+
+**Onda**:
+O grupo de inimigos que ataca numa rodada; fica mais forte a cada rodada e a última traz um chefe.
+_Evitar_: horda, leva, inimigos da rodada
+
+**Recurso**:
+Ouro, madeira ou carne, coletados por peões e gastos em construções e unidades.
+_Evitar_: dinheiro, moeda
+
+## Unidades
+
+**Unidade**:
+Qualquer personagem controlável do jogador: peão ou tropa.
+_Evitar_: personagem, boneco
+
+**Peão**:
+Unidade que coleta recursos e constrói.
+_Evitar_: trabalhador, aldeão, pawn
+
+**Tropa**:
+Unidade de combate: guerreiro, arqueiro, lanceiro ou monge.
+_Evitar_: soldado, exército
+
+## Cartas
+
+**Carta**:
+Uma recompensa escolhida na Escolha de carta que altera a run até o seu fim; pode ser Melhoria, Desbloqueio ou Poder.
+_Evitar_: card, upgrade, perk
+
+**Melhoria**:
+Carta de efeito passivo e permanente (ex.: tropas de um tipo causam mais dano).
+_Evitar_: buff, passiva
+
+**Desbloqueio**:
+Carta que libera uma construção ou tipo de tropa antes indisponível na run.
+_Evitar_: unlock, tecnologia
+
+**Poder**:
+Carta que concede uma habilidade ativa de uso limitado, acionada pelo jogador.
+_Evitar_: magia, feitiço, skill
