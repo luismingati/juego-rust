@@ -2,11 +2,15 @@ use bevy::prelude::*;
 
 use crate::ai::{POST_TOLERANCE, beyond_leash, needs_repath};
 use crate::balance::Balance;
+use crate::card_effects::PlayerCards;
 use crate::combat::{
     AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Holding, Post, Returning,
     Strike, Swing, are_enemies, attack_style, in_range,
 };
 use crate::game::GameSet;
+use crate::modifiers::{
+    combat_stats, heal_multiplier, pilgrim_heal_radius, sweep_width_multiplier, upgrades_for,
+};
 use crate::orders::ActiveOrder;
 use crate::sprites::{Sheet, YSort};
 use crate::units::{
@@ -47,6 +51,11 @@ pub struct Projectile {
     pub speed: f32,
     pub faction: Faction,
     pub heading: Vec2,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Splash {
+    pub radius: f32,
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +117,18 @@ pub fn nearest_wounded(
         .copied()
 }
 
+pub fn splash_victims(
+    center: Vec2,
+    radius: f32,
+    candidates: impl IntoIterator<Item = (Entity, Vec2)>,
+) -> Vec<Entity> {
+    candidates
+        .into_iter()
+        .filter(|(_, pos)| in_range(center, *pos, radius))
+        .map(|(entity, _)| entity)
+        .collect()
+}
+
 pub fn healed(health: Health, amount: f32) -> Health {
     Health {
         current: (health.current + amount).min(health.max),
@@ -117,6 +138,7 @@ pub fn healed(health: Health, amount: f32) -> Health {
 
 fn deliver_sweeps(
     balance: Res<Balance>,
+    cards: Res<PlayerCards>,
     mut swings: MessageReader<Swing>,
     teams: Query<&Team>,
     targets: Query<(Entity, &Team, &Transform), With<Health>>,
@@ -130,7 +152,8 @@ fn deliver_sweeps(
         let Ok(team) = teams.get(swing.attacker) else {
             continue;
         };
-        let reach = balance.combat(swing.kind).range;
+        let upgrades = upgrades_for(&cards, *team);
+        let reach = combat_stats(&balance, upgrades, swing.kind).range;
         let enemies = targets
             .iter()
             .filter(|(_, other, _)| are_enemies(*team, **other))
@@ -139,7 +162,7 @@ fn deliver_sweeps(
             swing.from,
             swing.to,
             reach,
-            balance.lancer_sweep_half_width,
+            balance.lancer_sweep_half_width * sweep_width_multiplier(upgrades),
             enemies,
         );
         if !victims.contains(&swing.target) {
@@ -186,11 +209,13 @@ fn fire_arrows(
 fn fly_projectiles(
     mut commands: Commands,
     time: Res<Time>,
-    mut projectiles: Query<(Entity, &mut Projectile, &mut Transform)>,
+    mut projectiles: Query<(Entity, &mut Projectile, &mut Transform, Option<&Splash>)>,
     targets: Query<(&Transform, &Health), Without<Projectile>>,
+    teams: Query<&Team>,
+    bystanders: Query<(Entity, &Team, &Transform, &Health), (With<Unit>, Without<Projectile>)>,
     mut strikes: MessageWriter<Strike>,
 ) {
-    for (entity, mut projectile, mut transform) in &mut projectiles {
+    for (entity, mut projectile, mut transform, splash) in &mut projectiles {
         let target = targets
             .get(projectile.target)
             .ok()
@@ -213,6 +238,25 @@ fn fly_projectiles(
                 target: projectile.target,
                 damage: projectile.damage,
             });
+            if let (Some(splash), Ok(team)) = (splash, teams.get(projectile.shooter)) {
+                let around = bystanders
+                    .iter()
+                    .filter(|(other, other_team, _, health)| {
+                        *other != projectile.target
+                            && are_enemies(*team, **other_team)
+                            && !health.is_dead()
+                    })
+                    .map(|(other, _, t, _)| (other, t.translation.truncate()));
+                let splashed: Vec<Strike> = splash_victims(goal, splash.radius, around)
+                    .into_iter()
+                    .map(|victim| Strike {
+                        attacker: projectile.shooter,
+                        target: victim,
+                        damage: projectile.damage,
+                    })
+                    .collect();
+                strikes.write_batch(splashed);
+            }
             commands.entity(entity).despawn();
         }
     }
@@ -318,6 +362,7 @@ fn guide_monks(
 
 fn heal_allies(
     balance: Res<Balance>,
+    cards: Res<PlayerCards>,
     mut monks: Query<(
         Entity,
         &Team,
@@ -326,7 +371,7 @@ fn heal_allies(
         &mut AttackCooldown,
         &mut Facing,
     )>,
-    mut patients: Query<(&Team, &Transform, &mut Health), With<Unit>>,
+    mut patients: Query<(Entity, &Team, &Transform, &mut Health), With<Unit>>,
     mut heals: MessageWriter<Healed>,
 ) {
     let stats = balance.combat(UnitKind::Monk);
@@ -334,7 +379,8 @@ fn heal_allies(
         if cooldown.0 > 0.0 || target.0 == entity {
             continue;
         }
-        let Ok((patient_team, patient_transform, mut health)) = patients.get_mut(target.0) else {
+        let Ok((_, patient_team, patient_transform, mut health)) = patients.get_mut(target.0)
+        else {
             continue;
         };
         let from = transform.translation.truncate();
@@ -346,7 +392,9 @@ fn heal_allies(
         {
             continue;
         }
-        *health = healed(*health, balance.monk_heal);
+        let upgrades = upgrades_for(&cards, *team);
+        let amount = balance.monk_heal * heal_multiplier(upgrades);
+        *health = healed(*health, amount);
         cooldown.0 = stats.attack_interval;
         if (to.x - from.x).abs() > f32::EPSILON {
             facing.left = to.x < from.x;
@@ -357,6 +405,27 @@ fn heal_allies(
             from,
             to,
         });
+        let Some(radius) = pilgrim_heal_radius(upgrades) else {
+            continue;
+        };
+        for (other, other_team, other_transform, mut other_health) in &mut patients {
+            let at = other_transform.translation.truncate();
+            let eligible = other != target.0
+                && other_team == team
+                && other_health.is_wounded()
+                && !other_health.is_dead()
+                && in_range(to, at, radius);
+            if !eligible {
+                continue;
+            }
+            *other_health = healed(*other_health, amount);
+            heals.write(Healed {
+                healer: entity,
+                target: other,
+                from,
+                to: at,
+            });
+        }
     }
 }
 

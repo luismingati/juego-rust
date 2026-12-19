@@ -1,10 +1,13 @@
 use bevy::prelude::*;
 
 use crate::balance::Balance;
+use crate::card_effects::PlayerCards;
+use crate::cards::CardCollection;
 use crate::combat::{
     Health, Holding, LastAttacker, Post, Returning, Target, are_enemies, in_range,
 };
 use crate::game::GameSet;
+use crate::modifiers::{combat_stats, detection_radius, upgrades_for};
 use crate::orders::ActiveOrder;
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
 
@@ -85,6 +88,7 @@ type Brain<'a> = (
 fn think(
     mut commands: Commands,
     balance: Res<Balance>,
+    cards: Res<PlayerCards>,
     everyone: Query<(Entity, &Transform, &Team), (With<Unit>, With<Health>)>,
     brains: Query<Brain>,
 ) {
@@ -120,7 +124,8 @@ fn think(
             continue;
         }
         let pos = transform.translation.truncate();
-        let stats = balance.combat(*kind);
+        let upgrades = upgrades_for(&cards, *team);
+        let stats = combat_stats(&balance, upgrades, *kind);
         let armed = stats.damage > 0.0;
         let move_target = move_target.map(|m| m.0);
         let mut unit = commands.entity(entity);
@@ -129,7 +134,7 @@ fn think(
             let attack = matches!(order, ActiveOrder::AttackMove(_)) && armed;
             if attack {
                 let enemies = enemies_of(&snapshot, *team);
-                let sight = sight_for(&balance, *kind);
+                let sight = sight_for(&balance, upgrades, *kind);
                 let current = target.and_then(|t| position_of(t.0));
                 if let Some(chosen) = choose_target(pos, sight, current, &enemies, None) {
                     let chosen_pos = position_of(chosen).map_or(pos, |(_, p)| p);
@@ -198,7 +203,7 @@ fn think(
             continue;
         }
 
-        let sight = sight_for(&balance, *kind);
+        let sight = sight_for(&balance, upgrades, *kind);
 
         if beyond_leash(pos, post.0, balance.leash_radius) {
             unit.remove::<Target>();
@@ -237,8 +242,8 @@ fn think(
     }
 }
 
-pub fn sight_for(balance: &Balance, kind: UnitKind) -> Sight {
-    let detection = balance.detection_for(kind);
+pub fn sight_for(balance: &Balance, upgrades: &CardCollection, kind: UnitKind) -> Sight {
+    let detection = detection_radius(balance, upgrades, kind);
     Sight {
         detection,
         keep: detection * balance.target_keep_factor,

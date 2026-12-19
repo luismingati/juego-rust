@@ -4,6 +4,8 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::balance::Balance;
+use crate::card_effects::PlayerCards;
+use crate::cards::CardCollection;
 use crate::combat::Health;
 use crate::economy::{
     DropOff, Gathering, Source, Stockpile, distance_to_rect, footprint_rect, nearest_adjacent_free,
@@ -12,6 +14,9 @@ use crate::game::{GameSet, Scenario};
 use crate::grid::{Grid, footprint_tiles, tile_center, world_to_tile};
 use crate::map::{
     CASTLE_TILE, Footprint, MAP_HEIGHT, MAP_WIDTH, TILE, footprint_for, is_edge_tile,
+};
+use crate::modifiers::{
+    construction_speed_multiplier, faster_secs, house_population_bonus, training_speed_multiplier,
 };
 use crate::orders::{ActiveOrder, Order, OrderKind};
 use crate::rng::GameRng;
@@ -118,6 +123,9 @@ pub struct Foundation {
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HouseStyle(pub usize);
+
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Trained;
 
 pub const HOUSE_STYLES: usize = 3;
 
@@ -426,6 +434,7 @@ fn apply_building_orders(
 
 pub fn tally_population(
     balance: &Balance,
+    upgrades: &CardCollection,
     alive: u32,
     structures: impl IntoIterator<Item = (BuildingKind, u32)>,
 ) -> Population {
@@ -441,7 +450,7 @@ pub fn tally_population(
         used: alive + queued,
         limit: population_limit(
             balance.base_population,
-            balance.house_population_bonus,
+            house_population_bonus(upgrades, balance.house_population_bonus),
             houses,
         ),
     }
@@ -461,6 +470,7 @@ fn apply_training_orders(
     mut commands: Commands,
     mut orders: MessageReader<Order>,
     balance: Res<Balance>,
+    cards: Res<PlayerCards>,
     unlocks: Res<Unlocks>,
     mut stockpile: ResMut<Stockpile>,
     units: Query<&Team, With<Unit>>,
@@ -473,6 +483,7 @@ fn apply_training_orders(
                 let room = population.get_or_insert_with(|| {
                     tally_population(
                         &balance,
+                        &cards.collection,
                         alive_player_units(&units),
                         structures.iter().map(|(b, q)| (b.kind, queue_len(q))),
                     )
@@ -574,6 +585,7 @@ fn advance_foundations(
     mut commands: Commands,
     time: Res<Time>,
     balance: Res<Balance>,
+    cards: Res<PlayerCards>,
     builders: Query<&Constructing>,
     mut foundations: Query<(Entity, &Building, &mut Foundation, &mut Health)>,
 ) {
@@ -588,7 +600,11 @@ fn advance_foundations(
             continue;
         }
         let stats = balance.building(building.kind);
-        foundation.progress += dt * build_rate(count, stats.build_secs);
+        let build_secs = faster_secs(
+            stats.build_secs,
+            construction_speed_multiplier(&cards.collection),
+        );
+        foundation.progress += dt * build_rate(count, build_secs);
         if foundation.progress >= 1.0 {
             *health = Health::full(stats.max_health);
             commands.entity(entity).remove::<Foundation>();
@@ -600,6 +616,7 @@ fn advance_training(
     mut commands: Commands,
     time: Res<Time>,
     balance: Res<Balance>,
+    cards: Res<PlayerCards>,
     grid: Res<Grid>,
     units: Query<&Team, With<Unit>>,
     houses: Query<&Building, Without<Foundation>>,
@@ -612,7 +629,7 @@ fn advance_training(
         .count() as u32;
     let limit = population_limit(
         balance.base_population,
-        balance.house_population_bonus,
+        house_population_bonus(&cards.collection, balance.house_population_bonus),
         house_count,
     );
     let dt = time.delta_secs();
@@ -620,7 +637,10 @@ fn advance_training(
         let Some(front) = queue.items.front_mut() else {
             continue;
         };
-        let train_secs = balance.training(front.unit).train_secs;
+        let train_secs = faster_secs(
+            balance.training(front.unit).train_secs,
+            training_speed_multiplier(&cards.collection),
+        );
         front.elapsed = (front.elapsed + dt).min(train_secs);
         if front.elapsed < train_secs || alive >= limit {
             continue;
@@ -632,6 +652,7 @@ fn advance_training(
             continue;
         };
         let unit = spawn_player_unit(&mut commands, done.unit, tile_center(tile));
+        commands.entity(unit).insert(Trained);
         if let Some(rally) = rally {
             commands
                 .entity(unit)
@@ -657,12 +678,14 @@ fn destroy_buildings(
 
 fn update_population(
     balance: Res<Balance>,
+    cards: Res<PlayerCards>,
     mut population: ResMut<Population>,
     units: Query<&Team, With<Unit>>,
     structures: CompletedQuery<Option<&TrainingQueue>>,
 ) {
     let current = tally_population(
         &balance,
+        &cards.collection,
         alive_player_units(&units),
         structures.iter().map(|(b, q)| (b.kind, queue_len(q))),
     );

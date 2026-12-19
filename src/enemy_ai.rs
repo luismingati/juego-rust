@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::ai::{choose_target, needs_repath, sight_for};
 use crate::balance::Balance;
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::CardCollection;
 use crate::combat::{Health, LastAttacker, Target, in_range};
 use crate::economy::{distance_to_rect, footprint_rect, ring_around};
 use crate::game::GameSet;
@@ -273,7 +274,7 @@ fn guide_enemies(
             unit.remove::<Breach>();
         }
 
-        let sight = sight_for(&balance, *kind);
+        let sight = sight_for(&balance, &CardCollection::default(), *kind);
         let position_of = |wanted: Entity| players.iter().copied().find(|(e, _)| *e == wanted);
         let current = target.and_then(|t| position_of(t.0));
         let retaliation = attacker.and_then(|a| position_of(a.0)).map(|(e, _)| e);

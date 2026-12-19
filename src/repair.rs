@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::balance::Balance;
 use crate::buildings::{Building, BuildingKind, Constructing, Foundation};
+use crate::card_effects::PlayerCards;
 use crate::combat::Health;
 use crate::economy::{
     Gathering, Stockpile, distance_to_rect, footprint_rect, nearest_adjacent_free,
@@ -11,6 +12,7 @@ use crate::economy::{
 use crate::game::GameSet;
 use crate::grid::{Grid, tile_center};
 use crate::map::{Footprint, TILE};
+use crate::modifiers::repair_cost_multiplier;
 use crate::orders::{ActiveOrder, Order, OrderKind};
 use crate::units::{Facing, MoveTarget, Path, Team, Unit, UnitKind};
 
@@ -262,6 +264,7 @@ fn advance_repairs(
     mut commands: Commands,
     time: Res<Time>,
     balance: Res<Balance>,
+    cards: Res<PlayerCards>,
     mut stockpile: ResMut<Stockpile>,
     repairers: Query<(Entity, &Repairing)>,
     mut buildings: Query<(&mut Health, Option<&mut RepairCredit>), With<Building>>,
@@ -281,7 +284,7 @@ fn advance_repairs(
             balance.repair_health_per_sec * crew.len() as f32 * dt,
             banked,
             stockpile.wood,
-            balance.repair_wood_per_health,
+            balance.repair_wood_per_health * repair_cost_multiplier(&cards.collection),
         );
         stockpile.wood -= tick.wood_spent;
         health.current = (health.current + tick.healed).min(health.max);

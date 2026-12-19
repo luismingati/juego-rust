@@ -16,6 +16,7 @@ pub mod game;
 pub mod grid;
 pub mod hud;
 pub mod map;
+pub mod modifiers;
 pub mod orders;
 pub mod repair;
 pub mod rng;
