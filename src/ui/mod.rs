@@ -12,6 +12,7 @@ pub mod pointer;
 pub mod power_discard_view;
 pub mod powers_view;
 pub mod round_view;
+pub mod sheet_view;
 pub mod specialization_view;
 pub mod speed_view;
 pub mod spoils_view;
@@ -39,6 +40,7 @@ impl Plugin for UiPlugin {
             move_view::MoveViewPlugin,
             power_discard_view::PowerDiscardViewPlugin,
             speed_view::SpeedViewPlugin,
+            sheet_view::SheetViewPlugin,
         ));
     }
 }

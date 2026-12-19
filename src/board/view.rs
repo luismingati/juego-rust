@@ -39,6 +39,7 @@ pub struct LotHighlights {
     pub hovered: Option<Lot>,
     pub area: Vec<Lot>,
     pub level_up: Vec<Lot>,
+    pub marked: Vec<Lot>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,12 +49,15 @@ pub enum LotLook {
     Hovered,
     InArea,
     LevelUp,
+    Marked,
 }
 
 pub fn lot_look(highlights: &LotHighlights, lot: Lot) -> LotLook {
     let valid = highlights.valid.contains(&lot);
     if valid && highlights.hovered == Some(lot) {
         LotLook::Hovered
+    } else if highlights.marked.contains(&lot) {
+        LotLook::Marked
     } else if highlights.area.contains(&lot) {
         LotLook::InArea
     } else if highlights.level_up.contains(&lot) {
@@ -72,6 +76,7 @@ fn frame_color(look: LotLook) -> Color {
         LotLook::Hovered => HOVERED_FRAME_COLOR,
         LotLook::InArea => AREA_FRAME_COLOR,
         LotLook::LevelUp => LEVEL_UP_FRAME_COLOR,
+        LotLook::Marked => MARKED_FRAME_COLOR,
     }
 }
 
@@ -83,6 +88,7 @@ const FILL_COLOR: Color = Color::srgba(1.0, 1.0, 0.85, 0.1);
 const VALID_FRAME_COLOR: Color = Color::srgba(1.0, 0.82, 0.25, 0.5);
 const HOVERED_FRAME_COLOR: Color = Color::srgba(1.0, 1.0, 0.92, 0.85);
 const AREA_FRAME_COLOR: Color = Color::srgba(0.45, 0.95, 0.4, 0.8);
+const MARKED_FRAME_COLOR: Color = Color::srgba(1.0, 0.85, 0.3, 0.95);
 const LEVEL_UP_FRAME_COLOR: Color = Color::srgba(0.4, 0.8, 1.0, 0.8);
 pub const BOARD_SPRITE_SCALE: f32 = 0.75;
 const LANCERY_PATH: &str = "tiny_swords/Buildings/Blue Buildings/House3.png";
@@ -265,6 +271,7 @@ mod tests {
             hovered: Some(Lot::new(1, 0)),
             area: Vec::new(),
             level_up: Vec::new(),
+            marked: Vec::new(),
         };
         assert_eq!(lot_look(&highlights, Lot::new(0, 0)), LotLook::Valid);
         assert_eq!(lot_look(&highlights, Lot::new(1, 0)), LotLook::Hovered);
@@ -283,6 +290,7 @@ mod tests {
             hovered: Some(Lot::new(1, 0)),
             area: vec![Lot::new(0, 0), Lot::new(1, 1)],
             level_up: Vec::new(),
+            marked: Vec::new(),
         };
         assert_eq!(lot_look(&highlights, Lot::new(1, 0)), LotLook::Hovered);
         assert_eq!(lot_look(&highlights, Lot::new(0, 0)), LotLook::InArea);
@@ -297,9 +305,22 @@ mod tests {
             hovered: Some(Lot::new(1, 0)),
             area: Vec::new(),
             level_up: vec![Lot::new(0, 0), Lot::new(1, 0)],
+            marked: Vec::new(),
         };
         assert_eq!(lot_look(&highlights, Lot::new(0, 0)), LotLook::LevelUp);
         assert_eq!(lot_look(&highlights, Lot::new(1, 0)), LotLook::Hovered);
+    }
+
+    #[test]
+    fn marked_lots_stand_out_inside_the_area() {
+        let highlights = LotHighlights {
+            area: vec![Lot::new(0, 1), Lot::new(1, 0)],
+            marked: vec![Lot::new(0, 1)],
+            ..default()
+        };
+        assert_eq!(lot_look(&highlights, Lot::new(0, 1)), LotLook::Marked);
+        assert_eq!(lot_look(&highlights, Lot::new(1, 0)), LotLook::InArea);
+        assert_eq!(lot_look(&highlights, Lot::new(2, 2)), LotLook::Plain);
     }
 
     #[test]

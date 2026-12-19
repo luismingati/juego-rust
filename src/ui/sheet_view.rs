@@ -1,0 +1,277 @@
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
+
+use crate::board::sheet::lot_sheet;
+use crate::board::view::{ChooseLotHighlights, LotHighlights, PaintLotHighlights};
+use crate::board::{Board, Lot, lot_at};
+use crate::core::balance::Balance;
+use crate::rounds::RunPhase;
+use crate::ui::hand_view::HandSelection;
+use crate::ui::kit::{INK, MUTED_INK, hint_plate, set_display, set_text, text};
+use crate::ui::move_view::MoveGrab;
+use crate::ui::pointer::{FallbackCursor, PointerOverUi, WorldInput, cursor_world};
+use crate::world::camera::MainCamera;
+
+pub struct SheetViewPlugin;
+
+impl Plugin for SheetViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<SheetHover>()
+            .add_systems(Startup, spawn_sheet_panel)
+            .add_systems(
+                Update,
+                (
+                    track_sheet_hover,
+                    highlight_sheet_lots
+                        .after(ChooseLotHighlights)
+                        .before(PaintLotHighlights),
+                    show_sheet_panel,
+                )
+                    .chain()
+                    .after(WorldInput),
+            );
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("sheet")
+        {
+            app.add_systems(Update, run_sheet_demo);
+        }
+    }
+}
+
+pub const SHEET_DELAY_SECS: f32 = 0.3;
+
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct SheetHover {
+    pub lot: Option<Lot>,
+    pub since: f32,
+}
+
+pub fn hover_step(previous: SheetHover, lot: Option<Lot>, now: f32) -> SheetHover {
+    if previous.lot == lot {
+        previous
+    } else {
+        SheetHover { lot, since: now }
+    }
+}
+
+pub fn sheet_lot(hover: SheetHover, now: f32) -> Option<Lot> {
+    hover.lot.filter(|_| now - hover.since >= SHEET_DELAY_SECS)
+}
+
+pub fn sheet_allowed(phase: RunPhase, selecting: bool, moving: bool, over_ui: bool) -> bool {
+    matches!(phase, RunPhase::Planning | RunPhase::Battle) && !selecting && !moving && !over_ui
+}
+
+#[derive(SystemParam)]
+struct Cursor<'w, 's> {
+    window: Single<'w, 's, &'static Window, With<PrimaryWindow>>,
+    camera: Single<'w, 's, (&'static Camera, &'static GlobalTransform), With<MainCamera>>,
+    fallback: Res<'w, FallbackCursor>,
+}
+
+impl Cursor<'_, '_> {
+    fn lot(&self, board: &Board) -> Option<Lot> {
+        let (camera, transform) = *self.camera;
+        cursor_world(&self.window, camera, transform)
+            .or(self.fallback.0)
+            .and_then(|pos| lot_at(board.size(), pos))
+    }
+}
+
+#[derive(SystemParam)]
+struct SheetGate<'w> {
+    phase: Res<'w, State<RunPhase>>,
+    selection: Res<'w, HandSelection>,
+    grab: Res<'w, MoveGrab>,
+    over_ui: Res<'w, PointerOverUi>,
+}
+
+impl SheetGate<'_> {
+    fn open(&self) -> bool {
+        sheet_allowed(
+            *self.phase.get(),
+            self.selection.0.is_some(),
+            self.grab.from.is_some(),
+            self.over_ui.0,
+        )
+    }
+}
+
+fn track_sheet_hover(
+    time: Res<Time<Real>>,
+    gate: SheetGate,
+    board: Res<Board>,
+    cursor: Cursor,
+    mut hover: ResMut<SheetHover>,
+) {
+    let lot = cursor
+        .lot(&board)
+        .filter(|lot| gate.open() && board.content(*lot).is_some());
+    let wanted = hover_step(*hover, lot, time.elapsed_secs());
+    if *hover != wanted {
+        *hover = wanted;
+    }
+}
+
+fn shown_sheet(
+    hover: &SheetHover,
+    time: &Time<Real>,
+    board: &Board,
+    balance: &Balance,
+) -> Option<crate::board::sheet::LotSheet> {
+    sheet_lot(*hover, time.elapsed_secs()).and_then(|lot| lot_sheet(board, lot, balance))
+}
+
+fn highlight_sheet_lots(
+    hover: Res<SheetHover>,
+    time: Res<Time<Real>>,
+    board: Res<Board>,
+    balance: Res<Balance>,
+    mut highlights: ResMut<LotHighlights>,
+) {
+    let Some(sheet) = shown_sheet(&hover, &time, &board, &balance) else {
+        return;
+    };
+    let wanted = LotHighlights {
+        area: sheet.area().to_vec(),
+        marked: sheet.marked().to_vec(),
+        ..default()
+    };
+    if *highlights != wanted {
+        *highlights = wanted;
+    }
+}
+
+#[derive(Component)]
+struct SheetPanel;
+
+#[derive(Component)]
+struct SheetLine(usize);
+
+const PANEL_TOP: f32 = 140.0;
+const TITLE_SIZE: f32 = 20.0;
+const DETAIL_SIZE: f32 = 16.0;
+const LINES: usize = 2;
+
+fn spawn_sheet_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
+    commands
+        .spawn((
+            Name::new("SheetPanel"),
+            SheetPanel,
+            Node {
+                display: Display::None,
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                top: Val::Px(PANEL_TOP),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|panel| {
+            panel
+                .spawn((hint_plate(&asset_server), Pickable::IGNORE))
+                .insert(Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(2.0),
+                    padding: UiRect::new(Val::Px(16.0), Val::Px(16.0), Val::Px(7.0), Val::Px(9.0)),
+                    ..default()
+                })
+                .with_children(|plate| {
+                    for index in 0..LINES {
+                        let (size, color) = if index == 0 {
+                            (TITLE_SIZE, INK)
+                        } else {
+                            (DETAIL_SIZE, MUTED_INK)
+                        };
+                        plate.spawn((SheetLine(index), text("", size, color), Pickable::IGNORE));
+                    }
+                });
+        });
+}
+
+fn show_sheet_panel(
+    hover: Res<SheetHover>,
+    time: Res<Time<Real>>,
+    board: Res<Board>,
+    balance: Res<Balance>,
+    mut panels: Query<&mut Node, With<SheetPanel>>,
+    mut lines: Query<(&SheetLine, &mut Text, &mut Node), Without<SheetPanel>>,
+) {
+    let content = shown_sheet(&hover, &time, &board, &balance).map(|sheet| sheet.lines());
+    for mut panel in &mut panels {
+        set_display(&mut panel, content.is_some());
+    }
+    let Some(content) = content else {
+        return;
+    };
+    for (line, mut text, mut node) in &mut lines {
+        let wanted = content.get(line.0);
+        set_display(&mut node, wanted.is_some());
+        set_text(&mut text, wanted.cloned().unwrap_or_default());
+    }
+}
+
+const DEMO_FRAME: u32 = 30;
+const DEMO_UPGRADE: Lot = Lot::new(1, 0);
+
+fn run_sheet_demo(
+    mut frame: Local<u32>,
+    mut board: ResMut<Board>,
+    mut fallback: ResMut<FallbackCursor>,
+) {
+    use crate::board::influence::UpgradeKind;
+    use crate::board::{Construction, ConstructionKind, lot_center};
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    board.place_upgrade(DEMO_UPGRADE, UpgradeKind::Forge);
+    board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Archery));
+    board.place(Lot::new(2, 0), Construction::new(ConstructionKind::Market));
+    board.place(Lot::new(0, 1), Construction::new(ConstructionKind::Lancery));
+    fallback.0 = Some(lot_center(board.size(), DEMO_UPGRADE));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sheet_waits_a_moment_on_the_same_lot() {
+        let lot = Lot::new(1, 1);
+        let hover = hover_step(SheetHover::default(), Some(lot), 1.0);
+        assert_eq!(sheet_lot(hover, 1.1), None);
+        let still = hover_step(hover, Some(lot), 1.2);
+        assert_eq!(sheet_lot(still, 1.35), Some(lot));
+    }
+
+    #[test]
+    fn moving_to_another_lot_restarts_the_wait() {
+        let first = hover_step(SheetHover::default(), Some(Lot::new(0, 0)), 0.0);
+        let second = hover_step(first, Some(Lot::new(1, 0)), 0.5);
+        assert_eq!(sheet_lot(second, 0.6), None);
+        assert_eq!(sheet_lot(second, 0.85), Some(Lot::new(1, 0)));
+    }
+
+    #[test]
+    fn leaving_the_lot_closes_the_sheet() {
+        let shown = hover_step(SheetHover::default(), Some(Lot::new(0, 0)), 0.0);
+        assert_eq!(sheet_lot(shown, 1.0), Some(Lot::new(0, 0)));
+        let gone = hover_step(shown, None, 1.0);
+        assert_eq!(sheet_lot(gone, 2.0), None);
+    }
+
+    #[test]
+    fn the_sheet_only_opens_in_planning_or_battle_with_free_hands() {
+        assert!(sheet_allowed(RunPhase::Planning, false, false, false));
+        assert!(sheet_allowed(RunPhase::Battle, false, false, false));
+        assert!(!sheet_allowed(RunPhase::Spoils, false, false, false));
+        assert!(!sheet_allowed(RunPhase::Planning, true, false, false));
+        assert!(!sheet_allowed(RunPhase::Planning, false, true, false));
+        assert!(!sheet_allowed(RunPhase::Battle, false, false, true));
+    }
+}

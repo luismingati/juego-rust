@@ -782,6 +782,7 @@ fn highlight_lots(
                 level_up: level_up_lots(card, &board),
                 valid,
                 hovered,
+                ..default()
             }
         }
         (None, Some(card)) => LotHighlights {
