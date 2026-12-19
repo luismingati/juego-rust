@@ -6,10 +6,10 @@ Spec: [MVP jogável](../spec.md)
 
 **Blocked by:** 12, 14
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Teste de simulação: a onda da rodada 15 contém o chefe e a escolta prevista.
-- [ ] Teste de simulação: o chefe ataca construções no caminho mesmo com caminho livre.
-- [ ] Teste de simulação: matar o chefe leva à vitória sem manutenção nem carta.
-- [ ] Teste de simulação: reiniciar volta ao estado inicial da run.
-- [ ] No jogo, o chefe aparece maior e as telas de vitória e derrota mostram as estatísticas.
+- [x] Teste de simulação: a onda da rodada 15 contém o chefe e a escolta prevista.
+- [x] Teste de simulação: o chefe ataca construções no caminho mesmo com caminho livre.
+- [x] Teste de simulação: matar o chefe leva à vitória sem manutenção nem carta.
+- [x] Teste de simulação: reiniciar volta ao estado inicial da run.
+- [x] No jogo, o chefe aparece maior e as telas de vitória e derrota mostram as estatísticas.

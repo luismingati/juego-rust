@@ -7,23 +7,20 @@ use crate::balance::Balance;
 use crate::buildings::Constructing;
 use crate::card_effects::PlayerCards;
 use crate::economy::{Carrying, Gathering, ResourceKind, pawn_anim};
-use crate::game::{GameSet, Scenario};
+use crate::game::GameSet;
 use crate::grid::{Grid, tile_center, world_to_tile};
 use crate::map::{tile_to_world, walkable_rect};
 use crate::modifiers::{speed_multiplier, upgrades_for};
 use crate::powers::{WarCryBuff, speed_factor};
 use crate::repair::Repairing;
+use crate::restart::RunSetup;
 use crate::sprites::{FrameAnimation, Sheet, YSort};
 
 pub struct UnitsPlugin;
 
 impl Plugin for UnitsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            Startup,
-            spawn_starting_units.run_if(resource_equals(Scenario::NewRun)),
-        )
-        .add_systems(
+        app.add_systems(RunSetup, spawn_starting_units).add_systems(
             FixedUpdate,
             (plan_paths, follow_paths, separate_units)
                 .chain()

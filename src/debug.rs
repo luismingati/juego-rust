@@ -13,9 +13,11 @@ use crate::economy::{ResourceKind, Source, Stockpile, nearest_within};
 use crate::grid::Grid;
 use crate::map::{TILE, tile_to_world};
 use crate::orders::{Order, OrderKind};
-use crate::round::StartSiegeNow;
+use crate::round::{RoundState, RunPhase, StartSiegeNow, spawn_wave_group};
+use crate::run_stats::RunStats;
 use crate::selection::{Selected, cursor_world};
 use crate::units::{Faction, Team, UnitKind, spawn_unit};
+use crate::waves::{EnemySpec, WaveGroup, enemy_modifiers};
 
 pub struct DebugPlugin;
 
@@ -35,6 +37,9 @@ impl Plugin for DebugPlugin {
             Ok("siege") => Some(Demo::Siege),
             Ok("siege-walled") => Some(Demo::SiegeWalled),
             Ok("wave") => Some(Demo::Wave),
+            Ok("victory") => Some(Demo::End(RunPhase::Victory)),
+            Ok("defeat") => Some(Demo::End(RunPhase::Defeat)),
+            Ok("boss") => Some(Demo::Boss),
             Ok(_) => Some(Demo::Move),
             Err(_) => None,
         };
@@ -42,7 +47,9 @@ impl Plugin for DebugPlugin {
             .ok()
             .and_then(|f| f.parse().ok())
             .unwrap_or(match demo {
-                Some(Demo::Siege | Demo::SiegeWalled | Demo::Wave) => SIEGE_CAPTURE_FRAME,
+                Some(Demo::Siege | Demo::SiegeWalled | Demo::Wave | Demo::Boss) => {
+                    SIEGE_CAPTURE_FRAME
+                }
                 _ => DEFAULT_CAPTURE_FRAME,
             });
         let zoom = std::env::var("JUEGO_ZOOM")
@@ -61,6 +68,8 @@ impl Plugin for DebugPlugin {
                 run_screenshot_plan,
                 run_tower_demo,
                 run_wave_demo,
+                run_end_demo,
+                run_boss_demo,
                 stage_siege_demo.after(run_screenshot_plan),
             ),
         );
@@ -78,6 +87,8 @@ enum Demo {
     Siege,
     SiegeWalled,
     Wave,
+    End(RunPhase),
+    Boss,
 }
 
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
@@ -141,6 +152,28 @@ const WALLED_HOUSES: [(BuildingKind, IVec2); 10] = [
     (BuildingKind::Barracks, IVec2::new(6, 12)),
 ];
 const WALLED_WEAK_HEALTH: f32 = 30.0;
+const END_DEMO_DEFEAT_ROUND: u32 = 9;
+const END_DEMO_STATS: RunStats = RunStats {
+    enemies_killed: 312,
+    units_lost: 27,
+    units_trained: 41,
+    buildings_built: 14,
+    cards_chosen: 13,
+    wood_gathered: 1840,
+    gold_gathered: 2215,
+    meat_gathered: 960,
+    kill_gold: 1288,
+    play_secs: 1694.0,
+};
+const BOSS_DEMO_POINT: usize = 0;
+const BOSS_DEMO_ESCORT: [UnitKind; 5] = [
+    UnitKind::Warrior,
+    UnitKind::Warrior,
+    UnitKind::Lancer,
+    UnitKind::Archer,
+    UnitKind::Archer,
+];
+const BOSS_DEMO_SHIFT: Vec2 = Vec2::new(-9.0 * TILE, 0.0);
 
 fn spawn_squad(commands: &mut Commands, kind: UnitKind, team: Team, center: Vec2) {
     let faction = match team {
@@ -270,6 +303,60 @@ fn run_tower_demo(
 fn run_wave_demo(plan: Res<ScreenshotPlan>, mut start_now: MessageWriter<StartSiegeNow>) {
     if plan.demo == Some(Demo::Wave) && plan.frame == COMBAT_DEMO_FRAME {
         start_now.write(StartSiegeNow);
+    }
+}
+
+fn run_end_demo(
+    plan: Res<ScreenshotPlan>,
+    balance: Res<Balance>,
+    mut stats: ResMut<RunStats>,
+    mut round: ResMut<RoundState>,
+    mut next: ResMut<NextState<RunPhase>>,
+) {
+    let Some(Demo::End(phase)) = plan.demo else {
+        return;
+    };
+    if plan.frame != COMBAT_DEMO_FRAME {
+        return;
+    }
+    *stats = END_DEMO_STATS;
+    round.round = match phase {
+        RunPhase::Victory => balance.rounds.final_round,
+        _ => END_DEMO_DEFEAT_ROUND,
+    };
+    next.set(phase);
+}
+
+fn run_boss_demo(
+    mut commands: Commands,
+    plan: Res<ScreenshotPlan>,
+    balance: Res<Balance>,
+    grid: Res<Grid>,
+) {
+    if plan.demo != Some(Demo::Boss) || plan.frame != COMBAT_DEMO_FRAME {
+        return;
+    }
+    let boss = std::iter::once(EnemySpec::boss(balance.waves.boss_kind));
+    let escort = BOSS_DEMO_ESCORT.into_iter().map(EnemySpec::elite);
+    let group = WaveGroup {
+        spawn_point: BOSS_DEMO_POINT,
+        units: boss.chain(escort).collect(),
+    };
+    let round = balance.rounds.final_round;
+    let spawned = spawn_wave_group(
+        &mut commands,
+        &grid,
+        &balance,
+        Faction::Black,
+        round,
+        &group,
+    );
+    for ((enemy, pos), spec) in spawned.enemies.into_iter().zip(&group.units) {
+        let scale = enemy_modifiers(*spec, round, &balance.waves).scale;
+        commands.entity(enemy).insert(
+            Transform::from_translation((pos + BOSS_DEMO_SHIFT).extend(0.0))
+                .with_scale(Vec3::splat(scale)),
+        );
     }
 }
 

@@ -10,7 +10,7 @@ use crate::combat::Health;
 use crate::economy::{
     DropOff, Gathering, Source, Stockpile, distance_to_rect, footprint_rect, nearest_adjacent_free,
 };
-use crate::game::{GameSet, Scenario};
+use crate::game::GameSet;
 use crate::grid::{Grid, footprint_tiles, tile_center, world_to_tile};
 use crate::map::{
     CASTLE_TILE, Footprint, MAP_HEIGHT, MAP_WIDTH, TILE, footprint_for, is_edge_tile,
@@ -19,6 +19,7 @@ use crate::modifiers::{
     construction_speed_multiplier, faster_secs, house_population_bonus, training_speed_multiplier,
 };
 use crate::orders::{ActiveOrder, Order, OrderKind};
+use crate::restart::RunSetup;
 use crate::rng::GameRng;
 use crate::shelter::{SeekingShelter, Sheltered};
 use crate::sprites::YSort;
@@ -30,10 +31,7 @@ pub struct BuildingsPlugin;
 impl Plugin for BuildingsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Population>()
-            .add_systems(
-                Startup,
-                spawn_starting_castle.run_if(resource_equals(Scenario::NewRun)),
-            )
+            .add_systems(RunSetup, spawn_starting_castle)
             .add_systems(
                 FixedUpdate,
                 (apply_building_orders, apply_training_orders)
@@ -786,6 +784,7 @@ fn show_foundation_progress(
 mod tests {
     use super::*;
     use crate::economy::ResourceKind;
+    use crate::game::Scenario;
     use crate::map::PropKind;
     use crate::sim::Sim;
     use crate::unlocks::Unlock;

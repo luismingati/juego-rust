@@ -1,18 +1,16 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
-use crate::game::Scenario;
 use crate::grid::Grid;
+use crate::restart::RunSetup;
 use crate::sprites::{Sheet, YSort};
 
 pub struct MapPlugin;
 
 impl Plugin for MapPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Grid>().add_systems(
-            Startup,
-            spawn_props.run_if(resource_equals(Scenario::NewRun)),
-        );
+        app.init_resource::<Grid>()
+            .add_systems(RunSetup, spawn_props);
     }
 }
 
