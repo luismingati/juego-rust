@@ -58,6 +58,14 @@ _Evitar_: inanição, debuff de comida
 O número máximo de unidades vivas ao mesmo tempo, dado pelo castelo e aumentado por casas.
 _Evitar_: supply, cap, capacidade
 
+**Construção**:
+Estrutura do jogador posicionada no mapa (castelo, casa, quartel, arquearia, monastério ou torre); bloqueia a passagem de unidades.
+_Evitar_: prédio, edifício, estrutura
+
+**Fundação**:
+Uma construção posicionada e paga que ainda não foi concluída pelos peões.
+_Evitar_: obra, canteiro, construção em andamento
+
 ## Unidades
 
 **Unidade**:

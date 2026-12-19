@@ -20,6 +20,7 @@ Um documento de design (GDD) da primeira versão jogável do jogo: uma run compl
 - [Referências: ritmo de ondas e ofertas de cartas no gênero](issues/02-referencias-de-ritmo-e-ofertas.md): curva exponencial no início e linear depois, com picos de elite e respiros; preparação sem cronômetro é o padrão do gênero; ofertas 3 sem repetição, raridade com contador de azar, filtro de inúteis, peso para sinergias.
 - [Economia](issues/03-economia.md): madeira constrói, ouro treina, carne paga manutenção (sem carne → Fome); fontes finitas (ouro esgota, árvores e ovelhas renovam); peão faz viagens ao castelo em ciclo automático; casas aumentam o limite de população; renda fixa de ouro + ouro por abate; estoque ilimitado.
 - [Catálogo de unidades](issues/04-catalogo-de-unidades.md): peão coleta e foge para o castelo; guerreiro tanque; lanceiro alcance maior e golpe em linha; arqueiro longo alcance com flecha que sempre acerta; monge só cura unidades; treino em fila por construção, só ouro; 5 atributos; sem fogo amigo, sem níveis.
+- [Catálogo de construções](issues/05-catalogo-de-construcoes.md): castelo, casa, quartel e torre iniciais; arquearia e monastério por Desbloqueio; só madeira; posicionamento livre como fundação construída por peões; construções bloqueiam passagem (funis, muralha completa permitida); reparo com madeira, exceto o castelo; ponto de encontro; demolir devolve 50%.
 
 ## Not yet specified
 
@@ -27,7 +28,7 @@ Um documento de design (GDD) da primeira versão jogável do jogo: uma run compl
 - Feedback visual e "game feel": efeitos de partícula, números de dano, tremor de câmera, destaque de recursos, e como mostrar morte e dano recebido (o pacote não tem animações para isso).
 - Início e fim da run: menu inicial, tutorial ou dicas, tela de resultado.
 - Dificuldade: se existe seleção de dificuldade ou só uma curva.
-- Colisão e pathfinding: o quanto o design depende de unidades desviarem de construções e umas das outras (ex.: funis de defesa).
+- Colisão entre unidades: se unidades se empurram ou se atravessam (construções já bloqueiam a passagem).
 
 ## Out of scope
 
