@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use bevy::prelude::*;
 
+use crate::board::influence::UpgradeBoost;
 use crate::core::balance::Balance;
 use crate::core::grid::{Grid, world_to_tile};
 use crate::rounds::WaveEnemy;
@@ -64,6 +65,15 @@ pub fn unit_weight(rules: &ClashBalance, kind: UnitKind, spec: Option<EnemySpec>
     };
     let lightest = rules.archer_weight.min(rules.monk_weight);
     spec.map_or(own, |spec| spec.role.clash_weight(own, lightest))
+}
+
+pub fn boosted_weight(
+    rules: &ClashBalance,
+    kind: UnitKind,
+    spec: Option<EnemySpec>,
+    boost: Option<&UpgradeBoost>,
+) -> f32 {
+    unit_weight(rules, kind, spec) + boost.map_or(0.0, |boost| boost.weight)
 }
 
 pub fn recede_speed(own: f32, other: f32, rules: &ClashBalance) -> f32 {
@@ -258,6 +268,7 @@ type BodyQuery<'a> = (
     &'a Team,
     &'a UnitKind,
     Option<&'a WaveEnemy>,
+    Option<&'a UpgradeBoost>,
     Has<Path>,
 );
 
@@ -270,11 +281,11 @@ pub fn resolve_bodies(
 ) {
     let mut found: Vec<(Entity, Body)> = query
         .iter()
-        .map(|(entity, transform, team, kind, wave, moving)| {
+        .map(|(entity, transform, team, kind, wave, boost, moving)| {
             let body = Body {
                 team: *team,
                 pos: transform.translation.truncate(),
-                weight: unit_weight(&balance.clash, *kind, wave.map(|w| w.spec)),
+                weight: boosted_weight(&balance.clash, *kind, wave.map(|w| w.spec), boost),
                 moving,
             };
             (entity, body)
@@ -342,6 +353,19 @@ mod tests {
             weight,
             moving: false,
         }
+    }
+
+    #[test]
+    fn a_refined_squad_pushes_with_extra_weight() {
+        let shields = UpgradeBoost {
+            weight: 2.0,
+            ..default()
+        };
+        assert_eq!(
+            boosted_weight(&RULES, UnitKind::Warrior, None, Some(&shields)),
+            5.0
+        );
+        assert_eq!(boosted_weight(&RULES, UnitKind::Warrior, None, None), 3.0);
     }
 
     #[test]

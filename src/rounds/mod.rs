@@ -1,7 +1,7 @@
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
-use crate::board::levels::pending_specialization;
+use crate::board::refinements::pending_decision;
 use crate::board::{Board, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
@@ -432,7 +432,7 @@ pub fn begin_spoils(
 }
 
 pub fn battle_blocked(board: &Board) -> bool {
-    pending_specialization(board).is_some()
+    pending_decision(board).is_some()
 }
 
 fn start_battle(

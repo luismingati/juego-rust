@@ -5,7 +5,8 @@ use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::PrimaryWindow;
 
 use crate::board::levels::Specialization;
-use crate::board::{Board, Construction, ConstructionKind, Lot, lot_at, raised};
+use crate::board::refinements::level_up;
+use crate::board::{Board, Construction, ConstructionKind, Lot, lot_at};
 use crate::buildings::{BuildingKind, spawn_building};
 use crate::cards::decrees::{Decree, Decrees};
 use crate::core::balance::Balance;
@@ -301,6 +302,7 @@ fn spawn_squad_at_cursor(
 fn build_at_cursor(
     keys: Res<ButtonInput<KeyCode>>,
     mut board: ResMut<Board>,
+    mut rng: ResMut<GameRng>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
 ) {
@@ -318,7 +320,7 @@ fn build_at_cursor(
     let Some(lot) = lot_at(board.size(), cursor) else {
         return;
     };
-    let built = raised(board.construction(lot), kind);
+    let built = level_up(board.construction(lot), kind, &mut rng);
     board.place(lot, built);
 }
 

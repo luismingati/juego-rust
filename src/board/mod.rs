@@ -1,7 +1,10 @@
 use bevy::prelude::*;
 
-use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind, upgrade_boost};
+use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind};
 use crate::board::levels::Specialization;
+use crate::board::refinements::{
+    RefinementBalance, RefinementSlot, construction_boost, refinement_troops,
+};
 use crate::buildings::tower::TowerGun;
 use crate::cards::fusions::Fusion;
 use crate::game::GameSet;
@@ -14,6 +17,7 @@ use crate::world::map::{TILE, tile_to_world};
 
 pub mod influence;
 pub mod levels;
+pub mod refinements;
 pub mod sheet;
 pub mod specializations;
 pub mod squads;
@@ -35,6 +39,7 @@ impl Plugin for BoardPlugin {
             squads::SquadsPlugin,
             influence::InfluencePlugin,
             levels::LevelsPlugin,
+            refinements::RefinementsPlugin,
             specializations::SpecializationsPlugin,
         ));
     }
@@ -120,6 +125,7 @@ pub struct Construction {
     pub level: u8,
     pub specialization: Option<Specialization>,
     pub legendary: Option<Fusion>,
+    pub refinement: RefinementSlot,
 }
 
 impl Construction {
@@ -133,6 +139,7 @@ impl Construction {
             level,
             specialization: None,
             legendary: None,
+            refinement: RefinementSlot::Unoffered,
         }
     }
 
@@ -142,6 +149,7 @@ impl Construction {
             level: MAX_LEVEL,
             specialization: Some(specialization),
             legendary: None,
+            refinement: RefinementSlot::Unoffered,
         }
     }
 }
@@ -428,6 +436,7 @@ pub struct BoardBalance {
     pub house_bonus: u32,
     pub market_income: u32,
     pub upgrades: UpgradeBalance,
+    pub refinements: RefinementBalance,
 }
 
 impl Default for BoardBalance {
@@ -438,6 +447,7 @@ impl Default for BoardBalance {
             house_bonus: 1,
             market_income: 15,
             upgrades: UpgradeBalance::default(),
+            refinements: RefinementBalance::default(),
         }
     }
 }
@@ -464,10 +474,11 @@ pub fn squad_for(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<Squa
     let construction = board.construction(lot)?;
     let kind = construction.kind.troop()?;
     let housing = houses_around(board, lot) * balance.house_bonus;
+    let refined = refinement_troops(construction, &balance.refinements);
     Some(Squad {
         kind,
-        size: balance.squad_size(kind, construction.level) + housing,
-        boost: upgrade_boost(board, lot, &balance.upgrades),
+        size: balance.squad_size(kind, construction.level) + housing + refined,
+        boost: construction_boost(board, lot, balance),
     })
 }
 
