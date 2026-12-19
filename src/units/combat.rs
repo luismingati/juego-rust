@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
+use crate::board::influence::{UpgradeBoost, boosted};
 use crate::cards::powers::{WarCryBuff, damage_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
@@ -207,12 +208,13 @@ fn resolve_attacks(
         &mut Facing,
         Option<&WarCryBuff>,
         Option<&DamageScale>,
+        Option<&UpgradeBoost>,
     )>,
     targets: Query<(&Team, &Transform, Option<&Footprint>), With<Health>>,
     mut swings: MessageWriter<Swing>,
 ) {
     let mut started = Vec::new();
-    for (entity, kind, team, target, transform, mut cooldown, mut facing, buff, scale) in
+    for (entity, kind, team, target, transform, mut cooldown, mut facing, buff, scale, boost) in
         &mut attackers
     {
         let Ok((target_team, target_transform, footprint)) = targets.get(target.0) else {
@@ -221,7 +223,7 @@ fn resolve_attacks(
         if !are_enemies(*team, *target_team) {
             continue;
         }
-        let stats = *balance.combat(*kind);
+        let stats = boosted(*balance.combat(*kind), boost);
         let from = transform.translation.truncate();
         let to = strike_point(from, target_transform.translation.truncate(), footprint);
         if !can_strike(stats.damage, cooldown.0, from, to, stats.range) {

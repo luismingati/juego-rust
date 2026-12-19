@@ -4,6 +4,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
+use crate::board::influence::area_lots;
 use crate::board::view::{LotHighlights, construction_image_path};
 use crate::board::{Board, Lot, lot_at};
 use crate::buildings::Building;
@@ -107,6 +108,9 @@ pub fn card_art(card: CardId) -> CardArt {
     if let Some(kind) = card.building() {
         return CardArt::image(construction_image_path(kind));
     }
+    if let Some(kind) = card.upgrade() {
+        return CardArt::image(kind.icon_path());
+    }
     match card {
         CardId::Expand => LAND,
         CardId::ArrowRain => ARROW,
@@ -163,6 +167,15 @@ pub fn valid_lots(card: CardId, board: &Board) -> Vec<Lot> {
         .lots()
         .filter(|lot| lot_refusal(card, Some(*lot), board).is_none())
         .collect()
+}
+
+pub fn hovered_area(card: CardId, hovered: Option<Lot>, valid: &[Lot], board: &Board) -> Vec<Lot> {
+    match (card.upgrade(), hovered) {
+        (Some(kind), Some(lot)) if valid.contains(&lot) => {
+            area_lots(kind.shape(), lot, board.size())
+        }
+        _ => Vec::new(),
+    }
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -545,10 +558,15 @@ fn highlight_lots(
     mut highlights: ResMut<LotHighlights>,
 ) {
     let wanted = match selected_card(&selection, &hand) {
-        Some(card) => LotHighlights {
-            valid: valid_lots(card, &board),
-            hovered: cursor.world().and_then(|pos| lot_at(board.size(), pos)),
-        },
+        Some(card) => {
+            let valid = valid_lots(card, &board);
+            let hovered = cursor.world().and_then(|pos| lot_at(board.size(), pos));
+            LotHighlights {
+                area: hovered_area(card, hovered, &valid, &board),
+                valid,
+                hovered,
+            }
+        }
         None => LotHighlights::default(),
     };
     if *highlights != wanted {
@@ -734,5 +752,19 @@ mod tests {
         let lots = valid_lots(CardId::Tower, &board);
         assert_eq!(lots.len(), 8);
         assert!(!lots.contains(&board.center()));
+    }
+
+    #[test]
+    fn hovering_a_valid_lot_with_an_upgrade_shows_its_area() {
+        let board = Board::starting();
+        let valid = valid_lots(CardId::Forge, &board);
+        assert_eq!(valid.len(), 8);
+        let edge = Some(Lot::new(1, 0));
+        let mut area = hovered_area(CardId::Forge, edge, &valid, &board);
+        area.sort();
+        assert_eq!(area, vec![Lot::new(0, 0), Lot::new(1, 1), Lot::new(2, 0)]);
+        assert!(hovered_area(CardId::Forge, Some(board.center()), &valid, &board).is_empty());
+        assert!(hovered_area(CardId::Tower, edge, &valid, &board).is_empty());
+        assert!(hovered_area(CardId::Forge, None, &valid, &board).is_empty());
     }
 }

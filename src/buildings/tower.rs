@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::influence::{UpgradeBoost, boosted_tower};
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
@@ -62,11 +63,17 @@ fn arm_towers(
 fn fire_towers(
     mut commands: Commands,
     balance: Res<Balance>,
-    mut towers: Query<(Entity, &Team, &TowerGun, &mut AttackCooldown)>,
+    mut towers: Query<(
+        Entity,
+        &Team,
+        &TowerGun,
+        &mut AttackCooldown,
+        Option<&UpgradeBoost>,
+    )>,
     units: Query<(Entity, &Team, &Transform, &Health), With<Unit>>,
 ) {
-    let stats = balance.tower_attack;
-    for (tower, team, gun, mut cooldown) in &mut towers {
+    for (tower, team, gun, mut cooldown, boost) in &mut towers {
+        let stats = boosted_tower(balance.tower_attack, boost);
         if cooldown.0 > 0.0 || stats.damage <= 0.0 {
             continue;
         }

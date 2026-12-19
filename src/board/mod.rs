@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind, upgrade_boost};
 use crate::buildings::tower::TowerGun;
 use crate::game::GameSet;
 use crate::rounds::restart::RunSetup;
@@ -8,6 +9,7 @@ use crate::units::UnitKind;
 use crate::units::combat::AttackCooldown;
 use crate::world::map::{TILE, tile_to_world};
 
+pub mod influence;
 pub mod squads;
 pub mod view;
 
@@ -23,7 +25,7 @@ impl Plugin for BoardPlugin {
                     .before(GameSet::Ai)
                     .run_if(resource_changed::<Board>),
             );
-        app.add_plugins(squads::SquadsPlugin);
+        app.add_plugins((squads::SquadsPlugin, influence::InfluencePlugin));
     }
 }
 
@@ -31,7 +33,7 @@ pub struct BoardViewPlugin;
 
 impl Plugin for BoardViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(view::BoardSpritesPlugin);
+        app.add_plugins((view::BoardSpritesPlugin, influence::InfluenceViewPlugin));
     }
 }
 
@@ -120,6 +122,7 @@ impl Construction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LotContent {
     Construction(Construction),
+    Upgrade(UpgradeKind),
 }
 
 #[derive(Resource, Clone, Debug, PartialEq, Eq)]
@@ -175,7 +178,33 @@ impl Board {
     pub fn construction(&self, lot: Lot) -> Option<Construction> {
         match self.content(lot)? {
             LotContent::Construction(construction) => Some(construction),
+            LotContent::Upgrade(_) => None,
         }
+    }
+
+    pub fn upgrade(&self, lot: Lot) -> Option<UpgradeKind> {
+        match self.content(lot)? {
+            LotContent::Upgrade(kind) => Some(kind),
+            LotContent::Construction(_) => None,
+        }
+    }
+
+    pub fn place_upgrade(&mut self, lot: Lot, kind: UpgradeKind) -> bool {
+        let Some(i) = self.index(lot) else {
+            return false;
+        };
+        self.lots[i] = Some(LotContent::Upgrade(kind));
+        true
+    }
+
+    pub fn upgrades(&self) -> impl Iterator<Item = (Lot, UpgradeKind)> + '_ {
+        self.lots()
+            .filter_map(|lot| self.upgrade(lot).map(|kind| (lot, kind)))
+    }
+
+    pub fn has_troop_construction(&self) -> bool {
+        self.constructions()
+            .any(|(_, construction)| construction.kind.troop().is_some())
     }
 
     pub fn place(&mut self, lot: Lot, construction: Construction) -> bool {
@@ -313,6 +342,7 @@ pub struct BoardBalance {
     pub healer_squad_sizes: [u32; MAX_LEVEL as usize],
     pub house_bonus: u32,
     pub market_income: u32,
+    pub upgrades: UpgradeBalance,
 }
 
 impl Default for BoardBalance {
@@ -322,6 +352,7 @@ impl Default for BoardBalance {
             healer_squad_sizes: [1, 2, 3],
             house_bonus: 1,
             market_income: 15,
+            upgrades: UpgradeBalance::default(),
         }
     }
 }
@@ -337,10 +368,11 @@ impl BoardBalance {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Squad {
     pub kind: UnitKind,
     pub size: u32,
+    pub boost: UpgradeBoost,
 }
 
 pub fn squad_for(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<Squad> {
@@ -350,6 +382,7 @@ pub fn squad_for(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<Squa
     Some(Squad {
         kind,
         size: balance.squad_size(kind, construction.level) + housing,
+        boost: upgrade_boost(board, lot, &balance.upgrades),
     })
 }
 

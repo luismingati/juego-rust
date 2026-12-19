@@ -1,5 +1,6 @@
 use bevy::prelude::{App, Plugin};
 
+use crate::board::influence::UpgradeKind;
 use crate::board::{Board, ConstructionKind, Lot};
 use crate::cards::catalog::CATALOG;
 use crate::core::balance::{CardBalance, RarityWeights};
@@ -41,10 +42,18 @@ pub enum CardId {
     Explosion,
     CastleRepair,
     GoldChest,
+    Forge,
+    Banner,
+    Altar,
+    Wall,
+    Graveyard,
+    Workshop,
+    Lighthouse,
+    Treasury,
 }
 
 impl CardId {
-    pub const COUNT: usize = 15;
+    pub const COUNT: usize = 23;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -53,6 +62,13 @@ impl CardId {
     pub fn building(self) -> Option<ConstructionKind> {
         match self.def().kind {
             CardKind::Construction(Construct::Building(kind)) => Some(kind),
+            _ => None,
+        }
+    }
+
+    pub fn upgrade(self) -> Option<UpgradeKind> {
+        match self.def().kind {
+            CardKind::Upgrade(kind) => Some(kind),
             _ => None,
         }
     }
@@ -96,7 +112,7 @@ pub enum Construct {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CardKind {
     Construction(Construct),
-    Upgrade,
+    Upgrade(UpgradeKind),
     Decree,
     Power,
     Boon,
@@ -106,7 +122,7 @@ impl CardKind {
     pub fn card_type(self) -> CardType {
         match self {
             Self::Construction(_) => CardType::Construction,
-            Self::Upgrade => CardType::Upgrade,
+            Self::Upgrade(_) => CardType::Upgrade,
             Self::Decree => CardType::Decree,
             Self::Power => CardType::Power,
             Self::Boon => CardType::Boon,
@@ -188,7 +204,10 @@ impl CardDef {
     }
 
     pub fn needs_lot(&self) -> bool {
-        matches!(self.kind, CardKind::Construction(Construct::Building(_)))
+        matches!(
+            self.kind,
+            CardKind::Construction(Construct::Building(_)) | CardKind::Upgrade(_)
+        )
     }
 }
 
@@ -313,6 +332,7 @@ pub enum Refusal {
     PowerSlotsFull,
     CastleUnhurt,
     NotYetPlayable,
+    NothingToUpgrade,
 }
 
 impl Refusal {
@@ -327,6 +347,7 @@ impl Refusal {
             Self::PowerSlotsFull => "Espaços de Poder cheios",
             Self::CastleUnhurt => "Castelo com vida cheia",
             Self::NotYetPlayable => "Ainda não disponível",
+            Self::NothingToUpgrade => "Nenhuma tropa para melhorar",
         }
     }
 }
@@ -360,7 +381,18 @@ pub fn playable_somewhere(
             Err(Refusal::CastleUnhurt)
         }
         CardKind::Boon => Ok(()),
-        CardKind::Upgrade | CardKind::Decree => Err(Refusal::NotYetPlayable),
+        CardKind::Upgrade(_) => upgrade_playable(kingdom.board),
+        CardKind::Decree => Err(Refusal::NotYetPlayable),
+    }
+}
+
+pub fn upgrade_playable(board: &Board) -> Result<(), Refusal> {
+    if board.free_lots().next().is_none() {
+        Err(Refusal::NoFreeLot)
+    } else if !board.has_troop_construction() {
+        Err(Refusal::NothingToUpgrade)
+    } else {
+        Ok(())
     }
 }
 
@@ -572,7 +604,7 @@ mod tests {
         assert_eq!(count(CardType::Construction), 8);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 2);
-        assert_eq!(count(CardType::Upgrade), 0);
+        assert_eq!(count(CardType::Upgrade), 8);
         assert_eq!(count(CardType::Decree), 0);
         for kind in ConstructionKind::ALL {
             assert!(catalog().iter().any(|d| d.id.building() == Some(kind)));
@@ -588,7 +620,8 @@ mod tests {
                 CardType::Boon => assert!(def.values.amount > 0.0),
                 _ => {}
             }
-            assert_eq!(def.needs_lot(), def.id.building().is_some());
+            let placed = def.id.building().is_some() || def.id.upgrade().is_some();
+            assert_eq!(def.needs_lot(), placed);
         }
     }
 
@@ -694,6 +727,36 @@ mod tests {
             validate_play(CardId::Archery, Some(Lot::new(3, 0)), price, &kingdom, &b),
             Err(Refusal::OutsideBoard)
         );
+    }
+
+    #[test]
+    fn upgrades_need_a_free_lot_and_a_troop_building_to_help() {
+        let b = balance();
+        let collection = CardCollection::default();
+        let board = Board::starting();
+        let free = Some(Lot::new(0, 0));
+        let ready = kingdom(&board, &collection);
+        assert_eq!(validate_play(CardId::Forge, free, 1000, &ready, &b), Ok(()));
+        assert_eq!(
+            validate_play(CardId::Forge, Some(board.center()), 1000, &ready, &b),
+            Err(Refusal::LotOccupied)
+        );
+        assert_eq!(
+            validate_play(CardId::Forge, None, 1000, &ready, &b),
+            Err(Refusal::NeedsLot)
+        );
+        let empty = Board::new(UVec2::new(3, 3));
+        assert_eq!(
+            validate_play(CardId::Forge, free, 1000, &kingdom(&empty, &collection), &b),
+            Err(Refusal::NothingToUpgrade)
+        );
+        let full = full_board(UVec2::new(3, 3));
+        assert_eq!(
+            validate_play(CardId::Forge, free, 1000, &kingdom(&full, &collection), &b),
+            Err(Refusal::NoFreeLot)
+        );
+        let hands = many_hands(&empty, false, &b);
+        assert_eq!(appearances(&hands, CardId::Graveyard), 0);
     }
 
     #[test]
@@ -854,10 +917,12 @@ mod tests {
         );
         assert_eq!(synergy_weight(CardId::Archery, &Board::starting(), &b), 1.0);
         let boosted = appearances(&many_hands(&Board::starting(), false, &b), CardId::Barracks);
-        let plain = appearances(
-            &many_hands(&Board::new(UVec2::new(3, 3)), false, &b),
-            CardId::Barracks,
+        let mut archery_only = Board::new(UVec2::new(3, 3));
+        archery_only.place(
+            archery_only.center(),
+            Construction::new(ConstructionKind::Archery),
         );
+        let plain = appearances(&many_hands(&archery_only, false, &b), CardId::Barracks);
         assert!(boosted as f32 > plain as f32 * 1.3, "{boosted} vs {plain}");
     }
 

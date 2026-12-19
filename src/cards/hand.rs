@@ -176,6 +176,9 @@ impl Kingdoms<'_, '_> {
             (CardKind::Construction(Construct::Building(kind)), Some(lot)) => {
                 self.board.place(lot, Construction::new(kind));
             }
+            (CardKind::Upgrade(kind), Some(lot)) => {
+                self.board.place_upgrade(lot, kind);
+            }
             (CardKind::Construction(Construct::Expand), _) => {
                 self.board.expand();
             }
@@ -424,6 +427,33 @@ mod tests {
             balance.rounds.round_income + balance.board.market_income
         );
         assert_eq!(gold(&sim), gold_before_battle + round_gold.total());
+    }
+
+    #[test]
+    fn playing_an_upgrade_puts_it_on_a_free_lot_and_boosts_its_area() {
+        use crate::board::influence::{UpgradeBoost, UpgradeKind};
+        let mut sim = planning_sim();
+        set_gold(&mut sim, 1000);
+        let center = sim.resource::<Board>().center();
+        give_hand(&mut sim, &[CardId::Forge, CardId::Graveyard]);
+        play(&mut sim, 1, Some(center));
+        let forge_lot = Lot::new(center.x, center.y + 1);
+        play(&mut sim, 0, Some(forge_lot));
+        let board = sim.resource::<Board>();
+        assert_eq!(board.upgrade(forge_lot), Some(UpgradeKind::Forge));
+        assert!(board.construction(center).is_some());
+        assert_eq!(gold(&sim), 1000 - price(&sim, CardId::Forge));
+        assert_eq!(sim.resource::<Hand>().card(1), Some(CardId::Graveyard));
+        start_battle(&mut sim);
+        let boosted: Vec<UpgradeBoost> = sim
+            .world_mut()
+            .query::<(&UpgradeBoost, &SquadMember)>()
+            .iter(sim.world())
+            .filter(|(_, member)| member.lot == center)
+            .map(|(boost, _)| *boost)
+            .collect();
+        assert!(!boosted.is_empty());
+        assert!(boosted.iter().all(|boost| boost.damage > 0.0));
     }
 
     #[test]

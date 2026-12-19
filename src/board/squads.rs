@@ -31,7 +31,9 @@ fn field_squads(mut commands: Commands, board: Res<Board>, balance: Res<Balance>
         for offset in formation_offsets(squad.size as usize, balance.formation_spacing) {
             let pos = (origin + offset).clamp(bounds.min, bounds.max);
             let troop = spawn_player_unit(&mut commands, squad.kind, pos);
-            commands.entity(troop).insert(SquadMember { lot });
+            commands
+                .entity(troop)
+                .insert((SquadMember { lot }, squad.boost));
         }
     }
 }
