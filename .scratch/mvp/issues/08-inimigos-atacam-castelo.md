@@ -6,11 +6,11 @@ Spec: [MVP jogável](../spec.md)
 
 **Blocked by:** 05, 07
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Teste de simulação: inimigo sem obstáculos chega ao castelo e causa dano.
-- [ ] Teste de simulação: inimigo contorna casas quando há caminho e não as ataca.
-- [ ] Teste de simulação: com o castelo cercado por casas, o inimigo derruba uma casa e passa pela brecha.
-- [ ] Teste de simulação: inimigo prefere a unidade dentro do raio à construção.
-- [ ] Teste unitário: escolha do obstáculo de menor custo.
-- [ ] No jogo, a construção destruída some com efeito.
+- [x] Teste de simulação: inimigo sem obstáculos chega ao castelo e causa dano.
+- [x] Teste de simulação: inimigo contorna casas quando há caminho e não as ataca.
+- [x] Teste de simulação: com o castelo cercado por casas, o inimigo derruba uma casa e passa pela brecha.
+- [x] Teste de simulação: inimigo prefere a unidade dentro do raio à construção.
+- [x] Teste unitário: escolha do obstáculo de menor custo.
+- [x] No jogo, a construção destruída some com efeito.

@@ -116,6 +116,9 @@ fn think(
         holding,
     ) in &brains
     {
+        if *team != Team::Player {
+            continue;
+        }
         let pos = transform.translation.truncate();
         let stats = balance.combat(*kind);
         let armed = stats.damage > 0.0;
@@ -157,7 +160,7 @@ fn think(
             continue;
         }
 
-        if *team == Team::Player && returning {
+        if returning {
             if move_target.is_none() {
                 unit.remove::<Returning>();
             }
@@ -197,19 +200,15 @@ fn think(
 
         let sight = sight_for(&balance, *kind);
 
-        if *team == Team::Player && beyond_leash(pos, post.0, balance.leash_radius) {
+        if beyond_leash(pos, post.0, balance.leash_radius) {
             unit.remove::<Target>();
             unit.insert((Returning, MoveTarget(post.0)));
             continue;
         }
 
-        let retaliation = match (*team, last_attacker) {
-            (_, None) => None,
-            (Team::Player, Some((e, p))) => {
-                (!beyond_leash(p, post.0, balance.leash_radius)).then_some(e)
-            }
-            (Team::Enemy, Some((e, p))) => in_range(pos, p, sight.keep).then_some(e),
-        };
+        let retaliation = last_attacker
+            .filter(|(_, p)| !beyond_leash(*p, post.0, balance.leash_radius))
+            .map(|(e, _)| e);
         if attacker.is_some() && retaliation.is_none() {
             unit.remove::<LastAttacker>();
         }
@@ -230,10 +229,7 @@ fn think(
                 if target.is_some() {
                     unit.remove::<Target>();
                 }
-                if *team == Team::Player
-                    && move_target.is_none()
-                    && !in_range(pos, post.0, POST_TOLERANCE)
-                {
+                if move_target.is_none() && !in_range(pos, post.0, POST_TOLERANCE) {
                     unit.insert(MoveTarget(post.0));
                 }
             }
@@ -241,7 +237,7 @@ fn think(
     }
 }
 
-fn sight_for(balance: &Balance, kind: UnitKind) -> Sight {
+pub fn sight_for(balance: &Balance, kind: UnitKind) -> Sight {
     let detection = balance.detection_for(kind);
     Sight {
         detection,

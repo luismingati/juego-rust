@@ -47,6 +47,8 @@ impl Plugin for GameLogicPlugin {
                 crate::units::UnitsPlugin,
                 crate::combat::CombatPlugin,
                 crate::ai::AiPlugin,
+                crate::enemy_ai::EnemyAiPlugin,
+                crate::destruction::DestructionPlugin,
                 crate::troops::TroopsPlugin,
             ));
         if !app.world().contains_resource::<GameRng>() {
@@ -69,6 +71,7 @@ impl Plugin for GameViewPlugin {
             crate::troops::TroopsViewPlugin,
             crate::economy::EconomyViewPlugin,
             crate::buildings::BuildingsViewPlugin,
+            crate::destruction::DestructionViewPlugin,
             crate::command_bar::CommandBarPlugin,
             crate::hud::HudPlugin,
             crate::selection::SelectionPlugin,

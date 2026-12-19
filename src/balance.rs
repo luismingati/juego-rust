@@ -127,6 +127,8 @@ pub struct Balance {
     pub archery: BuildingStats,
     pub monastery: BuildingStats,
     pub foundation_health: f32,
+    pub breach_cost_per_health: f32,
+    pub enemy_replan_secs: f32,
     pub pawn_training: TrainStats,
     pub warrior_training: TrainStats,
     pub lancer_training: TrainStats,
@@ -242,6 +244,8 @@ impl Default for Balance {
                 max_health: 500.0,
             },
             foundation_health: 40.0,
+            breach_cost_per_health: 0.05,
+            enemy_replan_secs: 0.5,
             pawn_training: TrainStats {
                 gold_cost: 25,
                 train_secs: 8.0,
