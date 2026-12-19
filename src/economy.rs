@@ -7,6 +7,7 @@ use crate::grid::{Grid, tile_center};
 use crate::map::{Footprint, PropKind, TILE};
 use crate::modifiers::{carry_bonus, faster_secs, gather_speed_multiplier};
 use crate::orders::{ActiveOrder, Order, OrderKind};
+use crate::powers::HarvestBoost;
 use crate::sprites::Sheet;
 use crate::units::{Facing, MoveTarget, Path, Unit, UnitAnim, UnitKind};
 
@@ -371,6 +372,7 @@ fn run_gatherers(
     mut pawns: GathererQuery,
     mut sources: SourceQuery,
     drop_offs: Query<&Footprint, With<DropOff>>,
+    harvest: Res<HarvestBoost>,
 ) {
     let dt = time.delta_secs();
     for (entity, transform, mut gathering, carrying, mut facing, has_target, has_path) in &mut pawns
@@ -447,7 +449,7 @@ fn run_gatherers(
                 };
                 if distance_to_rect(pos, footprint_rect(&footprint)) <= ctx.reach {
                     if let Some(load) = carrying {
-                        stockpile.add(load.kind, load.amount);
+                        stockpile.add(load.kind, harvest.scale(load.amount));
                     }
                     commands
                         .entity(entity)

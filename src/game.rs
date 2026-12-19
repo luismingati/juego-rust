@@ -40,21 +40,26 @@ impl Plugin for GameLogicPlugin {
                     .chain(),
             )
             .add_plugins((
-                crate::map::MapPlugin,
-                crate::economy::EconomyPlugin,
-                crate::buildings::BuildingsPlugin,
-                crate::orders::OrdersPlugin,
-                crate::units::UnitsPlugin,
-                crate::combat::CombatPlugin,
-                crate::ai::AiPlugin,
-                crate::enemy_ai::EnemyAiPlugin,
-                crate::destruction::DestructionPlugin,
-                crate::troops::TroopsPlugin,
-                crate::unlocks::UnlocksPlugin,
-                crate::card_effects::CardEffectsPlugin,
-                crate::tower::TowerPlugin,
-                crate::repair::RepairPlugin,
-                crate::modifiers::ModifiersPlugin,
+                (
+                    crate::map::MapPlugin,
+                    crate::economy::EconomyPlugin,
+                    crate::buildings::BuildingsPlugin,
+                    crate::orders::OrdersPlugin,
+                    crate::units::UnitsPlugin,
+                    crate::combat::CombatPlugin,
+                    crate::ai::AiPlugin,
+                    crate::enemy_ai::EnemyAiPlugin,
+                ),
+                (
+                    crate::destruction::DestructionPlugin,
+                    crate::troops::TroopsPlugin,
+                    crate::unlocks::UnlocksPlugin,
+                    crate::card_effects::CardEffectsPlugin,
+                    crate::tower::TowerPlugin,
+                    crate::repair::RepairPlugin,
+                    crate::modifiers::ModifiersPlugin,
+                    crate::powers::PowersPlugin,
+                ),
             ));
         if !app.world().contains_resource::<GameRng>() {
             app.insert_resource(GameRng::from_clock());
@@ -67,21 +72,26 @@ pub struct GameViewPlugin;
 impl Plugin for GameViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
-            crate::fonts::FontsPlugin,
-            crate::sprites::SpritesPlugin,
-            crate::map::MapViewPlugin,
-            crate::camera::CameraPlugin,
-            crate::units::UnitsViewPlugin,
-            crate::combat::CombatViewPlugin,
-            crate::troops::TroopsViewPlugin,
-            crate::economy::EconomyViewPlugin,
-            crate::buildings::BuildingsViewPlugin,
-            crate::destruction::DestructionViewPlugin,
-            crate::command_bar::CommandBarPlugin,
-            crate::hud::HudPlugin,
-            crate::selection::SelectionPlugin,
-            crate::debug::DebugPlugin,
-            crate::modifiers::ModifiersViewPlugin,
+            (
+                crate::fonts::FontsPlugin,
+                crate::sprites::SpritesPlugin,
+                crate::map::MapViewPlugin,
+                crate::camera::CameraPlugin,
+                crate::units::UnitsViewPlugin,
+                crate::combat::CombatViewPlugin,
+                crate::troops::TroopsViewPlugin,
+                crate::economy::EconomyViewPlugin,
+                crate::buildings::BuildingsViewPlugin,
+            ),
+            (
+                crate::destruction::DestructionViewPlugin,
+                crate::command_bar::CommandBarPlugin,
+                crate::hud::HudPlugin,
+                crate::selection::SelectionPlugin,
+                crate::debug::DebugPlugin,
+                crate::modifiers::ModifiersViewPlugin,
+                crate::powers_view::PowersViewPlugin,
+            ),
         ));
     }
 }

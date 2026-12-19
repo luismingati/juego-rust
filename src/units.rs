@@ -11,6 +11,7 @@ use crate::game::{GameSet, Scenario};
 use crate::grid::{Grid, tile_center, world_to_tile};
 use crate::map::{tile_to_world, walkable_rect};
 use crate::modifiers::{speed_multiplier, upgrades_for};
+use crate::powers::{WarCryBuff, speed_factor};
 use crate::repair::Repairing;
 use crate::sprites::{FrameAnimation, Sheet, YSort};
 
@@ -223,11 +224,13 @@ fn follow_paths(
         &mut Path,
         &mut Transform,
         &mut Facing,
+        Option<&WarCryBuff>,
     )>,
 ) {
-    for (entity, kind, team, mut path, mut transform, mut facing) in &mut query {
-        let speed =
-            balance.unit(*kind).speed * speed_multiplier(upgrades_for(&cards, *team), *kind);
+    for (entity, kind, team, mut path, mut transform, mut facing, buff) in &mut query {
+        let speed = balance.unit(*kind).speed
+            * speed_multiplier(upgrades_for(&cards, *team), *kind)
+            * speed_factor(buff);
         let mut budget = speed * time.delta_secs();
         let mut pos = transform.translation.truncate();
         let start = pos;

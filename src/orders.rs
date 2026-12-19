@@ -36,6 +36,7 @@ pub enum OrderKind {
     SetRallyPoint { building: Entity, point: Vec2 },
     Repair(Entity),
     Demolish(Entity),
+    UsePower { slot: usize, target: Option<Vec2> },
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -110,7 +111,8 @@ fn apply_orders(
             | OrderKind::CancelTraining { .. }
             | OrderKind::SetRallyPoint { .. }
             | OrderKind::Repair(_)
-            | OrderKind::Demolish(_) => continue,
+            | OrderKind::Demolish(_)
+            | OrderKind::UsePower { .. } => continue,
         };
         let positioned: Vec<(Entity, Vec2)> = order
             .units
