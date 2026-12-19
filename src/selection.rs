@@ -181,6 +181,7 @@ fn order_move(
     placement: Res<Placement>,
     selected: Query<(Entity, &UnitKind), (With<Selected>, With<Unit>)>,
     sources: Query<(Entity, &Transform), With<Source>>,
+    hostiles: Query<(Entity, &Transform, &Team), (With<Unit>, Without<Sheltered>)>,
     foundations: Query<(Entity, &Footprint), With<Foundation>>,
     damaged: Query<(
         Entity,
@@ -204,6 +205,14 @@ fn order_move(
         return;
     }
     let has_pawn = selected.iter().any(|(_, kind)| *kind == UnitKind::Pawn);
+    let clicked_enemy = closest_within(
+        target,
+        CLICK_RADIUS,
+        hostiles
+            .iter()
+            .filter(|(_, _, team)| **team != Team::Player)
+            .map(|(e, t, _)| (e, t.translation.truncate() + BODY_OFFSET)),
+    );
     let clicked_source = closest_within(
         target,
         SOURCE_CLICK_RADIUS,
@@ -224,6 +233,7 @@ fn order_move(
         })
         .map(|(entity, ..)| entity);
     let kind = match (clicked_source, clicked_foundation, clicked_damaged) {
+        _ if let Some(enemy) = clicked_enemy => OrderKind::Attack(enemy),
         (_, Some(foundation), _) if has_pawn => OrderKind::Construct(foundation),
         (_, _, Some(building)) if has_pawn => OrderKind::Repair(building),
         (Some(source), _, _) if has_pawn => OrderKind::Gather(source),
