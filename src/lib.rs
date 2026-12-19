@@ -1,6 +1,8 @@
 pub mod ai;
 pub mod balance;
 pub mod camera;
+pub mod card_catalog;
+pub mod cards;
 pub mod combat;
 pub mod debug;
 pub mod economy;
