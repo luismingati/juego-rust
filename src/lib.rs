@@ -4,6 +4,8 @@ pub mod buildings;
 pub mod camera;
 pub mod card_catalog;
 pub mod card_effects;
+pub mod card_offer;
+pub mod card_view;
 pub mod cards;
 pub mod combat;
 pub mod command_bar;

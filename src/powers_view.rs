@@ -9,6 +9,7 @@ use bevy::window::PrimaryWindow;
 use crate::balance::Balance;
 use crate::camera::MainCamera;
 use crate::card_effects::{CardPicked, PlayerCards, PowerReplaced};
+use crate::card_offer::CardOffer;
 use crate::cards::CardId;
 use crate::combat::EffectLifetime;
 use crate::command_bar::{FallbackCursor, Placement, PointerOverUi};
@@ -339,6 +340,7 @@ fn slot_state(cards: &PlayerCards, charges: &PowerCharges, slot: usize) -> Optio
 struct SlotControls<'w> {
     cards: Res<'w, PlayerCards>,
     charges: Res<'w, PowerCharges>,
+    offer: Res<'w, CardOffer>,
     aim: ResMut<'w, PowerAim>,
     placement: ResMut<'w, Placement>,
     orders: MessageWriter<'w, Order>,
@@ -347,6 +349,9 @@ struct SlotControls<'w> {
 
 impl SlotControls<'_> {
     fn activate(&mut self, slot: usize) {
+        if self.offer.is_open() {
+            return;
+        }
         let state = slot_state(&self.cards, &self.charges, slot);
         match slot_action(self.cards.pending_power.is_some(), state) {
             SlotAction::Replace => {

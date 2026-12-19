@@ -5,6 +5,8 @@ use bevy::window::PrimaryWindow;
 use crate::balance::Balance;
 use crate::buildings::{Building, BuildingKind, spawn_building};
 use crate::camera::MainCamera;
+use crate::card_effects::{CardPicked, PlayerCards};
+use crate::cards::CardId;
 use crate::combat::Health;
 use crate::command_bar::{FallbackCursor, Placement};
 use crate::economy::{ResourceKind, Source, Stockpile, nearest_within};
@@ -14,7 +16,6 @@ use crate::orders::{Order, OrderKind};
 use crate::round::StartSiegeNow;
 use crate::selection::{Selected, cursor_world};
 use crate::units::{Faction, Team, UnitKind, spawn_unit};
-use crate::unlocks::Unlocks;
 
 pub struct DebugPlugin;
 
@@ -189,10 +190,20 @@ fn spawn_squad_at_cursor(
 
 const UNLOCK_ALL_KEY: KeyCode = KeyCode::F5;
 
-fn unlock_everything(keys: Res<ButtonInput<KeyCode>>, mut unlocks: ResMut<Unlocks>) {
-    if keys.just_pressed(UNLOCK_ALL_KEY) && *unlocks != Unlocks::all() {
-        unlocks.unlock_all();
+const UNLOCK_CARDS: [CardId; 3] = [CardId::Lancers, CardId::Archery, CardId::Monastery];
+
+fn unlock_everything(
+    keys: Res<ButtonInput<KeyCode>>,
+    cards: Res<PlayerCards>,
+    mut picks: MessageWriter<CardPicked>,
+) {
+    if !keys.just_pressed(UNLOCK_ALL_KEY) {
+        return;
     }
+    let missing = UNLOCK_CARDS
+        .into_iter()
+        .filter(|card| !cards.collection.has_unlock(*card));
+    picks.write_batch(missing.map(CardPicked));
 }
 
 #[derive(Resource)]
