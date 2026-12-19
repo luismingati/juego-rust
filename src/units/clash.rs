@@ -9,6 +9,9 @@ use crate::rounds::waves::EnemySpec;
 use crate::units::{Path, Team, Unit, UnitKind};
 use crate::world::map::{TILE, walkable_rect};
 
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct ClashWeightFactor(pub f32);
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClashBalance {
     pub warrior_weight: f32,
@@ -258,6 +261,7 @@ type BodyQuery<'a> = (
     &'a Team,
     &'a UnitKind,
     Option<&'a WaveEnemy>,
+    Option<&'a ClashWeightFactor>,
     Has<Path>,
 );
 
@@ -270,11 +274,12 @@ pub fn resolve_bodies(
 ) {
     let mut found: Vec<(Entity, Body)> = query
         .iter()
-        .map(|(entity, transform, team, kind, wave, moving)| {
+        .map(|(entity, transform, team, kind, wave, factor, moving)| {
+            let base = unit_weight(&balance.clash, *kind, wave.map(|w| w.spec));
             let body = Body {
                 team: *team,
                 pos: transform.translation.truncate(),
-                weight: unit_weight(&balance.clash, *kind, wave.map(|w| w.spec)),
+                weight: base * factor.map_or(1.0, |f| f.0),
                 moving,
             };
             (entity, body)
