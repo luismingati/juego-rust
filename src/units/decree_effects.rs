@@ -619,19 +619,20 @@ mod tests {
             let leaders: Vec<_> = squad.iter().filter(|t| t.4).collect();
             assert_eq!(leaders.len(), 1, "{lot:?}");
             let leader = leaders[0];
-            let base = balance.combat(if lot == Lot::new(0, 0) {
-                UnitKind::Archer
+            let (kind, lineage) = if lot == Lot::new(0, 0) {
+                (UnitKind::Archer, 1.0)
             } else {
-                UnitKind::Warrior
-            });
-            assert_eq!(leader.3, base.max_health * 2.0);
+                (UnitKind::Warrior, 1.0 + balance.lineages.iron_melee_health)
+            };
+            let troop_health = balance.combat(kind).max_health * lineage;
+            assert!((leader.3 - troop_health * 2.0).abs() < 1e-3);
             assert_eq!(sim.get::<Health>(leader.0).current, leader.3);
             assert!(squad.iter().all(|t| t.2 <= leader.2));
             assert!(
                 squad
                     .iter()
                     .filter(|t| !t.4)
-                    .all(|t| t.3 == base.max_health)
+                    .all(|t| (t.3 - troop_health).abs() < 1e-3)
             );
         }
     }

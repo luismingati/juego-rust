@@ -222,6 +222,7 @@ pub struct UpgradeBoost {
     pub range: f32,
     pub revives: u32,
     pub bounty: u32,
+    pub heal: f32,
 }
 
 impl UpgradeBoost {
@@ -796,15 +797,16 @@ mod tests {
             start_battle(&mut sim);
             sim.step();
             let balance = sim.resource::<Balance>();
+            let iron = balance.lineages.iron_melee_health;
             let base = balance.combat(UnitKind::Warrior).max_health;
-            let bonus = 1.0 + balance.board.upgrades.wall_health;
+            let bonus = 1.0 + balance.board.upgrades.wall_health + iron;
             for troop in troops_of(&mut sim, walled) {
                 let health = sim.get::<Health>(troop);
                 assert!((health.max - base * bonus).abs() < 1e-3);
                 assert!(!health.is_wounded());
             }
             for troop in troops_of(&mut sim, plain) {
-                assert_eq!(sim.get::<Health>(troop).max, base);
+                assert_eq!(sim.get::<Health>(troop).max, base * (1.0 + iron));
             }
         }
 

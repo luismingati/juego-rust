@@ -766,12 +766,13 @@ mod tests {
             let level = if member.lot == center { MAX } else { 2 };
             assert_eq!(rank, troop_rank(level, &balance.constructions));
             assert_eq!(shielded, member.lot == center);
-            let kind = if member.lot == center {
-                UnitKind::Warrior
+            let (kind, lineage) = if member.lot == center {
+                (UnitKind::Warrior, 1.0 + balance.lineages.iron_melee_health)
             } else {
-                UnitKind::Archer
+                (UnitKind::Archer, 1.0)
             };
-            assert_eq!(health.max, balance.combat(kind).max_health * rank.health);
+            let expected = balance.combat(kind).max_health * rank.health * lineage;
+            assert!((health.max - expected).abs() < 1e-3);
         }
     }
 

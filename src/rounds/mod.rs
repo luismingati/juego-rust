@@ -14,6 +14,7 @@ use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::restart::RunSetup;
 use crate::rounds::speed::FinalBlow;
@@ -409,6 +410,7 @@ pub fn begin_spoils(
     board: Res<Board>,
     choice: Res<EnemyChoice>,
     decrees: Res<Decrees>,
+    loadout: Res<RunLoadout>,
     mut round: ResMut<RoundState>,
     mut treasury: ResMut<Treasury>,
     mut round_gold: ResMut<RoundGold>,
@@ -417,7 +419,8 @@ pub fn begin_spoils(
     round_gold.interest = interest(
         treasury.gold,
         rounds.interest_step,
-        interest_cap(&decrees, &balance.decrees),
+        interest_cap(&decrees, &balance.decrees)
+            + loadout.lineage.interest_cap_bonus(&balance.lineages),
     );
     round_gold.income = rounds.round_income;
     round_gold.market = market_income(&board, &balance.board);

@@ -14,6 +14,7 @@ use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
 use crate::meta::council::SkipCouncilAtStart;
+use crate::meta::lineage::Lineage;
 use crate::meta::profile::Profile;
 use crate::rounds::battle_report::{BattleReport, Hit};
 use crate::rounds::run_stats::{RunStats, TopDamage};
@@ -113,6 +114,9 @@ const COUNCIL_DEMO_PROFILE: Profile = Profile {
     runs_played: 12,
     victories: 3,
     best_round: 15,
+    highest_crest_won: 0,
+    unlocked_lineages: Vec::new(),
+    last_lineage: Lineage::Bow,
 };
 
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [

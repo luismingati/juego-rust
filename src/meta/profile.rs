@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::meta::lineage::Lineage;
 use crate::rounds::{RoundState, RunPhase};
 
 pub const PROFILE_VERSION: u32 = 1;
@@ -19,6 +20,9 @@ pub struct Profile {
     pub runs_played: u32,
     pub victories: u32,
     pub best_round: u32,
+    pub highest_crest_won: u8,
+    pub unlocked_lineages: Vec<Lineage>,
+    pub last_lineage: Lineage,
 }
 
 impl Profile {
@@ -50,15 +54,39 @@ pub fn parse(text: &str) -> Profile {
 }
 
 fn read_entry(profile: &mut Profile, key: &str, value: &str) {
+    match key {
+        "highest_crest_won" => read_number(&mut profile.highest_crest_won, value),
+        "unlocked_lineages" => profile.unlocked_lineages = parse_lineages(value),
+        "last_lineage" => {
+            if let Some(lineage) = Lineage::from_key(value) {
+                profile.last_lineage = lineage;
+            }
+        }
+        _ => read_counter(profile, key, value),
+    }
+}
+
+fn read_number<T: std::str::FromStr>(field: &mut T, value: &str) {
+    if let Ok(number) = value.parse() {
+        *field = number;
+    }
+}
+
+fn parse_lineages(value: &str) -> Vec<Lineage> {
+    value
+        .split(',')
+        .filter_map(|key| Lineage::from_key(key.trim()))
+        .collect()
+}
+
+fn read_counter(profile: &mut Profile, key: &str, value: &str) {
     let field = match key {
         "runs_played" => &mut profile.runs_played,
         "victories" => &mut profile.victories,
         "best_round" => &mut profile.best_round,
         _ => return,
     };
-    if let Ok(number) = value.parse() {
-        *field = number;
-    }
+    read_number(field, value);
 }
 
 pub fn serialize(profile: &Profile) -> String {
@@ -67,11 +95,25 @@ pub fn serialize(profile: &Profile) -> String {
         ("runs_played", profile.runs_played.to_string()),
         ("victories", profile.victories.to_string()),
         ("best_round", profile.best_round.to_string()),
+        ("highest_crest_won", profile.highest_crest_won.to_string()),
+        (
+            "unlocked_lineages",
+            lineage_list(&profile.unlocked_lineages),
+        ),
+        ("last_lineage", profile.last_lineage.key().to_string()),
     ];
     entries
         .iter()
         .map(|(key, value)| format!("{key}={value}\n"))
         .collect()
+}
+
+fn lineage_list(lineages: &[Lineage]) -> String {
+    lineages
+        .iter()
+        .map(|lineage| lineage.key())
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn record_victory(round: Res<RoundState>, mut profile: ResMut<Profile>) {
@@ -94,6 +136,9 @@ mod tests {
             runs_played: 12,
             victories: 3,
             best_round: 15,
+            highest_crest_won: 2,
+            unlocked_lineages: vec![Lineage::Bow, Lineage::Coin],
+            last_lineage: Lineage::Coin,
         }
     }
 
@@ -119,8 +164,17 @@ mod tests {
                 runs_played: 0,
                 victories: 2,
                 best_round: 9,
+                ..Profile::default()
             }
         );
+    }
+
+    #[test]
+    fn lineage_entries_skip_unknown_houses() {
+        let profile = parse("unlocked_lineages=bow, lixo,faith\nlast_lineage=nada\n");
+        assert_eq!(profile.unlocked_lineages, [Lineage::Bow, Lineage::Faith]);
+        assert_eq!(profile.last_lineage, Lineage::Iron);
+        assert_eq!(parse("unlocked_lineages=\n").unlocked_lineages, []);
     }
 
     #[test]
@@ -146,6 +200,7 @@ mod tests {
                 runs_played: 2,
                 victories: 1,
                 best_round: 15,
+                ..Profile::default()
             }
         );
     }
@@ -178,6 +233,7 @@ mod tests {
                 runs_played: 1,
                 victories: 0,
                 best_round: 6,
+                ..Profile::default()
             }
         );
     }
@@ -213,6 +269,8 @@ mod tests {
                 runs_played: 1,
                 victories: 1,
                 best_round: 15,
+                unlocked_lineages: vec![Lineage::Bow, Lineage::Coin],
+                ..Profile::default()
             }
         );
     }

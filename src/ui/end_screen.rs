@@ -4,6 +4,8 @@ use bevy::ui_widgets::Activate;
 
 use crate::cards::decrees::Decrees;
 use crate::core::balance::Balance;
+use crate::meta::lineage::Lineage;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::restart::RestartRun;
 use crate::rounds::run_stats::{RunStats, TopDamage, format_play_time, rounds_survived};
 use crate::rounds::{RoundState, RunPhase};
@@ -100,6 +102,7 @@ struct EndContext<'a> {
     outcome: Outcome,
     stats: &'a RunStats,
     decrees: &'a Decrees,
+    lineage: Lineage,
     round: u32,
     final_round: u32,
 }
@@ -111,11 +114,13 @@ fn show_victory(
     decrees: Res<Decrees>,
     round: Res<RoundState>,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
 ) {
     let context = EndContext {
         outcome: Outcome::Victory,
         stats: &stats,
         decrees: &decrees,
+        lineage: loadout.lineage,
         round: round.round,
         final_round: balance.rounds.final_round,
     };
@@ -129,11 +134,13 @@ fn show_defeat(
     decrees: Res<Decrees>,
     round: Res<RoundState>,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
 ) {
     let context = EndContext {
         outcome: Outcome::Defeat,
         stats: &stats,
         decrees: &decrees,
+        lineage: loadout.lineage,
         round: round.round,
         final_round: balance.rounds.final_round,
     };
@@ -158,6 +165,7 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
         outcome,
         stats,
         decrees,
+        lineage,
         round,
         final_round,
     } = context;
@@ -235,6 +243,7 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                             row.spawn(text("Decretos", 19.0, MUTED_INK));
                             row.spawn(text(decrees, 19.0, VALUE_INK));
                         });
+                    panel.spawn(text(lineage.name(), 19.0, VALUE_INK));
                     panel
                         .spawn(Node {
                             column_gap: Val::Px(24.0),

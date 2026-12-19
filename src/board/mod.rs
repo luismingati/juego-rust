@@ -4,6 +4,7 @@ use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind, upgrade
 use crate::board::levels::Specialization;
 use crate::buildings::tower::TowerGun;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::restart::RunSetup;
 use crate::units::Team;
 use crate::units::UnitKind;
@@ -167,11 +168,12 @@ impl Board {
     }
 
     pub fn starting() -> Self {
+        Self::starting_with(ConstructionKind::Barracks)
+    }
+
+    pub fn starting_with(kind: ConstructionKind) -> Self {
         let mut board = Self::new(STARTING_SIZE);
-        board.place(
-            board.center(),
-            Construction::new(ConstructionKind::Barracks),
-        );
+        board.place(board.center(), Construction::new(kind));
         board
     }
 
@@ -424,8 +426,8 @@ pub struct BoardBuilding {
     pub construction: Construction,
 }
 
-fn set_starting_board(mut board: ResMut<Board>) {
-    *board = Board::starting();
+fn set_starting_board(mut board: ResMut<Board>, loadout: Res<RunLoadout>) {
+    *board = Board::starting_with(loadout.lineage.starting_construction());
 }
 
 fn sync_board_buildings(

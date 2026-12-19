@@ -132,6 +132,10 @@ pub fn splash_victims(
         .collect()
 }
 
+pub fn heal_factor(boost: Option<&UpgradeBoost>) -> f32 {
+    boost.map_or(1.0, |boost| 1.0 + boost.heal)
+}
+
 pub fn healed(health: Health, amount: f32) -> Health {
     Health {
         current: (health.current + amount).min(health.max),
@@ -357,7 +361,7 @@ fn heal_allies(
         {
             continue;
         }
-        *health = healed(*health, balance.monk_heal);
+        *health = healed(*health, balance.monk_heal * heal_factor(boost));
         cooldown.0 = stats.attack_interval;
         if (to.x - from.x).abs() > f32::EPSILON {
             facing.left = to.x < from.x;

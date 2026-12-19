@@ -5,6 +5,7 @@ use bevy::ui_widgets::{Activate, Button};
 use crate::cards::decrees::{Decrees, interest_cap};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::{PauseState, RunPhase, interest};
 use crate::ui::kit::{Icon, Skin, bold_text, icon, skin_image_scaled};
 use crate::ui::pointer::BlocksWorldPointer;
@@ -15,12 +16,15 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.add_observer(press_pause_button)
             .add_systems(Startup, spawn_resource_bar)
-            .add_systems(Update, update_resource_bar);
+            .add_systems(Update, (update_resource_bar, update_lineage_label));
     }
 }
 
 #[derive(Component)]
 struct GoldLabel;
+
+#[derive(Component)]
+struct LineageLabel;
 
 #[derive(Component)]
 pub struct HudBadgeSlot;
@@ -62,6 +66,7 @@ fn spawn_resource_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
                 item.spawn(icon(&asset_server, Icon::Gold, ICON_SIZE));
                 item.spawn((GoldLabel, bold_text("0", FONT_SIZE)));
             });
+            bar.spawn((LineageLabel, bold_text("", FONT_SIZE)));
             bar.spawn((
                 HudBadgeSlot,
                 Node {
@@ -110,14 +115,28 @@ fn update_resource_bar(
     treasury: Res<Treasury>,
     balance: Res<Balance>,
     decrees: Res<Decrees>,
+    loadout: Res<RunLoadout>,
     mut labels: Query<&mut Text, With<GoldLabel>>,
 ) {
-    let cap = interest_cap(&decrees, &balance.decrees);
+    let cap = interest_cap(&decrees, &balance.decrees)
+        + loadout.lineage.interest_cap_bonus(&balance.lineages);
     let expected = interest(treasury.gold, balance.rounds.interest_step, cap);
     let wanted = gold_label(treasury.gold, expected);
     for mut text in &mut labels {
         if text.0 != wanted {
             text.0 = wanted.clone();
+        }
+    }
+}
+
+fn update_lineage_label(
+    loadout: Res<RunLoadout>,
+    mut labels: Query<&mut Text, With<LineageLabel>>,
+) {
+    let wanted = loadout.lineage.name();
+    for mut text in &mut labels {
+        if text.0 != wanted {
+            text.0 = wanted.to_string();
         }
     }
 }

@@ -4,6 +4,8 @@ use crate::board::{Board, Lot, squad_for, squad_origin};
 use crate::cards::decrees::{Decrees, recruited};
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
+use crate::meta::lineage::lineage_squad;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::RunPhase;
 use crate::units::decree_effects::troop_room;
 use crate::units::{Team, Unit, spawn_player_unit};
@@ -28,6 +30,7 @@ pub fn field_squads(
     board: Res<Board>,
     balance: Res<Balance>,
     decrees: Res<Decrees>,
+    loadout: Res<RunLoadout>,
 ) {
     let bounds = walkable_rect();
     let mut fielded = 0;
@@ -36,6 +39,7 @@ pub fn field_squads(
             continue;
         };
         let squad = recruited(squad, &decrees, &balance.decrees);
+        let squad = lineage_squad(squad, loadout.lineage, &balance.lineages);
         let size = squad.size.min(troop_room(fielded, &balance.limits));
         fielded += size;
         let origin = squad_origin(board.size(), lot);

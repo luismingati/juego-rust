@@ -4,10 +4,10 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Catálogo das 4 Casas da spec, com construção inicial, regra e condição de liberação
-- [ ] Liberação como função pura sobre o Perfil, testada; Perfil grava as Casas liberadas ao fim da run
-- [ ] Regra e construção inicial de cada Casa aplicadas, cada uma com teste no `Sim`
-- [ ] Conselho mostra as Casas, bloqueadas com a condição; última Casa lembrada
-- [ ] Casa no HUD e na tela de fim
+- [x] Catálogo das 4 Casas da spec, com construção inicial, regra e condição de liberação
+- [x] Liberação como função pura sobre o Perfil, testada; Perfil grava as Casas liberadas ao fim da run
+- [x] Regra e construção inicial de cada Casa aplicadas, cada uma com teste no `Sim`
+- [x] Conselho mostra as Casas, bloqueadas com a condição; última Casa lembrada
+- [x] Casa no HUD e na tela de fim

@@ -4,6 +4,7 @@ pub mod council;
 pub mod council_view;
 pub mod crest_section_view;
 pub mod house_section_view;
+pub mod lineage;
 pub mod loadout;
 pub mod profile;
 pub mod profile_file;
@@ -17,6 +18,7 @@ impl Plugin for MetaPlugin {
             profile::ProfilePlugin,
             loadout::LoadoutPlugin,
             council::CouncilPlugin,
+            lineage::LineagePlugin,
         ));
     }
 }
