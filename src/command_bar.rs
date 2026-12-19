@@ -15,6 +15,7 @@ use crate::map::Footprint;
 use crate::orders::{Order, OrderKind};
 use crate::selection::{Selected, WorldInput, cursor_world};
 use crate::units::{Unit, UnitKind};
+use crate::unlocks::Unlocks;
 
 pub struct CommandBarPlugin;
 
@@ -120,6 +121,24 @@ pub fn gold_label(amount: u32) -> String {
     format!("{amount} ouro")
 }
 
+pub const LOCKED_LABEL: &str = "Desbloqueio";
+
+fn cost_or_locked(unlocked: bool, cost: String) -> String {
+    if unlocked {
+        cost
+    } else {
+        LOCKED_LABEL.to_owned()
+    }
+}
+
+fn is_unlocked(action: CommandAction, unlocks: &Unlocks) -> bool {
+    match action {
+        CommandAction::Place(kind) => unlocks.allows_building(kind),
+        CommandAction::Train { unit, .. } => unlocks.allows_unit(unit),
+        CommandAction::CancelTraining { .. } | CommandAction::CancelFoundation(_) => true,
+    }
+}
+
 fn track_pointer_over_ui(
     mut over: ResMut<PointerOverUi>,
     bar: Single<(&Hovered, &Node), With<CommandBarRoot>>,
@@ -186,13 +205,14 @@ fn current_view(
 fn rebuild_command_bar(
     mut commands: Commands,
     balance: Res<Balance>,
+    unlocks: Res<Unlocks>,
     mut view: ResMut<BarView>,
     pawns: Query<&UnitKind, (With<Selected>, With<Unit>)>,
     buildings: Query<(Entity, &Building, Has<Foundation>, Option<&TrainingQueue>), With<Selected>>,
     root: Single<(Entity, &mut Node), With<CommandBarRoot>>,
 ) {
     let wanted = current_view(&pawns, &buildings);
-    if *view == wanted {
+    if *view == wanted && !unlocks.is_changed() {
         return;
     }
     let (root, mut node) = root.into_inner();
@@ -203,7 +223,7 @@ fn rebuild_command_bar(
     };
     match &wanted {
         BarView::Hidden => {}
-        BarView::Pawns => spawn_build_panel(&mut commands, root, &balance),
+        BarView::Pawns => spawn_build_panel(&mut commands, root, &balance, &unlocks),
         BarView::Building {
             entity,
             kind,
@@ -215,7 +235,15 @@ fn rebuild_command_bar(
             kind,
             queue,
             ..
-        } => spawn_building_panel(&mut commands, root, &balance, *entity, *kind, queue),
+        } => spawn_building_panel(
+            &mut commands,
+            root,
+            &balance,
+            &unlocks,
+            *entity,
+            *kind,
+            queue,
+        ),
     }
     *view = wanted;
 }
@@ -321,18 +349,21 @@ fn spawn_hint(commands: &mut Commands, parent: Entity) {
     ));
 }
 
-fn spawn_build_panel(commands: &mut Commands, root: Entity, balance: &Balance) {
+fn spawn_build_panel(commands: &mut Commands, root: Entity, balance: &Balance, unlocks: &Unlocks) {
     let info = column(commands, root);
     commands.spawn((text("Construir", TITLE_SIZE), ChildOf(info)));
     spawn_hint(commands, info);
     let buttons = row(commands, root);
     for kind in BuildingKind::BUILDABLE {
-        let cost = balance.building(kind).wood_cost;
+        let cost = wood_label(balance.building(kind).wood_cost);
         spawn_button(
             commands,
             buttons,
             CommandAction::Place(kind),
-            [kind.name().to_owned(), wood_label(cost)],
+            [
+                kind.name().to_owned(),
+                cost_or_locked(unlocks.allows_building(kind), cost),
+            ],
             104.0,
         );
     }
@@ -366,6 +397,7 @@ fn spawn_building_panel(
     commands: &mut Commands,
     root: Entity,
     balance: &Balance,
+    unlocks: &Unlocks,
     entity: Entity,
     kind: BuildingKind,
     queue: &[UnitKind],
@@ -387,7 +419,7 @@ fn spawn_building_panel(
     }
     let buttons = row(commands, root);
     for unit in kind.trains() {
-        let cost = balance.training(*unit).gold_cost;
+        let cost = gold_label(balance.training(*unit).gold_cost);
         spawn_button(
             commands,
             buttons,
@@ -395,7 +427,10 @@ fn spawn_building_panel(
                 building: entity,
                 unit: *unit,
             },
-            [unit_name(*unit).to_owned(), gold_label(cost)],
+            [
+                unit_name(*unit).to_owned(),
+                cost_or_locked(unlocks.allows_unit(*unit), cost),
+            ],
             104.0,
         );
     }
@@ -422,10 +457,14 @@ fn spawn_building_panel(
 fn is_enabled(
     action: CommandAction,
     balance: &Balance,
+    unlocks: &Unlocks,
     stockpile: &Stockpile,
     population: &Population,
     queues: &Query<&TrainingQueue>,
 ) -> bool {
+    if !is_unlocked(action, unlocks) {
+        return false;
+    }
     match action {
         CommandAction::Place(kind) => stockpile.wood >= balance.building(kind).wood_cost,
         CommandAction::Train { building, unit } => {
@@ -442,6 +481,7 @@ fn is_enabled(
 
 fn refresh_command_bar(
     balance: Res<Balance>,
+    unlocks: Res<Unlocks>,
     stockpile: Res<Stockpile>,
     population: Res<Population>,
     placement: Res<Placement>,
@@ -455,7 +495,14 @@ fn refresh_command_bar(
     mut hints: Query<&mut Text, With<BarHint>>,
 ) {
     for (action, hovered, mut background, children) in &mut buttons {
-        let enabled = is_enabled(*action, &balance, &stockpile, &population, &queues);
+        let enabled = is_enabled(
+            *action,
+            &balance,
+            &unlocks,
+            &stockpile,
+            &population,
+            &queues,
+        );
         background.0 = match (enabled, hovered.get()) {
             (false, _) => BUTTON_DISABLED_COLOR,
             (true, false) => BUTTON_COLOR,
@@ -517,6 +564,7 @@ fn bar_entity(view: &BarView) -> Entity {
 fn press_command_button(
     activate: On<Activate>,
     balance: Res<Balance>,
+    unlocks: Res<Unlocks>,
     stockpile: Res<Stockpile>,
     population: Res<Population>,
     queues: Query<&TrainingQueue>,
@@ -527,7 +575,14 @@ fn press_command_button(
     let Ok(action) = buttons.get(activate.event().entity) else {
         return;
     };
-    if !is_enabled(*action, &balance, &stockpile, &population, &queues) {
+    if !is_enabled(
+        *action,
+        &balance,
+        &unlocks,
+        &stockpile,
+        &population,
+        &queues,
+    ) {
         return;
     }
     let kind = match *action {
@@ -718,6 +773,35 @@ mod tests {
     fn cost_labels_name_the_resource() {
         assert_eq!(wood_label(40), "40 madeira");
         assert_eq!(gold_label(25), "25 ouro");
+    }
+
+    #[test]
+    fn locked_buttons_show_unlock_label_instead_of_cost() {
+        assert_eq!(cost_or_locked(false, wood_label(80)), "Desbloqueio");
+        assert_eq!(cost_or_locked(true, wood_label(80)), "80 madeira");
+    }
+
+    #[test]
+    fn without_unlocks_lancer_archery_and_monastery_buttons_are_unavailable() {
+        let locked = Unlocks::default();
+        let building = Entity::PLACEHOLDER;
+        let lancer = CommandAction::Train {
+            building,
+            unit: UnitKind::Lancer,
+        };
+        let warrior = CommandAction::Train {
+            building,
+            unit: UnitKind::Warrior,
+        };
+        let archery = CommandAction::Place(BuildingKind::Archery);
+        let monastery = CommandAction::Place(BuildingKind::Monastery);
+        let house = CommandAction::Place(BuildingKind::House);
+        for action in [lancer, archery, monastery] {
+            assert!(!is_unlocked(action, &locked));
+            assert!(is_unlocked(action, &Unlocks::all()));
+        }
+        assert!(is_unlocked(warrior, &locked));
+        assert!(is_unlocked(house, &locked));
     }
 
     #[test]
