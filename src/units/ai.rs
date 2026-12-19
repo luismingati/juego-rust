@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use bevy::prelude::*;
 
 use crate::board::influence::{UpgradeBoost, boosted};
@@ -6,8 +8,12 @@ use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::units::combat::{Health, Target, are_enemies, in_range};
+use crate::units::formation::{
+    FormationBalance, Member, Rank, Slot, clash_center, dress_then_advance, form_line, line_spot,
+    threat_around,
+};
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
-use crate::world::map::TILE;
+use crate::world::map::{TILE, walkable_rect};
 
 pub struct AiPlugin;
 
@@ -168,6 +174,90 @@ type Brain<'a> = (
     Option<&'a UpgradeBoost>,
 );
 
+pub fn contact_target(
+    from: Vec2,
+    current: Option<(Entity, Vec2)>,
+    enemies: &[(Entity, Vec2)],
+    reach: f32,
+) -> Option<Entity> {
+    if let Some((entity, pos)) = current
+        && in_range(from, pos, reach)
+    {
+        return Some(entity);
+    }
+    nearest_within(from, reach, enemies.iter().copied())
+}
+
+pub fn primary_threat(
+    from: Vec2,
+    enemies: &[(Entity, Vec2)],
+    castle: Option<Vec2>,
+) -> Option<Vec2> {
+    enemies
+        .iter()
+        .map(|(_, pos)| (*pos, threat_score(from, *pos, castle)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(pos, _)| pos)
+}
+
+pub fn rally_point() -> Vec2 {
+    Vec2::new(rally_x(), board_rect(MAX_SIZE).center().y)
+}
+
+pub fn slot_goal(pos: Vec2, slot: Vec2, slack: f32) -> Option<Vec2> {
+    (!in_range(pos, slot, slack)).then_some(slot)
+}
+
+fn front_line_slots(
+    snapshot: &[Snapshot],
+    castle: Option<Vec2>,
+    balance: &Balance,
+) -> HashMap<Entity, Option<Slot>> {
+    let rules = &balance.formation;
+    let mut members: Vec<(Entity, Member)> = snapshot
+        .iter()
+        .filter(|s| s.team == Team::Player && is_front_liner(s.kind))
+        .map(|s| {
+            let member = Member {
+                kind: s.kind,
+                pos: s.pos,
+            };
+            (s.entity, member)
+        })
+        .collect();
+    members.sort_by_key(|(entity, _)| *entity);
+    let rally = rally_point();
+    let army = if members.is_empty() {
+        rally
+    } else {
+        members.iter().map(|(_, m)| m.pos).sum::<Vec2>() / members.len() as f32
+    };
+    let enemies = enemies_of(snapshot, Team::Player);
+    let positions: Vec<Vec2> = enemies.iter().map(|(_, pos)| *pos).collect();
+    let threat = primary_threat(army, &enemies, castle)
+        .map(|primary| threat_around(primary, &positions, rules.threat_group_radius));
+    let reach = balance.clash.contact_reach;
+    let engaged: Vec<Vec2> = members
+        .iter()
+        .map(|(_, m)| m.pos)
+        .filter(|pos| positions.iter().any(|foe| in_range(*pos, *foe, reach)))
+        .collect();
+    let clash = clash_center(&engaged);
+    let spot = line_spot(rally, threat, clash, rules);
+    let field = (walkable_rect().min.y, walkable_rect().max.y);
+    let only_members: Vec<Member> = members.iter().map(|(_, m)| *m).collect();
+    let formation = if threat.is_some() && clash.is_none() {
+        dress_then_advance(&only_members, spot, rules, field)
+    } else {
+        form_line(&only_members, spot, rules, field)
+    };
+    members
+        .into_iter()
+        .zip(formation.slots)
+        .map(|((entity, _), slot)| (entity, slot))
+        .collect()
+}
+
 fn think(
     mut commands: Commands,
     balance: Res<Balance>,
@@ -195,6 +285,7 @@ fn think(
             .map(|s| (s.entity, s.pos))
     };
     let front = player_front_line(snapshot.iter().map(|s| (s.team, s.kind, s.pos)));
+    let slots = front_line_slots(&snapshot, castle, &balance);
     for (entity, kind, team, transform, target, move_target, boost) in &brains {
         if *team != Team::Player {
             continue;
@@ -208,16 +299,38 @@ fn think(
         let mut unit = commands.entity(entity);
         let enemies = enemies_of(&snapshot, *team);
         let current = target.and_then(|t| position_of(t.0));
-        match choose_battle_target(pos, current, &enemies, castle) {
+        let found = |chosen: Entity| (chosen, position_of(chosen).map_or(pos, |(_, p)| p));
+        if is_front_liner(*kind)
+            && let Some(foe) = contact_target(pos, current, &enemies, balance.clash.contact_reach)
+        {
+            engage(&mut unit, pos, found(foe), stats.range, move_target);
+            continue;
+        }
+        let chosen = choose_battle_target(pos, current, &enemies, castle);
+        let stepping_in = |slot: &Slot| {
+            slot.rank == Rank::Front
+                && chosen
+                    .and_then(position_of)
+                    .is_some_and(|(_, at)| in_range(pos, at, balance.formation.step_in_reach))
+        };
+        if let Some(Some(slot)) = slots.get(&entity)
+            && !stepping_in(slot)
+        {
+            match chosen {
+                Some(chosen) => {
+                    unit.insert(Target(chosen));
+                }
+                None if target.is_some() => {
+                    unit.remove::<Target>();
+                }
+                None => {}
+            }
+            steer_to_slot(&mut unit, pos, slot.pos, move_target, &balance.formation);
+            continue;
+        }
+        match chosen {
             Some(chosen) => {
-                let chosen_pos = position_of(chosen).map_or(pos, |(_, p)| p);
-                engage(
-                    &mut unit,
-                    pos,
-                    (chosen, chosen_pos),
-                    stats.range,
-                    move_target,
-                );
+                engage(&mut unit, pos, found(chosen), stats.range, move_target);
             }
             None => {
                 if target.is_some() {
@@ -225,6 +338,27 @@ fn think(
                 }
                 let hold = hold_line_x(*kind, front, stats.range, balance.backline_range_fraction);
                 steer_to_battle_line(&mut unit, pos, hold, move_target);
+            }
+        }
+    }
+}
+
+fn steer_to_slot(
+    unit: &mut EntityCommands,
+    pos: Vec2,
+    slot: Vec2,
+    move_target: Option<Vec2>,
+    rules: &FormationBalance,
+) {
+    match slot_goal(pos, slot, rules.slot_slack) {
+        Some(goal) => {
+            if move_target.is_none_or(|current| !in_range(current, goal, rules.slot_slack)) {
+                unit.insert(MoveTarget(goal));
+            }
+        }
+        None => {
+            if move_target.is_some() {
+                unit.remove::<(MoveTarget, Path)>();
             }
         }
     }
@@ -268,7 +402,9 @@ fn engage(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
+    use crate::units::combat::Swing;
 
     fn entity(n: u32) -> Entity {
         Entity::from_raw_u32(n).unwrap()
@@ -443,7 +579,7 @@ mod tests {
     }
 
     #[test]
-    fn battle_target_ignores_distance_limits() {
+    fn outside_the_clash_the_target_ignores_distance_limits() {
         let far = (entity(1), Vec2::new(3000.0, 0.0));
         assert_eq!(
             choose_battle_target(Vec2::ZERO, None, &[far], None),
@@ -492,7 +628,7 @@ mod tests {
     }
 
     #[test]
-    fn troops_chase_an_enemy_on_the_far_side_of_the_field() {
+    fn the_line_marches_to_an_enemy_on_the_far_side_of_the_field() {
         let mut sim = Sim::new();
         let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(20, 17));
         let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(30, 2));
@@ -521,5 +657,160 @@ mod tests {
         assert!((sim.pos(warrior).x - rally_x()).abs() <= LINE_SLACK + 1.0);
         assert!(sim.pos(archer).x < sim.pos(warrior).x);
         assert!(rally_x() - sim.pos(archer).x < 6.0 * TILE);
+    }
+
+    #[test]
+    fn in_contact_the_target_never_switches() {
+        let current = (entity(1), Vec2::new(70.0, 0.0));
+        let closer = (entity(2), Vec2::new(30.0, 0.0));
+        let near_castle = (entity(3), Vec2::new(-500.0, 0.0));
+        let enemies = [current, closer, near_castle];
+        assert_eq!(
+            contact_target(Vec2::ZERO, Some(current), &enemies, 80.0),
+            Some(entity(1))
+        );
+        let gone = (entity(1), Vec2::new(300.0, 0.0));
+        assert_eq!(
+            contact_target(Vec2::ZERO, Some(gone), &enemies, 80.0),
+            Some(entity(2))
+        );
+        assert_eq!(contact_target(Vec2::ZERO, None, &[near_castle], 80.0), None);
+    }
+
+    fn front_kinds() -> [(UnitKind, IVec2); 6] {
+        [
+            (UnitKind::Warrior, IVec2::new(10, 4)),
+            (UnitKind::Lancer, IVec2::new(9, 12)),
+            (UnitKind::Warrior, IVec2::new(12, 15)),
+            (UnitKind::Lancer, IVec2::new(11, 6)),
+            (UnitKind::Warrior, IVec2::new(8, 9)),
+            (UnitKind::Lancer, IVec2::new(7, 16)),
+        ]
+    }
+
+    fn spawn_front(sim: &mut Sim) -> (Vec<Entity>, Vec<Entity>) {
+        let mut warriors = Vec::new();
+        let mut lancers = Vec::new();
+        for (kind, tile) in front_kinds() {
+            let unit = sim.spawn_player(kind, tile);
+            match kind {
+                UnitKind::Warrior => warriors.push(unit),
+                _ => lancers.push(unit),
+            }
+        }
+        (warriors, lancers)
+    }
+
+    fn mean_y(sim: &Sim, units: &[Entity]) -> f32 {
+        units.iter().map(|u| sim.pos(*u).y).sum::<f32>() / units.len() as f32
+    }
+
+    fn sorted_heights(sim: &Sim, units: &[Entity]) -> Vec<f32> {
+        let mut ys: Vec<f32> = units.iter().map(|u| sim.pos(*u).y).collect();
+        ys.sort_by(f32::total_cmp);
+        ys
+    }
+
+    #[test]
+    fn the_front_line_forms_a_vertical_wall_at_the_rally_line() {
+        let mut sim = Sim::new();
+        let (warriors, lancers) = spawn_front(&mut sim);
+        sim.run_secs(15.0);
+        let rules = sim.resource::<Balance>().formation;
+        let slack = rules.slot_slack + 4.0;
+        for warrior in &warriors {
+            assert!((sim.pos(*warrior).x - rally_x()).abs() <= slack);
+        }
+        for lancer in &lancers {
+            let behind = rally_x() - sim.pos(*lancer).x;
+            assert!((behind - rules.rank_gap).abs() <= 2.0 * slack, "{behind}");
+        }
+        let heights = sorted_heights(&sim, &warriors);
+        for pair in heights.windows(2) {
+            assert!((pair[1] - pair[0] - rules.file_spacing).abs() <= slack);
+        }
+        assert!((mean_y(&sim, &warriors) - rally_point().y).abs() <= slack);
+    }
+
+    #[test]
+    fn the_line_follows_the_height_of_an_approaching_enemy() {
+        for row in [17, 2] {
+            let mut sim = Sim::new();
+            let (warriors, _) = spawn_front(&mut sim);
+            sim.run_secs(10.0);
+            let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(35, row));
+            sim.edit::<Health>(enemy, |h| *h = Health::full(1e6));
+            sim.walk_to(enemy, tile_center(IVec2::new(28, row)));
+            let followed = sim.run_until(6.0, |sim| {
+                (mean_y(sim, &warriors) - sim.pos(enemy).y).abs() < 0.5 * TILE
+                    && sim.pos(enemy).x - sim.pos(warriors[0]).x > 3.0 * TILE
+            });
+            assert!(
+                followed,
+                "linha em {} e inimigo em {}",
+                mean_y(&sim, &warriors) / TILE,
+                sim.pos(enemy).y / TILE
+            );
+        }
+    }
+
+    #[test]
+    fn a_fallen_front_warrior_is_replaced_by_the_lancer_behind_it() {
+        let mut sim = Sim::new();
+        let (warriors, lancers) = spawn_front(&mut sim);
+        sim.run_secs(15.0);
+        let mut by_height = warriors.clone();
+        by_height.sort_by(|a, b| sim.pos(*a).y.total_cmp(&sim.pos(*b).y));
+        let fallen = by_height[1];
+        let gap = sim.pos(fallen);
+        let behind = *lancers
+            .iter()
+            .min_by(|a, b| {
+                let da = (sim.pos(**a).y - gap.y).abs();
+                let db = (sim.pos(**b).y - gap.y).abs();
+                da.total_cmp(&db)
+            })
+            .unwrap();
+        sim.world_mut().despawn(fallen);
+        sim.run_secs(5.0);
+        let filled = sim.pos(behind);
+        assert!(filled.distance(gap) < 0.5 * TILE, "{filled} longe de {gap}");
+        for warrior in [by_height[0], by_height[2]] {
+            assert!((sim.pos(warrior).x - rally_x()).abs() < 0.5 * TILE);
+        }
+    }
+
+    #[test]
+    fn lancers_in_the_second_rank_strike_over_the_front() {
+        let mut sim = Sim::with_balance(|b| {
+            b.warrior_combat.max_health = 1e6;
+            b.lancer_combat.max_health = 1e6;
+        });
+        let (warriors, lancers) = spawn_front(&mut sim);
+        sim.run_secs(15.0);
+        for row in [9, 10, 11] {
+            sim.spawn_enemy(UnitKind::Warrior, IVec2::new(29, row));
+        }
+        let balance = sim.resource::<Balance>();
+        let (rank_gap, reach) = (balance.formation.rank_gap, balance.clash.contact_reach);
+        let mut cursor = sim.world().resource::<Messages<Swing>>().get_cursor();
+        let struck_over = sim.run_until(15.0, |sim| {
+            let front = warriors
+                .iter()
+                .map(|w| sim.pos(*w).x)
+                .fold(f32::NEG_INFINITY, f32::max);
+            let swings: Vec<Swing> = cursor
+                .read(sim.world().resource::<Messages<Swing>>())
+                .copied()
+                .collect();
+            let touching_the_front =
+                |at: Vec2| warriors.iter().any(|w| in_range(sim.pos(*w), at, reach));
+            swings.iter().any(|swing| {
+                lancers.contains(&swing.attacker)
+                    && swing.from.x < front - rank_gap / 2.0
+                    && touching_the_front(swing.to)
+            })
+        });
+        assert!(struck_over);
     }
 }

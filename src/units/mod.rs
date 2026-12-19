@@ -16,6 +16,7 @@ pub mod clash;
 pub mod combat;
 pub mod decree_effects;
 pub mod enemy_ai;
+pub mod formation;
 pub mod role;
 pub mod troops;
 
