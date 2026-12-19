@@ -1,7 +1,10 @@
 use bevy::prelude::*;
 
 use crate::board::squads::SquadMember;
-use crate::board::{Board, BoardBuilding, LOT_SIZE, Lot, lot_center, sync_board_buildings};
+use crate::board::{
+    Board, BoardBuilding, LOT_SIZE, Lot, PlacedUpgrade, lot_center, sync_board_buildings,
+};
+use crate::cards::fusions::Fusion;
 use crate::core::balance::{Balance, CombatStats, TowerStats};
 use crate::economy::bounty::{KillGoldEarned, RoundGold};
 use crate::game::GameSet;
@@ -190,6 +193,7 @@ pub struct UpgradeBalance {
     pub altar_regen: f32,
     pub wall_health: f32,
     pub graveyard_revives: u32,
+    pub legion_revives: u32,
     pub workshop_cadence: f32,
     pub lighthouse_range: f32,
     pub treasury_bounty: u32,
@@ -204,6 +208,7 @@ impl Default for UpgradeBalance {
             altar_regen: 3.0,
             wall_health: 0.4,
             graveyard_revives: 1,
+            legion_revives: 3,
             workshop_cadence: 0.25,
             lighthouse_range: 0.25,
             treasury_bounty: 2,
@@ -240,15 +245,34 @@ impl UpgradeBoost {
         self
     }
 
+    pub fn with_placed(self, placed: PlacedUpgrade, balance: &UpgradeBalance) -> Self {
+        match (placed.kind, placed.legendary) {
+            (UpgradeKind::Graveyard, Some(Fusion::MartyrLegion)) => Self {
+                revives: self.revives + balance.legion_revives,
+                ..self
+            },
+            (kind, _) => self.with(kind, balance),
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
 }
 
-pub fn upgrade_sources(board: &Board, lot: Lot) -> Vec<(Lot, UpgradeKind)> {
+pub fn placed_upgrades_affecting(board: &Board, lot: Lot) -> Vec<(Lot, PlacedUpgrade)> {
     board
-        .upgrades()
-        .filter(|(origin, kind)| area_lots(kind.shape(), *origin, board.size()).contains(&lot))
+        .placed_upgrades()
+        .filter(|(origin, placed)| {
+            area_lots(placed.kind.shape(), *origin, board.size()).contains(&lot)
+        })
+        .collect()
+}
+
+pub fn upgrade_sources(board: &Board, lot: Lot) -> Vec<(Lot, UpgradeKind)> {
+    placed_upgrades_affecting(board, lot)
+        .into_iter()
+        .map(|(origin, placed)| (origin, placed.kind))
         .collect()
 }
 
@@ -260,10 +284,10 @@ pub fn upgrades_affecting(board: &Board, lot: Lot) -> Vec<UpgradeKind> {
 }
 
 pub fn upgrade_boost(board: &Board, lot: Lot, balance: &UpgradeBalance) -> UpgradeBoost {
-    upgrades_affecting(board, lot)
+    placed_upgrades_affecting(board, lot)
         .into_iter()
-        .fold(UpgradeBoost::default(), |boost, kind| {
-            boost.with(kind, balance)
+        .fold(UpgradeBoost::default(), |boost, (_, placed)| {
+            boost.with_placed(placed, balance)
         })
 }
 
@@ -406,6 +430,7 @@ const UPGRADE_LABEL_DROP: f32 = 0.3 * LOT_SIZE;
 const UPGRADE_LABEL_SIZE: f32 = 17.0;
 const UPGRADE_LABEL_COLOR: Color = Color::srgb(1.0, 0.95, 0.78);
 const UPGRADE_PLATE_COLOR: Color = Color::srgba(0.24, 0.16, 0.08, 0.55);
+const LEGENDARY_PLATE_COLOR: Color = Color::srgba(0.42, 0.16, 0.6, 0.8);
 const UPGRADE_PLATE_SIZE: f32 = 0.62 * LOT_SIZE;
 const REVIVE_PATH: &str = "tiny_swords/Particle FX/Dust_02.png";
 const REVIVE_FRAME: u32 = 64;
@@ -421,6 +446,13 @@ pub struct UpgradeMarker {
     pub kind: UpgradeKind,
 }
 
+pub fn marker_look(placed: PlacedUpgrade) -> (Color, &'static str) {
+    match placed.legendary {
+        Some(fusion) => (LEGENDARY_PLATE_COLOR, fusion.name()),
+        None => (UPGRADE_PLATE_COLOR, placed.kind.name()),
+    }
+}
+
 fn draw_upgrades(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -430,21 +462,23 @@ fn draw_upgrades(
     for marker in &markers {
         commands.entity(marker).despawn();
     }
-    for (lot, kind) in board.upgrades() {
+    for (lot, placed) in board.placed_upgrades() {
+        let kind = placed.kind;
         let center = lot_center(board.size(), lot);
         let mut icon = Sprite::from_image(asset_server.load(kind.icon_path()));
         icon.custom_size = Some(Vec2::splat(UPGRADE_ICON_SIZE));
+        let (plate, name) = marker_look(placed);
         commands
             .spawn((
-                Name::new(kind.name()),
+                Name::new(name),
                 UpgradeMarker { lot, kind },
-                Sprite::from_color(UPGRADE_PLATE_COLOR, Vec2::splat(UPGRADE_PLATE_SIZE)),
+                Sprite::from_color(plate, Vec2::splat(UPGRADE_PLATE_SIZE)),
                 Transform::from_translation(center.extend(UPGRADE_Z)),
             ))
             .with_children(|marker| {
                 marker.spawn((icon, Transform::from_xyz(0.0, UPGRADE_ICON_LIFT, 0.01)));
                 marker.spawn((
-                    Text2d::new(kind.name()),
+                    Text2d::new(name),
                     TextFont::from_font_size(UPGRADE_LABEL_SIZE),
                     TextColor(UPGRADE_LABEL_COLOR),
                     Transform::from_xyz(0.0, -UPGRADE_LABEL_DROP, 0.02),
@@ -645,6 +679,20 @@ mod tests {
         assert_eq!(boost.revives, 2 * balance.graveyard_revives);
         assert_eq!(boost.speed, 0.0);
         assert!(upgrade_boost(&board, Lot::new(1, 2), &balance).damage < 1e-6);
+    }
+
+    #[test]
+    fn the_martyr_legion_raises_the_graveyard_revives_to_three() {
+        let balance = UpgradeBalance::default();
+        let mut board = Board::new(SMALL);
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+        board.transform(Lot::new(0, 0), Fusion::MartyrLegion);
+        assert_eq!(upgrade_boost(&board, Lot::new(1, 1), &balance).revives, 3);
+        assert_eq!(upgrade_boost(&board, Lot::new(2, 2), &balance).revives, 0);
+        assert_eq!(
+            upgrades_affecting(&board, Lot::new(1, 1)),
+            vec![UpgradeKind::Graveyard]
+        );
     }
 
     #[test]
