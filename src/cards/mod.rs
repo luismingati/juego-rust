@@ -4,12 +4,14 @@ use crate::board::influence::UpgradeKind;
 use crate::board::levels::{can_level_up, has_upgradable};
 use crate::board::{Board, ConstructionKind, Lot, LotContent, MAX_LEVEL};
 use crate::cards::catalog::CATALOG;
+use crate::cards::fusions::{Fusion, Ingredient, transformable_lots};
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
 
 pub mod catalog;
 pub mod decrees;
 pub mod effects;
+pub mod fusions;
 pub mod hand;
 pub mod powers;
 
@@ -22,6 +24,7 @@ impl Plugin for CardsPlugin {
             hand::HandPlugin,
             powers::PowersPlugin,
             decrees::DecreesPlugin,
+            fusions::FusionsPlugin,
         ));
     }
 }
@@ -61,10 +64,15 @@ pub enum CardId {
     Martyrs,
     Vanguard,
     Usury,
+    MartyrLegion,
+    EternalRain,
+    IronFortress,
+    Cathedral,
+    KingsTreasure,
 }
 
 impl CardId {
-    pub const COUNT: usize = 31;
+    pub const COUNT: usize = 36;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -127,6 +135,7 @@ pub enum CardKind {
     Decree,
     Power,
     Boon,
+    Legendary(Fusion),
 }
 
 impl CardKind {
@@ -137,6 +146,11 @@ impl CardKind {
             Self::Decree => CardType::Decree,
             Self::Power => CardType::Power,
             Self::Boon => CardType::Boon,
+            Self::Legendary(fusion) => match fusion.recipe().transformed {
+                Ingredient::Construction(_) => CardType::Construction,
+                Ingredient::Upgrade(_) => CardType::Upgrade,
+                Ingredient::Decree(_) => CardType::Decree,
+            },
         }
     }
 }
@@ -146,6 +160,7 @@ pub enum Rarity {
     Common,
     Uncommon,
     Rare,
+    Legendary,
 }
 
 impl Rarity {
@@ -154,6 +169,7 @@ impl Rarity {
             Self::Common => "Comum",
             Self::Uncommon => "Incomum",
             Self::Rare => "Rara",
+            Self::Legendary => "Lendária",
         }
     }
 
@@ -161,7 +177,7 @@ impl Rarity {
         match self {
             Self::Common => [Self::Common, Self::Uncommon, Self::Rare],
             Self::Uncommon => [Self::Uncommon, Self::Common, Self::Rare],
-            Self::Rare => [Self::Rare, Self::Uncommon, Self::Common],
+            Self::Rare | Self::Legendary => [Self::Rare, Self::Uncommon, Self::Common],
         }
     }
 }
@@ -217,7 +233,9 @@ impl CardDef {
     pub fn needs_lot(&self) -> bool {
         matches!(
             self.kind,
-            CardKind::Construction(Construct::Building(_)) | CardKind::Upgrade(_)
+            CardKind::Construction(Construct::Building(_))
+                | CardKind::Upgrade(_)
+                | CardKind::Legendary(_)
         )
     }
 }
@@ -329,7 +347,7 @@ impl PityCounter {
             Rarity::Common => {
                 self.points = (self.points + balance.pity_step).min(balance.pity_cap);
             }
-            Rarity::Uncommon => {}
+            Rarity::Uncommon | Rarity::Legendary => {}
             Rarity::Rare => self.points = balance.pity_start,
         }
     }
@@ -355,6 +373,7 @@ pub enum Refusal {
     CastleUnhurt,
     NotYetPlayable,
     NothingToUpgrade,
+    NeedsIngredient,
 }
 
 impl Refusal {
@@ -371,6 +390,7 @@ impl Refusal {
             Self::CastleUnhurt => "Castelo com vida cheia",
             Self::NotYetPlayable => "Ainda não disponível",
             Self::NothingToUpgrade => "Nenhuma tropa para melhorar",
+            Self::NeedsIngredient => "Jogue sobre o Ingrediente",
         }
     }
 }
@@ -400,6 +420,10 @@ pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal
         CardKind::Upgrade(_) => upgrade_playable(kingdom.board),
         CardKind::Decree if decrees::decree_dealable(card) => Ok(()),
         CardKind::Decree => Err(Refusal::NotYetPlayable),
+        CardKind::Legendary(fusion) => match transformable_lots(fusion, kingdom.board).is_empty() {
+            true => Err(Refusal::NeedsIngredient),
+            false => Ok(()),
+        },
     }
 }
 
@@ -420,8 +444,15 @@ pub fn lot_refusal(card: CardId, lot: Option<Lot>, board: &Board) -> Option<Refu
     match lot {
         None => Some(Refusal::NeedsLot),
         Some(lot) if !board.contains(lot) => Some(Refusal::OutsideBoard),
-        Some(lot) => occupied_refusal(card, board.content(lot)),
+        Some(lot) => match Fusion::of_card(card) {
+            Some(fusion) => legendary_refusal(fusion, lot, board),
+            None => occupied_refusal(card, board.content(lot)),
+        },
     }
+}
+
+fn legendary_refusal(fusion: Fusion, lot: Lot, board: &Board) -> Option<Refusal> {
+    (!transformable_lots(fusion, board).contains(&lot)).then_some(Refusal::NeedsIngredient)
 }
 
 fn occupied_refusal(card: CardId, content: Option<LotContent>) -> Option<Refusal> {
@@ -680,11 +711,16 @@ mod tests {
     #[test]
     fn catalog_has_the_constructions_powers_boons_and_decrees() {
         let count = |t| catalog().iter().filter(|d| d.card_type() == t).count();
-        assert_eq!(count(CardType::Construction), 8);
+        assert_eq!(count(CardType::Construction), 12);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 2);
-        assert_eq!(count(CardType::Upgrade), 8);
+        assert_eq!(count(CardType::Upgrade), 9);
         assert_eq!(count(CardType::Decree), 8);
+        let legendaries = catalog()
+            .iter()
+            .filter(|d| d.rarity == Rarity::Legendary)
+            .count();
+        assert_eq!(legendaries, Fusion::COUNT);
         for kind in ConstructionKind::ALL {
             assert!(catalog().iter().any(|d| d.id.building() == Some(kind)));
         }
@@ -699,7 +735,9 @@ mod tests {
                 CardType::Boon => assert!(def.values.amount > 0.0),
                 _ => {}
             }
-            let placed = def.id.building().is_some() || def.id.upgrade().is_some();
+            let placed = def.id.building().is_some()
+                || def.id.upgrade().is_some()
+                || Fusion::of_card(def.id).is_some();
             assert_eq!(def.needs_lot(), placed);
         }
     }
@@ -716,13 +754,49 @@ mod tests {
             .unwrap();
         let priciest_build = catalog()
             .iter()
-            .filter(|d| d.card_type() == CardType::Construction)
+            .filter(|d| d.card_type() == CardType::Construction && d.rarity != Rarity::Legendary)
             .map(|def| card_price(def.id, &b))
             .max()
             .unwrap();
         assert!(cheapest_build > 0);
         assert!(starting >= priciest_build);
         assert!(starting / cheapest_build <= 2);
+    }
+
+    #[test]
+    fn a_legendary_costs_more_than_any_rare_card() {
+        let b = balance();
+        let priciest_rare = catalog()
+            .iter()
+            .filter(|d| d.rarity == Rarity::Rare)
+            .map(|d| card_price(d.id, &b))
+            .max()
+            .unwrap();
+        for fusion in Fusion::ALL {
+            assert!(card_price(fusion.card(), &b) > priciest_rare, "{fusion:?}");
+        }
+    }
+
+    #[test]
+    fn legendaries_never_come_from_the_rarity_roll() {
+        let mut board = Board::starting();
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+        let generous = CardBalance {
+            offer_rarity: RarityWeights {
+                common: 0.0,
+                uncommon: 0.0,
+                rare: 1.0,
+            },
+            ..balance()
+        };
+        let hands = many_hands(&board, true, &generous);
+        for fusion in Fusion::ALL {
+            assert_eq!(appearances(&hands, fusion.card()), 0, "{fusion:?}");
+        }
+        let mut pity = PityCounter::new(&generous);
+        pity.points = 7.0;
+        pity.record(Rarity::Legendary, &generous);
+        assert_eq!(pity.points, 7.0);
     }
 
     #[test]

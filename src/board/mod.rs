@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind, upgrade_boost};
 use crate::board::levels::Specialization;
 use crate::buildings::tower::TowerGun;
+use crate::cards::fusions::Fusion;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::restart::RunSetup;
@@ -118,6 +119,7 @@ pub struct Construction {
     pub kind: ConstructionKind,
     pub level: u8,
     pub specialization: Option<Specialization>,
+    pub legendary: Option<Fusion>,
 }
 
 impl Construction {
@@ -130,6 +132,7 @@ impl Construction {
             kind,
             level,
             specialization: None,
+            legendary: None,
         }
     }
 
@@ -138,6 +141,22 @@ impl Construction {
             kind,
             level: MAX_LEVEL,
             specialization: Some(specialization),
+            legendary: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PlacedUpgrade {
+    pub kind: UpgradeKind,
+    pub legendary: Option<Fusion>,
+}
+
+impl PlacedUpgrade {
+    pub const fn new(kind: UpgradeKind) -> Self {
+        Self {
+            kind,
+            legendary: None,
         }
     }
 }
@@ -145,7 +164,7 @@ impl Construction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LotContent {
     Construction(Construction),
-    Upgrade(UpgradeKind),
+    Upgrade(PlacedUpgrade),
 }
 
 #[derive(Resource, Clone, Debug, PartialEq, Eq)]
@@ -208,7 +227,14 @@ impl Board {
 
     pub fn upgrade(&self, lot: Lot) -> Option<UpgradeKind> {
         match self.content(lot)? {
-            LotContent::Upgrade(kind) => Some(kind),
+            LotContent::Upgrade(placed) => Some(placed.kind),
+            LotContent::Construction(_) => None,
+        }
+    }
+
+    pub fn placed_upgrade(&self, lot: Lot) -> Option<PlacedUpgrade> {
+        match self.content(lot)? {
+            LotContent::Upgrade(placed) => Some(placed),
             LotContent::Construction(_) => None,
         }
     }
@@ -217,13 +243,37 @@ impl Board {
         let Some(i) = self.index(lot) else {
             return false;
         };
-        self.lots[i] = Some(LotContent::Upgrade(kind));
+        self.lots[i] = Some(LotContent::Upgrade(PlacedUpgrade::new(kind)));
         true
     }
 
     pub fn upgrades(&self) -> impl Iterator<Item = (Lot, UpgradeKind)> + '_ {
         self.lots()
             .filter_map(|lot| self.upgrade(lot).map(|kind| (lot, kind)))
+    }
+
+    pub fn placed_upgrades(&self) -> impl Iterator<Item = (Lot, PlacedUpgrade)> + '_ {
+        self.lots()
+            .filter_map(|lot| self.placed_upgrade(lot).map(|placed| (lot, placed)))
+    }
+
+    pub fn legendary(&self, lot: Lot) -> Option<Fusion> {
+        match self.content(lot)? {
+            LotContent::Upgrade(placed) => placed.legendary,
+            LotContent::Construction(construction) => construction.legendary,
+        }
+    }
+
+    pub fn transform(&mut self, lot: Lot, fusion: Fusion) -> bool {
+        let Some(i) = self.index(lot) else {
+            return false;
+        };
+        match &mut self.lots[i] {
+            Some(LotContent::Upgrade(placed)) => placed.legendary = Some(fusion),
+            Some(LotContent::Construction(construction)) => construction.legendary = Some(fusion),
+            None => return false,
+        }
+        true
     }
 
     pub fn has_troop_construction(&self) -> bool {

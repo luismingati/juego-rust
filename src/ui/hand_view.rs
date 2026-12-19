@@ -9,8 +9,9 @@ use crate::board::levels::can_level_up;
 use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_path};
 use crate::board::{Board, Lot, lot_at};
 use crate::buildings::Building;
-use crate::cards::decrees::Decree;
+use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
+use crate::cards::fusions::{Fusion, Ingredient};
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
 use crate::cards::{
     CardId, CardType, Kingdom, Rarity, Refusal, card_def, card_price, lot_refusal, needs_discard,
@@ -21,7 +22,7 @@ use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::{PauseState, RunPhase, StartBattle, battle_blocked};
 use crate::ui::decrees_view::decree_art;
-use crate::ui::hand_reveal::{CardPose, CardSide, HandReveal};
+use crate::ui::hand_reveal::{CardPose, CardSide, HandReveal, burst_at, hand_flourishes};
 use crate::ui::kit::{
     CREAM, INK, Icon, KitButton, MUTED_CREAM, Skin, Tint, Tone, WARNING_CREAM, bold_text,
     centered_text, hint_plate, icon, kit_button, set_button_enabled, set_display, set_text,
@@ -33,6 +34,7 @@ use crate::ui::pointer::{
 use crate::ui::power_discard_view::DiscardChoice;
 use crate::units::combat::Health;
 use crate::world::camera::MainCamera;
+use crate::world::camera_shake::CameraShake;
 
 pub struct HandViewPlugin;
 
@@ -56,6 +58,7 @@ impl Plugin for HandViewPlugin {
                     track_reveal,
                     rebuild_hand,
                     animate_reveal,
+                    shake_on_legendary,
                     refresh_hand_bar,
                     lift_cards,
                     highlight_lots.in_set(ChooseLotHighlights),
@@ -72,6 +75,11 @@ impl Plugin for HandViewPlugin {
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("reveal")
         {
             app.add_systems(Update, run_reveal_demo.before(track_reveal));
+        }
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("legendary")
+        {
+            app.add_systems(Update, run_legendary_demo.before(track_reveal));
         }
     }
 }
@@ -121,6 +129,9 @@ const LAND: CardArt = CardArt::frame(
 );
 
 pub fn card_art(card: CardId) -> CardArt {
+    if let Some(fusion) = Fusion::of_card(card) {
+        return card_art(fusion.recipe().transformed.card());
+    }
     if let Some(kind) = card.building() {
         return CardArt::image(construction_image_path(kind));
     }
@@ -157,6 +168,7 @@ pub fn rarity_glow(rarity: Rarity) -> Option<(Color, f32)> {
         Rarity::Common => None,
         Rarity::Uncommon => Some((Color::srgba(0.62, 0.78, 0.91, 0.75), 16.0)),
         Rarity::Rare => Some((Color::srgba(0.96, 0.77, 0.26, 0.85), 24.0)),
+        Rarity::Legendary => Some((LEGENDARY_PURPLE.with_alpha(0.95), 32.0)),
     }
 }
 
@@ -231,7 +243,13 @@ pub fn hand_hint(blocked: bool) -> &'static str {
 }
 
 pub fn hovered_area(card: CardId, hovered: Option<Lot>, valid: &[Lot], board: &Board) -> Vec<Lot> {
-    match (card.upgrade(), hovered) {
+    let shaped = card
+        .upgrade()
+        .or_else(|| match Fusion::of_card(card)?.recipe().transformed {
+            Ingredient::Upgrade(kind) => Some(kind),
+            _ => None,
+        });
+    match (shaped, hovered) {
         (Some(kind), Some(lot)) if valid.contains(&lot) => {
             area_lots(kind.shape(), lot, board.size())
         }
@@ -267,6 +285,9 @@ struct RevealedCard {
 #[derive(Component, Clone, Copy, Debug)]
 struct CardBack(usize);
 
+#[derive(Component, Clone, Copy, Debug)]
+struct CardBeam(usize);
+
 const CARD_SIZE: Vec2 = Vec2::new(160.0, 220.0);
 pub const HAND_HEIGHT: f32 = CARD_SIZE.y + BAR_BOTTOM + SELECTED_LIFT;
 const CARD_GAP: f32 = 14.0;
@@ -283,7 +304,13 @@ const DISABLED_TINT: Color = Color::srgba(0.55, 0.55, 0.55, 1.0);
 const EMPTY_SLOT_COLOR: Color = Color::srgba(0.98, 0.93, 0.82, 0.12);
 const HINT_SIZE: f32 = 13.0;
 const LEVEL_UP_COLOR: Color = Color::srgb(0.55, 0.88, 1.0);
+pub const LEGENDARY_PURPLE: Color = Color::srgb(0.68, 0.36, 0.9);
 const TREMOR_PX: f32 = 3.0;
+const BEAM_ALPHA: f32 = 0.6;
+const BEAM_BLUR: f32 = 40.0;
+const BEAM_INSET: f32 = 34.0;
+const BEAM_RISE: f32 = 520.0;
+const LEGENDARY_SHAKE: f32 = 0.55;
 const TREMOR_RATE: f32 = 55.0;
 const BACK_CREST_SIZE: f32 = 56.0;
 const RIBBON_RISE: f32 = 16.0;
@@ -455,6 +482,41 @@ fn spawn_card_back(
         ));
 }
 
+pub fn beam_color(beam: f32) -> Color {
+    LEGENDARY_PURPLE.with_alpha(BEAM_ALPHA * beam.clamp(0.0, 1.0))
+}
+
+fn beam_display(pose: CardPose) -> Display {
+    if pose.beam > 0.0 {
+        Display::Flex
+    } else {
+        Display::None
+    }
+}
+
+fn beam_shadow(beam: f32) -> BoxShadow {
+    glow_shadow(Some((beam_color(beam), BEAM_BLUR)))
+}
+
+fn spawn_card_beam(parent: &mut ChildSpawnerCommands, index: usize, pose: CardPose) {
+    parent.spawn((
+        CardBeam(index),
+        Node {
+            display: beam_display(pose),
+            position_type: PositionType::Absolute,
+            left: Val::Px(BEAM_INSET),
+            right: Val::Px(BEAM_INSET),
+            top: Val::Px(-BEAM_RISE),
+            bottom: Val::Px(0.0),
+            border_radius: BorderRadius::all(Val::Px(BEAM_INSET)),
+            ..default()
+        },
+        BackgroundColor(beam_color(pose.beam)),
+        beam_shadow(pose.beam),
+        Pickable::IGNORE,
+    ));
+}
+
 fn spawn_empty_slot(parent: &mut ChildSpawnerCommands) {
     parent.spawn((
         Node {
@@ -517,6 +579,7 @@ fn spawn_card(
             pose_transform(face.pose, now),
         ))
         .with_children(|body| {
+            spawn_card_beam(body, index, face.pose);
             let mut ribbon = skin_image(asset_server, Skin::Ribbon(type_tint(def.card_type())));
             ribbon.color = tint;
             body.spawn((
@@ -665,7 +728,11 @@ fn animate_reveal(
     time: Res<Time<Real>>,
     mut settling: Local<bool>,
     mut cards: Query<(&RevealedCard, &mut UiTransform, &mut BoxShadow)>,
-    mut backs: Query<(&CardBack, &mut Node)>,
+    mut backs: Query<(&CardBack, &mut Node), Without<CardBeam>>,
+    mut beams: Query<
+        (&CardBeam, &mut Node, &mut BackgroundColor, &mut BoxShadow),
+        Without<RevealedCard>,
+    >,
 ) {
     let now = time.elapsed_secs();
     let animating = reveal.animating(now);
@@ -686,6 +753,28 @@ fn animate_reveal(
             node.display = display;
         }
     }
+    for (beam, mut node, mut color, mut shadow) in &mut beams {
+        let pose = reveal.pose(beam.0, now);
+        let display = beam_display(pose);
+        if node.display != display {
+            node.display = display;
+        }
+        color.set_if_neq(BackgroundColor(beam_color(pose.beam)));
+        shadow.set_if_neq(beam_shadow(pose.beam));
+    }
+}
+
+fn shake_on_legendary(
+    reveal: Res<HandReveal>,
+    time: Res<Time<Real>>,
+    mut last: Local<f32>,
+    mut shake: ResMut<CameraShake>,
+) {
+    let now = time.elapsed_secs();
+    if reveal.bursts_between(*last, now) {
+        shake.add(LEGENDARY_SHAKE);
+    }
+    *last = now;
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -955,6 +1044,42 @@ fn run_reveal_demo(
     *reveal = HandReveal::opened(&hand, time.elapsed_secs() - REVEAL_DEMO_ELAPSED);
 }
 
+const LEGENDARY_DEMO_HAND: [CardId; 4] = [
+    CardId::Barracks,
+    CardId::Forge,
+    CardId::Graveyard,
+    CardId::MartyrLegion,
+];
+const LEGENDARY_DEMO_GOLD: u32 = 140;
+const LEGENDARY_DEMO_AFTER_BURST: f32 = 0.3;
+
+fn run_legendary_demo(
+    mut frame: Local<u32>,
+    time: Res<Time<Real>>,
+    mut board: ResMut<Board>,
+    mut decrees: ResMut<Decrees>,
+    mut hand: ResMut<Hand>,
+    mut treasury: ResMut<Treasury>,
+    mut reveal: ResMut<HandReveal>,
+) {
+    *frame += 1;
+    if *frame < DEMO_FRAME {
+        return;
+    }
+    if *frame == DEMO_FRAME {
+        board.place_upgrade(
+            Lot::new(0, 0),
+            crate::board::influence::UpgradeKind::Graveyard,
+        );
+        decrees.enact(Decree::ExplosiveDeath);
+        *hand = Hand::dealt(LEGENDARY_DEMO_HAND.to_vec());
+        treasury.gold = LEGENDARY_DEMO_GOLD;
+    }
+    let flourishes = hand_flourishes(&hand);
+    let elapsed = burst_at(&flourishes, LEGENDARY_DEMO_HAND.len() - 1) + LEGENDARY_DEMO_AFTER_BURST;
+    *reveal = HandReveal::opened(&hand, time.elapsed_secs() - elapsed);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -990,6 +1115,8 @@ mod tests {
         assert!(rarity_glow(Rarity::Common).is_none());
         assert!(rarity_glow(Rarity::Uncommon).is_some());
         assert!(rarity_glow(Rarity::Rare).is_some());
+        let (purple, _) = rarity_glow(Rarity::Legendary).unwrap();
+        assert_eq!(purple.with_alpha(1.0), LEGENDARY_PURPLE);
     }
 
     #[test]

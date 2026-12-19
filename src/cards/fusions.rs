@@ -1,0 +1,640 @@
+use bevy::prelude::*;
+
+use crate::board::influence::UpgradeKind;
+use crate::board::levels::specialization_options;
+use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_LEVEL};
+use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::hand::CardPlayed;
+use crate::cards::{CardDef, CardId, catalog};
+use crate::core::rng::GameRng;
+use crate::game::GameSet;
+use crate::rounds::restart::RunSetup;
+
+pub struct FusionsPlugin;
+
+impl Plugin for FusionsPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<FusionRecord>()
+            .add_systems(RunSetup, forget_fusions)
+            .add_systems(FixedUpdate, record_played_fusions.in_set(GameSet::Economy));
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Fusion {
+    MartyrLegion,
+    EternalRain,
+    IronFortress,
+    Cathedral,
+    KingsTreasure,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Ingredient {
+    Construction(ConstructionKind),
+    Upgrade(UpgradeKind),
+    Decree(Decree),
+}
+
+impl Ingredient {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Construction(kind) => kind.name(),
+            Self::Upgrade(kind) => kind.name(),
+            Self::Decree(decree) => decree.name(),
+        }
+    }
+
+    pub fn card(self) -> CardId {
+        let matches = |def: &&CardDef| match self {
+            Self::Construction(kind) => def.id.building() == Some(kind),
+            Self::Upgrade(kind) => def.id.upgrade() == Some(kind),
+            Self::Decree(decree) => def.id == decree.card(),
+        };
+        catalog()
+            .iter()
+            .find(matches)
+            .map(|def| def.id)
+            .expect("todo Ingrediente tem carta")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Recipe {
+    pub fusion: Fusion,
+    pub legendary: CardId,
+    pub ingredients: &'static [Ingredient],
+    pub transformed: Ingredient,
+}
+
+pub static RECIPES: [Recipe; Fusion::COUNT] = [
+    Recipe {
+        fusion: Fusion::MartyrLegion,
+        legendary: CardId::MartyrLegion,
+        ingredients: &[
+            Ingredient::Upgrade(UpgradeKind::Graveyard),
+            Ingredient::Decree(Decree::ExplosiveDeath),
+        ],
+        transformed: Ingredient::Upgrade(UpgradeKind::Graveyard),
+    },
+    Recipe {
+        fusion: Fusion::EternalRain,
+        legendary: CardId::EternalRain,
+        ingredients: &[
+            Ingredient::Construction(ConstructionKind::Archery),
+            Ingredient::Upgrade(UpgradeKind::Lighthouse),
+        ],
+        transformed: Ingredient::Construction(ConstructionKind::Archery),
+    },
+    Recipe {
+        fusion: Fusion::IronFortress,
+        legendary: CardId::IronFortress,
+        ingredients: &[
+            Ingredient::Construction(ConstructionKind::Barracks),
+            Ingredient::Upgrade(UpgradeKind::Wall),
+        ],
+        transformed: Ingredient::Construction(ConstructionKind::Barracks),
+    },
+    Recipe {
+        fusion: Fusion::Cathedral,
+        legendary: CardId::Cathedral,
+        ingredients: &[
+            Ingredient::Construction(ConstructionKind::Monastery),
+            Ingredient::Upgrade(UpgradeKind::Altar),
+        ],
+        transformed: Ingredient::Construction(ConstructionKind::Monastery),
+    },
+    Recipe {
+        fusion: Fusion::KingsTreasure,
+        legendary: CardId::KingsTreasure,
+        ingredients: &[
+            Ingredient::Construction(ConstructionKind::Market),
+            Ingredient::Upgrade(UpgradeKind::Treasury),
+            Ingredient::Decree(Decree::Usury),
+        ],
+        transformed: Ingredient::Construction(ConstructionKind::Market),
+    },
+];
+
+impl Fusion {
+    pub const COUNT: usize = 5;
+    pub const ALL: [Fusion; Self::COUNT] = [
+        Self::MartyrLegion,
+        Self::EternalRain,
+        Self::IronFortress,
+        Self::Cathedral,
+        Self::KingsTreasure,
+    ];
+
+    pub fn recipe(self) -> &'static Recipe {
+        &RECIPES[self as usize]
+    }
+
+    pub fn card(self) -> CardId {
+        self.recipe().legendary
+    }
+
+    pub fn of_card(card: CardId) -> Option<Fusion> {
+        Self::ALL.into_iter().find(|fusion| fusion.card() == card)
+    }
+
+    pub fn name(self) -> &'static str {
+        self.card().def().name
+    }
+}
+
+pub fn ripe_ingredient(construction: Construction) -> bool {
+    let specialized = specialization_options(construction.kind).is_none()
+        || construction.specialization.is_some();
+    construction.level >= MAX_LEVEL && specialized
+}
+
+fn lot_holds(content: Option<LotContent>, ingredient: Ingredient) -> bool {
+    match (content, ingredient) {
+        (Some(LotContent::Construction(construction)), Ingredient::Construction(kind)) => {
+            construction.kind == kind && ripe_ingredient(construction)
+        }
+        (Some(LotContent::Upgrade(placed)), Ingredient::Upgrade(kind)) => placed.kind == kind,
+        _ => false,
+    }
+}
+
+pub fn ingredient_present(ingredient: Ingredient, board: &Board, decrees: &Decrees) -> bool {
+    match ingredient {
+        Ingredient::Decree(decree) => decrees.has(decree),
+        _ => board
+            .lots()
+            .any(|lot| lot_holds(board.content(lot), ingredient)),
+    }
+}
+
+pub fn missing_ingredients(fusion: Fusion, board: &Board, decrees: &Decrees) -> Vec<Ingredient> {
+    fusion
+        .recipe()
+        .ingredients
+        .iter()
+        .copied()
+        .filter(|ingredient| !ingredient_present(*ingredient, board, decrees))
+        .collect()
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FusionProgress {
+    pub complete: Vec<Fusion>,
+    pub one_away: Vec<(Fusion, Ingredient)>,
+}
+
+pub fn fusion_progress(board: &Board, decrees: &Decrees) -> FusionProgress {
+    let mut progress = FusionProgress::default();
+    for fusion in Fusion::ALL {
+        match missing_ingredients(fusion, board, decrees).as_slice() {
+            [] => progress.complete.push(fusion),
+            [missing] => progress.one_away.push((fusion, *missing)),
+            _ => {}
+        }
+    }
+    progress
+}
+
+pub fn transformable_lots(fusion: Fusion, board: &Board) -> Vec<Lot> {
+    let transformed = fusion.recipe().transformed;
+    board
+        .lots()
+        .filter(|lot| board.legendary(*lot).is_none())
+        .filter(|lot| lot_holds(board.content(*lot), transformed))
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FusionStatus {
+    pub offered: bool,
+    pub played: bool,
+}
+
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct FusionRecord {
+    statuses: [FusionStatus; Fusion::COUNT],
+}
+
+impl FusionRecord {
+    pub fn status(&self, fusion: Fusion) -> FusionStatus {
+        self.statuses[fusion as usize]
+    }
+
+    pub fn mark_offered(&mut self, fusion: Fusion) {
+        self.statuses[fusion as usize].offered = true;
+    }
+
+    pub fn mark_played(&mut self, fusion: Fusion) {
+        self.statuses[fusion as usize].played = true;
+    }
+}
+
+pub fn legendary_offer(
+    complete: &[Fusion],
+    record: &FusionRecord,
+    return_chance: f32,
+    rng: &mut GameRng,
+) -> Option<Fusion> {
+    let open = |fusion: &&Fusion| !record.status(**fusion).played;
+    if let Some(fresh) = complete
+        .iter()
+        .filter(open)
+        .find(|fusion| !record.status(**fusion).offered)
+    {
+        return Some(*fresh);
+    }
+    let declined: Vec<Fusion> = complete.iter().filter(open).copied().collect();
+    if declined.is_empty() || rng.next_f32() >= return_chance {
+        return None;
+    }
+    Some(declined[rng.below(declined.len())])
+}
+
+fn forget_fusions(mut record: ResMut<FusionRecord>) {
+    *record = FusionRecord::default();
+}
+
+fn record_played_fusions(mut played: MessageReader<CardPlayed>, mut record: ResMut<FusionRecord>) {
+    for fusion in played.read().filter_map(|play| Fusion::of_card(play.card)) {
+        record.mark_played(fusion);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::levels::Specialization;
+
+    fn legion_board() -> Board {
+        let mut board = Board::starting();
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+        board
+    }
+
+    fn explosive() -> Decrees {
+        Decrees::with(&[Decree::ExplosiveDeath])
+    }
+
+    #[test]
+    fn the_table_holds_the_five_recipes_each_with_its_own_legendary() {
+        for fusion in Fusion::ALL {
+            let recipe = fusion.recipe();
+            assert_eq!(recipe.fusion, fusion);
+            assert_eq!(Fusion::of_card(recipe.legendary), Some(fusion));
+            assert!(recipe.ingredients.contains(&recipe.transformed));
+            assert!(!fusion.name().is_empty());
+        }
+        assert_eq!(
+            Fusion::MartyrLegion.recipe().ingredients,
+            &[
+                Ingredient::Upgrade(UpgradeKind::Graveyard),
+                Ingredient::Decree(Decree::ExplosiveDeath)
+            ]
+        );
+        assert_eq!(Fusion::KingsTreasure.recipe().ingredients.len(), 3);
+        assert_eq!(Fusion::of_card(CardId::Graveyard), None);
+    }
+
+    #[test]
+    fn a_graveyard_with_explosive_death_completes_the_martyr_legion() {
+        let progress = fusion_progress(&legion_board(), &explosive());
+        assert_eq!(progress.complete, vec![Fusion::MartyrLegion]);
+        let without_decree = fusion_progress(&legion_board(), &Decrees::default());
+        assert!(without_decree.complete.is_empty());
+        assert!(without_decree.one_away.contains(&(
+            Fusion::MartyrLegion,
+            Ingredient::Decree(Decree::ExplosiveDeath)
+        )));
+    }
+
+    #[test]
+    fn a_building_ingredient_needs_level_three_and_any_specialization() {
+        let lighthouse = |construction: Construction| {
+            let mut board = Board::new(UVec2::new(3, 3));
+            board.place_upgrade(Lot::new(0, 0), UpgradeKind::Lighthouse);
+            board.place(Lot::new(1, 1), construction);
+            fusion_progress(&board, &Decrees::default())
+        };
+        let archery = ConstructionKind::Archery;
+        let rain = Fusion::EternalRain;
+        let two = lighthouse(Construction::at_level(archery, 2));
+        assert!(!two.complete.contains(&rain));
+        assert!(
+            two.one_away
+                .contains(&(rain, Ingredient::Construction(archery)))
+        );
+        let unchosen = lighthouse(Construction::at_level(archery, MAX_LEVEL));
+        assert!(!unchosen.complete.contains(&rain));
+        for specialization in [Specialization::FireArrows, Specialization::PiercingArrows] {
+            let chosen = lighthouse(Construction::specialized(archery, specialization));
+            assert!(chosen.complete.contains(&rain), "{specialization:?}");
+        }
+    }
+
+    #[test]
+    fn a_market_without_specializations_only_needs_level_three() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Treasury);
+        board.place(
+            Lot::new(1, 1),
+            Construction::at_level(ConstructionKind::Market, MAX_LEVEL),
+        );
+        let usury = Decrees::with(&[Decree::Usury]);
+        assert!(
+            fusion_progress(&board, &usury)
+                .complete
+                .contains(&Fusion::KingsTreasure)
+        );
+        let progress = fusion_progress(&board, &Decrees::default());
+        assert!(
+            progress
+                .one_away
+                .contains(&(Fusion::KingsTreasure, Ingredient::Decree(Decree::Usury)))
+        );
+    }
+
+    #[test]
+    fn fusions_two_ingredients_away_are_neither_complete_nor_one_away() {
+        let progress = fusion_progress(&Board::new(UVec2::new(3, 3)), &Decrees::default());
+        assert!(progress.complete.is_empty());
+        assert!(
+            progress
+                .one_away
+                .iter()
+                .all(|(fusion, _)| fusion.recipe().ingredients.len() == 1)
+        );
+    }
+
+    #[test]
+    fn only_untransformed_graveyards_take_the_martyr_legion() {
+        let mut board = legion_board();
+        board.place_upgrade(Lot::new(2, 2), UpgradeKind::Forge);
+        assert_eq!(
+            transformable_lots(Fusion::MartyrLegion, &board),
+            vec![Lot::new(0, 0)]
+        );
+        board.transform(Lot::new(0, 0), Fusion::MartyrLegion);
+        assert!(transformable_lots(Fusion::MartyrLegion, &board).is_empty());
+    }
+
+    #[test]
+    fn a_freshly_complete_fusion_is_offered_for_sure() {
+        let record = FusionRecord::default();
+        for seed in 0..50 {
+            let mut rng = GameRng::seeded(seed);
+            assert_eq!(
+                legendary_offer(&[Fusion::MartyrLegion], &record, 0.0, &mut rng),
+                Some(Fusion::MartyrLegion)
+            );
+        }
+    }
+
+    #[test]
+    fn a_declined_legendary_comes_back_with_the_return_chance() {
+        let mut record = FusionRecord::default();
+        record.mark_offered(Fusion::MartyrLegion);
+        let mut rng = GameRng::seeded(7);
+        let hands = 4000;
+        let returns = (0..hands)
+            .filter(|_| legendary_offer(&[Fusion::MartyrLegion], &record, 0.3, &mut rng).is_some())
+            .count();
+        let share = returns as f32 / hands as f32;
+        assert!((share - 0.3).abs() < 0.03, "{share}");
+        assert_eq!(legendary_offer(&[], &record, 1.0, &mut rng), None);
+    }
+
+    #[test]
+    fn a_played_legendary_is_never_offered_again() {
+        let mut record = FusionRecord::default();
+        record.mark_offered(Fusion::MartyrLegion);
+        record.mark_played(Fusion::MartyrLegion);
+        let mut rng = GameRng::seeded(3);
+        for _ in 0..100 {
+            assert_eq!(
+                legendary_offer(&[Fusion::MartyrLegion], &record, 1.0, &mut rng),
+                None
+            );
+        }
+        let fresh = FusionRecord {
+            statuses: [FusionStatus {
+                offered: false,
+                played: true,
+            }; Fusion::COUNT],
+        };
+        assert_eq!(
+            legendary_offer(&[Fusion::MartyrLegion], &fresh, 1.0, &mut rng),
+            None
+        );
+    }
+
+    #[test]
+    fn two_fusions_completing_together_are_offered_one_hand_at_a_time() {
+        let both = [Fusion::MartyrLegion, Fusion::IronFortress];
+        let mut record = FusionRecord::default();
+        let mut rng = GameRng::seeded(1);
+        let first = legendary_offer(&both, &record, 0.0, &mut rng);
+        assert_eq!(first, Some(Fusion::MartyrLegion));
+        record.mark_offered(Fusion::MartyrLegion);
+        assert_eq!(
+            legendary_offer(&both, &record, 0.0, &mut rng),
+            Some(Fusion::IronFortress)
+        );
+    }
+
+    mod run {
+        use super::*;
+        use crate::board::influence::UpgradeBoost;
+        use crate::board::squads::SquadMember;
+        use crate::cards::HAND_SIZE;
+        use crate::cards::hand::{Hand, PlayCard, RerollHand};
+        use crate::core::sim::Sim;
+        use crate::economy::Treasury;
+        use crate::game::Scenario;
+        use crate::rounds::enemy_choice::ChooseFaction;
+        use crate::rounds::{RunPhase, StartBattle, WaveEnemy};
+        use crate::units::Team;
+        use crate::units::combat::Health;
+
+        const GRAVEYARD_LOT: Lot = Lot::new(0, 0);
+
+        fn planning(return_chance: f32) -> Sim {
+            let mut sim = Sim::build(Scenario::NewRun, |balance| {
+                balance.cards.legendary_return_chance = return_chance;
+            });
+            sim.step();
+            sim.world_mut().resource_mut::<Treasury>().gold = 10_000;
+            sim
+        }
+
+        fn phase(sim: &Sim) -> RunPhase {
+            *sim.world().resource::<State<RunPhase>>().get()
+        }
+
+        fn send<M: Message>(sim: &mut Sim, message: M) {
+            sim.world_mut().write_message(message);
+            sim.step();
+            sim.step();
+        }
+
+        fn give_hand(sim: &mut Sim, cards: &[CardId]) {
+            *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(cards.to_vec());
+        }
+
+        fn play(sim: &mut Sim, slot_in_hand: usize, lot: Option<Lot>) {
+            send(sim, PlayCard { slot_in_hand, lot });
+        }
+
+        fn hand(sim: &Sim) -> Hand {
+            sim.resource::<Hand>()
+        }
+
+        fn complete_the_legion(sim: &mut Sim) {
+            give_hand(sim, &[CardId::Graveyard, CardId::ExplosiveDeath]);
+            play(sim, 0, Some(GRAVEYARD_LOT));
+            play(sim, 1, None);
+            assert_eq!(hand(sim).cards().count(), 0);
+        }
+
+        fn start_battle(sim: &mut Sim) {
+            send(sim, StartBattle);
+            assert_eq!(phase(sim), RunPhase::Battle);
+        }
+
+        fn next_planning(sim: &mut Sim) {
+            start_battle(sim);
+            let cleared = sim.run_until(120.0, |sim| {
+                let enemies: Vec<Entity> = sim
+                    .world_mut()
+                    .query_filtered::<Entity, With<WaveEnemy>>()
+                    .iter(sim.world())
+                    .collect();
+                for enemy in enemies {
+                    sim.edit::<Health>(enemy, |health| health.current = 0.0);
+                }
+                phase(sim) == RunPhase::Spoils
+            });
+            assert!(cleared);
+            sim.world_mut().write_message(ChooseFaction { option: 0 });
+            assert!(sim.run_until(2.0, |sim| phase(sim) == RunPhase::Planning));
+            sim.world_mut().resource_mut::<Treasury>().gold = 10_000;
+        }
+
+        fn ring_troops(sim: &mut Sim) -> Vec<Entity> {
+            sim.world_mut()
+                .query::<(Entity, &Team, &SquadMember)>()
+                .iter(sim.world())
+                .filter(|(_, team, member)| **team == Team::Player && member.lot == Lot::new(1, 1))
+                .map(|(entity, ..)| entity)
+                .collect()
+        }
+
+        #[test]
+        fn completing_the_recipe_brings_the_legendary_as_a_fourth_card() {
+            let mut sim = planning(0.0);
+            complete_the_legion(&mut sim);
+            next_planning(&mut sim);
+            let dealt = hand(&sim);
+            assert_eq!(dealt.cards().count(), HAND_SIZE + 1);
+            assert_eq!(dealt.card(HAND_SIZE), Some(CardId::MartyrLegion));
+            assert_eq!(dealt.legendary(), Some(CardId::MartyrLegion));
+            assert!(
+                sim.resource::<FusionRecord>()
+                    .status(Fusion::MartyrLegion)
+                    .offered
+            );
+        }
+
+        #[test]
+        fn rerolling_keeps_the_legendary_and_the_battle_takes_it_away() {
+            let mut sim = planning(0.0);
+            complete_the_legion(&mut sim);
+            next_planning(&mut sim);
+            send(&mut sim, RerollHand);
+            let rerolled = hand(&sim);
+            assert_eq!(rerolled.rerolls, 1);
+            assert_eq!(rerolled.cards().count(), HAND_SIZE + 1);
+            assert_eq!(rerolled.legendary(), Some(CardId::MartyrLegion));
+            start_battle(&mut sim);
+            assert_eq!(hand(&sim).legendary(), None);
+        }
+
+        #[test]
+        fn a_declined_legendary_returns_and_once_played_never_comes_back() {
+            let mut sim = planning(1.0);
+            complete_the_legion(&mut sim);
+            next_planning(&mut sim);
+            next_planning(&mut sim);
+            let returned = hand(&sim);
+            assert_eq!(returned.legendary(), Some(CardId::MartyrLegion));
+            play(&mut sim, HAND_SIZE, Some(GRAVEYARD_LOT));
+            assert_eq!(
+                sim.resource::<Board>().legendary(GRAVEYARD_LOT),
+                Some(Fusion::MartyrLegion)
+            );
+            assert!(
+                sim.resource::<FusionRecord>()
+                    .status(Fusion::MartyrLegion)
+                    .played
+            );
+            for _ in 0..3 {
+                send(&mut sim, RerollHand);
+                assert_eq!(hand(&sim).legendary(), None);
+            }
+            next_planning(&mut sim);
+            assert_eq!(hand(&sim).legendary(), None);
+            assert_eq!(hand(&sim).cards().count(), HAND_SIZE);
+        }
+
+        #[test]
+        fn the_legendary_is_refused_on_a_lot_without_a_graveyard() {
+            let mut sim = planning(0.0);
+            complete_the_legion(&mut sim);
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .place_upgrade(Lot::new(2, 2), UpgradeKind::Forge);
+            give_hand(&mut sim, &[CardId::MartyrLegion]);
+            let gold = sim.resource::<Treasury>().gold;
+            let center = sim.resource::<Board>().center();
+            for lot in [
+                Some(center),
+                Some(Lot::new(2, 2)),
+                Some(Lot::new(0, 2)),
+                None,
+            ] {
+                play(&mut sim, 0, lot);
+                assert_eq!(hand(&sim).card(0), Some(CardId::MartyrLegion), "{lot:?}");
+            }
+            assert_eq!(sim.resource::<Treasury>().gold, gold);
+            assert_eq!(sim.resource::<Board>().legendary(GRAVEYARD_LOT), None);
+            play(&mut sim, 0, Some(GRAVEYARD_LOT));
+            assert_eq!(hand(&sim).card(0), None);
+            let price = sim
+                .resource::<crate::core::balance::Balance>()
+                .cards
+                .prices
+                .legendary;
+            assert_eq!(sim.resource::<Treasury>().gold, gold - price);
+        }
+
+        #[test]
+        fn the_legion_brings_a_ring_troop_back_more_than_once() {
+            let mut sim = planning(0.0);
+            complete_the_legion(&mut sim);
+            give_hand(&mut sim, &[CardId::MartyrLegion]);
+            play(&mut sim, 0, Some(GRAVEYARD_LOT));
+            start_battle(&mut sim);
+            let troop = ring_troops(&mut sim)[0];
+            assert_eq!(sim.get::<UpgradeBoost>(troop).revives, 3);
+            for comeback in 1..=3 {
+                sim.edit::<Health>(troop, |health| health.current = 0.0);
+                sim.step();
+                assert!(sim.is_alive(troop), "volta {comeback}");
+                assert!(!sim.get::<Health>(troop).is_wounded());
+            }
+            sim.edit::<Health>(troop, |health| health.current = 0.0);
+            sim.step();
+            assert!(!sim.is_alive(troop));
+        }
+    }
+}

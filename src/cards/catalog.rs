@@ -2,7 +2,9 @@ use crate::board::ConstructionKind;
 use crate::board::influence::UpgradeKind;
 use crate::cards::{CardDef, CardId, CardKind, Construct, EffectValues, Rarity};
 
-use Rarity::{Common, Rare, Uncommon};
+use crate::cards::fusions::Fusion;
+
+use Rarity::{Common, Legendary, Rare, Uncommon};
 
 const fn building(
     id: CardId,
@@ -71,6 +73,17 @@ const fn decree(id: CardId, rarity: Rarity, name: &'static str, text: &'static s
         id,
         kind: CardKind::Decree,
         rarity,
+        name,
+        text,
+        values: EffectValues::NONE,
+    }
+}
+
+const fn legendary(id: CardId, fusion: Fusion, name: &'static str, text: &'static str) -> CardDef {
+    CardDef {
+        id,
+        kind: CardKind::Legendary(fusion),
+        rarity: Legendary,
         name,
         text,
         values: EffectValues::NONE,
@@ -275,4 +288,34 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "A primeira tropa de cada Esquadrão tem vida em dobro",
     ),
     decree(CardId::Usury, Uncommon, "Usura", "Teto de Juros maior"),
+    legendary(
+        CardId::MartyrLegion,
+        Fusion::MartyrLegion,
+        "Legião dos Mártires",
+        "Tropas no Anel do Cemitério voltam até 3 vezes por Batalha",
+    ),
+    legendary(
+        CardId::EternalRain,
+        Fusion::EternalRain,
+        "Chuva eterna",
+        "Cada disparo da Arquearia vira uma rajada de 3 flechas",
+    ),
+    legendary(
+        CardId::IronFortress,
+        Fusion::IronFortress,
+        "Fortaleza de ferro",
+        "Os guerreiros do Quartel devolvem parte do dano recebido",
+    ),
+    legendary(
+        CardId::Cathedral,
+        Fusion::Cathedral,
+        "Catedral",
+        "Um pulso periódico cura todas as tropas",
+    ),
+    legendary(
+        CardId::KingsTreasure,
+        Fusion::KingsTreasure,
+        "Tesouro do Rei",
+        "Os Juros ficam sem teto",
+    ),
 ];

@@ -1,7 +1,8 @@
 use bevy::prelude::*;
 
 use crate::board::influence::{AreaShape, UpgradeBalance, UpgradeKind, area_lots};
-use crate::board::{Board, ConstructionKind, Lot};
+use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
+use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -36,6 +37,7 @@ pub fn lot_sheet(board: &Board, lot: Lot, balance: &Balance) -> Option<LotSheet>
 #[derive(Clone, Debug, PartialEq)]
 pub struct UpgradeSheet {
     pub kind: UpgradeKind,
+    pub legendary: Option<Fusion>,
     pub shape: AreaShape,
     pub effect: String,
     pub area: Vec<Lot>,
@@ -44,12 +46,8 @@ pub struct UpgradeSheet {
 
 impl UpgradeSheet {
     pub fn title(&self) -> String {
-        format!(
-            "{} · {} · {}",
-            self.kind.name(),
-            self.shape.label(),
-            self.effect
-        )
+        let name = self.legendary.map_or(self.kind.name(), Fusion::name);
+        format!("{} · {} · {}", name, self.shape.label(), self.effect)
     }
 
     pub fn reach(&self) -> String {
@@ -71,13 +69,26 @@ pub fn upgrade_effect(kind: UpgradeKind, balance: &UpgradeBalance) -> String {
         UpgradeKind::Banner => format!("{} de velocidade", percent(balance.banner_speed)),
         UpgradeKind::Altar => format!("regenera {} de vida/s", balance.altar_regen),
         UpgradeKind::Wall => format!("{} de vida", percent(balance.wall_health)),
-        UpgradeKind::Graveyard => match balance.graveyard_revives {
-            1 => "tropas voltam 1 vez".to_string(),
-            revives => format!("tropas voltam {revives} vezes"),
-        },
+        UpgradeKind::Graveyard => revives_effect(balance.graveyard_revives),
         UpgradeKind::Workshop => format!("{} de cadência", percent(balance.workshop_cadence)),
         UpgradeKind::Lighthouse => format!("{} de alcance", percent(balance.lighthouse_range)),
         UpgradeKind::Treasury => format!("+{} de ouro por abate", balance.treasury_bounty),
+    }
+}
+
+fn revives_effect(revives: u32) -> String {
+    match revives {
+        1 => "tropas voltam 1 vez".to_string(),
+        revives => format!("tropas voltam {revives} vezes"),
+    }
+}
+
+pub fn placed_upgrade_effect(placed: PlacedUpgrade, balance: &UpgradeBalance) -> String {
+    match (placed.kind, placed.legendary) {
+        (UpgradeKind::Graveyard, Some(Fusion::MartyrLegion)) => {
+            revives_effect(balance.legion_revives)
+        }
+        (kind, _) => upgrade_effect(kind, balance),
     }
 }
 
@@ -92,7 +103,8 @@ pub fn benefits_from(construction: ConstructionKind, upgrade: UpgradeKind) -> bo
 }
 
 pub fn upgrade_sheet(board: &Board, lot: Lot, balance: &UpgradeBalance) -> Option<UpgradeSheet> {
-    let kind = board.upgrade(lot)?;
+    let placed = board.placed_upgrade(lot)?;
+    let kind = placed.kind;
     let area = area_lots(kind.shape(), lot, board.size());
     let affected = area
         .iter()
@@ -105,8 +117,9 @@ pub fn upgrade_sheet(board: &Board, lot: Lot, balance: &UpgradeBalance) -> Optio
         .collect();
     Some(UpgradeSheet {
         kind,
+        legendary: placed.legendary,
         shape: kind.shape(),
-        effect: upgrade_effect(kind, balance),
+        effect: placed_upgrade_effect(placed, balance),
         area,
         affected,
     })
@@ -116,6 +129,7 @@ pub fn upgrade_sheet(board: &Board, lot: Lot, balance: &UpgradeBalance) -> Optio
 mod tests {
     use super::*;
     use crate::board::{Construction, ConstructionKind};
+    use crate::cards::fusions::Fusion;
 
     fn board_with_forge() -> Board {
         let mut board = Board::new(UVec2::new(3, 3));
@@ -169,6 +183,25 @@ mod tests {
         assert_eq!(
             lot_sheet(&board_with_forge(), Lot::new(2, 2), &Balance::default()),
             None
+        );
+    }
+
+    #[test]
+    fn a_transformed_graveyard_shows_its_legendary_and_its_stronger_effect() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+        board.place(
+            Lot::new(1, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.transform(Lot::new(0, 0), Fusion::MartyrLegion);
+        let sheet = lot_sheet(&board, Lot::new(0, 0), &Balance::default()).expect("legion sheet");
+        assert_eq!(
+            sheet.lines(),
+            vec![
+                "Legião dos Mártires · Anel · tropas voltam 3 vezes",
+                "afetando 1 construção"
+            ]
         );
     }
 
