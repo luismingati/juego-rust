@@ -23,6 +23,56 @@ pub struct GatherStats {
     pub source_amount: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RarityWeights {
+    pub common: f32,
+    pub uncommon: f32,
+    pub rare: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CardBalance {
+    pub offer_rarity: RarityWeights,
+    pub elite_offer_rarity: RarityWeights,
+    pub pity_start: f32,
+    pub pity_step: f32,
+    pub pity_cap: f32,
+    pub synergy_weight: f32,
+    pub variety_rounds: u32,
+    pub max_cards_per_type: usize,
+    pub max_power_slots: usize,
+    pub reroll_base_price: u32,
+    pub reroll_price_step: u32,
+    pub skip_gold: u32,
+}
+
+impl Default for CardBalance {
+    fn default() -> Self {
+        Self {
+            offer_rarity: RarityWeights {
+                common: 65.0,
+                uncommon: 30.0,
+                rare: 5.0,
+            },
+            elite_offer_rarity: RarityWeights {
+                common: 50.0,
+                uncommon: 40.0,
+                rare: 10.0,
+            },
+            pity_start: -5.0,
+            pity_step: 1.0,
+            pity_cap: 25.0,
+            synergy_weight: 2.0,
+            variety_rounds: 3,
+            max_cards_per_type: 2,
+            max_power_slots: 4,
+            reroll_base_price: 15,
+            reroll_price_step: 10,
+            skip_gold: 20,
+        }
+    }
+}
+
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct Balance {
     pub pawn: UnitStats,
@@ -51,6 +101,7 @@ pub struct Balance {
     pub interact_reach: f32,
     pub starting_stock: Stockpile,
     pub base_population: u32,
+    pub cards: CardBalance,
 }
 
 impl Default for Balance {
@@ -120,6 +171,7 @@ impl Default for Balance {
                 meat: 10,
             },
             base_population: 10,
+            cards: CardBalance::default(),
         }
     }
 }

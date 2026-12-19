@@ -8,6 +8,8 @@ Spec: [MVP jogável](../spec.md)
 
 **Status:** ready-for-agent
 
+Parcial: núcleo puro (catálogo, coleção, gerador de oferta, preços) feito em `cards.rs`; falta integração, tela e efeitos.
+
 - [ ] Testes unitários: regra das rodadas 1–3, máximo de 2 por tipo, raridade com contador de azar, filtro, peso de sinergia, Dádiva de reserva, preço crescente da troca.
 - [ ] Teste de simulação: com semente fixa, a oferta é reproduzível.
 - [ ] Teste de simulação: escolher Arquearia libera a construção; o Desbloqueio não volta a ser oferecido.
