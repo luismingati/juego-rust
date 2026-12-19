@@ -78,6 +78,7 @@ impl Plugin for GameLogicPlugin {
                     crate::round::RoundPlugin,
                     crate::upkeep::UpkeepPlugin,
                     crate::shelter::ShelterPlugin,
+                    crate::bounty::BountyPlugin,
                 ),
             ));
         if !app.world().contains_resource::<GameRng>() {
@@ -114,6 +115,7 @@ impl Plugin for GameViewPlugin {
                 crate::summary_view::SummaryViewPlugin,
                 crate::shelter::ShelterViewPlugin,
                 crate::card_view::CardViewPlugin,
+                crate::wave_preview::WavePreviewPlugin,
             ),
         ));
     }

@@ -528,6 +528,89 @@ pub fn preview_highlight(round: u32, balance: &WaveBalance) -> Option<PreviewHig
     }
 }
 
+pub fn enemy_faction(spec: EnemySpec, wave_faction: Faction) -> Faction {
+    if spec.elite || spec.boss {
+        Faction::Black
+    } else {
+        wave_faction
+    }
+}
+
+pub fn room_for_enemies(alive: usize, cap: usize) -> usize {
+    cap.saturating_sub(alive)
+}
+
+pub fn admit_group(group: &WaveGroup, alive: usize, cap: usize) -> (WaveGroup, WaveGroup) {
+    let entering = room_for_enemies(alive, cap).min(group.units.len());
+    let (now, later) = group.units.split_at(entering);
+    let part = |units: &[EnemySpec]| WaveGroup {
+        spawn_point: group.spawn_point,
+        units: units.to_vec(),
+    };
+    (part(now), part(later))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PreviewEntry {
+    pub spec: EnemySpec,
+    pub count: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WavePreview {
+    pub round: u32,
+    pub faction: Faction,
+    pub entries: Vec<PreviewEntry>,
+    pub spawn_points: Vec<usize>,
+    pub highlight: Option<PreviewHighlight>,
+}
+
+impl WavePreview {
+    pub fn unit_count(&self) -> usize {
+        self.entries.iter().map(|entry| entry.count).sum()
+    }
+
+    pub fn count_of(&self, spec: EnemySpec) -> usize {
+        self.entries
+            .iter()
+            .filter(|entry| entry.spec == spec)
+            .map(|entry| entry.count)
+            .sum()
+    }
+}
+
+fn preview_order(spec: &EnemySpec) -> (bool, bool, usize) {
+    let kind = ENEMY_KINDS
+        .iter()
+        .position(|kind| *kind == spec.kind)
+        .unwrap_or(ENEMY_KINDS.len());
+    (!spec.boss, !spec.elite, kind)
+}
+
+pub fn wave_preview(plan: &WavePlan, balance: &WaveBalance) -> WavePreview {
+    let mut entries: Vec<PreviewEntry> = Vec::new();
+    for spec in plan.units() {
+        match entries.iter_mut().find(|entry| entry.spec == *spec) {
+            Some(entry) => entry.count += 1,
+            None => entries.push(PreviewEntry {
+                spec: *spec,
+                count: 1,
+            }),
+        }
+    }
+    entries.sort_by_key(|entry| preview_order(&entry.spec));
+    let mut spawn_points: Vec<usize> = plan.groups.iter().map(|g| g.spawn_point).collect();
+    spawn_points.sort_unstable();
+    spawn_points.dedup();
+    WavePreview {
+        round: plan.round,
+        faction: plan.faction,
+        entries,
+        spawn_points,
+        highlight: preview_highlight(plan.round, balance),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -846,5 +929,73 @@ mod tests {
             assert_eq!(preview_highlight(round, &b), Some(PreviewHighlight::Boss));
         }
         assert_eq!(preview_highlight(1, &b), None);
+    }
+
+    #[test]
+    fn elites_and_boss_always_wear_black() {
+        let warrior = UnitKind::Warrior;
+        assert_eq!(
+            enemy_faction(EnemySpec::regular(warrior), Faction::Red),
+            Faction::Red
+        );
+        assert_eq!(
+            enemy_faction(EnemySpec::elite(warrior), Faction::Red),
+            Faction::Black
+        );
+        assert_eq!(
+            enemy_faction(EnemySpec::boss(UnitKind::Lancer), Faction::Yellow),
+            Faction::Black
+        );
+    }
+
+    #[test]
+    fn group_beyond_the_alive_cap_waits_for_room() {
+        let group = WaveGroup {
+            spawn_point: 1,
+            units: vec![EnemySpec::regular(UnitKind::Warrior); 6],
+        };
+        let (now, later) = admit_group(&group, 76, 80);
+        assert_eq!(now.units.len(), 4);
+        assert_eq!(later.units.len(), 2);
+        assert_eq!(later.spawn_point, 1);
+        let (now, later) = admit_group(&group, 0, 80);
+        assert_eq!((now.units.len(), later.units.len()), (6, 0));
+        let (now, later) = admit_group(&group, 85, 80);
+        assert_eq!((now.units.len(), later.units.len()), (0, 6));
+    }
+
+    #[test]
+    fn preview_counts_every_planned_enemy() {
+        let b = balance();
+        for round in 1..=LAST_ROUND {
+            let wave = plan(round, 9);
+            let preview = wave_preview(&wave, &b);
+            assert_eq!(preview.unit_count(), wave.unit_count());
+            assert_eq!(preview.faction, wave.faction);
+            for spec in wave.units() {
+                let planned = wave.units().filter(|s| *s == spec).count();
+                assert_eq!(preview.count_of(*spec), planned);
+            }
+            assert_eq!(preview.highlight, preview_highlight(round, &b));
+        }
+    }
+
+    #[test]
+    fn preview_lists_the_entry_points_in_use() {
+        let b = balance();
+        assert_eq!(wave_preview(&plan(3, 1), &b).spawn_points, vec![0]);
+        assert_eq!(wave_preview(&plan(7, 1), &b).spawn_points, vec![0, 1]);
+        assert_eq!(wave_preview(&plan(12, 1), &b).spawn_points, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn preview_puts_boss_then_elites_first() {
+        let b = balance();
+        let preview = wave_preview(&plan(15, 2), &b);
+        assert!(preview.entries[0].spec.boss);
+        assert_eq!(preview.entries[0].count, 1);
+        let elite = wave_preview(&plan(10, 2), &b);
+        assert!(elite.entries[0].spec.elite);
+        assert_eq!(elite.highlight, Some(PreviewHighlight::Elite));
     }
 }
