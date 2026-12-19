@@ -12,6 +12,7 @@ use crate::world::map::walkable_rect;
 use crate::world::sprites::{FrameAnimation, Sheet, YSort};
 
 pub mod ai;
+pub mod battle_fx;
 pub mod combat;
 pub mod decree_effects;
 pub mod enemy_ai;
@@ -47,6 +48,7 @@ impl Plugin for UnitsViewPlugin {
         );
         app.add_plugins((
             combat::CombatViewPlugin,
+            battle_fx::BattleFxPlugin,
             troops::TroopsViewPlugin,
             decree_effects::DecreeEffectsViewPlugin,
         ));

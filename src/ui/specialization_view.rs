@@ -8,9 +8,10 @@ use crate::board::levels::{
 use crate::board::view::construction_image_path;
 use crate::board::{Board, Construction, ConstructionKind, Lot};
 use crate::rounds::RunPhase;
+use crate::ui::hand_view::SPECIALIZE_FIRST_HINT;
 use crate::ui::kit::{
-    CREAM, MUTED_INK, Skin, Tint, bold_text, centered_text, full_screen_shade, set_display,
-    skin_image,
+    ALERT_INK, CREAM, MUTED_INK, Skin, Tint, bold_text, centered_text, full_screen_shade,
+    set_display, skin_image,
 };
 use crate::ui::pointer::BlocksWorldPointer;
 
@@ -114,6 +115,7 @@ fn spawn_choice_screen(mut commands: Commands, asset_server: Res<AssetServer>) {
                             ..default()
                         },
                     ));
+                    panel.spawn(centered_text(SPECIALIZE_FIRST_HINT, 15.0, ALERT_INK));
                 });
         });
 }

@@ -15,7 +15,7 @@ Também entra o retoque visual da Batalha: números de dano, leve tremor nas exp
 
 **Blocked by:** 04, 05, 06, 07, 08
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Capturas de Planejamento, Batalha, Espólio, Vitória e Derrota.
-- [ ] Nenhuma tela usa texto ou caixa sem os elementos do pacote.
+- [x] Capturas de Planejamento, Batalha, Espólio, Vitória e Derrota.
+- [x] Nenhuma tela usa texto ou caixa sem os elementos do pacote.

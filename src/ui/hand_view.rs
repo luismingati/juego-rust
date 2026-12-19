@@ -5,6 +5,7 @@ use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
 use crate::board::influence::area_lots;
+use crate::board::levels::can_level_up;
 use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_path};
 use crate::board::{Board, Lot, lot_at};
 use crate::buildings::Building;
@@ -17,11 +18,12 @@ use crate::cards::{
 };
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
-use crate::rounds::{PauseState, RunPhase, StartBattle};
+use crate::rounds::{PauseState, RunPhase, StartBattle, battle_blocked};
 use crate::ui::decrees_view::decree_art;
 use crate::ui::kit::{
-    CREAM, Icon, KitButton, MUTED_CREAM, Skin, Tint, Tone, WARNING_CREAM, bold_text, centered_text,
-    icon, kit_button, set_button_enabled, set_display, set_text, skin_image,
+    CREAM, INK, Icon, KitButton, MUTED_CREAM, Skin, Tint, Tone, WARNING_CREAM, bold_text,
+    centered_text, hint_plate, icon, kit_button, set_button_enabled, set_display, set_text,
+    skin_image, text,
 };
 use crate::ui::pointer::{
     BlocksWorldPointer, FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world,
@@ -176,6 +178,38 @@ pub fn valid_lots(card: CardId, board: &Board) -> Vec<Lot> {
         .collect()
 }
 
+pub fn level_up_lots(card: CardId, board: &Board) -> Vec<Lot> {
+    let Some(kind) = card.building() else {
+        return Vec::new();
+    };
+    board
+        .constructions()
+        .filter(|(_, construction)| can_level_up(Some(*construction), kind))
+        .map(|(lot, _)| lot)
+        .collect()
+}
+
+pub fn level_up_note(card: CardId, board: &Board) -> Option<String> {
+    let kind = card.building()?;
+    board
+        .constructions()
+        .filter(|(_, construction)| can_level_up(Some(*construction), kind))
+        .map(|(_, construction)| construction.level + 1)
+        .max()
+        .map(|level| format!("Sobe para nível {level}"))
+}
+
+pub const CANCEL_HINT: &str = "Clique direito ou Esc cancela";
+pub const SPECIALIZE_FIRST_HINT: &str = "Escolha a Especialização antes de batalhar";
+
+pub fn hand_hint(blocked: bool) -> &'static str {
+    if blocked {
+        SPECIALIZE_FIRST_HINT
+    } else {
+        CANCEL_HINT
+    }
+}
+
 pub fn hovered_area(card: CardId, hovered: Option<Lot>, valid: &[Lot], board: &Board) -> Vec<Lot> {
     match (card.upgrade(), hovered) {
         (Some(kind), Some(lot)) if valid.contains(&lot) => {
@@ -201,6 +235,9 @@ struct CardRow;
 #[derive(Component)]
 struct RerollLabel;
 
+#[derive(Component)]
+struct HandHint;
+
 const CARD_SIZE: Vec2 = Vec2::new(160.0, 220.0);
 pub const HAND_HEIGHT: f32 = CARD_SIZE.y + BAR_BOTTOM + SELECTED_LIFT;
 const CARD_GAP: f32 = 14.0;
@@ -216,6 +253,7 @@ const SELECTED_BORDER: Color = Color::srgb(1.0, 0.86, 0.35);
 const DISABLED_TINT: Color = Color::srgba(0.55, 0.55, 0.55, 1.0);
 const EMPTY_SLOT_COLOR: Color = Color::srgba(0.98, 0.93, 0.82, 0.12);
 const HINT_SIZE: f32 = 13.0;
+const LEVEL_UP_COLOR: Color = Color::srgb(0.55, 0.88, 1.0);
 
 fn spawn_hand_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
     let bar = commands
@@ -267,7 +305,9 @@ fn spawn_hand_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
         .with_children(|column| {
             spawn_action_button(column, &asset_server, HandButton::Reroll, Tone::Blue);
             spawn_action_button(column, &asset_server, HandButton::Battle, Tone::Red);
-            column.spawn(bold_text("Clique direito ou Esc cancela", HINT_SIZE));
+            column
+                .spawn(hint_plate(&asset_server))
+                .with_child((HandHint, text(CANCEL_HINT, HINT_SIZE, INK)));
         });
 }
 
@@ -321,6 +361,7 @@ fn art_node(asset_server: &AssetServer, art: CardArt, tint: Color) -> impl Bundl
 
 struct CardFace {
     card: CardId,
+    level_up: Option<String>,
     price: u32,
     refusal: Option<Refusal>,
     selected: bool,
@@ -410,6 +451,9 @@ fn spawn_card(
             .with_child(art_node(asset_server, card_art(face.card), tint));
             body.spawn(centered_text(def.name, 17.0, text_color));
             body.spawn(centered_text(def.text, 12.0, text_color));
+            if let Some(note) = face.level_up {
+                body.spawn(centered_text(note, 13.0, LEVEL_UP_COLOR));
+            }
             body.spawn(Node {
                 margin: UiRect::top(Val::Auto),
                 column_gap: Val::Px(4.0),
@@ -470,6 +514,7 @@ impl HandState<'_, '_> {
             .map(|(index, slot)| {
                 slot.map(|card| CardFace {
                     card,
+                    level_up: level_up_note(card, &self.board),
                     price: card_price(card, &self.balance.cards),
                     refusal: self.refusal(card),
                     selected: selection.0 == Some(index),
@@ -503,21 +548,28 @@ fn rebuild_hand(
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 fn refresh_hand_bar(
     phase: Res<State<RunPhase>>,
     balance: Res<Balance>,
     hand: Res<Hand>,
+    board: Res<Board>,
     treasury: Res<Treasury>,
     mut bar: Single<&mut Node, With<HandBar>>,
-    mut label: Single<&mut Text, With<RerollLabel>>,
+    mut label: Single<&mut Text, (With<RerollLabel>, Without<HandHint>)>,
+    mut hint: Single<&mut Text, With<HandHint>>,
     mut buttons: Query<(&HandButton, &mut KitButton)>,
 ) {
     set_display(&mut bar, *phase.get() == RunPhase::Planning);
     let price = hand.reroll_price(&balance);
     set_text(&mut label, reroll_label(price));
+    let blocked = battle_blocked(&board);
+    set_text(&mut hint, hand_hint(blocked));
     for (action, mut kit) in &mut buttons {
-        if *action == HandButton::Reroll {
-            set_button_enabled(&mut kit, treasury.gold >= price);
+        match action {
+            HandButton::Reroll => set_button_enabled(&mut kit, treasury.gold >= price),
+            HandButton::Battle => set_button_enabled(&mut kit, !blocked),
+            HandButton::Card(_) => {}
         }
     }
 }
@@ -559,24 +611,43 @@ impl Cursor<'_, '_> {
     }
 }
 
+fn hovered_card(cards: &Query<(&HandButton, &Hovered)>, hand: &Hand) -> Option<CardId> {
+    cards
+        .iter()
+        .find_map(|(button, hovered)| match button {
+            HandButton::Card(index) if hovered.get() => Some(*index),
+            _ => None,
+        })
+        .and_then(|index| hand.card(index))
+}
+
 fn highlight_lots(
     selection: Res<HandSelection>,
     hand: Res<Hand>,
     board: Res<Board>,
     cursor: Cursor,
+    cards: Query<(&HandButton, &Hovered)>,
     mut highlights: ResMut<LotHighlights>,
 ) {
-    let wanted = match selected_card(&selection, &hand) {
-        Some(card) => {
+    let wanted = match (
+        selected_card(&selection, &hand),
+        hovered_card(&cards, &hand),
+    ) {
+        (Some(card), _) => {
             let valid = valid_lots(card, &board);
             let hovered = cursor.world().and_then(|pos| lot_at(board.size(), pos));
             LotHighlights {
                 area: hovered_area(card, hovered, &valid, &board),
+                level_up: level_up_lots(card, &board),
                 valid,
                 hovered,
             }
         }
-        None => LotHighlights::default(),
+        (None, Some(card)) => LotHighlights {
+            level_up: level_up_lots(card, &board),
+            ..default()
+        },
+        (None, None) => LotHighlights::default(),
     };
     if *highlights != wanted {
         *highlights = wanted;
@@ -690,12 +761,13 @@ fn press_hand_button(
 }
 
 const DEMO_FRAME: u32 = 30;
-const DEMO_HAND: [CardId; 3] = [CardId::Archery, CardId::Market, CardId::WarCry];
-const DEMO_GOLD: u32 = 42;
+const DEMO_HAND: [CardId; 3] = [CardId::Archery, CardId::Barracks, CardId::WarCry];
+const DEMO_GOLD: u32 = 120;
+const DEMO_ARCHERY_LOT: Lot = Lot::new(2, 0);
 
 fn run_hand_demo(
     mut frame: Local<u32>,
-    board: Res<Board>,
+    mut board: ResMut<Board>,
     mut hand: ResMut<Hand>,
     mut treasury: ResMut<Treasury>,
     mut selection: ResMut<HandSelection>,
@@ -705,6 +777,10 @@ fn run_hand_demo(
     if *frame != DEMO_FRAME {
         return;
     }
+    board.place(
+        DEMO_ARCHERY_LOT,
+        crate::board::Construction::at_level(crate::board::ConstructionKind::Archery, 2),
+    );
     *hand = Hand::dealt(DEMO_HAND.to_vec());
     treasury.gold = DEMO_GOLD;
     selection.0 = Some(0);
@@ -746,6 +822,30 @@ mod tests {
         assert!(rarity_glow(Rarity::Common).is_none());
         assert!(rarity_glow(Rarity::Uncommon).is_some());
         assert!(rarity_glow(Rarity::Rare).is_some());
+    }
+
+    #[test]
+    fn building_cards_note_the_level_they_would_reach() {
+        let mut board = Board::starting();
+        assert_eq!(level_up_note(CardId::Tower, &board), None);
+        assert!(level_up_lots(CardId::Tower, &board).is_empty());
+        let tower = crate::board::Construction::at_level(crate::board::ConstructionKind::Tower, 2);
+        board.place(Lot::new(0, 0), tower);
+        assert_eq!(
+            level_up_note(CardId::Tower, &board).as_deref(),
+            Some("Sobe para nível 3")
+        );
+        assert_eq!(level_up_lots(CardId::Tower, &board), vec![Lot::new(0, 0)]);
+        assert_eq!(level_up_note(CardId::ArrowRain, &board), None);
+        let maxed = crate::board::Construction::at_level(crate::board::ConstructionKind::Tower, 3);
+        board.place(Lot::new(0, 0), maxed);
+        assert_eq!(level_up_note(CardId::Tower, &board), None);
+    }
+
+    #[test]
+    fn hint_asks_for_the_specialization_when_battle_is_blocked() {
+        assert_eq!(hand_hint(false), CANCEL_HINT);
+        assert_eq!(hand_hint(true), SPECIALIZE_FIRST_HINT);
     }
 
     #[test]

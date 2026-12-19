@@ -2,9 +2,10 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
+use crate::cards::decrees::Decrees;
 use crate::core::balance::Balance;
 use crate::rounds::restart::RestartRun;
-use crate::rounds::run_stats::{RunStats, format_play_time, rounds_survived};
+use crate::rounds::run_stats::{RunStats, TopDamage, format_play_time, rounds_survived};
 use crate::rounds::{RoundState, RunPhase};
 use crate::ui::kit::{
     CREAM, INK, MUTED_INK, SHADE, Skin, Tint, Tone, bold_text, centered_text, full_screen_shade,
@@ -56,49 +57,87 @@ pub fn end_subtitle(outcome: Outcome, round: u32) -> String {
     }
 }
 
+pub fn top_damage_line(top: Option<TopDamage>) -> String {
+    match top {
+        Some(top) => format!(
+            "{} nv. {} ({})",
+            top.construction.kind.name(),
+            top.construction.level,
+            top.damage.round() as u32
+        ),
+        None => "nenhuma".to_string(),
+    }
+}
+
+pub fn decree_line(decrees: &Decrees) -> String {
+    let names: Vec<String> = decrees
+        .active()
+        .map(|(decree, count)| match count {
+            1 => decree.name().to_string(),
+            _ => format!("{} ×{count}", decree.name()),
+        })
+        .collect();
+    if names.is_empty() {
+        "nenhum".to_string()
+    } else {
+        names.join(" · ")
+    }
+}
+
 pub fn stat_lines(stats: &RunStats, rounds: u32, final_round: u32) -> Vec<(&'static str, String)> {
     vec![
         ("Rodadas sobrevividas", format!("{rounds}/{final_round}")),
         ("Inimigos abatidos", stats.enemies_killed.to_string()),
-        ("Ouro por abates", stats.kill_gold.to_string()),
-        ("Unidades perdidas", stats.units_lost.to_string()),
-        ("Cartas escolhidas", stats.cards_chosen.to_string()),
+        ("Ouro ganho", stats.gold_earned.to_string()),
+        ("Maior nível", stats.highest_level.to_string()),
         ("Tempo de jogo", format_play_time(stats.play_secs)),
+        ("Mais dano", top_damage_line(stats.top_damage)),
     ]
+}
+
+#[derive(Clone, Copy)]
+struct EndContext<'a> {
+    outcome: Outcome,
+    stats: &'a RunStats,
+    decrees: &'a Decrees,
+    round: u32,
+    final_round: u32,
 }
 
 fn show_victory(
     commands: Commands,
     asset_server: Res<AssetServer>,
     stats: Res<RunStats>,
+    decrees: Res<Decrees>,
     round: Res<RoundState>,
     balance: Res<Balance>,
 ) {
-    spawn_end_screen(
-        commands,
-        &asset_server,
-        Outcome::Victory,
-        &stats,
-        round.round,
-        balance.rounds.final_round,
-    );
+    let context = EndContext {
+        outcome: Outcome::Victory,
+        stats: &stats,
+        decrees: &decrees,
+        round: round.round,
+        final_round: balance.rounds.final_round,
+    };
+    spawn_end_screen(commands, &asset_server, context);
 }
 
 fn show_defeat(
     commands: Commands,
     asset_server: Res<AssetServer>,
     stats: Res<RunStats>,
+    decrees: Res<Decrees>,
     round: Res<RoundState>,
     balance: Res<Balance>,
 ) {
-    spawn_end_screen(
-        commands,
-        &asset_server,
-        Outcome::Defeat,
-        &stats,
-        round.round,
-        balance.rounds.final_round,
-    );
+    let context = EndContext {
+        outcome: Outcome::Defeat,
+        stats: &stats,
+        decrees: &decrees,
+        round: round.round,
+        final_round: balance.rounds.final_round,
+    };
+    spawn_end_screen(commands, &asset_server, context);
 }
 
 fn hide_end_screen(mut commands: Commands, screens: Query<Entity, With<EndScreen>>) {
@@ -114,16 +153,17 @@ fn ribbon_tint(outcome: Outcome) -> Tint {
     }
 }
 
-fn spawn_end_screen(
-    mut commands: Commands,
-    asset_server: &AssetServer,
-    outcome: Outcome,
-    stats: &RunStats,
-    round: u32,
-    final_round: u32,
-) {
+fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context: EndContext) {
+    let EndContext {
+        outcome,
+        stats,
+        decrees,
+        round,
+        final_round,
+    } = context;
     let rounds = rounds_survived(round, outcome == Outcome::Victory);
     let lines = stat_lines(stats, rounds, final_round);
+    let decrees = decree_line(decrees);
     let (left, right) = lines.split_at(lines.len().div_ceil(2));
     commands
         .spawn((
@@ -184,6 +224,16 @@ fn spawn_end_screen(
                         .with_children(|columns| {
                             spawn_stat_column(columns, left);
                             spawn_stat_column(columns, right);
+                        });
+                    panel
+                        .spawn(Node {
+                            max_width: Val::Px(600.0),
+                            column_gap: Val::Px(12.0),
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            row.spawn(text("Decretos", 19.0, MUTED_INK));
+                            row.spawn(text(decrees, 19.0, VALUE_INK));
                         });
                     panel
                         .spawn(Node {
@@ -274,6 +324,8 @@ fn press_end_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::{Construction, ConstructionKind};
+    use crate::cards::decrees::Decree;
 
     #[test]
     fn titles_follow_the_outcome() {
@@ -289,9 +341,12 @@ mod tests {
     fn stat_lines_show_every_run_statistic() {
         let stats = RunStats {
             enemies_killed: 42,
-            units_lost: 3,
-            cards_chosen: 6,
-            kill_gold: 77,
+            gold_earned: 977,
+            highest_level: 3,
+            top_damage: Some(TopDamage {
+                construction: Construction::at_level(ConstructionKind::Archery, 3),
+                damage: 2340.4,
+            }),
             play_secs: 754.0,
         };
         let lines = stat_lines(&stats, 6, 15);
@@ -305,8 +360,21 @@ mod tests {
         assert_eq!(lines.len(), 6);
         assert_eq!(value("Rodadas sobrevividas"), "6/15");
         assert_eq!(value("Inimigos abatidos"), "42");
-        assert_eq!(value("Unidades perdidas"), "3");
-        assert_eq!(value("Ouro por abates"), "77");
+        assert_eq!(value("Ouro ganho"), "977");
+        assert_eq!(value("Maior nível"), "3");
+        assert_eq!(value("Mais dano"), "Arquearia nv. 3 (2340)");
         assert_eq!(value("Tempo de jogo"), "12:34");
+        assert_eq!(top_damage_line(None), "nenhuma");
+    }
+
+    #[test]
+    fn decree_line_lists_active_decrees_with_their_stacks() {
+        assert_eq!(decree_line(&Decrees::default()), "nenhum");
+        let decrees =
+            Decrees::with(&[Decree::Fury, Decree::ExplosiveDeath, Decree::ExplosiveDeath]);
+        let line = decree_line(&decrees);
+        assert!(line.contains(&format!("{} ×2", Decree::ExplosiveDeath.name())));
+        assert!(line.contains(Decree::Fury.name()));
+        assert!(line.contains(" · "));
     }
 }

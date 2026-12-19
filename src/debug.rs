@@ -4,6 +4,7 @@ use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::PrimaryWindow;
 
+use crate::board::levels::Specialization;
 use crate::board::{Board, Construction, ConstructionKind, Lot, lot_at, raised};
 use crate::buildings::{BuildingKind, spawn_building};
 use crate::cards::decrees::{Decree, Decrees};
@@ -13,7 +14,7 @@ use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
 use crate::rounds::battle_report::{BattleReport, Hit};
-use crate::rounds::run_stats::RunStats;
+use crate::rounds::run_stats::{RunStats, TopDamage};
 use crate::rounds::waves::{EnemySpec, WaveGroup, enemy_modifiers, plan_wave};
 use crate::rounds::{
     PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_wave_group,
@@ -154,11 +155,20 @@ const OFFSCREEN_SIZE: UVec2 = UVec2::new(1280, 720);
 const END_DEMO_DEFEAT_ROUND: u32 = 9;
 const END_DEMO_STATS: RunStats = RunStats {
     enemies_killed: 312,
-    units_lost: 27,
-    cards_chosen: 13,
-    kill_gold: 1288,
+    gold_earned: 1874,
+    highest_level: 3,
+    top_damage: Some(TopDamage {
+        construction: Construction::at_level(ConstructionKind::Archery, 3),
+        damage: 4820.0,
+    }),
     play_secs: 1694.0,
 };
+const END_DEMO_DECREES: [Decree; 4] = [
+    Decree::ExplosiveDeath,
+    Decree::ExplosiveDeath,
+    Decree::Fury,
+    Decree::WarSpoils,
+];
 const BOSS_DEMO_POINT: usize = 0;
 const BOSS_DEMO_ESCORT: [UnitKind; 5] = [
     UnitKind::Warrior,
@@ -279,6 +289,10 @@ fn run_chain_demo(
         for (lot, kind, level) in CHAIN_DEMO_BOARD {
             board.place(lot, Construction::at_level(kind, level));
         }
+        board.place(
+            Lot::new(1, 1),
+            Construction::specialized(ConstructionKind::Barracks, Specialization::Berserkers),
+        );
         *decrees = Decrees::with(&CHAIN_DEMO_DECREES);
         round.round = CHAIN_DEMO_ROUND;
         schedule.plan = Some(plan_wave(CHAIN_DEMO_ROUND, &balance.waves, &mut rng));
@@ -418,6 +432,7 @@ fn run_end_demo(
     plan: Res<ScreenshotPlan>,
     balance: Res<Balance>,
     mut stats: ResMut<RunStats>,
+    mut decrees: ResMut<Decrees>,
     mut round: ResMut<RoundState>,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
@@ -428,6 +443,7 @@ fn run_end_demo(
         return;
     }
     *stats = END_DEMO_STATS;
+    *decrees = Decrees::with(&END_DEMO_DECREES);
     round.round = match phase {
         RunPhase::Victory => balance.rounds.final_round,
         _ => END_DEMO_DEFEAT_ROUND,

@@ -2,8 +2,10 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
+use crate::cards::decrees::{Decrees, interest_cap};
+use crate::core::balance::Balance;
 use crate::economy::Treasury;
-use crate::rounds::{PauseState, RunPhase};
+use crate::rounds::{PauseState, RunPhase, interest};
 use crate::ui::kit::{Icon, Skin, bold_text, icon, skin_image_scaled};
 use crate::ui::pointer::BlocksWorldPointer;
 
@@ -93,11 +95,37 @@ fn press_pause_button(
     }
 }
 
-fn update_resource_bar(treasury: Res<Treasury>, mut labels: Query<&mut Text, With<GoldLabel>>) {
-    let wanted = treasury.gold.to_string();
+pub fn gold_label(gold: u32, interest: u32) -> String {
+    if interest == 0 {
+        gold.to_string()
+    } else {
+        format!("{gold} (+{interest})")
+    }
+}
+
+fn update_resource_bar(
+    treasury: Res<Treasury>,
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+    mut labels: Query<&mut Text, With<GoldLabel>>,
+) {
+    let cap = interest_cap(&decrees, &balance.decrees);
+    let expected = interest(treasury.gold, balance.rounds.interest_step, cap);
+    let wanted = gold_label(treasury.gold, expected);
     for mut text in &mut labels {
         if text.0 != wanted {
             text.0 = wanted.clone();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gold_label_shows_the_expected_interest() {
+        assert_eq!(gold_label(120, 5), "120 (+5)");
+        assert_eq!(gold_label(7, 0), "7");
     }
 }

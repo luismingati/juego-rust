@@ -13,7 +13,7 @@ use crate::economy::fill_starting_gold;
 use crate::game::Scenario;
 use crate::rounds::battle_report::BattleReport;
 use crate::rounds::enemy_choice::EnemyChoice;
-use crate::rounds::run_stats::RunStats;
+use crate::rounds::run_stats::{RunDamage, RunStats};
 use crate::rounds::{PauseState, RoundState, RunPhase, WaveSchedule};
 use crate::units::Unit;
 use crate::units::troops::Projectile;
@@ -88,6 +88,7 @@ fn reset_run_resources(world: &mut World) {
     reset::<Grid>(world);
     reset::<Board>(world);
     reset::<RunStats>(world);
+    reset::<RunDamage>(world);
     reset::<RoundState>(world);
     reset::<WaveSchedule>(world);
     reset::<PowerCharges>(world);

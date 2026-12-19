@@ -1,7 +1,10 @@
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
+use bevy::sprite::{Anchor, Text2dShadow};
 
-use crate::board::{Board, BoardBuilding, ConstructionKind, LOT_SIZE, Lot, lot_center};
+use crate::board::levels::Specialization;
+use crate::board::{
+    Board, BoardBuilding, Construction, ConstructionKind, LOT_SIZE, Lot, lot_center,
+};
 use crate::buildings::{BuildingKind, building_sprite};
 use crate::world::sprites::YSort;
 
@@ -35,6 +38,7 @@ pub struct LotHighlights {
     pub valid: Vec<Lot>,
     pub hovered: Option<Lot>,
     pub area: Vec<Lot>,
+    pub level_up: Vec<Lot>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +47,7 @@ pub enum LotLook {
     Valid,
     Hovered,
     InArea,
+    LevelUp,
 }
 
 pub fn lot_look(highlights: &LotHighlights, lot: Lot) -> LotLook {
@@ -51,6 +56,8 @@ pub fn lot_look(highlights: &LotHighlights, lot: Lot) -> LotLook {
         LotLook::Hovered
     } else if highlights.area.contains(&lot) {
         LotLook::InArea
+    } else if highlights.level_up.contains(&lot) {
+        LotLook::LevelUp
     } else if valid {
         LotLook::Valid
     } else {
@@ -64,6 +71,7 @@ fn frame_color(look: LotLook) -> Color {
         LotLook::Valid => VALID_FRAME_COLOR,
         LotLook::Hovered => HOVERED_FRAME_COLOR,
         LotLook::InArea => AREA_FRAME_COLOR,
+        LotLook::LevelUp => LEVEL_UP_FRAME_COLOR,
     }
 }
 
@@ -75,19 +83,70 @@ const FILL_COLOR: Color = Color::srgba(1.0, 1.0, 0.85, 0.1);
 const VALID_FRAME_COLOR: Color = Color::srgba(1.0, 0.82, 0.25, 0.5);
 const HOVERED_FRAME_COLOR: Color = Color::srgba(1.0, 1.0, 0.92, 0.85);
 const AREA_FRAME_COLOR: Color = Color::srgba(0.45, 0.95, 0.4, 0.8);
+const LEVEL_UP_FRAME_COLOR: Color = Color::srgba(0.4, 0.8, 1.0, 0.8);
 pub const BOARD_SPRITE_SCALE: f32 = 0.75;
 const LANCERY_PATH: &str = "tiny_swords/Buildings/Blue Buildings/House3.png";
 const MARKET_PATH: &str = "tiny_swords/Buildings/Yellow Buildings/House2.png";
 const HOUSE_ANCHOR_Y: f32 = -0.28;
-const LEVEL_LABEL_OFFSET: Vec3 = Vec3::new(0.0, -34.0, 0.01);
-const LEVEL_LABEL_SIZE: f32 = 22.0;
-const LEVEL_LABEL_COLOR: Color = Color::srgb(1.0, 0.92, 0.55);
+const BADGE_OFFSET: Vec3 = Vec3::new(0.0, -46.0, 0.01);
+const BADGE_FONT: f32 = 28.0;
+const BADGE_HEIGHT: f32 = 50.0;
+const BADGE_PADDING: f32 = 54.0;
+const BADGE_CHAR_WIDTH: f32 = 14.5;
+const BADGE_CORNER_SCALE: f32 = 0.5;
+const RIBBON_CAPS: [f32; 4] = [98.0, 0.0, 97.0, 0.0];
 
 pub fn level_label(level: u8) -> Option<&'static str> {
     match level {
         2 => Some("II"),
         3 => Some("III"),
         _ => None,
+    }
+}
+
+pub fn specialization_tag(specialization: Specialization) -> &'static str {
+    match specialization {
+        Specialization::FireArrows => "Fogo",
+        Specialization::PiercingArrows => "Perfurante",
+        Specialization::Shieldbearers => "Escudos",
+        Specialization::Berserkers => "Fúria",
+        Specialization::LongSpears => "Lanças",
+        Specialization::Charge => "Investida",
+        Specialization::AreaHeal => "Cura",
+        Specialization::Blessing => "Bênção",
+        Specialization::Incendiary => "Incêndio",
+        Specialization::RapidFire => "Rápida",
+    }
+}
+
+pub fn board_badge(construction: Construction) -> Option<String> {
+    let level = level_label(construction.level)?;
+    Some(match construction.specialization {
+        Some(specialization) => format!("{level} · {}", specialization_tag(specialization)),
+        None => level.to_string(),
+    })
+}
+
+fn badge_width(label: &str) -> f32 {
+    BADGE_PADDING + label.chars().count() as f32 * BADGE_CHAR_WIDTH
+}
+
+fn badge_ribbon(asset_server: &AssetServer, label: &str, specialized: bool) -> Sprite {
+    let [left, top, right, bottom] = RIBBON_CAPS;
+    let tint = if specialized { "purple" } else { "yellow" };
+    Sprite {
+        image: asset_server.load(format!("ui/ribbon_{tint}.png")),
+        custom_size: Some(Vec2::new(badge_width(label), BADGE_HEIGHT)),
+        image_mode: SpriteImageMode::Sliced(TextureSlicer {
+            border: BorderRect {
+                min_inset: Vec2::new(left, top),
+                max_inset: Vec2::new(right, bottom),
+            },
+            center_scale_mode: SliceScaleMode::Stretch,
+            sides_scale_mode: SliceScaleMode::Stretch,
+            max_corner_scale: BADGE_CORNER_SCALE,
+        }),
+        ..default()
     }
 }
 
@@ -116,7 +175,7 @@ pub fn construction_image_path(kind: ConstructionKind) -> &'static str {
     )
 }
 
-fn construction_sprite(asset_server: &AssetServer, kind: ConstructionKind) -> (Sprite, Anchor) {
+pub fn construction_sprite(asset_server: &AssetServer, kind: ConstructionKind) -> (Sprite, Anchor) {
     match art_kind(kind) {
         Some(building) => building_sprite(asset_server, building),
         None => (
@@ -172,13 +231,25 @@ fn attach_board_building_sprites(
         transform.scale = Vec3::splat(BOARD_SPRITE_SCALE);
         let mut entity = commands.entity(entity);
         entity.insert((sprite, anchor, YSort));
-        if let Some(label) = level_label(building.construction.level) {
-            entity.with_child((
-                Text2d::new(label),
-                TextFont::from_font_size(LEVEL_LABEL_SIZE),
-                TextColor(LEVEL_LABEL_COLOR),
-                Transform::from_translation(LEVEL_LABEL_OFFSET),
-            ));
+        if let Some(label) = board_badge(building.construction) {
+            let specialized = building.construction.specialization.is_some();
+            entity.with_children(|badge| {
+                badge
+                    .spawn((
+                        badge_ribbon(&asset_server, &label, specialized),
+                        Transform::from_translation(BADGE_OFFSET),
+                    ))
+                    .with_child((
+                        Text2d::new(label),
+                        TextFont::from_font_size(BADGE_FONT),
+                        TextColor(Color::WHITE),
+                        Text2dShadow {
+                            offset: Vec2::new(1.5, -1.5),
+                            color: Color::BLACK.with_alpha(0.6),
+                        },
+                        Transform::from_xyz(0.0, 3.0, 0.01),
+                    ));
+            });
         }
     }
 }
@@ -193,6 +264,7 @@ mod tests {
             valid: vec![Lot::new(0, 0), Lot::new(1, 0)],
             hovered: Some(Lot::new(1, 0)),
             area: Vec::new(),
+            level_up: Vec::new(),
         };
         assert_eq!(lot_look(&highlights, Lot::new(0, 0)), LotLook::Valid);
         assert_eq!(lot_look(&highlights, Lot::new(1, 0)), LotLook::Hovered);
@@ -210,6 +282,7 @@ mod tests {
             valid: vec![Lot::new(0, 0), Lot::new(1, 0)],
             hovered: Some(Lot::new(1, 0)),
             area: vec![Lot::new(0, 0), Lot::new(1, 1)],
+            level_up: Vec::new(),
         };
         assert_eq!(lot_look(&highlights, Lot::new(1, 0)), LotLook::Hovered);
         assert_eq!(lot_look(&highlights, Lot::new(0, 0)), LotLook::InArea);
@@ -218,10 +291,37 @@ mod tests {
     }
 
     #[test]
+    fn lots_that_would_level_up_have_their_own_look() {
+        let highlights = LotHighlights {
+            valid: vec![Lot::new(0, 0), Lot::new(1, 0)],
+            hovered: Some(Lot::new(1, 0)),
+            area: Vec::new(),
+            level_up: vec![Lot::new(0, 0), Lot::new(1, 0)],
+        };
+        assert_eq!(lot_look(&highlights, Lot::new(0, 0)), LotLook::LevelUp);
+        assert_eq!(lot_look(&highlights, Lot::new(1, 0)), LotLook::Hovered);
+    }
+
+    #[test]
     fn only_upgraded_buildings_show_their_level() {
         assert_eq!(level_label(1), None);
         assert_eq!(level_label(2), Some("II"));
         assert_eq!(level_label(3), Some("III"));
+    }
+
+    #[test]
+    fn badges_show_level_and_specialization() {
+        assert_eq!(
+            board_badge(Construction::new(ConstructionKind::Tower)),
+            None
+        );
+        assert_eq!(
+            board_badge(Construction::at_level(ConstructionKind::Tower, 2)).as_deref(),
+            Some("II")
+        );
+        let fire = Construction::specialized(ConstructionKind::Archery, Specialization::FireArrows);
+        assert_eq!(board_badge(fire).as_deref(), Some("III · Fogo"));
+        assert!(badge_width("III · Fogo") > badge_width("II"));
     }
 
     #[test]

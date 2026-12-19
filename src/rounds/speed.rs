@@ -183,7 +183,7 @@ mod tests {
         leak: f32,
         rng: u64,
         kills: u32,
-        losses: u32,
+        earned: u32,
         battles_ended: usize,
     }
 
@@ -203,7 +203,7 @@ mod tests {
             leak: sim.resource::<RoundState>().last_leak,
             rng: sim.world_mut().resource_mut::<GameRng>().next_u64(),
             kills: stats.enemies_killed,
-            losses: stats.units_lost,
+            earned: stats.gold_earned,
             battles_ended,
         }
     }

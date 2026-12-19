@@ -5,7 +5,7 @@ use bevy::ui_widgets::Activate;
 use crate::rounds::speed::{BattleSpeed, CycleBattleSpeed};
 use crate::rounds::{PauseState, RunPhase};
 use crate::ui::kit::{
-    CREAM, Icon, Tone, bold_text, icon, kit_button, set_display, set_text, shadowed_text,
+    INK, Icon, Tone, bold_text, hint_plate, icon, kit_button, set_display, set_text, text,
 };
 use crate::ui::pointer::{BlocksWorldPointer, WorldInput};
 
@@ -79,7 +79,11 @@ fn spawn_speed_button(mut commands: Commands, asset_server: Res<AssetServer>) {
                     button.spawn(icon(&asset_server, Icon::Play, 22.0));
                     button.spawn((SpeedLabel, bold_text("", 18.0)));
                 });
-            panel.spawn(shadowed_text("Tab ou Espaço alterna", HINT_SIZE, CREAM));
+            panel.spawn(hint_plate(&asset_server)).with_child(text(
+                "Tab ou Espaço alterna",
+                HINT_SIZE,
+                INK,
+            ));
         });
 }
 

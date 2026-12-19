@@ -6,6 +6,7 @@ use crate::cards::powers::{WarCryBuff, damage_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
+use crate::units::battle_fx::{MAX_LIVE_EFFECTS, has_room};
 use crate::units::decree_effects::{DecreeDamage, decree_damage};
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
 use crate::world::map::Footprint;
@@ -369,8 +370,14 @@ fn spawn_death_dust(
     mut deaths: MessageReader<UnitDied>,
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+    effects: Query<(), With<EffectLifetime>>,
 ) {
+    let mut live = effects.iter().count();
     for death in deaths.read() {
+        if !has_room(live, MAX_LIVE_EFFECTS) {
+            continue;
+        }
+        live += 1;
         let sheet = Sheet::load(
             &asset_server,
             &mut layouts,

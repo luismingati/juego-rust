@@ -1,6 +1,7 @@
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
+use crate::board::levels::pending_specialization;
 use crate::board::{Board, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
@@ -425,8 +426,16 @@ pub fn begin_spoils(
     round.spoils_left = rounds.spoils_secs;
 }
 
-fn start_battle(mut requests: MessageReader<StartBattle>, mut next: ResMut<NextState<RunPhase>>) {
-    if requests.read().count() > 0 {
+pub fn battle_blocked(board: &Board) -> bool {
+    pending_specialization(board).is_some()
+}
+
+fn start_battle(
+    mut requests: MessageReader<StartBattle>,
+    board: Res<Board>,
+    mut next: ResMut<NextState<RunPhase>>,
+) {
+    if requests.read().count() > 0 && !battle_blocked(&board) {
         next.set(RunPhase::Battle);
     }
 }
@@ -750,6 +759,28 @@ mod tests {
         sim.step();
         sim.step();
         assert_eq!(phase(sim), RunPhase::Battle);
+    }
+
+    #[test]
+    fn battle_waits_for_a_pending_specialization() {
+        use crate::board::levels::{ChooseSpecialization, Specialization};
+        use crate::board::{Construction, ConstructionKind, Lot};
+        let mut sim = Sim::new_run();
+        sim.step();
+        let lot = Lot::new(0, 0);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(lot, Construction::at_level(ConstructionKind::Archery, 3));
+        sim.world_mut().write_message(StartBattle);
+        sim.step();
+        sim.step();
+        assert_eq!(phase(&sim), RunPhase::Planning);
+        sim.world_mut().write_message(ChooseSpecialization {
+            lot,
+            specialization: Specialization::FireArrows,
+        });
+        sim.step();
+        battle(&mut sim);
     }
 
     fn clear_round(sim: &mut Sim) {

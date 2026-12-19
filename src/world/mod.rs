@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 pub mod camera;
+pub mod camera_shake;
 pub mod map;
 pub mod sprites;
 
