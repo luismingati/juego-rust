@@ -1,0 +1,442 @@
+use bevy::picking::hover::Hovered;
+use bevy::prelude::*;
+use bevy::ui_widgets::{Activate, Button};
+
+use crate::ui::hand_reveal::{
+    CardPose, Flourish, back_display, pose_transform, reveal_end, reveal_pose,
+};
+use crate::ui::kit::{
+    ALERT_INK, CREAM, Icon, MUTED_INK, Skin, Tint, bold_text, centered_text, full_screen_shade,
+    icon, set_display, set_text, skin_image,
+};
+use crate::ui::pointer::BlocksWorldPointer;
+
+pub struct ChoiceViewPlugin;
+
+impl Plugin for ChoiceViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<PendingChoice>()
+            .init_resource::<ChoiceReveal>()
+            .add_message::<ChoiceMade>()
+            .add_observer(press_choice)
+            .add_systems(Startup, spawn_choice_screen)
+            .add_systems(
+                Update,
+                (
+                    track_reveal,
+                    show_choice_screen,
+                    rebuild_choices,
+                    animate_reveal,
+                )
+                    .chain()
+                    .in_set(ChoiceScreenSet),
+            );
+    }
+}
+
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ChoiceScreenSet;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChoiceOption {
+    pub name: String,
+    pub text: String,
+    pub art: &'static str,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChoiceOffer {
+    pub ribbon: String,
+    pub title: String,
+    pub badge: String,
+    pub hint: String,
+    pub options: Vec<ChoiceOption>,
+}
+
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct PendingChoice(pub Option<ChoiceOffer>);
+
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChoiceMade {
+    pub option: usize,
+}
+
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct ChoiceReveal {
+    shown: Option<ChoiceOffer>,
+    opened_at: Option<f32>,
+}
+
+impl ChoiceReveal {
+    pub fn settled(offer: &ChoiceOffer) -> Self {
+        Self {
+            shown: Some(offer.clone()),
+            opened_at: None,
+        }
+    }
+
+    pub fn observe(&mut self, offer: Option<&ChoiceOffer>, now: f32) {
+        if offer.is_some() && offer != self.shown.as_ref() {
+            self.opened_at = Some(now);
+        }
+        self.shown = offer.cloned();
+    }
+
+    fn flourishes(&self) -> Vec<Flourish> {
+        let count = self.shown.as_ref().map_or(0, |offer| offer.options.len());
+        vec![Flourish::Plain; count]
+    }
+
+    pub fn pose(&self, index: usize, now: f32) -> CardPose {
+        let flourishes = self.flourishes();
+        match self.opened_at {
+            Some(opened_at) if index < flourishes.len() => {
+                reveal_pose(&flourishes, index, now - opened_at)
+            }
+            _ => CardPose::SETTLED,
+        }
+    }
+
+    pub fn animating(&self, now: f32) -> bool {
+        self.opened_at
+            .is_some_and(|opened_at| now - opened_at <= reveal_end(&self.flourishes()))
+    }
+}
+
+#[derive(Component)]
+struct ChoiceScreen;
+
+#[derive(Component)]
+struct ChoiceRow;
+
+#[derive(Component)]
+struct ChoiceRibbon;
+
+#[derive(Component)]
+struct ChoiceTitle;
+
+#[derive(Component)]
+struct ChoiceHint;
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct ChoiceButton(usize);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct ChoiceBack(usize);
+
+const RIBBON_SIZE: Vec2 = Vec2::new(420.0, 72.0);
+const CHOICE_SIZE: Vec2 = Vec2::new(230.0, 250.0);
+const ART_HEIGHT: f32 = 80.0;
+const BADGE_RISE: f32 = 14.0;
+const BACK_CREST_SIZE: f32 = 64.0;
+const BACKDROP: Color = Color::srgba(0.04, 0.05, 0.07, 0.55);
+
+fn spawn_choice_screen(mut commands: Commands, asset_server: Res<AssetServer>) {
+    commands
+        .spawn((
+            Name::new("ChoiceScreen"),
+            ChoiceScreen,
+            BlocksWorldPointer,
+            Hovered::default(),
+            full_screen_shade(),
+            BackgroundColor(BACKDROP),
+            GlobalZIndex(7),
+        ))
+        .with_children(|screen| {
+            screen
+                .spawn((
+                    Node {
+                        width: Val::Px(RIBBON_SIZE.x),
+                        height: Val::Px(RIBBON_SIZE.y),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        padding: UiRect::bottom(Val::Px(10.0)),
+                        margin: UiRect::bottom(Val::Px(-12.0)),
+                        ..default()
+                    },
+                    skin_image(&asset_server, Skin::Ribbon(Tint::Blue)),
+                    GlobalZIndex(8),
+                ))
+                .with_child((ChoiceRibbon, bold_text("", 30.0)));
+            screen
+                .spawn((
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(14.0),
+                        padding: UiRect::new(
+                            Val::Px(40.0),
+                            Val::Px(40.0),
+                            Val::Px(34.0),
+                            Val::Px(30.0),
+                        ),
+                        ..default()
+                    },
+                    skin_image(&asset_server, Skin::Paper),
+                ))
+                .with_children(|panel| {
+                    panel.spawn((ChoiceTitle, centered_text("", 18.0, MUTED_INK)));
+                    panel.spawn((
+                        ChoiceRow,
+                        Node {
+                            column_gap: Val::Px(20.0),
+                            ..default()
+                        },
+                    ));
+                    panel.spawn((ChoiceHint, centered_text("", 15.0, ALERT_INK)));
+                });
+        });
+}
+
+fn track_reveal(
+    pending: Res<PendingChoice>,
+    time: Res<Time<Real>>,
+    mut reveal: ResMut<ChoiceReveal>,
+) {
+    if pending.is_changed() {
+        reveal.observe(pending.0.as_ref(), time.elapsed_secs());
+    }
+}
+
+fn show_choice_screen(
+    pending: Res<PendingChoice>,
+    mut screen: Single<&mut Node, With<ChoiceScreen>>,
+) {
+    set_display(&mut screen, pending.0.is_some());
+}
+
+#[allow(clippy::type_complexity)]
+fn rebuild_choices(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    pending: Res<PendingChoice>,
+    reveal: Res<ChoiceReveal>,
+    time: Res<Time<Real>>,
+    row: Single<Entity, With<ChoiceRow>>,
+    mut texts: ParamSet<(
+        Single<&mut Text, With<ChoiceRibbon>>,
+        Single<&mut Text, With<ChoiceTitle>>,
+        Single<&mut Text, With<ChoiceHint>>,
+    )>,
+) {
+    if !pending.is_changed() {
+        return;
+    }
+    let row = *row;
+    commands.entity(row).despawn_children();
+    let Some(offer) = &pending.0 else {
+        return;
+    };
+    set_text(&mut texts.p0(), offer.ribbon.clone());
+    set_text(&mut texts.p1(), offer.title.clone());
+    set_text(&mut texts.p2(), offer.hint.clone());
+    let now = time.elapsed_secs();
+    let server = asset_server.clone();
+    commands.entity(row).with_children(|parent| {
+        for (index, option) in offer.options.iter().enumerate() {
+            let pose = reveal.pose(index, now);
+            spawn_choice(parent, &server, index, option, &offer.badge, pose, now);
+        }
+    });
+}
+
+fn spawn_choice(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    index: usize,
+    option: &ChoiceOption,
+    badge: &str,
+    pose: CardPose,
+    now: f32,
+) {
+    parent
+        .spawn((
+            Button,
+            Hovered::default(),
+            ChoiceButton(index),
+            Node {
+                width: Val::Px(CHOICE_SIZE.x),
+                height: Val::Px(CHOICE_SIZE.y),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(8.0),
+                padding: UiRect::new(Val::Px(18.0), Val::Px(18.0), Val::Px(0.0), Val::Px(18.0)),
+                ..default()
+            },
+            pose_transform(pose, now),
+            skin_image(asset_server, Skin::SpecialPaper),
+        ))
+        .with_children(|body| {
+            body.spawn((
+                Node {
+                    width: Val::Px(CHOICE_SIZE.x - 6.0),
+                    height: Val::Px(40.0),
+                    margin: UiRect::top(Val::Px(-BADGE_RISE)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::bottom(Val::Px(7.0)),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                skin_image(asset_server, Skin::Ribbon(Tint::Yellow)),
+            ))
+            .with_child(bold_text(badge.to_string(), 14.0));
+            body.spawn((
+                ImageNode::new(asset_server.load(option.art)),
+                Node {
+                    height: Val::Px(ART_HEIGHT),
+                    max_width: Val::Px(CHOICE_SIZE.x - 50.0),
+                    ..default()
+                },
+            ));
+            body.spawn(centered_text(option.name.clone(), 20.0, CREAM));
+            body.spawn(centered_text(option.text.clone(), 14.0, CREAM));
+            spawn_choice_back(body, asset_server, index, pose);
+        });
+}
+
+fn spawn_choice_back(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    index: usize,
+    pose: CardPose,
+) {
+    parent
+        .spawn((
+            ChoiceBack(index),
+            Node {
+                display: back_display(pose),
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                top: Val::Px(-BADGE_RISE),
+                bottom: Val::Px(0.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            skin_image(asset_server, Skin::Wood),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            icon(asset_server, Icon::Shield, BACK_CREST_SIZE),
+            Pickable::IGNORE,
+        ));
+}
+
+fn animate_reveal(
+    reveal: Res<ChoiceReveal>,
+    time: Res<Time<Real>>,
+    mut settling: Local<bool>,
+    mut choices: Query<(&ChoiceButton, &mut UiTransform)>,
+    mut backs: Query<(&ChoiceBack, &mut Node)>,
+) {
+    let now = time.elapsed_secs();
+    let animating = reveal.animating(now);
+    if !animating && !*settling {
+        return;
+    }
+    *settling = animating;
+    for (choice, mut transform) in &mut choices {
+        transform.set_if_neq(pose_transform(reveal.pose(choice.0, now), now));
+    }
+    for (back, mut node) in &mut backs {
+        let display = back_display(reveal.pose(back.0, now));
+        if node.display != display {
+            node.display = display;
+        }
+    }
+}
+
+fn press_choice(
+    activate: On<Activate>,
+    buttons: Query<&ChoiceButton>,
+    reveal: Res<ChoiceReveal>,
+    time: Res<Time<Real>>,
+    mut choices: MessageWriter<ChoiceMade>,
+) {
+    let Ok(&ChoiceButton(option)) = buttons.get(activate.event().entity) else {
+        return;
+    };
+    if reveal.pose(option, time.elapsed_secs()).face_up() {
+        choices.write(ChoiceMade { option });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::hand_reveal::{CardSide, FIRST_FLIP_AT, FLIP_SECS, FLIP_STAGGER};
+
+    fn offer(names: &[&str]) -> ChoiceOffer {
+        ChoiceOffer {
+            ribbon: "Escolha".into(),
+            title: "Escolha uma".into(),
+            badge: "Nível 2".into(),
+            hint: "Escolha antes de batalhar".into(),
+            options: names
+                .iter()
+                .map(|name| ChoiceOption {
+                    name: (*name).into(),
+                    text: format!("{name} faz algo"),
+                    art: "tiny_swords/arte.png",
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn options_turn_face_up_one_at_a_time_after_the_screen_opens() {
+        let three = offer(&["A", "B", "C"]);
+        let mut reveal = ChoiceReveal::default();
+        reveal.observe(Some(&three), 5.0);
+        assert_eq!(reveal.pose(0, 5.0).side, CardSide::Back);
+        let first_up = 5.0 + FIRST_FLIP_AT + FLIP_SECS + 0.01;
+        assert!(reveal.pose(0, first_up).face_up());
+        assert!(!reveal.pose(1, first_up).face_up());
+        let last_up = first_up + 2.0 * FLIP_STAGGER;
+        assert!(reveal.pose(2, last_up).face_up());
+        assert!(!reveal.animating(last_up));
+    }
+
+    #[test]
+    fn the_reveal_matches_the_hand_reveal_pose() {
+        let two = offer(&["A", "B"]);
+        let mut reveal = ChoiceReveal::default();
+        reveal.observe(Some(&two), 1.0);
+        assert_eq!(
+            reveal.pose(1, 1.75),
+            reveal_pose(&[Flourish::Plain; 2], 1, 0.75)
+        );
+    }
+
+    #[test]
+    fn seeing_the_same_offer_again_keeps_the_reveal_going() {
+        let two = offer(&["A", "B"]);
+        let mut reveal = ChoiceReveal::default();
+        reveal.observe(Some(&two), 1.0);
+        reveal.observe(Some(&two), 1.4);
+        assert_eq!(
+            reveal.pose(1, 1.5),
+            reveal_pose(&[Flourish::Plain; 2], 1, 0.5)
+        );
+    }
+
+    #[test]
+    fn a_different_offer_starts_a_new_reveal() {
+        let mut reveal = ChoiceReveal::default();
+        reveal.observe(Some(&offer(&["A", "B"])), 1.0);
+        reveal.observe(None, 3.0);
+        reveal.observe(Some(&offer(&["C", "D"])), 8.0);
+        assert_eq!(reveal.pose(0, 8.0).side, CardSide::Back);
+    }
+
+    #[test]
+    fn a_settled_offer_shows_every_option_face_up() {
+        let two = offer(&["A", "B"]);
+        let mut reveal = ChoiceReveal::settled(&two);
+        reveal.observe(Some(&two), 2.0);
+        assert_eq!(reveal.pose(0, 2.0), CardPose::SETTLED);
+        assert_eq!(reveal.pose(1, 2.0), CardPose::SETTLED);
+    }
+}
