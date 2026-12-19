@@ -1,6 +1,6 @@
 # Spec v3: loop entre runs (Perfil, Conselho, Relíquias, Brasões e Casas)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
