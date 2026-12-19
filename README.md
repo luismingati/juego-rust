@@ -12,6 +12,26 @@ cargo run              # build normal
 cargo run --features dev   # build de desenvolvimento, com linking dinâmico (compila mais rápido)
 ```
 
+## Controles
+
+| Ação | Comando |
+|------|---------|
+| Selecionar unidade | Clique esquerdo |
+| Selecionar várias | Arrastar com o botão esquerdo |
+| Adicionar à seleção | Shift + clique/arraste |
+| Mover selecionadas | Clique direito |
+| Mover a câmera | WASD / setas, ou arrastar com o botão do meio |
+| Zoom | Rodinha do mouse / pinça no trackpad |
+
+## Desenvolvimento
+
+```sh
+cargo test                                          # testes unitários
+JUEGO_SCREENSHOT=/tmp/shot.png cargo run            # salva uma captura e fecha
+JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=1 cargo run   # idem, com unidades selecionadas/andando
+JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_ZOOM=2 cargo run   # idem, com zoom inicial
+```
+
 ## Assets
 
 `assets/tiny_swords/` contém os PNGs do Tiny Swords (Free Pack), sem os arquivos `.aseprite`.
