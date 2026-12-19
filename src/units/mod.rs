@@ -8,11 +8,11 @@ use crate::cards::powers::{WarCryBuff, speed_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::{Grid, tile_center, world_to_tile};
 use crate::game::GameSet;
-use crate::world::map::walkable_rect;
 use crate::world::sprites::{FrameAnimation, Sheet, YSort};
 
 pub mod ai;
 pub mod battle_fx;
+pub mod clash;
 pub mod combat;
 pub mod decree_effects;
 pub mod enemy_ai;
@@ -23,9 +23,9 @@ pub struct UnitsPlugin;
 
 impl Plugin for UnitsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
+        app.init_resource::<clash::Engaged>().add_systems(
             FixedUpdate,
-            (plan_paths, follow_paths, separate_units)
+            (plan_paths, follow_paths, clash::resolve_bodies)
                 .chain()
                 .in_set(GameSet::Movement),
         );
@@ -223,6 +223,7 @@ fn follow_paths(
     mut commands: Commands,
     time: Res<Time>,
     balance: Res<Balance>,
+    engaged: Res<clash::Engaged>,
     mut query: Query<(
         Entity,
         &UnitKind,
@@ -234,7 +235,10 @@ fn follow_paths(
     )>,
 ) {
     for (entity, kind, mut path, mut transform, mut facing, buff, boost) in &mut query {
-        let speed = balance.unit(*kind).speed * speed_factor(buff) * upgrade_speed_factor(boost);
+        let speed = balance.unit(*kind).speed
+            * speed_factor(buff)
+            * upgrade_speed_factor(boost)
+            * clash::stride_factor(&engaged, entity, &balance.clash);
         let mut budget = speed * time.delta_secs();
         let mut pos = transform.translation.truncate();
         let start = pos;
@@ -278,60 +282,6 @@ fn follow_paths(
         } else {
             commands.entity(entity).remove::<(MoveTarget, Path)>();
         }
-    }
-}
-
-pub fn separation_push(a: Vec2, b: Vec2, min_distance: f32) -> Vec2 {
-    let offset = a - b;
-    let distance = offset.length();
-    if distance >= min_distance {
-        return Vec2::ZERO;
-    }
-    let direction = if distance > 1e-3 {
-        offset / distance
-    } else {
-        Vec2::X
-    };
-    direction * (min_distance - distance) / 2.0
-}
-
-#[derive(Component)]
-pub struct NoCollision;
-
-fn separate_units(
-    grid: Res<Grid>,
-    balance: Res<Balance>,
-    mut query: Query<(Entity, &mut Transform), (With<Unit>, Without<NoCollision>)>,
-) {
-    let min_distance = balance.unit_radius * 2.0;
-    let positions: Vec<(Entity, Vec2)> = query
-        .iter()
-        .map(|(e, t)| (e, t.translation.truncate()))
-        .collect();
-    let mut pushes: HashMap<Entity, Vec2> = HashMap::new();
-    for (i, (ea, pa)) in positions.iter().enumerate() {
-        for (eb, pb) in &positions[i + 1..] {
-            let push = separation_push(*pa, *pb, min_distance);
-            if push != Vec2::ZERO {
-                *pushes.entry(*ea).or_default() += push;
-                *pushes.entry(*eb).or_default() -= push;
-            }
-        }
-    }
-    let bounds = walkable_rect();
-    for (entity, push) in pushes {
-        let Ok((_, mut transform)) = query.get_mut(entity) else {
-            continue;
-        };
-        let from = transform.translation.truncate();
-        let to = (from + push).clamp(bounds.min, bounds.max);
-        let from_tile = world_to_tile(from);
-        let to_tile = world_to_tile(to);
-        if to_tile != from_tile && !grid.is_free(to_tile) {
-            continue;
-        }
-        transform.translation.x = to.x;
-        transform.translation.y = to.y;
     }
 }
 
@@ -596,16 +546,6 @@ mod tests {
         assert!(passed_waypoint(Vec2::new(90.0, 5.0), waypoint, true));
         assert!(!passed_waypoint(Vec2::new(90.0, 5.0), waypoint, false));
         assert!(!passed_waypoint(Vec2::new(60.0, 0.0), waypoint, true));
-    }
-
-    #[test]
-    fn separation_pushes_overlapping_units_apart() {
-        let push = separation_push(Vec2::ZERO, Vec2::new(10.0, 0.0), 30.0);
-        assert_eq!(push, Vec2::new(-10.0, 0.0));
-        assert_eq!(
-            separation_push(Vec2::ZERO, Vec2::new(40.0, 0.0), 30.0),
-            Vec2::ZERO
-        );
     }
 
     #[test]
