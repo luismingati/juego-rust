@@ -80,6 +80,18 @@ _Evitar_: trabalhador, aldeão, pawn
 Unidade de combate: guerreiro, arqueiro, lanceiro ou monge.
 _Evitar_: soldado, exército
 
+**Posto**:
+O ponto que uma tropa guarda quando não tem ordem; ela volta para ele depois de lutar.
+_Evitar_: posição de guarda, home
+
+**Raio de detecção**:
+A distância em que uma unidade percebe inimigos e passa a reagir a eles.
+_Evitar_: aggro, campo de visão, alcance de visão
+
+**Coleira**:
+A distância máxima que uma tropa se afasta do seu posto perseguindo um inimigo antes de desistir e voltar.
+_Evitar_: leash, raio de perseguição
+
 ## Cartas
 
 **Carta**:

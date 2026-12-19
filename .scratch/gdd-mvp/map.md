@@ -23,6 +23,7 @@ Um documento de design (GDD) da primeira versão jogável do jogo: uma run compl
 - [Catálogo de construções](issues/05-catalogo-de-construcoes.md): castelo, casa, quartel e torre iniciais; arquearia e monastério por Desbloqueio; só madeira; posicionamento livre como fundação construída por peões; construções bloqueiam passagem (funis, muralha completa permitida); reparo com madeira, exceto o castelo; ponto de encontro; demolir devolve 50%.
 - [Ciclo da rodada](issues/06-ciclo-da-rodada.md): Preparação de 90 s (1ª) / 60 s, adiantar paga ouro; prévia da onda; Cerco termina quando a onda morre, economia segue ativa; fim da rodada pausado: manutenção → resumo → carta; cura total das unidades no início da Preparação; vitória imediata no chefe da rodada 15; pausa sem ordens.
 - [Catálogo de cartas](issues/09-catalogo-de-cartas.md): 4 tipos (Melhoria acumulável, Desbloqueio, Poder com usos por rodada e máx. 4, Dádiva imediata); oferta de 3 com raridade 65/30/5 e contador de azar; rodadas 1–3 uma de cada tipo; filtro de cartas inúteis e peso para sinergias; reroll pago e pular; 37 cartas.
+- [Combate e IA das unidades](issues/07-combate-e-ia.md): tropas com posto, raio de detecção ~5 e coleira ~6, revidam; clique direito move ignorando inimigos, A+clique move atacando; inimigos priorizam unidades, depois torres, e só derrubam outras construções se bloquearem o caminho; peões se abrigam até a onda morrer; unidades colidem. Protótipo na branch `prototype/combate-e-ia`.
 
 ## Not yet specified
 
@@ -30,7 +31,6 @@ Um documento de design (GDD) da primeira versão jogável do jogo: uma run compl
 - Feedback visual e "game feel": efeitos de partícula, números de dano, tremor de câmera, destaque de recursos, e como mostrar morte e dano recebido (o pacote não tem animações para isso).
 - Início e fim da run: menu inicial, tutorial ou dicas, tela de resultado.
 - Dificuldade: se existe seleção de dificuldade ou só uma curva.
-- Colisão entre unidades: se unidades se empurram ou se atravessam (construções já bloqueiam a passagem).
 
 ## Out of scope
 
