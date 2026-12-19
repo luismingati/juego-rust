@@ -1,0 +1,505 @@
+use bevy::prelude::*;
+
+use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_LEVEL};
+use crate::core::balance::Balance;
+use crate::economy::Treasury;
+use crate::game::GameSet;
+use crate::rounds::RunPhase;
+use crate::world::map::TILE;
+
+pub struct LevelsPlugin;
+
+impl Plugin for LevelsPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<ChooseSpecialization>()
+            .add_message::<MoveConstruction>()
+            .add_systems(
+                FixedUpdate,
+                (choose_specializations, move_constructions)
+                    .chain()
+                    .in_set(GameSet::Orders)
+                    .run_if(in_state(RunPhase::Planning)),
+            );
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Specialization {
+    FireArrows,
+    PiercingArrows,
+    Shieldbearers,
+    Berserkers,
+    LongSpears,
+    Charge,
+    AreaHeal,
+    Blessing,
+    Incendiary,
+    RapidFire,
+}
+
+impl Specialization {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::FireArrows => "Flechas de fogo",
+            Self::PiercingArrows => "Flechas perfurantes",
+            Self::Shieldbearers => "Escudeiros",
+            Self::Berserkers => "Berserkers",
+            Self::LongSpears => "Lanças longas",
+            Self::Charge => "Investida",
+            Self::AreaHeal => "Cura em área",
+            Self::Blessing => "Bênção",
+            Self::Incendiary => "Torre incendiária",
+            Self::RapidFire => "Torre rápida",
+        }
+    }
+
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::FireArrows => "Flechas explodem e queimam inimigos em volta do alvo",
+            Self::PiercingArrows => "Flechas atravessam o alvo e ferem quem está atrás",
+            Self::Shieldbearers => "Escudos bloqueiam parte de todo dano recebido",
+            Self::Berserkers => "O dano cresce conforme perdem vida",
+            Self::LongSpears => "O golpe alcança o dobro da distância",
+            Self::Charge => "O primeiro golpe de cada carga causa dano triplo",
+            Self::AreaHeal => "Cada cura também cura os aliados em volta",
+            Self::Blessing => "Aliados perto dos monges causam mais dano",
+            Self::Incendiary => "Flechas da torre queimam em área",
+            Self::RapidFire => "A torre atira no dobro da velocidade",
+        }
+    }
+}
+
+pub fn specialization_options(kind: ConstructionKind) -> Option<[Specialization; 2]> {
+    use Specialization::*;
+    match kind {
+        ConstructionKind::Archery => Some([FireArrows, PiercingArrows]),
+        ConstructionKind::Barracks => Some([Shieldbearers, Berserkers]),
+        ConstructionKind::Lancery => Some([LongSpears, Charge]),
+        ConstructionKind::Monastery => Some([AreaHeal, Blessing]),
+        ConstructionKind::Tower => Some([Incendiary, RapidFire]),
+        ConstructionKind::Market | ConstructionKind::House => None,
+    }
+}
+
+pub fn can_level_up(current: Option<Construction>, kind: ConstructionKind) -> bool {
+    current.is_some_and(|c| c.kind == kind && c.level < MAX_LEVEL)
+}
+
+pub fn has_upgradable(board: &Board, kind: ConstructionKind) -> bool {
+    board
+        .constructions()
+        .any(|(_, construction)| can_level_up(Some(construction), kind))
+}
+
+pub fn awaits_specialization(construction: Construction) -> bool {
+    construction.level >= MAX_LEVEL
+        && construction.specialization.is_none()
+        && specialization_options(construction.kind).is_some()
+}
+
+pub fn pending_specialization(board: &Board) -> Option<(Lot, Construction)> {
+    board
+        .constructions()
+        .find(|(_, construction)| awaits_specialization(*construction))
+}
+
+pub fn specialize(construction: Construction, choice: Specialization) -> Option<Construction> {
+    let offered = specialization_options(construction.kind)?;
+    (awaits_specialization(construction) && offered.contains(&choice)).then_some(Construction {
+        specialization: Some(choice),
+        ..construction
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MoveRefusal {
+    NotEnoughGold,
+    NothingToMove,
+    SameLot,
+    OutsideBoard,
+}
+
+pub fn validate_move(
+    board: &Board,
+    from: Lot,
+    to: Lot,
+    gold: u32,
+    price: u32,
+) -> Result<(), MoveRefusal> {
+    if board.construction(from).is_none() {
+        return Err(MoveRefusal::NothingToMove);
+    }
+    if !board.contains(to) {
+        return Err(MoveRefusal::OutsideBoard);
+    }
+    if from == to {
+        return Err(MoveRefusal::SameLot);
+    }
+    if gold < price {
+        return Err(MoveRefusal::NotEnoughGold);
+    }
+    Ok(())
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct TroopRank {
+    pub health: f32,
+    pub damage: f32,
+}
+
+fn by_level(values: &[f32; MAX_LEVEL as usize], level: u8) -> f32 {
+    values[(level.clamp(1, MAX_LEVEL) - 1) as usize]
+}
+
+pub fn troop_rank(level: u8, balance: &ConstructionBalance) -> TroopRank {
+    TroopRank {
+        health: by_level(&balance.health_by_level, level),
+        damage: by_level(&balance.damage_by_level, level),
+    }
+}
+
+pub fn tower_damage_factor(level: u8, balance: &ConstructionBalance) -> f32 {
+    by_level(&balance.tower_damage_by_level, level)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpecializationBalance {
+    pub fire_radius: f32,
+    pub fire_damage: f32,
+    pub pierce_reach: f32,
+    pub pierce_half_width: f32,
+    pub pierce_damage: f32,
+    pub shield_block: f32,
+    pub berserk_max_bonus: f32,
+    pub long_spear_reach: f32,
+    pub charge_damage: f32,
+    pub charge_cooldown_secs: f32,
+    pub area_heal_radius: f32,
+    pub area_heal_fraction: f32,
+    pub blessing_radius: f32,
+    pub blessing_damage: f32,
+    pub incendiary_radius: f32,
+    pub incendiary_damage: f32,
+    pub rapid_fire_interval: f32,
+}
+
+impl Default for SpecializationBalance {
+    fn default() -> Self {
+        Self {
+            fire_radius: 1.25 * TILE,
+            fire_damage: 0.6,
+            pierce_reach: 3.0 * TILE,
+            pierce_half_width: 0.5 * TILE,
+            pierce_damage: 0.8,
+            shield_block: 0.4,
+            berserk_max_bonus: 1.0,
+            long_spear_reach: 3.5 * TILE,
+            charge_damage: 3.0,
+            charge_cooldown_secs: 6.0,
+            area_heal_radius: 1.75 * TILE,
+            area_heal_fraction: 0.75,
+            blessing_radius: 3.0 * TILE,
+            blessing_damage: 0.3,
+            incendiary_radius: 1.25 * TILE,
+            incendiary_damage: 0.7,
+            rapid_fire_interval: 0.5,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConstructionBalance {
+    pub health_by_level: [f32; MAX_LEVEL as usize],
+    pub damage_by_level: [f32; MAX_LEVEL as usize],
+    pub tower_damage_by_level: [f32; MAX_LEVEL as usize],
+    pub move_price: u32,
+    pub specializations: SpecializationBalance,
+}
+
+impl Default for ConstructionBalance {
+    fn default() -> Self {
+        Self {
+            health_by_level: [1.0, 1.15, 1.3],
+            damage_by_level: [1.0, 1.15, 1.3],
+            tower_damage_by_level: [1.0, 1.4, 1.8],
+            move_price: 15,
+            specializations: SpecializationBalance::default(),
+        }
+    }
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChooseSpecialization {
+    pub lot: Lot,
+    pub specialization: Specialization,
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MoveConstruction {
+    pub from: Lot,
+    pub to: Lot,
+}
+
+fn choose_specializations(
+    mut requests: MessageReader<ChooseSpecialization>,
+    mut board: ResMut<Board>,
+) {
+    for &ChooseSpecialization {
+        lot,
+        specialization,
+    } in requests.read()
+    {
+        let chosen = board
+            .construction(lot)
+            .and_then(|current| specialize(current, specialization));
+        if let Some(chosen) = chosen {
+            board.place(lot, chosen);
+        }
+    }
+}
+
+fn move_constructions(
+    balance: Res<Balance>,
+    mut requests: MessageReader<MoveConstruction>,
+    mut board: ResMut<Board>,
+    mut treasury: ResMut<Treasury>,
+) {
+    let price = balance.constructions.move_price;
+    for &MoveConstruction { from, to } in requests.read() {
+        if validate_move(&board, from, to, treasury.gold, price).is_ok() {
+            treasury.gold -= price;
+            board.swap(from, to);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::{STARTING_SIZE, raised};
+    use crate::cards::CardId;
+    use crate::cards::hand::{Hand, PlayCard};
+    use crate::core::sim::Sim;
+
+    fn balance() -> ConstructionBalance {
+        ConstructionBalance::default()
+    }
+
+    #[test]
+    fn only_the_same_building_levels_up_and_level_three_is_the_cap() {
+        let archery = Construction::new(ConstructionKind::Archery);
+        assert!(can_level_up(Some(archery), ConstructionKind::Archery));
+        assert!(!can_level_up(Some(archery), ConstructionKind::Barracks));
+        assert!(!can_level_up(None, ConstructionKind::Archery));
+        let top = raised(Some(raised(Some(archery), archery.kind)), archery.kind);
+        assert_eq!(top.level, MAX_LEVEL);
+        assert!(!can_level_up(Some(top), ConstructionKind::Archery));
+        assert_eq!(raised(Some(top), archery.kind).level, MAX_LEVEL);
+    }
+
+    #[test]
+    fn raising_keeps_the_chosen_specialization() {
+        let tower = Construction::specialized(ConstructionKind::Tower, Specialization::RapidFire);
+        assert_eq!(raised(Some(tower), ConstructionKind::Tower), tower);
+    }
+
+    #[test]
+    fn each_level_gives_more_health_and_damage() {
+        let b = balance();
+        let ranks: Vec<TroopRank> = (1..=MAX_LEVEL).map(|l| troop_rank(l, &b)).collect();
+        assert_eq!(
+            ranks[0],
+            TroopRank {
+                health: 1.0,
+                damage: 1.0
+            }
+        );
+        assert!(ranks.windows(2).all(|w| w[1].health > w[0].health));
+        assert!(ranks.windows(2).all(|w| w[1].damage > w[0].damage));
+        assert!(tower_damage_factor(3, &b) > tower_damage_factor(2, &b));
+        assert!(tower_damage_factor(2, &b) > tower_damage_factor(1, &b));
+        assert_eq!(troop_rank(9, &b), ranks[2]);
+    }
+
+    #[test]
+    fn every_troop_building_and_the_tower_offer_two_specializations() {
+        let mut seen = Vec::new();
+        for kind in ConstructionKind::ALL {
+            let expected = kind.troop().is_some() || kind == ConstructionKind::Tower;
+            let options = specialization_options(kind);
+            assert_eq!(options.is_some(), expected, "{kind:?}");
+            for choice in options.into_iter().flatten() {
+                assert!(!choice.name().is_empty() && !choice.text().is_empty());
+                assert!(!seen.contains(&choice));
+                seen.push(choice);
+            }
+        }
+        assert_eq!(seen.len(), 10);
+    }
+
+    #[test]
+    fn only_level_three_without_a_choice_awaits_specialization() {
+        let mut board = Board::new(STARTING_SIZE);
+        board.place(
+            Lot::new(0, 0),
+            Construction::at_level(ConstructionKind::Archery, 2),
+        );
+        board.place(
+            Lot::new(1, 0),
+            Construction::at_level(ConstructionKind::Market, 3),
+        );
+        assert_eq!(pending_specialization(&board), None);
+        let top = Construction::at_level(ConstructionKind::Archery, 3);
+        board.place(Lot::new(2, 1), top);
+        assert_eq!(pending_specialization(&board), Some((Lot::new(2, 1), top)));
+        assert_eq!(specialize(top, Specialization::Charge), None);
+        let fire = specialize(top, Specialization::FireArrows).unwrap();
+        assert_eq!(fire.specialization, Some(Specialization::FireArrows));
+        assert_eq!(specialize(fire, Specialization::PiercingArrows), None);
+        board.place(Lot::new(2, 1), fire);
+        assert_eq!(pending_specialization(&board), None);
+    }
+
+    #[test]
+    fn moving_needs_a_building_another_lot_and_gold() {
+        let board = Board::starting();
+        let center = board.center();
+        let corner = Lot::new(0, 0);
+        assert_eq!(validate_move(&board, center, corner, 15, 15), Ok(()));
+        assert_eq!(
+            validate_move(&board, center, corner, 14, 15),
+            Err(MoveRefusal::NotEnoughGold)
+        );
+        assert_eq!(
+            validate_move(&board, corner, center, 99, 15),
+            Err(MoveRefusal::NothingToMove)
+        );
+        assert_eq!(
+            validate_move(&board, center, center, 99, 15),
+            Err(MoveRefusal::SameLot)
+        );
+        assert_eq!(
+            validate_move(&board, center, Lot::new(5, 0), 99, 15),
+            Err(MoveRefusal::OutsideBoard)
+        );
+    }
+
+    fn planning_sim() -> Sim {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut().resource_mut::<Treasury>().gold = 10_000;
+        sim
+    }
+
+    fn send<M: Message>(sim: &mut Sim, message: M) {
+        sim.world_mut().write_message(message);
+        sim.step();
+        sim.step();
+    }
+
+    #[test]
+    fn third_barracks_card_reaches_level_three_and_opens_the_choice() {
+        let mut sim = planning_sim();
+        let center = sim.resource::<Board>().center();
+        for expected in 2..=MAX_LEVEL {
+            *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(vec![CardId::Barracks]);
+            send(
+                &mut sim,
+                PlayCard {
+                    slot_in_hand: 0,
+                    lot: Some(center),
+                },
+            );
+            let board = sim.resource::<Board>();
+            assert_eq!(board.construction(center).unwrap().level, expected);
+        }
+        let board = sim.resource::<Board>();
+        let (lot, construction) = pending_specialization(&board).unwrap();
+        assert_eq!(lot, center);
+        assert_eq!(construction.kind, ConstructionKind::Barracks);
+        send(
+            &mut sim,
+            ChooseSpecialization {
+                lot,
+                specialization: Specialization::FireArrows,
+            },
+        );
+        assert!(pending_specialization(&sim.resource::<Board>()).is_some());
+        send(
+            &mut sim,
+            ChooseSpecialization {
+                lot,
+                specialization: Specialization::Berserkers,
+            },
+        );
+        let board = sim.resource::<Board>();
+        assert_eq!(pending_specialization(&board), None);
+        assert_eq!(
+            board.construction(center).unwrap().specialization,
+            Some(Specialization::Berserkers)
+        );
+    }
+
+    #[test]
+    fn moving_a_building_charges_gold_and_keeps_its_level() {
+        let mut sim = planning_sim();
+        let center = sim.resource::<Board>().center();
+        let raised = Construction::at_level(ConstructionKind::Barracks, 2);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(center, raised);
+        sim.step();
+        let price = sim.resource::<Balance>().constructions.move_price;
+        let corner = Lot::new(0, 2);
+        send(
+            &mut sim,
+            MoveConstruction {
+                from: center,
+                to: corner,
+            },
+        );
+        let board = sim.resource::<Board>();
+        assert_eq!(board.construction(corner), Some(raised));
+        assert!(board.is_free(center));
+        assert_eq!(sim.resource::<Treasury>().gold, 10_000 - price);
+        let buildings: Vec<Lot> = sim
+            .world_mut()
+            .query::<&crate::board::BoardBuilding>()
+            .iter(sim.world())
+            .map(|b| b.lot)
+            .collect();
+        assert_eq!(buildings, vec![corner]);
+    }
+
+    #[test]
+    fn moving_onto_another_building_swaps_them_and_poor_kingdoms_cannot_move() {
+        let mut sim = planning_sim();
+        let center = sim.resource::<Board>().center();
+        let tower = Construction::new(ConstructionKind::Tower);
+        let corner = Lot::new(2, 2);
+        sim.world_mut().resource_mut::<Board>().place(corner, tower);
+        send(
+            &mut sim,
+            MoveConstruction {
+                from: corner,
+                to: center,
+            },
+        );
+        let board = sim.resource::<Board>();
+        assert_eq!(board.construction(center), Some(tower));
+        assert_eq!(
+            board.construction(corner).map(|c| c.kind),
+            Some(ConstructionKind::Barracks)
+        );
+        sim.world_mut().resource_mut::<Treasury>().gold = 1;
+        send(
+            &mut sim,
+            MoveConstruction {
+                from: center,
+                to: corner,
+            },
+        );
+        assert_eq!(sim.resource::<Board>(), board);
+        assert_eq!(sim.resource::<Treasury>().gold, 1);
+    }
+}

@@ -1,7 +1,8 @@
 use bevy::prelude::{App, Plugin};
 
 use crate::board::influence::UpgradeKind;
-use crate::board::{Board, ConstructionKind, Lot};
+use crate::board::levels::{can_level_up, has_upgradable};
+use crate::board::{Board, ConstructionKind, Lot, LotContent, MAX_LEVEL};
 use crate::cards::catalog::CATALOG;
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
@@ -337,6 +338,7 @@ pub enum Refusal {
     NeedsLot,
     OutsideBoard,
     LotOccupied,
+    MaxLevel,
     NoFreeLot,
     BoardAtMaxSize,
     PowerSlotsFull,
@@ -352,6 +354,7 @@ impl Refusal {
             Self::NeedsLot => "Escolha um Lote",
             Self::OutsideBoard => "Fora do Tabuleiro",
             Self::LotOccupied => "Lote ocupado",
+            Self::MaxLevel => "Nível máximo",
             Self::NoFreeLot => "Nenhum Lote livre",
             Self::BoardAtMaxSize => "Tabuleiro no tamanho máximo",
             Self::PowerSlotsFull => "Espaços de Poder cheios",
@@ -372,10 +375,13 @@ pub fn playable_somewhere(
     balance: &CardBalance,
 ) -> Result<(), Refusal> {
     match card_def(card).kind {
-        CardKind::Construction(Construct::Building(_)) => match kingdom.board.free_lots().next() {
-            Some(_) => Ok(()),
-            None => Err(Refusal::NoFreeLot),
-        },
+        CardKind::Construction(Construct::Building(kind)) => {
+            match kingdom.board.free_lots().next().is_some() || has_upgradable(kingdom.board, kind)
+            {
+                true => Ok(()),
+                false => Err(Refusal::NoFreeLot),
+            }
+        }
         CardKind::Construction(Construct::Expand) => match kingdom.board.can_expand() {
             true => Ok(()),
             false => Err(Refusal::BoardAtMaxSize),
@@ -414,8 +420,26 @@ pub fn lot_refusal(card: CardId, lot: Option<Lot>, board: &Board) -> Option<Refu
     match lot {
         None => Some(Refusal::NeedsLot),
         Some(lot) if !board.contains(lot) => Some(Refusal::OutsideBoard),
-        Some(lot) if !board.is_free(lot) => Some(Refusal::LotOccupied),
-        Some(_) => None,
+        Some(lot) => occupied_refusal(card, board.content(lot)),
+    }
+}
+
+fn occupied_refusal(card: CardId, content: Option<LotContent>) -> Option<Refusal> {
+    let current = match content {
+        None => return None,
+        Some(LotContent::Upgrade(_)) => return Some(Refusal::LotOccupied),
+        Some(LotContent::Construction(construction)) => Some(construction),
+    };
+    let Some(kind) = card.building() else {
+        return Some(Refusal::LotOccupied);
+    };
+    match current {
+        None => None,
+        Some(existing) if can_level_up(Some(existing), kind) => None,
+        Some(existing) if existing.kind == kind && existing.level >= MAX_LEVEL => {
+            Some(Refusal::MaxLevel)
+        }
+        Some(_) => Some(Refusal::LotOccupied),
     }
 }
 
@@ -458,7 +482,7 @@ pub fn roll_rarity(weights: RarityWeights, rng: &mut GameRng) -> Rarity {
 
 pub fn synergy_weight(card: CardId, board: &Board, balance: &CardBalance) -> f32 {
     match card.building() {
-        Some(kind) if board.count(kind) > 0 => balance.synergy_weight,
+        Some(kind) if has_upgradable(board, kind) => balance.synergy_weight,
         _ => 1.0,
     }
 }
@@ -771,19 +795,55 @@ mod tests {
     }
 
     #[test]
-    fn same_building_on_top_is_not_a_valid_play_yet() {
+    fn same_building_on_top_levels_up_until_the_cap() {
         let b = balance();
-        let board = Board::starting();
+        let mut board = Board::starting();
+        let center = board.center();
         let collection = CardCollection::default();
+        let play = |card, board: &Board| {
+            validate_play(card, Some(center), 1000, &kingdom(board, &collection), &b)
+        };
+        assert_eq!(play(CardId::Barracks, &board), Ok(()));
+        assert_eq!(play(CardId::Archery, &board), Err(Refusal::LotOccupied));
+        board.place(
+            center,
+            Construction::at_level(ConstructionKind::Barracks, MAX_LEVEL),
+        );
+        assert_eq!(play(CardId::Barracks, &board), Err(Refusal::MaxLevel));
+    }
+
+    #[test]
+    fn a_full_board_still_takes_cards_that_level_up_its_buildings() {
+        let b = balance();
+        let mut board = full_board(MAX_SIZE);
+        let collection = CardCollection::default();
+        let corner = Lot::new(0, 0);
         assert_eq!(
             validate_play(
                 CardId::Barracks,
-                Some(board.center()),
+                Some(corner),
                 1000,
                 &kingdom(&board, &collection),
                 &b
             ),
-            Err(Refusal::LotOccupied)
+            Ok(())
+        );
+        let lots: Vec<Lot> = board.lots().collect();
+        for lot in lots {
+            board.place(
+                lot,
+                Construction::at_level(ConstructionKind::Barracks, MAX_LEVEL),
+            );
+        }
+        assert_eq!(
+            validate_play(
+                CardId::Barracks,
+                Some(corner),
+                1000,
+                &kingdom(&board, &collection),
+                &b
+            ),
+            Err(Refusal::NoFreeLot)
         );
     }
 
@@ -909,7 +969,14 @@ mod tests {
 
     #[test]
     fn hand_never_holds_invalid_cards() {
-        let biggest = full_board(MAX_SIZE);
+        let mut biggest = full_board(MAX_SIZE);
+        let lots: Vec<Lot> = biggest.lots().collect();
+        for lot in lots {
+            biggest.place(
+                lot,
+                Construction::at_level(ConstructionKind::Barracks, MAX_LEVEL),
+            );
+        }
         let hands = many_hands(&biggest, false, &balance());
         for card in [CardId::Expand, CardId::Barracks, CardId::Market] {
             assert_eq!(appearances(&hands, card), 0, "{card:?}");
@@ -927,6 +994,12 @@ mod tests {
             2.0
         );
         assert_eq!(synergy_weight(CardId::Archery, &Board::starting(), &b), 1.0);
+        let mut maxed = Board::starting();
+        maxed.place(
+            maxed.center(),
+            Construction::at_level(ConstructionKind::Barracks, MAX_LEVEL),
+        );
+        assert_eq!(synergy_weight(CardId::Barracks, &maxed, &b), 1.0);
         let boosted = appearances(&many_hands(&Board::starting(), false, &b), CardId::Barracks);
         let mut archery_only = Board::new(UVec2::new(3, 3));
         archery_only.place(

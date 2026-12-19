@@ -1,7 +1,7 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::board::{Board, Construction, Lot};
+use crate::board::{Board, Lot, raised};
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::{
@@ -174,7 +174,8 @@ impl Kingdoms<'_, '_> {
         self.treasury.gold -= card_price(card, &balance.cards);
         match (card.def().kind, lot) {
             (CardKind::Construction(Construct::Building(kind)), Some(lot)) => {
-                self.board.place(lot, Construction::new(kind));
+                let built = raised(self.board.construction(lot), kind);
+                self.board.place(lot, built);
             }
             (CardKind::Upgrade(kind), Some(lot)) => {
                 self.board.place_upgrade(lot, kind);
@@ -229,7 +230,7 @@ fn play_cards(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{ConstructionKind, MAX_SIZE, squads::SquadMember};
+    use crate::board::{Construction, ConstructionKind, MAX_SIZE, squads::SquadMember};
     use crate::cards::HAND_SIZE;
     use crate::core::sim::Sim;
     use crate::rounds::StartBattle;
