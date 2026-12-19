@@ -21,6 +21,7 @@ Um documento de design (GDD) da primeira versão jogável do jogo: uma run compl
 - [Economia](issues/03-economia.md): madeira constrói, ouro treina, carne paga manutenção (sem carne → Fome); fontes finitas (ouro esgota, árvores e ovelhas renovam); peão faz viagens ao castelo em ciclo automático; casas aumentam o limite de população; renda fixa de ouro + ouro por abate; estoque ilimitado.
 - [Catálogo de unidades](issues/04-catalogo-de-unidades.md): peão coleta e foge para o castelo; guerreiro tanque; lanceiro alcance maior e golpe em linha; arqueiro longo alcance com flecha que sempre acerta; monge só cura unidades; treino em fila por construção, só ouro; 5 atributos; sem fogo amigo, sem níveis.
 - [Catálogo de construções](issues/05-catalogo-de-construcoes.md): castelo, casa, quartel e torre iniciais; arquearia e monastério por Desbloqueio; só madeira; posicionamento livre como fundação construída por peões; construções bloqueiam passagem (funis, muralha completa permitida); reparo com madeira, exceto o castelo; ponto de encontro; demolir devolve 50%.
+- [Ciclo da rodada](issues/06-ciclo-da-rodada.md): Preparação de 90 s (1ª) / 60 s, adiantar paga ouro; prévia da onda; Cerco termina quando a onda morre, economia segue ativa; fim da rodada pausado: manutenção → resumo → carta; cura total das unidades no início da Preparação; vitória imediata no chefe da rodada 15; pausa sem ordens.
 
 ## Not yet specified
 
@@ -39,3 +40,4 @@ Um documento de design (GDD) da primeira versão jogável do jogo: uma run compl
 - Som e música: o pacote não tem áudio.
 - Salvar no meio da run.
 - Multiplayer.
+- Controle de velocidade do jogo (2x etc.): decidido no [Ciclo da rodada](issues/06-ciclo-da-rodada.md).
