@@ -5,6 +5,7 @@ use crate::cards::{CardCollection, CardId, EffectValues};
 use crate::combat::Health;
 use crate::game::GameSet;
 use crate::orders::{Order, OrderKind};
+use crate::round::PreparationStarted;
 use crate::troops::healed;
 use crate::units::{Team, Unit, UnitKind};
 
@@ -19,7 +20,12 @@ impl Plugin for PowersPlugin {
             .add_message::<PowerUsed>()
             .add_systems(
                 FixedUpdate,
-                (recharge_powers, decline_pending_power, use_powers)
+                (
+                    recharge_on_preparation,
+                    recharge_powers,
+                    decline_pending_power,
+                    use_powers,
+                )
                     .chain()
                     .in_set(GameSet::Orders),
             )
@@ -33,6 +39,15 @@ impl Plugin for PowersPlugin {
 
 #[derive(Message, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RechargePowers;
+
+fn recharge_on_preparation(
+    mut started: MessageReader<PreparationStarted>,
+    mut recharges: MessageWriter<RechargePowers>,
+) {
+    if started.read().count() > 0 {
+        recharges.write(RechargePowers);
+    }
+}
 
 #[derive(Message, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DeclinePendingPower;
@@ -669,5 +684,29 @@ mod tests {
         let cards = sim.resource::<PlayerCards>();
         assert_eq!(cards.pending_power, None);
         assert!(cards.collection.power_slot_of(CardId::Explosion).is_none());
+    }
+
+    #[test]
+    fn powers_recharge_when_preparation_starts() {
+        let mut sim = Sim::new_run();
+        sim.world_mut().write_message(CardPicked(CardId::Explosion));
+        sim.step();
+        sim.order(
+            &[],
+            OrderKind::UsePower {
+                slot: 0,
+                target: Some(Vec2::ZERO),
+            },
+        );
+        sim.step();
+        let spent = sim.resource::<PowerCharges>();
+        sim.world_mut()
+            .write_message(PreparationStarted { round: 2 });
+        sim.step();
+        sim.step();
+        assert_ne!(
+            format!("{spent:?}"),
+            format!("{:?}", sim.resource::<PowerCharges>())
+        );
     }
 }

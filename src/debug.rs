@@ -11,6 +11,7 @@ use crate::economy::{ResourceKind, Source, Stockpile, nearest_within};
 use crate::grid::Grid;
 use crate::map::{TILE, tile_to_world};
 use crate::orders::{Order, OrderKind};
+use crate::round::StartSiegeNow;
 use crate::selection::{Selected, cursor_world};
 use crate::units::{Faction, Team, UnitKind, spawn_unit};
 use crate::unlocks::Unlocks;
@@ -32,6 +33,7 @@ impl Plugin for DebugPlugin {
             Ok("tower") => Some(Demo::Tower),
             Ok("siege") => Some(Demo::Siege),
             Ok("siege-walled") => Some(Demo::SiegeWalled),
+            Ok("wave") => Some(Demo::Wave),
             Ok(_) => Some(Demo::Move),
             Err(_) => None,
         };
@@ -39,7 +41,7 @@ impl Plugin for DebugPlugin {
             .ok()
             .and_then(|f| f.parse().ok())
             .unwrap_or(match demo {
-                Some(Demo::Siege | Demo::SiegeWalled) => SIEGE_CAPTURE_FRAME,
+                Some(Demo::Siege | Demo::SiegeWalled | Demo::Wave) => SIEGE_CAPTURE_FRAME,
                 _ => DEFAULT_CAPTURE_FRAME,
             });
         let zoom = std::env::var("JUEGO_ZOOM")
@@ -57,6 +59,7 @@ impl Plugin for DebugPlugin {
             (
                 run_screenshot_plan,
                 run_tower_demo,
+                run_wave_demo,
                 stage_siege_demo.after(run_screenshot_plan),
             ),
         );
@@ -73,6 +76,7 @@ enum Demo {
     Tower,
     Siege,
     SiegeWalled,
+    Wave,
 }
 
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
@@ -250,6 +254,12 @@ fn run_tower_demo(
         units: pawns,
         kind: OrderKind::Repair(house),
     });
+}
+
+fn run_wave_demo(plan: Res<ScreenshotPlan>, mut start_now: MessageWriter<StartSiegeNow>) {
+    if plan.demo == Some(Demo::Wave) && plan.frame == COMBAT_DEMO_FRAME {
+        start_now.write(StartSiegeNow);
+    }
 }
 
 fn run_screenshot_plan(

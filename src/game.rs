@@ -39,6 +39,21 @@ impl Plugin for GameLogicPlugin {
                 )
                     .chain(),
             )
+            .configure_sets(
+                FixedUpdate,
+                GameSet::Orders.run_if(crate::round::accepting_orders),
+            )
+            .configure_sets(
+                FixedUpdate,
+                (
+                    GameSet::Economy,
+                    GameSet::Ai,
+                    GameSet::Movement,
+                    GameSet::Combat,
+                    GameSet::Cleanup,
+                )
+                    .run_if(crate::round::world_running),
+            )
             .add_plugins((
                 (
                     crate::map::MapPlugin,
@@ -59,6 +74,7 @@ impl Plugin for GameLogicPlugin {
                     crate::repair::RepairPlugin,
                     crate::modifiers::ModifiersPlugin,
                     crate::powers::PowersPlugin,
+                    crate::round::RoundPlugin,
                 ),
             ));
         if !app.world().contains_resource::<GameRng>() {
@@ -91,6 +107,7 @@ impl Plugin for GameViewPlugin {
                 crate::debug::DebugPlugin,
                 crate::modifiers::ModifiersViewPlugin,
                 crate::powers_view::PowersViewPlugin,
+                crate::round_view::RoundViewPlugin,
             ),
         ));
     }

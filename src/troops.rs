@@ -7,6 +7,7 @@ use crate::combat::{
     AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Holding, Post, Returning,
     Strike, Swing, are_enemies, attack_style, in_range,
 };
+use crate::enemy_ai::Fleeing;
 use crate::game::GameSet;
 use crate::modifiers::{
     combat_stats, heal_multiplier, pilgrim_heal_radius, sweep_width_multiplier, upgrades_for,
@@ -278,7 +279,7 @@ type MonkBrain<'a> = (
 fn guide_monks(
     mut commands: Commands,
     balance: Res<Balance>,
-    monks: Query<MonkBrain>,
+    monks: Query<MonkBrain, Without<Fleeing>>,
     units: Query<(Entity, &Team, &Transform, &Health), With<Unit>>,
 ) {
     for (

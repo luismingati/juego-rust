@@ -16,7 +16,39 @@ pub struct EnemyAiPlugin;
 
 impl Plugin for EnemyAiPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(FixedUpdate, guide_enemies.in_set(GameSet::Ai));
+        app.add_systems(
+            FixedUpdate,
+            (guide_enemies, retreat_fleeing).in_set(GameSet::Ai),
+        );
+    }
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Fleeing {
+    pub to: Vec2,
+}
+
+pub fn order_retreat(commands: &mut Commands, enemy: Entity, to: Vec2) {
+    commands
+        .entity(enemy)
+        .remove::<(Target, Breach, March, HealTarget, Path, LastAttacker)>()
+        .insert((Fleeing { to }, MoveTarget(to)));
+}
+
+fn retreat_fleeing(
+    mut commands: Commands,
+    balance: Res<Balance>,
+    fleeing: Query<(Entity, &Fleeing, &Transform, Has<MoveTarget>, Has<Path>)>,
+) {
+    for (entity, fleeing, transform, moving, pathing) in &fleeing {
+        let arrived = in_range(
+            transform.translation.truncate(),
+            fleeing.to,
+            balance.rounds.flee_vanish_radius,
+        );
+        if arrived || (!moving && !pathing) {
+            commands.entity(entity).despawn();
+        }
     }
 }
 
@@ -202,7 +234,7 @@ fn guide_enemies(
     grid: Res<Grid>,
     units: Query<(Entity, &Transform, &Team), (With<Unit>, With<Health>)>,
     buildings: Query<(Entity, &Building, &Footprint, &Health)>,
-    mut brains: Query<EnemyBrain>,
+    mut brains: Query<EnemyBrain, Without<Fleeing>>,
 ) {
     let players: Vec<(Entity, Vec2)> = units
         .iter()

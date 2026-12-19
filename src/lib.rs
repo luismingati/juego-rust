@@ -22,6 +22,8 @@ pub mod powers;
 pub mod powers_view;
 pub mod repair;
 pub mod rng;
+pub mod round;
+pub mod round_view;
 pub mod selection;
 #[cfg(test)]
 pub mod sim;
