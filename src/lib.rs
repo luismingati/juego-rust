@@ -1,5 +1,7 @@
+pub mod ai;
 pub mod balance;
 pub mod camera;
+pub mod combat;
 pub mod debug;
 pub mod game;
 pub mod grid;

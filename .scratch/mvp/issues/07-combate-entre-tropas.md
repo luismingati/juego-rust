@@ -6,11 +6,11 @@ Spec: [MVP jogável](../spec.md)
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Teste de simulação: tropa ataca inimigo que entra no raio e o mata.
-- [ ] Teste de simulação: tropa que persegue além da Coleira volta ao posto.
-- [ ] Teste de simulação: tropa revida atacante de fora do raio dentro da Coleira.
-- [ ] Teste de simulação: clique direito faz a tropa passar por inimigos sem parar; A + clique faz parar para lutar.
-- [ ] Teste de simulação: Segurar posto impede perseguição.
-- [ ] No jogo, ataques usam as animações de ataque e unidades mortas somem.
+- [x] Teste de simulação: tropa ataca inimigo que entra no raio e o mata.
+- [x] Teste de simulação: tropa que persegue além da Coleira volta ao posto.
+- [x] Teste de simulação: tropa revida atacante de fora do raio dentro da Coleira.
+- [x] Teste de simulação: clique direito faz a tropa passar por inimigos sem parar; A + clique faz parar para lutar.
+- [x] Teste de simulação: Segurar posto impede perseguição.
+- [x] No jogo, ataques usam as animações de ataque e unidades mortas somem.

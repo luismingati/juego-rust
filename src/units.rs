@@ -298,14 +298,24 @@ const ANIMATION_FPS: f32 = 10.0;
 pub enum UnitAnim {
     Idle,
     Run,
+    Attack,
+}
+
+#[derive(Component, Clone, Debug)]
+pub struct AttackPose(pub Timer);
+
+pub fn unit_anim_duration(kind: UnitKind, anim: UnitAnim) -> f32 {
+    unit_anim_file(kind, anim).1 as f32 / ANIMATION_FPS
 }
 
 pub fn unit_anim_file(kind: UnitKind, anim: UnitAnim) -> (&'static str, usize) {
     match (kind, anim) {
         (UnitKind::Pawn, UnitAnim::Idle) => ("Pawn/Pawn_Idle.png", 8),
         (UnitKind::Pawn, UnitAnim::Run) => ("Pawn/Pawn_Run.png", 6),
+        (UnitKind::Pawn, UnitAnim::Attack) => ("Pawn/Pawn_Idle.png", 8),
         (UnitKind::Warrior, UnitAnim::Idle) => ("Warrior/Warrior_Idle.png", 8),
         (UnitKind::Warrior, UnitAnim::Run) => ("Warrior/Warrior_Run.png", 6),
+        (UnitKind::Warrior, UnitAnim::Attack) => ("Warrior/Warrior_Attack1.png", 4),
     }
 }
 
@@ -370,15 +380,16 @@ fn sync_unit_animation(
             &mut Sprite,
             &mut FrameAnimation,
             Has<Path>,
+            Has<AttackPose>,
         ),
         With<Unit>,
     >,
 ) {
-    for (kind, faction, mut current, mut sprite, mut animation, moving) in &mut query {
-        let wanted = if moving {
-            UnitAnim::Run
-        } else {
-            UnitAnim::Idle
+    for (kind, faction, mut current, mut sprite, mut animation, moving, attacking) in &mut query {
+        let wanted = match (attacking, moving) {
+            (true, _) => UnitAnim::Attack,
+            (false, true) => UnitAnim::Run,
+            (false, false) => UnitAnim::Idle,
         };
         if *current == wanted {
             continue;

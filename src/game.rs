@@ -43,6 +43,8 @@ impl Plugin for GameLogicPlugin {
                 crate::map::MapPlugin,
                 crate::orders::OrdersPlugin,
                 crate::units::UnitsPlugin,
+                crate::combat::CombatPlugin,
+                crate::ai::AiPlugin,
             ));
         if !app.world().contains_resource::<GameRng>() {
             app.insert_resource(GameRng::from_clock());
@@ -59,6 +61,7 @@ impl Plugin for GameViewPlugin {
             crate::map::MapViewPlugin,
             crate::camera::CameraPlugin,
             crate::units::UnitsViewPlugin,
+            crate::combat::CombatViewPlugin,
             crate::selection::SelectionPlugin,
             crate::debug::DebugPlugin,
         ));
