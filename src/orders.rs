@@ -3,14 +3,14 @@ use bevy::prelude::*;
 use crate::balance::Balance;
 use crate::game::GameSet;
 use crate::map::walkable_rect;
-use crate::units::{MoveTarget, Unit};
+use crate::units::{MoveTarget, Path, Unit};
 
 pub struct OrdersPlugin;
 
 impl Plugin for OrdersPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Order>()
-            .add_systems(FixedUpdate, apply_move_orders.in_set(GameSet::Orders));
+            .add_systems(FixedUpdate, apply_orders.in_set(GameSet::Orders));
     }
 }
 
@@ -23,6 +23,23 @@ pub struct Order {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OrderKind {
     Move(Vec2),
+    AttackMove(Vec2),
+    Stop,
+    HoldPosition,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub enum ActiveOrder {
+    Move(Vec2),
+    AttackMove(Vec2),
+}
+
+impl ActiveOrder {
+    pub fn destination(self) -> Vec2 {
+        match self {
+            ActiveOrder::Move(destination) | ActiveOrder::AttackMove(destination) => destination,
+        }
+    }
 }
 
 pub fn formation_offsets(count: usize, spacing: f32) -> Vec<Vec2> {
@@ -57,14 +74,25 @@ pub fn formation_targets(
         .collect()
 }
 
-fn apply_move_orders(
+fn apply_orders(
     mut commands: Commands,
     mut orders: MessageReader<Order>,
     balance: Res<Balance>,
     units: Query<&Transform, With<Unit>>,
 ) {
     for order in orders.read() {
-        let OrderKind::Move(target) = order.kind;
+        let (target, make_order): (Vec2, fn(Vec2) -> ActiveOrder) = match order.kind {
+            OrderKind::Move(target) => (target, ActiveOrder::Move),
+            OrderKind::AttackMove(target) => (target, ActiveOrder::AttackMove),
+            OrderKind::Stop | OrderKind::HoldPosition => {
+                for entity in &order.units {
+                    if let Ok(mut entity) = commands.get_entity(*entity) {
+                        entity.remove::<(MoveTarget, Path, ActiveOrder)>();
+                    }
+                }
+                continue;
+            }
+        };
         let positioned: Vec<(Entity, Vec2)> = order
             .units
             .iter()
@@ -73,7 +101,9 @@ fn apply_move_orders(
         for (entity, destination) in
             formation_targets(&positioned, target, balance.formation_spacing)
         {
-            commands.entity(entity).insert(MoveTarget(destination));
+            commands
+                .entity(entity)
+                .insert((MoveTarget(destination), make_order(destination)));
         }
     }
 }

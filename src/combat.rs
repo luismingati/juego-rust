@@ -1,0 +1,466 @@
+use bevy::prelude::*;
+use bevy::sprite::Anchor;
+
+use crate::balance::Balance;
+use crate::game::GameSet;
+use crate::orders::{Order, OrderKind};
+use crate::sprites::Sheet;
+use crate::units::{AttackPose, Facing, Team, Unit, UnitAnim, UnitKind, unit_anim_duration};
+
+pub struct CombatPlugin;
+
+impl Plugin for CombatPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<Strike>()
+            .add_message::<UnitDied>()
+            .add_observer(equip_new_unit)
+            .add_systems(FixedUpdate, apply_combat_orders.in_set(GameSet::Orders))
+            .add_systems(
+                FixedUpdate,
+                (tick_cooldowns, resolve_attacks, apply_strikes)
+                    .chain()
+                    .in_set(GameSet::Combat),
+            )
+            .add_systems(FixedUpdate, despawn_dead.in_set(GameSet::Cleanup));
+    }
+}
+
+pub struct CombatViewPlugin;
+
+impl Plugin for CombatViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            Update,
+            (
+                start_attack_pose,
+                finish_attack_pose,
+                spawn_death_dust,
+                expire_effects,
+                sync_health_bars,
+            ),
+        );
+    }
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Health {
+    pub current: f32,
+    pub max: f32,
+}
+
+impl Health {
+    pub fn full(max: f32) -> Self {
+        Self { current: max, max }
+    }
+
+    pub fn fraction(&self) -> f32 {
+        if self.max <= 0.0 {
+            return 0.0;
+        }
+        (self.current / self.max).clamp(0.0, 1.0)
+    }
+
+    pub fn is_wounded(&self) -> bool {
+        self.current < self.max
+    }
+
+    pub fn is_dead(&self) -> bool {
+        self.current <= 0.0
+    }
+}
+
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub struct AttackCooldown(pub f32);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Target(pub Entity);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Post(pub Vec2);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LastAttacker(pub Entity);
+
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct Returning;
+
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct Holding;
+
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct Strike {
+    pub attacker: Entity,
+    pub target: Entity,
+    pub damage: f32,
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct UnitDied {
+    pub entity: Entity,
+    pub team: Team,
+    pub kind: UnitKind,
+    pub position: Vec2,
+}
+
+pub fn are_enemies(a: Team, b: Team) -> bool {
+    a != b
+}
+
+pub fn in_range(from: Vec2, to: Vec2, range: f32) -> bool {
+    from.distance_squared(to) <= range * range
+}
+
+pub fn tick_cooldown(remaining: f32, dt: f32) -> f32 {
+    (remaining - dt).max(0.0)
+}
+
+pub fn can_strike(damage: f32, cooldown: f32, from: Vec2, to: Vec2, range: f32) -> bool {
+    damage > 0.0 && cooldown <= 0.0 && in_range(from, to, range)
+}
+
+fn equip_new_unit(
+    add: On<Add<Unit>>,
+    mut commands: Commands,
+    balance: Res<Balance>,
+    units: Query<(&UnitKind, &Transform)>,
+) {
+    let entity = add.event().entity;
+    let Ok((kind, transform)) = units.get(entity) else {
+        return;
+    };
+    let stats = balance.combat(*kind);
+    commands.entity(entity).insert((
+        Health::full(stats.max_health),
+        AttackCooldown::default(),
+        Post(transform.translation.truncate()),
+    ));
+}
+
+fn apply_combat_orders(
+    mut commands: Commands,
+    mut orders: MessageReader<Order>,
+    units: Query<&Transform, With<Unit>>,
+) {
+    for order in orders.read() {
+        for entity in &order.units {
+            let Ok(transform) = units.get(*entity) else {
+                continue;
+            };
+            let here = Post(transform.translation.truncate());
+            let mut entity = commands.entity(*entity);
+            entity.remove::<(Target, Returning, Holding)>();
+            match order.kind {
+                OrderKind::Move(_) | OrderKind::AttackMove(_) => {}
+                OrderKind::Stop => {
+                    entity.insert(here);
+                }
+                OrderKind::HoldPosition => {
+                    entity.insert((here, Holding));
+                }
+            }
+        }
+    }
+}
+
+fn tick_cooldowns(time: Res<Time>, mut query: Query<&mut AttackCooldown>) {
+    let dt = time.delta_secs();
+    for mut cooldown in &mut query {
+        if cooldown.0 > 0.0 {
+            cooldown.0 = tick_cooldown(cooldown.0, dt);
+        }
+    }
+}
+
+fn resolve_attacks(
+    balance: Res<Balance>,
+    mut attackers: Query<(
+        Entity,
+        &UnitKind,
+        &Team,
+        &Target,
+        &Transform,
+        &mut AttackCooldown,
+        &mut Facing,
+    )>,
+    targets: Query<(&Team, &Transform), With<Health>>,
+    mut strikes: MessageWriter<Strike>,
+) {
+    let mut hits = Vec::new();
+    for (entity, kind, team, target, transform, mut cooldown, mut facing) in &mut attackers {
+        let Ok((target_team, target_transform)) = targets.get(target.0) else {
+            continue;
+        };
+        if !are_enemies(*team, *target_team) {
+            continue;
+        }
+        let stats = balance.combat(*kind);
+        let from = transform.translation.truncate();
+        let to = target_transform.translation.truncate();
+        if !can_strike(stats.damage, cooldown.0, from, to, stats.range) {
+            continue;
+        }
+        cooldown.0 = stats.attack_interval;
+        if (to.x - from.x).abs() > f32::EPSILON {
+            facing.left = to.x < from.x;
+        }
+        hits.push(Strike {
+            attacker: entity,
+            target: target.0,
+            damage: stats.damage,
+        });
+    }
+    strikes.write_batch(hits);
+}
+
+fn apply_strikes(
+    mut commands: Commands,
+    mut strikes: MessageReader<Strike>,
+    mut healths: Query<&mut Health>,
+) {
+    for strike in strikes.read() {
+        if let Ok(mut health) = healths.get_mut(strike.target) {
+            health.current -= strike.damage;
+            commands
+                .entity(strike.target)
+                .insert(LastAttacker(strike.attacker));
+        }
+    }
+}
+
+fn despawn_dead(
+    mut commands: Commands,
+    dead: Query<(Entity, &Health, &Team, &UnitKind, &Transform)>,
+    mut deaths: MessageWriter<UnitDied>,
+) {
+    for (entity, health, team, kind, transform) in &dead {
+        if !health.is_dead() {
+            continue;
+        }
+        deaths.write(UnitDied {
+            entity,
+            team: *team,
+            kind: *kind,
+            position: transform.translation.truncate(),
+        });
+        commands.entity(entity).despawn();
+    }
+}
+
+const DUST_PATH: &str = "tiny_swords/Particle FX/Dust_01.png";
+const DUST_FRAME: u32 = 64;
+const DUST_FRAMES: usize = 8;
+const DUST_FPS: f32 = 16.0;
+const DUST_SCALE: f32 = 1.6;
+const DUST_OFFSET: Vec2 = Vec2::new(0.0, 24.0);
+
+const BAR_SIZE: Vec2 = Vec2::new(44.0, 6.0);
+const BAR_BORDER: f32 = 1.5;
+const BAR_HEIGHT: f32 = 92.0;
+const BAR_Z: f32 = 0.05;
+const BAR_BACK_COLOR: Color = Color::srgb(0.12, 0.08, 0.08);
+const PLAYER_BAR_COLOR: Color = Color::srgb(0.35, 0.85, 0.35);
+const ENEMY_BAR_COLOR: Color = Color::srgb(0.9, 0.25, 0.2);
+
+#[derive(Component)]
+struct EffectLifetime(Timer);
+
+#[derive(Component)]
+struct HealthBar {
+    root: Entity,
+    fill: Entity,
+}
+
+fn start_attack_pose(
+    mut commands: Commands,
+    mut strikes: MessageReader<Strike>,
+    attackers: Query<&UnitKind>,
+) {
+    for strike in strikes.read() {
+        let Ok(kind) = attackers.get(strike.attacker) else {
+            continue;
+        };
+        let duration = unit_anim_duration(*kind, UnitAnim::Attack);
+        commands
+            .entity(strike.attacker)
+            .try_insert(AttackPose(Timer::from_seconds(duration, TimerMode::Once)));
+    }
+}
+
+fn finish_attack_pose(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut query: Query<(Entity, &mut AttackPose)>,
+) {
+    for (entity, mut pose) in &mut query {
+        if pose.0.tick(time.delta()).is_finished() {
+            commands.entity(entity).remove::<AttackPose>();
+        }
+    }
+}
+
+fn spawn_death_dust(
+    mut commands: Commands,
+    mut deaths: MessageReader<UnitDied>,
+    asset_server: Res<AssetServer>,
+    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+) {
+    for death in deaths.read() {
+        let sheet = Sheet::load(
+            &asset_server,
+            &mut layouts,
+            DUST_PATH,
+            UVec2::splat(DUST_FRAME),
+            DUST_FRAMES,
+        );
+        let lifetime = DUST_FRAMES as f32 / DUST_FPS;
+        let position = death.position + DUST_OFFSET;
+        commands.spawn((
+            Name::new("DeathDust"),
+            sheet.sprite(0),
+            sheet.animation(DUST_FPS),
+            Transform::from_translation(
+                position.extend(crate::sprites::y_sort_z(death.position.y)),
+            )
+            .with_scale(Vec3::splat(DUST_SCALE)),
+            EffectLifetime(Timer::from_seconds(lifetime, TimerMode::Once)),
+        ));
+    }
+}
+
+fn expire_effects(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut query: Query<(Entity, &mut EffectLifetime)>,
+) {
+    for (entity, mut lifetime) in &mut query {
+        if lifetime.0.tick(time.delta()).is_finished() {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+fn sync_health_bars(
+    mut commands: Commands,
+    units: Query<(Entity, &Health, &Team, Option<&HealthBar>), (With<Unit>, Changed<Health>)>,
+    mut fills: Query<&mut Sprite>,
+) {
+    for (entity, health, team, bar) in &units {
+        match (health.is_wounded(), bar) {
+            (true, Some(bar)) => {
+                if let Ok(mut sprite) = fills.get_mut(bar.fill) {
+                    sprite.custom_size = Some(fill_size(health.fraction()));
+                }
+            }
+            (true, None) => {
+                let bar = spawn_health_bar(&mut commands, entity, *team, health.fraction());
+                commands.entity(entity).insert(bar);
+            }
+            (false, Some(bar)) => {
+                commands.entity(bar.root).despawn();
+                commands.entity(entity).remove::<HealthBar>();
+            }
+            (false, None) => {}
+        }
+    }
+}
+
+fn fill_size(fraction: f32) -> Vec2 {
+    Vec2::new(BAR_SIZE.x * fraction, BAR_SIZE.y)
+}
+
+fn spawn_health_bar(commands: &mut Commands, unit: Entity, team: Team, fraction: f32) -> HealthBar {
+    let color = match team {
+        Team::Player => PLAYER_BAR_COLOR,
+        Team::Enemy => ENEMY_BAR_COLOR,
+    };
+    let back_size = BAR_SIZE + Vec2::splat(BAR_BORDER * 2.0);
+    let root = commands
+        .spawn((
+            Name::new("HealthBar"),
+            Sprite::from_color(BAR_BACK_COLOR, back_size),
+            Transform::from_xyz(0.0, BAR_HEIGHT, BAR_Z),
+            ChildOf(unit),
+        ))
+        .id();
+    let fill = commands
+        .spawn((
+            Sprite::from_color(color, fill_size(fraction)),
+            Anchor::CENTER_LEFT,
+            Transform::from_xyz(-BAR_SIZE.x / 2.0, 0.0, BAR_Z),
+            ChildOf(root),
+        ))
+        .id();
+    HealthBar { root, fill }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::Sim;
+
+    #[test]
+    fn cooldown_never_goes_negative() {
+        assert_eq!(tick_cooldown(0.5, 0.2), 0.3);
+        assert_eq!(tick_cooldown(0.1, 0.5), 0.0);
+    }
+
+    #[test]
+    fn strike_needs_damage_ready_cooldown_and_range() {
+        let a = Vec2::ZERO;
+        let b = Vec2::new(50.0, 0.0);
+        assert!(can_strike(10.0, 0.0, a, b, 60.0));
+        assert!(!can_strike(0.0, 0.0, a, b, 60.0));
+        assert!(!can_strike(10.0, 0.2, a, b, 60.0));
+        assert!(!can_strike(10.0, 0.0, a, b, 40.0));
+    }
+
+    #[test]
+    fn health_fraction_is_clamped() {
+        let mut health = Health::full(100.0);
+        assert!(!health.is_wounded());
+        health.current = -20.0;
+        assert_eq!(health.fraction(), 0.0);
+        assert!(health.is_dead());
+    }
+
+    #[test]
+    fn new_units_get_health_from_balance() {
+        let mut sim = Sim::with_balance(|b| b.warrior_combat.max_health = 77.0);
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(4, 4));
+        assert_eq!(sim.get::<Health>(warrior), Health::full(77.0));
+    }
+
+    #[test]
+    fn unit_with_zero_health_dies_and_disappears() {
+        let mut sim = Sim::new();
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(4, 4));
+        sim.edit::<Health>(enemy, |h| h.current = 0.0);
+        sim.step();
+        assert!(!sim.is_alive(enemy));
+        assert_eq!(sim.count::<Unit>(), 0);
+    }
+
+    #[test]
+    fn no_friendly_fire() {
+        let mut sim = Sim::new();
+        let a = sim.spawn_player(UnitKind::Warrior, IVec2::new(4, 4));
+        let b = sim.spawn_player(UnitKind::Warrior, IVec2::new(5, 4));
+        sim.world_mut().entity_mut(a).insert(Target(b));
+        sim.world_mut().entity_mut(b).insert(Target(a));
+        sim.run_secs(3.0);
+        assert!(!sim.get::<Health>(a).is_wounded());
+        assert!(!sim.get::<Health>(b).is_wounded());
+    }
+
+    #[test]
+    fn weaker_warrior_dies_in_a_duel() {
+        let mut sim = Sim::new();
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(4, 4));
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(7, 4));
+        sim.edit::<Health>(enemy, |h| h.current = 30.0);
+        let over = sim.run_until(15.0, |sim| !sim.is_alive(enemy));
+        assert!(over);
+        assert!(sim.is_alive(ally));
+        assert!(sim.get::<Health>(ally).is_wounded());
+    }
+}

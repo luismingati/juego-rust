@@ -14,6 +14,7 @@ impl Plugin for SelectionPlugin {
             (
                 select_units,
                 order_move,
+                order_stop_or_hold,
                 draw_selection_box,
                 draw_selected_markers,
             ),
@@ -40,7 +41,7 @@ const MARKER_COLOR: Color = Color::srgb(0.45, 1.0, 0.45);
 type CameraQuery<'w, 's> =
     Single<'w, 's, (&'static Camera, &'static GlobalTransform), With<MainCamera>>;
 
-fn cursor_world(
+pub fn cursor_world(
     window: &Window,
     camera: &Camera,
     camera_transform: &GlobalTransform,
@@ -123,8 +124,13 @@ fn select_units(
     }
 }
 
+pub const ATTACK_MOVE_KEY: KeyCode = KeyCode::KeyA;
+const STOP_KEY: KeyCode = KeyCode::KeyX;
+const HOLD_KEY: KeyCode = KeyCode::KeyH;
+
 fn order_move(
     buttons: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: CameraQuery,
     selected: Query<Entity, (With<Selected>, With<Unit>)>,
@@ -141,10 +147,30 @@ fn order_move(
     if units.is_empty() {
         return;
     }
-    orders.write(Order {
-        units,
-        kind: OrderKind::Move(target),
-    });
+    let kind = if keys.pressed(ATTACK_MOVE_KEY) {
+        OrderKind::AttackMove(target)
+    } else {
+        OrderKind::Move(target)
+    };
+    orders.write(Order { units, kind });
+}
+
+fn order_stop_or_hold(
+    keys: Res<ButtonInput<KeyCode>>,
+    selected: Query<Entity, (With<Selected>, With<Unit>)>,
+    mut orders: MessageWriter<Order>,
+) {
+    let kind = if keys.just_pressed(STOP_KEY) {
+        OrderKind::Stop
+    } else if keys.just_pressed(HOLD_KEY) {
+        OrderKind::HoldPosition
+    } else {
+        return;
+    };
+    let units: Vec<Entity> = selected.iter().collect();
+    if !units.is_empty() {
+        orders.write(Order { units, kind });
+    }
 }
 
 fn draw_selection_box(

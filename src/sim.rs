@@ -8,7 +8,7 @@ use crate::game::{GameLogicPlugin, Scenario};
 use crate::grid::{Grid, tile_center};
 use crate::orders::{Order, OrderKind};
 use crate::rng::GameRng;
-use crate::units::{MoveTarget, UnitKind, spawn_player_unit};
+use crate::units::{Faction, MoveTarget, Team, UnitKind, spawn_player_unit, spawn_unit};
 
 pub const SIM_SEED: u64 = 42;
 pub const STEPS_PER_SEC: f32 = 64.0;
@@ -83,6 +83,14 @@ impl Sim {
         let pos = tile_center(tile);
         let mut commands = self.world_mut().commands();
         let entity = spawn_player_unit(&mut commands, kind, pos);
+        self.world_mut().flush();
+        entity
+    }
+
+    pub fn spawn_enemy(&mut self, kind: UnitKind, tile: IVec2) -> Entity {
+        let pos = tile_center(tile);
+        let mut commands = self.world_mut().commands();
+        let entity = spawn_unit(&mut commands, kind, Team::Enemy, Faction::Red, pos);
         self.world_mut().flush();
         entity
     }
