@@ -11,7 +11,9 @@ use crate::board::{Board, Lot, lot_at};
 use crate::buildings::Building;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
-use crate::cards::fusions::{Fusion, Ingredient};
+use crate::cards::fusions::{
+    Fusion, FusionHint, FusionRecord, Ingredient, fusion_hint, fusion_progress,
+};
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
 use crate::cards::{
     CardId, CardType, Kingdom, Rarity, Refusal, card_def, card_price, lot_refusal, needs_discard,
@@ -20,6 +22,7 @@ use crate::cards::{
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::profile::Profile;
 use crate::rounds::{PauseState, RunPhase, StartBattle, battle_blocked};
 use crate::ui::decrees_view::decree_art;
 use crate::ui::hand_reveal::{CardPose, CardSide, HandReveal, burst_at, hand_flourishes};
@@ -80,6 +83,11 @@ impl Plugin for HandViewPlugin {
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("legendary")
         {
             app.add_systems(Update, run_legendary_demo.before(track_reveal));
+        }
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("fusion-hint")
+        {
+            app.add_systems(Update, run_fusion_hint_demo.before(track_reveal));
         }
     }
 }
@@ -182,6 +190,29 @@ pub fn lit_glow(rarity: Rarity, glow: f32) -> Option<(Color, f32)> {
     })
 }
 
+pub fn hint_glow(glow: f32) -> Option<(Color, f32)> {
+    (glow > 0.0).then(|| {
+        let strength = glow.min(1.0);
+        (
+            LEGENDARY_PURPLE.with_alpha(HINT_ALPHA * strength),
+            HINT_BLUR * strength,
+        )
+    })
+}
+
+pub fn card_glows(rarity: Option<Rarity>, hinted: bool, glow: f32) -> Vec<(Color, f32)> {
+    let rarity_glow = rarity.and_then(|rarity| lit_glow(rarity, glow));
+    let hint = hinted.then(|| hint_glow(glow)).flatten();
+    rarity_glow.into_iter().chain(hint).collect()
+}
+
+pub fn fusion_note(hint: Option<FusionHint>) -> Option<String> {
+    match hint? {
+        FusionHint::CombinesWith(fusion) => Some(format!("Combina com {}", fusion.name())),
+        FusionHint::Glow => None,
+    }
+}
+
 pub fn reroll_label(price: u32) -> String {
     format!("Trocar Mão ({price})")
 }
@@ -280,6 +311,7 @@ struct HandHint;
 struct RevealedCard {
     index: usize,
     rarity: Option<Rarity>,
+    hinted: bool,
 }
 
 #[derive(Component, Clone, Copy, Debug)]
@@ -304,8 +336,11 @@ const DISABLED_TINT: Color = Color::srgba(0.55, 0.55, 0.55, 1.0);
 const EMPTY_SLOT_COLOR: Color = Color::srgba(0.98, 0.93, 0.82, 0.12);
 const HINT_SIZE: f32 = 13.0;
 const LEVEL_UP_COLOR: Color = Color::srgb(0.55, 0.88, 1.0);
+const FUSION_NOTE_COLOR: Color = Color::srgb(0.84, 0.66, 1.0);
 pub const LEGENDARY_PURPLE: Color = Color::srgb(0.68, 0.36, 0.9);
 const TREMOR_PX: f32 = 3.0;
+const HINT_ALPHA: f32 = 0.8;
+const HINT_BLUR: f32 = 20.0;
 const BEAM_ALPHA: f32 = 0.6;
 const BEAM_BLUR: f32 = 40.0;
 const BEAM_INSET: f32 = 34.0;
@@ -426,6 +461,16 @@ struct CardFace {
     refusal: Option<Refusal>,
     selected: bool,
     pose: CardPose,
+    hint: Option<FusionHint>,
+}
+
+fn glows_shadow(glows: Vec<(Color, f32)>) -> BoxShadow {
+    BoxShadow(
+        glows
+            .into_iter()
+            .flat_map(|glow| glow_shadow(Some(glow)).0)
+            .collect(),
+    )
 }
 
 fn glow_shadow(glow: Option<(Color, f32)>) -> BoxShadow {
@@ -542,16 +587,17 @@ fn spawn_card(
     let enabled = face.refusal.is_none();
     let tint = if enabled { Color::WHITE } else { DISABLED_TINT };
     let glowing = (enabled && !face.selected).then_some(def.rarity);
-    let shadow = match glowing {
-        _ if face.selected => BoxShadow::new(
+    let hinted = !face.selected && face.hint == Some(FusionHint::Glow);
+    let shadow = if face.selected {
+        BoxShadow::new(
             SELECTED_BORDER,
             Val::ZERO,
             Val::ZERO,
             Val::Px(4.0),
             Val::Px(14.0),
-        ),
-        Some(rarity) => glow_shadow(lit_glow(rarity, face.pose.glow)),
-        None => BoxShadow::default(),
+        )
+    } else {
+        glows_shadow(card_glows(glowing, hinted, face.pose.glow))
     };
     let text_color = if enabled { CREAM } else { MUTED_CREAM };
     let mut paper = skin_image(asset_server, Skin::SpecialPaper);
@@ -575,6 +621,7 @@ fn spawn_card(
             RevealedCard {
                 index,
                 rarity: glowing,
+                hinted,
             },
             pose_transform(face.pose, now),
         ))
@@ -610,6 +657,9 @@ fn spawn_card(
             if let Some(note) = face.level_up {
                 body.spawn(centered_text(note, 13.0, LEVEL_UP_COLOR));
             }
+            if let Some(note) = fusion_note(face.hint) {
+                body.spawn(centered_text(note, 13.0, FUSION_NOTE_COLOR));
+            }
             body.spawn(Node {
                 margin: UiRect::top(Val::Auto),
                 column_gap: Val::Px(4.0),
@@ -637,6 +687,9 @@ struct HandState<'w, 's> {
     board: Res<'w, Board>,
     cards: Res<'w, PlayerCards>,
     treasury: Res<'w, Treasury>,
+    decrees: Res<'w, Decrees>,
+    fusions: Res<'w, FusionRecord>,
+    profile: Res<'w, Profile>,
     reveal: Res<'w, HandReveal>,
     time: Res<'w, Time<Real>>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
@@ -648,6 +701,9 @@ impl HandState<'_, '_> {
             || self.board.is_changed()
             || self.treasury.is_changed()
             || self.cards.is_changed()
+            || self.decrees.is_changed()
+            || self.fusions.is_changed()
+            || self.profile.is_changed()
     }
 
     fn now(&self) -> f32 {
@@ -674,6 +730,8 @@ impl HandState<'_, '_> {
     }
 
     fn faces(&self, selection: HandSelection) -> Vec<Option<CardFace>> {
+        let progress = fusion_progress(&self.board, &self.decrees);
+        let discovered = &self.profile.discovered_fusions;
         self.hand
             .slots
             .iter()
@@ -686,6 +744,7 @@ impl HandState<'_, '_> {
                     refusal: self.refusal(card),
                     selected: selection.0 == Some(index),
                     pose: self.reveal.pose(index, self.now()),
+                    hint: fusion_hint(card, &progress, discovered, &self.fusions),
                 })
             })
             .collect()
@@ -743,8 +802,12 @@ fn animate_reveal(
     for (card, mut transform, mut shadow) in &mut cards {
         let pose = reveal.pose(card.index, now);
         transform.set_if_neq(pose_transform(pose, now));
-        if let Some(rarity) = card.rarity {
-            shadow.set_if_neq(glow_shadow(lit_glow(rarity, pose.glow)));
+        if card.rarity.is_some() || card.hinted {
+            shadow.set_if_neq(glows_shadow(card_glows(
+                card.rarity,
+                card.hinted,
+                pose.glow,
+            )));
         }
     }
     for (back, mut node) in &mut backs {
@@ -1080,6 +1143,31 @@ fn run_legendary_demo(
     *reveal = HandReveal::opened(&hand, time.elapsed_secs() - elapsed);
 }
 
+const FUSION_HINT_DEMO_HAND: [CardId; 3] =
+    [CardId::ExplosiveDeath, CardId::Lighthouse, CardId::Barracks];
+
+fn run_fusion_hint_demo(
+    mut frame: Local<u32>,
+    mut board: ResMut<Board>,
+    mut profile: ResMut<Profile>,
+    mut hand: ResMut<Hand>,
+    mut treasury: ResMut<Treasury>,
+    mut reveal: ResMut<HandReveal>,
+) {
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    board.place_upgrade(
+        Lot::new(0, 0),
+        crate::board::influence::UpgradeKind::Graveyard,
+    );
+    profile.discover(Fusion::EternalRain);
+    *hand = Hand::dealt(FUSION_HINT_DEMO_HAND.to_vec());
+    *reveal = HandReveal::settled(&hand);
+    treasury.gold = DEMO_GOLD;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1117,6 +1205,37 @@ mod tests {
         assert!(rarity_glow(Rarity::Rare).is_some());
         let (purple, _) = rarity_glow(Rarity::Legendary).unwrap();
         assert_eq!(purple.with_alpha(1.0), LEGENDARY_PURPLE);
+    }
+
+    #[test]
+    fn the_fusion_glow_is_a_faint_purple_that_waits_for_the_card_to_turn() {
+        assert_eq!(hint_glow(0.0), None);
+        let (color, blur) = hint_glow(1.0).unwrap();
+        assert_eq!(color.with_alpha(1.0), LEGENDARY_PURPLE);
+        let (legendary, legendary_blur) = rarity_glow(Rarity::Legendary).unwrap();
+        assert!(color.alpha() < legendary.alpha());
+        assert!(blur < legendary_blur);
+    }
+
+    #[test]
+    fn a_hinted_card_keeps_its_rarity_glow_and_adds_the_purple() {
+        let rare = card_glows(Some(Rarity::Rare), true, 1.0);
+        assert_eq!(rare.len(), 2);
+        assert!(rare.contains(&rarity_glow(Rarity::Rare).unwrap()));
+        assert_eq!(card_glows(None, true, 1.0), vec![hint_glow(1.0).unwrap()]);
+        assert!(card_glows(Some(Rarity::Common), false, 1.0).is_empty());
+        assert!(card_glows(Some(Rarity::Rare), true, 0.0).is_empty());
+    }
+
+    #[test]
+    fn only_a_discovered_fusion_writes_its_legendary_on_the_card() {
+        let legion = Some(FusionHint::CombinesWith(Fusion::MartyrLegion));
+        assert_eq!(
+            fusion_note(legion).as_deref(),
+            Some("Combina com Legião dos Mártires")
+        );
+        assert_eq!(fusion_note(Some(FusionHint::Glow)), None);
+        assert_eq!(fusion_note(None), None);
     }
 
     #[test]

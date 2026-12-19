@@ -4,10 +4,11 @@ use crate::board::influence::UpgradeKind;
 use crate::board::levels::specialization_options;
 use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_LEVEL};
 use crate::cards::decrees::{Decree, Decrees};
-use crate::cards::hand::CardPlayed;
+use crate::cards::hand::{CardPlayed, Hand};
 use crate::cards::{CardDef, CardId, catalog};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
+use crate::meta::profile::Profile;
 use crate::rounds::restart::RunSetup;
 
 pub struct FusionsPlugin;
@@ -16,7 +17,11 @@ impl Plugin for FusionsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<FusionRecord>()
             .add_systems(RunSetup, forget_fusions)
-            .add_systems(FixedUpdate, record_played_fusions.in_set(GameSet::Economy));
+            .add_systems(FixedUpdate, record_played_fusions.in_set(GameSet::Economy))
+            .add_systems(
+                Update,
+                discover_dealt_legendaries.run_if(resource_changed::<Hand>),
+            );
     }
 }
 
@@ -141,6 +146,20 @@ impl Fusion {
     pub fn name(self) -> &'static str {
         self.card().def().name
     }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::MartyrLegion => "martyr_legion",
+            Self::EternalRain => "eternal_rain",
+            Self::IronFortress => "iron_fortress",
+            Self::Cathedral => "cathedral",
+            Self::KingsTreasure => "kings_treasure",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|fusion| fusion.key() == key)
+    }
 }
 
 pub fn ripe_ingredient(construction: Construction) -> bool {
@@ -251,8 +270,52 @@ pub fn legendary_offer(
     Some(declined[rng.below(declined.len())])
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FusionHint {
+    Glow,
+    CombinesWith(Fusion),
+}
+
+fn uses_card(fusion: Fusion, card: CardId) -> bool {
+    fusion
+        .recipe()
+        .ingredients
+        .iter()
+        .any(|ingredient| ingredient.card() == card)
+}
+
+pub fn fusion_hint(
+    card: CardId,
+    progress: &FusionProgress,
+    discovered: &[Fusion],
+    record: &FusionRecord,
+) -> Option<FusionHint> {
+    let open = |fusion: &Fusion| !record.status(*fusion).played;
+    let known = discovered
+        .iter()
+        .filter(|fusion| open(fusion))
+        .find(|fusion| uses_card(**fusion, card));
+    if let Some(fusion) = known {
+        return Some(FusionHint::CombinesWith(*fusion));
+    }
+    progress
+        .one_away
+        .iter()
+        .filter(|(fusion, _)| open(fusion) && !discovered.contains(fusion))
+        .any(|(_, missing)| missing.card() == card)
+        .then_some(FusionHint::Glow)
+}
+
 fn forget_fusions(mut record: ResMut<FusionRecord>) {
     *record = FusionRecord::default();
+}
+
+fn discover_dealt_legendaries(hand: Res<Hand>, mut profile: ResMut<Profile>) {
+    for fusion in hand.cards().filter_map(Fusion::of_card) {
+        if !profile.discovered(fusion) {
+            profile.discover(fusion);
+        }
+    }
 }
 
 fn record_played_fusions(mut played: MessageReader<CardPlayed>, mut record: ResMut<FusionRecord>) {
@@ -442,6 +505,68 @@ mod tests {
         );
     }
 
+    fn legion_one_away() -> FusionProgress {
+        fusion_progress(&legion_board(), &Decrees::default())
+    }
+
+    #[test]
+    fn the_missing_ingredient_of_an_undiscovered_fusion_glows() {
+        let progress = legion_one_away();
+        let record = FusionRecord::default();
+        let hint = |card| fusion_hint(card, &progress, &[], &record);
+        assert_eq!(hint(CardId::ExplosiveDeath), Some(FusionHint::Glow));
+        assert_eq!(hint(CardId::Graveyard), None);
+        assert_eq!(hint(CardId::Barracks), None);
+        assert_eq!(hint(CardId::MartyrLegion), None);
+    }
+
+    #[test]
+    fn nothing_glows_when_two_ingredients_are_missing() {
+        let progress = fusion_progress(&Board::new(UVec2::new(3, 3)), &Decrees::default());
+        let record = FusionRecord::default();
+        for card in [
+            CardId::ExplosiveDeath,
+            CardId::Graveyard,
+            CardId::Lighthouse,
+        ] {
+            assert_eq!(fusion_hint(card, &progress, &[], &record), None, "{card:?}");
+        }
+    }
+
+    #[test]
+    fn every_ingredient_of_a_discovered_fusion_names_its_legendary() {
+        let progress = FusionProgress::default();
+        let record = FusionRecord::default();
+        let discovered = [Fusion::MartyrLegion];
+        let hint = |card| fusion_hint(card, &progress, &discovered, &record);
+        let legion = Some(FusionHint::CombinesWith(Fusion::MartyrLegion));
+        assert_eq!(hint(CardId::Graveyard), legion);
+        assert_eq!(hint(CardId::ExplosiveDeath), legion);
+        assert_eq!(hint(CardId::Archery), None);
+        assert_eq!(
+            fusion_hint(
+                CardId::ExplosiveDeath,
+                &legion_one_away(),
+                &discovered,
+                &record
+            ),
+            legion
+        );
+    }
+
+    #[test]
+    fn a_legendary_played_in_the_run_stops_hinting() {
+        let mut record = FusionRecord::default();
+        record.mark_played(Fusion::MartyrLegion);
+        let progress = legion_one_away();
+        for discovered in [&[][..], &[Fusion::MartyrLegion][..]] {
+            assert_eq!(
+                fusion_hint(CardId::ExplosiveDeath, &progress, discovered, &record),
+                None
+            );
+        }
+    }
+
     mod run {
         use super::*;
         use crate::board::influence::UpgradeBoost;
@@ -543,6 +668,18 @@ mod tests {
                     .status(Fusion::MartyrLegion)
                     .offered
             );
+        }
+
+        #[test]
+        fn the_fusion_is_discovered_when_its_legendary_reaches_the_hand() {
+            let mut sim = planning(0.0);
+            complete_the_legion(&mut sim);
+            sim.step();
+            assert!(!sim.resource::<Profile>().discovered(Fusion::MartyrLegion));
+            next_planning(&mut sim);
+            sim.step();
+            let profile = sim.resource::<Profile>();
+            assert_eq!(profile.discovered_fusions, [Fusion::MartyrLegion]);
         }
 
         #[test]
