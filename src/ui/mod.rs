@@ -3,6 +3,7 @@ use bevy::prelude::*;
 
 pub mod decrees_view;
 pub mod end_screen;
+pub mod hand_reveal;
 pub mod hand_view;
 pub mod hud;
 pub mod kit;

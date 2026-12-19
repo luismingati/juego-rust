@@ -496,6 +496,7 @@ fn run_upgrades_demo(
     mut treasury: ResMut<crate::economy::Treasury>,
     mut selection: ResMut<crate::ui::hand_view::HandSelection>,
     mut fallback: ResMut<crate::ui::pointer::FallbackCursor>,
+    mut reveal: ResMut<crate::ui::hand_reveal::HandReveal>,
 ) {
     use crate::board::{Construction, ConstructionKind};
     *frame += 1;
@@ -506,6 +507,7 @@ fn run_upgrades_demo(
     board.place(Lot::new(2, 2), Construction::new(ConstructionKind::Lancery));
     board.place_upgrade(Lot::new(0, 0), UpgradeKind::Wall);
     *hand = crate::cards::hand::Hand::dealt(DEMO_HAND.to_vec());
+    *reveal = crate::ui::hand_reveal::HandReveal::settled(&hand);
     treasury.gold = DEMO_GOLD;
     selection.0 = Some(0);
     fallback.0 = Some(lot_center(board.size(), DEMO_HOVERED));
