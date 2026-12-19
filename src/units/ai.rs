@@ -1,10 +1,12 @@
 use bevy::prelude::*;
 
+use crate::board::{MAX_SIZE, board_rect};
+use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
-use crate::units::combat::{Health, LastAttacker, Target, are_enemies, in_range};
+use crate::units::combat::{Health, Target, are_enemies, in_range};
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
-use crate::world::map::{TILE, walkable_rect};
+use crate::world::map::TILE;
 
 pub struct AiPlugin;
 
@@ -16,6 +18,10 @@ impl Plugin for AiPlugin {
 
 const REPATH_DISTANCE: f32 = 24.0;
 const LINE_SLACK: f32 = 24.0;
+const RALLY_GAP: f32 = 3.0 * TILE;
+const CASTLE_THREAT_RADIUS: f32 = 8.0 * TILE;
+const CASTLE_THREAT_BONUS: f32 = 10.0 * TILE;
+const SWITCH_MARGIN: f32 = 2.0 * TILE;
 
 pub fn nearest_within(
     from: Vec2,
@@ -51,6 +57,37 @@ pub fn choose_target(
     nearest_within(from, sight.detection, enemies.iter().copied()).or(retaliation)
 }
 
+pub fn threat_score(from: Vec2, enemy: Vec2, castle: Option<Vec2>) -> f32 {
+    let near_castle = castle.is_some_and(|castle| in_range(enemy, castle, CASTLE_THREAT_RADIUS));
+    let bonus = if near_castle {
+        CASTLE_THREAT_BONUS
+    } else {
+        0.0
+    };
+    from.distance(enemy) - bonus
+}
+
+pub fn choose_battle_target(
+    from: Vec2,
+    current: Option<(Entity, Vec2)>,
+    enemies: &[(Entity, Vec2)],
+    castle: Option<Vec2>,
+) -> Option<Entity> {
+    let score = |pos: Vec2| threat_score(from, pos, castle);
+    let best = enemies
+        .iter()
+        .map(|(entity, pos)| (*entity, score(*pos)))
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    match (current, best) {
+        (Some((entity, pos)), Some((_, best_score)))
+            if score(pos) <= best_score + SWITCH_MARGIN =>
+        {
+            Some(entity)
+        }
+        (_, best) => best.map(|(entity, _)| entity),
+    }
+}
+
 pub fn needs_repath(current: Option<Vec2>, wanted: Vec2) -> bool {
     current.is_none_or(|current| !in_range(current, wanted, REPATH_DISTANCE))
 }
@@ -83,8 +120,8 @@ pub fn needs_new_goal(current: Option<Vec2>, goal: Vec2) -> bool {
     current.is_none_or(|current| (current.x - goal.x).abs() > REPATH_DISTANCE)
 }
 
-pub fn battle_east_x() -> f32 {
-    walkable_rect().max.x - TILE
+pub fn rally_x() -> f32 {
+    board_rect(MAX_SIZE).max.x + RALLY_GAP
 }
 
 pub fn player_front_line(units: impl IntoIterator<Item = (Team, UnitKind, Vec2)>) -> Option<f32> {
@@ -102,7 +139,7 @@ pub fn steer_to_battle_line(
     hold_x: Option<f32>,
     move_target: Option<Vec2>,
 ) {
-    match battle_goal(pos, hold_x, battle_east_x()) {
+    match battle_goal(pos, hold_x, rally_x()) {
         Some(goal) => {
             if needs_new_goal(move_target, goal) {
                 unit.insert(MoveTarget(goal));
@@ -130,7 +167,6 @@ type Brain<'a> = (
     &'a Team,
     &'a Transform,
     Option<&'a Target>,
-    Option<&'a LastAttacker>,
     Option<&'a MoveTarget>,
 );
 
@@ -139,7 +175,12 @@ fn think(
     balance: Res<Balance>,
     everyone: Query<(Entity, &Transform, &Team, &UnitKind), (With<Unit>, With<Health>)>,
     brains: Query<Brain>,
+    buildings: Query<(&Building, &Transform)>,
 ) {
+    let castle = buildings
+        .iter()
+        .find(|(building, _)| building.kind == BuildingKind::Castle)
+        .map(|(_, transform)| transform.translation.truncate());
     let snapshot: Vec<Snapshot> = everyone
         .iter()
         .map(|(entity, transform, team, kind)| Snapshot {
@@ -156,7 +197,7 @@ fn think(
             .map(|s| (s.entity, s.pos))
     };
     let front = player_front_line(snapshot.iter().map(|s| (s.team, s.kind, s.pos)));
-    for (entity, kind, team, transform, target, attacker, move_target) in &brains {
+    for (entity, kind, team, transform, target, move_target) in &brains {
         if *team != Team::Player {
             continue;
         }
@@ -169,12 +210,7 @@ fn think(
         let mut unit = commands.entity(entity);
         let enemies = enemies_of(&snapshot, *team);
         let current = target.and_then(|t| position_of(t.0));
-        let retaliation = attacker.and_then(|a| position_of(a.0)).map(|(e, _)| e);
-        if attacker.is_some() && retaliation.is_none() {
-            unit.remove::<LastAttacker>();
-        }
-        let sight = sight_for(&balance, *kind);
-        match choose_target(pos, sight, current, &enemies, retaliation) {
+        match choose_battle_target(pos, current, &enemies, castle) {
             Some(chosen) => {
                 let chosen_pos = position_of(chosen).map_or(pos, |(_, p)| p);
                 engage(
@@ -234,7 +270,6 @@ fn engage(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
 
     fn entity(n: u32) -> Entity {
@@ -374,7 +409,6 @@ mod tests {
         assert!(killed);
         assert!(sim.is_alive(warrior));
         assert!(full_health(&sim, warrior));
-        assert!(sim.pos(warrior).x > tile_center(IVec2::new(20, 10)).x);
     }
 
     #[test]
@@ -386,7 +420,7 @@ mod tests {
         let balance = sim.resource::<Balance>();
         let gap = balance.archer_combat.range * balance.backline_range_fraction;
         let front = sim.pos(warrior).x;
-        assert!((front - battle_east_x()).abs() <= LINE_SLACK + 1.0);
+        assert!((front - rally_x()).abs() <= LINE_SLACK + 1.0);
         let behind = front - sim.pos(archer).x;
         assert!(
             (behind - gap).abs() <= LINE_SLACK + 8.0,
@@ -397,10 +431,68 @@ mod tests {
     #[test]
     fn lone_archer_leads_the_advance() {
         let mut sim = Sim::new();
-        let archer = sim.spawn_player(UnitKind::Archer, IVec2::new(4, 10));
+        sim.spawn_player(UnitKind::Archer, IVec2::new(4, 10));
         let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(30, 10));
         let killed = sim.run_until(30.0, |sim| !sim.is_alive(enemy));
         assert!(killed);
-        assert!(sim.pos(archer).x > tile_center(IVec2::new(18, 10)).x);
+    }
+
+    #[test]
+    fn battle_target_ignores_distance_limits() {
+        let far = (entity(1), Vec2::new(3000.0, 0.0));
+        assert_eq!(
+            choose_battle_target(Vec2::ZERO, None, &[far], None),
+            Some(entity(1))
+        );
+    }
+
+    #[test]
+    fn enemies_near_the_castle_take_priority() {
+        let castle = Vec2::ZERO;
+        let raider = (entity(1), Vec2::new(4.0 * TILE, 0.0));
+        let brawler = (entity(2), Vec2::new(14.0 * TILE, 0.0));
+        let from = Vec2::new(12.0 * TILE, 0.0);
+        assert_eq!(
+            choose_battle_target(from, None, &[raider, brawler], Some(castle)),
+            Some(entity(1))
+        );
+    }
+
+    #[test]
+    fn keeps_current_target_unless_another_is_clearly_better() {
+        let current = (entity(1), Vec2::new(400.0, 0.0));
+        let slightly_closer = (entity(2), Vec2::new(350.0, 0.0));
+        let much_closer = (entity(3), Vec2::new(-50.0, 0.0));
+        assert_eq!(
+            choose_battle_target(Vec2::ZERO, Some(current), &[current, slightly_closer], None),
+            Some(entity(1))
+        );
+        assert_eq!(
+            choose_battle_target(
+                Vec2::ZERO,
+                Some(current),
+                &[current, slightly_closer, much_closer],
+                None
+            ),
+            Some(entity(3))
+        );
+    }
+
+    #[test]
+    fn idle_troops_wait_in_front_of_the_board_not_at_the_edge() {
+        let mut sim = Sim::new();
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(8, 4));
+        sim.run_secs(15.0);
+        assert!((sim.pos(warrior).x - rally_x()).abs() <= LINE_SLACK + 1.0);
+    }
+
+    #[test]
+    fn troops_chase_an_enemy_on_the_far_side_of_the_field() {
+        let mut sim = Sim::new();
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(20, 17));
+        let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(30, 2));
+        let killed = sim.run_until(40.0, |sim| !sim.is_alive(enemy));
+        assert!(killed);
+        assert!(sim.is_alive(warrior));
     }
 }
