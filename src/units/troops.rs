@@ -113,6 +113,13 @@ pub fn nearest_wounded(
         .copied()
 }
 
+pub fn heal_search_radius(team: Team, sight: f32) -> f32 {
+    match team {
+        Team::Player => f32::INFINITY,
+        _ => sight,
+    }
+}
+
 pub fn splash_victims(
     center: Vec2,
     radius: f32,
@@ -283,7 +290,7 @@ fn guide_monks(
         let mut monk = commands.entity(entity);
         let pos = transform.translation.truncate();
         let reach = balance.combat(UnitKind::Monk).range;
-        let radius = balance.detection_for(UnitKind::Monk);
+        let radius = heal_search_radius(*team, balance.detection_for(UnitKind::Monk));
         let patients: Vec<Patient> = units
             .iter()
             .filter(|(_, other, _, _, _)| *other == team)
@@ -713,5 +720,24 @@ mod tests {
         let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(5, 10));
         sim.run_secs(3.0);
         assert!(full(&sim, enemy));
+    }
+
+    #[test]
+    fn monk_walks_to_heal_a_wounded_ally_beyond_its_sight() {
+        let mut sim = Sim::new();
+        sim.spawn_player(UnitKind::Monk, IVec2::new(4, 10));
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(4, 10));
+        let sight = sim.resource::<Balance>().detection_for(UnitKind::Monk);
+        sim.edit::<Transform>(ally, |t| t.translation.x += sight + 4.0 * TILE);
+        sim.world_mut().entity_mut(ally).remove::<MoveTarget>();
+        wound(&mut sim, ally, 30.0);
+        let healed = sim.run_until(20.0, |sim| current(sim, ally) > 30.0);
+        assert!(healed);
+    }
+
+    #[test]
+    fn only_player_monks_search_the_whole_field() {
+        assert_eq!(heal_search_radius(Team::Player, 100.0), f32::INFINITY);
+        assert_eq!(heal_search_radius(Team::Enemy, 100.0), 100.0);
     }
 }

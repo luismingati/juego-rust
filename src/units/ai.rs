@@ -108,13 +108,9 @@ pub fn hold_line_x(kind: UnitKind, front: Option<f32>, range: f32, fraction: f32
     front.map(|x| x - range * fraction)
 }
 
-pub fn battle_goal(pos: Vec2, hold_x: Option<f32>, east_x: f32) -> Option<Vec2> {
-    let off_line = match hold_x {
-        Some(x) => (pos.x - x.min(east_x)).abs() > LINE_SLACK,
-        None => pos.x < east_x - LINE_SLACK,
-    };
-    let goal_x = hold_x.map_or(east_x, |x| x.min(east_x));
-    off_line.then(|| Vec2::new(goal_x, pos.y))
+pub fn battle_goal(pos: Vec2, hold_x: Option<f32>, rally_x: f32) -> Option<Vec2> {
+    let goal_x = hold_x.unwrap_or(rally_x);
+    ((pos.x - goal_x).abs() > LINE_SLACK).then(|| Vec2::new(goal_x, pos.y))
 }
 
 pub fn needs_new_goal(current: Option<Vec2>, goal: Vec2) -> bool {
@@ -365,10 +361,17 @@ mod tests {
     }
 
     #[test]
-    fn front_liners_march_east_until_the_far_side() {
-        let pos = Vec2::new(0.0, 30.0);
-        assert_eq!(battle_goal(pos, None, 800.0), Some(Vec2::new(800.0, 30.0)));
-        assert_eq!(battle_goal(Vec2::new(795.0, 30.0), None, 800.0), None);
+    fn front_liners_regroup_at_the_rally_line_from_either_side() {
+        let rally = 800.0;
+        assert_eq!(
+            battle_goal(Vec2::new(0.0, 30.0), None, rally),
+            Some(Vec2::new(800.0, 30.0))
+        );
+        assert_eq!(
+            battle_goal(Vec2::new(1400.0, 30.0), None, rally),
+            Some(Vec2::new(800.0, 30.0))
+        );
+        assert_eq!(battle_goal(Vec2::new(795.0, 30.0), None, rally), None);
     }
 
     #[test]
@@ -385,7 +388,7 @@ mod tests {
         assert_eq!(battle_goal(Vec2::new(310.0, 5.0), hold, 800.0), None);
         assert_eq!(
             battle_goal(Vec2::new(0.0, 5.0), Some(2000.0), 800.0),
-            Some(Vec2::new(800.0, 5.0))
+            Some(Vec2::new(2000.0, 5.0))
         );
     }
 
@@ -496,5 +499,27 @@ mod tests {
         let killed = sim.run_until(40.0, |sim| !sim.is_alive(enemy));
         assert!(killed);
         assert!(sim.is_alive(warrior));
+    }
+
+    #[test]
+    fn backliners_follow_front_liners_fighting_beyond_the_rally_line() {
+        let mut sim = Sim::new();
+        sim.spawn_player(UnitKind::Warrior, IVec2::new(16, 10));
+        let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(12, 11));
+        let brute = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(33, 10));
+        sim.edit::<Health>(brute, |h| *h = Health::full(100_000.0));
+        let followed = sim.run_until(20.0, |sim| sim.pos(monk).x > rally_x() + 4.0 * TILE);
+        assert!(followed, "monk stayed at {}", sim.pos(monk).x / TILE);
+    }
+
+    #[test]
+    fn the_whole_army_regroups_at_the_rally_line_after_a_horde() {
+        let mut sim = Sim::new();
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(30, 10));
+        let archer = sim.spawn_player(UnitKind::Archer, IVec2::new(26, 10));
+        sim.run_secs(20.0);
+        assert!((sim.pos(warrior).x - rally_x()).abs() <= LINE_SLACK + 1.0);
+        assert!(sim.pos(archer).x < sim.pos(warrior).x);
+        assert!(rally_x() - sim.pos(archer).x < 6.0 * TILE);
     }
 }
