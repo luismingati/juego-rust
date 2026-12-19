@@ -10,12 +10,13 @@ use crate::map::{TILE, tile_to_world};
 use crate::orders::{Order, OrderKind};
 use crate::selection::{Selected, cursor_world};
 use crate::units::{Faction, Team, UnitKind, spawn_unit};
+use crate::unlocks::Unlocks;
 
 pub struct DebugPlugin;
 
 impl Plugin for DebugPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, spawn_squad_at_cursor);
+        app.add_systems(Update, (spawn_squad_at_cursor, unlock_everything));
         let Ok(path) = std::env::var("JUEGO_SCREENSHOT") else {
             return;
         };
@@ -132,6 +133,14 @@ fn spawn_squad_at_cursor(
     let (camera, camera_transform) = *camera;
     if let Some(center) = cursor_world(&window, camera, camera_transform) {
         spawn_squad(&mut commands, kind, team, center);
+    }
+}
+
+const UNLOCK_ALL_KEY: KeyCode = KeyCode::F5;
+
+fn unlock_everything(keys: Res<ButtonInput<KeyCode>>, mut unlocks: ResMut<Unlocks>) {
+    if keys.just_pressed(UNLOCK_ALL_KEY) && *unlocks != Unlocks::all() {
+        unlocks.unlock_all();
     }
 }
 

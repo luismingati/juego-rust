@@ -21,4 +21,5 @@ pub mod sim;
 pub mod sprites;
 pub mod troops;
 pub mod units;
+pub mod unlocks;
 pub mod waves;

@@ -17,6 +17,7 @@ use crate::orders::{ActiveOrder, Order, OrderKind};
 use crate::rng::GameRng;
 use crate::sprites::YSort;
 use crate::units::{Facing, MoveTarget, Path, Team, Unit, UnitKind, spawn_player_unit};
+use crate::unlocks::Unlocks;
 
 pub struct BuildingsPlugin;
 
@@ -67,16 +68,20 @@ pub enum BuildingKind {
 }
 
 impl BuildingKind {
-    pub const BUILDABLE: [BuildingKind; 2] = [BuildingKind::House, BuildingKind::Barracks];
+    pub const BUILDABLE: [BuildingKind; 4] = [
+        BuildingKind::House,
+        BuildingKind::Barracks,
+        BuildingKind::Archery,
+        BuildingKind::Monastery,
+    ];
 
     pub fn trains(self) -> &'static [UnitKind] {
         match self {
             BuildingKind::Castle => &[UnitKind::Pawn],
-            BuildingKind::Barracks => &[UnitKind::Warrior],
-            BuildingKind::House
-            | BuildingKind::Tower
-            | BuildingKind::Archery
-            | BuildingKind::Monastery => &[],
+            BuildingKind::Barracks => &[UnitKind::Warrior, UnitKind::Lancer],
+            BuildingKind::Archery => &[UnitKind::Archer],
+            BuildingKind::Monastery => &[UnitKind::Monk],
+            BuildingKind::House | BuildingKind::Tower => &[],
         }
     }
 
@@ -339,6 +344,7 @@ fn apply_building_orders(
     mut commands: Commands,
     mut orders: MessageReader<Order>,
     balance: Res<Balance>,
+    unlocks: Res<Unlocks>,
     mut grid: ResMut<Grid>,
     mut stockpile: ResMut<Stockpile>,
     mut rng: ResMut<GameRng>,
@@ -360,7 +366,7 @@ fn apply_building_orders(
             .collect();
         match order.kind {
             OrderKind::Build { kind, tile } => {
-                if !kind.is_buildable() {
+                if !kind.is_buildable() || !unlocks.allows_building(kind) {
                     continue;
                 }
                 let stats = balance.building(kind);
@@ -454,6 +460,7 @@ fn apply_training_orders(
     mut commands: Commands,
     mut orders: MessageReader<Order>,
     balance: Res<Balance>,
+    unlocks: Res<Unlocks>,
     mut stockpile: ResMut<Stockpile>,
     units: Query<&Team, With<Unit>>,
     mut structures: CompletedQuery<Option<&mut TrainingQueue>>,
@@ -474,6 +481,7 @@ fn apply_training_orders(
                 };
                 let cost = balance.training(unit).gold_cost;
                 let accepted = info.kind.can_train(unit)
+                    && unlocks.allows_unit(unit)
                     && stockpile.gold >= cost
                     && queue.items.len() < balance.training_queue_limit
                     && room.has_room();
@@ -753,6 +761,7 @@ mod tests {
     use crate::economy::ResourceKind;
     use crate::map::PropKind;
     use crate::sim::Sim;
+    use crate::unlocks::Unlock;
 
     const SPOT: IVec2 = IVec2::new(12, 6);
 
@@ -1324,6 +1333,96 @@ mod tests {
             !s.has::<Foundation>(house) && !s.has::<Foundation>(barracks)
         });
         assert!(done);
+    }
+
+    fn unlock(sim: &mut Sim, unlock: Unlock) {
+        sim.world_mut().resource_mut::<Unlocks>().unlock(unlock);
+    }
+
+    #[test]
+    fn locked_buildings_and_lancers_are_refused() {
+        let mut sim = Sim::with_balance(plain);
+        let pawn = sim.spawn_player(UnitKind::Pawn, SPOT + IVec2::new(-1, 0));
+        assert!(build(&mut sim, &[pawn], BuildingKind::Archery, SPOT).is_none());
+        assert!(build(&mut sim, &[pawn], BuildingKind::Monastery, SPOT).is_none());
+        assert_eq!(wood(&sim), 200);
+        let barracks = sim.spawn_building(BuildingKind::Barracks, SPOT + IVec2::new(0, 5));
+        train(&mut sim, barracks, UnitKind::Lancer);
+        assert_eq!(queue_len(&sim, barracks), 0);
+        assert_eq!(gold(&sim), 200);
+    }
+
+    #[test]
+    fn unlocked_buildings_get_built() {
+        let mut sim = Sim::with_balance(|b| {
+            plain(b);
+            b.archery.build_secs = 2.0;
+            b.monastery.build_secs = 2.0;
+        });
+        unlock(&mut sim, Unlock::Archery);
+        unlock(&mut sim, Unlock::Monastery);
+        let pawn = sim.spawn_player(UnitKind::Pawn, SPOT + IVec2::new(-1, 0));
+        let other = sim.spawn_player(UnitKind::Pawn, SPOT + IVec2::new(-1, 5));
+        let archery = build(&mut sim, &[pawn], BuildingKind::Archery, SPOT).unwrap();
+        let monastery = build(
+            &mut sim,
+            &[other],
+            BuildingKind::Monastery,
+            SPOT + IVec2::new(0, 5),
+        )
+        .unwrap();
+        let balance = sim.resource::<Balance>();
+        assert_eq!(
+            wood(&sim),
+            200 - balance.archery.wood_cost - balance.monastery.wood_cost
+        );
+        let done = sim.run_until(10.0, |s| {
+            !s.has::<Foundation>(archery) && !s.has::<Foundation>(monastery)
+        });
+        assert!(done);
+        assert!(sim.has::<TrainingQueue>(archery));
+        assert!(sim.has::<TrainingQueue>(monastery));
+    }
+
+    fn trains_after_unlock(trainer: BuildingKind, unit: UnitKind, needs: Unlock) {
+        let mut sim = Sim::with_balance(|b| {
+            plain(b);
+            b.training_mut(unit).train_secs = 1.0;
+        });
+        let building = sim.spawn_building(trainer, SPOT);
+        unlock(&mut sim, needs);
+        train(&mut sim, building, unit);
+        assert_eq!(queue_len(&sim, building), 1);
+        let cost = sim.resource::<Balance>().training(unit).gold_cost;
+        assert_eq!(gold(&sim), 200 - cost);
+        sim.run_secs(2.0);
+        assert_eq!(player_units(&mut sim, unit).len(), 1);
+    }
+
+    #[test]
+    fn barracks_trains_lancers_after_unlock() {
+        trains_after_unlock(BuildingKind::Barracks, UnitKind::Lancer, Unlock::Lancers);
+    }
+
+    #[test]
+    fn archery_trains_archers() {
+        trains_after_unlock(BuildingKind::Archery, UnitKind::Archer, Unlock::Archery);
+    }
+
+    #[test]
+    fn monastery_trains_monks() {
+        trains_after_unlock(BuildingKind::Monastery, UnitKind::Monk, Unlock::Monastery);
+    }
+
+    #[test]
+    fn each_building_trains_only_its_own_units() {
+        assert!(BuildingKind::Barracks.can_train(UnitKind::Warrior));
+        assert!(BuildingKind::Barracks.can_train(UnitKind::Lancer));
+        assert!(!BuildingKind::Barracks.can_train(UnitKind::Archer));
+        assert!(BuildingKind::Archery.can_train(UnitKind::Archer));
+        assert!(!BuildingKind::Archery.can_train(UnitKind::Monk));
+        assert!(BuildingKind::Monastery.can_train(UnitKind::Monk));
+        assert!(!BuildingKind::Monastery.can_train(UnitKind::Lancer));
     }
 
     #[test]
