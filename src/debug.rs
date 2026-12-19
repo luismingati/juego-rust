@@ -4,22 +4,22 @@ use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::PrimaryWindow;
 
-use crate::balance::Balance;
 use crate::buildings::{Building, BuildingKind, spawn_building};
-use crate::camera::MainCamera;
-use crate::card_effects::{CardPicked, PlayerCards};
 use crate::cards::CardId;
-use crate::combat::Health;
-use crate::command_bar::{FallbackCursor, Placement};
+use crate::cards::effects::{CardPicked, PlayerCards};
+use crate::core::balance::Balance;
+use crate::core::grid::Grid;
+use crate::core::orders::{Order, OrderKind};
 use crate::economy::{ResourceKind, Source, Stockpile, nearest_within};
-use crate::grid::Grid;
-use crate::map::{TILE, tile_to_world};
-use crate::orders::{Order, OrderKind};
-use crate::round::{PauseState, RoundState, RunPhase, StartSiegeNow, spawn_wave_group};
-use crate::run_stats::RunStats;
-use crate::selection::{Selected, cursor_world};
+use crate::rounds::run_stats::RunStats;
+use crate::rounds::waves::{EnemySpec, WaveGroup, enemy_modifiers};
+use crate::rounds::{PauseState, RoundState, RunPhase, StartSiegeNow, spawn_wave_group};
+use crate::ui::command_bar::{FallbackCursor, Placement};
+use crate::units::combat::Health;
+use crate::units::selection::{Selected, cursor_world};
 use crate::units::{Faction, Team, UnitKind, spawn_unit};
-use crate::waves::{EnemySpec, WaveGroup, enemy_modifiers};
+use crate::world::camera::MainCamera;
+use crate::world::map::{TILE, tile_to_world};
 
 pub struct DebugPlugin;
 
