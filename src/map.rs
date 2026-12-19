@@ -252,7 +252,7 @@ const SHEEP: PropArt = PropArt {
     fps: 8.0,
 };
 const GOLD: PropArt = PropArt {
-    path: "tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 1.png",
+    path: "tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 6.png",
     frame_size: UVec2::splat(128),
     frames: 1,
     anchor_y: -0.09,

@@ -2,8 +2,9 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::camera::MainCamera;
+use crate::economy::Source;
 use crate::orders::{Order, OrderKind};
-use crate::units::{Team, Unit};
+use crate::units::{Team, Unit, UnitKind};
 
 pub struct SelectionPlugin;
 
@@ -33,6 +34,8 @@ struct DragSelection {
 const CLICK_THRESHOLD: f32 = 6.0;
 const CLICK_RADIUS: f32 = 40.0;
 const BODY_OFFSET: Vec2 = Vec2::new(0.0, 28.0);
+const SOURCE_CLICK_RADIUS: f32 = 48.0;
+const SOURCE_BODY_OFFSET: Vec2 = Vec2::new(0.0, 24.0);
 
 const BOX_COLOR: Color = Color::srgb(1.0, 1.0, 1.0);
 const MARKER_COLOR: Color = Color::srgb(0.45, 1.0, 0.45);
@@ -127,7 +130,8 @@ fn order_move(
     buttons: Res<ButtonInput<MouseButton>>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: CameraQuery,
-    selected: Query<Entity, (With<Selected>, With<Unit>)>,
+    selected: Query<(Entity, &UnitKind), (With<Selected>, With<Unit>)>,
+    sources: Query<(Entity, &Transform), With<Source>>,
     mut orders: MessageWriter<Order>,
 ) {
     if !buttons.just_pressed(MouseButton::Right) {
@@ -137,14 +141,23 @@ fn order_move(
     let Some(target) = cursor_world(&window, camera, camera_transform) else {
         return;
     };
-    let units: Vec<Entity> = selected.iter().collect();
+    let units: Vec<Entity> = selected.iter().map(|(e, _)| e).collect();
     if units.is_empty() {
         return;
     }
-    orders.write(Order {
-        units,
-        kind: OrderKind::Move(target),
-    });
+    let has_pawn = selected.iter().any(|(_, kind)| *kind == UnitKind::Pawn);
+    let clicked_source = closest_within(
+        target,
+        SOURCE_CLICK_RADIUS,
+        sources
+            .iter()
+            .map(|(e, t)| (e, t.translation.truncate() + SOURCE_BODY_OFFSET)),
+    );
+    let kind = match clicked_source {
+        Some(source) if has_pawn => OrderKind::Gather(source),
+        _ => OrderKind::Move(target),
+    };
+    orders.write(Order { units, kind });
 }
 
 fn draw_selection_box(

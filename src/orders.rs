@@ -23,6 +23,7 @@ pub struct Order {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OrderKind {
     Move(Vec2),
+    Gather(Entity),
 }
 
 pub fn formation_offsets(count: usize, spacing: f32) -> Vec<Vec2> {
@@ -64,7 +65,9 @@ fn apply_move_orders(
     units: Query<&Transform, With<Unit>>,
 ) {
     for order in orders.read() {
-        let OrderKind::Move(target) = order.kind;
+        let OrderKind::Move(target) = order.kind else {
+            continue;
+        };
         let positioned: Vec<(Entity, Vec2)> = order
             .units
             .iter()

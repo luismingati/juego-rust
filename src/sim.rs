@@ -4,8 +4,10 @@ use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 
 use crate::balance::Balance;
+use crate::economy::{DropOff, source_for_prop};
 use crate::game::{GameLogicPlugin, Scenario};
 use crate::grid::{Grid, tile_center};
+use crate::map::{PropKind, spawn_prop};
 use crate::orders::{Order, OrderKind};
 use crate::rng::GameRng;
 use crate::units::{MoveTarget, UnitKind, spawn_player_unit};
@@ -85,6 +87,29 @@ impl Sim {
         let entity = spawn_player_unit(&mut commands, kind, pos);
         self.world_mut().flush();
         entity
+    }
+
+    pub fn spawn_prop(&mut self, kind: PropKind, tile: IVec2) -> Entity {
+        let source = source_for_prop(kind, self.world().resource::<Balance>());
+        let entity = self
+            .world_mut()
+            .resource_scope(|world, mut grid: Mut<Grid>| {
+                let mut commands = world.commands();
+                spawn_prop(&mut commands, &mut grid, kind, tile.x as f32, tile.y as f32)
+            });
+        self.world_mut().flush();
+        let mut entity_mut = self.world_mut().entity_mut(entity);
+        if let Some(source) = source {
+            entity_mut.insert(source);
+        }
+        if kind == PropKind::Castle {
+            entity_mut.insert(DropOff);
+        }
+        entity
+    }
+
+    pub fn gather(&mut self, units: &[Entity], source: Entity) {
+        self.order(units, OrderKind::Gather(source));
     }
 
     pub fn block_area(&mut self, min: IVec2, size: IVec2) -> Entity {
