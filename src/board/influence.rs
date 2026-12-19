@@ -245,10 +245,16 @@ impl UpgradeBoost {
     }
 }
 
-pub fn upgrades_affecting(board: &Board, lot: Lot) -> Vec<UpgradeKind> {
+pub fn upgrade_sources(board: &Board, lot: Lot) -> Vec<(Lot, UpgradeKind)> {
     board
         .upgrades()
         .filter(|(origin, kind)| area_lots(kind.shape(), *origin, board.size()).contains(&lot))
+        .collect()
+}
+
+pub fn upgrades_affecting(board: &Board, lot: Lot) -> Vec<UpgradeKind> {
+    upgrade_sources(board, lot)
+        .into_iter()
         .map(|(_, kind)| kind)
         .collect()
 }
