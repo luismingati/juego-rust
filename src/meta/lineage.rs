@@ -232,17 +232,7 @@ pub fn remembered_lineage(profile: &Profile) -> Lineage {
 }
 
 pub fn combined_boost(base: UpgradeBoost, extra: UpgradeBoost) -> UpgradeBoost {
-    UpgradeBoost {
-        damage: base.damage + extra.damage,
-        speed: base.speed + extra.speed,
-        regen: base.regen + extra.regen,
-        health: base.health + extra.health,
-        cadence: base.cadence + extra.cadence,
-        range: base.range + extra.range,
-        revives: base.revives + extra.revives,
-        bounty: base.bounty + extra.bounty,
-        heal: base.heal + extra.heal,
-    }
+    base.plus(extra)
 }
 
 pub fn lineage_squad(squad: Squad, lineage: Lineage, balance: &LineageBalance) -> Squad {

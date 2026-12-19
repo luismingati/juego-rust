@@ -12,6 +12,7 @@ pub mod move_view;
 pub mod pointer;
 pub mod power_discard_view;
 pub mod powers_view;
+pub mod refinement_view;
 pub mod round_view;
 pub mod sheet_view;
 pub mod specialization_view;
@@ -43,7 +44,10 @@ impl Plugin for UiPlugin {
             speed_view::SpeedViewPlugin,
             sheet_view::SheetViewPlugin,
         ))
-        .add_plugins(choice_view::ChoiceViewPlugin);
+        .add_plugins((
+            refinement_view::RefinementViewPlugin,
+            choice_view::ChoiceViewPlugin,
+        ));
     }
 }
 

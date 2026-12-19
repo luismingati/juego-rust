@@ -1,6 +1,7 @@
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
+use crate::board::refinements::offer_refinement;
 use crate::board::{Board, Construction, Squad, set_starting_board};
 use crate::cards::decrees::{Decree, Decrees, repeal_decrees};
 use crate::cards::effects::PlayerCards;
@@ -478,14 +479,22 @@ fn grant_starting_decrees(
     }
 }
 
-fn shape_starting_board(balance: Res<Balance>, loadout: Res<RunLoadout>, mut board: ResMut<Board>) {
+fn shape_starting_board(
+    balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
+    mut rng: ResMut<GameRng>,
+    mut board: ResMut<Board>,
+) {
     let effects = loadout_effects(&loadout, &balance);
     for _ in 0..effects.board_expansions {
         board.expand();
     }
     let raised: Vec<_> = board
         .constructions()
-        .map(|(lot, construction)| (lot, effects.starting_construction(construction)))
+        .map(|(lot, construction)| {
+            let raised = effects.starting_construction(construction);
+            (lot, offer_refinement(raised, &mut rng))
+        })
         .collect();
     for (lot, construction) in raised {
         if board.construction(lot) != Some(construction) {
@@ -889,6 +898,7 @@ mod tests {
 
     #[test]
     fn cornerstone_starts_the_first_construction_at_level_two() {
+        use crate::board::refinements::pending_refinement;
         let plain = run_with(&[]);
         let stone = run_with(&[RelicId::Cornerstone]);
         let levels = |sim: &Sim| -> Vec<u8> {
@@ -902,6 +912,8 @@ mod tests {
             levels(&stone),
             [stone.resource::<Balance>().relics.starting_level]
         );
+        assert!(pending_refinement(&stone.resource::<Board>()).is_some());
+        assert_eq!(pending_refinement(&plain.resource::<Board>()), None);
     }
 
     fn fielded_troops(relics: &[RelicId]) -> usize {

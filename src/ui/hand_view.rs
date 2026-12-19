@@ -6,6 +6,7 @@ use bevy::window::PrimaryWindow;
 
 use crate::board::influence::area_lots;
 use crate::board::levels::can_level_up;
+use crate::board::refinements::{PendingDecision, pending_decision};
 use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_path};
 use crate::board::{Board, Lot, lot_at};
 use crate::buildings::Building;
@@ -23,7 +24,7 @@ use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
-use crate::rounds::{PauseState, RunPhase, StartBattle, battle_blocked};
+use crate::rounds::{PauseState, RunPhase, StartBattle};
 use crate::ui::decrees_view::decree_art;
 use crate::ui::hand_reveal::{
     CardPose, HandReveal, back_display, burst_at, hand_flourishes, pose_transform,
@@ -265,14 +266,8 @@ pub fn level_up_note(card: CardId, board: &Board) -> Option<String> {
 }
 
 pub const CANCEL_HINT: &str = "Clique direito ou Esc cancela";
-pub const SPECIALIZE_FIRST_HINT: &str = "Escolha a Especialização antes de batalhar";
-
-pub fn hand_hint(blocked: bool) -> &'static str {
-    if blocked {
-        SPECIALIZE_FIRST_HINT
-    } else {
-        CANCEL_HINT
-    }
+pub fn hand_hint(pending: Option<PendingDecision>) -> &'static str {
+    pending.map_or(CANCEL_HINT, PendingDecision::hint)
 }
 
 pub fn hovered_area(card: CardId, hovered: Option<Lot>, valid: &[Lot], board: &Board) -> Vec<Lot> {
@@ -840,8 +835,9 @@ fn refresh_hand_bar(
     set_display(&mut bar, *phase.get() == RunPhase::Planning);
     let price = hand.reroll_price(&balance, &loadout);
     set_text(&mut label, reroll_label(price));
-    let blocked = battle_blocked(&board);
-    set_text(&mut hint, hand_hint(blocked));
+    let pending = pending_decision(&board);
+    let blocked = pending.is_some();
+    set_text(&mut hint, hand_hint(pending));
     for (action, mut kit) in &mut buttons {
         match action {
             HandButton::Reroll => set_button_enabled(&mut kit, treasury.gold >= price),
@@ -1274,9 +1270,16 @@ mod tests {
     }
 
     #[test]
-    fn hint_asks_for_the_specialization_when_battle_is_blocked() {
-        assert_eq!(hand_hint(false), CANCEL_HINT);
-        assert_eq!(hand_hint(true), SPECIALIZE_FIRST_HINT);
+    fn hint_asks_for_the_pending_choice_when_battle_is_blocked() {
+        assert_eq!(hand_hint(None), CANCEL_HINT);
+        assert_eq!(
+            hand_hint(Some(PendingDecision::Refinement)),
+            "Escolha o Aprimoramento antes de batalhar"
+        );
+        assert_eq!(
+            hand_hint(Some(PendingDecision::Specialization)),
+            "Escolha a Especialização antes de batalhar"
+        );
     }
 
     #[test]

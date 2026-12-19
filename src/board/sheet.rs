@@ -1,9 +1,8 @@
 use bevy::prelude::*;
 
-use crate::board::influence::{
-    AreaShape, UpgradeBalance, UpgradeKind, area_lots, upgrade_boost, upgrade_sources,
-};
+use crate::board::influence::{AreaShape, UpgradeBalance, UpgradeKind, area_lots, upgrade_sources};
 use crate::board::levels::Specialization;
+use crate::board::refinements::{Refinement, construction_boost, refinement_troops};
 use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade, cross, houses_around};
 use crate::cards::decrees::{
     Decree, DecreeBalance, Decrees, blood_pact_factor, explosion_damage, martyr_heal,
@@ -70,6 +69,8 @@ pub enum SheetAttribute {
     Regen,
     Revives,
     Bounty,
+    Weight,
+    Healing,
     LeaderHealth,
     WoundedDamage,
     DamagePerLoss,
@@ -89,6 +90,8 @@ impl SheetAttribute {
             Self::Regen => "Regeneração",
             Self::Revives => "Retornos",
             Self::Bounty => "Ouro por abate",
+            Self::Weight => "Peso",
+            Self::Healing => "Cura",
             Self::LeaderHealth => "Vida do líder",
             Self::WoundedDamage => "Dano ferido",
             Self::DamagePerLoss => "Dano por baixa",
@@ -104,12 +107,15 @@ impl SheetAttribute {
             | Self::Speed
             | Self::Cadence
             | Self::Range
+            | Self::Healing
             | Self::LeaderHealth
             | Self::WoundedDamage
             | Self::DamagePerLoss => percent(total),
             Self::Regen => format!("+{}/s", total.round() as i32),
             Self::DeathBlast | Self::DeathHeal => format!("{}", total.round() as i32),
-            Self::Troops | Self::Revives | Self::Bounty => format!("+{}", total.round() as i32),
+            Self::Troops | Self::Revives | Self::Bounty | Self::Weight => {
+                format!("+{}", total.round() as i32)
+            }
         }
     }
 }
@@ -280,6 +286,24 @@ fn add_upgrades(list: &mut EffectList, board: &Board, lot: Lot, kind: Constructi
     }
 }
 
+fn refinement_attribute(refinement: Refinement) -> SheetAttribute {
+    match refinement {
+        Refinement::ExtraTroop => SheetAttribute::Troops,
+        Refinement::Health => SheetAttribute::Health,
+        Refinement::Weight => SheetAttribute::Weight,
+        Refinement::Damage => SheetAttribute::Damage,
+        Refinement::Cadence => SheetAttribute::Cadence,
+        Refinement::Reach => SheetAttribute::Range,
+        Refinement::Healing => SheetAttribute::Healing,
+    }
+}
+
+fn add_refinement(list: &mut EffectList, refinement: Option<Refinement>) {
+    if let Some(refinement) = refinement {
+        list.add(refinement_attribute(refinement), refinement.name(), None);
+    }
+}
+
 fn squad_decrees(troop: UnitKind) -> Vec<(Decree, SheetAttribute)> {
     let mut decrees = vec![
         (Decree::Recruitment, SheetAttribute::Troops),
@@ -321,11 +345,17 @@ fn fill_totals(
     lot: Lot,
     balance: &Balance,
 ) {
-    let boost = upgrade_boost(board, lot, &balance.board.upgrades);
+    let boost = construction_boost(board, lot, &balance.board);
     let housing = houses_around(board, lot) * balance.board.house_bonus;
     let recruits = decrees.count(Decree::Recruitment) * balance.decrees.recruitment_troops;
+    let refined = board.construction(lot).map_or(0, |construction| {
+        refinement_troops(construction, &balance.board.refinements)
+    });
     let totals = [
-        (SheetAttribute::Troops, (housing + recruits) as f32),
+        (
+            SheetAttribute::Troops,
+            (housing + recruits + refined) as f32,
+        ),
         (SheetAttribute::Damage, boost.damage),
         (SheetAttribute::Health, boost.health),
         (SheetAttribute::Speed, boost.speed),
@@ -334,6 +364,8 @@ fn fill_totals(
         (SheetAttribute::Regen, boost.regen),
         (SheetAttribute::Revives, boost.revives as f32),
         (SheetAttribute::Bounty, boost.bounty as f32),
+        (SheetAttribute::Weight, boost.weight),
+        (SheetAttribute::Healing, boost.heal),
     ];
     for (attribute, total) in totals {
         list.set_total(attribute, total);
@@ -376,13 +408,14 @@ pub fn building_sheet(
         add_decrees(&mut list, decrees, troop);
     }
     add_upgrades(&mut list, board, lot, construction.kind);
+    add_refinement(&mut list, construction.refinement.chosen());
     fill_totals(&mut list, board, decrees, lot, balance);
     let effects = list.finish();
     Some(BuildingSheet {
         kind: construction.kind,
         level: construction.level,
         specialization: construction.specialization,
-        refinement: None,
+        refinement: construction.refinement.chosen().map(Refinement::name),
         legendary: None,
         sources: origin_lots(&effects),
         effects,
@@ -485,6 +518,7 @@ mod tests {
     use super::*;
     use crate::board::influence::upgrade_boost;
     use crate::board::levels::Specialization;
+    use crate::board::refinements::{Refinement, RefinementSlot};
     use crate::board::{Construction, ConstructionKind, squad_for};
     use crate::cards::decrees::{Decree, recruited};
     use crate::units::UnitKind;
@@ -586,6 +620,56 @@ mod tests {
                 "Regeneração +3/s Altar",
             ]
         );
+    }
+
+    fn refined(kind: ConstructionKind, refinement: Refinement) -> Construction {
+        Construction {
+            refinement: RefinementSlot::Chosen(refinement),
+            ..Construction::at_level(kind, 2)
+        }
+    }
+
+    #[test]
+    fn the_refinement_shows_in_the_title_and_adds_to_its_attribute_line() {
+        let mut board = barracks_between_two_forges();
+        board.place(
+            Lot::new(1, 1),
+            refined(ConstructionKind::Barracks, Refinement::Health),
+        );
+        board.place_upgrade(Lot::new(1, 2), UpgradeKind::Wall);
+        let balance = Balance::default();
+        let lot = Lot::new(1, 1);
+        let sheet = building_sheet(&board, &Decrees::default(), lot, &balance).expect("sheet");
+        assert_eq!(sheet.title(), "Quartel · Nível 2 · Armadura");
+        assert_eq!(
+            sheet.effect_lines(),
+            vec!["Dano +50% Forja ×2", "Vida +60% Muralha, Armadura"]
+        );
+        let squad = squad_for(&board, lot, &balance.board).expect("squad");
+        assert_eq!(sheet.total(SheetAttribute::Health), squad.boost.health);
+        board.place(
+            lot,
+            refined(ConstructionKind::Barracks, Refinement::ExtraTroop),
+        );
+        let sheet = building_sheet(&board, &Decrees::default(), lot, &balance).expect("sheet");
+        assert_eq!(sheet.effect_lines()[0], "Tropas +1 Reforço");
+        board.place(lot, refined(ConstructionKind::Barracks, Refinement::Weight));
+        let sheet = building_sheet(&board, &Decrees::default(), lot, &balance).expect("sheet");
+        assert!(
+            sheet
+                .effect_lines()
+                .contains(&"Peso +2 Muralha de escudos".to_string())
+        );
+    }
+
+    #[test]
+    fn a_refined_tower_shows_its_bonus() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        let lot = Lot::new(0, 0);
+        board.place(lot, refined(ConstructionKind::Tower, Refinement::Reach));
+        let sheet =
+            building_sheet(&board, &Decrees::default(), lot, &Balance::default()).expect("sheet");
+        assert_eq!(sheet.effect_lines(), vec!["Alcance +20% Alcance longo"]);
     }
 
     #[test]
