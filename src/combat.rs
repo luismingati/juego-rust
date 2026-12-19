@@ -5,22 +5,31 @@ use crate::balance::Balance;
 use crate::game::GameSet;
 use crate::orders::{Order, OrderKind};
 use crate::sprites::Sheet;
-use crate::units::{AttackPose, Facing, Team, Unit, UnitAnim, UnitKind, unit_anim_duration};
+use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
 
 pub struct CombatPlugin;
 
 impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<Strike>()
+        app.add_message::<Swing>()
+            .add_message::<Strike>()
             .add_message::<UnitDied>()
             .add_observer(equip_new_unit)
-            .add_systems(FixedUpdate, apply_combat_orders.in_set(GameSet::Orders))
-            .add_systems(
+            .configure_sets(
                 FixedUpdate,
-                (tick_cooldowns, resolve_attacks, apply_strikes)
+                (CombatStep::Resolve, CombatStep::Deliver, CombatStep::Apply)
                     .chain()
                     .in_set(GameSet::Combat),
             )
+            .add_systems(FixedUpdate, apply_combat_orders.in_set(GameSet::Orders))
+            .add_systems(
+                FixedUpdate,
+                (tick_cooldowns, resolve_attacks)
+                    .chain()
+                    .in_set(CombatStep::Resolve),
+            )
+            .add_systems(FixedUpdate, deliver_melee.in_set(CombatStep::Deliver))
+            .add_systems(FixedUpdate, apply_strikes.in_set(CombatStep::Apply))
             .add_systems(FixedUpdate, despawn_dead.in_set(GameSet::Cleanup));
     }
 }
@@ -39,6 +48,30 @@ impl Plugin for CombatViewPlugin {
                 sync_health_bars,
             ),
         );
+    }
+}
+
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CombatStep {
+    Resolve,
+    Deliver,
+    Apply,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttackStyle {
+    Melee,
+    Sweep,
+    Projectile,
+    Unarmed,
+}
+
+pub fn attack_style(kind: UnitKind) -> AttackStyle {
+    match kind {
+        UnitKind::Pawn | UnitKind::Warrior => AttackStyle::Melee,
+        UnitKind::Lancer => AttackStyle::Sweep,
+        UnitKind::Archer => AttackStyle::Projectile,
+        UnitKind::Monk => AttackStyle::Unarmed,
     }
 }
 
@@ -86,6 +119,16 @@ pub struct Returning;
 
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Holding;
+
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct Swing {
+    pub attacker: Entity,
+    pub kind: UnitKind,
+    pub target: Entity,
+    pub from: Vec2,
+    pub to: Vec2,
+    pub damage: f32,
+}
 
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub struct Strike {
@@ -183,9 +226,9 @@ fn resolve_attacks(
         &mut Facing,
     )>,
     targets: Query<(&Team, &Transform), With<Health>>,
-    mut strikes: MessageWriter<Strike>,
+    mut swings: MessageWriter<Swing>,
 ) {
-    let mut hits = Vec::new();
+    let mut started = Vec::new();
     for (entity, kind, team, target, transform, mut cooldown, mut facing) in &mut attackers {
         let Ok((target_team, target_transform)) = targets.get(target.0) else {
             continue;
@@ -203,12 +246,28 @@ fn resolve_attacks(
         if (to.x - from.x).abs() > f32::EPSILON {
             facing.left = to.x < from.x;
         }
-        hits.push(Strike {
+        started.push(Swing {
             attacker: entity,
+            kind: *kind,
             target: target.0,
+            from,
+            to,
             damage: stats.damage,
         });
     }
+    swings.write_batch(started);
+}
+
+fn deliver_melee(mut swings: MessageReader<Swing>, mut strikes: MessageWriter<Strike>) {
+    let hits: Vec<Strike> = swings
+        .read()
+        .filter(|swing| attack_style(swing.kind) == AttackStyle::Melee)
+        .map(|swing| Strike {
+            attacker: swing.attacker,
+            target: swing.target,
+            damage: swing.damage,
+        })
+        .collect();
     strikes.write_batch(hits);
 }
 
@@ -262,7 +321,7 @@ const PLAYER_BAR_COLOR: Color = Color::srgb(0.35, 0.85, 0.35);
 const ENEMY_BAR_COLOR: Color = Color::srgb(0.9, 0.25, 0.2);
 
 #[derive(Component)]
-struct EffectLifetime(Timer);
+pub struct EffectLifetime(pub Timer);
 
 #[derive(Component)]
 struct HealthBar {
@@ -270,19 +329,11 @@ struct HealthBar {
     fill: Entity,
 }
 
-fn start_attack_pose(
-    mut commands: Commands,
-    mut strikes: MessageReader<Strike>,
-    attackers: Query<&UnitKind>,
-) {
-    for strike in strikes.read() {
-        let Ok(kind) = attackers.get(strike.attacker) else {
-            continue;
-        };
-        let duration = unit_anim_duration(*kind, UnitAnim::Attack);
+fn start_attack_pose(mut commands: Commands, mut swings: MessageReader<Swing>) {
+    for swing in swings.read() {
         commands
-            .entity(strike.attacker)
-            .try_insert(AttackPose(Timer::from_seconds(duration, TimerMode::Once)));
+            .entity(swing.attacker)
+            .try_insert(AttackPose::new(swing.kind, swing.to - swing.from));
     }
 }
 
@@ -292,7 +343,7 @@ fn finish_attack_pose(
     mut query: Query<(Entity, &mut AttackPose)>,
 ) {
     for (entity, mut pose) in &mut query {
-        if pose.0.tick(time.delta()).is_finished() {
+        if pose.timer.tick(time.delta()).is_finished() {
             commands.entity(entity).remove::<AttackPose>();
         }
     }

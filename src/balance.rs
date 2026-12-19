@@ -27,8 +27,17 @@ pub struct GatherStats {
 pub struct Balance {
     pub pawn: UnitStats,
     pub warrior: UnitStats,
+    pub lancer: UnitStats,
+    pub archer: UnitStats,
+    pub monk: UnitStats,
     pub pawn_combat: CombatStats,
     pub warrior_combat: CombatStats,
+    pub lancer_combat: CombatStats,
+    pub archer_combat: CombatStats,
+    pub monk_combat: CombatStats,
+    pub lancer_sweep_half_width: f32,
+    pub arrow_speed: f32,
+    pub monk_heal: f32,
     pub detection_radius: f32,
     pub leash_radius: f32,
     pub target_keep_factor: f32,
@@ -49,6 +58,9 @@ impl Default for Balance {
         Self {
             pawn: UnitStats { speed: 170.0 },
             warrior: UnitStats { speed: 150.0 },
+            lancer: UnitStats { speed: 140.0 },
+            archer: UnitStats { speed: 150.0 },
+            monk: UnitStats { speed: 140.0 },
             pawn_combat: CombatStats {
                 max_health: 40.0,
                 damage: 0.0,
@@ -61,6 +73,27 @@ impl Default for Balance {
                 range: TILE,
                 attack_interval: 1.0,
             },
+            lancer_combat: CombatStats {
+                max_health: 100.0,
+                damage: 20.0,
+                range: 1.75 * TILE,
+                attack_interval: 1.5,
+            },
+            archer_combat: CombatStats {
+                max_health: 60.0,
+                damage: 8.0,
+                range: 5.5 * TILE,
+                attack_interval: 1.2,
+            },
+            monk_combat: CombatStats {
+                max_health: 70.0,
+                damage: 0.0,
+                range: 2.5 * TILE,
+                attack_interval: 1.5,
+            },
+            lancer_sweep_half_width: 0.45 * TILE,
+            arrow_speed: 640.0,
+            monk_heal: 9.0,
             detection_radius: 5.0 * TILE,
             leash_radius: 6.0 * TILE,
             target_keep_factor: 1.5,
@@ -96,6 +129,9 @@ impl Balance {
         match kind {
             UnitKind::Pawn => &self.pawn,
             UnitKind::Warrior => &self.warrior,
+            UnitKind::Lancer => &self.lancer,
+            UnitKind::Archer => &self.archer,
+            UnitKind::Monk => &self.monk,
         }
     }
 
@@ -119,6 +155,9 @@ impl Balance {
         match kind {
             UnitKind::Pawn => &mut self.pawn,
             UnitKind::Warrior => &mut self.warrior,
+            UnitKind::Lancer => &mut self.lancer,
+            UnitKind::Archer => &mut self.archer,
+            UnitKind::Monk => &mut self.monk,
         }
     }
 
@@ -126,6 +165,9 @@ impl Balance {
         match kind {
             UnitKind::Pawn => &self.pawn_combat,
             UnitKind::Warrior => &self.warrior_combat,
+            UnitKind::Lancer => &self.lancer_combat,
+            UnitKind::Archer => &self.archer_combat,
+            UnitKind::Monk => &self.monk_combat,
         }
     }
 
@@ -133,6 +175,45 @@ impl Balance {
         match kind {
             UnitKind::Pawn => &mut self.pawn_combat,
             UnitKind::Warrior => &mut self.warrior_combat,
+            UnitKind::Lancer => &mut self.lancer_combat,
+            UnitKind::Archer => &mut self.archer_combat,
+            UnitKind::Monk => &mut self.monk_combat,
         }
+    }
+
+    pub fn detection_for(&self, kind: UnitKind) -> f32 {
+        match kind {
+            UnitKind::Archer => self.detection_radius.max(self.archer_combat.range),
+            _ => self.detection_radius,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn archer_detects_at_least_as_far_as_it_shoots() {
+        let mut balance = Balance::default();
+        balance.archer_combat.range = balance.detection_radius * 2.0;
+        assert_eq!(
+            balance.detection_for(UnitKind::Archer),
+            balance.archer_combat.range
+        );
+        balance.archer_combat.range = balance.detection_radius / 2.0;
+        assert_eq!(
+            balance.detection_for(UnitKind::Archer),
+            balance.detection_radius
+        );
+    }
+
+    #[test]
+    fn other_troops_use_the_shared_detection_radius() {
+        let balance = Balance::default();
+        assert_eq!(
+            balance.detection_for(UnitKind::Lancer),
+            balance.detection_radius
+        );
     }
 }
