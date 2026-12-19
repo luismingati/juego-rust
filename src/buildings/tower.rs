@@ -29,8 +29,9 @@ const MUZZLE_HEIGHT: f32 = 1.5 * TILE;
 
 pub fn target_priority(role: Role) -> u8 {
     match role {
-        Role::Besieger => 0,
-        Role::Common => 1,
+        Role::Runner => 0,
+        Role::Besieger => 1,
+        Role::Common => 2,
     }
 }
 
@@ -176,7 +177,25 @@ mod tests {
     }
 
     #[test]
-    fn besiegers_outrank_common_enemies() {
+    fn tower_target_shoots_runners_before_besiegers_and_the_nearest_enemy() {
+        let candidates = [
+            (entity(1), Vec2::new(20.0, 0.0), Role::Common),
+            (entity(2), Vec2::new(40.0, 0.0), Role::Besieger),
+            (entity(3), Vec2::new(90.0, 0.0), Role::Runner),
+        ];
+        assert_eq!(
+            tower_target(Vec2::ZERO, 100.0, candidates).map(|t| t.0),
+            Some(entity(3))
+        );
+        assert_eq!(
+            tower_target(Vec2::ZERO, 60.0, candidates).map(|t| t.0),
+            Some(entity(2))
+        );
+    }
+
+    #[test]
+    fn runners_outrank_besiegers_who_outrank_common_enemies() {
+        assert!(target_priority(Role::Runner) < target_priority(Role::Besieger));
         assert!(target_priority(Role::Besieger) < target_priority(Role::Common));
     }
 

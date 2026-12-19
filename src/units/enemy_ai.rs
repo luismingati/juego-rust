@@ -10,9 +10,10 @@ use crate::game::GameSet;
 use crate::units::ai::{choose_target, needs_repath, sight_for};
 use crate::units::combat::{Health, LastAttacker, Target, in_range};
 use crate::units::role::Role;
+use crate::units::runner::{Flank, flank_waypoint};
 use crate::units::troops::HealTarget;
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
-use crate::world::map::Footprint;
+use crate::world::map::{Footprint, walkable_rect};
 
 pub struct EnemyAiPlugin;
 
@@ -70,6 +71,7 @@ impl SiegeGoals {
         match role {
             Role::Common => self.tower.or(self.castle),
             Role::Besieger => self.tower.or(self.building).or(self.castle),
+            Role::Runner => self.castle,
         }
     }
 
@@ -236,6 +238,68 @@ impl Siege<'_> {
     }
 }
 
+struct Errand<'a> {
+    pos: Vec2,
+    reach: f32,
+    target: Option<Entity>,
+    move_target: Option<Vec2>,
+    march: Option<&'a March>,
+    breach: Option<Breach>,
+}
+
+impl Siege<'_> {
+    fn run_for_the_castle(
+        &self,
+        unit: &mut EntityCommands,
+        errand: Errand,
+        blockers: &[Vec2],
+        flank: Flank,
+    ) {
+        let Some(castle) = self.castle() else {
+            if errand.target.is_some() {
+                unit.remove::<Target>();
+            }
+            return;
+        };
+        let Some(chosen) = siege_target(None, None, Some(castle.entity), errand.breach)
+            .and_then(|chosen| self.structure(chosen))
+        else {
+            return;
+        };
+        if errand.target != Some(chosen.entity) {
+            unit.insert(Target(chosen.entity));
+        }
+        let rect = footprint_rect(&chosen.footprint);
+        let in_reach = distance_to_rect(errand.pos, rect) <= errand.reach;
+        let detour = (!in_reach)
+            .then(|| flank_waypoint(errand.pos, rect.center(), blockers, flank))
+            .flatten();
+        if let Some(waypoint) = detour {
+            if needs_repath(errand.move_target, waypoint) {
+                unit.insert(MoveTarget(waypoint));
+            }
+            if errand.march.is_some() {
+                unit.remove::<March>();
+            }
+            return;
+        }
+        let approach = self.advance_on(
+            unit,
+            errand.pos,
+            chosen,
+            errand.reach,
+            errand.move_target,
+            errand.march,
+        );
+        if !matches!(approach, Approach::Blocked) {
+            return;
+        }
+        if let Some(found) = self.breach_toward(errand.pos, castle) {
+            unit.insert((found, Target(found.obstacle)));
+        }
+    }
+}
+
 type EnemyBrain<'a> = (
     Entity,
     &'a UnitKind,
@@ -281,6 +345,8 @@ fn guide_enemies(
         balance: &balance,
         structures: &structures,
     };
+    let blockers: Vec<Vec2> = players.iter().map(|(_, pos)| *pos).collect();
+    let flank = Flank::new(balance.unit_radius, walkable_rect());
     let dt = time.delta_secs();
     for (
         entity,
@@ -330,12 +396,25 @@ fn guide_enemies(
             unit.remove::<Breach>();
         }
 
+        let role = role.copied().unwrap_or_default();
+        if role == Role::Runner {
+            let errand = Errand {
+                pos,
+                reach: stats.range,
+                target: target.map(|t| t.0),
+                move_target,
+                march,
+                breach: valid_breach,
+            };
+            siege.run_for_the_castle(&mut unit, errand, &blockers, flank);
+            continue;
+        }
+
         let sight = sight_for(&balance, *kind);
         let position_of = |wanted: Entity| players.iter().copied().find(|(e, _)| *e == wanted);
         let current = target.and_then(|t| position_of(t.0));
         let retaliation = attacker.and_then(|a| position_of(a.0)).map(|(e, _)| e);
         let foe = choose_target(pos, sight, current, &players, retaliation);
-        let role = role.copied().unwrap_or_default();
         let goals = SiegeGoals {
             tower: nearest_tower(pos, sight.detection, &structures),
             building: (role == Role::Besieger)
