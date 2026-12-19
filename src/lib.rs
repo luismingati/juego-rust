@@ -15,6 +15,8 @@ pub mod grid;
 pub mod hud;
 pub mod map;
 pub mod orders;
+pub mod powers;
+pub mod powers_view;
 pub mod repair;
 pub mod rng;
 pub mod selection;

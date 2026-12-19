@@ -9,6 +9,7 @@ use crate::economy::{Carrying, Gathering, ResourceKind, pawn_anim};
 use crate::game::{GameSet, Scenario};
 use crate::grid::{Grid, tile_center, world_to_tile};
 use crate::map::{tile_to_world, walkable_rect};
+use crate::powers::{WarCryBuff, speed_factor};
 use crate::repair::Repairing;
 use crate::sprites::{FrameAnimation, Sheet, YSort};
 
@@ -213,10 +214,17 @@ fn follow_paths(
     mut commands: Commands,
     time: Res<Time>,
     balance: Res<Balance>,
-    mut query: Query<(Entity, &UnitKind, &mut Path, &mut Transform, &mut Facing)>,
+    mut query: Query<(
+        Entity,
+        &UnitKind,
+        &mut Path,
+        &mut Transform,
+        &mut Facing,
+        Option<&WarCryBuff>,
+    )>,
 ) {
-    for (entity, kind, mut path, mut transform, mut facing) in &mut query {
-        let mut budget = balance.unit(*kind).speed * time.delta_secs();
+    for (entity, kind, mut path, mut transform, mut facing, buff) in &mut query {
+        let mut budget = balance.unit(*kind).speed * speed_factor(buff) * time.delta_secs();
         let mut pos = transform.translation.truncate();
         let start = pos;
         while budget > 0.0 {

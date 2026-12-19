@@ -4,6 +4,7 @@ use bevy::sprite::Anchor;
 use crate::balance::Balance;
 use crate::game::GameSet;
 use crate::orders::{Order, OrderKind};
+use crate::powers::{WarCryBuff, damage_factor};
 use crate::sprites::Sheet;
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
 
@@ -224,12 +225,13 @@ fn resolve_attacks(
         &Transform,
         &mut AttackCooldown,
         &mut Facing,
+        Option<&WarCryBuff>,
     )>,
     targets: Query<(&Team, &Transform), With<Health>>,
     mut swings: MessageWriter<Swing>,
 ) {
     let mut started = Vec::new();
-    for (entity, kind, team, target, transform, mut cooldown, mut facing) in &mut attackers {
+    for (entity, kind, team, target, transform, mut cooldown, mut facing, buff) in &mut attackers {
         let Ok((target_team, target_transform)) = targets.get(target.0) else {
             continue;
         };
@@ -252,7 +254,7 @@ fn resolve_attacks(
             target: target.0,
             from,
             to,
-            damage: stats.damage,
+            damage: stats.damage * damage_factor(buff),
         });
     }
     swings.write_batch(started);
