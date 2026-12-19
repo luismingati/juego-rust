@@ -283,6 +283,7 @@ fn run_discard_demo(
     mut hand: ResMut<Hand>,
     mut cards: ResMut<PlayerCards>,
     mut choice: ResMut<DiscardChoice>,
+    mut reveal: ResMut<crate::ui::hand_reveal::HandReveal>,
 ) {
     *frame += 1;
     if *frame != DEMO_FRAME {
@@ -294,6 +295,7 @@ fn run_discard_demo(
             .take_power(power, balance.cards.max_power_slots);
     }
     *hand = Hand::dealt(vec![CardId::Explosion, CardId::Archery, CardId::GoldChest]);
+    *reveal = crate::ui::hand_reveal::HandReveal::settled(&hand);
     choice.0 = Some(0);
 }
 
