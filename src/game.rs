@@ -49,6 +49,7 @@ impl Plugin for GameLogicPlugin {
                 crate::ai::AiPlugin,
                 crate::troops::TroopsPlugin,
                 crate::unlocks::UnlocksPlugin,
+                crate::card_effects::CardEffectsPlugin,
                 crate::tower::TowerPlugin,
                 crate::repair::RepairPlugin,
             ));
