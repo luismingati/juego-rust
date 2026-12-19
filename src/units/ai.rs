@@ -13,12 +13,12 @@ use crate::units::backline::{
 };
 use crate::units::combat::{Health, Target, are_enemies, in_range};
 use crate::units::formation::{
-    FormationBalance, Member, Rank, Slot, clash_center, dress_then_advance, form_line, line_spot,
-    threat_around,
+    FormationBalance, Member, Rank, Slot, clash_center, line_spot, place_line, threat_around,
 };
 use crate::units::interception::{Zone, most_pressing};
+use crate::units::outflank::{Outflank, spare_move};
 use crate::units::role::Role;
-use crate::units::runner::runner_in_reach;
+use crate::units::runner::{Flank, runner_in_reach};
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
 use crate::world::map::{TILE, walkable_rect};
 
@@ -220,11 +220,20 @@ pub fn slot_goal(pos: Vec2, slot: Vec2, slack: f32) -> Option<Vec2> {
     (!in_range(pos, slot, slack)).then_some(slot)
 }
 
-fn front_line_slots(
-    snapshot: &[Snapshot],
-    castle: Option<Vec2>,
-    balance: &Balance,
-) -> HashMap<Entity, Option<Slot>> {
+struct FrontLine {
+    slots: HashMap<Entity, Option<Slot>>,
+    clashing: bool,
+}
+
+impl FrontLine {
+    fn is_spare(&self, entity: Entity) -> bool {
+        self.slots
+            .get(&entity)
+            .is_some_and(|slot| slot.is_none_or(|s| s.rank == Rank::Reserve))
+    }
+}
+
+fn front_line_slots(snapshot: &[Snapshot], castle: Option<Vec2>, balance: &Balance) -> FrontLine {
     let rules = &balance.formation;
     let mut members: Vec<(Entity, Member)> = snapshot
         .iter()
@@ -259,16 +268,24 @@ fn front_line_slots(
     let spot = line_spot(rally, threat, clash, rules);
     let field = (walkable_rect().min.y, walkable_rect().max.y);
     let only_members: Vec<Member> = members.iter().map(|(_, m)| *m).collect();
-    let formation = if threat.is_some() && clash.is_none() {
-        dress_then_advance(&only_members, spot, rules, field)
-    } else {
-        form_line(&only_members, spot, rules, field)
-    };
-    members
+    let advancing = threat.is_some() && clash.is_none();
+    let formation = place_line(&only_members, spot, advancing, rules, field);
+    FrontLine {
+        slots: members
+            .into_iter()
+            .zip(formation.slots)
+            .map(|((entity, _), slot)| (entity, slot))
+            .collect(),
+        clashing: clash.is_some(),
+    }
+}
+
+fn opposing_ranks(snapshot: &[Snapshot], team: Team, castle: Option<Vec2>) -> (Foes, Foes) {
+    let (chased, _) = enemies_of(snapshot, team, castle);
+    let kind_of = |entity: Entity| snapshot.iter().find(|s| s.entity == entity).map(|s| s.kind);
+    chased
         .into_iter()
-        .zip(formation.slots)
-        .map(|((entity, _), slot)| (entity, slot))
-        .collect()
+        .partition(|(entity, _)| kind_of(*entity).is_some_and(|kind| !is_front_liner(kind)))
 }
 
 fn think(
@@ -302,7 +319,9 @@ fn think(
             .map(|s| (s.entity, s.pos))
     };
     let front = player_front_line(snapshot.iter().map(|s| (s.team, s.kind, s.pos)));
-    let slots = front_line_slots(&snapshot, castle, &balance);
+    let line = front_line_slots(&snapshot, castle, &balance);
+    let (backline, wall) = opposing_ranks(&snapshot, Team::Player, castle);
+    let flank = Flank::new(balance.unit_radius, walkable_rect());
     let field = backline_field(&snapshot, castle, &balance);
     let targets: HashMap<Entity, Entity> = brains
         .iter()
@@ -348,6 +367,13 @@ fn think(
             continue;
         }
         let found = |chosen: Entity| (chosen, position_of(chosen).map_or(pos, |(_, p)| p));
+        if line.is_spare(entity)
+            && !rescues.contains_key(&entity)
+            && let Some(order) = spare_move(pos, line.clashing, &backline, &wall, flank)
+        {
+            follow_outflank(&mut unit, pos, order, stats.range, move_target);
+            continue;
+        }
         if is_front_liner(*kind)
             && let Some(foe) = contact_target(pos, current, &enemies, balance.clash.contact_reach)
         {
@@ -365,7 +391,7 @@ fn think(
                     .and_then(position_of)
                     .is_some_and(|(_, at)| in_range(pos, at, balance.formation.step_in_reach))
         };
-        if let Some(Some(slot)) = slots.get(&entity)
+        if let Some(Some(slot)) = line.slots.get(&entity)
             && !stepping_in(slot)
         {
             match chosen {
@@ -437,7 +463,7 @@ fn rescue_orders(
         .collect()
 }
 
-fn shoot_and_back_away(
+pub fn shoot_and_back_away(
     unit: &mut EntityCommands,
     current: Option<&Target>,
     shot: Option<Entity>,
@@ -464,7 +490,7 @@ fn shoot_and_back_away(
     }
 }
 
-fn steer_to_slot(
+pub fn steer_to_slot(
     unit: &mut EntityCommands,
     pos: Vec2,
     slot: Vec2,
@@ -522,7 +548,25 @@ fn strike_in_place(
     }
 }
 
-fn engage(
+pub fn follow_outflank(
+    unit: &mut EntityCommands,
+    pos: Vec2,
+    order: Outflank,
+    range: f32,
+    move_target: Option<Vec2>,
+) {
+    match order {
+        Outflank::Around { waypoint, prey } => {
+            unit.insert(Target(prey));
+            if needs_repath(move_target, waypoint) {
+                unit.insert(MoveTarget(waypoint));
+            }
+        }
+        Outflank::Strike { prey, at } => engage(unit, pos, (prey, at), range, move_target),
+    }
+}
+
+pub fn engage(
     unit: &mut EntityCommands,
     pos: Vec2,
     (target, target_pos): (Entity, Vec2),
@@ -796,7 +840,7 @@ mod tests {
         let mut sim = Sim::with_balance(|b| b.detection_radius = TILE);
         sim.spawn_player(UnitKind::Warrior, IVec2::new(16, 10));
         let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(12, 11));
-        let brute = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(28, 10));
+        let brute = sim.spawn_enemy(UnitKind::Monk, IVec2::new(28, 10));
         sim.edit::<Health>(brute, |h| *h = Health::full(100_000.0));
         let followed = sim.run_until(20.0, |sim| sim.pos(monk).x > rally_x() + 1.5 * TILE);
         assert!(followed, "monk stayed at {}", sim.pos(monk).x / TILE);

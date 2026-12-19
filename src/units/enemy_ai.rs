@@ -7,12 +7,19 @@ use crate::core::grid::{
     world_to_tile,
 };
 use crate::game::GameSet;
-use crate::units::ai::{choose_target, needs_repath, sight_for};
+use crate::units::ai::{
+    choose_target, contact_target, engage, follow_outflank, hold_line_x, is_front_liner,
+    needs_repath, shoot_and_back_away, sight_for, steer_to_battle_line, steer_to_slot,
+};
+use crate::units::backline::{ArcherAim, archer_target, nearest_threat, retreat_point};
 use crate::units::combat::{Health, LastAttacker, Target, in_range};
+use crate::units::enemy_line::{ENEMY_SIDE, EnemyLines, Fighter, LineGroup, plan_enemy_lines};
+use crate::units::formation::Rank;
+use crate::units::outflank::spare_move;
 use crate::units::role::Role;
 use crate::units::runner::{Flank, flank_waypoint};
 use crate::units::troops::HealTarget;
-use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
+use crate::units::{MoveTarget, Pace, Path, Team, Unit, UnitKind};
 use crate::world::map::{Footprint, walkable_rect};
 
 pub struct EnemyAiPlugin;
@@ -312,21 +319,221 @@ type EnemyBrain<'a> = (
     Option<&'a mut March>,
     Has<HealTarget>,
     Option<&'a Role>,
+    Option<&'a Pace>,
 );
+
+#[derive(Clone, Copy)]
+struct Soldier {
+    entity: Entity,
+    kind: UnitKind,
+    pos: Vec2,
+    target: Option<Entity>,
+    move_target: Option<Vec2>,
+    healing: bool,
+}
+
+struct LineWork<'a> {
+    lines: &'a EnemyLines,
+    players: &'a [(Entity, Vec2)],
+    backline: &'a [(Entity, Vec2)],
+    wall: &'a [(Entity, Vec2)],
+    balance: &'a Balance,
+    flank: Flank,
+}
+
+impl LineWork<'_> {
+    fn fight(&self, unit: &mut EntityCommands, me: Soldier) -> bool {
+        let Some(group) = self.lines.group(me.entity) else {
+            return false;
+        };
+        match me.kind {
+            UnitKind::Monk => self.tend(unit, me, group),
+            UnitKind::Archer => self.shoot(unit, me, group),
+            UnitKind::Warrior | UnitKind::Lancer => self.hold_front(unit, me, group),
+        }
+    }
+
+    fn hold_spot(&self, kind: UnitKind, group: &LineGroup) -> Option<f32> {
+        let range = self.balance.combat(kind).range;
+        hold_line_x(
+            kind,
+            group.front_x,
+            range,
+            self.balance.backline_range_fraction,
+        )
+        .map(|x| ENEMY_SIDE.view_x(x))
+    }
+
+    fn threatened(&self, pos: Vec2) -> Option<Vec2> {
+        nearest_threat(pos, self.balance.backline.threat_radius, self.players)
+    }
+
+    fn tend(&self, unit: &mut EntityCommands, me: Soldier, group: &LineGroup) -> bool {
+        let Some(hold) = self.hold_spot(me.kind, group) else {
+            return false;
+        };
+        if !me.healing && self.threatened(me.pos).is_none() {
+            steer_to_battle_line(unit, me.pos, Some(hold), me.move_target);
+        }
+        true
+    }
+
+    fn shoot(&self, unit: &mut EntityCommands, me: Soldier, group: &LineGroup) -> bool {
+        let side = ENEMY_SIDE;
+        let range = self.balance.combat(me.kind).range;
+        let aim = ArcherAim {
+            from: side.view(me.pos),
+            range,
+            front_x: group.front_x,
+        };
+        let shot = archer_target(aim, &[], &group.field);
+        let rules = &self.balance.backline;
+        let bounds = side.view_rect(walkable_rect());
+        let retreat = self.threatened(me.pos).map(|threat| {
+            side.view(retreat_point(
+                side.view(me.pos),
+                side.view(threat),
+                rules.retreat_step,
+                bounds,
+            ))
+        });
+        let current = me.target.map(Target);
+        if shot.is_some() || retreat.is_some() {
+            let tolerance = rules.retreat_step / 2.0;
+            shoot_and_back_away(
+                unit,
+                current.as_ref(),
+                shot,
+                retreat,
+                me.move_target,
+                tolerance,
+            );
+            return true;
+        }
+        let Some(hold) = self.hold_spot(me.kind, group) else {
+            return false;
+        };
+        steer_to_battle_line(unit, me.pos, Some(hold), me.move_target);
+        true
+    }
+
+    fn hold_front(&self, unit: &mut EntityCommands, me: Soldier, group: &LineGroup) -> bool {
+        let range = self.balance.combat(me.kind).range;
+        let slot = self.lines.slots.get(&me.entity).copied();
+        let rescue = self.lines.rescues.get(&me.entity).copied();
+        let spare = slot.is_none_or(|s| s.rank == Rank::Reserve);
+        if spare
+            && rescue.is_none()
+            && let Some(order) =
+                spare_move(me.pos, group.clashing, self.backline, self.wall, self.flank)
+        {
+            follow_outflank(unit, me.pos, order, range, me.move_target);
+            return true;
+        }
+        let position_of = |wanted: Entity| self.players.iter().copied().find(|(e, _)| *e == wanted);
+        let current = me.target.and_then(position_of);
+        let reach = self.balance.clash.contact_reach;
+        let foe = contact_target(me.pos, current, self.players, reach)
+            .or(rescue)
+            .and_then(position_of);
+        if let Some(foe) = foe {
+            engage(unit, me.pos, foe, range, me.move_target);
+            return true;
+        }
+        let sight = sight_for(self.balance, me.kind);
+        let chosen =
+            choose_target(me.pos, sight, current, self.players, None).and_then(position_of);
+        let rules = &self.balance.formation;
+        let stepping_in = |rank: Rank| {
+            rank == Rank::Front
+                && chosen.is_some_and(|(_, at)| in_range(me.pos, at, rules.step_in_reach))
+        };
+        match (slot, chosen) {
+            (Some(slot), _) if !stepping_in(slot.rank) => {
+                match chosen {
+                    Some((chosen, _)) if me.target != Some(chosen) => {
+                        unit.insert(Target(chosen));
+                    }
+                    None if me.target.is_some() => {
+                        unit.remove::<Target>();
+                    }
+                    _ => {}
+                }
+                steer_to_slot(unit, me.pos, slot.pos, me.move_target, rules);
+                true
+            }
+            (_, Some(chosen)) => {
+                engage(unit, me.pos, chosen, range, me.move_target);
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+fn keep_pace(unit: &mut EntityCommands, wanted: Option<f32>, current: Option<&Pace>) {
+    match wanted {
+        Some(pace) if current.is_none_or(|c| c.0 != pace) => {
+            unit.insert(Pace(pace));
+        }
+        None if current.is_some() => {
+            unit.remove::<Pace>();
+        }
+        _ => {}
+    }
+}
+
+type Roster<'a> = (
+    Entity,
+    &'a Transform,
+    &'a Team,
+    &'a UnitKind,
+    Option<&'a Role>,
+    Option<&'a Target>,
+);
+
+fn fighter((entity, transform, _, kind, _, target): &Roster) -> Fighter {
+    Fighter {
+        entity: *entity,
+        kind: **kind,
+        pos: transform.translation.truncate(),
+        target: target.map(|t| t.0),
+    }
+}
+
+fn besieging(
+    roster: &Roster,
+    balance: &Balance,
+    structures: &[Structure],
+    castle: Option<Entity>,
+) -> bool {
+    let (_, transform, _, kind, role, target) = roster;
+    if role.copied() != Some(Role::Besieger) {
+        return false;
+    }
+    let pos = transform.translation.truncate();
+    let radius = sight_for(balance, **kind).detection;
+    let goals = SiegeGoals {
+        tower: nearest_tower(pos, radius, structures),
+        building: besieged_building(pos, radius, target.map(|t| t.0), structures),
+        castle,
+    };
+    goals.structure_first(Role::Besieger)
+}
 
 fn guide_enemies(
     mut commands: Commands,
     time: Res<Time>,
     balance: Res<Balance>,
     grid: Res<Grid>,
-    units: Query<(Entity, &Transform, &Team), (With<Unit>, With<Health>)>,
+    units: Query<Roster, (With<Unit>, With<Health>)>,
     buildings: Query<(Entity, &Building, &Footprint, &Health)>,
     mut brains: Query<EnemyBrain>,
 ) {
     let players: Vec<(Entity, Vec2)> = units
         .iter()
-        .filter(|(_, _, team)| **team == Team::Player)
-        .map(|(entity, transform, _)| (entity, transform.translation.truncate()))
+        .filter(|(_, _, team, ..)| **team == Team::Player)
+        .map(|(entity, transform, ..)| (entity, transform.translation.truncate()))
         .collect();
     let structures: Vec<Structure> = buildings
         .iter()
@@ -347,6 +554,39 @@ fn guide_enemies(
     };
     let blockers: Vec<Vec2> = players.iter().map(|(_, pos)| *pos).collect();
     let flank = Flank::new(balance.unit_radius, walkable_rect());
+    let castle = siege.castle().map(|c| c.entity);
+    let troops: Vec<Fighter> = units
+        .iter()
+        .filter(|(_, _, team, ..)| **team == Team::Player)
+        .map(|roster| fighter(&roster))
+        .collect();
+    let in_line: Vec<Fighter> = units
+        .iter()
+        .filter(|roster| {
+            *roster.2 == Team::Enemy
+                && roster.4.copied() != Some(Role::Runner)
+                && !besieging(roster, &balance, &structures, castle)
+        })
+        .map(|roster| fighter(&roster))
+        .collect();
+    let field = (walkable_rect().min.y, walkable_rect().max.y);
+    let lines = plan_enemy_lines(&in_line, &troops, &balance, field);
+    let ranks = |front: bool| -> Vec<(Entity, Vec2)> {
+        troops
+            .iter()
+            .filter(|t| is_front_liner(t.kind) == front)
+            .map(|t| (t.entity, t.pos))
+            .collect()
+    };
+    let (backline, wall) = (ranks(false), ranks(true));
+    let work = LineWork {
+        lines: &lines,
+        players: &players,
+        backline: &backline,
+        wall: &wall,
+        balance: &balance,
+        flank,
+    };
     let dt = time.delta_secs();
     for (
         entity,
@@ -360,6 +600,7 @@ fn guide_enemies(
         mut march,
         healing,
         role,
+        pace,
     ) in &mut brains
     {
         if *team != Team::Enemy {
@@ -373,6 +614,18 @@ fn guide_enemies(
         let move_target = move_target.map(|m| m.0);
         let stats = balance.combat(*kind);
         let mut unit = commands.entity(entity);
+        keep_pace(&mut unit, lines.pace.get(&entity).copied(), pace);
+        let me = Soldier {
+            entity,
+            kind: *kind,
+            pos,
+            target: target.map(|t| t.0),
+            move_target,
+            healing,
+        };
+        if work.fight(&mut unit, me) {
+            continue;
+        }
 
         if stats.damage <= 0.0 {
             if !healing && let Some(castle) = siege.castle() {
