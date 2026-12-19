@@ -6,8 +6,10 @@ pub mod hand_view;
 pub mod hud;
 pub mod kit;
 pub mod pointer;
+pub mod power_discard_view;
 pub mod powers_view;
 pub mod round_view;
+pub mod speed_view;
 pub mod spoils_view;
 pub mod wave_preview;
 
@@ -28,6 +30,8 @@ impl Plugin for UiPlugin {
             hand_view::HandViewPlugin,
             wave_preview::WavePreviewPlugin,
             end_screen::EndScreenPlugin,
+            power_discard_view::PowerDiscardViewPlugin,
+            speed_view::SpeedViewPlugin,
         ));
     }
 }

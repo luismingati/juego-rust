@@ -5,6 +5,7 @@ use bevy::ui_widgets::Activate;
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::rounds::restart::RestartRun;
+use crate::rounds::speed::CycleBattleSpeed;
 use crate::rounds::{
     LeaveSpoils, PauseState, RoundState, RunPhase, StartBattle, WaveGroupSpawned, WaveSchedule,
 };
@@ -333,6 +334,7 @@ fn press_space(
     phase: Res<State<RunPhase>>,
     mut start_battle: MessageWriter<StartBattle>,
     mut leave_spoils: MessageWriter<LeaveSpoils>,
+    mut cycle_speed: MessageWriter<CycleBattleSpeed>,
 ) {
     if !keys.just_pressed(KeyCode::Space) {
         return;
@@ -340,6 +342,9 @@ fn press_space(
     match phase.get() {
         RunPhase::Planning => {
             start_battle.write(StartBattle);
+        }
+        RunPhase::Battle => {
+            cycle_speed.write(CycleBattleSpeed);
         }
         RunPhase::Spoils => {
             leave_spoils.write(LeaveSpoils);

@@ -1,9 +1,12 @@
 use bevy::prelude::*;
 
 use crate::cards::effects::PlayerCards;
-use crate::cards::{CardCollection, CardId, EffectValues};
+use crate::cards::hand::{CardPlayed, Hand};
+use crate::cards::{CardCollection, CardId, EffectValues, card_price, validate_replacement};
+use crate::core::balance::Balance;
+use crate::economy::Treasury;
 use crate::game::GameSet;
-use crate::rounds::PlanningStarted;
+use crate::rounds::{PlanningStarted, RunPhase};
 use crate::units::combat::Health;
 use crate::units::troops::healed;
 use crate::units::{Team, Unit};
@@ -16,11 +19,22 @@ impl Plugin for PowersPlugin {
             .add_message::<UsePower>()
             .add_message::<RechargePowers>()
             .add_message::<PowerUsed>()
+            .add_message::<ReplacePower>()
             .add_systems(
                 FixedUpdate,
-                (recharge_on_planning, recharge_powers, use_powers)
+                (
+                    recharge_on_planning,
+                    recharge_powers,
+                    use_powers.run_if(powers_usable),
+                )
                     .chain()
                     .in_set(GameSet::Orders),
+            )
+            .add_systems(
+                FixedUpdate,
+                replace_powers
+                    .in_set(GameSet::Orders)
+                    .run_if(in_state(RunPhase::Planning)),
             )
             .add_systems(FixedUpdate, tick_war_cry.in_set(GameSet::Economy))
             .add_systems(FixedUpdate, burn_wildfires.in_set(GameSet::Combat));
@@ -35,6 +49,16 @@ pub struct UsePower {
 
 #[derive(Message, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RechargePowers;
+
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReplacePower {
+    pub slot_in_hand: usize,
+    pub discard: usize,
+}
+
+pub fn powers_usable(phase: Res<State<RunPhase>>) -> bool {
+    matches!(phase.get(), RunPhase::Battle | RunPhase::Sandbox)
+}
 
 fn recharge_on_planning(
     mut started: MessageReader<PlanningStarted>,
@@ -206,6 +230,39 @@ fn use_powers(
     }
 }
 
+fn replace_powers(
+    balance: Res<Balance>,
+    mut requests: MessageReader<ReplacePower>,
+    mut hand: ResMut<Hand>,
+    mut cards: ResMut<PlayerCards>,
+    mut treasury: ResMut<Treasury>,
+    mut played: MessageWriter<CardPlayed>,
+) {
+    for &ReplacePower {
+        slot_in_hand,
+        discard,
+    } in requests.read()
+    {
+        let Some(card) = hand.card(slot_in_hand) else {
+            continue;
+        };
+        let allowed = validate_replacement(
+            card,
+            discard,
+            treasury.gold,
+            &cards.collection,
+            &balance.cards,
+        );
+        if allowed.is_err() {
+            continue;
+        }
+        cards.collection.replace_power(discard, card);
+        treasury.gold -= card_price(card, &balance.cards);
+        hand.slots[slot_in_hand] = None;
+        played.write(CardPlayed { card, lot: None });
+    }
+}
+
 fn damage_enemies_in_area(units: &mut PowerTargets, center: Vec2, radius: f32, damage: f32) {
     for (_, team, transform, mut health) in units.iter_mut() {
         if *team == Team::Enemy && in_area(center, radius, transform.translation.truncate()) {
@@ -272,7 +329,7 @@ fn burn_wildfires(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::balance::Balance;
+    use crate::cards::hand::PlayCard;
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
     use crate::units::UnitKind;
@@ -556,22 +613,125 @@ mod tests {
         assert_eq!(remaining(&sim, 0), 2);
     }
 
-    #[test]
-    fn powers_recharge_when_planning_starts() {
+    fn phase(sim: &Sim) -> RunPhase {
+        *sim.world().resource::<State<RunPhase>>().get()
+    }
+
+    fn planning_with_gold(gold: u32) -> Sim {
         let mut sim = Sim::new_run();
-        pick(&mut sim, CardId::Explosion);
-        sim.world_mut().write_message(UsePower {
-            slot: 0,
-            target: Some(Vec2::ZERO),
-        });
         sim.step();
-        let spent = sim.resource::<PowerCharges>();
-        sim.world_mut().write_message(PlanningStarted { round: 2 });
+        sim.world_mut().resource_mut::<Treasury>().gold = gold;
+        sim
+    }
+
+    fn play_hand(sim: &mut Sim, cards: &[CardId]) {
+        *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(cards.to_vec());
+        for slot_in_hand in 0..cards.len() {
+            send(
+                sim,
+                PlayCard {
+                    slot_in_hand,
+                    lot: None,
+                },
+            );
+        }
+    }
+
+    fn send<M: Message>(sim: &mut Sim, message: M) {
+        sim.world_mut().write_message(message);
         sim.step();
         sim.step();
-        assert_ne!(
-            format!("{spent:?}"),
-            format!("{:?}", sim.resource::<PowerCharges>())
+    }
+
+    fn slots(sim: &Sim) -> Vec<(CardId, u32)> {
+        sim.resource::<PlayerCards>()
+            .collection
+            .powers()
+            .iter()
+            .map(|power| (power.card, power.uses_per_round))
+            .collect()
+    }
+
+    #[test]
+    fn repeated_powers_add_uses_and_a_fifth_one_replaces_a_discarded_one() {
+        let mut sim = planning_with_gold(10_000);
+        play_hand(
+            &mut sim,
+            &[CardId::ArrowRain, CardId::ArrowRain, CardId::WarCry],
         );
+        play_hand(&mut sim, &[CardId::Wildfire, CardId::DivineHeal]);
+        assert_eq!(
+            slots(&sim),
+            vec![
+                (CardId::ArrowRain, 2),
+                (CardId::WarCry, 1),
+                (CardId::Wildfire, 1),
+                (CardId::DivineHeal, 1),
+            ]
+        );
+        *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(vec![CardId::Explosion]);
+        let gold = sim.resource::<Treasury>().gold;
+        send(
+            &mut sim,
+            PlayCard {
+                slot_in_hand: 0,
+                lot: None,
+            },
+        );
+        assert_eq!(sim.resource::<Treasury>().gold, gold);
+        assert_eq!(sim.resource::<Hand>().card(0), Some(CardId::Explosion));
+        send(
+            &mut sim,
+            ReplacePower {
+                slot_in_hand: 0,
+                discard: 1,
+            },
+        );
+        let price = card_price(CardId::Explosion, &sim.resource::<Balance>().cards);
+        assert_eq!(sim.resource::<Treasury>().gold, gold - price);
+        assert_eq!(sim.resource::<Hand>().card(0), None);
+        assert_eq!(
+            slots(&sim),
+            vec![
+                (CardId::ArrowRain, 2),
+                (CardId::Explosion, 1),
+                (CardId::Wildfire, 1),
+                (CardId::DivineHeal, 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn replacing_without_a_full_bar_or_gold_is_refused() {
+        let mut sim = planning_with_gold(10_000);
+        play_hand(&mut sim, &[CardId::ArrowRain]);
+        *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(vec![CardId::Explosion]);
+        send(
+            &mut sim,
+            ReplacePower {
+                slot_in_hand: 0,
+                discard: 0,
+            },
+        );
+        assert_eq!(slots(&sim), vec![(CardId::ArrowRain, 1)]);
+        assert_eq!(sim.resource::<Hand>().card(0), Some(CardId::Explosion));
+    }
+
+    #[test]
+    fn uses_are_spent_only_in_battle_and_recharge_every_round() {
+        let mut sim = planning_with_gold(10_000);
+        play_hand(&mut sim, &[CardId::ArrowRain]);
+        let target = Some(Vec2::new(2000.0, 600.0));
+        send(&mut sim, UsePower { slot: 0, target });
+        assert_eq!(remaining(&sim, 0), 1);
+        send(&mut sim, crate::rounds::StartBattle);
+        assert_eq!(phase(&sim), RunPhase::Battle);
+        send(&mut sim, UsePower { slot: 0, target });
+        assert_eq!(remaining(&sim, 0), 0);
+        send(&mut sim, UsePower { slot: 0, target });
+        assert_eq!(remaining(&sim, 0), 0);
+        sim.run_until(120.0, |sim| phase(sim) == RunPhase::Planning);
+        assert_eq!(phase(&sim), RunPhase::Planning);
+        assert_eq!(remaining(&sim, 0), 1);
     }
 }

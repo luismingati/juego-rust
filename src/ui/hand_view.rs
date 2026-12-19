@@ -10,7 +10,8 @@ use crate::buildings::Building;
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
 use crate::cards::{
-    CardId, CardType, Kingdom, Rarity, Refusal, card_def, card_price, lot_refusal, validate_play,
+    CardId, CardType, Kingdom, Rarity, Refusal, card_def, card_price, lot_refusal, needs_discard,
+    validate_play,
 };
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
@@ -22,6 +23,7 @@ use crate::ui::kit::{
 use crate::ui::pointer::{
     BlocksWorldPointer, FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world,
 };
+use crate::ui::power_discard_view::DiscardChoice;
 use crate::units::combat::Health;
 use crate::world::camera::MainCamera;
 
@@ -437,7 +439,9 @@ impl HandState<'_, '_> {
             .needs_lot()
             .then(|| self.board.free_lots().next())
             .flatten();
-        validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards).err()
+        validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards)
+            .err()
+            .filter(|refusal| *refusal != Refusal::PowerSlotsFull)
     }
 
     fn faces(&self, selection: HandSelection) -> Vec<Option<CardFace>> {
@@ -612,6 +616,7 @@ fn press_hand_button(
     pause: Res<State<PauseState>>,
     state: HandState,
     mut selection: ResMut<HandSelection>,
+    mut discard: ResMut<DiscardChoice>,
     mut plays: MessageWriter<PlayCard>,
     mut rerolls: MessageWriter<RerollHand>,
     mut battles: MessageWriter<StartBattle>,
@@ -635,6 +640,12 @@ fn press_hand_button(
             match click {
                 CardClick::Select => selection.0 = Some(index),
                 CardClick::Deselect | CardClick::Refuse => selection.0 = None,
+                CardClick::Play
+                    if needs_discard(card, &state.cards.collection, &state.balance.cards) =>
+                {
+                    selection.0 = None;
+                    discard.0 = Some(index);
+                }
                 CardClick::Play => {
                     selection.0 = None;
                     plays.write(PlayCard {

@@ -335,11 +335,7 @@ pub fn card_price(card: CardId, balance: &CardBalance) -> u32 {
     balance.prices.of(card)
 }
 
-pub fn playable_somewhere(
-    card: CardId,
-    kingdom: &Kingdom,
-    balance: &CardBalance,
-) -> Result<(), Refusal> {
+pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal> {
     match card_def(card).kind {
         CardKind::Construction(Construct::Building(_)) => match kingdom.board.free_lots().next() {
             Some(_) => Ok(()),
@@ -349,13 +345,7 @@ pub fn playable_somewhere(
             true => Ok(()),
             false => Err(Refusal::BoardAtMaxSize),
         },
-        CardKind::Power => match kingdom
-            .collection
-            .can_take_power(card, balance.max_power_slots)
-        {
-            true => Ok(()),
-            false => Err(Refusal::PowerSlotsFull),
-        },
+        CardKind::Power => Ok(()),
         CardKind::Boon if card == CardId::CastleRepair && !kingdom.castle_wounded => {
             Err(Refusal::CastleUnhurt)
         }
@@ -386,8 +376,34 @@ pub fn validate_play(
     if gold < card_price(card, balance) {
         return Err(Refusal::NotEnoughGold);
     }
-    playable_somewhere(card, kingdom, balance)?;
+    playable_somewhere(card, kingdom)?;
+    if needs_discard(card, kingdom.collection, balance) {
+        return Err(Refusal::PowerSlotsFull);
+    }
     lot_refusal(card, lot, kingdom.board).map_or(Ok(()), Err)
+}
+
+pub fn needs_discard(card: CardId, collection: &CardCollection, balance: &CardBalance) -> bool {
+    card_def(card).card_type() == CardType::Power
+        && !collection.can_take_power(card, balance.max_power_slots)
+}
+
+pub fn validate_replacement(
+    card: CardId,
+    discard: usize,
+    gold: u32,
+    collection: &CardCollection,
+    balance: &CardBalance,
+) -> Result<(), Refusal> {
+    if gold < card_price(card, balance) {
+        return Err(Refusal::NotEnoughGold);
+    }
+    let fits = needs_discard(card, collection, balance) && discard < collection.powers().len();
+    if fits {
+        Ok(())
+    } else {
+        Err(Refusal::NotYetPlayable)
+    }
 }
 
 pub fn rarity_weights(balance: &CardBalance, after_elite: bool, pity: f32) -> RarityWeights {
@@ -420,11 +436,11 @@ pub fn synergy_weight(card: CardId, board: &Board, balance: &CardBalance) -> f32
     }
 }
 
-pub fn dealable_cards(kingdom: &Kingdom, balance: &CardBalance) -> Vec<CardId> {
+pub fn dealable_cards(kingdom: &Kingdom) -> Vec<CardId> {
     catalog()
         .iter()
         .map(|def| def.id)
-        .filter(|id| playable_somewhere(*id, kingdom, balance).is_ok())
+        .filter(|id| playable_somewhere(*id, kingdom).is_ok())
         .collect()
 }
 
@@ -435,7 +451,7 @@ pub fn deal_hand(
     after_elite: bool,
     balance: &CardBalance,
 ) -> Vec<CardId> {
-    let pool = dealable_cards(kingdom, balance);
+    let pool = dealable_cards(kingdom);
     let mut hand: Vec<CardId> = Vec::with_capacity(HAND_SIZE);
     for _ in 0..HAND_SIZE {
         let rarity = roll_rarity(rarity_weights(balance, after_elite, pity.points), rng);
@@ -761,6 +777,34 @@ mod tests {
             validate_play(CardId::GoldChest, None, 1000, &healthy, &b),
             Ok(())
         );
+    }
+
+    #[test]
+    fn a_fifth_power_is_still_dealt_and_asks_for_a_discard() {
+        let b = balance();
+        let full = powers(&[
+            CardId::ArrowRain,
+            CardId::WarCry,
+            CardId::Wildfire,
+            CardId::DivineHeal,
+        ]);
+        let board = Board::starting();
+        let realm = kingdom(&board, &full);
+        assert!(dealable_cards(&realm).contains(&CardId::Explosion));
+        assert!(needs_discard(CardId::Explosion, &full, &b));
+        assert!(!needs_discard(CardId::WarCry, &full, &b));
+        assert!(!needs_discard(CardId::Explosion, &powers(&[]), &b));
+        assert_eq!(
+            validate_replacement(CardId::Explosion, 3, 1000, &full, &b),
+            Ok(())
+        );
+        assert_eq!(
+            validate_replacement(CardId::Explosion, 0, 0, &full, &b),
+            Err(Refusal::NotEnoughGold)
+        );
+        assert!(validate_replacement(CardId::Explosion, 4, 1000, &full, &b).is_err());
+        assert!(validate_replacement(CardId::WarCry, 0, 1000, &full, &b).is_err());
+        assert!(validate_replacement(CardId::Tower, 0, 1000, &full, &b).is_err());
     }
 
     #[test]

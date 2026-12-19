@@ -4,6 +4,7 @@ use crate::board::BoardBalance;
 use crate::buildings::BuildingKind;
 use crate::cards::CardId;
 use crate::rounds::RoundBalance;
+use crate::rounds::speed::SpeedBalance;
 use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
 use crate::world::map::TILE;
@@ -168,6 +169,7 @@ pub struct Balance {
     pub tower_attack: TowerStats,
     pub breach_cost_per_health: f32,
     pub enemy_replan_secs: f32,
+    pub speed: SpeedBalance,
 }
 
 impl Default for Balance {
@@ -246,6 +248,7 @@ impl Default for Balance {
             },
             breach_cost_per_health: 0.05,
             enemy_replan_secs: 0.5,
+            speed: SpeedBalance::default(),
         }
     }
 }
