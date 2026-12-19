@@ -11,6 +11,7 @@ use crate::grid::{Grid, tile_center};
 use crate::map::{PropKind, spawn_prop};
 use crate::orders::{Order, OrderKind};
 use crate::rng::GameRng;
+use crate::round::{PauseState, RunPhase};
 use crate::units::{Faction, MoveTarget, Team, UnitKind, spawn_player_unit, spawn_unit};
 
 pub const SIM_SEED: u64 = 42;
@@ -50,6 +51,25 @@ impl Sim {
             .add_plugins(GameLogicPlugin { scenario });
         app.update();
         Self { app }
+    }
+
+    pub fn start_rounds(&mut self) {
+        self.world_mut()
+            .resource_mut::<NextState<RunPhase>>()
+            .set(RunPhase::Preparation);
+        self.step();
+    }
+
+    pub fn set_paused(&mut self, paused: bool) {
+        let state = if paused {
+            PauseState::Paused
+        } else {
+            PauseState::Running
+        };
+        self.world_mut()
+            .resource_mut::<NextState<PauseState>>()
+            .set(state);
+        self.step();
     }
 
     pub fn world(&self) -> &World {

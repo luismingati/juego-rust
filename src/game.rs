@@ -39,6 +39,21 @@ impl Plugin for GameLogicPlugin {
                 )
                     .chain(),
             )
+            .configure_sets(
+                FixedUpdate,
+                GameSet::Orders.run_if(crate::round::accepting_orders),
+            )
+            .configure_sets(
+                FixedUpdate,
+                (
+                    GameSet::Economy,
+                    GameSet::Ai,
+                    GameSet::Movement,
+                    GameSet::Combat,
+                    GameSet::Cleanup,
+                )
+                    .run_if(crate::round::world_running),
+            )
             .add_plugins((
                 crate::map::MapPlugin,
                 crate::economy::EconomyPlugin,
@@ -54,6 +69,7 @@ impl Plugin for GameLogicPlugin {
                 crate::card_effects::CardEffectsPlugin,
                 crate::tower::TowerPlugin,
                 crate::repair::RepairPlugin,
+                crate::round::RoundPlugin,
             ));
         if !app.world().contains_resource::<GameRng>() {
             app.insert_resource(GameRng::from_clock());
@@ -78,6 +94,7 @@ impl Plugin for GameViewPlugin {
             crate::destruction::DestructionViewPlugin,
             crate::command_bar::CommandBarPlugin,
             crate::hud::HudPlugin,
+            crate::round_view::RoundViewPlugin,
             crate::selection::SelectionPlugin,
             crate::debug::DebugPlugin,
         ));

@@ -55,6 +55,9 @@ pub struct FallbackCursor(pub Option<Vec2>);
 #[derive(Component)]
 struct CommandBarRoot;
 
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct BlocksWorldPointer;
+
 #[derive(Component)]
 struct BarHint;
 
@@ -145,10 +148,11 @@ fn is_unlocked(action: CommandAction, unlocks: &Unlocks) -> bool {
 
 fn track_pointer_over_ui(
     mut over: ResMut<PointerOverUi>,
-    bar: Single<(&Hovered, &Node), With<CommandBarRoot>>,
+    panels: Query<(&Hovered, &Node), With<BlocksWorldPointer>>,
 ) {
-    let (hovered, node) = *bar;
-    let hovered = hovered.get() && node.display != Display::None;
+    let hovered = panels
+        .iter()
+        .any(|(hovered, node)| hovered.get() && node.display != Display::None);
     if over.0 != hovered {
         over.0 = hovered;
     }
@@ -171,6 +175,7 @@ fn spawn_command_bar(mut commands: Commands) {
         .with_child((
             Name::new("CommandBar"),
             CommandBarRoot,
+            BlocksWorldPointer,
             Hovered::default(),
             Node {
                 display: Display::None,

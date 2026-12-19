@@ -6,6 +6,7 @@ use crate::combat::{
     AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Holding, Post, Returning,
     Strike, Swing, are_enemies, attack_style, in_range,
 };
+use crate::enemy_ai::Fleeing;
 use crate::game::GameSet;
 use crate::orders::ActiveOrder;
 use crate::sprites::{Sheet, YSort};
@@ -234,7 +235,7 @@ type MonkBrain<'a> = (
 fn guide_monks(
     mut commands: Commands,
     balance: Res<Balance>,
-    monks: Query<MonkBrain>,
+    monks: Query<MonkBrain, Without<Fleeing>>,
     units: Query<(Entity, &Team, &Transform, &Health), With<Unit>>,
 ) {
     for (

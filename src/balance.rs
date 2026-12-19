@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::buildings::BuildingKind;
 use crate::economy::{ResourceKind, Stockpile};
 use crate::map::TILE;
+use crate::round::RoundBalance;
 use crate::units::UnitKind;
 use crate::waves::WaveBalance;
 
@@ -125,6 +126,7 @@ pub struct Balance {
     pub starting_stock: Stockpile,
     pub base_population: u32,
     pub waves: WaveBalance,
+    pub rounds: RoundBalance,
     pub cards: CardBalance,
     pub house_population_bonus: u32,
     pub castle: BuildingStats,
@@ -216,6 +218,7 @@ impl Default for Balance {
             },
             base_population: 10,
             waves: WaveBalance::default(),
+            rounds: RoundBalance::default(),
             cards: CardBalance::default(),
             house_population_bonus: 5,
             castle: BuildingStats {
