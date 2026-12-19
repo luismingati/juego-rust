@@ -6,4 +6,4 @@ Blocked by: 06, 09
 
 ## Question
 
-Como o jogador vê e usa as informações da run: recursos, cronômetro e rodada atual, vida do castelo, menu de construção e de treino, painel da unidade selecionada, tela de Escolha de carta, barra de Poderes, telas de vitória e derrota? Validar com um protótipo usando os elementos de UI do pacote.
+Como o jogador vê e usa as informações da run: recursos, limite de população, peões parados, cronômetro e rodada atual, vida do castelo, menu de construção e de treino, painel da unidade selecionada, tela de Escolha de carta, barra de Poderes, telas de vitória e derrota? Validar com um protótipo usando os elementos de UI do pacote.

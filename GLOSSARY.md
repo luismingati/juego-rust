@@ -38,6 +38,26 @@ _Evitar_: horda, leva, inimigos da rodada
 Ouro, madeira ou carne, coletados por peões e gastos em construções e unidades.
 _Evitar_: dinheiro, moeda
 
+**Fonte**:
+Objeto do mapa de onde um peão extrai um recurso: pedra de ouro, árvore ou ovelha; cada uma tem quantidade limitada.
+_Evitar_: nó, jazida, mina
+
+**Carga**:
+A quantidade de um recurso que um peão carrega de uma fonte até o castelo numa viagem.
+_Evitar_: pacote, lote
+
+**Manutenção**:
+A carne que cada unidade consome no fim de cada rodada.
+_Evitar_: upkeep, consumo, salário
+
+**Fome**:
+Estado de uma unidade cuja manutenção não foi paga; dura a rodada seguinte e reduz sua eficácia, sem matá-la.
+_Evitar_: inanição, debuff de comida
+
+**Limite de população**:
+O número máximo de unidades vivas ao mesmo tempo, dado pelo castelo e aumentado por casas.
+_Evitar_: supply, cap, capacidade
+
 ## Unidades
 
 **Unidade**:
