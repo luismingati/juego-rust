@@ -1,0 +1,219 @@
+use bevy::prelude::*;
+
+use crate::rounds::{RoundState, RunPhase};
+
+pub const PROFILE_VERSION: u32 = 1;
+
+pub struct ProfilePlugin;
+
+impl Plugin for ProfilePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Profile>()
+            .add_systems(OnEnter(RunPhase::Victory), record_victory)
+            .add_systems(OnEnter(RunPhase::Defeat), record_defeat);
+    }
+}
+
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Profile {
+    pub runs_played: u32,
+    pub victories: u32,
+    pub best_round: u32,
+}
+
+impl Profile {
+    pub fn record_run(&mut self, round: u32, won: bool) {
+        self.runs_played += 1;
+        self.victories += u32::from(won);
+        self.best_round = self.best_round.max(round);
+    }
+}
+
+pub fn parse(text: &str) -> Profile {
+    let entries: Vec<(&str, &str)> = text
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, value)| (key.trim(), value.trim()))
+        .collect();
+    let known_version = entries
+        .iter()
+        .filter(|(key, _)| *key == "version")
+        .all(|(_, value)| value.parse() == Ok(PROFILE_VERSION));
+    if !known_version {
+        return Profile::default();
+    }
+    let mut profile = Profile::default();
+    for (key, value) in entries {
+        read_entry(&mut profile, key, value);
+    }
+    profile
+}
+
+fn read_entry(profile: &mut Profile, key: &str, value: &str) {
+    let field = match key {
+        "runs_played" => &mut profile.runs_played,
+        "victories" => &mut profile.victories,
+        "best_round" => &mut profile.best_round,
+        _ => return,
+    };
+    if let Ok(number) = value.parse() {
+        *field = number;
+    }
+}
+
+pub fn serialize(profile: &Profile) -> String {
+    let entries = [
+        ("version", PROFILE_VERSION.to_string()),
+        ("runs_played", profile.runs_played.to_string()),
+        ("victories", profile.victories.to_string()),
+        ("best_round", profile.best_round.to_string()),
+    ];
+    entries
+        .iter()
+        .map(|(key, value)| format!("{key}={value}\n"))
+        .collect()
+}
+
+fn record_victory(round: Res<RoundState>, mut profile: ResMut<Profile>) {
+    profile.record_run(round.round, true);
+}
+
+fn record_defeat(round: Res<RoundState>, mut profile: ResMut<Profile>) {
+    profile.record_run(round.round, false);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::buildings::{Building, BuildingKind};
+    use crate::core::sim::Sim;
+    use crate::units::combat::Health;
+
+    fn veteran() -> Profile {
+        Profile {
+            runs_played: 12,
+            victories: 3,
+            best_round: 15,
+        }
+    }
+
+    #[test]
+    fn serialized_profile_parses_back_to_itself() {
+        assert_eq!(parse(&serialize(&veteran())), veteran());
+        assert_eq!(parse(&serialize(&Profile::default())), Profile::default());
+    }
+
+    #[test]
+    fn empty_file_becomes_the_default_profile() {
+        assert_eq!(parse(""), Profile::default());
+        assert_eq!(parse("\n\n   \n"), Profile::default());
+    }
+
+    #[test]
+    fn invalid_lines_are_ignored_and_the_rest_is_kept() {
+        let text = "version=1\nruns_played=oito\nlixo sem igual\nvictories=2\nunknown=7\n best_round = 9 \n";
+        let profile = parse(text);
+        assert_eq!(
+            profile,
+            Profile {
+                runs_played: 0,
+                victories: 2,
+                best_round: 9,
+            }
+        );
+    }
+
+    #[test]
+    fn unknown_version_becomes_the_default_profile() {
+        let text = serialize(&veteran()).replace("version=1", "version=99");
+        assert_eq!(parse(&text), Profile::default());
+        assert_eq!(parse("version=abc\nvictories=4\n"), Profile::default());
+    }
+
+    #[test]
+    fn recording_a_run_counts_it_and_keeps_the_best_round() {
+        let mut profile = veteran();
+        profile.record_run(7, false);
+        assert_eq!(profile.runs_played, 13);
+        assert_eq!(profile.victories, 3);
+        assert_eq!(profile.best_round, 15);
+        let mut rookie = Profile::default();
+        rookie.record_run(4, false);
+        rookie.record_run(15, true);
+        assert_eq!(
+            rookie,
+            Profile {
+                runs_played: 2,
+                victories: 1,
+                best_round: 15,
+            }
+        );
+    }
+
+    fn destroy_castle(sim: &mut Sim) {
+        let castle = sim
+            .world_mut()
+            .query::<(Entity, &Building)>()
+            .iter(sim.world())
+            .find(|(_, building)| building.kind == BuildingKind::Castle)
+            .map(|(entity, _)| entity)
+            .unwrap();
+        sim.edit::<Health>(castle, |health| health.current = 0.0);
+        sim.run_secs(0.1);
+    }
+
+    #[test]
+    fn defeat_records_the_run_in_the_profile() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut().resource_mut::<RoundState>().round = 6;
+        destroy_castle(&mut sim);
+        assert_eq!(
+            *sim.world().resource::<State<RunPhase>>().get(),
+            RunPhase::Defeat
+        );
+        assert_eq!(
+            sim.resource::<Profile>(),
+            Profile {
+                runs_played: 1,
+                victories: 0,
+                best_round: 6,
+            }
+        );
+    }
+
+    #[test]
+    fn profile_survives_the_restart_back_to_the_council() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        destroy_castle(&mut sim);
+        sim.world_mut()
+            .write_message(crate::rounds::restart::RestartRun);
+        sim.step();
+        sim.step();
+        assert_eq!(
+            *sim.world().resource::<State<RunPhase>>().get(),
+            RunPhase::Council
+        );
+        assert_eq!(sim.resource::<Profile>().runs_played, 1);
+    }
+
+    #[test]
+    fn victory_records_a_win_in_the_profile() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut().resource_mut::<RoundState>().round = 15;
+        sim.world_mut()
+            .resource_mut::<NextState<RunPhase>>()
+            .set(RunPhase::Victory);
+        sim.step();
+        assert_eq!(
+            sim.resource::<Profile>(),
+            Profile {
+                runs_played: 1,
+                victories: 1,
+                best_round: 15,
+            }
+        );
+    }
+}

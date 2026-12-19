@@ -8,6 +8,7 @@ use crate::core::balance::Balance;
 use crate::core::grid::{Grid, ring_around, tile_center};
 use crate::core::rng::GameRng;
 use crate::game::{GameLogicPlugin, Scenario};
+use crate::meta::council::{BeginRun, SkipCouncilAtStart};
 use crate::rounds::{PauseState, RunPhase};
 use crate::units::{Faction, MoveTarget, Team, UnitKind, spawn_player_unit, spawn_unit};
 
@@ -37,17 +38,33 @@ impl Sim {
         Self::build(Scenario::Blank, edit)
     }
 
+    pub fn at_council() -> Self {
+        Self::assemble(Scenario::NewRun, |_| {}, false)
+    }
+
     pub fn build(scenario: Scenario, edit: impl FnOnce(&mut Balance)) -> Self {
+        Self::assemble(scenario, edit, true)
+    }
+
+    fn assemble(scenario: Scenario, edit: impl FnOnce(&mut Balance), skip_council: bool) -> Self {
         let mut balance = Balance::default();
         edit(&mut balance);
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::FixedTimesteps(1))
             .insert_resource(GameRng::seeded(SIM_SEED))
-            .insert_resource(balance)
-            .add_plugins(GameLogicPlugin { scenario });
+            .insert_resource(balance);
+        if skip_council {
+            app.insert_resource(SkipCouncilAtStart);
+        }
+        app.add_plugins(GameLogicPlugin { scenario });
         app.update();
         Self { app }
+    }
+
+    pub fn begin_run(&mut self) {
+        self.world_mut().write_message(BeginRun);
+        self.step();
     }
 
     pub fn start_rounds(&mut self) {

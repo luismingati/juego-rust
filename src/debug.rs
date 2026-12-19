@@ -13,6 +13,8 @@ use crate::core::grid::Grid;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
+use crate::meta::council::SkipCouncilAtStart;
+use crate::meta::profile::Profile;
 use crate::rounds::battle_report::{BattleReport, Hit};
 use crate::rounds::run_stats::{RunStats, TopDamage};
 use crate::rounds::waves::{EnemySpec, WaveGroup, enemy_modifiers, plan_wave};
@@ -45,8 +47,14 @@ impl Plugin for DebugPlugin {
             Ok("boss") => Some(Demo::Boss),
             Ok("pause") => Some(Demo::Pause),
             Ok("chain") => Some(Demo::Chain),
+            Ok("council") => Some(Demo::Council),
             _ => None,
         };
+        if demo == Some(Demo::Council) {
+            app.insert_resource(COUNCIL_DEMO_PROFILE);
+        } else {
+            app.insert_resource(SkipCouncilAtStart);
+        }
         let capture_frame = std::env::var("JUEGO_CAPTURE_FRAME")
             .ok()
             .and_then(|f| f.parse().ok())
@@ -98,7 +106,14 @@ enum Demo {
     Boss,
     Pause,
     Chain,
+    Council,
 }
+
+const COUNCIL_DEMO_PROFILE: Profile = Profile {
+    runs_played: 12,
+    victories: 3,
+    best_round: 15,
+};
 
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
     (KeyCode::F1, UnitKind::Warrior),

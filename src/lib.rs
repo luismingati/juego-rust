@@ -5,6 +5,7 @@ pub mod core;
 pub mod debug;
 pub mod economy;
 pub mod game;
+pub mod meta;
 pub mod rounds;
 pub mod ui;
 pub mod units;

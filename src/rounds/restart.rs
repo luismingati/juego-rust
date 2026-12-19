@@ -25,10 +25,6 @@ impl Plugin for RestartPlugin {
     fn build(&self, app: &mut App) {
         app.init_schedule(RunSetup)
             .add_message::<RestartRun>()
-            .add_systems(
-                Startup,
-                set_up_run.run_if(resource_equals(Scenario::NewRun)),
-            )
             .add_systems(PreUpdate, restart_run.run_if(on_message::<RestartRun>));
     }
 }
@@ -48,10 +44,6 @@ type RunEntity = Or<(
     With<Wildfire>,
 )>;
 
-fn set_up_run(world: &mut World) {
-    world.run_schedule(RunSetup);
-}
-
 fn restart_run(world: &mut World) {
     world.resource_mut::<Messages<RestartRun>>().clear();
     clear_run_entities(world);
@@ -59,13 +51,11 @@ fn restart_run(world: &mut World) {
     world
         .resource_mut::<NextState<PauseState>>()
         .set(PauseState::Running);
-    if *world.resource::<Scenario>() == Scenario::NewRun {
-        world.run_schedule(RunSetup);
-    } else {
-        world
-            .resource_mut::<NextState<RunPhase>>()
-            .set(RunPhase::Sandbox);
-    }
+    let phase = match *world.resource::<Scenario>() {
+        Scenario::NewRun => RunPhase::Council,
+        Scenario::Blank => RunPhase::Sandbox,
+    };
+    world.resource_mut::<NextState<RunPhase>>().set(phase);
 }
 
 fn clear_run_entities(world: &mut World) {
@@ -184,6 +174,12 @@ mod tests {
         sim.step();
     }
 
+    fn restart_and_begin(sim: &mut Sim) {
+        restart(sim);
+        assert_eq!(snapshot(sim).phase, RunPhase::Council);
+        sim.begin_run();
+    }
+
     fn mess_up_the_run(sim: &mut Sim) {
         sim.world_mut()
             .resource_mut::<PlayerCards>()
@@ -213,7 +209,7 @@ mod tests {
         sim.run_secs(0.1);
         assert_eq!(snapshot(&mut sim).phase, RunPhase::Defeat);
 
-        restart(&mut sim);
+        restart_and_begin(&mut sim);
 
         assert_eq!(snapshot(&mut sim), initial);
         assert_eq!(sim.resource::<RunStats>().enemies_killed, 0);
@@ -230,11 +226,27 @@ mod tests {
         mess_up_the_run(&mut sim);
         sim.set_paused(true);
 
-        restart(&mut sim);
+        restart_and_begin(&mut sim);
 
         assert_eq!(snapshot(&mut sim), initial);
         sim.world_mut().write_message(StartBattle);
         sim.run_secs(0.5);
         assert_eq!(snapshot(&mut sim).phase, RunPhase::Battle);
+    }
+
+    #[test]
+    fn restart_returns_to_the_council_with_the_run_cleared() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        mess_up_the_run(&mut sim);
+
+        restart(&mut sim);
+
+        let council = snapshot(&mut sim);
+        assert_eq!(council.phase, RunPhase::Council);
+        assert!(council.units.is_empty());
+        assert!(council.buildings.is_empty());
+        assert_eq!(council.occupied, 0);
+        assert_eq!(council.round, 1);
     }
 }

@@ -514,6 +514,7 @@ mod tests {
         give_hand(&mut sim, &[CardId::GoldChest]);
         play(&mut sim, 0, None);
         send(&mut sim, crate::rounds::restart::RestartRun);
+        sim.begin_run();
         assert_eq!(sim.resource::<Hand>().cards().count(), HAND_SIZE);
     }
 

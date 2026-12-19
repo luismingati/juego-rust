@@ -106,6 +106,7 @@ impl Plugin for RoundsPlugin {
 pub enum RunPhase {
     #[default]
     Sandbox,
+    Council,
     Planning,
     Battle,
     Spoils,

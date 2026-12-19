@@ -320,7 +320,10 @@ fn toggle_pause(
     if !keys.just_pressed(KeyCode::Escape) {
         return;
     }
-    if matches!(phase.get(), RunPhase::Victory | RunPhase::Defeat) {
+    if matches!(
+        phase.get(),
+        RunPhase::Council | RunPhase::Victory | RunPhase::Defeat
+    ) {
         return;
     }
     next.set(match pause.get() {

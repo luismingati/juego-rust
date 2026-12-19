@@ -351,6 +351,7 @@ mod tests {
             .write_message(crate::rounds::restart::RestartRun);
         sim.step();
         sim.step();
+        sim.begin_run();
         assert_eq!(decrees(&sim), Decrees::default());
     }
 
