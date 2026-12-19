@@ -260,27 +260,33 @@ impl UpgradeBoost {
     }
 }
 
-pub fn upgrades_affecting(board: &Board, lot: Lot) -> Vec<UpgradeKind> {
-    placed_upgrades_affecting(board, lot)
-        .into_iter()
-        .map(|placed| placed.kind)
-        .collect()
-}
-
-pub fn placed_upgrades_affecting(board: &Board, lot: Lot) -> Vec<PlacedUpgrade> {
+pub fn placed_upgrades_affecting(board: &Board, lot: Lot) -> Vec<(Lot, PlacedUpgrade)> {
     board
         .placed_upgrades()
         .filter(|(origin, placed)| {
             area_lots(placed.kind.shape(), *origin, board.size()).contains(&lot)
         })
-        .map(|(_, placed)| placed)
+        .collect()
+}
+
+pub fn upgrade_sources(board: &Board, lot: Lot) -> Vec<(Lot, UpgradeKind)> {
+    placed_upgrades_affecting(board, lot)
+        .into_iter()
+        .map(|(origin, placed)| (origin, placed.kind))
+        .collect()
+}
+
+pub fn upgrades_affecting(board: &Board, lot: Lot) -> Vec<UpgradeKind> {
+    upgrade_sources(board, lot)
+        .into_iter()
+        .map(|(_, kind)| kind)
         .collect()
 }
 
 pub fn upgrade_boost(board: &Board, lot: Lot, balance: &UpgradeBalance) -> UpgradeBoost {
     placed_upgrades_affecting(board, lot)
         .into_iter()
-        .fold(UpgradeBoost::default(), |boost, placed| {
+        .fold(UpgradeBoost::default(), |boost, (_, placed)| {
             boost.with_placed(placed, balance)
         })
 }
