@@ -1,6 +1,6 @@
 # Juego
 
-RTS 2D medieval com rodadas e escolha de cartas, em Rust + Bevy 0.20, usando os assets do Tiny Swords (Free Pack) em `assets/tiny_swords/`.
+Jogo 2D medieval de construção de reino com cartas e batalhas automáticas, em Rust + Bevy 0.20, usando os assets do Tiny Swords (Free Pack) em `assets/tiny_swords/`.
 
 ## Regras
 

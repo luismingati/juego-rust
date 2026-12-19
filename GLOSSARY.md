@@ -1,119 +1,113 @@
 # Juego
 
-RTS 2D medieval em que o jogador defende seu castelo contra ondas de inimigos ao longo de rodadas, evoluindo entre elas com cartas.
+Jogo 2D medieval de construção de reino com cartas e batalhas automáticas. O jogador monta um tabuleiro de construções ao redor do castelo e assiste às suas tropas enfrentarem ondas de inimigos, rodada após rodada.
 
 ## Estrutura da partida
 
 **Run**:
-Uma partida inteira, do início até a vitória (sobreviver à última rodada) ou a derrota (castelo destruído).
+Uma partida inteira, do início até a vitória (derrotar o chefe da última rodada) ou a derrota (castelo destruído).
 _Evitar_: partida, jogo, sessão
 
 **Rodada**:
-A unidade de progresso da run, composta por Preparação, Cerco e Escolha de carta, nessa ordem.
+A unidade de progresso da run, composta por Planejamento, Batalha e Espólio, nessa ordem.
 _Evitar_: turno, fase, nível
 
-**Preparação**:
-Fase da rodada, em tempo real e com cronômetro, em que o jogador coleta recursos, constrói e treina tropas.
-_Evitar_: fase de construção, build phase
+**Planejamento**:
+Fase da rodada, sem cronômetro, em que o jogador vê a Mão, joga cartas no Tabuleiro e decide quando começar a Batalha.
+_Evitar_: loja, preparação, fase de construção
 
-**Cerco**:
-Fase da rodada em que uma onda avança contra o castelo e as construções do jogador.
-_Evitar_: ataque (reservado ao golpe de uma unidade), combate, batalha, defesa
+**Batalha**:
+Fase da rodada em que os Esquadrões saem das construções e lutam sozinhos contra a Onda; o jogador só usa Poderes e controla a velocidade.
+_Evitar_: cerco, combate, defesa
 
-**Escolha de carta**:
-Fase final da rodada em que o jogador escolhe uma carta da oferta, troca a oferta ou pula a escolha.
-_Evitar_: draft, loja, recompensa
+**Espólio**:
+Fase final da rodada: o jogador recebe ouro, vê o relatório da Batalha e escolhe o inimigo da próxima rodada.
+_Evitar_: recompensa, resumo, loot
 
-## Mundo
+## Reino
 
 **Castelo**:
-A construção central do jogador; sua vida persiste entre rodadas e, quando chega a zero, a run termina em derrota.
+A construção central do jogador; sua vida persiste entre rodadas, não se recupera sozinha e, quando chega a zero, a run termina em derrota.
 _Evitar_: base, fortaleza, núcleo
 
-**Onda**:
-O grupo de inimigos que ataca numa rodada; fica mais forte a cada rodada e a última traz um chefe.
-_Evitar_: horda, leva, inimigos da rodada
+**Tabuleiro**:
+A grade de Lotes ao lado do castelo onde o jogador posiciona construções; começa pequena e cresce com cartas.
+_Evitar_: grid, mapa, território
 
-**Recurso**:
-Ouro, madeira ou carne, coletados por peões e gastos em construções e unidades.
-_Evitar_: dinheiro, moeda
-
-**Fonte**:
-Objeto do mapa de onde um peão extrai um recurso: pedra de ouro, árvore ou ovelha; cada uma tem quantidade limitada.
-_Evitar_: nó, jazida, mina
-
-**Carga**:
-A quantidade de um recurso que um peão carrega de uma fonte até o castelo numa viagem.
-_Evitar_: pacote, lote
-
-**Manutenção**:
-A carne que cada unidade consome no fim de cada rodada.
-_Evitar_: upkeep, consumo, salário
-
-**Fome**:
-Estado de uma unidade cuja manutenção não foi paga; dura a rodada seguinte e reduz sua eficácia, sem matá-la.
-_Evitar_: inanição, debuff de comida
-
-**Limite de população**:
-O número máximo de unidades vivas ao mesmo tempo, dado pelo castelo e aumentado por casas.
-_Evitar_: supply, cap, capacidade
+**Lote**:
+Uma casa do Tabuleiro; recebe no máximo uma construção.
+_Evitar_: slot, célula, terreno
 
 **Construção**:
-Estrutura do jogador posicionada no mapa (castelo, casa, quartel, arquearia, monastério ou torre); bloqueia a passagem de unidades.
+Estrutura posicionada num Lote; as de tropa geram um Esquadrão a cada Batalha, as outras têm efeitos próprios.
 _Evitar_: prédio, edifício, estrutura
 
-**Fundação**:
-Uma construção posicionada e paga que ainda não foi concluída pelos peões.
-_Evitar_: obra, canteiro, construção em andamento
+**Nível**:
+O grau de uma construção, de 1 a 3, que sobe ao jogar a mesma carta de construção em cima dela.
+_Evitar_: tier, rank, estrela
+
+**Especialização**:
+A escolha, entre duas opções, que uma construção ganha ao chegar ao nível 3.
+_Evitar_: evolução, classe, ramo
+
+**Área de influência**:
+Os Lotes afetados por uma Melhoria, num dos formatos Cruz, Diagonais, Linha, Coluna ou Anel.
+_Evitar_: aura, alcance, raio
 
 ## Unidades
 
-**Unidade**:
-Qualquer personagem controlável do jogador: peão ou tropa.
-_Evitar_: personagem, boneco
-
-**Peão**:
-Unidade que coleta recursos e constrói.
-_Evitar_: trabalhador, aldeão, pawn
-
 **Tropa**:
-Unidade de combate: guerreiro, arqueiro, lanceiro ou monge.
-_Evitar_: soldado, exército
+Unidade de combate do jogador: guerreiro, lanceiro, arqueiro ou monge.
+_Evitar_: soldado, unidade (quando o sentido é só do jogador)
 
-**Posto**:
-O ponto que uma tropa guarda quando não tem ordem; ela volta para ele depois de lutar.
-_Evitar_: posição de guarda, home
+**Esquadrão**:
+O grupo de tropas que uma construção gera no início de cada Batalha; quem morre volta na Batalha seguinte.
+_Evitar_: pelotão, grupo, time
 
-**Raio de detecção**:
-A distância em que uma unidade percebe inimigos e passa a reagir a eles.
-_Evitar_: aggro, campo de visão, alcance de visão
+**Onda**:
+Os inimigos de uma rodada; fica mais forte a cada rodada e a última traz um chefe.
+_Evitar_: horda, leva
 
-**Coleira**:
-A distância máxima que uma tropa se afasta do seu posto perseguindo um inimigo antes de desistir e voltar.
-_Evitar_: leash, raio de perseguição
+**Facção**:
+A cor e a composição de uma Onda; o jogador escolhe a facção da próxima rodada no Espólio.
+_Evitar_: reino inimigo, time
+
+**Vazamento**:
+O dano que o castelo sofre quando todas as tropas do jogador caem e ainda restam inimigos.
+_Evitar_: dano residual, overflow
+
+## Economia
+
+**Ouro**:
+O único recurso; vem da renda fixa, dos abates, dos juros e de construções, e paga as cartas.
+_Evitar_: dinheiro, moeda, recurso
+
+**Juros**:
+O ouro extra recebido no Espólio por ouro guardado, com teto.
+_Evitar_: rendimento, bônus de poupança
 
 ## Cartas
 
 **Carta**:
-Uma recompensa escolhida na Escolha de carta; pode ser Melhoria, Desbloqueio, Poder ou Dádiva.
+O que o jogador joga no Planejamento: Construção, Melhoria, Decreto, Poder ou Dádiva.
 _Evitar_: card, upgrade, perk
 
-**Oferta**:
-As três cartas diferentes apresentadas numa Escolha de carta.
-_Evitar_: mão, loja, opções
+**Mão**:
+As cartas sorteadas a cada Planejamento; as não jogadas são descartadas ao começar a Batalha.
+_Evitar_: oferta, loja, opções
 
 **Melhoria**:
-Carta de efeito passivo e permanente (ex.: tropas de um tipo causam mais dano).
-_Evitar_: buff, passiva
+Carta posicionada num Lote vazio que afeta as construções na sua Área de influência.
+_Evitar_: buff, aura, passiva
 
-**Desbloqueio**:
-Carta que libera uma construção ou tipo de tropa antes indisponível na run.
-_Evitar_: unlock, tecnologia
+**Decreto**:
+Carta de regra global e permanente para a run (ex.: aliados explodem ao morrer).
+_Evitar_: lei, passiva, relíquia
 
 **Poder**:
-Carta que concede uma habilidade ativa, acionada pelo jogador, com usos que recarregam a cada rodada.
+Carta que concede uma habilidade ativa usada durante a Batalha, com usos que recarregam a cada rodada.
 _Evitar_: magia, feitiço, skill
 
 **Dádiva**:
-Carta de efeito único aplicado no momento da escolha (ex.: curar o castelo, ganhar recursos).
-_Evitar_: bônus, presente, recompensa instantânea
+Carta de efeito único aplicado ao ser jogada (ex.: curar o castelo, ganhar ouro).
+_Evitar_: bônus, presente

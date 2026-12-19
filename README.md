@@ -1,6 +1,6 @@
 # Juego
 
-RTS 2D medieval feito em Rust com [Bevy](https://bevyengine.org/), usando o pacote gratuito
+Jogo 2D medieval de construção de reino com cartas e batalhas automáticas, feito em Rust com [Bevy](https://bevyengine.org/), usando o pacote gratuito
 [Tiny Swords](https://pixelfrog-assets.itch.io/tiny-swords) da Pixel Frog.
 
 ## Rodando
