@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use bevy::prelude::*;
 
 use crate::board::influence::{UpgradeBoost, boosted};
@@ -11,6 +13,9 @@ use crate::units::combat::{
     AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Strike, Swing, are_enemies,
     attack_style, in_range,
 };
+use crate::units::enemy_line::{ENEMY_SIDE, Fighter, group_fronts};
+use crate::units::role::Role;
+use crate::units::side::Side;
 use crate::units::{
     AttackPose, Facing, Faction, MoveTarget, Path, Team, Unit, UnitKind, step_towards,
 };
@@ -280,21 +285,56 @@ type MonkBrain<'a> = (
     Option<&'a MoveTarget>,
 );
 
+fn monk_fronts(
+    units: &Query<MonkView, With<Unit>>,
+    balance: &Balance,
+) -> (Option<f32>, HashMap<Entity, f32>) {
+    let player = player_front_line(
+        units
+            .iter()
+            .map(|(_, team, kind, t, ..)| (*team, *kind, t.translation.truncate())),
+    );
+    let assaults: Vec<Fighter> = units
+        .iter()
+        .filter(|(_, team, _, _, _, role)| {
+            **team == Team::Enemy && role.copied() != Some(Role::Runner)
+        })
+        .map(|(entity, _, kind, t, ..)| Fighter {
+            entity,
+            kind: *kind,
+            pos: t.translation.truncate(),
+            target: None,
+        })
+        .collect();
+    let enemy = group_fronts(&assaults, ENEMY_SIDE, balance.formation.threat_group_radius);
+    (player, enemy)
+}
+
+type MonkView<'a> = (
+    Entity,
+    &'a Team,
+    &'a UnitKind,
+    &'a Transform,
+    &'a Health,
+    Option<&'a Role>,
+);
+
 fn guide_monks(
     mut commands: Commands,
     balance: Res<Balance>,
     monks: Query<MonkBrain>,
-    units: Query<(Entity, &Team, &UnitKind, &Transform, &Health), With<Unit>>,
+    units: Query<MonkView, With<Unit>>,
 ) {
-    let front = player_front_line(
-        units
-            .iter()
-            .map(|(_, team, kind, t, _)| (*team, *kind, t.translation.truncate())),
-    );
+    let (player_front, enemy_fronts) = monk_fronts(&units, &balance);
     for (entity, kind, team, transform, heal_target, move_target) in &monks {
         if *kind != UnitKind::Monk {
             continue;
         }
+        let side = Side::of(*team);
+        let front = match team {
+            Team::Player => player_front,
+            Team::Enemy => enemy_fronts.get(&entity).copied(),
+        };
         let mut monk = commands.entity(entity);
         let mut limit = None;
         let pos = transform.translation.truncate();
@@ -302,8 +342,8 @@ fn guide_monks(
         let radius = heal_search_radius(*team, balance.detection_for(UnitKind::Monk));
         let patients: Vec<Patient> = units
             .iter()
-            .filter(|(_, other, _, _, _)| *other == team)
-            .map(|(other, _, _, t, health)| Patient {
+            .filter(|(_, other, ..)| *other == team)
+            .map(|(other, _, _, t, health, _)| Patient {
                 entity: other,
                 pos: t.translation.truncate(),
                 wounded: health.is_wounded() && !health.is_dead(),
@@ -311,15 +351,22 @@ fn guide_monks(
             .collect();
         let move_target = move_target.map(|m| m.0);
         let hold = hold_line_x(*kind, front, reach, balance.backline_range_fraction);
-        if *team == Team::Player {
+        if *team == Team::Player || front.is_some() {
             let foes: Vec<(Entity, Vec2)> = units
                 .iter()
                 .filter(|(_, other, ..)| are_enemies(*team, **other))
-                .map(|(foe, _, _, t, _)| (foe, t.translation.truncate()))
+                .map(|(foe, _, _, t, ..)| (foe, t.translation.truncate()))
                 .collect();
             let rules = &balance.backline;
             if let Some(threat) = nearest_threat(pos, rules.threat_radius, &foes) {
-                let refuge = refuge_point(pos, threat, front, rules, walkable_rect());
+                let bounds = side.view_rect(walkable_rect());
+                let refuge = side.view(refuge_point(
+                    side.view(pos),
+                    side.view(threat),
+                    front,
+                    rules,
+                    bounds,
+                ));
                 if move_target.is_none_or(|m| !in_range(m, refuge, rules.retreat_step / 2.0)) {
                     monk.insert(MoveTarget(refuge));
                 }
@@ -331,14 +378,14 @@ fn guide_monks(
         let patients: Vec<Patient> = patients
             .into_iter()
             .map(|p| Patient {
-                wounded: p.wounded && reachable_from_behind(p.pos, limit, reachable),
+                wounded: p.wounded && reachable_from_behind(side.view(p.pos), limit, reachable),
                 ..p
             })
             .collect();
         match nearest_wounded(entity, pos, radius, &patients) {
             Some(patient) => {
                 monk.insert(HealTarget(patient.entity));
-                let spot = heal_spot(patient.pos, limit);
+                let spot = side.view(heal_spot(side.view(patient.pos), limit));
                 if in_range(pos, patient.pos, reach) {
                     if move_target.is_some() {
                         monk.remove::<(MoveTarget, Path)>();
@@ -723,7 +770,7 @@ mod tests {
         let mut sim = Sim::with_balance(|b| b.warrior_combat.damage = 0.0);
         let monk = sim.spawn_enemy(UnitKind::Monk, IVec2::new(6, 10));
         let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(7, 10));
-        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(5, 10));
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(3, 10));
         wound(&mut sim, enemy, 40.0);
         wound(&mut sim, ally, 10.0);
         let healed = sim.run_until(1.0, |sim| current(sim, enemy) > 40.0);

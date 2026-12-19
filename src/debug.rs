@@ -51,6 +51,7 @@ impl Plugin for DebugPlugin {
             Ok("council") => Some(Demo::Council),
             Ok("tribute") => Some(Demo::End(RunPhase::Defeat)),
             Ok("wall") => Some(Demo::Wall),
+            Ok("clash") => Some(Demo::Clash),
             _ => None,
         };
         if std::env::var("JUEGO_DEMO").as_deref() == Ok("tribute") {
@@ -69,6 +70,7 @@ impl Plugin for DebugPlugin {
                 Some(Demo::Battle) => u32::MAX - EXIT_DELAY,
                 Some(Demo::Chain) => CHAIN_CAPTURE_FRAME,
                 Some(Demo::Wall) => WALL_CAPTURE_FRAME,
+                Some(Demo::Clash) => CLASH_CAPTURE_FRAME,
                 _ => DEFAULT_CAPTURE_FRAME,
             });
         let zoom = std::env::var("JUEGO_ZOOM")
@@ -115,6 +117,7 @@ enum Demo {
     Chain,
     Council,
     Wall,
+    Clash,
 }
 
 fn council_demo_profile() -> Profile {
@@ -200,6 +203,22 @@ const WALL_DEMO_ENEMIES: [(UnitKind, Vec2); 6] = [
     (UnitKind::Lancer, Vec2::new(TILE, -0.5 * TILE)),
     (UnitKind::Lancer, Vec2::new(TILE, 0.5 * TILE)),
     (UnitKind::Warrior, Vec2::new(0.0, 2.0 * TILE)),
+];
+const CLASH_CAPTURE_FRAME: u32 = 210;
+const CLASH_DEMO_ALLY_TILE: (f32, f32) = (11.0, 7.0);
+const CLASH_DEMO_ENEMY_TILE: (f32, f32) = (24.0, 7.0);
+const CLASH_DEMO_ENEMIES: [(UnitKind, Vec2); 11] = [
+    (UnitKind::Warrior, Vec2::new(0.0, -2.0 * TILE)),
+    (UnitKind::Warrior, Vec2::new(0.0, -TILE)),
+    (UnitKind::Warrior, Vec2::new(0.0, 0.0)),
+    (UnitKind::Warrior, Vec2::new(0.0, TILE)),
+    (UnitKind::Warrior, Vec2::new(0.0, 2.0 * TILE)),
+    (UnitKind::Lancer, Vec2::new(TILE, -TILE)),
+    (UnitKind::Lancer, Vec2::new(TILE, 0.0)),
+    (UnitKind::Lancer, Vec2::new(TILE, TILE)),
+    (UnitKind::Archer, Vec2::new(2.0 * TILE, -0.5 * TILE)),
+    (UnitKind::Archer, Vec2::new(2.0 * TILE, 0.5 * TILE)),
+    (UnitKind::Monk, Vec2::new(2.5 * TILE, 1.5 * TILE)),
 ];
 const DEBUG_SQUAD: [Vec2; 3] = [
     Vec2::new(0.0, 0.0),
@@ -611,6 +630,24 @@ fn run_screenshot_plan(
                 Faction::Red,
                 enemies,
                 &WALL_DEMO_ENEMIES,
+            );
+        }
+        COMBAT_DEMO_FRAME if plan.demo == Some(Demo::Clash) => {
+            let allies = tile_to_world(CLASH_DEMO_ALLY_TILE.0, CLASH_DEMO_ALLY_TILE.1);
+            let enemies = tile_to_world(CLASH_DEMO_ENEMY_TILE.0, CLASH_DEMO_ENEMY_TILE.1);
+            spawn_mixed(
+                &mut commands,
+                Team::Player,
+                Faction::Blue,
+                allies,
+                &WALL_DEMO_ALLIES,
+            );
+            spawn_mixed(
+                &mut commands,
+                Team::Enemy,
+                Faction::Red,
+                enemies,
+                &CLASH_DEMO_ENEMIES,
             );
         }
         frame if frame == plan.capture_frame => {

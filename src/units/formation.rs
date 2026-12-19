@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::units::UnitKind;
 use crate::units::interception::Zone;
+use crate::units::side::Side;
 use crate::world::map::TILE;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -16,6 +17,7 @@ pub struct FormationBalance {
     pub step_in_reach: f32,
     pub dress_tolerance: f32,
     pub interception_width: f32,
+    pub sight: f32,
 }
 
 impl Default for FormationBalance {
@@ -31,6 +33,7 @@ impl Default for FormationBalance {
             step_in_reach: 2.0 * TILE,
             dress_tolerance: 0.5 * TILE,
             interception_width: 6.0 * TILE,
+            sight: 7.0 * TILE,
         }
     }
 }
@@ -128,6 +131,14 @@ pub fn line_spot(
         max_files: threat.map_or(rules.max_files, |t| {
             t.size.clamp(rules.min_files, rules.max_files)
         }),
+    }
+}
+
+pub fn charge_spot(threat: Threat, clash: Option<Vec2>, rules: &FormationBalance) -> LineSpot {
+    LineSpot {
+        x: clash.map_or(threat.front_x - rules.meet_gap, |c| c.x),
+        center_y: threat.center_y,
+        max_files: threat.size.clamp(rules.min_files, rules.max_files),
     }
 }
 
@@ -320,6 +331,50 @@ pub fn dress_then_advance(
     }
 }
 
+pub fn place_line(
+    members: &[Member],
+    spot: LineSpot,
+    advancing: bool,
+    rules: &FormationBalance,
+    field_y: (f32, f32),
+) -> Formation {
+    if advancing {
+        dress_then_advance(members, spot, rules, field_y)
+    } else {
+        form_line(members, spot, rules, field_y)
+    }
+}
+
+pub fn side_line(
+    side: Side,
+    members: &[Member],
+    spot: LineSpot,
+    advancing: bool,
+    rules: &FormationBalance,
+    field_y: (f32, f32),
+) -> Formation {
+    let seen: Vec<Member> = members
+        .iter()
+        .map(|m| Member {
+            pos: side.view(m.pos),
+            ..*m
+        })
+        .collect();
+    let formation = place_line(&seen, spot, advancing, rules, field_y);
+    Formation {
+        slots: formation
+            .slots
+            .into_iter()
+            .map(|slot| {
+                slot.map(|s| Slot {
+                    pos: side.view(s.pos),
+                    ..s
+                })
+            })
+            .collect(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -335,6 +390,7 @@ mod tests {
         step_in_reach: 100.0,
         dress_tolerance: 20.0,
         interception_width: 600.0,
+        sight: 700.0,
     };
     const FIELD: (f32, f32) = (-1000.0, 1000.0);
     const SPOT: LineSpot = LineSpot {
@@ -573,5 +629,39 @@ mod tests {
         let behind_the_line = LineSpot { x: 50.0, ..SPOT };
         let formation = dress_then_advance(&members, behind_the_line, &RULES, FIELD);
         assert_eq!(slot(&formation, 0).pos.x, 50.0);
+    }
+
+    #[test]
+    fn a_charging_line_meets_the_opposing_front_without_a_zone() {
+        let threat = Threat {
+            front_x: 2000.0,
+            center_y: 80.0,
+            size: 9,
+        };
+        let spot = charge_spot(threat, None, &RULES);
+        assert_eq!(
+            spot,
+            LineSpot {
+                x: 1950.0,
+                center_y: 80.0,
+                max_files: 4
+            }
+        );
+        let held = charge_spot(threat, Some(Vec2::new(1700.0, 0.0)), &RULES);
+        assert_eq!(held.x, 1700.0);
+    }
+
+    #[test]
+    fn the_east_side_forms_the_same_line_facing_west() {
+        let members = [
+            member(UnitKind::Lancer, 0.0, 50.0),
+            member(UnitKind::Warrior, 0.0, 0.0),
+        ];
+        let spot = LineSpot { x: -500.0, ..SPOT };
+        let formation = side_line(Side::East, &members, spot, false, &RULES, FIELD);
+        assert_eq!(slot(&formation, 1).rank, Rank::Front);
+        assert_eq!(slot(&formation, 1).pos, Vec2::new(500.0, 0.0));
+        assert_eq!(slot(&formation, 0).rank, Rank::Back);
+        assert_eq!(slot(&formation, 0).pos, Vec2::new(RULES.rank_gap, 0.0));
     }
 }

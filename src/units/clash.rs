@@ -470,6 +470,7 @@ mod tests {
     fn heavier_side_makes_the_enemy_front_recede() {
         let mut sim = sturdy_sim();
         column(&mut sim, Team::Player, UnitKind::Warrior, 22, &ROWS);
+        column(&mut sim, Team::Player, UnitKind::Lancer, 21, &ROWS[..2]);
         let lancers = column(&mut sim, Team::Enemy, UnitKind::Lancer, 25, &ROWS);
         sim.run_secs(3.0);
         let before = mean_x(&sim, &lancers);
