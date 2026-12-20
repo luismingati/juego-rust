@@ -77,6 +77,10 @@ pub fn reflected(damage: f32, fraction: f32) -> f32 {
     damage * fraction.max(0.0)
 }
 
+pub fn reflection_kills(health: Health, damage: f32) -> bool {
+    !health.is_dead() && health.current - damage <= 0.0
+}
+
 pub fn equip_legendary(troop: &mut EntityCommands, fusion: Fusion, balance: &LegendaryBalance) {
     match fusion {
         Fusion::EternalRain => {
@@ -163,10 +167,13 @@ fn reflect_hits(
             continue;
         }
         if let Ok(mut health) = attackers.get_mut(strike.attacker) {
-            health.current -= reflected(strike.damage, thorns.0);
-            commands
-                .entity(strike.attacker)
-                .insert(LastAttacker(strike.target));
+            let damage = reflected(strike.damage, thorns.0);
+            if reflection_kills(*health, damage) {
+                commands
+                    .entity(strike.attacker)
+                    .insert(LastAttacker(strike.target));
+            }
+            health.current -= damage;
         }
     }
 }
@@ -176,6 +183,7 @@ mod tests {
     use super::*;
     use crate::board::levels::{Specialization, TroopRank};
     use crate::board::refinements::{Refinement, RefinementSlot};
+    use crate::board::specializations::KillBonus;
     use crate::board::squads::SquadMember;
     use crate::board::{Board, Construction, ConstructionKind, Lot};
     use crate::cards::CardId;
@@ -280,6 +288,57 @@ mod tests {
         let reflect = LegendaryBalance::default().fortress_reflect;
         assert!(taken > 0.0);
         assert!((given_back - taken * reflect).abs() < 1e-3);
+    }
+
+    #[test]
+    fn only_the_blow_given_back_that_kills_claims_the_kill() {
+        let wounded = Health {
+            current: 10.0,
+            max: 100.0,
+        };
+        assert!(reflection_kills(wounded, 10.0));
+        assert!(!reflection_kills(wounded, 9.0));
+        let fallen = Health {
+            current: 0.0,
+            max: 100.0,
+        };
+        assert!(!reflection_kills(fallen, 50.0));
+    }
+
+    fn gold_for_a_hunted_enemy_striking(fusion: Option<Fusion>) -> u32 {
+        let mut sim = still_sim();
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 10));
+        enlist(&mut sim, warrior, fusion);
+        sim.edit::<Health>(warrior, |h| *h = Health::full(10_000.0));
+        let hunter = sim.world_mut().spawn(KillBonus(7)).id();
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(20, 10));
+        sim.world_mut().entity_mut(enemy).insert((
+            LastAttacker(hunter),
+            crate::rounds::WaveEnemy {
+                spec: crate::rounds::waves::EnemySpec::regular(UnitKind::Warrior),
+                round: 1,
+            },
+        ));
+        sim.edit::<Health>(enemy, |h| h.current = 0.0);
+        sim.world_mut().write_message(Strike {
+            attacker: enemy,
+            target: warrior,
+            damage: 50.0,
+        });
+        let before = sim.resource::<Treasury>().gold;
+        sim.step();
+        assert!(!sim.is_alive(enemy));
+        sim.resource::<Treasury>().gold - before
+    }
+
+    #[test]
+    fn the_fortress_does_not_steal_the_kill_of_a_hunting_archer() {
+        let plain = gold_for_a_hunted_enemy_striking(None);
+        assert!(plain >= 7);
+        assert_eq!(
+            gold_for_a_hunted_enemy_striking(Some(Fusion::IronFortress)),
+            plain
+        );
     }
 
     fn planning() -> Sim {
