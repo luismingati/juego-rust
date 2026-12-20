@@ -21,5 +21,6 @@
 - [ ] Teste: a mesma seed com a mesma política dá o mesmo resultado; uma run com seed fixa termina em Vitória ou Derrota
 - [ ] Coleta por run: resultado, rodada final, vida do castelo e ouro guardado por rodada, cartas oferecidas e jogadas
 - [ ] Agregação em função pura testada e relatório em texto, com opção de salvar em arquivo
-- [ ] Comando separado do jogo e do `cargo test`, com número de runs, política e Brasão como argumentos; documentado no `CLAUDE.md`
+- [ ] `Sim` acessível fora da compilação de teste, sem entrar no binário do jogo
+- [ ] Comando em `examples/`, separado do jogo e do `cargo test` (o `cargo run` continua abrindo o jogo), com número de runs, política e Brasão como argumentos; documentado no `CLAUDE.md`
 - [ ] Linha de base de mil runs por política no Brasão 0 salva em `.scratch/v7/baseline.txt`

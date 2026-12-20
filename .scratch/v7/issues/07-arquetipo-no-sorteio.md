@@ -15,7 +15,7 @@
 **Status:** ready-for-agent
 
 - [ ] Marca opcional de Arquétipo no catálogo, no máximo uma por carta
-- [ ] Arquétipos que o jogador tem, em função pura testada (Tabuleiro, Decretos e Poderes)
+- [ ] Arquétipos que o jogador tem, em função pura testada (Tabuleiro, Decretos e Poderes); o sorteio da Mão passa a receber os Decretos ativos, que hoje não recebe
 - [ ] Peso de Arquétipo no sorteio em função pura; número no `Balance`
 - [ ] Teste por amostragem: com um Cemitério no Tabuleiro, as cartas de Morte aparecem mais do que sem ele; cartas sem marca não mudam
 - [ ] Teste por amostragem: o mesmo peso vale na escolha pós-elite e no Decreto de prêmio

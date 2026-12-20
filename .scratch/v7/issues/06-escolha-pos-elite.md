@@ -11,7 +11,9 @@
 **Status:** ready-for-agent
 
 - [ ] Sorteio de 3 Decretos diferentes em função pura testada; as opções não mudam se a tela for reaberta
-- [ ] Escolha pendente depois de vencer uma elite, bloqueando o Planejamento
+- [ ] Escolha pendente e resposta na lógica, visíveis ao `Sim` (hoje o estado da tela de escolha é só de view)
+- [ ] Tela de escolha atendendo três origens (Aprimoramento, Especialização e Decreto): uma não apaga a pendência da outra nem lê a resposta da outra; teste com uma construção chegando ao nível 3 enquanto a escolha de Decreto está pendente
+- [ ] Escolha pendente depois de vencer uma elite, bloqueando o Planejamento e a Batalha
 - [ ] Raridade melhorada pós-elite removida do sorteio da Mão e do `Balance`; testes dessa regra removidos
 - [ ] Testes no `Sim`: vencer a rodada 5 deixa a escolha pendente e a Batalha bloqueada; escolher ativa o Decreto sem mudar o ouro; escolher um Decreto que já está ativo acumula
 - [ ] Teste no `Sim`: uma rodada comum vencida não abre a escolha

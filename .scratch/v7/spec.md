@@ -108,6 +108,7 @@ A rodada tem quase uma decisão só, "qual das 3 cartas eu compro", e pouca cois
 
 - **Bot**
   - Roda sobre o `Sim` (Perfil em memória, sem disco), com seeds fixas, como um comando separado do jogo e dos testes. O comando fica documentado no `CLAUDE.md`.
+  - O `Sim` hoje só existe em compilação de teste; ele passa a ficar acessível ao comando do bot. O comando vive em `examples/`, para o `cargo run` continuar abrindo o jogo.
   - Uma política é uma função pura: recebe o estado visível do Planejamento (Mão, Reserva, ouro, Tabuleiro, Decretos, prévia da Onda) e devolve a próxima jogada ou "Batalhar".
   - **Aleatória**: qualquer jogada válida, ao acaso.
   - **Gulosa**: compra a carta mais cara que cabe no ouro e posiciona no Lote que afeta (ou é afetado por) mais construções.
@@ -117,25 +118,27 @@ A rodada tem quase uma decisão só, "qual das 3 cartas eu compro", e pouca cois
 - **Reserva**
   - Estado da run com no máximo 1 carta, fora da Mão. Começa vazia e é zerada no início da run. O descarte da Mão ao começar a Batalha não a toca, nem a troca de Mão.
   - Guardar é uma mensagem com o espaço da Mão. Com a Reserva cheia, as duas cartas trocam de lugar.
+  - Na tela, a Mão continua por clique, como hoje: clicar numa carta a seleciona, e clicar no espaço da Reserva a guarda. Clicar na carta da Reserva a seleciona para jogar.
   - A carta da Reserva é jogada com as mesmas validações e o mesmo preço de uma carta da Mão.
-  - Qualquer carta pode ser guardada, inclusive a Lendária. Uma Lendária na Reserva conta como oferecida e não é oferecida de novo.
+  - Qualquer carta pode ser guardada, inclusive a Lendária. Uma Lendária na Reserva conta como oferecida e não é oferecida de novo: a oferta, que hoje só exclui Fusões já no Tabuleiro, passa a excluir também a Fusão cuja carta está na Reserva.
   - Uma carta da Reserva sem jogada válida continua lá, apagada.
   - As políticas gulosa e poupadora do bot guardam a carta mais cara que não coube no ouro.
 - **Juros**
   - Continuam +1 a cada 10 de ouro guardado. O teto base passa a ser 5 + número da rodada. Usura, o Aprimoramento do Mercado, as Relíquias e a Casa da Moeda continuam somando ao teto, e o Tesouro do Rei continua tirando o teto.
+  - O teto é calculado por uma única função, usada pela regra e pelo topo da tela (hoje a conta está repetida nos dois lugares). Com o Tesouro do Rei, o topo mostra "sem teto".
 - **Traços**
   - Um Traço é um valor da Onda, guardado no plano da Onda junto da Facção. Uma Onda tem 0, 1 ou 2 Traços diferentes.
   - Números iniciais no `Balance`:
-    - **Blindada**: metade do dano de arqueiros e de Torres. Poderes não são reduzidos. Usa a redução de dano por tipo de atacante da v6.
+    - **Blindada**: metade do dano de arqueiros e de Torres, inclusive o dano em área das flechas e das Torres (Flechas de fogo, Flechas perfurantes, Torre incendiária). Poderes não são reduzidos. Usa a redução de dano por tipo de atacante da v6, que hoje reconhece só o arqueiro e precisa passar a reconhecer a Torre e o dano em área.
     - **Vingativa**: o inimigo explode ao morrer e fere as tropas num raio pequeno. Respeita o teto de reações em cadeia por quadro.
     - **Regenerante**: o inimigo recupera uma fração da vida máxima por segundo.
     - **Veloz**: +25% de velocidade e de cadência.
     - **Profana**: a cura recebida pelas tropas vale metade, e o Escudo gerado também.
-    - **Miserável**: abates não pagam ouro, inclusive o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra e Troféus. O prêmio da opção não é afetado.
+    - **Miserável**: abates não pagam ouro, inclusive o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra, Aprimoramento do Mercado e Troféus. O prêmio da opção não é afetado. O ouro por abate hoje sai de vários sistemas; todos passam a consultar a mesma regra.
   - Rodadas 1 e 2 sem Traço. As elites (5 e 10) têm 1 Traço sorteado, mostrado no Espólio da rodada anterior. O chefe não tem Traço.
-  - Cada Traço tem ícone, nome, texto de uma linha e uma cor de tingimento, usados na prévia da Onda, nas opções do Espólio e nos inimigos.
+  - Cada Traço tem ícone, nome, texto de uma linha e uma cor de tingimento, usados na prévia da Onda, nas opções do Espólio e nos inimigos. O tingimento precisa sobreviver à troca de animação e ao clarão de golpe, que hoje sobrescrevem a cor do sprite.
 - **Espólio com 3 opções**
-  - As opções são sempre Vermelha, Amarela e Roxa, nessa ordem. As rodadas 1 e 2 continuam só com a Vermelha, sem escolha.
+  - As opções são sempre Vermelha, Amarela e Roxa, nessa ordem. A escolha já existe para a rodada 2, como hoje: ali as três opções vêm sem Traço e com o prêmio de ouro pequeno.
   - Da rodada 3 à 8, as opções têm 0, 1 e 1 Traços. Da rodada 9 em diante, têm 0, 1 e 2. Qual Facção recebe cada quantidade é sorteado, e os Traços de opções diferentes são diferentes.
   - O prêmio vem do número de Traços, não da Facção:
     - **0**: ouro pequeno (o prêmio atual da Vermelha).
@@ -143,9 +146,11 @@ A rodada tem quase uma decisão só, "qual das 3 cartas eu compro", e pouca cois
     - **2**: um entre Decreto aleatório grátis e "Expandir território" grátis.
   - Um prêmio que não pode ser entregue não entra no sorteio da opção (expandir com o Tabuleiro 5×5, reparo com o castelo inteiro).
   - Entrega: o ouro é pago no Espólio da Onda escolhida, como hoje. A Rara, o reparo, o Decreto e a expansão chegam no começo do Planejamento seguinte, antes da Onda escolhida.
+  - A entrega da Rara não zera as trocas grátis da Mão, como acontece hoje ao reconstruir a Mão.
   - O Decreto do prêmio é sorteado com o peso de Arquétipo.
 - **Escolha pós-elite**
   - Ao vencer as rodadas 5 e 10, fica pendente uma escolha de 1 entre 3 Decretos diferentes, grátis, que bloqueia o Planejamento até ser feita. Usa a tela de escolha genérica da v5, com a revelação.
+  - A escolha pendente e a resposta ficam na lógica, visíveis ao `Sim` e ao bot; hoje o estado da tela de escolha é só de view. A tela passa a atender três origens (Aprimoramento, Especialização e Decreto) sem que uma apague a pendência da outra nem leia a resposta da outra, e o bloqueio da Batalha passa a considerar a escolha de Decreto.
   - O sorteio usa o peso de Arquétipo e pode trazer um Decreto que o jogador já tem.
   - A raridade melhorada da Mão depois da elite sai do jogo, junto do seu número no `Balance`.
 - **Arquétipo**
@@ -155,17 +160,20 @@ A rodada tem quase uma decisão só, "qual das 3 cartas eu compro", e pouca cois
     - **Abate**: Espólio de guerra, Tesouraria, Sede de sangue, Troféus, Golpe de misericórdia.
     - **Cura**: Monastério, Altar, Cura divina, Égide, Santuário, Retribuição.
     - **Ouro**: Mercado, Usura, Mercenários, Cofre-forte, Soldo.
-  - O jogador "tem" um Arquétipo quando tem uma carta dele: construção ou Melhoria no Tabuleiro, Decreto ativo ou Poder num espaço.
+  - O jogador "tem" um Arquétipo quando tem uma carta dele: construção ou Melhoria no Tabuleiro, Decreto ativo ou Poder num espaço. O sorteio da Mão hoje não recebe os Decretos ativos e passa a receber.
   - Cartas de um Arquétipo que o jogador tem pesam o dobro na Mão, na escolha pós-elite e no Decreto de prêmio. Esse peso se multiplica com o peso atual de construção que pode subir de nível.
   - A marca não aparece para o jogador.
 - **Abate**
   - **De quem é o abate**: do Esquadrão da tropa que deu o golpe; da Torre que atirou; de ninguém, se veio de um Poder; do Esquadrão da tropa que explodiu, na Morte explosiva.
+  - Hoje Poderes e Morte explosiva não registram autoria, e o abate fica com quem bateu por último; os dois passam a registrar. A explosão precisa levar a construção de origem da tropa, que já não existe quando a explosão dispara. O relatório da Batalha usa a mesma autoria.
   - **Sede de sangue** (Decreto, Incomum): cada abate dá +4% de cadência ao Esquadrão que matou, até o fim da Batalha, com teto no `Balance`. Vale também para Torres.
   - **Troféus** (Melhoria em Linha, Incomum): abates das construções na área contam em dobro para os efeitos de abate e para o ouro.
   - **Golpe de misericórdia** (Decreto, Raro): o dano que sobra de um abate passa para o inimigo mais próximo do morto. Pode encadear, dentro do teto de reações por quadro.
 - **Cura e Escudo**
   - **Escudo**: vida extra temporária de uma tropa. Absorve dano antes da vida, depois das reduções de dano, e some no fim da Batalha. A Fortaleza de ferro devolve dano também do que o Escudo absorveu. A tropa que volta pelo Cemitério ou pela Legião volta sem Escudo.
-  - **O que conta como cura**: a cura do monge, a regeneração do Altar, o pulso da Catedral, a cura dos Mártires e o Poder Cura divina.
+  - **O que conta como cura**: a cura do monge (inclusive a Cura em área), a regeneração do Altar, o pulso da Catedral, a cura dos Mártires, a cura do Relicário e o Poder Cura divina.
+  - Hoje monge, Altar, Catedral e Cura divina pulam as tropas de vida cheia. Com a Égide ativa, essas curas passam a alcançar também tropas de vida cheia, com os feridos sempre na frente. Sem a Égide, nada muda.
+  - O bloqueio dos Escudeiros hoje devolve o dano bloqueado como cura. Ele deixa de contar como cura: não gera Escudo e não é cortado pela Profana.
   - **Égide** (Decreto, Incomum): a cura que sobra numa tropa de vida cheia vira Escudo, até metade da vida máxima.
   - **Santuário** (Melhoria em Coluna, Incomum): tropas das construções na área causam mais dano enquanto têm Escudo.
   - **Retribuição** (Decreto, Raro): quando um Escudo quebra, causa dano em área igual ao que ele absorveu.
@@ -175,8 +183,9 @@ A rodada tem quase uma decisão só, "qual das 3 cartas eu compro", e pouca cois
   - **Mercenários** (Decreto, Incomum): +1% de dano das tropas a cada 10 de ouro guardado, com teto no `Balance`.
   - **Cofre-forte** (Melhoria em Cruz, Incomum): para as construções na área, o ouro guardado conta em dobro em Mercenários e Soldo.
   - **Soldo** (Decreto, Raro): +1 tropa por Esquadrão a cada 50 de ouro guardado, com teto no `Balance` e dentro do teto de tropas vivas.
+  - Os bônus de dano novos (Mercenários, Santuário) entram pelo mesmo caminho dos Decretos de dano, porque a escala de dano das tropas é reescrita a cada passo.
 - **Preços**: as cartas novas usam as faixas atuais (Melhoria comum, Melhoria rara, Decreto).
-- **Ficha**: os bônus de Sede de sangue (o acumulado na Batalha), Santuário, Mercenários, Cofre-forte e Soldo entram na lista de efeitos da construção, com a origem.
+- **Ficha**: os bônus de Sede de sangue (o acumulado na Batalha), Santuário, Mercenários, Cofre-forte e Soldo entram na lista de efeitos da construção, com a origem. A Ficha hoje recebe só Tabuleiro, Decretos e `Balance`; passa a receber também o ouro guardado e o acumulado da Batalha. O total de tropas da Ficha, que hoje não soma Casa nem Relíquia, passa a bater com o Esquadrão que sai de fato.
 - **Demos de captura**: `reserve` (Mão com uma carta na Reserva), `traits` (Espólio com as 3 opções, Traços e prêmios), `shield` (tropas com Escudo na Batalha) e `elite-choice` (escolha de Decreto pós-elite).
 - **GDD**: cada ticket atualiza a parte do GDD que muda (Planejamento, Espólio, Cartas, catálogo e Ondas).
 - **Sistemas finos**: políticas do bot, sorteio das opções e dos prêmios, peso de Arquétipo, teto de Juros, autoria do abate, conversão de cura em Escudo, absorção de dano e bônus por ouro guardado ficam em funções livres testadas no próprio arquivo.
@@ -190,10 +199,10 @@ A rodada tem quase uma decisão só, "qual das 3 cartas eu compro", e pouca cois
   - o teto de Juros na rodada 10 é maior que na rodada 1;
   - cada Traço tem efeito visível: sob o mesmo ataque, o inimigo Blindado perde metade da vida para flechas e o mesmo para golpes corpo a corpo; o Vingativo fere a tropa ao lado ao morrer; o Regenerante recupera vida; o Veloz chega antes; na Profana, a mesma cura recupera metade; na Miserável, um abate não paga ouro;
   - as rodadas 1 e 2 não têm Traço, as elites têm 1 e o chefe não tem;
-  - o Espólio da rodada 3 oferece as três Facções, com exatamente uma sem Traço; escolher uma opção planeja a Onda com aquela Facção e aqueles Traços e entrega o prêmio mostrado;
+  - as opções para a rodada 2 são as três Facções, todas sem Traço; as opções para a rodada 3 são as três Facções, com exatamente uma sem Traço; escolher uma opção planeja a Onda com aquela Facção e aqueles Traços e entrega o prêmio mostrado;
   - vencer a rodada 5 deixa uma escolha de Decreto pendente, a Batalha fica bloqueada, e escolher ativa o Decreto sem cobrar ouro;
   - com Sede de sangue, um Esquadrão ataca mais rápido depois de abater; com Golpe de misericórdia, um golpe grande mata dois inimigos fracos; a explosão da Morte explosiva dá o abate ao Esquadrão de quem explodiu;
-  - com Égide, curar uma tropa de vida cheia cria Escudo, e o golpe seguinte não tira vida; com Retribuição, o Escudo que quebra fere o inimigo ao lado; a tropa que volta pelo Cemitério volta sem Escudo;
+  - com Égide, o monge cura uma tropa de vida cheia quando não há feridos, isso cria Escudo, e o golpe seguinte não tira vida; sem Égide, o monge continua ignorando quem está de vida cheia; o bloqueio dos Escudeiros não gera Escudo; com Retribuição, o Escudo que quebra fere o inimigo ao lado; a tropa que volta pelo Cemitério volta sem Escudo;
   - com Mercenários, as tropas causam mais dano com ouro guardado do que sem; com Soldo, o Esquadrão sai maior; com Cofre-forte, só as construções na área recebem o dobro.
 - **Camada secundária, funções puras**:
   - políticas do bot em estados montados à mão (a gulosa compra a mais cara que cabe; a poupadora preserva o ouro do teto);
@@ -224,5 +233,7 @@ A rodada tem quase uma decisão só, "qual das 3 cartas eu compro", e pouca cois
 - As decisões vieram de um grilling com o usuário, em 4 rodadas e 31 perguntas, todas aceitas como recomendadas. Os termos novos (Reserva, Traço, Escudo, Arquétipo) estão no `GLOSSARY.md`.
 - A v7 começa depois de a v6 terminar. Os Traços dependem da Batalha nova (Onda inteira, IA simples, Formação e Grito). O bot, a Reserva e os Juros não dependem, mas o bot usa o Grito para soltar os Poderes.
 - Três regras foram fechadas ao escrever a spec, sem pergunta própria no grilling, e valem revisão: a distribuição fixa de Traços por opção (0/1/1 e depois 0/1/2), o momento de entrega de cada prêmio e a lista inicial de cartas de cada Arquétipo.
+- Uma exploração do código depois do grilling corrigiu quatro pontos, confirmados pelo usuário: a rodada 2 já tem escolha de Facção e continua tendo; a Reserva é por clique, porque a Mão não tem arraste; com a Égide as curas alcançam tropas de vida cheia; a Cura em área e o Relicário contam como cura. Os outros achados viraram itens nos tickets.
+- Um prêmio é sorteado no Espólio e entregue uma Batalha depois. Se na entrega ele não puder mais ser dado (castelo inteiro, Tabuleiro 5×5), vira o ouro maior.
 - Metas do balanceamento final, no Brasão 0: a gulosa vence entre 40% e 60% das runs; a aleatória, menos de 5%; nenhuma rodada concentra mais de um terço das derrotas, que ficam entre as rodadas 6 e 15; nenhuma carta tem taxa de escolha da gulosa abaixo de um quinto da média.
 - Ordem de entrega: bot → Reserva → Juros → Traços → Espólio → pós-elite → Arquétipo no sorteio → Abate → Cura → Ouro → balanceamento.

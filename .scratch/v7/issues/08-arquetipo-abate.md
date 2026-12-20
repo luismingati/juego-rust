@@ -13,6 +13,9 @@
 **Status:** ready-for-agent
 
 - [ ] Autoria do abate em função pura testada, incluindo Torre, Poder e explosão da Morte explosiva
+- [ ] Poderes e Morte explosiva passam a registrar autoria (hoje o abate fica com quem bateu por último); a explosão leva a construção de origem da tropa que explodiu
+- [ ] O relatório da Batalha usa a mesma autoria
+- [ ] Ouro por abate numa regra única, consultada pelos sistemas que hoje pagam separados (base, Tesouraria, bônus de abate e Aprimoramento do Mercado)
 - [ ] Sede de sangue: acúmulo por Esquadrão, zerado no fim da Batalha; bônus e teto no `Balance`
 - [ ] Troféus: abate em dobro para Sede de sangue e para o ouro (base, Tesouraria, Flechas de caça e Espólio de guerra)
 - [ ] Golpe de misericórdia: dano excedente em função pura testada; encadeamento dentro do teto de reações por quadro
@@ -20,5 +23,5 @@
 - [ ] Teste no `Sim`: a explosão da Morte explosiva dá o abate ao Esquadrão da tropa que explodiu
 - [ ] Teste no `Sim`: numa Onda Miserável, os Troféus não geram ouro
 - [ ] Cartas no catálogo com preço, raridade, texto e marca de Abate
-- [ ] Ficha com os efeitos novos e a origem
+- [ ] Ficha recebe o acumulado da Batalha e mostra os efeitos novos com a origem
 - [ ] GDD (catálogo) atualizado
