@@ -857,6 +857,30 @@ mod tests {
     }
 
     #[test]
+    fn the_shield_cards_show_on_the_sheet_with_their_source() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        let barracks = Lot::new(1, 1);
+        board.place(barracks, Construction::new(ConstructionKind::Barracks));
+        board.place(Lot::new(0, 1), Construction::new(ConstructionKind::Tower));
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Sanctuary);
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Sanctuary);
+        let decrees = decreed(&[Decree::Aegis, Decree::Retribution]);
+        let balance = Balance::default();
+        let sheet = building_sheet(&board, &decrees, barracks, &balance).expect("barracks");
+        assert_eq!(
+            sheet.effect_lines(),
+            vec![
+                "Dano com Escudo +25% Santuário",
+                "Escudo da cura que sobra até 50% da vida Égide",
+                "Explosão do Escudo que quebra 100% do absorvido Retribuição",
+            ]
+        );
+        assert_eq!(sheet.source_lots(), vec![Lot::new(1, 0)]);
+        let tower = building_sheet(&board, &decrees, Lot::new(0, 1), &balance).expect("tower");
+        assert!(tower.effects.is_empty());
+    }
+
+    #[test]
     fn the_tower_only_lists_attack_upgrades_and_no_decrees() {
         let mut board = Board::new(UVec2::new(3, 3));
         board.place(Lot::new(1, 1), Construction::new(ConstructionKind::Tower));

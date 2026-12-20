@@ -407,4 +407,21 @@ mod tests {
         assert_eq!(sanctuary_factor(shield(1.0), Some(&boost)), 1.5);
         assert_eq!(sanctuary_factor(shield(1.0), None), 1.0);
     }
+
+    #[test]
+    fn with_the_aegis_a_monk_still_heals_the_wounded_before_the_full_troops() {
+        let mut sim = Sim::with_balance(|b| {
+            b.warrior_combat.max_health = 1000.0;
+            b.unit_mut(UnitKind::Warrior).speed = 0.0;
+        });
+        enact(&mut sim, &[Decree::Aegis]);
+        sim.spawn_player(UnitKind::Monk, IVec2::new(6, 10));
+        let full = sim.spawn_player(UnitKind::Warrior, IVec2::new(7, 10));
+        let wounded = sim.spawn_player(UnitKind::Warrior, IVec2::new(6, 12));
+        sim.edit::<Health>(wounded, |health| health.current = 900.0);
+        sim.run_secs(5.0);
+        assert!(sim.get::<Health>(wounded).current > 900.0);
+        assert!(sim.get::<Health>(wounded).is_wounded());
+        assert_eq!(shield_of(&sim, full), 0.0);
+    }
 }
