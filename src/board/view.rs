@@ -124,6 +124,11 @@ pub fn specialization_tag(specialization: Specialization) -> &'static str {
         Specialization::Blessing => "Bênção",
         Specialization::Incendiary => "Incêndio",
         Specialization::RapidFire => "Rápida",
+        Specialization::RoyalGuard => "Guarda",
+        Specialization::Hunters => "Caçadores",
+        Specialization::HuntingArrows => "Caça",
+        Specialization::Reliquary => "Relíquia",
+        Specialization::Watchtower => "Vigia",
     }
 }
 
