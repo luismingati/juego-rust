@@ -9,6 +9,7 @@ pub struct PlanningView {
     pub round: u32,
     pub gold: u32,
     pub hand: Vec<Option<CardId>>,
+    pub reserve: Option<CardId>,
     pub reroll_price: u32,
     pub board: Board,
     pub decrees: Decrees,

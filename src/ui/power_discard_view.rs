@@ -5,6 +5,7 @@ use bevy::ui_widgets::Activate;
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::Hand;
 use crate::cards::powers::ReplacePower;
+use crate::cards::reserve::{CardSource, ReplacePowerWithReserved, Reserve};
 use crate::cards::{CardId, PowerSlot, card_def};
 use crate::rounds::RunPhase;
 use crate::ui::hand_view::card_art;
@@ -38,7 +39,7 @@ impl Plugin for PowerDiscardViewPlugin {
 }
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DiscardChoice(pub Option<usize>);
+pub struct DiscardChoice(pub Option<CardSource>);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 enum DiscardButton {
@@ -189,16 +190,18 @@ fn spawn_option(
         });
 }
 
-fn chosen_card(choice: &DiscardChoice, hand: &Hand) -> Option<CardId> {
-    choice.0.and_then(|slot| hand.card(slot))
+fn chosen_card(choice: &DiscardChoice, hand: &Hand, reserve: &Reserve) -> Option<CardId> {
+    choice.0.and_then(|source| source.card(hand, reserve))
 }
 
 fn forget_stale_choice(
     phase: Res<State<RunPhase>>,
     hand: Res<Hand>,
+    reserve: Res<Reserve>,
     mut choice: ResMut<DiscardChoice>,
 ) {
-    let stale = *phase.get() != RunPhase::Planning || chosen_card(&choice, &hand).is_none();
+    let stale =
+        *phase.get() != RunPhase::Planning || chosen_card(&choice, &hand, &reserve).is_none();
     if stale && choice.0.is_some() {
         choice.0 = None;
     }
@@ -209,6 +212,7 @@ fn rebuild_discard_options(
     asset_server: Res<AssetServer>,
     choice: Res<DiscardChoice>,
     hand: Res<Hand>,
+    reserve: Res<Reserve>,
     cards: Res<PlayerCards>,
     options: Single<Entity, With<DiscardOptions>>,
     mut title: Single<&mut Text, With<DiscardTitle>>,
@@ -216,7 +220,7 @@ fn rebuild_discard_options(
     if !choice.is_changed() && !cards.is_changed() {
         return;
     }
-    let Some(card) = chosen_card(&choice, &hand) else {
+    let Some(card) = chosen_card(&choice, &hand, &reserve) else {
         return;
     };
     title.0 = discard_title(card);
@@ -254,18 +258,27 @@ fn press_discard_button(
     buttons: Query<&DiscardButton>,
     mut choice: ResMut<DiscardChoice>,
     mut replacements: MessageWriter<ReplacePower>,
+    mut reserved: MessageWriter<ReplacePowerWithReserved>,
 ) {
     let Ok(button) = buttons.get(activate.event().entity) else {
         return;
     };
-    let Some(slot_in_hand) = choice.0.take() else {
+    let Some(source) = choice.0.take() else {
         return;
     };
-    if let DiscardButton::Power(discard) = *button {
-        replacements.write(ReplacePower {
-            slot_in_hand,
-            discard,
-        });
+    let DiscardButton::Power(discard) = *button else {
+        return;
+    };
+    match source {
+        CardSource::Hand(slot_in_hand) => {
+            replacements.write(ReplacePower {
+                slot_in_hand,
+                discard,
+            });
+        }
+        CardSource::Reserve => {
+            reserved.write(ReplacePowerWithReserved { discard });
+        }
     }
 }
 
@@ -296,7 +309,7 @@ fn run_discard_demo(
     }
     *hand = Hand::dealt(vec![CardId::Explosion, CardId::Archery, CardId::GoldChest]);
     *reveal = crate::ui::hand_reveal::HandReveal::settled(&hand);
-    choice.0 = Some(0);
+    choice.0 = Some(CardSource::Hand(0));
 }
 
 #[cfg(test)]
@@ -322,13 +335,16 @@ mod tests {
     }
 
     #[test]
-    fn choice_without_the_card_in_hand_has_nothing_to_play() {
+    fn choice_without_its_card_has_nothing_to_play() {
         let hand = Hand::dealt(vec![CardId::Explosion]);
-        assert_eq!(
-            chosen_card(&DiscardChoice(Some(0)), &hand),
-            Some(CardId::Explosion)
-        );
-        assert_eq!(chosen_card(&DiscardChoice(Some(2)), &hand), None);
-        assert_eq!(chosen_card(&DiscardChoice(None), &hand), None);
+        let reserve = Reserve(Some(CardId::WarCry));
+        let chosen = |source| chosen_card(&DiscardChoice(source), &hand, &reserve);
+        assert_eq!(chosen(Some(CardSource::Hand(0))), Some(CardId::Explosion));
+        assert_eq!(chosen(Some(CardSource::Hand(2))), None);
+        assert_eq!(chosen(Some(CardSource::Reserve)), Some(CardId::WarCry));
+        assert_eq!(chosen(None), None);
+        let empty = Reserve::default();
+        let source = DiscardChoice(Some(CardSource::Reserve));
+        assert_eq!(chosen_card(&source, &hand, &empty), None);
     }
 }

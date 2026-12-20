@@ -16,6 +16,7 @@ use crate::cards::fusions::{
     Fusion, FusionHint, FusionRecord, Ingredient, fusion_hint, fusion_progress,
 };
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
+use crate::cards::reserve::{CardSource, PlayReserved, Reserve, StashCard};
 use crate::cards::{
     CardId, CardType, Kingdom, Rarity, Refusal, card_def, card_price, lot_refusal, needs_discard,
     validate_play,
@@ -92,11 +93,16 @@ impl Plugin for HandViewPlugin {
         {
             app.add_systems(Update, run_fusion_hint_demo.before(track_reveal));
         }
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("reserve")
+        {
+            app.add_systems(Update, run_reserve_demo.before(track_reveal));
+        }
     }
 }
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct HandSelection(pub Option<usize>);
+pub struct HandSelection(pub Option<CardSource>);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CardArt {
@@ -225,17 +231,33 @@ pub enum CardClick {
     Select,
     Play,
     Deselect,
-    Refuse,
+    Stash(usize),
 }
 
-pub fn card_click(needs_lot: bool, already_selected: bool, playable: bool) -> CardClick {
-    match (playable, needs_lot, already_selected) {
-        (false, _, _) => CardClick::Refuse,
-        (true, true, true) => CardClick::Deselect,
-        (true, true, false) => CardClick::Select,
-        (true, false, _) => CardClick::Play,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clicked {
+    pub needs_lot: bool,
+    pub playable: bool,
+}
+
+pub fn card_click(
+    clicked: CardSource,
+    card: Option<Clicked>,
+    selection: Option<CardSource>,
+) -> CardClick {
+    let plays_at_once = card.is_some_and(|card| card.playable && !card.needs_lot);
+    match (clicked, selection) {
+        (CardSource::Reserve, Some(CardSource::Hand(slot)))
+        | (CardSource::Hand(slot), Some(CardSource::Reserve)) => CardClick::Stash(slot),
+        (CardSource::Reserve, Some(CardSource::Reserve)) if plays_at_once => CardClick::Play,
+        (CardSource::Hand(_), _) if plays_at_once => CardClick::Play,
+        _ if selection == Some(clicked) => CardClick::Deselect,
+        _ => CardClick::Select,
     }
 }
+
+pub const RESERVE_LABEL: &str = "Reserva";
+pub const RESERVE_HINT: &str = "Guarda 1 carta para depois";
 
 pub fn valid_lots(card: CardId, board: &Board) -> Vec<Lot> {
     board
@@ -295,8 +317,19 @@ pub fn hovered_area(card: CardId, hovered: Option<Lot>, valid: &[Lot], board: &B
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 enum HandButton {
     Card(usize),
+    Reserve,
     Reroll,
     Battle,
+}
+
+impl HandButton {
+    fn source(self) -> Option<CardSource> {
+        match self {
+            HandButton::Card(slot) => Some(CardSource::Hand(slot)),
+            HandButton::Reserve => Some(CardSource::Reserve),
+            HandButton::Reroll | HandButton::Battle => None,
+        }
+    }
 }
 
 #[derive(Component)]
@@ -338,6 +371,11 @@ const BUTTON_SIZE: Vec2 = Vec2::new(176.0, 50.0);
 const SELECTED_BORDER: Color = Color::srgb(1.0, 0.86, 0.35);
 const DISABLED_TINT: Color = Color::srgba(0.55, 0.55, 0.55, 1.0);
 const EMPTY_SLOT_COLOR: Color = Color::srgba(0.98, 0.93, 0.82, 0.12);
+const RESERVE_FRAME_COLOR: Color = Color::srgba(0.07, 0.09, 0.12, 0.45);
+const RESERVE_SLOT_COLOR: Color = Color::srgba(0.98, 0.93, 0.82, 0.45);
+const RESERVE_PADDING: f32 = 8.0;
+const RESERVE_GAP: f32 = 12.0;
+const RESERVE_LABEL_SIZE: f32 = 15.0;
 const HINT_SIZE: f32 = 13.0;
 const LEVEL_UP_COLOR: Color = Color::srgb(0.55, 0.88, 1.0);
 const FUSION_NOTE_COLOR: Color = Color::srgb(0.84, 0.66, 1.0);
@@ -562,10 +600,77 @@ fn spawn_empty_slot(parent: &mut ChildSpawnerCommands) {
     ));
 }
 
+fn spawn_reserve(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    face: Option<CardFace>,
+    selected: bool,
+    now: f32,
+) {
+    parent
+        .spawn((
+            Name::new("Reserve"),
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(RIBBON_RISE + 2.0),
+                padding: UiRect::all(Val::Px(RESERVE_PADDING)),
+                margin: UiRect::new(
+                    Val::ZERO,
+                    Val::Px(RESERVE_GAP),
+                    Val::ZERO,
+                    Val::Px(-RESERVE_PADDING),
+                ),
+                border_radius: BorderRadius::all(Val::Px(14.0)),
+                ..default()
+            },
+            BackgroundColor(RESERVE_FRAME_COLOR),
+        ))
+        .with_children(|frame| {
+            frame.spawn((
+                text(RESERVE_LABEL, RESERVE_LABEL_SIZE, CREAM),
+                Pickable::IGNORE,
+            ));
+            match face {
+                Some(face) => spawn_card(frame, asset_server, HandButton::Reserve, face, now),
+                None => spawn_empty_reserve(frame, selected),
+            }
+        });
+}
+
+fn spawn_empty_reserve(parent: &mut ChildSpawnerCommands, selected: bool) {
+    let border = if selected {
+        SELECTED_BORDER
+    } else {
+        RESERVE_SLOT_COLOR
+    };
+    parent
+        .spawn((
+            Button,
+            Hovered::default(),
+            HandButton::Reserve,
+            Node {
+                width: Val::Px(CARD_SIZE.x),
+                height: Val::Px(CARD_SIZE.y),
+                border: UiRect::all(Val::Px(2.0)),
+                border_radius: BorderRadius::all(Val::Px(10.0)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(Val::Px(18.0)),
+                ..default()
+            },
+            BorderColor::all(border),
+        ))
+        .with_child((
+            centered_text(RESERVE_HINT, 13.0, MUTED_CREAM),
+            Pickable::IGNORE,
+        ));
+}
+
 fn spawn_card(
     parent: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
-    index: usize,
+    button: HandButton,
     face: CardFace,
     now: f32,
 ) {
@@ -588,88 +693,98 @@ fn spawn_card(
     let text_color = if enabled { CREAM } else { MUTED_CREAM };
     let mut paper = skin_image(asset_server, Skin::SpecialPaper);
     paper.color = tint;
-    parent
-        .spawn((
-            Button,
-            Hovered::default(),
-            HandButton::Card(index),
-            Node {
-                width: Val::Px(CARD_SIZE.x),
-                height: Val::Px(CARD_SIZE.y),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(4.0),
-                padding: UiRect::new(Val::Px(16.0), Val::Px(16.0), Val::Px(0.0), Val::Px(16.0)),
-                ..default()
-            },
-            paper,
-            shadow,
-            RevealedCard {
-                index,
-                rarity: glowing,
-                hinted,
-            },
-            pose_transform(face.pose, now),
-        ))
-        .with_children(|body| {
+    let revealed = match button {
+        HandButton::Card(index) => Some(index),
+        _ => None,
+    };
+    let mut card = parent.spawn((
+        Button,
+        Hovered::default(),
+        button,
+        Node {
+            width: Val::Px(CARD_SIZE.x),
+            height: Val::Px(CARD_SIZE.y),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(4.0),
+            padding: UiRect::new(Val::Px(16.0), Val::Px(16.0), Val::Px(0.0), Val::Px(16.0)),
+            ..default()
+        },
+        paper,
+        shadow,
+        pose_transform(face.pose, now),
+    ));
+    if let Some(index) = revealed {
+        card.insert(RevealedCard {
+            index,
+            rarity: glowing,
+            hinted,
+        });
+    }
+    card.with_children(|body| {
+        if let Some(index) = revealed {
             spawn_card_beam(body, index, face.pose);
-            let mut ribbon = skin_image(asset_server, Skin::Ribbon(type_tint(def.card_type())));
-            ribbon.color = tint;
-            body.spawn((
-                Node {
-                    width: Val::Px(CARD_SIZE.x - 6.0),
-                    height: Val::Px(40.0),
-                    margin: UiRect::top(Val::Px(-RIBBON_RISE)),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    padding: UiRect::bottom(Val::Px(7.0)),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                ribbon,
-            ))
-            .with_child(bold_text(def.card_type().label(), 14.0));
-            body.spawn(Node {
-                width: Val::Percent(100.0),
-                height: Val::Px(ART_HEIGHT + 4.0),
-                flex_shrink: 0.0,
+        }
+        let mut ribbon = skin_image(asset_server, Skin::Ribbon(type_tint(def.card_type())));
+        ribbon.color = tint;
+        body.spawn((
+            Node {
+                width: Val::Px(CARD_SIZE.x - 6.0),
+                height: Val::Px(40.0),
+                margin: UiRect::top(Val::Px(-RIBBON_RISE)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
+                padding: UiRect::bottom(Val::Px(7.0)),
+                flex_shrink: 0.0,
                 ..default()
-            })
-            .with_child(art_node(asset_server, card_art(face.card), tint));
-            body.spawn(centered_text(def.name, 17.0, text_color));
-            body.spawn(centered_text(def.text, 12.0, text_color));
-            if let Some(note) = face.level_up {
-                body.spawn(centered_text(note, 13.0, LEVEL_UP_COLOR));
+            },
+            ribbon,
+        ))
+        .with_child(bold_text(def.card_type().label(), 14.0));
+        body.spawn(Node {
+            width: Val::Percent(100.0),
+            height: Val::Px(ART_HEIGHT + 4.0),
+            flex_shrink: 0.0,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_child(art_node(asset_server, card_art(face.card), tint));
+        body.spawn(centered_text(def.name, 17.0, text_color));
+        body.spawn(centered_text(def.text, 12.0, text_color));
+        if let Some(note) = face.level_up {
+            body.spawn(centered_text(note, 13.0, LEVEL_UP_COLOR));
+        }
+        if let Some(note) = fusion_note(face.hint) {
+            body.spawn(centered_text(note, 13.0, FUSION_NOTE_COLOR));
+        }
+        body.spawn(Node {
+            margin: UiRect::top(Val::Auto),
+            column_gap: Val::Px(4.0),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|footer| match face.refusal {
+            Some(refusal) if refusal != Refusal::NotEnoughGold => {
+                footer.spawn(centered_text(refusal.label(), 12.0, WARNING_CREAM));
             }
-            if let Some(note) = fusion_note(face.hint) {
-                body.spawn(centered_text(note, 13.0, FUSION_NOTE_COLOR));
+            _ => {
+                footer.spawn(icon(asset_server, Icon::Gold, 22.0));
+                let price_color = if enabled { CREAM } else { WARNING_CREAM };
+                footer.spawn(centered_text(face.price.to_string(), 18.0, price_color));
             }
-            body.spawn(Node {
-                margin: UiRect::top(Val::Auto),
-                column_gap: Val::Px(4.0),
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|footer| match face.refusal {
-                Some(refusal) if refusal != Refusal::NotEnoughGold => {
-                    footer.spawn(centered_text(refusal.label(), 12.0, WARNING_CREAM));
-                }
-                _ => {
-                    footer.spawn(icon(asset_server, Icon::Gold, 22.0));
-                    let price_color = if enabled { CREAM } else { WARNING_CREAM };
-                    footer.spawn(centered_text(face.price.to_string(), 18.0, price_color));
-                }
-            });
-            spawn_card_back(body, asset_server, index, face.pose);
         });
+        if let Some(index) = revealed {
+            spawn_card_back(body, asset_server, index, face.pose);
+        }
+    });
 }
 
 #[derive(SystemParam)]
 struct HandState<'w, 's> {
     balance: Res<'w, Balance>,
     hand: Res<'w, Hand>,
+    reserve: Res<'w, Reserve>,
     board: Res<'w, Board>,
     cards: Res<'w, PlayerCards>,
     treasury: Res<'w, Treasury>,
@@ -684,6 +799,7 @@ struct HandState<'w, 's> {
 impl HandState<'_, '_> {
     fn changed(&self) -> bool {
         self.hand.is_changed()
+            || self.reserve.is_changed()
             || self.board.is_changed()
             || self.treasury.is_changed()
             || self.cards.is_changed()
@@ -715,25 +831,48 @@ impl HandState<'_, '_> {
             .filter(|refusal| *refusal != Refusal::PowerSlotsFull)
     }
 
-    fn faces(&self, selection: HandSelection) -> Vec<Option<CardFace>> {
+    fn card(&self, source: CardSource) -> Option<CardId> {
+        source.card(&self.hand, &self.reserve)
+    }
+
+    fn clicked(&self, source: CardSource) -> Option<Clicked> {
+        self.card(source).map(|card| Clicked {
+            needs_lot: card_def(card).needs_lot(),
+            playable: self.refusal(card).is_none(),
+        })
+    }
+
+    fn face(&self, card: CardId, selected: bool, pose: CardPose) -> CardFace {
         let progress = fusion_progress(&self.board, &self.decrees);
         let discovered = &self.profile.discovered_fusions;
+        CardFace {
+            card,
+            level_up: level_up_note(card, &self.board),
+            price: card_price(card, &self.balance.cards),
+            refusal: self.refusal(card),
+            selected,
+            pose,
+            hint: fusion_hint(card, &progress, discovered, &self.fusions),
+        }
+    }
+
+    fn faces(&self, selection: HandSelection) -> Vec<Option<CardFace>> {
         self.hand
             .slots
             .iter()
             .enumerate()
             .map(|(index, slot)| {
-                slot.map(|card| CardFace {
-                    card,
-                    level_up: level_up_note(card, &self.board),
-                    price: card_price(card, &self.balance.cards),
-                    refusal: self.refusal(card),
-                    selected: selection.0 == Some(index),
-                    pose: self.reveal.pose(index, self.now()),
-                    hint: fusion_hint(card, &progress, discovered, &self.fusions),
-                })
+                let selected = selection.0 == Some(CardSource::Hand(index));
+                slot.map(|card| self.face(card, selected, self.reveal.pose(index, self.now())))
             })
             .collect()
+    }
+
+    fn reserve_face(&self, selection: HandSelection) -> Option<CardFace> {
+        let selected = selection.0 == Some(CardSource::Reserve);
+        self.reserve
+            .card()
+            .map(|card| self.face(card, selected, CardPose::SETTLED))
     }
 }
 
@@ -750,20 +889,33 @@ fn rebuild_hand(
     let row = *row;
     commands.entity(row).despawn_children();
     let faces = state.faces(*selection);
+    let reserve_face = state.reserve_face(*selection);
+    let reserve_selected = selection.0 == Some(CardSource::Reserve);
     let now = state.now();
     let server = asset_server.clone();
     commands.entity(row).with_children(|parent| {
+        spawn_reserve(parent, &server, reserve_face, reserve_selected, now);
         for (index, face) in faces.into_iter().enumerate() {
             match face {
-                Some(face) => spawn_card(parent, &server, index, face, now),
+                Some(face) => spawn_card(parent, &server, HandButton::Card(index), face, now),
                 None => spawn_empty_slot(parent),
             }
         }
     });
 }
 
-fn track_reveal(hand: Res<Hand>, time: Res<Time<Real>>, mut reveal: ResMut<HandReveal>) {
-    if hand.is_changed() {
+fn track_reveal(
+    hand: Res<Hand>,
+    reserve: Res<Reserve>,
+    time: Res<Time<Real>>,
+    mut reveal: ResMut<HandReveal>,
+) {
+    if !hand.is_changed() {
+        return;
+    }
+    if reserve.is_changed() && !reserve.is_added() {
+        reveal.follow(&hand);
+    } else {
         reveal.observe(&hand, time.elapsed_secs());
     }
 }
@@ -849,17 +1001,17 @@ fn refresh_hand_bar(
         match action {
             HandButton::Reroll => set_button_enabled(&mut kit, treasury.gold >= price),
             HandButton::Battle => set_button_enabled(&mut kit, !blocked),
-            HandButton::Card(_) => {}
+            HandButton::Card(_) | HandButton::Reserve => {}
         }
     }
 }
 
 fn lift_cards(selection: Res<HandSelection>, mut cards: Query<(&HandButton, &Hovered, &mut Node)>) {
     for (action, hovered, mut node) in &mut cards {
-        let HandButton::Card(index) = *action else {
+        let Some(source) = action.source() else {
             continue;
         };
-        let lift = if selection.0 == Some(index) {
+        let lift = if selection.0 == Some(source) {
             SELECTED_LIFT
         } else if hovered.get() {
             HOVER_LIFT
@@ -873,8 +1025,12 @@ fn lift_cards(selection: Res<HandSelection>, mut cards: Query<(&HandButton, &Hov
     }
 }
 
-fn selected_card(selection: &HandSelection, hand: &Hand) -> Option<CardId> {
-    selection.0.and_then(|slot| hand.card(slot))
+fn selected_card(selection: &HandSelection, hand: &Hand, reserve: &Reserve) -> Option<CardId> {
+    selection.0.and_then(|source| source.card(hand, reserve))
+}
+
+pub fn stale_selection(selection: Option<CardSource>, hand: &Hand) -> bool {
+    matches!(selection, Some(CardSource::Hand(slot)) if hand.card(slot).is_none())
 }
 
 #[derive(SystemParam)]
@@ -912,6 +1068,7 @@ fn hovered_slot(cards: &Query<(&HandButton, &Hovered)>) -> Option<usize> {
 fn highlight_lots(
     selection: Res<HandSelection>,
     hand: Res<Hand>,
+    reserve: Res<Reserve>,
     board: Res<Board>,
     cursor: Cursor,
     cards: Query<(&HandButton, &Hovered)>,
@@ -920,7 +1077,7 @@ fn highlight_lots(
     mut highlights: ResMut<LotHighlights>,
 ) {
     let peeked = peeked_card(&hand, hovered_slot(&cards), &reveal, time.elapsed_secs());
-    let wanted = match (selected_card(&selection, &hand), peeked) {
+    let wanted = match (selected_card(&selection, &hand, &reserve), peeked) {
         (Some(card), _) => {
             let valid = valid_lots(card, &board);
             let hovered = cursor.world().and_then(|pos| lot_at(board.size(), pos));
@@ -948,7 +1105,7 @@ fn forget_stale_selection(
     hand: Res<Hand>,
     mut selection: ResMut<HandSelection>,
 ) {
-    let stale = *phase.get() != RunPhase::Planning || selected_card(&selection, &hand).is_none();
+    let stale = *phase.get() != RunPhase::Planning || stale_selection(selection.0, &hand);
     if stale && selection.0.is_some() {
         selection.0 = None;
     }
@@ -967,16 +1124,40 @@ fn cancel_selection(
     }
 }
 
+#[derive(SystemParam)]
+struct Orders<'w> {
+    plays: MessageWriter<'w, PlayCard>,
+    reserved: MessageWriter<'w, PlayReserved>,
+    stashes: MessageWriter<'w, StashCard>,
+    rerolls: MessageWriter<'w, RerollHand>,
+    battles: MessageWriter<'w, StartBattle>,
+}
+
+impl Orders<'_> {
+    fn play(&mut self, source: CardSource, lot: Option<Lot>) {
+        match source {
+            CardSource::Hand(slot_in_hand) => {
+                self.plays.write(PlayCard { slot_in_hand, lot });
+            }
+            CardSource::Reserve => {
+                self.reserved.write(PlayReserved { lot });
+            }
+        }
+    }
+}
+
 fn play_on_clicked_lot(
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     over_ui: Res<PointerOverUi>,
     hand: Res<Hand>,
+    reserve: Res<Reserve>,
     board: Res<Board>,
     cursor: Cursor,
     mut selection: ResMut<HandSelection>,
-    mut plays: MessageWriter<PlayCard>,
+    mut orders: Orders,
 ) {
-    let (Some(slot), Some(card)) = (selection.0, selected_card(&selection, &hand)) else {
+    let (Some(source), Some(card)) = (selection.0, selected_card(&selection, &hand, &reserve))
+    else {
         return;
     };
     if over_ui.0 || !mouse.just_pressed(MouseButton::Left) {
@@ -985,10 +1166,7 @@ fn play_on_clicked_lot(
     mouse.clear_just_pressed(MouseButton::Left);
     let lot = cursor.world().and_then(|pos| lot_at(board.size(), pos));
     if lot.is_some_and(|lot| lot_refusal(card, Some(lot), &board).is_none()) {
-        plays.write(PlayCard {
-            slot_in_hand: slot,
-            lot,
-        });
+        orders.play(source, lot);
     }
     selection.0 = None;
 }
@@ -1000,9 +1178,7 @@ fn press_hand_button(
     state: HandState,
     mut selection: ResMut<HandSelection>,
     mut discard: ResMut<DiscardChoice>,
-    mut plays: MessageWriter<PlayCard>,
-    mut rerolls: MessageWriter<RerollHand>,
-    mut battles: MessageWriter<StartBattle>,
+    mut orders: Orders,
 ) {
     let Ok(button) = buttons.get(activate.event().entity) else {
         return;
@@ -1012,42 +1188,60 @@ fn press_hand_button(
     }
     match *button {
         HandButton::Card(index) => {
-            let Some(card) = state.hand.card(index) else {
-                return;
-            };
-            if !state.face_up(index) {
-                return;
+            if state.hand.card(index).is_some() && state.face_up(index) {
+                press_card(
+                    CardSource::Hand(index),
+                    &state,
+                    &mut selection,
+                    &mut discard,
+                    &mut orders,
+                );
             }
-            let click = card_click(
-                card_def(card).needs_lot(),
-                selection.0 == Some(index),
-                state.refusal(card).is_none(),
+        }
+        HandButton::Reserve => {
+            press_card(
+                CardSource::Reserve,
+                &state,
+                &mut selection,
+                &mut discard,
+                &mut orders,
             );
-            match click {
-                CardClick::Select => selection.0 = Some(index),
-                CardClick::Deselect | CardClick::Refuse => selection.0 = None,
-                CardClick::Play
-                    if needs_discard(card, &state.cards.collection, &state.balance.cards) =>
-                {
-                    selection.0 = None;
-                    discard.0 = Some(index);
-                }
-                CardClick::Play => {
-                    selection.0 = None;
-                    plays.write(PlayCard {
-                        slot_in_hand: index,
-                        lot: None,
-                    });
-                }
-            }
         }
         HandButton::Reroll => {
             selection.0 = None;
-            rerolls.write(RerollHand);
+            orders.rerolls.write(RerollHand);
         }
         HandButton::Battle => {
             selection.0 = None;
-            battles.write(StartBattle);
+            orders.battles.write(StartBattle);
+        }
+    }
+}
+
+fn press_card(
+    source: CardSource,
+    state: &HandState,
+    selection: &mut HandSelection,
+    discard: &mut DiscardChoice,
+    orders: &mut Orders,
+) {
+    let click = card_click(source, state.clicked(source), selection.0);
+    selection.0 = None;
+    match click {
+        CardClick::Select => selection.0 = Some(source),
+        CardClick::Deselect => {}
+        CardClick::Stash(slot_in_hand) => {
+            orders.stashes.write(StashCard { slot_in_hand });
+        }
+        CardClick::Play => {
+            let needs_discard = state.card(source).is_some_and(|card| {
+                needs_discard(card, &state.cards.collection, &state.balance.cards)
+            });
+            if needs_discard {
+                discard.0 = Some(source);
+            } else {
+                orders.play(source, None);
+            }
         }
     }
 }
@@ -1077,7 +1271,7 @@ fn run_hand_demo(
     *hand = Hand::dealt(DEMO_HAND.to_vec());
     *reveal = HandReveal::settled(&hand);
     treasury.gold = DEMO_GOLD;
-    selection.0 = Some(0);
+    selection.0 = Some(CardSource::Hand(0));
     fallback.0 = Some(crate::board::lot_center(board.size(), Lot::new(0, 2)));
 }
 
@@ -1161,6 +1355,28 @@ fn run_fusion_hint_demo(
     *hand = Hand::dealt(FUSION_HINT_DEMO_HAND.to_vec());
     *reveal = HandReveal::settled(&hand);
     treasury.gold = DEMO_GOLD;
+}
+
+const RESERVE_DEMO_HAND: [CardId; 3] = [CardId::Archery, CardId::Tower, CardId::GoldChest];
+const RESERVE_DEMO_CARD: CardId = CardId::Forge;
+
+fn run_reserve_demo(
+    mut frame: Local<u32>,
+    mut hand: ResMut<Hand>,
+    mut reserve: ResMut<Reserve>,
+    mut treasury: ResMut<Treasury>,
+    mut selection: ResMut<HandSelection>,
+    mut reveal: ResMut<HandReveal>,
+) {
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    *hand = Hand::dealt(RESERVE_DEMO_HAND.to_vec());
+    *reveal = HandReveal::settled(&hand);
+    reserve.0 = Some(RESERVE_DEMO_CARD);
+    treasury.gold = DEMO_GOLD;
+    selection.0 = Some(CardSource::Hand(1));
 }
 
 #[cfg(test)]
@@ -1294,13 +1510,85 @@ mod tests {
         assert_eq!(reroll_label(20), "Trocar Mão (20)");
     }
 
+    const TOWER: Option<Clicked> = Some(Clicked {
+        needs_lot: true,
+        playable: true,
+    });
+    const CHEST: Option<Clicked> = Some(Clicked {
+        needs_lot: false,
+        playable: true,
+    });
+    const UNPAID: Option<Clicked> = Some(Clicked {
+        needs_lot: false,
+        playable: false,
+    });
+
     #[test]
-    fn clicking_a_card_selects_buildings_and_plays_the_rest() {
-        assert_eq!(card_click(true, false, true), CardClick::Select);
-        assert_eq!(card_click(true, true, true), CardClick::Deselect);
-        assert_eq!(card_click(false, false, true), CardClick::Play);
-        assert_eq!(card_click(true, false, false), CardClick::Refuse);
-        assert_eq!(card_click(false, false, false), CardClick::Refuse);
+    fn only_a_hand_slot_that_lost_its_card_makes_the_selection_stale() {
+        let hand = Hand {
+            slots: vec![Some(CardId::Tower), None],
+            ..default()
+        };
+        assert!(!stale_selection(Some(CardSource::Hand(0)), &hand));
+        assert!(stale_selection(Some(CardSource::Hand(1)), &hand));
+        assert!(stale_selection(Some(CardSource::Hand(4)), &hand));
+        assert!(!stale_selection(Some(CardSource::Reserve), &hand));
+        assert!(!stale_selection(None, &hand));
+    }
+
+    #[test]
+    fn clicking_a_hand_card_selects_buildings_and_plays_the_rest() {
+        let slot = CardSource::Hand(1);
+        assert_eq!(card_click(slot, TOWER, None), CardClick::Select);
+        assert_eq!(card_click(slot, TOWER, Some(slot)), CardClick::Deselect);
+        let other = Some(CardSource::Hand(0));
+        assert_eq!(card_click(slot, TOWER, other), CardClick::Select);
+        assert_eq!(card_click(slot, CHEST, None), CardClick::Play);
+        assert_eq!(card_click(slot, CHEST, other), CardClick::Play);
+    }
+
+    #[test]
+    fn a_card_that_cannot_be_played_is_still_selected_so_it_can_be_stashed() {
+        let slot = CardSource::Hand(0);
+        assert_eq!(card_click(slot, UNPAID, None), CardClick::Select);
+        assert_eq!(card_click(slot, UNPAID, Some(slot)), CardClick::Deselect);
+    }
+
+    #[test]
+    fn clicking_the_reserve_with_a_hand_card_selected_stashes_it() {
+        let selected = Some(CardSource::Hand(2));
+        for held in [None, TOWER, CHEST, UNPAID] {
+            assert_eq!(
+                card_click(CardSource::Reserve, held, selected),
+                CardClick::Stash(2)
+            );
+        }
+    }
+
+    #[test]
+    fn clicking_a_hand_card_with_the_reserve_selected_stashes_it() {
+        let reserve = Some(CardSource::Reserve);
+        for clicked in [TOWER, CHEST, UNPAID] {
+            assert_eq!(
+                card_click(CardSource::Hand(1), clicked, reserve),
+                CardClick::Stash(1)
+            );
+        }
+    }
+
+    #[test]
+    fn clicking_the_reserve_selects_it_and_a_second_click_plays_or_lets_go() {
+        let reserve = CardSource::Reserve;
+        for held in [None, TOWER, CHEST, UNPAID] {
+            assert_eq!(card_click(reserve, held, None), CardClick::Select);
+        }
+        assert_eq!(card_click(reserve, CHEST, Some(reserve)), CardClick::Play);
+        for held in [None, TOWER, UNPAID] {
+            assert_eq!(
+                card_click(reserve, held, Some(reserve)),
+                CardClick::Deselect
+            );
+        }
     }
 
     #[test]

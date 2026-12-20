@@ -9,6 +9,7 @@ use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::fusions::{
     Fusion, FusionRecord, fusion_progress, legendary_offer, legendary_on_board,
 };
+use crate::cards::reserve::Reserve;
 use crate::cards::{
     CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, card_price, deal_hand,
     reroll_price, validate_play,
@@ -123,6 +124,7 @@ pub(crate) struct Dealer<'w, 's> {
     cards: ResMut<'w, PlayerCards>,
     decrees: Res<'w, Decrees>,
     fusions: ResMut<'w, FusionRecord>,
+    reserve: Res<'w, Reserve>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
 }
 
@@ -140,6 +142,7 @@ impl Dealer<'_, '_> {
             .complete
             .into_iter()
             .filter(|fusion| !legendary_on_board(*fusion, &self.board))
+            .filter(|fusion| self.reserve.card() != Some(fusion.card()))
             .collect();
         let chance = self.balance.cards.legendary_return_chance;
         let fusion = legendary_offer(&complete, &self.fusions, chance, &mut self.rng)?;
@@ -175,7 +178,7 @@ fn discard_hand(mut hand: ResMut<Hand>) {
     hand.slots.clear();
 }
 
-fn reroll_hand(
+pub(crate) fn reroll_hand(
     mut requests: MessageReader<RerollHand>,
     mut dealer: Dealer,
     loadout: Res<RunLoadout>,
@@ -199,7 +202,7 @@ fn reroll_hand(
 }
 
 #[derive(SystemParam)]
-struct Kingdoms<'w, 's> {
+pub(crate) struct Kingdoms<'w, 's> {
     board: ResMut<'w, Board>,
     cards: ResMut<'w, PlayerCards>,
     treasury: ResMut<'w, Treasury>,
@@ -208,6 +211,14 @@ struct Kingdoms<'w, 's> {
 }
 
 impl Kingdoms<'_, '_> {
+    pub(crate) fn play(&mut self, card: CardId, lot: Option<Lot>, balance: &Balance) -> bool {
+        if self.check(card, lot, balance).is_err() {
+            return false;
+        }
+        self.apply(card, lot, balance);
+        true
+    }
+
     fn check(&self, card: CardId, lot: Option<Lot>, balance: &Balance) -> Result<(), Refusal> {
         let kingdom = Kingdom {
             board: &self.board,
@@ -268,10 +279,9 @@ fn play_cards(
         let Some(card) = hand.card(slot_in_hand) else {
             continue;
         };
-        if kingdoms.check(card, lot, &balance).is_err() {
+        if !kingdoms.play(card, lot, &balance) {
             continue;
         }
-        kingdoms.apply(card, lot, &balance);
         hand.slots[slot_in_hand] = None;
         played.write(CardPlayed { card, lot });
     }

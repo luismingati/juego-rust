@@ -118,6 +118,10 @@ impl HandReveal {
         self.shown = hand.clone();
     }
 
+    pub fn follow(&mut self, hand: &Hand) {
+        self.shown = hand.clone();
+    }
+
     fn is_kept(&self, index: usize) -> bool {
         self.kept.get(index).copied().unwrap_or(false)
     }

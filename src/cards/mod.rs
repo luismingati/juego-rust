@@ -14,6 +14,7 @@ pub mod effects;
 pub mod fusions;
 pub mod hand;
 pub mod powers;
+pub mod reserve;
 
 pub struct CardsPlugin;
 
@@ -23,6 +24,7 @@ impl Plugin for CardsPlugin {
             effects::CardEffectsPlugin,
             hand::HandPlugin,
             powers::PowersPlugin,
+            reserve::ReservePlugin,
             decrees::DecreesPlugin,
             fusions::FusionsPlugin,
         ));
