@@ -1,0 +1,241 @@
+Bot de balanceamento: Brasão 0, 1000 runs por política, seeds 1 a 1000
+
+== aleatoria ==
+Vitórias: 3/1000 (0.3%)
+Travadas: 3 (seeds [304, 339, 403])
+
+Rodada de derrota (rodada, runs):
+   3   204 ########################################
+   4   146 #############################
+   5    97 ####################
+   6   111 ######################
+   7   155 ###############################
+   8   102 ####################
+   9    72 ###############
+  10    75 ###############
+  11     8 ##
+  12    11 ###
+  13     2 #
+  14     2 #
+  15     9 ##
+
+Vida do castelo e ouro guardado ao Batalhar (rodada, runs, vida, vida %, ouro):
+   1  1000   2000.0 100.0%     21.7
+   2  1000   1944.5  97.2%     23.4
+   3  1000   1792.8  89.6%     28.9
+   4   796   1687.8  84.4%     34.5
+   5   650   1450.7  72.5%     36.3
+   6   553   1071.8  53.6%     38.9
+   7   442   1102.7  55.1%     54.8
+   8   287   1039.8  52.0%     87.9
+   9   183    986.8  49.3%    130.1
+  10   110    953.4  47.7%    168.0
+  11    35    824.8  41.2%    193.3
+  12    27    811.7  40.6%    265.3
+  13    16    678.1  33.9%    361.8
+  14    14    637.7  31.9%    485.9
+  15    12    541.3  27.1%    656.4
+
+Taxa de escolha por carta (jogada/oferecida), média 29.7%:
+  Quartel                     1157/2347  49.3%
+  Lançaria                     643/1388  46.3%
+  Arquearia                    598/1351  44.3%
+  Monastério                    223/559  39.9%
+  Torre                        682/1594  42.8%
+  Mercado                        95/249  38.2%
+  Alojamento                    166/388  42.8%
+  Expandir território            74/469  15.8%
+  Chuva de flechas             217/1243  17.5%
+  Grito de guerra              226/1272  17.8%
+  Cura divina                    99/545  18.2%
+  Incêndio                       79/419  18.9%
+  Explosão                       47/260  18.1%
+  Reparo do castelo             171/817  20.9%
+  Baú de ouro                  488/1222  39.9%
+  Forja                        474/1143  41.5%
+  Estandarte                   439/1079  40.7%
+  Altar                         168/449  37.4%
+  Muralha                      468/1105  42.4%
+  Cemitério                      96/229  41.9%
+  Oficina                       142/360  39.4%
+  Farol                         155/405  38.3%
+  Tesouraria                    105/279  37.6%
+  Santuário                     202/496  40.7%
+  Troféus                       162/434  37.3%
+  Cofre-forte                   195/469  41.6%
+  Pacto de sangue                82/518  15.8%
+  Morte explosiva                61/279  21.9%
+  Recrutamento                   66/414  15.9%
+  Espólio de guerra            247/1507  16.4%
+  Fúria                        204/1287  15.9%
+  Mártires                       69/492  14.0%
+  Vanguarda                    162/1199  13.5%
+  Usura                          95/525  18.1%
+  Égide                          81/538  15.1%
+  Retribuição                    46/283  16.3%
+  Sede de sangue                 71/527  13.5%
+  Golpe de misericórdia          55/258  21.3%
+  Mercenários                    82/496  16.5%
+  Soldo                          43/254  16.9%
+  Legião dos Mártires              2/22   9.1%
+  Chuva eterna                      1/1 100.0%
+  Fortaleza de ferro               5/18  27.8%
+
+== gulosa ==
+Vitórias: 8/1000 (0.8%)
+Travadas: 0 (seeds [])
+
+Rodada de derrota (rodada, runs):
+   3   264 ########################################
+   4   124 ###################
+   5    93 ###############
+   6   139 ######################
+   7   158 ########################
+   8   112 #################
+   9    55 #########
+  10    28 #####
+  11     4 #
+  12     6 #
+  13     6 #
+  14     2 #
+  15     1 #
+
+Vida do castelo e ouro guardado ao Batalhar (rodada, runs, vida, vida %, ouro):
+   1  1000   2000.0 100.0%     14.8
+   2  1000   1932.3  96.6%     12.9
+   3  1000   1744.2  87.2%     15.7
+   4   736   1612.8  80.6%     15.2
+   5   612   1288.4  64.4%     14.4
+   6   519    964.9  48.2%     13.7
+   7   380    939.6  47.0%     15.9
+   8   222    872.7  43.6%     28.0
+   9   110    827.5  41.4%     79.3
+  10    55   1022.7  51.1%    212.6
+  11    27    947.9  47.4%    472.8
+  12    23    949.6  47.5%    626.7
+  13    17   1031.3  51.6%    893.1
+  14    11   1354.1  67.7%   1176.5
+  15     9   1335.9  66.8%   1307.2
+
+Taxa de escolha por carta (jogada/oferecida), média 59.6%:
+  Quartel                      272/1439  18.9%
+  Lançaria                      228/740  30.8%
+  Arquearia                     236/713  33.1%
+  Monastério                    198/326  60.7%
+  Torre                         229/786  29.1%
+  Mercado                        99/150  66.0%
+  Alojamento                     52/230  22.6%
+  Expandir território           159/248  64.1%
+  Chuva de flechas              423/751  56.3%
+  Grito de guerra               432/752  57.4%
+  Cura divina                   168/284  59.2%
+  Incêndio                      123/213  57.7%
+  Explosão                       93/165  56.4%
+  Reparo do castelo             139/552  25.2%
+  Baú de ouro                   730/730 100.0%
+  Forja                         183/694  26.4%
+  Estandarte                    176/656  26.8%
+  Altar                          72/269  26.8%
+  Muralha                       193/689  28.0%
+  Cemitério                     113/158  71.5%
+  Oficina                        68/228  29.8%
+  Farol                          65/239  27.2%
+  Tesouraria                    135/195  69.2%
+  Santuário                      84/289  29.1%
+  Troféus                        81/274  29.6%
+  Cofre-forte                    81/292  27.7%
+  Pacto de sangue               254/299  84.9%
+  Morte explosiva                91/126  72.2%
+  Recrutamento                  196/234  83.8%
+  Espólio de guerra             821/980  83.8%
+  Fúria                         633/771  82.1%
+  Mártires                      234/290  80.7%
+  Vanguarda                     598/707  84.6%
+  Usura                         238/288  82.6%
+  Égide                         242/290  83.4%
+  Retribuição                   123/160  76.9%
+  Sede de sangue                267/330  80.9%
+  Golpe de misericórdia         122/171  71.3%
+  Mercenários                   244/303  80.5%
+  Soldo                         112/152  73.7%
+  Legião dos Mártires              8/11  72.7%
+  Chuva eterna                      1/1 100.0%
+  Fortaleza de ferro              10/10 100.0%
+  Catedral                          1/1 100.0%
+
+== poupadora ==
+Vitórias: 0/1000 (0.0%)
+Travadas: 0 (seeds [])
+
+Rodada de derrota (rodada, runs):
+   3   263 ########################################
+   4   106 #################
+   5    90 ##############
+   6   163 #########################
+   7   178 ############################
+   8   117 ##################
+   9    54 #########
+  10    23 ####
+  12     4 #
+  13     1 #
+  14     1 #
+
+Vida do castelo e ouro guardado ao Batalhar (rodada, runs, vida, vida %, ouro):
+   1  1000   2000.0 100.0%     61.3
+   2  1000   1917.0  95.8%     76.2
+   3  1000   1726.9  86.3%     92.0
+   4   737   1573.6  78.7%    107.1
+   5   631   1215.3  60.8%    118.0
+   6   541    867.8  43.4%    127.7
+   7   378    829.1  41.5%    142.8
+   8   200    790.9  39.5%    159.6
+   9    83    716.3  35.8%    182.8
+  10    29    822.0  41.1%    228.8
+  11     6    852.8  42.6%    575.2
+  12     6   1143.5  57.2%    842.2
+  13     2   1492.0  74.6%    564.5
+  14     1    172.0   8.6%    498.0
+
+Taxa de escolha por carta (jogada/oferecida), média 43.5%:
+  Quartel                      188/1433  13.1%
+  Lançaria                      173/742  23.3%
+  Arquearia                     168/706  23.8%
+  Monastério                    148/326  45.4%
+  Torre                         196/808  24.3%
+  Mercado                        54/138  39.1%
+  Alojamento                     29/228  12.7%
+  Expandir território            86/262  32.8%
+  Chuva de flechas              307/699  43.9%
+  Grito de guerra               333/762  43.7%
+  Cura divina                   126/283  44.5%
+  Incêndio                      104/233  44.6%
+  Explosão                       61/151  40.4%
+  Reparo do castelo              79/522  15.1%
+  Baú de ouro                   739/739 100.0%
+  Forja                         178/717  24.8%
+  Estandarte                    144/669  21.5%
+  Altar                          61/268  22.8%
+  Muralha                       141/698  20.2%
+  Cemitério                      97/168  57.7%
+  Oficina                        48/235  20.4%
+  Farol                          50/232  21.6%
+  Tesouraria                    100/196  51.0%
+  Santuário                      58/305  19.0%
+  Troféus                        57/255  22.4%
+  Cofre-forte                    60/270  22.2%
+  Pacto de sangue               171/283  60.4%
+  Morte explosiva                68/124  54.8%
+  Recrutamento                  135/235  57.4%
+  Espólio de guerra             495/833  59.4%
+  Fúria                         418/745  56.1%
+  Mártires                      147/267  55.1%
+  Vanguarda                     384/700  54.9%
+  Usura                         163/303  53.8%
+  Égide                         149/263  56.7%
+  Retribuição                    95/165  57.6%
+  Sede de sangue                179/313  57.2%
+  Golpe de misericórdia          89/149  59.7%
+  Mercenários                   169/276  61.2%
+  Soldo                          82/141  58.2%
+  Legião dos Mártires               3/4  75.0%
+  Fortaleza de ferro                3/3 100.0%

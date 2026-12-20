@@ -107,8 +107,8 @@ pub struct WaveBalance {
 impl Default for WaveBalance {
     fn default() -> Self {
         Self {
-            first_round_budget: 10.0,
-            early_growth: 1.30,
+            first_round_budget: 9.0,
+            early_growth: 1.32,
             early_growth_until_round: 7,
             late_increment: 8.0,
             elite_rounds: vec![5, 10],
@@ -671,29 +671,29 @@ mod tests {
     }
 
     #[test]
-    fn budget_grows_thirty_percent_until_round_seven() {
+    fn budget_grows_thirty_two_percent_until_round_seven() {
         let b = balance();
-        assert_close(round_budget(1, &b), 10.0);
-        assert_close(round_budget(2, &b), 13.0);
-        assert_close(round_budget(3, &b), 16.9);
-        assert_close(round_budget(4, &b), 21.97);
-        assert_close(round_budget(7, &b), 48.26809);
+        assert_close(round_budget(1, &b), 9.0);
+        assert_close(round_budget(2, &b), 11.88);
+        assert_close(round_budget(3, &b), 15.6816);
+        assert_close(round_budget(4, &b), 20.69971);
+        assert_close(round_budget(7, &b), 47.60868);
     }
 
     #[test]
     fn budget_grows_by_eight_after_round_seven() {
         let b = balance();
-        assert_close(round_budget(8, &b), 56.26809);
-        assert_close(round_budget(9, &b), 64.26809);
-        assert_close(round_budget(12, &b), 88.26809);
-        assert_close(round_budget(13, &b), 96.26809);
+        assert_close(round_budget(8, &b), 55.60868);
+        assert_close(round_budget(9, &b), 63.60868);
+        assert_close(round_budget(12, &b), 87.60868);
+        assert_close(round_budget(13, &b), 95.60868);
     }
 
     #[test]
     fn elite_rounds_get_twenty_percent_more_budget() {
         let b = balance();
-        assert_close(round_budget(5, &b), 28.561 * 1.2);
-        assert_close(round_budget(10, &b), 72.26809 * 1.2);
+        assert_close(round_budget(5, &b), 27.32362 * 1.2);
+        assert_close(round_budget(10, &b), 71.60868 * 1.2);
         assert_eq!(wave_kind(5, &b), WaveKind::Elite);
         assert_eq!(wave_kind(10, &b), WaveKind::Elite);
     }
@@ -701,8 +701,8 @@ mod tests {
     #[test]
     fn breather_rounds_get_twenty_percent_less_budget() {
         let b = balance();
-        assert_close(round_budget(6, &b), 37.1293 * 0.8);
-        assert_close(round_budget(11, &b), 80.26809 * 0.8);
+        assert_close(round_budget(6, &b), 36.06718 * 0.8);
+        assert_close(round_budget(11, &b), 79.60868 * 0.8);
         assert_eq!(wave_kind(6, &b), WaveKind::Breather);
         assert_eq!(wave_kind(11, &b), WaveKind::Breather);
     }
@@ -710,7 +710,7 @@ mod tests {
     #[test]
     fn round_before_boss_is_lighter() {
         let b = balance();
-        assert_close(round_budget(14, &b), 104.26809 * 0.9);
+        assert_close(round_budget(14, &b), 103.60868 * 0.9);
         assert!(round_budget(14, &b) < round_budget(13, &b));
         assert_eq!(wave_kind(14, &b), WaveKind::Breather);
     }

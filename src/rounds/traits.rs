@@ -140,7 +140,7 @@ impl Default for TraitBalance {
             armored_reduction: 0.5,
             vengeful_damage: 18.0,
             vengeful_radius: 1.2 * TILE,
-            regenerating_per_sec: 0.03,
+            regenerating_per_sec: 0.01,
             swift_bonus: 0.25,
             profane_healing: 0.5,
             elite_traits: 1,
