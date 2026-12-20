@@ -3,12 +3,14 @@ use std::collections::{HashMap, VecDeque};
 use bevy::prelude::*;
 
 use crate::board::Lot;
+use crate::board::influence::UpgradeBoost;
 use crate::board::squads::{SquadMember, field_squads};
 use crate::cards::decrees::{
     DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor, martyr_heal,
     vanguard_health,
 };
 use crate::core::balance::Balance;
+use crate::economy::hoard::{Hoard, mercenary_factor};
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::combat::{CombatStep, EffectLifetime, Health, UnitDied, in_range};
@@ -250,14 +252,27 @@ fn empower_troops(
     balance: Res<Balance>,
     decrees: Res<Decrees>,
     tally: Res<BloodPactTally>,
-    mut troops: Query<(Entity, &Team, &Health, Option<&mut DecreeDamage>), With<Unit>>,
+    hoard: Res<Hoard>,
+    mut troops: Query<
+        (
+            Entity,
+            &Team,
+            &Health,
+            Option<&UpgradeBoost>,
+            Option<&mut DecreeDamage>,
+        ),
+        With<Unit>,
+    >,
 ) {
     let pact = blood_pact_factor(tally.allied_deaths, &decrees, &balance.decrees);
-    for (entity, team, health, bonus) in &mut troops {
+    for (entity, team, health, boost, bonus) in &mut troops {
         if *team != Team::Player {
             continue;
         }
-        let factor = pact * fury_factor(*health, &decrees, &balance.decrees);
+        let vaults = boost.map_or(0, |boost| boost.vaults);
+        let factor = pact
+            * fury_factor(*health, &decrees, &balance.decrees)
+            * mercenary_factor(hoard.gold, vaults, &decrees, &balance.hoard);
         match bonus {
             Some(mut bonus) if bonus.0 != factor => bonus.0 = factor,
             Some(_) => {}

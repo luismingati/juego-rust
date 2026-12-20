@@ -64,6 +64,12 @@ pub fn decree_art(decree: Decree) -> CardArt {
             "tiny_swords/Units/Blue Units/Warrior/Warrior_Attack1.png",
             UNIT_CROP,
         ),
+        Decree::Mercenaries => {
+            CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 3.png")
+        }
+        Decree::Pay => {
+            CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 1.png")
+        }
     }
 }
 

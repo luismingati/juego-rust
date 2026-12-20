@@ -1,19 +1,22 @@
 use bevy::prelude::*;
 
 use crate::board::influence::{
-    AreaShape, UpgradeBalance, UpgradeKind, area_lots, kill_count, upgrade_sources,
+    AreaShape, UpgradeBalance, UpgradeKind, area_lots, kill_count, upgrade_boost, upgrade_sources,
 };
 use crate::board::levels::Specialization;
 use crate::board::refinements::{
     Refinement, RefinementBalance, construction_boost, house_area, houses_affecting,
-    housing_troops, refinement_troops,
 };
+use crate::board::squads::fielded_squads;
 use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
 use crate::cards::decrees::{
     Decree, DecreeBalance, Decrees, blood_pact_factor, explosion_damage, martyr_heal,
 };
 use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
+use crate::economy::hoard::{mercenary_bonus, pay_troops};
+use crate::meta::loadout::RunLoadout;
+use crate::meta::relics::{RelicId, loadout_effects};
 use crate::units::UnitKind;
 use crate::units::kills::{KillBalance, bloodthirst_cadence};
 
@@ -58,8 +61,10 @@ pub fn lot_sheet(
     decrees: &Decrees,
     lot: Lot,
     balance: &Balance,
+    loadout: &RunLoadout,
+    gold: u32,
 ) -> Option<LotSheet> {
-    battle_lot_sheet(board, decrees, lot, balance, 0)
+    battle_lot_sheet(board, decrees, lot, balance, loadout, gold, 0)
 }
 
 pub fn battle_lot_sheet(
@@ -67,12 +72,15 @@ pub fn battle_lot_sheet(
     decrees: &Decrees,
     lot: Lot,
     balance: &Balance,
+    loadout: &RunLoadout,
+    gold: u32,
     kills: u32,
 ) -> Option<LotSheet> {
     upgrade_sheet(board, lot, &balance.board.upgrades)
         .map(LotSheet::Upgrade)
         .or_else(|| {
-            battle_building_sheet(board, decrees, lot, balance, kills).map(LotSheet::Building)
+            battle_building_sheet(board, decrees, lot, balance, loadout, gold, kills)
+                .map(LotSheet::Building)
         })
 }
 
@@ -80,6 +88,7 @@ pub fn battle_lot_sheet(
 pub enum SheetAttribute {
     Troops,
     Damage,
+    HoardDamage,
     Health,
     Speed,
     Cadence,
@@ -97,6 +106,7 @@ pub enum SheetAttribute {
     DeathHeal,
     CadencePerKill,
     KillCadence,
+    HoardWeight,
 }
 
 impl SheetAttribute {
@@ -121,6 +131,8 @@ impl SheetAttribute {
             Self::DeathHeal => "Cura na morte",
             Self::CadencePerKill => "Cadência por abate",
             Self::KillCadence => "Cadência acumulada",
+            Self::HoardDamage => "Dano do ouro guardado",
+            Self::HoardWeight => "Ouro guardado",
         }
     }
 
@@ -136,8 +148,9 @@ impl SheetAttribute {
             | Self::WoundedDamage
             | Self::DamagePerLoss
             | Self::CadencePerKill
-            | Self::KillCadence => percent(total),
-            Self::KillCount => format!("×{}", total.round() as i32),
+            | Self::KillCadence
+            | Self::HoardDamage => percent(total),
+            Self::KillCount | Self::HoardWeight => format!("×{}", total.round() as i32),
             Self::Regen => format!("+{}/s", total.round() as i32),
             Self::ArrowDamage => format!("-{}%", (total * 100.0).round() as i32),
             Self::DeathBlast | Self::DeathHeal => format!("{}", total.round() as i32),
@@ -159,6 +172,7 @@ fn upgrade_attribute(kind: UpgradeKind) -> SheetAttribute {
         UpgradeKind::Lighthouse => SheetAttribute::Range,
         UpgradeKind::Treasury => SheetAttribute::Bounty,
         UpgradeKind::Trophies => SheetAttribute::KillCount,
+        UpgradeKind::Vault => SheetAttribute::HoardWeight,
     }
 }
 
@@ -382,6 +396,45 @@ fn add_bloodthirst(list: &mut EffectList, decrees: &Decrees, kills: u32, balance
     }
 }
 
+fn add_hoard(list: &mut EffectList, decrees: &Decrees, vaults: u32, gold: u32, balance: &Balance) {
+    for _ in 0..decrees.count(Decree::Mercenaries) {
+        list.add(
+            SheetAttribute::HoardDamage,
+            Decree::Mercenaries.name(),
+            None,
+        );
+    }
+    if pay_troops(gold, vaults, decrees, &balance.hoard) > 0 {
+        for _ in 0..decrees.count(Decree::Pay) {
+            list.add(SheetAttribute::Troops, Decree::Pay.name(), None);
+        }
+    }
+}
+
+fn add_relics(list: &mut EffectList, loadout: &RunLoadout, balance: &Balance) {
+    if loadout_effects(loadout, balance).squad_troops > 0 {
+        list.add(SheetAttribute::Troops, RelicId::WarHorn.name(), None);
+    }
+}
+
+fn extra_troops(
+    board: &Board,
+    decrees: &Decrees,
+    lot: Lot,
+    balance: &Balance,
+    loadout: &RunLoadout,
+    gold: u32,
+) -> u32 {
+    let base = board
+        .construction(lot)
+        .and_then(|construction| Some((construction.kind.troop()?, construction.level)))
+        .map_or(0, |(troop, level)| balance.board.squad_size(troop, level));
+    fielded_squads(board, decrees, loadout, gold, balance)
+        .into_iter()
+        .find(|(fielded, _)| *fielded == lot)
+        .map_or(0, |(_, squad)| squad.size.saturating_sub(base))
+}
+
 fn decree_total(attribute: SheetAttribute, decrees: &Decrees, balance: &DecreeBalance) -> f32 {
     let stacks = |decree| decrees.count(decree) as f32;
     match attribute {
@@ -400,19 +453,19 @@ fn fill_totals(
     decrees: &Decrees,
     lot: Lot,
     balance: &Balance,
+    loadout: &RunLoadout,
+    gold: u32,
 ) {
     let boost = construction_boost(board, lot, &balance.board);
-    let housing = housing_troops(board, lot, &balance.board);
-    let recruits = decrees.count(Decree::Recruitment) * balance.decrees.recruitment_troops;
-    let refined = board.construction(lot).map_or(0, |construction| {
-        refinement_troops(construction, &balance.board.refinements)
-    });
+    let troops = extra_troops(board, decrees, lot, balance, loadout, gold);
     let totals = [
-        (
-            SheetAttribute::Troops,
-            (housing + recruits + refined) as f32,
-        ),
+        (SheetAttribute::Troops, troops as f32),
         (SheetAttribute::Damage, boost.damage),
+        (
+            SheetAttribute::HoardDamage,
+            mercenary_bonus(gold, boost.vaults, decrees, &balance.hoard),
+        ),
+        (SheetAttribute::HoardWeight, (1 + boost.vaults) as f32),
         (SheetAttribute::Health, boost.health),
         (SheetAttribute::Speed, boost.speed),
         (SheetAttribute::Cadence, boost.cadence),
@@ -473,8 +526,10 @@ pub fn building_sheet(
     decrees: &Decrees,
     lot: Lot,
     balance: &Balance,
+    loadout: &RunLoadout,
+    gold: u32,
 ) -> Option<BuildingSheet> {
-    battle_building_sheet(board, decrees, lot, balance, 0)
+    battle_building_sheet(board, decrees, lot, balance, loadout, gold, 0)
 }
 
 pub fn battle_building_sheet(
@@ -482,20 +537,25 @@ pub fn battle_building_sheet(
     decrees: &Decrees,
     lot: Lot,
     balance: &Balance,
+    loadout: &RunLoadout,
+    gold: u32,
     kills: u32,
 ) -> Option<BuildingSheet> {
     let construction = board.construction(lot)?;
     let mut list = EffectList::default();
     if let Some(troop) = construction.kind.troop() {
+        let vaults = upgrade_boost(board, lot, &balance.board.upgrades).vaults;
         add_housing(&mut list, board, lot);
         add_decrees(&mut list, decrees, troop);
+        add_hoard(&mut list, decrees, vaults, gold, balance);
+        add_relics(&mut list, loadout, balance);
     }
     if kills_enemies(construction.kind) {
         add_bloodthirst(&mut list, decrees, kills, &balance.kills);
     }
     add_upgrades(&mut list, board, lot, construction.kind);
     add_refinement(&mut list, construction.refinement.chosen());
-    fill_totals(&mut list, board, decrees, lot, balance);
+    fill_totals(&mut list, board, decrees, lot, balance, loadout, gold);
     let effects = list.finish();
     Some(BuildingSheet {
         kind: construction.kind,
@@ -552,6 +612,7 @@ pub fn upgrade_effect(kind: UpgradeKind, balance: &UpgradeBalance) -> String {
             2 => "abates contam em dobro".to_string(),
             count => format!("abates contam {count} vezes"),
         },
+        UpgradeKind::Vault => "ouro guardado conta em dobro".to_string(),
     }
 }
 
@@ -610,7 +671,6 @@ pub fn upgrade_sheet(board: &Board, lot: Lot, balance: &UpgradeBalance) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::influence::upgrade_boost;
     use crate::board::levels::Specialization;
     use crate::board::refinements::{Refinement, RefinementSlot};
     use crate::board::{Construction, ConstructionKind, squad_for};
@@ -639,6 +699,8 @@ mod tests {
             &Decrees::default(),
             Lot::new(1, 1),
             &Balance::default(),
+            &RunLoadout::default(),
+            0,
         )
         .expect("barracks sheet");
         assert_eq!(sheet.title(), "Quartel · Nível 2");
@@ -660,6 +722,8 @@ mod tests {
             &Decrees::default(),
             Lot::new(0, 0),
             &Balance::default(),
+            &RunLoadout::default(),
+            0,
         )
         .expect("archery sheet");
         assert_eq!(sheet.title(), "Arquearia · Nível 3 · Flechas de fogo");
@@ -685,7 +749,8 @@ mod tests {
             ),
         ] {
             board.place(lot, Construction::specialized(kind, choice));
-            let sheet = building_sheet(&board, &decrees, lot, &balance).expect("sheet");
+            let sheet = building_sheet(&board, &decrees, lot, &balance, &RunLoadout::default(), 0)
+                .expect("sheet");
             assert_eq!(sheet.title(), title);
         }
     }
@@ -696,8 +761,15 @@ mod tests {
         board.place(Lot::new(1, 1), Construction::new(ConstructionKind::Lancery));
         board.place(Lot::new(1, 0), Construction::new(ConstructionKind::House));
         let decrees = decreed(&[Decree::Recruitment]);
-        let sheet = building_sheet(&board, &decrees, Lot::new(1, 1), &Balance::default())
-            .expect("lancery sheet");
+        let sheet = building_sheet(
+            &board,
+            &decrees,
+            Lot::new(1, 1),
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("lancery sheet");
         assert_eq!(
             sheet.effect_lines(),
             vec!["Tropas +2 Alojamento, Recrutamento"]
@@ -725,7 +797,15 @@ mod tests {
         );
         let balance = Balance::default();
         let decrees = Decrees::default();
-        let sheet = building_sheet(&board, &decrees, corner, &balance).expect("archery sheet");
+        let sheet = building_sheet(
+            &board,
+            &decrees,
+            corner,
+            &balance,
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("archery sheet");
         assert_eq!(
             sheet.effect_lines(),
             vec!["Tropas +4 Alojamento ×2", "Vida +10% Enfermaria"]
@@ -733,16 +813,31 @@ mod tests {
         assert_eq!(sheet.source_lots(), vec![Lot::new(1, 0), house]);
         let squad = squad_for(&board, corner, &balance.board).expect("squad");
         assert!((squad.boost.health - 0.1).abs() < 1e-6);
-        let house_sheet = lot_sheet(&board, &decrees, house, &balance).expect("house sheet");
+        let house_sheet = lot_sheet(&board, &decrees, house, &balance, &RunLoadout::default(), 0)
+            .expect("house sheet");
         assert_eq!(house_sheet.area().len(), 8);
-        let cross_sheet =
-            lot_sheet(&board, &decrees, Lot::new(1, 0), &balance).expect("cross sheet");
+        let cross_sheet = lot_sheet(
+            &board,
+            &decrees,
+            Lot::new(1, 0),
+            &balance,
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("cross sheet");
         assert_eq!(cross_sheet.area().len(), 3);
         assert!(
-            lot_sheet(&board, &decrees, corner, &balance)
-                .unwrap()
-                .area()
-                .is_empty()
+            lot_sheet(
+                &board,
+                &decrees,
+                corner,
+                &balance,
+                &RunLoadout::default(),
+                0
+            )
+            .unwrap()
+            .area()
+            .is_empty()
         );
     }
 
@@ -758,7 +853,8 @@ mod tests {
         let decrees = decreed(&[Decree::Recruitment, Decree::Recruitment]);
         let balance = Balance::default();
         let lot = Lot::new(1, 1);
-        let sheet = building_sheet(&board, &decrees, lot, &balance).expect("sheet");
+        let sheet = building_sheet(&board, &decrees, lot, &balance, &RunLoadout::default(), 0)
+            .expect("sheet");
         let boost = upgrade_boost(&board, lot, &balance.board.upgrades);
         let squad = squad_for(&board, lot, &balance.board).expect("squad");
         let fielded = recruited(squad, &decrees, &balance.decrees);
@@ -801,7 +897,15 @@ mod tests {
         );
         board.transform(lot, Fusion::EternalRain);
         let balance = Balance::default();
-        let sheet = building_sheet(&board, &Decrees::default(), lot, &balance).expect("sheet");
+        let sheet = building_sheet(
+            &board,
+            &Decrees::default(),
+            lot,
+            &balance,
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("sheet");
         assert_eq!(
             sheet.title(),
             "Chuva eterna · Arquearia · Nível 3 · Alcance longo · Flechas de fogo"
@@ -818,7 +922,15 @@ mod tests {
         board.place_upgrade(Lot::new(1, 2), UpgradeKind::Wall);
         let balance = Balance::default();
         let lot = Lot::new(1, 1);
-        let sheet = building_sheet(&board, &Decrees::default(), lot, &balance).expect("sheet");
+        let sheet = building_sheet(
+            &board,
+            &Decrees::default(),
+            lot,
+            &balance,
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("sheet");
         assert_eq!(sheet.title(), "Quartel · Nível 2 · Armadura");
         assert_eq!(
             sheet.effect_lines(),
@@ -830,13 +942,29 @@ mod tests {
             lot,
             refined(ConstructionKind::Barracks, Refinement::ExtraTroop),
         );
-        let sheet = building_sheet(&board, &Decrees::default(), lot, &balance).expect("sheet");
+        let sheet = building_sheet(
+            &board,
+            &Decrees::default(),
+            lot,
+            &balance,
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("sheet");
         assert_eq!(sheet.effect_lines()[0], "Tropas +1 Reforço");
         board.place(
             lot,
             refined(ConstructionKind::Barracks, Refinement::ShieldWall),
         );
-        let sheet = building_sheet(&board, &Decrees::default(), lot, &balance).expect("sheet");
+        let sheet = building_sheet(
+            &board,
+            &Decrees::default(),
+            lot,
+            &balance,
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("sheet");
         assert!(
             sheet
                 .effect_lines()
@@ -849,8 +977,15 @@ mod tests {
         let mut board = Board::new(UVec2::new(3, 3));
         let lot = Lot::new(0, 0);
         board.place(lot, refined(ConstructionKind::Tower, Refinement::Reach));
-        let sheet =
-            building_sheet(&board, &Decrees::default(), lot, &Balance::default()).expect("sheet");
+        let sheet = building_sheet(
+            &board,
+            &Decrees::default(),
+            lot,
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("sheet");
         assert_eq!(sheet.effect_lines(), vec!["Alcance +20% Alcance longo"]);
     }
 
@@ -862,6 +997,8 @@ mod tests {
             &decrees,
             Lot::new(1, 1),
             &Balance::default(),
+            &RunLoadout::default(),
+            0,
         )
         .expect("sheet");
         assert!(sheet.effects.is_empty());
@@ -887,8 +1024,15 @@ mod tests {
             Decree::Martyrs,
         ]);
         let balance = Balance::default();
-        let monastery =
-            building_sheet(&board, &decrees, Lot::new(0, 0), &balance).expect("monastery");
+        let monastery = building_sheet(
+            &board,
+            &decrees,
+            Lot::new(0, 0),
+            &balance,
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("monastery");
         assert_eq!(
             monastery.effect_lines(),
             vec![
@@ -899,8 +1043,15 @@ mod tests {
                 "Cura na morte 45 Mártires",
             ]
         );
-        let barracks =
-            building_sheet(&board, &decrees, Lot::new(2, 2), &balance).expect("barracks");
+        let barracks = building_sheet(
+            &board,
+            &decrees,
+            Lot::new(2, 2),
+            &balance,
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("barracks");
         assert_eq!(barracks.effects.len(), 4);
     }
 
@@ -924,7 +1075,7 @@ mod tests {
         let decrees = decreed(&[Decree::Bloodthirst, Decree::Bloodthirst]);
         let balance = Balance::default();
         let lines = |lot| {
-            building_sheet(&board, &decrees, lot, &balance)
+            building_sheet(&board, &decrees, lot, &balance, &RunLoadout::default(), 0)
                 .expect("sheet")
                 .effect_lines()
         };
@@ -940,7 +1091,15 @@ mod tests {
         board.place_upgrade(Lot::new(2, 0), UpgradeKind::Trophies);
         let balance = Balance::default();
         for lot in [Lot::new(0, 0), Lot::new(1, 0)] {
-            let sheet = building_sheet(&board, &Decrees::default(), lot, &balance).expect("sheet");
+            let sheet = building_sheet(
+                &board,
+                &Decrees::default(),
+                lot,
+                &balance,
+                &RunLoadout::default(),
+                0,
+            )
+            .expect("sheet");
             assert_eq!(sheet.effect_lines(), vec!["Abates ×2 Troféus"]);
             assert_eq!(sheet.source_lots(), vec![Lot::new(2, 0)]);
         }
@@ -953,9 +1112,17 @@ mod tests {
         let thirsty = decreed(&[Decree::Bloodthirst]);
         let lot = Lot::new(0, 0);
         let lines = |decrees: &Decrees, kills| {
-            battle_lot_sheet(&board, decrees, lot, &balance, kills)
-                .expect("sheet")
-                .lines()
+            battle_lot_sheet(
+                &board,
+                decrees,
+                lot,
+                &balance,
+                &RunLoadout::default(),
+                0,
+                kills,
+            )
+            .expect("sheet")
+            .lines()
         };
         assert_eq!(
             lines(&thirsty, 5),
@@ -975,8 +1142,10 @@ mod tests {
             vec!["Quartel · Nível 1", "sem efeitos recebidos"]
         );
         assert_eq!(
-            lot_sheet(&board, &thirsty, lot, &balance),
-            battle_lot_sheet(&board, &thirsty, lot, &balance, 0)
+            lot_sheet(&board, &thirsty, lot, &balance, &RunLoadout::default(), 0)
+                .expect("sheet")
+                .lines(),
+            lines(&thirsty, 0)
         );
     }
 
@@ -987,8 +1156,15 @@ mod tests {
         board.place_upgrade(Lot::new(1, 0), UpgradeKind::Forge);
         board.place_upgrade(Lot::new(0, 1), UpgradeKind::Banner);
         let decrees = decreed(&[Decree::Fury]);
-        let sheet = building_sheet(&board, &decrees, Lot::new(1, 1), &Balance::default())
-            .expect("tower sheet");
+        let sheet = building_sheet(
+            &board,
+            &decrees,
+            Lot::new(1, 1),
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("tower sheet");
         assert_eq!(sheet.effect_lines(), vec!["Dano +25% Forja"]);
         assert_eq!(sheet.source_lots(), vec![Lot::new(1, 0)]);
     }
@@ -1001,6 +1177,8 @@ mod tests {
             &Decrees::default(),
             Lot::new(1, 1),
             &Balance::default(),
+            &RunLoadout::default(),
+            0,
         )
         .expect("lot sheet");
         assert_eq!(
@@ -1020,6 +1198,8 @@ mod tests {
             &Decrees::default(),
             Lot::new(1, 1),
             &Balance::default(),
+            &RunLoadout::default(),
+            0,
         )
         .expect("sheet");
         assert_eq!(
@@ -1074,6 +1254,8 @@ mod tests {
             &Decrees::default(),
             Lot::new(1, 1),
             &Balance::default(),
+            &RunLoadout::default(),
+            0,
         )
         .expect("lot sheet");
         assert_eq!(
@@ -1087,7 +1269,9 @@ mod tests {
                 &board_with_forge(),
                 &Decrees::default(),
                 Lot::new(2, 2),
-                &Balance::default()
+                &Balance::default(),
+                &RunLoadout::default(),
+                0
             ),
             None
         );
@@ -1104,7 +1288,15 @@ mod tests {
         board.transform(Lot::new(0, 0), Fusion::MartyrLegion);
         let balance = Balance::default();
         let decrees = Decrees::default();
-        let sheet = lot_sheet(&board, &decrees, Lot::new(0, 0), &balance).expect("legion sheet");
+        let sheet = lot_sheet(
+            &board,
+            &decrees,
+            Lot::new(0, 0),
+            &balance,
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("legion sheet");
         assert_eq!(
             sheet.lines(),
             vec![
@@ -1112,7 +1304,15 @@ mod tests {
                 "afetando 1 construção"
             ]
         );
-        let barracks = lot_sheet(&board, &decrees, Lot::new(1, 1), &balance).expect("barracks");
+        let barracks = lot_sheet(
+            &board,
+            &decrees,
+            Lot::new(1, 1),
+            &balance,
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("barracks");
         let revives = barracks
             .lines()
             .into_iter()
@@ -1128,8 +1328,15 @@ mod tests {
         let lot = Lot::new(1, 1);
         board.place(lot, Construction::at_level(ConstructionKind::Market, 3));
         board.transform(lot, Fusion::KingsTreasure);
-        let sheet = building_sheet(&board, &Decrees::default(), lot, &Balance::default())
-            .expect("market sheet");
+        let sheet = building_sheet(
+            &board,
+            &Decrees::default(),
+            lot,
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("market sheet");
         assert_eq!(sheet.title(), "Tesouro do Rei · Mercado · Nível 3");
     }
 
@@ -1193,6 +1400,7 @@ mod tests {
                 "+25% de alcance",
                 "+2 de ouro por abate",
                 "abates contam em dobro",
+                "ouro guardado conta em dobro",
             ]
         );
     }
@@ -1217,5 +1425,176 @@ mod tests {
             ConstructionKind::Barracks,
             UpgradeKind::Treasury
         ));
+    }
+
+    fn barracks_under_a_vault() -> Board {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place(
+            Lot::new(1, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Vault);
+        board
+    }
+
+    #[test]
+    fn the_sheet_shows_what_the_stored_gold_gives_now_with_its_origin() {
+        let board = barracks_under_a_vault();
+        let decrees = decreed(&[Decree::Mercenaries, Decree::Pay]);
+        let balance = Balance::default();
+        let loadout = RunLoadout::default();
+        let lot = Lot::new(1, 1);
+        let sheet_with =
+            |gold| building_sheet(&board, &decrees, lot, &balance, &loadout, gold).expect("sheet");
+        assert_eq!(
+            sheet_with(60).effect_lines(),
+            vec![
+                "Tropas +2 Soldo",
+                "Dano do ouro guardado +12% Mercenários",
+                "Ouro guardado ×2 Cofre-forte",
+            ]
+        );
+        assert_eq!(sheet_with(60).source_lots(), vec![Lot::new(1, 0)]);
+        assert_eq!(
+            sheet_with(0).effect_lines(),
+            vec![
+                "Dano do ouro guardado +0% Mercenários",
+                "Ouro guardado ×2 Cofre-forte",
+            ]
+        );
+        assert_eq!(
+            sheet_with(100_000).effect_lines(),
+            vec![
+                "Tropas +3 Soldo",
+                "Dano do ouro guardado +50% Mercenários",
+                "Ouro guardado ×2 Cofre-forte",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_building_outside_the_vault_counts_the_stored_gold_once() {
+        let mut board = barracks_under_a_vault();
+        let outside = Lot::new(0, 2);
+        board.place(outside, Construction::new(ConstructionKind::Archery));
+        let decrees = decreed(&[Decree::Mercenaries, Decree::Pay]);
+        let sheet = building_sheet(
+            &board,
+            &decrees,
+            outside,
+            &Balance::default(),
+            &RunLoadout::default(),
+            60,
+        )
+        .expect("sheet");
+        assert_eq!(
+            sheet.effect_lines(),
+            vec!["Tropas +1 Soldo", "Dano do ouro guardado +6% Mercenários"]
+        );
+    }
+
+    #[test]
+    fn a_tower_takes_nothing_from_the_stored_gold() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place(Lot::new(1, 1), Construction::new(ConstructionKind::Tower));
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Vault);
+        let decrees = decreed(&[Decree::Mercenaries, Decree::Pay]);
+        let sheet = building_sheet(
+            &board,
+            &decrees,
+            Lot::new(1, 1),
+            &Balance::default(),
+            &RunLoadout::default(),
+            500,
+        )
+        .expect("sheet");
+        assert!(sheet.effect_lines().is_empty());
+    }
+
+    #[test]
+    fn the_troop_total_counts_the_relic_and_stops_at_the_cap_of_living_troops() {
+        let board = barracks_under_a_vault();
+        let decrees = decreed(&[Decree::Recruitment]);
+        let horn = RunLoadout {
+            relics: vec![RelicId::WarHorn],
+            ..default()
+        };
+        let lot = Lot::new(1, 1);
+        let balance = Balance::default();
+        let sheet = building_sheet(&board, &decrees, lot, &balance, &horn, 0).expect("sheet");
+        assert_eq!(
+            sheet.effect_lines()[0],
+            "Tropas +2 Recrutamento, Trombeta de Guerra"
+        );
+        let mut tight = Balance::default();
+        tight.limits.max_allied_troops = 4;
+        let capped = building_sheet(&board, &decrees, lot, &tight, &horn, 0).expect("sheet");
+        assert_eq!(capped.total(SheetAttribute::Troops), 1.0);
+    }
+
+    mod in_a_run {
+        use super::*;
+        use crate::board::squads::SquadMember;
+        use crate::core::sim::Sim;
+        use crate::economy::Treasury;
+        use crate::economy::hoard::Hoard;
+        use crate::rounds::StartBattle;
+        use crate::units::Team;
+
+        fn fielded(sim: &mut Sim, lot: Lot) -> u32 {
+            sim.world_mut()
+                .query::<(&SquadMember, &Team)>()
+                .iter(sim.world())
+                .filter(|(member, team)| member.lot == lot && **team == Team::Player)
+                .count() as u32
+        }
+
+        #[test]
+        fn the_troop_total_of_the_sheet_matches_the_squad_that_leaves() {
+            let mut sim = Sim::at_council();
+            sim.step();
+            sim.world_mut().resource_mut::<RunLoadout>().relics = vec![RelicId::WarHorn];
+            sim.begin_run();
+            sim.step();
+            let lot = sim.resource::<Board>().center();
+            {
+                let mut board = sim.world_mut().resource_mut::<Board>();
+                board.place(
+                    Lot::new(lot.x, lot.y - 1),
+                    Construction::at_level(ConstructionKind::House, 2),
+                );
+                board.place_upgrade(Lot::new(lot.x - 1, lot.y), UpgradeKind::Vault);
+            }
+            sim.world_mut()
+                .insert_resource(decreed(&[Decree::Recruitment, Decree::Pay]));
+            sim.world_mut().resource_mut::<Treasury>().gold = 60;
+            sim.step();
+            let sheet_now = |sim: &Sim, gold: u32| {
+                building_sheet(
+                    &sim.resource::<Board>(),
+                    &sim.resource::<Decrees>(),
+                    lot,
+                    &sim.resource::<Balance>(),
+                    &sim.resource::<RunLoadout>(),
+                    gold,
+                )
+                .expect("sheet")
+            };
+            let planned = sheet_now(&sim, sim.resource::<Treasury>().gold);
+            assert_eq!(
+                planned.effect_lines()[0],
+                "Tropas +6 Alojamento, Recrutamento, Soldo, Trombeta de Guerra"
+            );
+            sim.world_mut().write_message(StartBattle);
+            sim.step();
+            sim.step();
+            let balance = sim.resource::<Balance>();
+            let base = balance.board.squad_size(UnitKind::Warrior, 1);
+            let total = planned.total(SheetAttribute::Troops) as u32;
+            assert_eq!(fielded(&mut sim, lot), base + total);
+            sim.world_mut().resource_mut::<Treasury>().gold = 900;
+            let fighting = sheet_now(&sim, sim.resource::<Hoard>().gold);
+            assert_eq!(fighting.total(SheetAttribute::Troops), total as f32);
+        }
     }
 }

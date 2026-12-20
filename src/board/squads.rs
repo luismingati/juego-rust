@@ -1,9 +1,10 @@
 use bevy::prelude::*;
 
-use crate::board::{Board, Lot, squad_for, squad_origin};
+use crate::board::{Board, Lot, Squad, squad_for, squad_origin};
 use crate::cards::decrees::{Decrees, recruited};
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
+use crate::economy::hoard::{Hoard, paid};
 use crate::meta::lineage::lineage_squad;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
@@ -26,24 +27,52 @@ pub struct SquadMember {
     pub lot: Lot,
 }
 
+pub fn mustered_squad(
+    board: &Board,
+    lot: Lot,
+    decrees: &Decrees,
+    loadout: &RunLoadout,
+    gold: u32,
+    balance: &Balance,
+) -> Option<Squad> {
+    let squad = squad_for(board, lot, &balance.board)?;
+    let squad = recruited(squad, decrees, &balance.decrees);
+    let squad = paid(squad, gold, decrees, &balance.hoard);
+    let squad = lineage_squad(squad, loadout.lineage, &balance.lineages);
+    Some(loadout_effects(loadout, balance).reinforced(squad))
+}
+
+pub fn fielded_squads(
+    board: &Board,
+    decrees: &Decrees,
+    loadout: &RunLoadout,
+    gold: u32,
+    balance: &Balance,
+) -> Vec<(Lot, Squad)> {
+    let mut fielded = 0;
+    let mut squads = Vec::new();
+    for (lot, _) in board.constructions() {
+        let Some(squad) = mustered_squad(board, lot, decrees, loadout, gold, balance) else {
+            continue;
+        };
+        let size = squad.size.min(troop_room(fielded, &balance.limits));
+        fielded += size;
+        squads.push((lot, Squad { size, ..squad }));
+    }
+    squads
+}
+
 pub fn field_squads(
     mut commands: Commands,
     board: Res<Board>,
     balance: Res<Balance>,
     decrees: Res<Decrees>,
     loadout: Res<RunLoadout>,
+    hoard: Res<Hoard>,
 ) {
-    let effects = loadout_effects(&loadout, &balance);
     let bounds = walkable_rect();
-    let mut fielded = 0;
-    for (lot, _) in board.constructions() {
-        let Some(squad) = squad_for(&board, lot, &balance.board) else {
-            continue;
-        };
-        let squad = recruited(squad, &decrees, &balance.decrees);
-        let squad = effects.reinforced(lineage_squad(squad, loadout.lineage, &balance.lineages));
-        let size = squad.size.min(troop_room(fielded, &balance.limits));
-        fielded += size;
+    for (lot, squad) in fielded_squads(&board, &decrees, &loadout, hoard.gold, &balance) {
+        let size = squad.size;
         let origin = squad_origin(board.size(), lot);
         for offset in formation_offsets(size as usize, balance.formation_spacing) {
             let pos = (origin + offset).clamp(bounds.min, bounds.max);
