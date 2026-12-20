@@ -224,6 +224,10 @@ pub fn transformable_lots(fusion: Fusion, board: &Board) -> Vec<Lot> {
         .collect()
 }
 
+pub fn legendary_on_board(fusion: Fusion, board: &Board) -> bool {
+    board.lots().any(|lot| board.legendary(lot) == Some(fusion))
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FusionStatus {
     pub offered: bool,
@@ -725,6 +729,24 @@ mod tests {
             next_planning(&mut sim);
             assert_eq!(hand(&sim).legendary(), None);
             assert_eq!(hand(&sim).cards().count(), HAND_SIZE);
+        }
+
+        #[test]
+        fn a_legendary_played_and_rerolled_in_the_same_step_is_not_dealt_again() {
+            let mut sim = planning(1.0);
+            complete_the_legion(&mut sim);
+            next_planning(&mut sim);
+            assert_eq!(hand(&sim).legendary(), Some(CardId::MartyrLegion));
+            sim.world_mut().write_message(PlayCard {
+                slot_in_hand: HAND_SIZE,
+                lot: Some(GRAVEYARD_LOT),
+            });
+            send(&mut sim, RerollHand);
+            assert_eq!(
+                sim.resource::<Board>().legendary(GRAVEYARD_LOT),
+                Some(Fusion::MartyrLegion)
+            );
+            assert_eq!(hand(&sim).legendary(), None);
         }
 
         #[test]

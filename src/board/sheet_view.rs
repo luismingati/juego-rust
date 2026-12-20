@@ -155,12 +155,31 @@ fn highlight_sheet_lots(source: SheetSource, mut highlights: ResMut<LotHighlight
 struct SheetPanel;
 
 #[derive(Component)]
+struct SheetPlate;
+
+#[derive(Component)]
 struct SheetLine(usize);
 
 const PANEL_TOP: f32 = 140.0;
 const TITLE_SIZE: f32 = 20.0;
 const DETAIL_SIZE: f32 = 16.0;
-const LINES: usize = 12;
+
+pub fn missing_lines(spawned: usize, needed: usize) -> std::ops::Range<usize> {
+    spawned..needed.max(spawned)
+}
+
+fn line_style(index: usize) -> (f32, Color) {
+    if index == 0 {
+        (TITLE_SIZE, INK)
+    } else {
+        (DETAIL_SIZE, MUTED_INK)
+    }
+}
+
+fn sheet_line(index: usize) -> impl Bundle {
+    let (size, color) = line_style(index);
+    (SheetLine(index), text("", size, color), Pickable::IGNORE)
+}
 
 fn spawn_sheet_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands
@@ -180,29 +199,21 @@ fn spawn_sheet_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
         ))
         .with_children(|panel| {
             panel
-                .spawn((hint_plate(&asset_server), Pickable::IGNORE))
+                .spawn((hint_plate(&asset_server), SheetPlate, Pickable::IGNORE))
                 .insert(Node {
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     row_gap: Val::Px(2.0),
                     padding: UiRect::new(Val::Px(16.0), Val::Px(16.0), Val::Px(7.0), Val::Px(9.0)),
                     ..default()
-                })
-                .with_children(|plate| {
-                    for index in 0..LINES {
-                        let (size, color) = if index == 0 {
-                            (TITLE_SIZE, INK)
-                        } else {
-                            (DETAIL_SIZE, MUTED_INK)
-                        };
-                        plate.spawn((SheetLine(index), text("", size, color), Pickable::IGNORE));
-                    }
                 });
         });
 }
 
 fn show_sheet_panel(
+    mut commands: Commands,
     source: SheetSource,
+    plates: Query<Entity, With<SheetPlate>>,
     mut panels: Query<&mut Node, With<SheetPanel>>,
     mut lines: Query<(&SheetLine, &mut Text, &mut Node), Without<SheetPanel>>,
 ) {
@@ -213,6 +224,11 @@ fn show_sheet_panel(
     let Some(content) = content else {
         return;
     };
+    for plate in &plates {
+        for index in missing_lines(lines.iter().count(), content.len()) {
+            commands.spawn((sheet_line(index), ChildOf(plate)));
+        }
+    }
     for (line, mut text, mut node) in &mut lines {
         let wanted = content.get(line.0);
         set_display(&mut node, wanted.is_some());
@@ -296,6 +312,13 @@ mod tests {
         assert_eq!(sheet_lot(shown, 1.0), Some(Lot::new(0, 0)));
         let gone = hover_step(shown, None, 1.0);
         assert_eq!(sheet_lot(gone, 2.0), None);
+    }
+
+    #[test]
+    fn the_panel_grows_to_fit_every_line_of_the_sheet() {
+        assert_eq!(missing_lines(0, 3), 0..3);
+        assert_eq!(missing_lines(12, 15), 12..15);
+        assert!(missing_lines(5, 3).is_empty());
     }
 
     #[test]

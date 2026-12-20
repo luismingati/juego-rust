@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::influence::revive_fallen_troops;
 use crate::board::levels::{
     Specialization, SpecializationBalance, TroopRank, tower_damage_factor, troop_rank,
 };
@@ -57,7 +58,10 @@ impl Plugin for SpecializationsPlugin {
         )
         .add_systems(
             FixedUpdate,
-            (pay_kill_bonus, queue_reliquary_heals)
+            (
+                pay_kill_bonus,
+                queue_reliquary_heals.after(revive_fallen_troops),
+            )
                 .in_set(GameSet::Cleanup)
                 .before(despawn_dead),
         );
@@ -581,6 +585,7 @@ fn queue_reliquary_heals(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::influence::UpgradeBoost;
     use crate::board::levels::ChooseSpecialization;
     use crate::board::{Construction, ConstructionKind, Lot, lot_center};
     use crate::cards::decrees::Decree;
@@ -1060,6 +1065,14 @@ mod tests {
     }
 
     fn healed_by_a_dying_monk(choice: Option<Specialization>, decrees: &[Decree]) -> f32 {
+        healed_by_a_falling_monk(choice, decrees, 0)
+    }
+
+    fn healed_by_a_falling_monk(
+        choice: Option<Specialization>,
+        decrees: &[Decree],
+        revives: u32,
+    ) -> f32 {
         let mut sim = Sim::with_balance(|b| {
             b.monk_heal = 0.0;
             b.unit_mut(UnitKind::Monk).speed = 0.0;
@@ -1068,6 +1081,15 @@ mod tests {
         sim.world_mut().insert_resource(Decrees::with(decrees));
         let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(10, 10));
         enlist(&mut sim, monk, choice);
+        sim.world_mut().entity_mut(monk).insert((
+            SquadMember {
+                lot: Lot::new(0, 0),
+            },
+            UpgradeBoost {
+                revives,
+                ..default()
+            },
+        ));
         let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(11, 10));
         sim.world_mut().entity_mut(ally).insert(DamageScale(0.0));
         sim.edit::<Health>(ally, |h| *h = Health::full(1000.0));
@@ -1088,6 +1110,16 @@ mod tests {
         let martyrs = [Decree::Martyrs];
         assert!((healed_by_a_dying_monk(None, &martyrs) - martyr).abs() < 1e-3);
         assert!((healed_by_a_dying_monk(reliquary, &martyrs) - 2.0 * martyr).abs() < 1e-3);
+    }
+
+    #[test]
+    fn reliquary_stays_quiet_when_the_monk_comes_back_from_the_graveyard() {
+        let reliquary = Some(Specialization::Reliquary);
+        assert_eq!(healed_by_a_falling_monk(reliquary, &[], 1), 0.0);
+        assert_eq!(
+            healed_by_a_falling_monk(reliquary, &[Decree::Martyrs], 1),
+            0.0
+        );
     }
 
     fn tower_damage_on(construction: Construction, role: Role, secs: f32) -> f32 {

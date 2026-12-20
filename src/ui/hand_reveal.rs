@@ -71,9 +71,25 @@ pub fn hand_flourishes(hand: &Hand) -> Vec<Flourish> {
         .collect()
 }
 
+pub fn kept_slots(previous: &Hand, current: &Hand) -> Vec<bool> {
+    let rerolled = previous.rerolls != current.rerolls;
+    current
+        .slots
+        .iter()
+        .map(|slot| {
+            slot.is_some_and(|card| {
+                rerolled
+                    && flourish(card) == Flourish::Legendary
+                    && previous.cards().any(|old| old == card)
+            })
+        })
+        .collect()
+}
+
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct HandReveal {
     shown: Hand,
+    kept: Vec<bool>,
     opened_at: Option<f32>,
 }
 
@@ -81,6 +97,7 @@ impl HandReveal {
     pub fn settled(hand: &Hand) -> Self {
         Self {
             shown: hand.clone(),
+            kept: Vec::new(),
             opened_at: None,
         }
     }
@@ -88,22 +105,42 @@ impl HandReveal {
     pub fn opened(hand: &Hand, now: f32) -> Self {
         Self {
             shown: hand.clone(),
+            kept: Vec::new(),
             opened_at: Some(now),
         }
     }
 
     pub fn observe(&mut self, hand: &Hand, now: f32) {
         if is_new_hand(&self.shown, hand) {
+            self.kept = kept_slots(&self.shown, hand);
             self.opened_at = Some(now);
         }
         self.shown = hand.clone();
     }
 
+    fn is_kept(&self, index: usize) -> bool {
+        self.kept.get(index).copied().unwrap_or(false)
+    }
+
+    fn revealing(&self) -> Vec<Flourish> {
+        hand_flourishes(&self.shown)
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| !self.is_kept(*index))
+            .map(|(_, flourish)| flourish)
+            .collect()
+    }
+
+    fn reveal_index(&self, index: usize) -> usize {
+        (0..index).filter(|earlier| !self.is_kept(*earlier)).count()
+    }
+
     pub fn pose(&self, index: usize, now: f32) -> CardPose {
-        let flourishes = hand_flourishes(&self.shown);
+        let flourishes = self.revealing();
+        let order = self.reveal_index(index);
         match self.opened_at {
-            Some(opened_at) if index < flourishes.len() => {
-                reveal_pose(&flourishes, index, now - opened_at)
+            Some(opened_at) if !self.is_kept(index) && order < flourishes.len() => {
+                reveal_pose(&flourishes, order, now - opened_at)
             }
             _ => CardPose::SETTLED,
         }
@@ -113,7 +150,7 @@ impl HandReveal {
         let Some(opened_at) = self.opened_at else {
             return false;
         };
-        let flourishes = hand_flourishes(&self.shown);
+        let flourishes = self.revealing();
         (0..flourishes.len())
             .filter(|index| flourishes[*index] == Flourish::Legendary)
             .map(|index| opened_at + burst_at(&flourishes, index))
@@ -122,7 +159,7 @@ impl HandReveal {
 
     pub fn animating(&self, now: f32) -> bool {
         self.opened_at
-            .is_some_and(|opened_at| now - opened_at <= reveal_end(&hand_flourishes(&self.shown)))
+            .is_some_and(|opened_at| now - opened_at <= reveal_end(&self.revealing()))
     }
 }
 
@@ -413,6 +450,47 @@ mod tests {
         let plain = HandReveal::opened(&hand(&[CardId::Tower, CardId::Forge]), 10.0);
         assert!(!plain.bursts_between(0.0, 100.0));
         assert!(!HandReveal::settled(&dealt).bursts_between(0.0, 100.0));
+    }
+
+    #[test]
+    fn a_legendary_kept_through_a_reroll_stays_face_up_while_the_new_cards_flip() {
+        let dealt = hand(&[
+            CardId::Tower,
+            CardId::Barracks,
+            CardId::Forge,
+            CardId::MartyrLegion,
+        ]);
+        let mut reveal = HandReveal::settled(&dealt);
+        let rerolled = Hand {
+            rerolls: 1,
+            ..hand(&[
+                CardId::Market,
+                CardId::Archery,
+                CardId::Tower,
+                CardId::MartyrLegion,
+            ])
+        };
+        reveal.observe(&rerolled, 10.0);
+        assert_eq!(reveal.pose(3, 10.0), CardPose::SETTLED);
+        assert_eq!(reveal.pose(0, 10.0), CardPose::FACE_DOWN);
+        assert!(!reveal.bursts_between(0.0, 100.0));
+        assert!(reveal.animating(10.0));
+        assert!(!reveal.animating(10.0 + reveal_end(&PLAIN_HAND) + 0.01));
+        assert_eq!(reveal.pose(2, 10.5), reveal_pose(&PLAIN_HAND, 2, 0.5),);
+    }
+
+    #[test]
+    fn a_legendary_offered_in_a_new_round_still_bursts() {
+        let mut reveal = HandReveal::settled(&Hand::default());
+        let dealt = hand(&[
+            CardId::Tower,
+            CardId::Barracks,
+            CardId::Forge,
+            CardId::MartyrLegion,
+        ]);
+        reveal.observe(&dealt, 10.0);
+        assert_eq!(reveal.pose(3, 10.0), CardPose::FACE_DOWN);
+        assert!(reveal.bursts_between(0.0, 100.0));
     }
 
     #[test]

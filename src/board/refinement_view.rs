@@ -4,6 +4,7 @@ use crate::board::refinements::{
     ChooseRefinement, PendingDecision, Refinement, RefinementBalance, RefinementSlot,
     pending_refinement, refinement_text,
 };
+use crate::board::specialization_view::SpecializationOfferSet;
 use crate::board::view::construction_image_path;
 use crate::board::{Board, Construction, ConstructionKind, Lot};
 use crate::core::balance::Balance;
@@ -11,7 +12,6 @@ use crate::rounds::RunPhase;
 use crate::ui::choice_view::{
     ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceReveal, ChoiceScreenSet, PendingChoice,
 };
-use crate::ui::specialization_view::SpecializationOfferSet;
 
 pub struct RefinementViewPlugin;
 
@@ -133,7 +133,7 @@ fn run_refine_demo(
 mod tests {
     use super::*;
     use crate::board::levels::pending_specialization;
-    use crate::ui::specialization_view::{picked_specialization, specialization_offer};
+    use crate::board::specialization_view::{picked_specialization, specialization_offer};
 
     fn offered(kind: ConstructionKind, level: u8, pair: [Refinement; 2]) -> Construction {
         Construction {
