@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::Board;
+use crate::board::refinements::refined_interest_cap;
 use crate::cards::decrees::{Decrees, interest_cap};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
@@ -117,14 +118,15 @@ fn update_resource_bar(
     treasury: Res<Treasury>,
     balance: Res<Balance>,
     decrees: Res<Decrees>,
-    board: Res<Board>,
     loadout: Res<RunLoadout>,
+    board: Res<Board>,
     mut labels: Query<&mut Text, With<GoldLabel>>,
 ) {
     let cap = treasure_interest_cap(
         &board,
         interest_cap(&decrees, &balance.decrees)
-            + loadout.lineage.interest_cap_bonus(&balance.lineages),
+            + loadout.lineage.interest_cap_bonus(&balance.lineages)
+            + refined_interest_cap(&board, &balance.board.refinements),
     );
     let expected = loadout_effects(&loadout, &balance).interest(
         treasury.gold,

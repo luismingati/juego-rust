@@ -2,6 +2,7 @@ use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
 use crate::board::refinements::pending_decision;
+use crate::board::refinements::refined_interest_cap;
 use crate::board::{Board, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
@@ -432,7 +433,8 @@ pub fn begin_spoils(
         treasure_interest_cap(
             &board,
             interest_cap(&decrees, &balance.decrees)
-                + loadout.lineage.interest_cap_bonus(&balance.lineages),
+                + loadout.lineage.interest_cap_bonus(&balance.lineages)
+                + refined_interest_cap(&board, &balance.board.refinements),
         ),
     );
     round_gold.income = effects.fixed_income(rounds.round_income);
