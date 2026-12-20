@@ -471,7 +471,9 @@ mod tests {
             .set(RunPhase::Spoils);
         sim.step();
         let gold = sim.world().resource::<crate::economy::bounty::RoundGold>();
-        let cap = balance.decrees.base_interest_cap + balance.lineages.coin_interest_cap_bonus;
+        let cap = balance.rounds.interest_base_cap
+            + balance.rounds.interest_cap_per_round
+            + balance.lineages.coin_interest_cap_bonus;
         assert_eq!(gold.interest, cap);
         assert!(sim.resource::<Treasury>().gold >= before + cap);
     }

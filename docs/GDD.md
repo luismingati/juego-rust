@@ -43,6 +43,7 @@ Rodada = Planejamento → Batalha → Espólio
 
 **Espólio** (jogo pausado)
 - Ouro da rodada: renda fixa, abates e Juros (+1 a cada 10 guardados, com teto).
+- O teto de Juros é 5 + o número da rodada (6 na rodada 1, 20 na 15). Usura, o Cofre real do Mercado, a Casa da Moeda e a Bolsa do Usurário somam ao teto, o Pacto do Avarento dobra os Juros e o teto, e o Tesouro do Rei tira o teto.
 - Relatório da Batalha: dano causado e abates por construção.
 - Escolha do inimigo: as três facções (Vermelha, Amarela e Roxa, nessa ordem) para a próxima rodada, cada uma com composição, Traços e prêmio.
   - Para a rodada 2, as três vêm sem Traço. Da rodada 3 à 8, as opções têm 0, 1 e 1 Traços; da 9 em diante, 0, 1 e 2. Qual facção recebe cada quantidade é sorteado, e os Traços de opções diferentes são diferentes.
@@ -212,7 +213,7 @@ Uma Onda pode ter até 2 Traços diferentes: regras extras que valem para todos 
 Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 
 - **Topo**:
-  - ouro e Juros previstos;
+  - ouro, Juros previstos e teto da rodada (`120 (+6/6)`; com o Tesouro do Rei, `620 (+62, sem teto)`);
   - fita da rodada e da fase;
   - vida do castelo em forma de espada;
   - prévia da Onda.
