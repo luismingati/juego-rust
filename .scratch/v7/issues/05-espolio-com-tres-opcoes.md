@@ -38,4 +38,4 @@
 - A Rara agora só troca as cartas da Mão (`hand.slots`), sem refazer a `Hand`, então as trocas grátis ficam. `with_rare_card` passou a trocar a última carta que não é Lendária: antes a Rara podia apagar a Lendária oferecida como 4ª carta.
 - Tela (`src/ui/spoils_view.rs`): 3 cartas lado a lado, cada uma com composição, Traços e prêmio; `reward_label(reward, &RoundBalance)` e `reward_icon`. O texto do prêmio quebra em duas linhas dentro da carta.
 - Demo `traits` (`run_traits_demo`, em `spoils_view.rs`): abre o Espólio depois da rodada 10 com o castelo ferido e seed fixa; conferida por captura (ouro pequeno, reparo com 1 Traço, Decreto com 2 Traços).
-- O bot (ticket 01) ainda não estava na `v7` quando este ticket foi feito: ele escolhe a opção mandando `ChooseFaction { option }` com um índice de `0..EnemyChoice.options.len()`.
+- O bot (`src/bot/driver.rs`) já sorteia `ChooseFaction { option }` em `0..EnemyChoice.options.len()`, então passou a escolher entre as 3 opções sem mudança de código.
