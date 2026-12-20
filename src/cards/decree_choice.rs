@@ -26,12 +26,17 @@ fn decree_weight(_decree: Decree) -> f32 {
     1.0
 }
 
+pub fn draw_decree(pool: &[Decree], rng: &mut GameRng) -> Option<Decree> {
+    let weights: Vec<f32> = pool.iter().copied().map(decree_weight).collect();
+    rng.weighted_index(&weights).map(|picked| pool[picked])
+}
+
 pub fn decree_options(rng: &mut GameRng) -> [Decree; DECREE_OPTIONS] {
     let mut pool = Decree::ALL.to_vec();
     std::array::from_fn(|_| {
-        let weights: Vec<f32> = pool.iter().copied().map(decree_weight).collect();
-        let picked = rng.weighted_index(&weights).unwrap_or(0);
-        pool.remove(picked)
+        let decree = draw_decree(&pool, rng).unwrap_or(pool[0]);
+        pool.retain(|other| *other != decree);
+        decree
     })
 }
 

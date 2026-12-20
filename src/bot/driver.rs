@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use crate::board::Board;
 use crate::board::levels::{ChooseSpecialization, pending_specialization, specialization_options};
-use crate::board::refinements::{ChooseRefinement, pending_refinement, refined_interest_cap};
+use crate::board::refinements::{ChooseRefinement, pending_refinement};
 use crate::bot::policy::{Move, Policy, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
 use crate::bot::report::{RoundRecord, RunOutcome, RunRecord};
@@ -12,7 +12,7 @@ use crate::bot::view::PlanningView;
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::CardId;
 use crate::cards::decree_choice::{ChooseDecree, DECREE_OPTIONS, DecreeChoice};
-use crate::cards::decrees::{Decrees, interest_cap};
+use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::{Hand, PlayCard, RerollHand};
 use crate::cards::powers::{PowerCharges, ReplacePower};
@@ -20,8 +20,8 @@ use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::core::sim::{STEPS_PER_SEC, Sim};
 use crate::economy::Treasury;
+use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
-use crate::meta::relics::loadout_effects;
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
 use crate::rounds::speed::{BattleSpeed, CycleBattleSpeed};
 use crate::rounds::waves::wave_preview;
@@ -116,12 +116,10 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
     let decrees = world.resource::<Decrees>();
     let hand = world.resource::<Hand>();
     let waves = loadout.crest_rules(balance).waves(&balance.waves);
-    let cap = interest_cap(decrees, &balance.decrees)
-        + loadout.lineage.interest_cap_bonus(&balance.lineages)
-        + refined_interest_cap(board, &balance.board.refinements)
-        + loadout_effects(loadout, balance).interest_cap;
+    let round = world.resource::<RoundState>().round;
+    let cap = interest_limit(round, decrees, board, loadout, balance);
     PlanningView {
-        round: world.resource::<RoundState>().round,
+        round,
         gold: world.resource::<Treasury>().gold,
         hand: hand.slots.clone(),
         reroll_price: hand.reroll_price(balance, loadout),
@@ -374,7 +372,7 @@ mod tests {
         assert_eq!(view.board, Board::starting());
         assert!(!view.castle.is_wounded());
         assert_eq!(view.wave.map(|wave| wave.round), Some(1));
-        assert_eq!(view.interest_goal, 50);
+        assert_eq!(view.interest_goal, 60);
     }
 
     #[test]

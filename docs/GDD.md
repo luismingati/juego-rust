@@ -43,8 +43,13 @@ Rodada = Planejamento → Batalha → Espólio
 
 **Espólio** (jogo pausado)
 - Ouro da rodada: renda fixa, abates e Juros (+1 a cada 10 guardados, com teto).
+- O teto de Juros é 5 + o número da rodada (6 na rodada 1, 20 na 15). Usura, o Cofre real do Mercado, a Casa da Moeda e a Bolsa do Usurário somam ao teto, o Pacto do Avarento dobra os Juros e o teto, e o Tesouro do Rei tira o teto.
 - Relatório da Batalha: dano causado e abates por construção.
-- Escolha do inimigo: 2 facções para a próxima rodada, cada uma com composição e prêmio.
+- Escolha do inimigo: as três facções (Vermelha, Amarela e Roxa, nessa ordem) para a próxima rodada, cada uma com composição, Traços e prêmio.
+  - Para a rodada 2, as três vêm sem Traço. Da rodada 3 à 8, as opções têm 0, 1 e 1 Traços; da 9 em diante, 0, 1 e 2. Qual facção recebe cada quantidade é sorteado, e os Traços de opções diferentes são diferentes.
+  - O prêmio vem do número de Traços: sem Traço, ouro pequeno (10 + 2 por rodada); com 1 Traço, um entre ouro maior (20 + 2 por rodada), carta Rara garantida na próxima Mão e reparo de 40% do castelo; com 2 Traços, um entre Decreto aleatório grátis e "Expandir território" grátis.
+  - Um prêmio que não pode ser entregue não entra no sorteio (reparo com o castelo inteiro, expansão com o Tabuleiro 5×5).
+  - O ouro é pago no Espólio da Onda escolhida. A Rara, o reparo, o Decreto e a expansão chegam no começo do Planejamento seguinte, antes da Onda escolhida. Se na entrega o prêmio não puder mais ser dado, vira o ouro maior. A Rara nunca ocupa o lugar de uma Lendária na Mão.
 - Nas rodadas 5 e 10 (elite) e 15 (chefe), a facção é fixa e não há escolha.
 
 **Escolha pós-elite**
@@ -206,7 +211,7 @@ Uma Onda pode ter até 2 Traços diferentes: regras extras que valem para todos 
 | Profana | A cura recebida pelas tropas vale metade enquanto houver inimigo da Onda vivo. |
 | Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra e Aprimoramento do Mercado. |
 
-- As elites das rodadas 5 e 10 vêm com 1 Traço sorteado, mostrado no Espólio da rodada anterior. O chefe nunca tem Traço, e as outras rodadas ainda não têm.
+- As elites das rodadas 5 e 10 vêm com 1 Traço sorteado, mostrado no Espólio da rodada anterior. O chefe nunca tem Traço. Nas outras rodadas os Traços vêm da opção escolhida no Espólio: nenhuma até a rodada 2, até 1 da rodada 3 à 8 e até 2 da 9 em diante.
 - A prévia da Onda e a carta do Espólio mostram o ícone, o nome e a regra de cada Traço.
 - Os inimigos de uma Onda com Traço têm um tingimento próprio; com 2 Traços, as duas cores se misturam.
 
@@ -215,7 +220,7 @@ Uma Onda pode ter até 2 Traços diferentes: regras extras que valem para todos 
 Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 
 - **Topo**:
-  - ouro e Juros previstos;
+  - ouro, Juros previstos e teto da rodada (`120 (+6/6)`; com o Tesouro do Rei, `620 (+62, sem teto)`);
   - fita da rodada e da fase;
   - vida do castelo em forma de espada;
   - prévia da Onda.
@@ -227,7 +232,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 - **Espólio**:
   - ouro ganho, separado por fonte;
   - relatório por construção, com dano e abates;
-  - duas facções para escolher.
+  - três facções para escolher, cada carta com composição, Traços e prêmio.
 - **Telas finais**: Vitória/Derrota com as estatísticas da run, Pausa.
 
 ## 9. Controles

@@ -12,7 +12,6 @@ use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::meta::tribute::TributeOdds;
 use crate::rounds::RunPhase;
-use crate::rounds::interest;
 use crate::rounds::restart::RunSetup;
 use crate::ui::hand_view::CardArt;
 use crate::units::combat::Health;
@@ -315,10 +314,6 @@ impl RelicEffects {
             true => 0,
             false => base + self.round_income,
         }
-    }
-
-    pub fn interest(&self, gold: u32, step: u32, cap: u32) -> u32 {
-        interest(gold, step, cap.saturating_add(self.interest_cap)) * self.interest_multiplier
     }
 
     pub fn hand_size(&self, base: usize) -> usize {
@@ -678,12 +673,8 @@ mod tests {
         let miser = relic_effects(&[RelicId::MiserPact, RelicId::Mill], &balance);
         assert_eq!(plain.fixed_income(40), 40);
         assert_eq!(miser.fixed_income(40), 0);
-        assert_eq!(plain.interest(30, 10, 5), 3);
-        assert_eq!(miser.interest(30, 10, 5), 6);
-        assert_eq!(miser.interest(500, 10, 5), 10);
-        let purse = relic_effects(&[RelicId::UsurerPurse], &balance);
-        assert_eq!(purse.interest(500, 10, 5), 10);
-        assert_eq!(purse.interest(30, 10, 5), 3);
+        assert_eq!(plain.interest_multiplier, 1);
+        assert_eq!(miser.interest_multiplier, 2);
     }
 
     fn run_with(relics: &[RelicId]) -> Sim {
@@ -804,11 +795,9 @@ mod tests {
     fn usurer_purse_raises_the_interest_cap() {
         let (plain, balance) = rich_spoils(&[]);
         let (purse, _) = rich_spoils(&[RelicId::UsurerPurse]);
-        assert_eq!(plain.interest, balance.decrees.base_interest_cap);
-        assert_eq!(
-            purse.interest,
-            balance.decrees.base_interest_cap + balance.relics.interest_cap
-        );
+        let round_cap = balance.rounds.interest_base_cap + balance.rounds.interest_cap_per_round;
+        assert_eq!(plain.interest, round_cap);
+        assert_eq!(purse.interest, round_cap + balance.relics.interest_cap);
         assert_eq!(purse.income, plain.income);
     }
 
