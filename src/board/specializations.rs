@@ -4,6 +4,7 @@ use crate::board::influence::revive_fallen_troops;
 use crate::board::levels::{
     Specialization, SpecializationBalance, TroopRank, tower_damage_factor, troop_rank,
 };
+use crate::board::refinements::Refinement;
 use crate::board::squads::SquadMember;
 use crate::board::{Board, BoardBuilding};
 use crate::buildings::tower::TowerGun;
@@ -13,16 +14,16 @@ use crate::economy::Treasury;
 use crate::economy::bounty::{KillGoldEarned, RoundGold};
 use crate::game::GameSet;
 use crate::rounds::WaveEnemy;
-use crate::units::clash::ClashWeightFactor;
 use crate::units::combat::{
     AttackCooldown, CombatStep, DamageScale, Health, LastAttacker, Strike, Swing, are_enemies,
     despawn_dead, in_range,
 };
+use crate::units::damage_guard::{ArrowGuard, DamageGuard, guarded_damage};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
 use crate::units::role::Role;
 use crate::units::runner::RunnerHunter;
 use crate::units::troops::{Healed, Projectile, healed, in_sweep, splash_victims, sweep_victims};
-use crate::units::{Team, Unit};
+use crate::units::{Team, Unit, UnitKind};
 
 pub struct SpecializationsPlugin;
 
@@ -254,7 +255,7 @@ pub fn equip_specialization(
             });
         }
         Specialization::RoyalGuard => {
-            troop.insert(ClashWeightFactor(s.royal_guard_weight));
+            troop.insert(DamageGuard(s.royal_guard_reduction));
         }
         Specialization::Hunters => {
             troop.insert((
@@ -299,6 +300,11 @@ fn equip_squad_members(
         troop.insert((rank, DamageScale(rank.damage)));
         if let Some(specialization) = construction.specialization {
             equip_specialization(&mut troop, specialization, &balance);
+        }
+        if construction.refinement.chosen() == Some(Refinement::ShieldWall) {
+            troop.insert(ArrowGuard(
+                balance.board.refinements.shield_wall_arrow_reduction,
+            ));
         }
     }
 }
@@ -496,10 +502,21 @@ fn pierce_behind_hits(
     }
 }
 
-fn block_hits(mut strikes: MessageReader<Strike>, mut shields: Query<(&DamageBlock, &mut Health)>) {
+fn block_hits(
+    mut strikes: MessageReader<Strike>,
+    attackers: Query<&UnitKind>,
+    mut shields: Query<(
+        &DamageBlock,
+        &mut Health,
+        Option<&DamageGuard>,
+        Option<&ArrowGuard>,
+    )>,
+) {
     for strike in strikes.read() {
-        if let Ok((block, mut health)) = shields.get_mut(strike.target) {
-            *health = blocked(*health, strike.damage, block.0);
+        if let Ok((block, mut health, guard, arrow_guard)) = shields.get_mut(strike.target) {
+            let attacker = attackers.get(strike.attacker).ok().copied();
+            let received = guarded_damage(strike.damage, attacker, guard, arrow_guard);
+            *health = blocked(*health, received, block.0);
         }
     }
 }
@@ -591,8 +608,6 @@ mod tests {
     use crate::cards::decrees::Decree;
     use crate::core::grid::world_to_tile;
     use crate::core::sim::Sim;
-    use crate::units::UnitKind;
-    use crate::world::map::TILE;
 
     fn still_sim() -> Sim {
         Sim::with_balance(|b| {
@@ -963,35 +978,61 @@ mod tests {
         }
     }
 
-    fn line(sim: &mut Sim, team: Team, x: i32) -> Vec<Entity> {
-        [8, 10, 12]
-            .into_iter()
-            .map(|y| match team {
-                Team::Player => sim.spawn_player(UnitKind::Warrior, IVec2::new(x, y)),
-                Team::Enemy => sim.spawn_enemy(UnitKind::Warrior, IVec2::new(x, y)),
-            })
-            .collect()
+    #[derive(Clone, Copy)]
+    enum Guarding {
+        Plain,
+        RoyalGuard,
+        ShieldWall,
     }
 
-    fn enemy_line_drift(choice: Option<Specialization>) -> f32 {
-        let mut sim = Sim::with_balance(|b| b.warrior_combat.max_health = 1e6);
-        for warrior in line(&mut sim, Team::Player, 22) {
-            enlist(&mut sim, warrior, choice);
+    fn health_lost_to(attacker: UnitKind, guarding: Guarding) -> f32 {
+        let mut sim = still_sim();
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 10));
+        match guarding {
+            Guarding::Plain => enlist(&mut sim, warrior, None),
+            Guarding::RoyalGuard => enlist(&mut sim, warrior, Some(Specialization::RoyalGuard)),
+            Guarding::ShieldWall => {
+                enlist(&mut sim, warrior, None);
+                let reduction = sim
+                    .resource::<Balance>()
+                    .board
+                    .refinements
+                    .shield_wall_arrow_reduction;
+                sim.world_mut()
+                    .entity_mut(warrior)
+                    .insert(ArrowGuard(reduction));
+            }
         }
-        let enemies = line(&mut sim, Team::Enemy, 25);
-        let mean_x = |sim: &Sim| enemies.iter().map(|e| sim.pos(*e).x).sum::<f32>() / 3.0;
-        sim.run_secs(3.0);
-        let before = mean_x(&sim);
-        sim.run_secs(5.0);
-        mean_x(&sim) - before
+        sim.edit::<Health>(warrior, |h| *h = Health::full(1000.0));
+        let enemy = sim.spawn_enemy(attacker, target_tile(attacker));
+        sim.edit::<Health>(enemy, |h| *h = Health::full(1000.0));
+        sim.run_secs(4.0);
+        1000.0 - sim.get::<Health>(warrior).current
     }
 
     #[test]
-    fn barracks_royal_guard_wins_a_clash_that_was_a_tie_of_weight() {
-        let tied = enemy_line_drift(None);
-        assert!(tied.abs() < 8.0, "{tied}");
-        let pushed = enemy_line_drift(Some(Specialization::RoyalGuard));
-        assert!(pushed > 0.4 * TILE, "inimigos recuaram só {pushed}");
+    fn barracks_royal_guard_takes_35_percent_less_damage_from_any_blow() {
+        for attacker in [UnitKind::Warrior, UnitKind::Archer] {
+            let plain = health_lost_to(attacker, Guarding::Plain);
+            let guarded = health_lost_to(attacker, Guarding::RoyalGuard);
+            assert!(plain > 0.0);
+            assert!(
+                (guarded - plain * 0.65).abs() < 1e-2,
+                "{attacker:?}: {guarded} vs {plain}"
+            );
+        }
+    }
+
+    #[test]
+    fn shield_wall_halves_arrows_and_ignores_melee_blows() {
+        let plain_arrows = health_lost_to(UnitKind::Archer, Guarding::Plain);
+        let walled_arrows = health_lost_to(UnitKind::Archer, Guarding::ShieldWall);
+        assert!(plain_arrows > 0.0);
+        assert!((walled_arrows - plain_arrows * 0.5).abs() < 1e-2);
+        let plain_blows = health_lost_to(UnitKind::Warrior, Guarding::Plain);
+        let walled_blows = health_lost_to(UnitKind::Warrior, Guarding::ShieldWall);
+        assert!(plain_blows > 0.0);
+        assert_eq!(walled_blows, plain_blows);
     }
 
     fn runner_dies_to_lancer(choice: Option<Specialization>) -> bool {
