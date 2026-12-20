@@ -12,10 +12,7 @@ pub mod move_view;
 pub mod pointer;
 pub mod power_discard_view;
 pub mod powers_view;
-pub mod refinement_view;
 pub mod round_view;
-pub mod sheet_view;
-pub mod specialization_view;
 pub mod speed_view;
 pub mod spoils_view;
 pub mod wave_preview;
@@ -38,14 +35,9 @@ impl Plugin for UiPlugin {
             decrees_view::DecreesViewPlugin,
             wave_preview::WavePreviewPlugin,
             end_screen::EndScreenPlugin,
-            specialization_view::SpecializationViewPlugin,
             move_view::MoveViewPlugin,
             power_discard_view::PowerDiscardViewPlugin,
             speed_view::SpeedViewPlugin,
-            sheet_view::SheetViewPlugin,
-        ))
-        .add_plugins((
-            refinement_view::RefinementViewPlugin,
             choice_view::ChoiceViewPlugin,
         ));
     }

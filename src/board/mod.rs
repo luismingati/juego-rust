@@ -20,8 +20,11 @@ pub mod cathedral;
 pub mod influence;
 pub mod legendaries;
 pub mod levels;
+pub mod refinement_view;
 pub mod refinements;
 pub mod sheet;
+pub mod sheet_view;
+pub mod specialization_view;
 pub mod specializations;
 pub mod squads;
 pub mod view;
@@ -58,6 +61,9 @@ impl Plugin for BoardViewPlugin {
             view::BoardSpritesPlugin,
             influence::InfluenceViewPlugin,
             cathedral::CathedralViewPlugin,
+            sheet_view::SheetViewPlugin,
+            specialization_view::SpecializationViewPlugin,
+            refinement_view::RefinementViewPlugin,
         ));
     }
 }
