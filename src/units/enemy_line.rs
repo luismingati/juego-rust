@@ -244,7 +244,7 @@ mod tests {
     const FIELD: (f32, f32) = (-600.0, 600.0);
 
     #[test]
-    fn nearby_enemies_form_one_assault_and_far_ones_another() {
+    fn nearby_enemies_form_one_block_and_far_ones_another() {
         let points = [
             Vec2::new(0.0, 0.0),
             Vec2::new(900.0, 0.0),
@@ -257,27 +257,27 @@ mod tests {
     }
 
     #[test]
-    fn an_assault_marches_at_the_pace_of_its_slowest_until_it_sees_the_wall() {
+    fn an_block_marches_at_the_pace_of_its_slowest_until_it_sees_the_wall() {
         let balance = Balance::default();
-        let assault = [
+        let block = [
             fighter(1, UnitKind::Warrior, 1500.0, 0.0),
             fighter(2, UnitKind::Lancer, 1550.0, 0.0),
         ];
         let far_wall = [fighter(9, UnitKind::Warrior, 0.0, 0.0)];
-        let lines = plan_enemy_lines(&assault, &far_wall, &balance, FIELD);
+        let lines = plan_enemy_lines(&block, &far_wall, &balance, FIELD);
         assert!(lines.groups.is_empty());
         assert_eq!(lines.pace[&entity(1)], balance.unit(UnitKind::Lancer).speed);
         let near_wall = [fighter(9, UnitKind::Warrior, 1500.0 - 5.0 * TILE, 0.0)];
-        let lines = plan_enemy_lines(&assault, &near_wall, &balance, FIELD);
+        let lines = plan_enemy_lines(&block, &near_wall, &balance, FIELD);
         assert_eq!(lines.groups.len(), 1);
         assert!(lines.pace.is_empty());
     }
 
     #[test]
-    fn in_sight_of_the_wall_the_assault_lines_up_facing_west() {
+    fn in_sight_of_the_wall_the_block_lines_up_facing_west() {
         let balance = Balance::default();
         let rules = balance.formation;
-        let assault = [
+        let block = [
             fighter(1, UnitKind::Warrior, 1000.0, 0.0),
             fighter(2, UnitKind::Warrior, 1040.0, 30.0),
             fighter(3, UnitKind::Lancer, 1080.0, 0.0),
@@ -287,7 +287,7 @@ mod tests {
             fighter(10, UnitKind::Warrior, 600.0, -40.0),
             fighter(11, UnitKind::Warrior, 600.0, 40.0),
         ];
-        let lines = plan_enemy_lines(&assault, &wall, &balance, FIELD);
+        let lines = plan_enemy_lines(&block, &wall, &balance, FIELD);
         let front = [lines.slots[&entity(1)], lines.slots[&entity(2)]];
         for slot in front {
             assert_eq!(slot.rank, Rank::Front);
@@ -302,7 +302,7 @@ mod tests {
     }
 
     #[test]
-    fn each_assault_knows_its_own_front() {
+    fn each_block_knows_its_own_front() {
         let fighters = [
             fighter(1, UnitKind::Warrior, 1000.0, 0.0),
             fighter(2, UnitKind::Monk, 1100.0, 0.0),
@@ -382,27 +382,25 @@ mod tests {
     }
 
     #[test]
-    fn an_assault_marches_in_a_bloc_and_lines_up_when_it_sees_the_wall() {
+    fn an_block_marches_in_a_bloc_and_lines_up_when_it_sees_the_wall() {
         let mut sim = sturdy();
         sim.spawn_castle();
         let mut wall = column(UnitKind::Warrior, 22, 9..12);
         wall.extend(column(UnitKind::Lancer, 21, 9..12));
         let wall = spawn_all(&mut sim, Team::Player, &wall);
         sim.run_secs(4.0);
-        let mut assault = column(UnitKind::Warrior, 34, 9..12);
-        assault.extend(column(UnitKind::Lancer, 35, 9..11));
-        assault.push((UnitKind::Archer, IVec2::new(36, 10)));
-        let assault = spawn_all(&mut sim, Team::Enemy, &assault);
-        let warriors = &assault[..3];
+        let mut block = column(UnitKind::Warrior, 34, 9..12);
+        block.extend(column(UnitKind::Lancer, 35, 9..11));
+        block.push((UnitKind::Archer, IVec2::new(36, 10)));
+        let block = spawn_all(&mut sim, Team::Enemy, &block);
+        let warriors = &block[..3];
         let rules = sim.resource::<Balance>().formation;
-        let start = spread(&sim, &assault);
+        let start = spread(&sim, &block);
         let mut widest_march = start;
         let lined_up = sim.run_until(20.0, |sim| {
-            let sighted = assault
-                .iter()
-                .any(|a| near_any(sim, *a, &wall, rules.sight));
+            let sighted = block.iter().any(|a| near_any(sim, *a, &wall, rules.sight));
             if !sighted {
-                widest_march = widest_march.max(spread(sim, &assault));
+                widest_march = widest_march.max(spread(sim, &block));
             }
             sighted
                 && min_x(sim, warriors) - max_x(sim, &wall) < 2.5 * TILE
@@ -423,11 +421,11 @@ mod tests {
             Team::Player,
             &column(UnitKind::Warrior, 22, 9..12),
         );
-        let mut assault = column(UnitKind::Warrior, 30, 9..12);
-        assault.push((UnitKind::Archer, IVec2::new(33, 8)));
-        assault.push((UnitKind::Monk, IVec2::new(33, 12)));
-        let assault = spawn_all(&mut sim, Team::Enemy, &assault);
-        let (front, archer, monk) = (&assault[..3], assault[3], assault[4]);
+        let mut block = column(UnitKind::Warrior, 30, 9..12);
+        block.push((UnitKind::Archer, IVec2::new(33, 8)));
+        block.push((UnitKind::Monk, IVec2::new(33, 12)));
+        let block = spawn_all(&mut sim, Team::Enemy, &block);
+        let (front, archer, monk) = (&block[..3], block[3], block[4]);
         sim.run_secs(12.0);
         for _ in 0..(64 * 3) {
             sim.step();
@@ -467,10 +465,10 @@ mod tests {
         army.extend(column(UnitKind::Warrior, 21, 6..10));
         let army = spawn_all(&mut sim, Team::Player, &army);
         sim.run_secs(5.0);
-        let mut assault = column(UnitKind::Warrior, 30, 9..11);
-        assault.push((UnitKind::Archer, IVec2::new(33, 10)));
-        let assault = spawn_all(&mut sim, Team::Enemy, &assault);
-        let (front, archer) = (&assault[..2], assault[2]);
+        let mut block = column(UnitKind::Warrior, 30, 9..11);
+        block.push((UnitKind::Archer, IVec2::new(33, 10)));
+        let block = spawn_all(&mut sim, Team::Enemy, &block);
+        let (front, archer) = (&block[..2], block[2]);
         let threat = sim.resource::<Balance>().backline.threat_radius;
         let reached = sim.run_until(25.0, |sim| near_any(sim, archer, &army, threat));
         assert!(reached, "arqueiro inimigo em {}", sim.pos(archer) / TILE);

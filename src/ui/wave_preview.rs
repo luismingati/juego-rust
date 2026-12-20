@@ -6,9 +6,9 @@ use crate::rounds::waves::{
     EnemySpec, PreviewEntry, PreviewHighlight, WaveBalance, WavePreview, enemy_faction,
     wave_preview,
 };
-use crate::rounds::{RunPhase, SPAWN_TILES, WaveSchedule};
+use crate::rounds::{ENTRY_TILE, RunPhase, WaveSchedule};
 use crate::ui::hud::TOP_BAR_HEIGHT;
-use crate::ui::kit::{ALERT_INK, INK, MUTED_INK, Skin, Tint, bold_text, skin_image, text};
+use crate::ui::kit::{ALERT_INK, INK, Skin, Tint, bold_text, skin_image, text};
 use crate::units::{Faction, UnitAnim, UnitKind, unit_anim_file, unit_frame};
 use crate::world::map::TILE;
 use crate::world::sprites::y_sort_z;
@@ -89,27 +89,6 @@ pub fn entry_label(entry: &PreviewEntry) -> String {
 
 pub fn faction_label(faction: Faction) -> String {
     format!("Facção {}", faction_name(faction))
-}
-
-pub fn spawn_point_name(index: usize) -> &'static str {
-    match index {
-        0 => "Leste",
-        1 => "Nordeste",
-        _ => "Sudeste",
-    }
-}
-
-pub fn entry_points_label(points: &[usize]) -> String {
-    let names: Vec<String> = points
-        .iter()
-        .map(|point| format!("pelo {}", spawn_point_name(*point)))
-        .collect();
-    let joined = match names.as_slice() {
-        [] => return String::new(),
-        [only] => only.clone(),
-        [rest @ .., last] => format!("{} e {last}", rest.join(", ")),
-    };
-    format!("Entra {joined}")
 }
 
 pub fn highlight_label(
@@ -234,20 +213,13 @@ fn fill_panel(
                 row.spawn(text(entry_label(entry), 16.0, INK));
             });
     }
-    panel.spawn(text(
-        entry_points_label(&preview.spawn_points),
-        15.0,
-        MUTED_INK,
-    ));
 }
 
 fn entry_arrow(
     asset_server: &AssetServer,
     faction: Faction,
-    point: usize,
 ) -> (Name, EntryArrow, Sprite, Transform) {
-    let tile = SPAWN_TILES[point % SPAWN_TILES.len()];
-    let base = tile_center(tile) + Vec2::new(ARROW_INSET * TILE, 0.0);
+    let base = tile_center(ENTRY_TILE) + Vec2::new(ARROW_INSET * TILE, 0.0);
     let path = format!("tiny_swords/Units/{} Units/{ARROW_PATH}", faction.folder());
     (
         Name::new("EntryArrow"),
@@ -288,9 +260,7 @@ fn rebuild_preview(
         commands.entity(*panel).with_children(|panel| {
             fill_panel(panel, preview, &balance.waves, &asset_server, &mut layouts);
         });
-        for point in &preview.spawn_points {
-            commands.spawn(entry_arrow(&asset_server, preview.faction, *point));
-        }
+        commands.spawn(entry_arrow(&asset_server, preview.faction));
     }
     *shown = preview;
 }
@@ -330,7 +300,7 @@ fn bob_entry_arrows(time: Res<Time>, mut arrows: Query<(&EntryArrow, &mut Transf
 mod tests {
     use super::*;
     use crate::core::sim::Sim;
-    use crate::rounds::{RoundState, StartBattle, WaveEnemy, nearest_spawn_point};
+    use crate::rounds::{RoundState, StartBattle, WaveEnemy};
     use std::collections::HashMap;
 
     fn entry(spec: EnemySpec, count: usize) -> PreviewEntry {
@@ -367,26 +337,6 @@ mod tests {
     }
 
     #[test]
-    fn entry_points_list_every_active_side() {
-        assert_eq!(entry_points_label(&[0]), "Entra pelo Leste");
-        assert_eq!(
-            entry_points_label(&[0, 1]),
-            "Entra pelo Leste e pelo Nordeste"
-        );
-        assert_eq!(
-            entry_points_label(&[0, 1, 2]),
-            "Entra pelo Leste, pelo Nordeste e pelo Sudeste"
-        );
-        assert_eq!(entry_points_label(&[]), "");
-    }
-
-    #[test]
-    fn spawn_point_names_match_their_place_on_the_map() {
-        assert!(SPAWN_TILES[1].y > SPAWN_TILES[0].y);
-        assert!(SPAWN_TILES[2].y < SPAWN_TILES[0].y);
-    }
-
-    #[test]
     fn highlight_announces_elite_and_boss() {
         let b = WaveBalance::default();
         assert_eq!(highlight_label(None, 3, &b), None);
@@ -416,7 +366,7 @@ mod tests {
     }
 
     fn battle_matches_preview(round: u32) {
-        let mut sim = Sim::with_balance(|b| b.waves.assault_interval_secs = 0.5);
+        let mut sim = Sim::new();
         sim.spawn_castle();
         sim.world_mut().resource_mut::<RoundState>().round = round;
         sim.start_rounds();
@@ -431,29 +381,27 @@ mod tests {
         );
         sim.hold_the_line();
         sim.world_mut().write_message(StartBattle);
-        let mut seen: HashMap<Entity, (UnitKind, bool, bool, Faction, usize)> = HashMap::new();
+        let mut seen: HashMap<Entity, (UnitKind, bool, bool, Faction)> = HashMap::new();
         sim.run_until(60.0, |sim| {
             let fresh: Vec<_> = sim
                 .world_mut()
-                .query::<(Entity, &WaveEnemy, &Faction, &Transform)>()
+                .query::<(Entity, &WaveEnemy, &Faction)>()
                 .iter(sim.world())
-                .map(|(e, w, f, t)| (e, *w, *f, t.translation.truncate()))
+                .map(|(e, w, f)| (e, *w, *f))
                 .collect();
-            for (entity, enemy, faction, pos) in fresh {
+            for (entity, enemy, faction) in fresh {
                 seen.entry(entity).or_insert((
                     enemy.spec.kind,
                     enemy.spec.elite,
                     enemy.spec.boss,
                     faction,
-                    nearest_spawn_point(pos),
                 ));
             }
             sim.resource::<WaveSchedule>().pending_units() == 0
         });
         sim.step();
         let mut tally = Tally::new();
-        let mut points: Vec<usize> = Vec::new();
-        for (kind, elite, boss, faction, point) in seen.values() {
+        for (kind, elite, boss, faction) in seen.values() {
             *tally.entry((*kind, *elite, *boss)).or_default() += 1;
             let spec = EnemySpec {
                 kind: *kind,
@@ -462,12 +410,8 @@ mod tests {
                 role: Default::default(),
             };
             assert_eq!(*faction, enemy_faction(spec, preview.faction));
-            points.push(*point);
         }
-        points.sort_unstable();
-        points.dedup();
         assert_eq!(tally, preview_tally(&preview), "round {round}");
-        assert_eq!(points, preview.spawn_points, "round {round}");
     }
 
     #[test]

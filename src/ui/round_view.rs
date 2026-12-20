@@ -7,7 +7,7 @@ use crate::core::balance::Balance;
 use crate::rounds::restart::RestartRun;
 use crate::rounds::speed::CycleBattleSpeed;
 use crate::rounds::{
-    AssaultSpawned, LeaveSpoils, PauseState, RoundState, RunPhase, StartBattle, WaveSchedule,
+    LeaveSpoils, PauseState, RoundState, RunPhase, StartBattle, WaveArrived, WaveSchedule,
 };
 use crate::ui::hud::TOP_BAR_HEIGHT;
 use crate::ui::kit::{
@@ -508,7 +508,7 @@ fn paint_round_buttons(
 
 fn splash_arrivals(
     mut commands: Commands,
-    mut arrivals: MessageReader<AssaultSpawned>,
+    mut arrivals: MessageReader<WaveArrived>,
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) {

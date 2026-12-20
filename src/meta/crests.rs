@@ -32,6 +32,7 @@ pub struct CrestBalance {
     pub castle_health_penalty: f32,
     pub wave_budget_bonus: f32,
     pub reroll_price_multiplier: u32,
+    pub wave_units_bonus: f32,
 }
 
 impl Default for CrestBalance {
@@ -41,6 +42,7 @@ impl Default for CrestBalance {
             castle_health_penalty: 0.2,
             wave_budget_bonus: 0.2,
             reroll_price_multiplier: 2,
+            wave_units_bonus: 0.25,
         }
     }
 }
@@ -49,7 +51,7 @@ impl Default for CrestBalance {
 pub struct CrestRules {
     pub enemy_health: f32,
     pub castle_health: f32,
-    pub early_second_entry: bool,
+    pub wave_units: f32,
     pub wave_budget: f32,
     pub reroll_price: u32,
 }
@@ -58,7 +60,7 @@ impl CrestRules {
     pub const NONE: Self = Self {
         enemy_health: 1.0,
         castle_health: 1.0,
-        early_second_entry: false,
+        wave_units: 1.0,
         wave_budget: 1.0,
         reroll_price: 1,
     };
@@ -66,11 +68,7 @@ impl CrestRules {
     pub fn waves(&self, base: &WaveBalance) -> WaveBalance {
         let mut waves = base.clone();
         waves.budget_multiplier *= self.wave_budget;
-        if self.early_second_entry
-            && let Some(unlock) = waves.spawn_point_unlock_rounds.get_mut(1)
-        {
-            *unlock = 1;
-        }
+        waves.unit_multiplier *= self.wave_units;
         waves
     }
 }
@@ -80,7 +78,7 @@ pub fn crest_rules(level: u32, balance: &CrestBalance) -> CrestRules {
     CrestRules {
         enemy_health: bonus_if(active(1), balance.enemy_health_bonus),
         castle_health: bonus_if(active(2), -balance.castle_health_penalty),
-        early_second_entry: active(3),
+        wave_units: bonus_if(active(3), balance.wave_units_bonus),
         wave_budget: bonus_if(active(4), balance.wave_budget_bonus),
         reroll_price: if active(5) {
             balance.reroll_price_multiplier
@@ -133,7 +131,10 @@ pub fn crest_rule_line(crest: u32, balance: &CrestBalance) -> String {
             "Castelo com −{}% de vida máxima",
             percent(balance.castle_health_penalty)
         ),
-        3 => "2ª entrada já na rodada 1".to_string(),
+        3 => format!(
+            "+{}% de unidades na Onda",
+            percent(balance.wave_units_bonus)
+        ),
         4 => format!(
             "Ondas com +{}% de orçamento",
             percent(balance.wave_budget_bonus)
@@ -211,7 +212,7 @@ mod tests {
     use crate::economy::Treasury;
     use crate::rounds::restart::RestartRun;
     use crate::rounds::waves::round_budget;
-    use crate::rounds::{StartBattle, WaveEnemy, WaveSchedule};
+    use crate::rounds::{RoundState, StartBattle, WaveEnemy, WaveSchedule};
 
     fn assert_close(actual: f32, expected: f32) {
         assert!((actual - expected).abs() < 1e-3, "{actual} != {expected}");
@@ -231,8 +232,8 @@ mod tests {
         assert_eq!(rules[1].castle_health, 1.0);
         assert_eq!(rules[2].enemy_health, 1.2);
         assert_eq!(rules[2].castle_health, 0.8);
-        assert!(!rules[2].early_second_entry);
-        assert!(rules[3].early_second_entry);
+        assert_eq!(rules[2].wave_units, 1.0);
+        assert_eq!(rules[3].wave_units, 1.25);
         assert_eq!(rules[3].wave_budget, 1.0);
         assert_eq!(rules[4].wave_budget, 1.2);
         assert_eq!(rules[4].reroll_price, 1);
@@ -241,7 +242,7 @@ mod tests {
             CrestRules {
                 enemy_health: 1.2,
                 castle_health: 0.8,
-                early_second_entry: true,
+                wave_units: 1.25,
                 wave_budget: 1.2,
                 reroll_price: 2,
             }
@@ -289,14 +290,16 @@ mod tests {
     }
 
     #[test]
-    fn early_second_entry_opens_two_spawn_points_in_round_one() {
+    fn crest_three_raises_the_unit_count_but_not_the_budget() {
         let base = WaveBalance::default();
         let rules = crest_rules(3, &CrestBalance::default());
         let waves = rules.waves(&base);
-        assert_eq!(crate::rounds::waves::active_spawn_points(1, &base), 1);
-        assert_eq!(crate::rounds::waves::active_spawn_points(1, &waves), 2);
-        assert_eq!(crate::rounds::waves::active_spawn_points(11, &waves), 3);
+        assert_close(waves.unit_multiplier, 1.25);
         assert_close(round_budget(1, &waves), round_budget(1, &base));
+        assert_eq!(
+            crest_rule_line(3, &CrestBalance::default()),
+            "+25% de unidades na Onda"
+        );
     }
 
     fn run_at_crest(crest: u32) -> Sim {
@@ -355,32 +358,37 @@ mod tests {
         assert_eq!(weakened, Health::full(max * 0.8));
     }
 
+    fn wave_size(sim: &mut Sim, round: u32) -> usize {
+        sim.world_mut().resource_mut::<RoundState>().round = round;
+        sim.world_mut()
+            .resource_mut::<NextState<RunPhase>>()
+            .set(RunPhase::Planning);
+        sim.step();
+        sim.step();
+        sim.world_mut().write_message(StartBattle);
+        sim.run_until(5.0, |sim| sim.count::<WaveEnemy>() > 0);
+        sim.step();
+        sim.count::<WaveEnemy>()
+    }
+
     #[test]
-    fn crest_three_opens_the_second_entry_in_round_one() {
-        let points = |sim: &Sim| {
-            let mut points: Vec<usize> = first_plan(sim)
-                .assaults
-                .iter()
-                .map(|assault| assault.spawn_point)
-                .collect();
-            points.sort();
-            points.dedup();
-            points.len()
-        };
-        assert_eq!(points(&run_at_crest(2)), 1);
-        assert_eq!(points(&run_at_crest(3)), 2);
+    fn crest_three_brings_a_quarter_more_enemies() {
+        let round = 12;
+        let plain = wave_size(&mut run_at_crest(2), round);
+        let crested = wave_size(&mut run_at_crest(3), round);
+        assert!(plain >= 20, "plain wave of {plain}");
+        let ratio = crested as f32 / plain as f32;
+        assert!((1.2..=1.3).contains(&ratio), "{plain} -> {crested}");
     }
 
     #[test]
     fn crest_four_raises_the_wave_budget() {
-        let mut sim = run_at_crest(3);
-        let waves = sim.resource::<Balance>().waves;
-        let plain = first_plan(&sim).total_points;
-        assert!(plain <= round_budget(1, &waves) + 1e-3);
-        sim = run_at_crest(4);
-        let crested = first_plan(&sim).total_points;
-        assert!(crested > round_budget(1, &waves) + 1e-3);
-        assert!(crested <= round_budget(1, &waves) * 1.2 + 1e-3);
+        let base = WaveBalance::default();
+        let raised = crest_rules(4, &CrestBalance::default()).waves(&base);
+        assert_close(round_budget(1, &raised), round_budget(1, &base) * 1.2);
+        let plain = first_plan(&run_at_crest(3)).total_points;
+        let crested = first_plan(&run_at_crest(4)).total_points;
+        assert!(crested > plain, "{plain} -> {crested}");
     }
 
     #[test]

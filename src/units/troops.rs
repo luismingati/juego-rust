@@ -290,7 +290,7 @@ fn enemy_monk_fronts(
     units: &Query<MonkView, With<Unit>>,
     balance: &Balance,
 ) -> HashMap<Entity, f32> {
-    let assaults: Vec<Fighter> = units
+    let threats: Vec<Fighter> = units
         .iter()
         .filter(|(_, team, _, _, _, role)| {
             **team == Team::Enemy && role.copied() != Some(Role::Runner)
@@ -302,7 +302,7 @@ fn enemy_monk_fronts(
             target: None,
         })
         .collect();
-    group_fronts(&assaults, ENEMY_SIDE, balance.formation.threat_group_radius)
+    group_fronts(&threats, ENEMY_SIDE, balance.formation.threat_group_radius)
 }
 
 type MonkView<'a> = (
