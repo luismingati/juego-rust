@@ -1,0 +1,33 @@
+use crate::board::Board;
+use crate::cards::decrees::Decrees;
+use crate::cards::{CardCollection, CardId, Kingdom};
+use crate::rounds::waves::WavePreview;
+use crate::units::combat::Health;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlanningView {
+    pub round: u32,
+    pub gold: u32,
+    pub hand: Vec<Option<CardId>>,
+    pub reroll_price: u32,
+    pub board: Board,
+    pub decrees: Decrees,
+    pub powers: CardCollection,
+    pub castle: Health,
+    pub wave: Option<WavePreview>,
+    pub interest_goal: u32,
+}
+
+impl PlanningView {
+    pub fn kingdom(&self) -> Kingdom<'_> {
+        Kingdom {
+            board: &self.board,
+            collection: &self.powers,
+            castle_wounded: self.castle.is_wounded(),
+        }
+    }
+
+    pub fn card(&self, slot: usize) -> Option<CardId> {
+        self.hand.get(slot).copied().flatten()
+    }
+}

@@ -6,7 +6,7 @@ Jogo 2D medieval de construção de reino com cartas e batalhas automáticas, em
 
 - **Sem comentários no código.** Nada de `//`, `///` ou `//!`, nem em testes, nem no `Cargo.toml`. Nomes claros e funções pequenas substituem comentários. Única exceção: algo extremamente importante que o código não consegue expressar sozinho (ex.: workaround de bug da engine). Na dúvida, não comente.
 - Conversa e documentação em pt-BR; identificadores de código em inglês.
-- Cada assunto é uma pasta em `src/` (`core`, `world`, `units`, `economy`, `buildings`, `board`, `rounds`, `cards`, `meta`, `ui`); o `mod.rs` expõe um plugin de lógica e um de view (ex.: `EconomyPlugin` e `EconomyViewPlugin`) que agregam os plugins dos arquivos da pasta, e o `game.rs` registra só esses agregadores. A view de cada assunto fica na pasta dele.
+- Cada assunto é uma pasta em `src/` (`core`, `world`, `units`, `economy`, `buildings`, `board`, `rounds`, `cards`, `meta`, `ui`, e `bot`, que não tem plugin: só funções puras e o condutor do `Sim`); o `mod.rs` expõe um plugin de lógica e um de view (ex.: `EconomyPlugin` e `EconomyViewPlugin`) que agregam os plugins dos arquivos da pasta, e o `game.rs` registra só esses agregadores. A view de cada assunto fica na pasta dele.
 - Lógica pura (cálculos, regras) em funções livres com testes unitários no próprio arquivo; sistemas Bevy ficam finos.
 - Antes de concluir uma mudança: `cargo fmt`, `cargo clippy --all-targets` sem avisos e `cargo test` passando.
 - Commits no formato `<tipo>: <descrição>` (feat, fix, refactor, docs, test, chore, perf).
@@ -22,9 +22,12 @@ JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=wave JUEGO_ZOOM=2 cargo run
 JUEGO_OFFSCREEN=1 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=victory cargo run
 JUEGO_PROFILE=/tmp/perfil.txt cargo run
 JUEGO_SCREENSHOT=/tmp/shot.png JUEGO_DEMO=horde cargo run --release
+cargo run --release --features sim --example balance_bot -- --runs 1000 --policy todas --crest 0 --out .scratch/v7/relatorio.txt
 ```
 
 A Batalha começa pela Formação: ninguém ataca, nem as torres, até o Grito (todos formados ou 8 s de jogo). Unidades criadas avulsas no `Sim`, no sandbox ou durante a luta não formam e lutam direto.
+
+O bot de balanceamento (`src/bot/`, comando `examples/balance_bot.rs`) joga runs inteiras no `Sim`, sem janela e sem disco, e imprime um relatório por política: taxa de vitória, histograma da rodada de derrota, vida do castelo e ouro guardado ao apertar "Batalhar" por rodada e taxa de escolha por carta. Argumentos, todos opcionais: `--runs N` (100), `--policy aleatoria|gulosa|poupadora|todas` (todas), `--crest N` (0), `--seed N` (primeira seed, 1; as runs usam seeds seguidas), `--threads N` (núcleos da máquina) e `--out ARQUIVO` (salva o relatório além de imprimir). A mesma seed com a mesma política dá sempre a mesma run. O `Sim` e o bot só são compilados em teste ou com a feature `sim`, por isso o comando pede `--features sim`; o `cargo run` continua abrindo o jogo e o `cargo test` não roda o comando. A linha de base da v7 está em `.scratch/v7/baseline.txt`.
 
 O jogo abre no Conselho (assunto `meta`); "Começar" inicia a run e "Jogar de novo" volta ao Conselho. O Perfil fica em `JUEGO_PROFILE`, senão em `~/Library/Application Support/juego/perfil.txt` (ou o diretório de dados do sistema), senão em `perfil.txt`. Testes (`Sim`) e capturas usam Perfil em memória e nunca tocam o disco; para jogar sem mexer no seu Perfil, aponte `JUEGO_PROFILE` para outro arquivo. Com `JUEGO_SCREENSHOT`, só a demo `council` passa pelo Conselho; as outras começam direto na run.
 
