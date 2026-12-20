@@ -487,7 +487,10 @@ mod tests {
         let at = Vec2::new(5.0, 7.0);
         assert!(death_triggers(UnitKind::Monk, at, None, &Decrees::default(), &b).is_empty());
         let both = Decrees::with(&[Decree::ExplosiveDeath, Decree::Martyrs]);
-        assert_eq!(death_triggers(UnitKind::Warrior, at, None, &both, &b).len(), 1);
+        assert_eq!(
+            death_triggers(UnitKind::Warrior, at, None, &both, &b).len(),
+            1
+        );
         let monk = death_triggers(UnitKind::Monk, at, None, &both, &b);
         assert_eq!(monk.len(), 2);
         assert!(

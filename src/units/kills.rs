@@ -8,8 +8,8 @@ use crate::board::{Board, BoardBuilding, Lot};
 use crate::cards::decrees::{Decree, Decrees};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
-use crate::rounds::battle_report::BattleReport;
 use crate::rounds::RunPhase;
+use crate::rounds::battle_report::BattleReport;
 use crate::units::combat::{AttackCooldown, CombatStep, Health, LastAttacker, despawn_dead};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
 use crate::units::{Team, Unit};
@@ -23,7 +23,10 @@ impl Plugin for KillsPlugin {
             .add_message::<EnemyKilled>()
             .add_systems(OnEnter(RunPhase::Battle), calm_bloodthirst)
             .add_systems(OnExit(RunPhase::Battle), calm_bloodthirst)
-            .add_systems(FixedUpdate, hasten_the_bloodthirsty.in_set(CombatStep::Resolve))
+            .add_systems(
+                FixedUpdate,
+                hasten_the_bloodthirsty.in_set(CombatStep::Resolve),
+            )
             .add_systems(
                 FixedUpdate,
                 (credit_kills, (feed_bloodthirst, queue_mercy_blows))
@@ -358,9 +361,9 @@ mod tests {
         use crate::board::{Construction, ConstructionKind};
         use crate::buildings::tower::TowerGun;
         use crate::cards::CardId;
-        use crate::cards::powers::UsePower;
         use crate::cards::card_def;
         use crate::cards::effects::PlayerCards;
+        use crate::cards::powers::UsePower;
         use crate::core::balance::Balance;
         use crate::core::grid::{tile_center, world_to_tile};
         use crate::core::sim::Sim;
@@ -374,7 +377,9 @@ mod tests {
 
         fn squad_troop(sim: &mut Sim, lot: Lot, tile: IVec2) -> Entity {
             let troop = sim.spawn_player(UnitKind::Warrior, tile);
-            sim.world_mut().entity_mut(troop).insert(SquadMember { lot });
+            sim.world_mut()
+                .entity_mut(troop)
+                .insert(SquadMember { lot });
             troop
         }
 
@@ -452,7 +457,9 @@ mod tests {
                 .take_power(CardId::Explosion, slots);
             let troop = idle_troop(&mut sim, LOT, IVec2::new(4, 4));
             let enemy = weak_enemy(&mut sim, IVec2::new(12, 8), 10.0);
-            sim.world_mut().entity_mut(enemy).insert(LastAttacker(troop));
+            sim.world_mut()
+                .entity_mut(enemy)
+                .insert(LastAttacker(troop));
             sim.step();
             assert!(card_def(CardId::Explosion).values.amount > 10.0);
             sim.world_mut().write_message(UsePower {
@@ -490,7 +497,9 @@ mod tests {
 
         fn feed_kill(sim: &mut Sim, killer: Entity) {
             let prey = weak_enemy(sim, IVec2::new(20, 16), 1.0);
-            sim.world_mut().entity_mut(prey).insert(LastAttacker(killer));
+            sim.world_mut()
+                .entity_mut(prey)
+                .insert(LastAttacker(killer));
             sim.edit::<Health>(prey, |h| h.current = 0.0);
             sim.step();
         }

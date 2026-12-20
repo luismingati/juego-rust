@@ -28,7 +28,10 @@ impl Plugin for InfluencePlugin {
                     .before(GameSet::Ai),
                 fortify_new_troops.before(GameSet::Ai),
                 regenerate_troops.in_set(GameSet::Combat),
-                (pay_treasury_bounty.after(credit_kills), revive_fallen_troops)
+                (
+                    pay_treasury_bounty.after(credit_kills),
+                    revive_fallen_troops,
+                )
                     .in_set(GameSet::Cleanup)
                     .before(despawn_dead),
             ),
@@ -793,15 +796,15 @@ mod tests {
     }
 
     mod battle {
-        use crate::cards::decrees::{Decree, Decrees};
-        use crate::rounds::traits::WaveTrait;
-        use crate::units::combat::LastAttacker;
         use super::*;
         use crate::board::{Construction, ConstructionKind};
+        use crate::cards::decrees::{Decree, Decrees};
         use crate::core::sim::Sim;
         use crate::economy::Treasury;
         use crate::economy::bounty::bounty;
+        use crate::rounds::traits::WaveTrait;
         use crate::rounds::{RunPhase, StartBattle};
+        use crate::units::combat::LastAttacker;
         use crate::units::combat::Swing;
         use crate::units::{Team, UnitKind};
         use bevy::ecs::message::Messages;

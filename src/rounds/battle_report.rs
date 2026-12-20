@@ -4,9 +4,9 @@ use bevy::prelude::*;
 
 use crate::board::squads::SquadMember;
 use crate::board::{Board, BoardBuilding, Construction, ConstructionKind, Lot};
+use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::Team;
-use crate::game::GameSet;
 use crate::units::combat::{CombatStep, Health, Strike, apply_strikes};
 use crate::units::kills::{EnemyKilled, credit_kills};
 

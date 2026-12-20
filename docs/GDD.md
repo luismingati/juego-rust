@@ -143,14 +143,14 @@ Matar o chefe dá vitória imediata.
 **Ficha**
 - Aparece ao passar o mouse num Lote ocupado, com um pequeno atraso, no Planejamento e na Batalha. O clique continua servindo para Mover.
 - **Melhoria**: destaca a Área de influência, contorna as construções afetadas e mostra nome, formato, efeito e quantas construções afeta.
-- **Construção**: mostra nome, Nível, Aprimoramento, Especialização e Lendária. Lista os efeitos recebidos somados por atributo, com a origem de cada um (Melhorias e Decretos que mudam o Esquadrão ou a construção), e destaca no Tabuleiro os Lotes de origem. Decretos de economia ficam de fora.
+- **Construção**: mostra nome, Nível, Aprimoramento, Especialização e Lendária. Lista os efeitos recebidos somados por atributo, com a origem de cada um (Melhorias e Decretos que mudam o Esquadrão ou a construção), e destaca no Tabuleiro os Lotes de origem. Decretos de economia ficam de fora. Com a Sede de sangue, mostra a cadência por abate e, durante a Batalha, a cadência acumulada pelos abates daquela construção; com os Troféus, mostra por quanto os abates contam.
 
 **Sorteio da Mão**
 - A raridade é sorteada por carta, com um contador de azar escondido que garante raras de tempos em tempos.
 - Uma construção que já está no Tabuleiro e ainda pode subir de nível pesa o dobro.
 - Cada carta pode ter a marca de um Arquétipo: Morte, Abate, Cura ou Ouro. A marca não aparece para o jogador.
   - Morte: Pacto de sangue, Morte explosiva, Mártires e Cemitério.
-  - Abate: Espólio de guerra e Tesouraria.
+  - Abate: Espólio de guerra, Tesouraria, Sede de sangue, Troféus e Golpe de misericórdia.
   - Cura: Monastério, Altar e Cura divina.
   - Ouro: Mercado e Usura.
 - O jogador tem um Arquétipo quando tem uma carta dele: construção ou Melhoria no Tabuleiro, Decreto ativo ou Poder num espaço.
@@ -196,8 +196,8 @@ Matar o chefe dá vitória imediata.
 | Tipo | Cartas |
 |---|---|
 | Construções | Quartel, Lançaria, Arquearia, Monastério, Torre, Mercado, Alojamento, Expandir território |
-| Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro) |
-| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior) |
+| Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Troféus (Linha: abates das construções contam em dobro, para os efeitos de abate e para o ouro) |
+| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear) |
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
 | Dádivas | Reparo do castelo, Baú de ouro |
 
@@ -216,6 +216,7 @@ Matar o chefe dá vitória imediata.
 
 - **Chefe** (rodada 15): lanceiro preto gigante com escolta grande. É anunciado a partir da rodada 13.
 - Cada abate paga ouro proporcional aos pontos do inimigo.
+- De quem é o abate: do Esquadrão da tropa que deu o golpe; da Torre que atirou; de ninguém, se veio de um Poder; do Esquadrão da tropa que explodiu, na Morte explosiva. O abate de um Golpe de misericórdia fica com quem fez o primeiro abate. O relatório da Batalha, a Tesouraria, as Flechas de caça, a Sede de sangue e os Troféus usam a mesma autoria.
 
 ### Traços
 
@@ -228,7 +229,7 @@ Uma Onda pode ter até 2 Traços diferentes: regras extras que valem para todos 
 | Regenerante | O inimigo recupera 3% da vida máxima por segundo. |
 | Veloz | +25% de velocidade e de cadência. |
 | Profana | A cura recebida pelas tropas vale metade enquanto houver inimigo da Onda vivo. |
-| Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra e Aprimoramento do Mercado. |
+| Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra, Aprimoramento do Mercado e Troféus. |
 
 - As elites das rodadas 5 e 10 vêm com 1 Traço sorteado, mostrado no Espólio da rodada anterior. O chefe nunca tem Traço. Nas outras rodadas os Traços vêm da opção escolhida no Espólio: nenhuma até a rodada 2, até 1 da rodada 3 à 8 e até 2 da 9 em diante.
 - A prévia da Onda e a carta do Espólio mostram o ícone, o nome e a regra de cada Traço.

@@ -15,13 +15,13 @@ use crate::economy::bounty::{KillGoldEarned, RoundGold, kill_payout};
 use crate::game::GameSet;
 use crate::rounds::WaveEnemy;
 use crate::rounds::traits::WaveTraits;
-use crate::units::kills::{EnemyKilled, credit_kills};
 use crate::units::combat::{
     AttackCooldown, CombatStep, DamageScale, Health, LastAttacker, Strike, Swing, are_enemies,
     despawn_dead, in_range,
 };
 use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, guarded_damage};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
+use crate::units::kills::{EnemyKilled, credit_kills};
 use crate::units::role::Role;
 use crate::units::runner::RunnerHunter;
 use crate::units::troops::{

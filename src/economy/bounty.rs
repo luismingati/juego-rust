@@ -88,7 +88,8 @@ fn pay_kill_gold(
             continue;
         };
         let spoils = kill_gold(bounty(enemy, &balance.waves), &decrees, &balance.decrees);
-        let amount = kill_payout(spoils, kill.count, traits) + kill_payout(market_bounty, 1, traits);
+        let amount =
+            kill_payout(spoils, kill.count, traits) + kill_payout(market_bounty, 1, traits);
         if amount == 0 {
             continue;
         }
@@ -105,10 +106,10 @@ fn pay_kill_gold(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::combat::Health;
     use crate::core::sim::Sim;
     use crate::rounds::waves::EnemySpec;
     use crate::rounds::{StartBattle, spawn_wave_enemies};
+    use crate::units::combat::Health;
     use crate::units::{Faction, UnitKind};
 
     fn spawn_enemy(sim: &mut Sim, spec: EnemySpec) -> Entity {

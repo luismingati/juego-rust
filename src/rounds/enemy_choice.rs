@@ -600,7 +600,10 @@ mod tests {
         };
         assert!((death_share(Archetypes::default()) - 3.0 / Decree::COUNT as f32).abs() < 0.015);
         let owning = death_share(Archetypes::with(&[Archetype::Death]));
-        assert!((owning - 6.0 / (Decree::COUNT + 3) as f32).abs() < 0.015, "{owning}");
+        assert!(
+            (owning - 6.0 / (Decree::COUNT + 3) as f32).abs() < 0.015,
+            "{owning}"
+        );
     }
 
     #[test]

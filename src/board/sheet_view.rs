@@ -2,7 +2,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::board::sheet::{LotSheet, lot_sheet};
+use crate::board::sheet::{LotSheet, battle_lot_sheet};
 use crate::board::view::{ChooseLotHighlights, LotHighlights, PaintLotHighlights};
 use crate::board::{Board, Lot, lot_at};
 use crate::cards::decrees::Decrees;
@@ -12,6 +12,7 @@ use crate::ui::hand_view::HandSelection;
 use crate::ui::kit::{INK, MUTED_INK, hint_plate, set_display, set_text, text};
 use crate::ui::move_view::MoveGrab;
 use crate::ui::pointer::{FallbackCursor, PointerOverUi, WorldInput, cursor_world};
+use crate::units::kills::Bloodthirst;
 use crate::world::camera::MainCamera;
 
 pub struct SheetViewPlugin;
@@ -128,12 +129,15 @@ struct SheetSource<'w> {
     board: Res<'w, Board>,
     decrees: Res<'w, Decrees>,
     balance: Res<'w, Balance>,
+    thirst: Res<'w, Bloodthirst>,
 }
 
 impl SheetSource<'_> {
     fn shown(&self) -> Option<LotSheet> {
-        sheet_lot(*self.hover, self.time.elapsed_secs())
-            .and_then(|lot| lot_sheet(&self.board, &self.decrees, lot, &self.balance))
+        sheet_lot(*self.hover, self.time.elapsed_secs()).and_then(|lot| {
+            let kills = self.thirst.kills(lot);
+            battle_lot_sheet(&self.board, &self.decrees, lot, &self.balance, kills)
+        })
     }
 }
 
