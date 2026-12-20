@@ -11,14 +11,20 @@ use crate::game::GameSet;
 use crate::world::sprites::{FrameAnimation, Sheet, YSort};
 
 pub mod ai;
+pub mod backline;
 pub mod battle_fx;
 pub mod clash;
 pub mod combat;
 pub mod decree_effects;
 pub mod enemy_ai;
+pub mod enemy_line;
 pub mod formation;
+pub mod fronts;
+pub mod interception;
+pub mod outflank;
 pub mod role;
 pub mod runner;
+pub mod side;
 pub mod troops;
 
 pub struct UnitsPlugin;
@@ -103,6 +109,13 @@ pub struct Facing {
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct MoveTarget(pub Vec2);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Pace(pub f32);
+
+pub fn paced_speed(own: f32, pace: Option<&Pace>) -> f32 {
+    pace.map_or(own, |pace| own.min(pace.0))
+}
 
 #[derive(Component, Clone, Debug, Default)]
 pub struct Path {
@@ -234,10 +247,11 @@ fn follow_paths(
         &mut Facing,
         Option<&WarCryBuff>,
         Option<&UpgradeBoost>,
+        Option<&Pace>,
     )>,
 ) {
-    for (entity, kind, mut path, mut transform, mut facing, buff, boost) in &mut query {
-        let speed = balance.unit(*kind).speed
+    for (entity, kind, mut path, mut transform, mut facing, buff, boost, pace) in &mut query {
+        let speed = paced_speed(balance.unit(*kind).speed, pace)
             * speed_factor(buff)
             * upgrade_speed_factor(boost)
             * clash::stride_factor(&engaged, entity, &balance.clash);

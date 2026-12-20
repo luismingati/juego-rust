@@ -1,6 +1,6 @@
 # Spec v4: IA de Batalha (Choque de linhas)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
