@@ -8,6 +8,7 @@ use crate::cards::{CardId, Kingdom, Rarity, card_def, dealable_cards};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
+use crate::rounds::traits::{TraitBalance, WaveTraits, fixed_wave_traits};
 use crate::rounds::waves::{
     WaveBalance, WaveKind, WavePlan, faction_for_round, plan_wave_for, wave_kind,
 };
@@ -52,6 +53,7 @@ pub struct FactionOption {
     pub faction: Faction,
     pub reward: FactionReward,
     pub seed: u64,
+    pub traits: WaveTraits,
 }
 
 impl FactionOption {
@@ -62,6 +64,7 @@ impl FactionOption {
             balance,
             &mut GameRng::seeded(self.seed),
         )
+        .with_traits(self.traits)
     }
 }
 
@@ -131,6 +134,7 @@ pub fn faction_options(
                 faction,
                 reward: faction_reward(faction, round, rounds),
                 seed: rng.next_u64(),
+                traits: WaveTraits::NONE,
             }
         })
         .collect();
@@ -142,12 +146,19 @@ pub fn faction_options(
     options
 }
 
-pub fn fixed_option(round: u32, waves: &WaveBalance, rng: &mut GameRng) -> FactionOption {
+pub fn fixed_option(
+    round: u32,
+    waves: &WaveBalance,
+    traits: &TraitBalance,
+    rng: &mut GameRng,
+) -> FactionOption {
+    let seed = rng.next_u64();
     FactionOption {
         round,
         faction: faction_for_round(round, waves),
         reward: FactionReward::Nothing,
-        seed: rng.next_u64(),
+        seed,
+        traits: fixed_wave_traits(round, waves, traits, &mut GameRng::seeded(seed)),
     }
 }
 
@@ -182,7 +193,12 @@ pub fn offer_factions(
     let next = round.round + 1;
     choice.options = faction_options(next, &balance.rounds, &balance.waves, &mut rng);
     if !choice.awaiting() && next <= balance.rounds.final_round {
-        choice.chosen = Some(fixed_option(next, &balance.waves, &mut rng));
+        choice.chosen = Some(fixed_option(
+            next,
+            &balance.waves,
+            &balance.traits,
+            &mut rng,
+        ));
     }
 }
 
@@ -230,6 +246,7 @@ mod tests {
     use crate::economy::Treasury;
     use crate::economy::bounty::RoundGold;
     use crate::game::Scenario;
+    use crate::rounds::waves::wave_preview;
     use crate::rounds::{StartBattle, WaveEnemy, WaveSchedule};
 
     fn rounds() -> RoundBalance {
@@ -394,6 +411,64 @@ mod tests {
         sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning);
         let plan = sim.resource::<WaveSchedule>().plan.unwrap();
         assert_eq!(plan, fixed.plan(&sim.resource::<Balance>().waves));
+    }
+
+    fn fixed_wave_after(round_won: u32) -> (FactionOption, WavePlan, Vec<WaveTraits>) {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut().resource_mut::<RoundState>().round = round_won;
+        win_round(&mut sim);
+        sim.step();
+        let fixed = sim
+            .resource::<EnemyChoice>()
+            .chosen_for(round_won + 1)
+            .unwrap();
+        sim.world_mut().write_message(LeaveSpoils);
+        sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning);
+        let plan = sim.resource::<WaveSchedule>().plan.unwrap();
+        sim.world_mut().write_message(StartBattle);
+        sim.run_until(5.0, |sim| sim.count::<WaveEnemy>() > 0);
+        let carried = sim
+            .world_mut()
+            .query_filtered::<&WaveTraits, With<WaveEnemy>>()
+            .iter(sim.world())
+            .copied()
+            .collect();
+        (fixed, plan, carried)
+    }
+
+    #[test]
+    fn elite_waves_carry_one_trait_shown_in_the_spoils_before() {
+        for elite_round in waves().elite_rounds {
+            let (fixed, plan, carried) = fixed_wave_after(elite_round - 1);
+            assert_eq!(fixed.traits.len(), 1, "rodada {elite_round}");
+            assert_eq!(plan.traits, fixed.traits);
+            assert_eq!(wave_preview(&plan, &waves()).traits, fixed.traits);
+            assert_eq!(carried.len(), plan.unit_count());
+            assert!(carried.iter().all(|traits| *traits == fixed.traits));
+        }
+    }
+
+    #[test]
+    fn the_boss_wave_has_no_trait() {
+        let boss_round = waves().boss_round;
+        let (fixed, plan, carried) = fixed_wave_after(boss_round - 1);
+        assert_eq!(plan.kind, WaveKind::Boss);
+        assert!(fixed.traits.is_empty());
+        assert!(plan.traits.is_empty());
+        assert!(!carried.is_empty());
+        assert!(carried.iter().all(WaveTraits::is_empty));
+    }
+
+    #[test]
+    fn options_to_choose_come_without_traits() {
+        for seed in 0..50 {
+            let mut rng = GameRng::seeded(seed);
+            for round in [2, 3, 9] {
+                let options = faction_options(round, &rounds(), &waves(), &mut rng);
+                assert!(options.iter().all(|option| option.traits.is_empty()));
+            }
+        }
     }
 
     #[test]

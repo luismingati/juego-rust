@@ -547,6 +547,7 @@ fn run_boss_demo(
         &grid,
         &balance,
         Faction::Black,
+        crate::rounds::traits::WaveTraits::NONE,
         round,
         &units,
     );

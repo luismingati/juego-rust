@@ -8,7 +8,7 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::{PlanningStarted, RunPhase};
 use crate::units::combat::Health;
-use crate::units::troops::healed;
+use crate::units::troops::{TroopHealing, healed};
 use crate::units::{Team, Unit};
 
 pub struct PowersPlugin;
@@ -192,6 +192,7 @@ fn use_powers(
     mut requests: MessageReader<UsePower>,
     cards: Res<PlayerCards>,
     mut charges: ResMut<PowerCharges>,
+    healing: Res<TroopHealing>,
     mut units: PowerTargets,
     mut used: MessageWriter<PowerUsed>,
 ) {
@@ -211,7 +212,7 @@ fn use_powers(
             CardId::ArrowRain | CardId::Explosion => {
                 damage_enemies_in_area(&mut units, center, values.secondary, values.amount);
             }
-            CardId::DivineHeal => heal_allies_in_area(&mut units, center, values),
+            CardId::DivineHeal => heal_allies_in_area(&mut units, center, values, &healing),
             CardId::WarCry => rally_troops(&mut commands, &units, values),
             CardId::Wildfire => {
                 commands.spawn((
@@ -271,11 +272,16 @@ fn damage_enemies_in_area(units: &mut PowerTargets, center: Vec2, radius: f32, d
     }
 }
 
-fn heal_allies_in_area(units: &mut PowerTargets, center: Vec2, values: EffectValues) {
+fn heal_allies_in_area(
+    units: &mut PowerTargets,
+    center: Vec2,
+    values: EffectValues,
+    healing: &TroopHealing,
+) {
     for (_, team, transform, mut health) in units.iter_mut() {
         let inside = in_area(center, values.secondary, transform.translation.truncate());
         if *team == Team::Player && inside && health.is_wounded() {
-            *health = healed(*health, values.amount);
+            *health = healed(*health, healing.received(values.amount));
         }
     }
 }

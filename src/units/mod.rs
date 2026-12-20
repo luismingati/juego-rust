@@ -525,7 +525,7 @@ pub fn idle_or_run(moving: bool, pose: Option<&AttackPose>) -> UnitAnim {
     }
 }
 
-fn sync_facing(mut query: Query<(&Facing, &mut Sprite), Changed<Facing>>) {
+pub fn sync_facing(mut query: Query<(&Facing, &mut Sprite), Changed<Facing>>) {
     for (facing, mut sprite) in &mut query {
         sprite.flip_x = facing.left;
     }

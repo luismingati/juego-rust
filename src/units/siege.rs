@@ -538,6 +538,7 @@ mod tests {
             &Grid::default(),
             &balance,
             crate::units::Faction::Black,
+            crate::rounds::traits::WaveTraits::NONE,
             15,
             &[crate::rounds::waves::EnemySpec::boss(UnitKind::Lancer)],
         );
