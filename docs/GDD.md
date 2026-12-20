@@ -29,7 +29,8 @@ Rodada = Planejamento → Batalha → Espólio
 - Sai uma Mão de 3 cartas.
 - O jogador joga quantas o ouro permitir.
 - Trocar a Mão custa ouro, e o preço sobe a cada troca na mesma rodada.
-- O botão "Batalhar" descarta o que sobrou e começa a Batalha.
+- A Reserva guarda 1 carta fora da Mão. Guardar é grátis. A carta fica lá entre as rodadas e é jogada em qualquer Planejamento pelo preço normal, pago ao jogar.
+- O botão "Batalhar" descarta o que sobrou na Mão e começa a Batalha. A Reserva não é descartada.
 - A prévia da Onda (facção, composição, chefe ou elite) fica visível o tempo todo.
 
 **Batalha** (automática)
@@ -138,6 +139,15 @@ Matar o chefe dá vitória imediata.
 - Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia.
 - As raridades sorteadas são Comum, Incomum e Rara. A Lendária fica fora do sorteio e do contador de azar e só sai por Fusão (ver [ADR 0001](adr/0001-lendaria-so-por-fusao.md)).
 
+**Reserva**
+- Um espaço à esquerda da Mão guarda 1 carta. Começa vazia em toda run.
+- Para guardar, o jogador seleciona uma carta da Mão e clica na Reserva, ou seleciona a Reserva e clica na carta. Uma carta que não pode ser jogada agora também pode ser selecionada para guardar.
+- Com a Reserva cheia, as duas cartas trocam de lugar: a antiga volta para o espaço da Mão.
+- Trocar a Mão e começar a Batalha não mexem na Reserva.
+- A carta da Reserva segue as mesmas regras de uma carta da Mão: mesmo preço, mesmos Lotes válidos e, se for o 5º Poder, a mesma tela de descarte. Clicar nela a seleciona; com ela selecionada, clicar num Lote válido a joga, e um segundo clique joga a carta que não pede Lote.
+- Sem jogada válida, a carta continua na Reserva, apagada.
+- Qualquer carta pode ser guardada, inclusive a Lendária.
+
 **Revelação**
 - A Mão entra com as cartas viradas, que desviram uma a uma.
 - A Rara chega com brilho dourado.
@@ -146,7 +156,7 @@ Matar o chefe dá vitória imediata.
 
 **Fusões e Lendárias**
 - Uma Fusão é uma receita de Ingredientes que o jogador já tem. Pelo menos um Ingrediente fica no Tabuleiro.
-- Ao completar os Ingredientes, a próxima Mão traz a Lendária garantida como uma 4ª carta. Ela continua na Mão se o jogador trocar a Mão. Se a Batalha começar sem ela ser jogada, passa a ter chance alta de voltar em cada Mão seguinte.
+- Ao completar os Ingredientes, a próxima Mão traz a Lendária garantida como uma 4ª carta. Ela continua na Mão se o jogador trocar a Mão. Se a Batalha começar sem ela ser jogada, passa a ter chance alta de voltar em cada Mão seguinte. Guardada na Reserva, ela não é oferecida de novo enquanto estiver lá.
 - A Lendária é de um dos tipos existentes, custa mais que uma Rara e cabe no ouro típico da fase. Ao ser jogada sobre o Ingrediente do Tabuleiro, transforma esse Ingrediente: a construção mantém Nível e Especialização e soma o efeito Lendário. Com mais de um Ingrediente igual, o jogador escolhe o Lote entre os destacados. Decretos usados como Ingrediente continuam ativos.
 - Uma construção como Ingrediente pede nível 3 e, se tiver Especialização, qualquer uma delas.
 - Cada Lendária sai no máximo uma vez por run.
@@ -214,6 +224,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - prévia da Onda.
 - **Planejamento**:
   - a Mão em cartas grandes embaixo, com preço;
+  - a Reserva à esquerda da Mão, num quadro com o nome;
   - arrastar ou clicar para posicionar, com a Área de influência destacada no Tabuleiro;
   - botões "Trocar Mão (preço)" e "Batalhar".
 - **Batalha**: Poderes embaixo à direita e velocidade 1×/2×/4×.
@@ -228,6 +239,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 | Entrada | Ação |
 |---|---|
 | Clique / arrastar carta | Jogar carta no Lote |
+| Clique na Reserva com uma carta selecionada | Guardar a carta, ou trocar as duas de lugar |
 | Clique direito / Esc | Cancelar posicionamento |
 | 1–4 | Poderes na Batalha |
 | Espaço | Batalhar / alternar velocidade |

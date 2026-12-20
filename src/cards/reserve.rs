@@ -38,6 +38,21 @@ impl Reserve {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardSource {
+    Hand(usize),
+    Reserve,
+}
+
+impl CardSource {
+    pub fn card(self, hand: &Hand, reserve: &Reserve) -> Option<CardId> {
+        match self {
+            CardSource::Hand(slot) => hand.card(slot),
+            CardSource::Reserve => reserve.card(),
+        }
+    }
+}
+
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StashCard {
     pub slot_in_hand: usize,
@@ -157,11 +172,11 @@ mod tests {
         use crate::cards::effects::PlayerCards;
         use crate::cards::fusions::{Fusion, FusionRecord};
         use crate::cards::hand::{PlayCard, RerollHand};
-        use crate::game::Scenario;
         use crate::cards::{HAND_SIZE, card_price};
         use crate::core::balance::Balance;
         use crate::core::sim::Sim;
         use crate::economy::Treasury;
+        use crate::game::Scenario;
         use crate::rounds::enemy_choice::ChooseFaction;
         use crate::rounds::restart::RestartRun;
         use crate::rounds::{RunPhase, StartBattle, WaveEnemy};
@@ -451,10 +466,7 @@ mod tests {
         fn a_legendary_swapped_back_into_the_hand_survives_the_reroll() {
             let mut sim = planning_with_the_legion_reserved();
             stash_slot(&mut sim, 0);
-            assert_eq!(
-                sim.resource::<Hand>().card(0),
-                Some(CardId::MartyrLegion)
-            );
+            assert_eq!(sim.resource::<Hand>().card(0), Some(CardId::MartyrLegion));
             send(&mut sim, RerollHand);
             let hand = sim.resource::<Hand>();
             let legendaries = hand

@@ -580,7 +580,7 @@ fn run_upgrades_demo(
     *hand = crate::cards::hand::Hand::dealt(DEMO_HAND.to_vec());
     *reveal = crate::ui::hand_reveal::HandReveal::settled(&hand);
     treasury.gold = DEMO_GOLD;
-    selection.0 = Some(0);
+    selection.0 = Some(crate::cards::reserve::CardSource::Hand(0));
     fallback.0 = Some(lot_center(board.size(), DEMO_HOVERED));
 }
 
