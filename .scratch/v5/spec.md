@@ -1,6 +1,6 @@
 # Spec v5: Escolhas empolgantes (revelação, Ficha, Aprimoramento, Especializações e Lendárias)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
