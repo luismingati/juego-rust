@@ -386,7 +386,7 @@ fn regenerate_troops(time: Res<Time>, mut troops: Query<(&UpgradeBoost, &mut Hea
     }
 }
 
-fn revive_fallen_troops(
+pub fn revive_fallen_troops(
     balance: Res<Balance>,
     mut troops: Query<(Entity, &mut UpgradeBoost, &mut Health, &Transform), With<SquadMember>>,
     mut revivals: MessageWriter<TroopRevived>,
