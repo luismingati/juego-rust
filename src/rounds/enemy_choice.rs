@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::board::Board;
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::decree_choice::draw_decree;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::fusions::Fusion;
@@ -191,7 +192,7 @@ pub fn reward_at_delivery(
 }
 
 pub fn draw_reward_decree(rng: &mut GameRng) -> Decree {
-    Decree::ALL[rng.below(Decree::COUNT)]
+    draw_decree(&Decree::ALL, rng).unwrap_or(Decree::ALL[0])
 }
 
 fn shuffled<const N: usize>(mut items: [usize; N], rng: &mut GameRng) -> [usize; N] {

@@ -20,8 +20,7 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
-use crate::rounds::waves::{WaveBalance, WaveKind, wave_kind};
-use crate::rounds::{RoundState, RunPhase, begin_planning};
+use crate::rounds::{RunPhase, begin_planning};
 use crate::units::combat::Health;
 
 pub struct HandPlugin;
@@ -100,14 +99,6 @@ pub struct CardPlayed {
     pub lot: Option<Lot>,
 }
 
-pub fn after_elite(round: u32, waves: &WaveBalance) -> bool {
-    round > 1
-        && matches!(
-            wave_kind(round - 1, waves),
-            WaveKind::Elite | WaveKind::Boss
-        )
-}
-
 pub fn castle_wounded<'a>(buildings: impl IntoIterator<Item = (&'a Building, &'a Health)>) -> bool {
     buildings
         .into_iter()
@@ -117,7 +108,6 @@ pub fn castle_wounded<'a>(buildings: impl IntoIterator<Item = (&'a Building, &'a
 #[derive(SystemParam)]
 pub(crate) struct Dealer<'w, 's> {
     balance: Res<'w, Balance>,
-    round: Res<'w, RoundState>,
     board: Res<'w, Board>,
     loadout: Res<'w, RunLoadout>,
     rng: ResMut<'w, GameRng>,
@@ -159,7 +149,6 @@ impl Dealer<'_, '_> {
             castle_wounded: wounded,
         };
         let deal = Deal {
-            after_elite: after_elite(self.round.round, &self.balance.waves),
             size: loadout_effects(&self.loadout, &self.balance).hand_size(HAND_SIZE),
         };
         deal_hand(&mut self.rng, &kingdom, pity, deal, &self.balance.cards)
@@ -575,13 +564,5 @@ mod tests {
         send(&mut sim, crate::rounds::restart::RestartRun);
         sim.begin_run();
         assert_eq!(sim.resource::<Hand>().cards().count(), HAND_SIZE);
-    }
-
-    #[test]
-    fn after_elite_rounds_have_better_odds() {
-        let waves = WaveBalance::default();
-        assert!(!after_elite(1, &waves));
-        assert!(after_elite(6, &waves));
-        assert!(!after_elite(7, &waves));
     }
 }

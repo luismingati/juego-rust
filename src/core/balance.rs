@@ -122,7 +122,6 @@ impl CardPrices {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CardBalance {
     pub offer_rarity: RarityWeights,
-    pub elite_offer_rarity: RarityWeights,
     pub pity_start: f32,
     pub pity_step: f32,
     pub pity_cap: f32,
@@ -141,11 +140,6 @@ impl Default for CardBalance {
                 common: 65.0,
                 uncommon: 30.0,
                 rare: 5.0,
-            },
-            elite_offer_rarity: RarityWeights {
-                common: 50.0,
-                uncommon: 40.0,
-                rare: 10.0,
             },
             pity_start: -5.0,
             pity_step: 1.0,

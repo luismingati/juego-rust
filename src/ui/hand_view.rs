@@ -10,6 +10,7 @@ use crate::board::refinements::{PendingDecision, house_shape, pending_decision};
 use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_path};
 use crate::board::{Board, ConstructionKind, Lot, lot_at};
 use crate::buildings::Building;
+use crate::cards::decree_choice::DecreeChoice;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
@@ -985,6 +986,7 @@ fn refresh_hand_bar(
     loadout: Res<RunLoadout>,
     hand: Res<Hand>,
     board: Res<Board>,
+    decree_choice: Res<DecreeChoice>,
     treasury: Res<Treasury>,
     mut bar: Single<&mut Node, With<HandBar>>,
     mut label: Single<&mut Text, (With<RerollLabel>, Without<HandHint>)>,
@@ -994,7 +996,7 @@ fn refresh_hand_bar(
     set_display(&mut bar, *phase.get() == RunPhase::Planning);
     let price = hand.reroll_price(&balance, &loadout);
     set_text(&mut label, reroll_label(price));
-    let pending = pending_decision(&board);
+    let pending = pending_decision(&board, &decree_choice);
     let blocked = pending.is_some();
     set_text(&mut hint, hand_hint(pending));
     for (action, mut kit) in &mut buttons {
@@ -1495,6 +1497,10 @@ mod tests {
     #[test]
     fn hint_asks_for_the_pending_choice_when_battle_is_blocked() {
         assert_eq!(hand_hint(None), CANCEL_HINT);
+        assert_eq!(
+            hand_hint(Some(PendingDecision::Decree)),
+            "Escolha o Decreto antes de batalhar"
+        );
         assert_eq!(
             hand_hint(Some(PendingDecision::Refinement)),
             "Escolha o Aprimoramento antes de batalhar"

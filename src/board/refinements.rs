@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::board::influence::{AreaShape, UpgradeBoost, area_lots, upgrade_boost};
 use crate::board::levels::pending_specialization;
 use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot, raised};
+use crate::cards::decree_choice::DecreeChoice;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
@@ -332,6 +333,7 @@ pub fn construction_boost(board: &Board, lot: Lot, balance: &BoardBalance) -> Up
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PendingDecision {
+    Decree,
     Refinement,
     Specialization,
 }
@@ -339,14 +341,17 @@ pub enum PendingDecision {
 impl PendingDecision {
     pub fn hint(self) -> &'static str {
         match self {
+            Self::Decree => "Escolha o Decreto antes de batalhar",
             Self::Refinement => "Escolha o Aprimoramento antes de batalhar",
             Self::Specialization => "Escolha a Especialização antes de batalhar",
         }
     }
 }
 
-pub fn pending_decision(board: &Board) -> Option<PendingDecision> {
-    if pending_refinement(board).is_some() {
+pub fn pending_decision(board: &Board, decrees: &DecreeChoice) -> Option<PendingDecision> {
+    if decrees.pending() {
+        Some(PendingDecision::Decree)
+    } else if pending_refinement(board).is_some() {
         Some(PendingDecision::Refinement)
     } else if pending_specialization(board).is_some() {
         Some(PendingDecision::Specialization)
@@ -458,16 +463,20 @@ mod tests {
     #[test]
     fn the_refinement_comes_before_the_specialization() {
         let mut board = Board::new(STARTING_SIZE);
-        assert_eq!(pending_decision(&board), None);
+        let none = DecreeChoice::default();
+        assert_eq!(pending_decision(&board, &none), None);
         let top = Construction {
             refinement: RefinementSlot::Offered(archery_offer()),
             ..Construction::at_level(ConstructionKind::Archery, 3)
         };
         board.place(Lot::new(1, 1), top);
-        assert_eq!(pending_decision(&board), Some(PendingDecision::Refinement));
+        assert_eq!(
+            pending_decision(&board, &none),
+            Some(PendingDecision::Refinement)
+        );
         board.place(Lot::new(1, 1), refine(top, Refinement::Reach).unwrap());
         assert_eq!(
-            pending_decision(&board),
+            pending_decision(&board, &none),
             Some(PendingDecision::Specialization)
         );
     }

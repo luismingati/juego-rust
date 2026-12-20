@@ -1,0 +1,158 @@
+use bevy::prelude::*;
+
+use crate::board::refinements::PendingDecision;
+use crate::cards::decree_choice::{ChooseDecree, DecreeChoice};
+use crate::cards::decrees::Decree;
+use crate::rounds::RunPhase;
+use crate::ui::choice_view::{
+    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
+    PendingChoice, offer_choice,
+};
+use crate::ui::decrees_view::decree_art;
+
+pub struct DecreeChoiceViewPlugin;
+
+impl Plugin for DecreeChoiceViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Update, (offer_decrees, pick_decree).before(ChoiceScreenSet));
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("elite-choice")
+        {
+            app.add_systems(Update, run_elite_choice_demo.before(offer_decrees));
+        }
+    }
+}
+
+pub const DECREE_CHOICE_TITLE: &str = "Vitória sobre a elite: escolha um Decreto";
+
+pub fn decree_offer(phase: RunPhase, choice: &DecreeChoice) -> Option<ChoiceOffer> {
+    let options = choice.options.filter(|_| phase == RunPhase::Planning)?;
+    Some(ChoiceOffer {
+        ribbon: "Decreto".into(),
+        title: DECREE_CHOICE_TITLE.into(),
+        badge: "Grátis".into(),
+        hint: PendingDecision::Decree.hint().into(),
+        options: options
+            .iter()
+            .map(|decree| ChoiceOption {
+                name: decree.name().into(),
+                text: decree.card().def().text.into(),
+                art: decree_art(*decree),
+            })
+            .collect(),
+    })
+}
+
+pub fn picked_decree(
+    phase: RunPhase,
+    choice: &DecreeChoice,
+    option: usize,
+) -> Option<ChooseDecree> {
+    let chosen = phase == RunPhase::Planning && choice.option(option).is_some();
+    chosen.then_some(ChooseDecree { option })
+}
+
+fn offer_decrees(
+    phase: Res<State<RunPhase>>,
+    choice: Res<DecreeChoice>,
+    mut pending: ResMut<PendingChoice>,
+) {
+    if !choice.is_changed() && !phase.is_changed() {
+        return;
+    }
+    offer_choice(
+        &mut pending,
+        ChoiceOrigin::Decree,
+        decree_offer(*phase.get(), &choice),
+    );
+}
+
+fn pick_decree(
+    phase: Res<State<RunPhase>>,
+    choice: Res<DecreeChoice>,
+    mut picks: MessageReader<ChoiceMade>,
+    mut choices: MessageWriter<ChooseDecree>,
+) {
+    let options = picks
+        .read()
+        .filter_map(|pick| pick.option_of(ChoiceOrigin::Decree));
+    for option in options {
+        if let Some(chosen) = picked_decree(*phase.get(), &choice, option) {
+            choices.write(chosen);
+        }
+    }
+}
+
+const DEMO_FRAME: u32 = 30;
+const DEMO_OPTIONS: [Decree; 3] = [Decree::ExplosiveDeath, Decree::Vanguard, Decree::Usury];
+
+fn run_elite_choice_demo(
+    mut frame: Local<u32>,
+    phase: Res<State<RunPhase>>,
+    mut choice: ResMut<DecreeChoice>,
+    mut reveal: ResMut<ChoiceReveal>,
+) {
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    *choice = DecreeChoice::offering(DEMO_OPTIONS);
+    if let Some(offer) = decree_offer(*phase.get(), &choice) {
+        *reveal = ChoiceReveal::settled(&offer);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pending() -> DecreeChoice {
+        DecreeChoice::offering([Decree::Fury, Decree::Usury, Decree::Martyrs])
+    }
+
+    #[test]
+    fn a_pending_choice_offers_its_three_decrees_for_free() {
+        let offer = decree_offer(RunPhase::Planning, &pending()).expect("offer");
+        assert_eq!(offer.ribbon, "Decreto");
+        assert_eq!(offer.badge, "Grátis");
+        assert_eq!(offer.hint, "Escolha o Decreto antes de batalhar");
+        let options: Vec<_> = offer
+            .options
+            .iter()
+            .map(|option| (option.name.as_str(), option.text.as_str()))
+            .collect();
+        assert_eq!(
+            options,
+            [
+                ("Fúria", "Tropas abaixo de 50% de vida batem mais"),
+                ("Usura", "Teto de Juros maior"),
+                ("Mártires", Decree::Martyrs.card().def().text),
+            ]
+        );
+        assert_eq!(offer.options[1].art, decree_art(Decree::Usury));
+    }
+
+    #[test]
+    fn the_screen_only_opens_in_planning_with_a_pending_choice() {
+        assert_eq!(decree_offer(RunPhase::Spoils, &pending()), None);
+        assert_eq!(decree_offer(RunPhase::Battle, &pending()), None);
+        assert_eq!(
+            decree_offer(RunPhase::Planning, &DecreeChoice::default()),
+            None
+        );
+    }
+
+    #[test]
+    fn picking_an_option_answers_the_pending_choice() {
+        assert_eq!(
+            picked_decree(RunPhase::Planning, &pending(), 2),
+            Some(ChooseDecree { option: 2 })
+        );
+        assert_eq!(picked_decree(RunPhase::Planning, &pending(), 3), None);
+        assert_eq!(picked_decree(RunPhase::Spoils, &pending(), 0), None);
+        assert_eq!(
+            picked_decree(RunPhase::Planning, &DecreeChoice::default(), 0),
+            None
+        );
+    }
+}

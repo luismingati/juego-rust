@@ -5,6 +5,7 @@ use bevy::ui_widgets::{Activate, Button};
 use crate::ui::hand_reveal::{
     CardPose, Flourish, back_display, pose_transform, reveal_end, reveal_pose,
 };
+use crate::ui::hand_view::CardArt;
 use crate::ui::kit::{
     ALERT_INK, CREAM, Icon, MUTED_INK, Skin, Tint, bold_text, centered_text, full_screen_shade,
     icon, set_display, set_text, skin_image,
@@ -37,14 +38,27 @@ impl Plugin for ChoiceViewPlugin {
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ChoiceScreenSet;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ChoiceOrigin {
+    Decree,
+    Refinement,
+    Specialization,
+}
+
+impl ChoiceOrigin {
+    pub const COUNT: usize = 3;
+    pub const BY_PRIORITY: [ChoiceOrigin; Self::COUNT] =
+        [Self::Decree, Self::Refinement, Self::Specialization];
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct ChoiceOption {
     pub name: String,
     pub text: String,
-    pub art: &'static str,
+    pub art: CardArt,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ChoiceOffer {
     pub ribbon: String,
     pub title: String,
@@ -53,12 +67,51 @@ pub struct ChoiceOffer {
     pub options: Vec<ChoiceOption>,
 }
 
-#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
-pub struct PendingChoice(pub Option<ChoiceOffer>);
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct PendingChoice {
+    offers: [Option<ChoiceOffer>; ChoiceOrigin::COUNT],
+}
+
+impl PendingChoice {
+    pub fn offer(&self, origin: ChoiceOrigin) -> Option<&ChoiceOffer> {
+        self.offers[origin as usize].as_ref()
+    }
+
+    pub fn set(&mut self, origin: ChoiceOrigin, offer: Option<ChoiceOffer>) {
+        self.offers[origin as usize] = offer;
+    }
+
+    pub fn shown(&self) -> Option<(ChoiceOrigin, &ChoiceOffer)> {
+        ChoiceOrigin::BY_PRIORITY
+            .into_iter()
+            .find_map(|origin| self.offer(origin).map(|offer| (origin, offer)))
+    }
+
+    pub fn shown_offer(&self) -> Option<&ChoiceOffer> {
+        self.shown().map(|(_, offer)| offer)
+    }
+}
+
+pub fn offer_choice(
+    pending: &mut ResMut<PendingChoice>,
+    origin: ChoiceOrigin,
+    offer: Option<ChoiceOffer>,
+) {
+    if pending.offer(origin) != offer.as_ref() {
+        pending.set(origin, offer);
+    }
+}
 
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChoiceMade {
+    pub origin: ChoiceOrigin,
     pub option: usize,
+}
+
+impl ChoiceMade {
+    pub fn option_of(self, origin: ChoiceOrigin) -> Option<usize> {
+        (self.origin == origin).then_some(self.option)
+    }
 }
 
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
@@ -194,7 +247,7 @@ fn track_reveal(
     mut reveal: ResMut<ChoiceReveal>,
 ) {
     if pending.is_changed() {
-        reveal.observe(pending.0.as_ref(), time.elapsed_secs());
+        reveal.observe(pending.shown_offer(), time.elapsed_secs());
     }
 }
 
@@ -202,7 +255,7 @@ fn show_choice_screen(
     pending: Res<PendingChoice>,
     mut screen: Single<&mut Node, With<ChoiceScreen>>,
 ) {
-    set_display(&mut screen, pending.0.is_some());
+    set_display(&mut screen, pending.shown().is_some());
 }
 
 #[allow(clippy::type_complexity)]
@@ -224,7 +277,7 @@ fn rebuild_choices(
     }
     let row = *row;
     commands.entity(row).despawn_children();
-    let Some(offer) = &pending.0 else {
+    let Some(offer) = pending.shown_offer() else {
         return;
     };
     set_text(&mut texts.p0(), offer.ribbon.clone());
@@ -281,8 +334,13 @@ fn spawn_choice(
                 skin_image(asset_server, Skin::Ribbon(Tint::Yellow)),
             ))
             .with_child(bold_text(badge.to_string(), 14.0));
+            let mut art = ImageNode::new(asset_server.load(option.art.path));
+            art.rect = option
+                .art
+                .frame
+                .map(|[x0, y0, x1, y1]| Rect::new(x0, y0, x1, y1));
             body.spawn((
-                ImageNode::new(asset_server.load(option.art)),
+                art,
                 Node {
                     height: Val::Px(ART_HEIGHT),
                     max_width: Val::Px(CHOICE_SIZE.x - 50.0),
@@ -351,6 +409,7 @@ fn animate_reveal(
 fn press_choice(
     activate: On<Activate>,
     buttons: Query<&ChoiceButton>,
+    pending: Res<PendingChoice>,
     reveal: Res<ChoiceReveal>,
     time: Res<Time<Real>>,
     mut choices: MessageWriter<ChoiceMade>,
@@ -358,8 +417,11 @@ fn press_choice(
     let Ok(&ChoiceButton(option)) = buttons.get(activate.event().entity) else {
         return;
     };
+    let Some((origin, _)) = pending.shown() else {
+        return;
+    };
     if reveal.pose(option, time.elapsed_secs()).face_up() {
-        choices.write(ChoiceMade { option });
+        choices.write(ChoiceMade { origin, option });
     }
 }
 
@@ -379,10 +441,55 @@ mod tests {
                 .map(|name| ChoiceOption {
                     name: (*name).into(),
                     text: format!("{name} faz algo"),
-                    art: "tiny_swords/arte.png",
+                    art: CardArt::image("tiny_swords/arte.png"),
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn each_origin_only_replaces_its_own_offer() {
+        let decree = offer(&["A", "B", "C"]);
+        let specialization = offer(&["D", "E", "F"]);
+        let mut pending = PendingChoice::default();
+        pending.set(ChoiceOrigin::Decree, Some(decree.clone()));
+        pending.set(ChoiceOrigin::Specialization, Some(specialization.clone()));
+        pending.set(ChoiceOrigin::Refinement, None);
+        assert_eq!(pending.shown(), Some((ChoiceOrigin::Decree, &decree)));
+        pending.set(ChoiceOrigin::Specialization, None);
+        assert_eq!(pending.shown(), Some((ChoiceOrigin::Decree, &decree)));
+        pending.set(ChoiceOrigin::Specialization, Some(specialization.clone()));
+        pending.set(ChoiceOrigin::Decree, None);
+        assert_eq!(
+            pending.shown(),
+            Some((ChoiceOrigin::Specialization, &specialization))
+        );
+        pending.set(ChoiceOrigin::Specialization, None);
+        assert_eq!(pending.shown(), None);
+    }
+
+    #[test]
+    fn the_decree_comes_first_then_the_refinement_then_the_specialization() {
+        let mut pending = PendingChoice::default();
+        for origin in [
+            ChoiceOrigin::Specialization,
+            ChoiceOrigin::Refinement,
+            ChoiceOrigin::Decree,
+        ] {
+            pending.set(origin, Some(offer(&["A", "B"])));
+            assert_eq!(pending.shown().map(|(shown, _)| shown), Some(origin));
+        }
+    }
+
+    #[test]
+    fn an_answer_is_only_read_by_the_origin_that_was_on_screen() {
+        let made = ChoiceMade {
+            origin: ChoiceOrigin::Decree,
+            option: 2,
+        };
+        assert_eq!(made.option_of(ChoiceOrigin::Decree), Some(2));
+        assert_eq!(made.option_of(ChoiceOrigin::Refinement), None);
+        assert_eq!(made.option_of(ChoiceOrigin::Specialization), None);
     }
 
     #[test]
