@@ -229,7 +229,6 @@ pub struct UpgradeBoost {
     pub revives: u32,
     pub bounty: u32,
     pub heal: f32,
-    pub weight: f32,
 }
 
 impl UpgradeBoost {
@@ -268,7 +267,6 @@ impl UpgradeBoost {
             revives: self.revives + other.revives,
             bounty: self.bounty + other.bounty,
             heal: self.heal + other.heal,
-            weight: self.weight + other.weight,
         }
     }
 

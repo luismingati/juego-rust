@@ -12,10 +12,7 @@ use crate::rounds::RoundBalance;
 use crate::rounds::speed::SpeedBalance;
 use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
-use crate::units::backline::BacklineBalance;
-use crate::units::clash::ClashBalance;
 use crate::units::decree_effects::BattleLimits;
-use crate::units::formation::FormationBalance;
 use crate::world::map::TILE;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -189,11 +186,8 @@ pub struct Balance {
     pub arrow_speed: f32,
     pub monk_heal: f32,
     pub detection_radius: f32,
-    pub backline_range_fraction: f32,
-    pub target_keep_factor: f32,
     pub unit_radius: f32,
     pub formation_spacing: f32,
-    pub interact_reach: f32,
     pub starting_gold: u32,
     pub waves: WaveBalance,
     pub rounds: RoundBalance,
@@ -215,9 +209,10 @@ pub struct Balance {
     pub relics: RelicBalance,
     pub crests: CrestBalance,
     pub lineages: LineageBalance,
-    pub clash: ClashBalance,
-    pub formation: FormationBalance,
-    pub backline: BacklineBalance,
+    pub retarget_margin: f32,
+    pub separation_rate: f32,
+    pub runner_alarm_radius: f32,
+    pub queue_depth: f32,
 }
 
 impl Default for Balance {
@@ -255,11 +250,8 @@ impl Default for Balance {
             arrow_speed: 640.0,
             monk_heal: 9.0,
             detection_radius: 5.0 * TILE,
-            backline_range_fraction: 0.6,
-            target_keep_factor: 1.5,
             unit_radius: 18.0,
             formation_spacing: 56.0,
-            interact_reach: 52.0,
             starting_gold: 60,
             waves: WaveBalance::default(),
             rounds: RoundBalance::default(),
@@ -303,9 +295,10 @@ impl Default for Balance {
             relics: RelicBalance::default(),
             crests: CrestBalance::default(),
             lineages: LineageBalance::default(),
-            clash: ClashBalance::default(),
-            formation: FormationBalance::default(),
-            backline: BacklineBalance::default(),
+            retarget_margin: 1.5 * TILE,
+            separation_rate: 12.0,
+            runner_alarm_radius: 8.0 * TILE,
+            queue_depth: 1.5 * TILE,
         }
     }
 }

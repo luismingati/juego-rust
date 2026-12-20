@@ -116,6 +116,74 @@ impl Grid {
     pub fn find_path(&self, from: IVec2, to: IVec2) -> Option<Vec<IVec2>> {
         find_path(self.size(), |t| self.is_free(t), from, to)
     }
+
+    pub fn clear_line(&self, from: Vec2, to: Vec2, clearance: f32) -> bool {
+        let offset = to - from;
+        let length = offset.length();
+        let side = offset.perp().normalize_or_zero() * clearance;
+        let samples = (length / LINE_SAMPLE).ceil().max(1.0) as usize;
+        (0..=samples).all(|i| {
+            let point = from + offset * (i as f32 / samples as f32);
+            [point, point + side, point - side]
+                .into_iter()
+                .all(|p| self.is_free(world_to_tile(p)))
+        })
+    }
+}
+
+const LINE_SAMPLE: f32 = TILE / 4.0;
+
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct Regions {
+    width: i32,
+    labels: Vec<Option<u32>>,
+}
+
+impl Regions {
+    pub fn of(grid: &Grid) -> Self {
+        let size = grid.size();
+        let mut regions = Self {
+            width: size.x,
+            labels: vec![None; (size.x * size.y).max(0) as usize],
+        };
+        let mut next = 0;
+        for tile in footprint_tiles(IVec2::ZERO, size) {
+            if grid.is_free(tile) && regions.label(tile).is_none() {
+                regions.flood(grid, tile, next);
+                next += 1;
+            }
+        }
+        regions
+    }
+
+    fn flood(&mut self, grid: &Grid, start: IVec2, label: u32) {
+        let mut open = vec![start];
+        while let Some(tile) = open.pop() {
+            if !grid.is_free(tile) || self.label(tile).is_some() {
+                continue;
+            }
+            let index = (tile.y * self.width + tile.x) as usize;
+            self.labels[index] = Some(label);
+            open.extend([IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y].map(|step| tile + step));
+        }
+    }
+
+    pub fn label(&self, tile: IVec2) -> Option<u32> {
+        if tile.x < 0 || tile.y < 0 || tile.x >= self.width {
+            return None;
+        }
+        self.labels
+            .get((tile.y * self.width + tile.x) as usize)
+            .copied()
+            .flatten()
+    }
+
+    pub fn connected(&self, a: Vec2, b: Vec2) -> bool {
+        match (self.label(world_to_tile(a)), self.label(world_to_tile(b))) {
+            (Some(a), Some(b)) => a == b,
+            _ => true,
+        }
+    }
 }
 
 #[derive(Copy, Clone, PartialEq)]
@@ -281,6 +349,30 @@ mod tests {
             grid.occupy(*tile, IVec2::ONE, Entity::PLACEHOLDER);
         }
         grid
+    }
+
+    #[test]
+    fn regions_split_the_field_where_walls_close_it() {
+        let wall: Vec<IVec2> = (0..10).map(|y| IVec2::new(5, y)).collect();
+        let regions = Regions::of(&grid_with_wall(&wall));
+        let west = tile_center(IVec2::new(1, 1));
+        let east = tile_center(IVec2::new(8, 8));
+        assert!(!regions.connected(west, east));
+        assert!(regions.connected(west, tile_center(IVec2::new(4, 9))));
+        assert!(regions.connected(west, tile_center(IVec2::new(5, 3))));
+        assert!(regions.connected(west, tile_center(IVec2::new(-3, 3))));
+        let gap: Vec<IVec2> = wall.into_iter().filter(|t| t.y != 9).collect();
+        assert!(Regions::of(&grid_with_wall(&gap)).connected(west, east));
+    }
+
+    #[test]
+    fn clear_line_sees_walls_beside_the_way() {
+        let grid = grid_with_wall(&[IVec2::new(5, 4)]);
+        let from = tile_center(IVec2::new(1, 3));
+        let to = tile_center(IVec2::new(9, 3));
+        assert!(grid.clear_line(from, to, 0.0));
+        assert!(!grid.clear_line(from, to, 0.6 * TILE));
+        assert!(!grid.clear_line(from, tile_center(IVec2::new(9, 5)), 0.0));
     }
 
     #[test]
