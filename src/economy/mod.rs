@@ -6,6 +6,7 @@ use crate::meta::relics::loadout_effects;
 use crate::rounds::restart::RunSetup;
 
 pub mod bounty;
+pub mod interest;
 
 pub struct EconomyPlugin;
 

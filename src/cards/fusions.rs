@@ -799,8 +799,9 @@ mod tests {
             assert!(sim.resource::<Decrees>().has(Decree::Usury));
             reach_spoils(&mut sim);
             let balance = sim.resource::<crate::core::balance::Balance>();
-            let capped =
-                balance.decrees.base_interest_cap + balance.decrees.usury_interest_cap_bonus;
+            let capped = balance.rounds.interest_base_cap
+                + balance.rounds.interest_cap_per_round
+                + balance.decrees.usury_interest_cap_bonus;
             let paid = sim.resource::<crate::economy::bounty::RoundGold>();
             assert!(paid.interest > capped, "{} <= {capped}", paid.interest);
             assert!(sim.resource::<Decrees>().has(Decree::Usury));
