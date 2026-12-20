@@ -10,6 +10,7 @@ use crate::units::combat::{
     AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Strike, Swing, are_enemies,
     attack_style, in_range,
 };
+use crate::units::fx_budget::{HEAL_PRIORITY, ImpactFx, admit_impacts};
 use crate::units::side::Side;
 use crate::units::spatial::{Neighbor, SpatialGrid};
 use crate::units::{
@@ -429,21 +430,31 @@ fn show_heals(
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     factions: Query<&Faction>,
+    effects: Query<(Entity, &ImpactFx)>,
 ) {
+    let mut glowing = Vec::new();
     for heal in heals.read() {
         commands
             .entity(heal.healer)
             .try_insert(AttackPose::new(UnitKind::Monk, heal.to - heal.from));
-        let Ok(faction) = factions.get(heal.healer) else {
-            continue;
-        };
-        let Ok(mut target) = commands.get_entity(heal.target) else {
+        if let Ok(faction) = factions.get(heal.healer) {
+            glowing.push((heal.target, *faction));
+        }
+    }
+    if glowing.is_empty() {
+        return;
+    }
+    let priorities = vec![HEAL_PRIORITY; glowing.len()];
+    let live = effects.iter().map(|(entity, fx)| (entity, fx.0));
+    for index in admit_impacts(&mut commands, live, &priorities) {
+        let (target, faction) = glowing[index];
+        let Ok(mut target) = commands.get_entity(target) else {
             continue;
         };
         let sheet = Sheet::load(
             &asset_server,
             &mut layouts,
-            &faction_file(*faction, HEAL_EFFECT_FILE),
+            &faction_file(faction, HEAL_EFFECT_FILE),
             UVec2::splat(HEAL_EFFECT_FRAME),
             HEAL_EFFECT_FRAMES,
         );
@@ -454,6 +465,7 @@ fn show_heals(
             sheet.animation(HEAL_EFFECT_FPS),
             Transform::from_translation(HEAL_EFFECT_OFFSET),
             EffectLifetime(Timer::from_seconds(lifetime, TimerMode::Once)),
+            ImpactFx(HEAL_PRIORITY),
         ));
     }
 }

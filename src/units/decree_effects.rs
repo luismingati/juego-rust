@@ -724,7 +724,7 @@ mod tests {
             b.board.squad_sizes = [50; 3];
             b.limits.max_allied_troops = 50;
             b.limits.max_death_triggers_per_step = 1;
-            b.waves.first_round_budget = 1000.0;
+            b.waves.first_round_budget = 1500.0;
         });
         sim.app.init_resource::<Graves>().add_systems(
             FixedUpdate,

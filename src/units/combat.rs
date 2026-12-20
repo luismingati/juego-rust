@@ -6,9 +6,9 @@ use crate::cards::powers::{WarCryBuff, damage_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
-use crate::units::battle_fx::{MAX_LIVE_EFFECTS, has_room};
 use crate::units::damage_guard::{ArrowGuard, DamageGuard, guarded_damage};
 use crate::units::decree_effects::{DecreeDamage, decree_damage};
+use crate::units::fx_budget::{DEATH_PRIORITY, ImpactFx, admit_impacts};
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
 use crate::world::map::Footprint;
 use crate::world::sprites::Sheet;
@@ -373,32 +373,34 @@ fn spawn_death_dust(
     mut deaths: MessageReader<UnitDied>,
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
-    effects: Query<(), With<EffectLifetime>>,
+    effects: Query<(Entity, &ImpactFx)>,
 ) {
-    let mut live = effects.iter().count();
-    for death in deaths.read() {
-        if !has_room(live, MAX_LIVE_EFFECTS) {
-            continue;
-        }
-        live += 1;
-        let sheet = Sheet::load(
-            &asset_server,
-            &mut layouts,
-            DUST_PATH,
-            UVec2::splat(DUST_FRAME),
-            DUST_FRAMES,
-        );
-        let lifetime = DUST_FRAMES as f32 / DUST_FPS;
-        let position = death.position + DUST_OFFSET;
+    let positions: Vec<Vec2> = deaths.read().map(|death| death.position).collect();
+    if positions.is_empty() {
+        return;
+    }
+    let priorities = vec![DEATH_PRIORITY; positions.len()];
+    let live = effects.iter().map(|(entity, fx)| (entity, fx.0));
+    let sheet = Sheet::load(
+        &asset_server,
+        &mut layouts,
+        DUST_PATH,
+        UVec2::splat(DUST_FRAME),
+        DUST_FRAMES,
+    );
+    let lifetime = DUST_FRAMES as f32 / DUST_FPS;
+    for index in admit_impacts(&mut commands, live, &priorities) {
+        let at = positions[index];
         commands.spawn((
             Name::new("DeathDust"),
             sheet.sprite(0),
             sheet.animation(DUST_FPS),
             Transform::from_translation(
-                position.extend(crate::world::sprites::y_sort_z(death.position.y)),
+                (at + DUST_OFFSET).extend(crate::world::sprites::y_sort_z(at.y)),
             )
             .with_scale(Vec3::splat(DUST_SCALE)),
             EffectLifetime(Timer::from_seconds(lifetime, TimerMode::Once)),
+            ImpactFx(DEATH_PRIORITY),
         ));
     }
 }
@@ -433,24 +435,41 @@ fn sync_health_bars(
     mut fills: Query<&mut Sprite>,
 ) {
     for (entity, health, team, bar, placement) in &units {
-        match (health.is_wounded(), bar) {
-            (true, Some(bar)) => {
+        match (bar_change(health, bar.is_some()), bar) {
+            (BarChange::Refill, Some(bar)) => {
                 if let Ok(mut sprite) = fills.get_mut(bar.fill) {
                     sprite.custom_size = Some(fill_size(health.fraction()));
                 }
             }
-            (true, None) => {
+            (BarChange::Show, _) => {
                 let placement = placement.copied().unwrap_or_default();
                 let bar =
                     spawn_health_bar(&mut commands, entity, *team, health.fraction(), placement);
                 commands.entity(entity).insert(bar);
             }
-            (false, Some(bar)) => {
+            (BarChange::Hide, Some(bar)) => {
                 commands.entity(bar.root).despawn();
                 commands.entity(entity).remove::<HealthBar>();
             }
-            (false, None) => {}
+            _ => {}
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BarChange {
+    Show,
+    Refill,
+    Hide,
+    Keep,
+}
+
+pub fn bar_change(health: &Health, has_bar: bool) -> BarChange {
+    match (health.is_wounded(), has_bar) {
+        (true, true) => BarChange::Refill,
+        (true, false) => BarChange::Show,
+        (false, true) => BarChange::Hide,
+        (false, false) => BarChange::Keep,
     }
 }
 
@@ -534,6 +553,17 @@ mod tests {
         health.current = -20.0;
         assert_eq!(health.fraction(), 0.0);
         assert!(health.is_dead());
+    }
+
+    #[test]
+    fn only_wounded_units_carry_a_health_bar() {
+        let full = Health::full(100.0);
+        let mut hurt = full;
+        hurt.current = 60.0;
+        assert_eq!(bar_change(&full, false), BarChange::Keep);
+        assert_eq!(bar_change(&hurt, false), BarChange::Show);
+        assert_eq!(bar_change(&hurt, true), BarChange::Refill);
+        assert_eq!(bar_change(&full, true), BarChange::Hide);
     }
 
     #[test]

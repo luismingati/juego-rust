@@ -34,6 +34,7 @@ fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Name::new("Camera"),
         Camera2d,
+        Msaa::Off,
         MainCamera,
         Projection::Orthographic(OrthographicProjection {
             scale: START_ZOOM,

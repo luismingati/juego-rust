@@ -1,7 +1,7 @@
 use bevy::camera::{ImageRenderTarget, RenderTarget};
 use bevy::prelude::*;
 use bevy::render::render_resource::{TextureFormat, TextureUsages};
-use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::PrimaryWindow;
 
 use crate::board::levels::Specialization;
@@ -32,6 +32,8 @@ use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
 use crate::world::camera::MainCamera;
 use crate::world::map::{TILE, tile_to_world};
 
+mod horde;
+
 pub struct DebugPlugin;
 
 impl Plugin for DebugPlugin {
@@ -55,6 +57,7 @@ impl Plugin for DebugPlugin {
             Ok("chain") => Some(Demo::Chain),
             Ok("council") => Some(Demo::Council),
             Ok("tribute") => Some(Demo::End(RunPhase::Defeat)),
+            Ok("horde") => Some(Demo::Horde),
             _ => None,
         };
         if std::env::var("JUEGO_DEMO").as_deref() == Ok("tribute") {
@@ -70,13 +73,18 @@ impl Plugin for DebugPlugin {
             .and_then(|f| f.parse().ok())
             .unwrap_or(match demo {
                 Some(Demo::Wave | Demo::Boss) => WAVE_CAPTURE_FRAME,
-                Some(Demo::Battle | Demo::Charge) => u32::MAX - EXIT_DELAY,
+                Some(Demo::Battle | Demo::Charge | Demo::Horde) => {
+                    u32::MAX - horde::HORDE_EXIT_DELAY
+                }
                 Some(Demo::Chain) => CHAIN_CAPTURE_FRAME,
                 _ => DEFAULT_CAPTURE_FRAME,
             });
         let zoom = std::env::var("JUEGO_ZOOM")
             .ok()
             .and_then(|z| z.parse().ok());
+        if demo == Some(Demo::Horde) {
+            app.add_plugins(horde::HordeDemoPlugin);
+        }
         if std::env::var("JUEGO_OFFSCREEN").is_ok() {
             app.add_systems(PostStartup, render_offscreen);
         }
@@ -85,6 +93,10 @@ impl Plugin for DebugPlugin {
             demo,
             zoom,
             capture_frame,
+            exit_delay: match demo {
+                Some(Demo::Horde) => horde::HORDE_EXIT_DELAY,
+                _ => EXIT_DELAY,
+            },
             frame: 0,
         })
         .add_systems(
@@ -118,6 +130,7 @@ enum Demo {
     Chain,
     Council,
     Charge,
+    Horde,
 }
 
 fn council_demo_profile() -> Profile {
@@ -404,6 +417,7 @@ fn time_battle_capture(
     let wait = match plan.demo {
         Some(Demo::Battle) => BATTLE_CAPTURE_SECS,
         Some(Demo::Charge) => CHARGE_CAPTURE_SECS,
+        Some(Demo::Horde) => horde::HORDE_CAPTURE_SECS,
         _ => return,
     };
     if *phase.get() != RunPhase::Battle {
@@ -444,6 +458,7 @@ struct ScreenshotPlan {
     path: String,
     demo: Option<Demo>,
     capture_frame: u32,
+    exit_delay: u32,
     zoom: Option<f32>,
     frame: u32,
 }
@@ -587,13 +602,18 @@ fn run_screenshot_plan(
             };
             commands
                 .spawn(shot)
-                .observe(save_to_disk(plan.path.clone()));
+                .observe(save_to_disk(plan.path.clone()))
+                .observe(exit_after_capture);
         }
-        frame if frame == plan.capture_frame + EXIT_DELAY => {
+        frame if frame == plan.capture_frame + plan.exit_delay => {
             exit.write(AppExit::Success);
         }
         _ => {}
     }
+}
+
+fn exit_after_capture(_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>) {
+    exit.write(AppExit::Success);
 }
 
 #[derive(Resource)]

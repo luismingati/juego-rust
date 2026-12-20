@@ -8,6 +8,7 @@ use crate::rounds::WaveEnemy;
 use crate::rounds::speed::FinalBlow;
 use crate::units::combat::{EffectLifetime, Health, Strike, Swing};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerFired};
+use crate::units::fx_budget::{ImpactFx, MAX_POPUPS, admit, admit_impacts};
 use crate::units::{Team, Unit};
 use crate::world::camera_shake::CameraShake;
 use crate::world::sprites::{Sheet, y_sort_z};
@@ -33,8 +34,6 @@ impl Plugin for BattleFxPlugin {
     }
 }
 
-pub const MAX_POPUPS: usize = 40;
-pub const MAX_LIVE_EFFECTS: usize = 64;
 pub const MAX_IMPACTS_PER_FRAME: usize = 6;
 
 const POPUP_SECS: f32 = 0.8;
@@ -102,8 +101,8 @@ pub fn joins_popup(age: f32) -> bool {
     age < POPUP_JOIN_SECS
 }
 
-pub fn has_room(live: usize, cap: usize) -> bool {
-    live < cap
+pub fn popup_priority(amount: f32, age: f32) -> f32 {
+    amount * (1.0 - 0.5 * (age / POPUP_SECS).clamp(0.0, 1.0))
 }
 
 fn popup_spread(target: Entity) -> f32 {
@@ -139,12 +138,19 @@ type HurtUnit<'a> = (
     Option<&'a mut HitFlash>,
 );
 
+struct FreshHit {
+    unit: Entity,
+    team: Team,
+    origin: Vec2,
+    damage: f32,
+}
+
 fn show_damage(
     mut commands: Commands,
     mut units: Query<HurtUnit, (With<Unit>, Changed<Health>)>,
-    mut popups: Query<(&mut DamagePopup, &mut Text2d)>,
+    mut popups: Query<(Entity, &mut DamagePopup, &mut Text2d)>,
 ) {
-    let mut live = popups.iter().count();
+    let mut fresh = Vec::new();
     for (entity, health, mut seen, team, transform, recent, sprite, flash) in &mut units {
         let damage = damage_taken(seen.0, health.current);
         seen.0 = health.current;
@@ -154,38 +160,57 @@ fn show_damage(
         flash_sprite(&mut commands, entity, sprite, flash);
         let joined = recent
             .and_then(|recent| popups.get_mut(recent.0).ok())
-            .filter(|(popup, _)| joins_popup(popup.age));
-        if let Some((mut popup, mut text)) = joined {
+            .filter(|(_, popup, _)| joins_popup(popup.age));
+        if let Some((_, mut popup, mut text)) = joined {
             popup.amount += damage;
             text.0 = popup_label(popup.amount);
             continue;
         }
-        if !has_room(live, MAX_POPUPS) {
-            continue;
-        }
-        live += 1;
-        let origin = transform.translation.truncate()
-            + Vec2::new(popup_spread(entity), POPUP_HEIGHT * transform.scale.y);
-        let popup = commands
-            .spawn((
-                Name::new("DamagePopup"),
-                DamagePopup {
-                    amount: damage,
-                    age: 0.0,
-                    origin,
-                },
-                Text2d::new(popup_label(damage)),
-                TextFont::from_font_size(POPUP_FONT),
-                TextColor(hurt_color(*team)),
-                Text2dShadow {
-                    offset: POPUP_SHADOW,
-                    color: Color::BLACK.with_alpha(0.9),
-                },
-                Transform::from_translation(origin.extend(POPUP_Z)),
-            ))
-            .id();
-        commands.entity(entity).try_insert(RecentPopup(popup));
+        fresh.push(FreshHit {
+            unit: entity,
+            team: *team,
+            origin: transform.translation.truncate()
+                + Vec2::new(popup_spread(entity), POPUP_HEIGHT * transform.scale.y),
+            damage,
+        });
     }
+    if fresh.is_empty() {
+        return;
+    }
+    let (live, priorities): (Vec<Entity>, Vec<f32>) = popups
+        .iter()
+        .map(|(entity, popup, _)| (entity, popup_priority(popup.amount, popup.age)))
+        .unzip();
+    let damages: Vec<f32> = fresh.iter().map(|hit| hit.damage).collect();
+    let admission = admit(&priorities, &damages, MAX_POPUPS);
+    for index in admission.evicted {
+        commands.entity(live[index]).despawn();
+    }
+    for index in admission.admitted {
+        spawn_popup(&mut commands, &fresh[index]);
+    }
+}
+
+fn spawn_popup(commands: &mut Commands, hit: &FreshHit) {
+    let popup = commands
+        .spawn((
+            Name::new("DamagePopup"),
+            DamagePopup {
+                amount: hit.damage,
+                age: 0.0,
+                origin: hit.origin,
+            },
+            Text2d::new(popup_label(hit.damage)),
+            TextFont::from_font_size(POPUP_FONT),
+            TextColor(hurt_color(hit.team)),
+            Text2dShadow {
+                offset: POPUP_SHADOW,
+                color: Color::BLACK.with_alpha(0.9),
+            },
+            Transform::from_translation(hit.origin.extend(POPUP_Z)),
+        ))
+        .id();
+    commands.entity(hit.unit).try_insert(RecentPopup(popup));
 }
 
 fn flash_sprite(
@@ -255,26 +280,32 @@ fn burst_area_impacts(
     mut strikes: MessageReader<Strike>,
     splashers: Query<(), With<SplashShots>>,
     targets: Query<&Transform, With<Unit>>,
-    effects: Query<(), With<EffectLifetime>>,
+    effects: Query<(Entity, &ImpactFx)>,
 ) {
-    let room = MAX_LIVE_EFFECTS.saturating_sub(effects.iter().count());
-    let mut sheet = None;
-    let impacts = strikes
+    let mut impacts = strikes
         .read()
         .filter(|strike| splashers.contains(strike.attacker))
-        .filter_map(|strike| targets.get(strike.target).ok())
-        .map(|transform| transform.translation.truncate())
+        .filter_map(|strike| {
+            let at = targets.get(strike.target).ok()?.translation.truncate();
+            Some((at, strike.damage))
+        })
         .collect::<Vec<_>>();
-    for at in impacts.into_iter().take(MAX_IMPACTS_PER_FRAME.min(room)) {
-        let sheet = sheet.get_or_insert_with(|| {
-            Sheet::load(
-                &asset_server,
-                &mut layouts,
-                IMPACT_PATH,
-                UVec2::splat(IMPACT_FRAME),
-                IMPACT_FRAMES,
-            )
-        });
+    if impacts.is_empty() {
+        return;
+    }
+    impacts.sort_by(|a, b| b.1.total_cmp(&a.1));
+    impacts.truncate(MAX_IMPACTS_PER_FRAME);
+    let damages: Vec<f32> = impacts.iter().map(|(_, damage)| *damage).collect();
+    let live = effects.iter().map(|(entity, fx)| (entity, fx.0));
+    let sheet = Sheet::load(
+        &asset_server,
+        &mut layouts,
+        IMPACT_PATH,
+        UVec2::splat(IMPACT_FRAME),
+        IMPACT_FRAMES,
+    );
+    for index in admit_impacts(&mut commands, live, &damages) {
+        let (at, damage) = impacts[index];
         let position = at + IMPACT_OFFSET;
         commands.spawn((
             Name::new("AreaImpact"),
@@ -286,6 +317,7 @@ fn burst_area_impacts(
                 IMPACT_FRAMES as f32 / IMPACT_FPS,
                 TimerMode::Once,
             )),
+            ImpactFx(damage),
         ));
     }
 }
@@ -378,9 +410,10 @@ mod tests {
     }
 
     #[test]
-    fn caps_stop_new_popups_and_effects() {
-        assert!(has_room(MAX_POPUPS - 1, MAX_POPUPS));
-        assert!(!has_room(MAX_POPUPS, MAX_POPUPS));
+    fn older_popups_yield_to_fresh_hits_of_the_same_size() {
+        assert_eq!(popup_priority(20.0, 0.0), 20.0);
+        assert!(popup_priority(20.0, POPUP_SECS * 0.5) < 20.0);
+        assert!(popup_priority(40.0, POPUP_SECS) > popup_priority(19.0, 0.0));
     }
 
     #[test]
