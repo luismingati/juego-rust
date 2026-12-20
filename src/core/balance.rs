@@ -10,6 +10,7 @@ use crate::meta::lineage::LineageBalance;
 use crate::meta::relics::RelicBalance;
 use crate::rounds::RoundBalance;
 use crate::rounds::speed::SpeedBalance;
+use crate::rounds::traits::TraitBalance;
 use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
 use crate::units::decree_effects::BattleLimits;
@@ -190,6 +191,7 @@ pub struct Balance {
     pub formation_spacing: f32,
     pub starting_gold: u32,
     pub waves: WaveBalance,
+    pub traits: TraitBalance,
     pub rounds: RoundBalance,
     pub board: BoardBalance,
     pub constructions: ConstructionBalance,
@@ -259,6 +261,7 @@ impl Default for Balance {
             formation_spacing: 56.0,
             starting_gold: 60,
             waves: WaveBalance::default(),
+            traits: TraitBalance::default(),
             rounds: RoundBalance::default(),
             board: BoardBalance::default(),
             constructions: ConstructionBalance::default(),

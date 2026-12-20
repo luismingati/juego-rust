@@ -11,19 +11,22 @@ use crate::buildings::tower::TowerGun;
 use crate::cards::decrees::{DecreeBalance, Decrees, martyr_heal};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
-use crate::economy::bounty::{KillGoldEarned, RoundGold};
+use crate::economy::bounty::{KillGoldEarned, RoundGold, kill_payout};
 use crate::game::GameSet;
 use crate::rounds::WaveEnemy;
+use crate::rounds::traits::WaveTraits;
 use crate::units::combat::{
     AttackCooldown, CombatStep, DamageScale, Health, LastAttacker, Strike, Swing, are_enemies,
     despawn_dead, in_range,
 };
-use crate::units::damage_guard::{ArrowGuard, DamageGuard, guarded_damage};
+use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, guarded_damage};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
 use crate::units::role::Role;
 use crate::units::runner::RunnerHunter;
-use crate::units::troops::{Healed, Projectile, healed, in_sweep, splash_victims, sweep_victims};
-use crate::units::{Team, Unit, UnitKind};
+use crate::units::troops::{
+    Healed, Projectile, TroopHealing, healed, in_sweep, splash_victims, sweep_victims,
+};
+use crate::units::{Team, Unit};
 
 pub struct SpecializationsPlugin;
 
@@ -426,6 +429,8 @@ type Victims<'w, 's> = Query<
         &'static Team,
         &'static Transform,
         &'static mut Health,
+        Option<&'static DamageGuard>,
+        Option<&'static ArrowGuard>,
     ),
     With<Unit>,
 >;
@@ -433,17 +438,24 @@ type Victims<'w, 's> = Query<
 fn living_enemies(victims: &Victims, team: Team, except: Entity) -> Vec<(Entity, Vec2)> {
     victims
         .iter()
-        .filter(|(entity, other, _, health)| {
+        .filter(|(entity, other, _, health, ..)| {
             *entity != except && are_enemies(team, **other) && !health.is_dead()
         })
-        .map(|(entity, _, t, _)| (entity, t.translation.truncate()))
+        .map(|(entity, _, t, ..)| (entity, t.translation.truncate()))
         .collect()
 }
 
-fn wound(commands: &mut Commands, victims: &mut Victims, attacker: Entity, hits: &[(Entity, f32)]) {
+fn wound(
+    commands: &mut Commands,
+    victims: &mut Victims,
+    attackers: &Attackers,
+    attacker: Entity,
+    hits: &[(Entity, f32)],
+) {
+    let source = attackers.source(attacker);
     for &(victim, damage) in hits {
-        if let Ok((_, _, _, mut health)) = victims.get_mut(victim) {
-            health.current -= damage;
+        if let Ok((_, _, _, mut health, guard, arrow_guard)) = victims.get_mut(victim) {
+            health.current -= guarded_damage(damage, source, guard, arrow_guard);
             commands.entity(victim).insert(LastAttacker(attacker));
         }
     }
@@ -453,13 +465,14 @@ fn target_pos(victims: &Victims, target: Entity) -> Option<Vec2> {
     victims
         .get(target)
         .ok()
-        .map(|(_, _, t, _)| t.translation.truncate())
+        .map(|(_, _, t, ..)| t.translation.truncate())
 }
 
 fn burn_around_hits(
     mut commands: Commands,
     mut strikes: MessageReader<Strike>,
     shooters: Query<(&Team, &SplashShots)>,
+    attackers: Attackers,
     mut victims: Victims,
 ) {
     for strike in strikes.read() {
@@ -474,7 +487,13 @@ fn burn_around_hits(
             .into_iter()
             .map(|victim| (victim, strike.damage * splash.fraction))
             .collect();
-        wound(&mut commands, &mut victims, strike.attacker, &hits);
+        wound(
+            &mut commands,
+            &mut victims,
+            &attackers,
+            strike.attacker,
+            &hits,
+        );
     }
 }
 
@@ -482,6 +501,7 @@ fn pierce_behind_hits(
     mut commands: Commands,
     mut strikes: MessageReader<Strike>,
     shooters: Query<(&Team, &Transform, &PiercingShots)>,
+    attackers: Attackers,
     mut victims: Victims,
 ) {
     for strike in strikes.read() {
@@ -498,13 +518,19 @@ fn pierce_behind_hits(
                 .into_iter()
                 .map(|victim| (victim, strike.damage * pierce.fraction))
                 .collect();
-        wound(&mut commands, &mut victims, strike.attacker, &hits);
+        wound(
+            &mut commands,
+            &mut victims,
+            &attackers,
+            strike.attacker,
+            &hits,
+        );
     }
 }
 
 fn block_hits(
     mut strikes: MessageReader<Strike>,
-    attackers: Query<&UnitKind>,
+    attackers: Attackers,
     mut shields: Query<(
         &DamageBlock,
         &mut Health,
@@ -514,8 +540,8 @@ fn block_hits(
 ) {
     for strike in strikes.read() {
         if let Ok((block, mut health, guard, arrow_guard)) = shields.get_mut(strike.target) {
-            let attacker = attackers.get(strike.attacker).ok().copied();
-            let received = guarded_damage(strike.damage, attacker, guard, arrow_guard);
+            let source = attackers.source(strike.attacker);
+            let received = guarded_damage(strike.damage, source, guard, arrow_guard);
             *health = blocked(*health, received, block.0);
         }
     }
@@ -525,9 +551,10 @@ fn spread_heals(
     balance: Res<Balance>,
     mut heals: MessageReader<Healed>,
     healers: Query<(&Team, &AreaHeal)>,
+    healing: Res<TroopHealing>,
     mut patients: Query<(Entity, &Team, &Transform, &mut Health), With<Unit>>,
 ) {
-    let amount = balance.monk_heal;
+    let amount = healing.received(balance.monk_heal);
     for heal in heals.read() {
         let Ok((team, area)) = healers.get(heal.healer) else {
             continue;
@@ -560,22 +587,35 @@ fn bane_hits(
 fn pay_kill_bonus(
     mut treasury: ResMut<Treasury>,
     mut round_gold: ResMut<RoundGold>,
-    enemies: Query<(Entity, &Health, &LastAttacker, &Transform), With<WaveEnemy>>,
+    enemies: Query<
+        (
+            Entity,
+            &Health,
+            &LastAttacker,
+            &Transform,
+            Option<&WaveTraits>,
+        ),
+        With<WaveEnemy>,
+    >,
     hunters: Query<&KillBonus>,
     mut earned: MessageWriter<KillGoldEarned>,
 ) {
-    for (entity, health, attacker, transform) in &enemies {
+    for (entity, health, attacker, transform, traits) in &enemies {
         if !health.is_dead() {
             continue;
         }
-        let Ok(KillBonus(amount)) = hunters.get(attacker.0) else {
+        let Ok(KillBonus(bonus)) = hunters.get(attacker.0) else {
             continue;
         };
+        let amount = kill_payout(*bonus, traits);
+        if amount == 0 {
+            continue;
+        }
         treasury.gold += amount;
         round_gold.from_kills += amount;
         earned.write(KillGoldEarned {
             enemy: entity,
-            amount: *amount,
+            amount,
             position: transform.translation.truncate() + Vec2::Y * KILL_BONUS_TEXT_LIFT,
         });
     }
@@ -608,6 +648,7 @@ mod tests {
     use crate::cards::decrees::Decree;
     use crate::core::grid::world_to_tile;
     use crate::core::sim::Sim;
+    use crate::units::UnitKind;
 
     fn still_sim() -> Sim {
         Sim::with_balance(|b| {
@@ -1071,6 +1112,7 @@ mod tests {
             &grid,
             &balance,
             crate::units::Faction::Red,
+            crate::rounds::traits::WaveTraits::NONE,
             1,
             &[crate::rounds::waves::EnemySpec::regular(UnitKind::Warrior)],
         );

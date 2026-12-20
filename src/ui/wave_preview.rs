@@ -2,13 +2,14 @@ use bevy::prelude::*;
 
 use crate::core::balance::Balance;
 use crate::core::grid::tile_center;
+use crate::rounds::traits::{TraitBalance, WaveTrait, WaveTraits};
 use crate::rounds::waves::{
     EnemySpec, PreviewEntry, PreviewHighlight, WaveBalance, WavePreview, enemy_faction,
     wave_preview,
 };
 use crate::rounds::{ENTRY_TILE, RunPhase, WaveSchedule};
 use crate::ui::hud::TOP_BAR_HEIGHT;
-use crate::ui::kit::{ALERT_INK, INK, Skin, Tint, bold_text, skin_image, text};
+use crate::ui::kit::{ALERT_INK, INK, MUTED_INK, Skin, Tint, bold_text, skin_image, text};
 use crate::units::{Faction, UnitAnim, UnitKind, unit_anim_file, unit_frame};
 use crate::world::map::TILE;
 use crate::world::sprites::y_sort_z;
@@ -41,6 +42,7 @@ const ARROW_INSET: f32 = 0.6;
 const ARROW_BOB: f32 = 8.0;
 const ARROW_BOB_SPEED: f32 = 4.0;
 const ICON_CROP: f32 = 0.5;
+const TRAIT_ICON: f32 = 26.0;
 
 pub fn faction_name(faction: Faction) -> &'static str {
     match faction {
@@ -107,6 +109,63 @@ pub fn highlight_label(
     }
 }
 
+pub fn trait_label(wave_trait: WaveTrait) -> String {
+    format!("Onda {}", wave_trait.name())
+}
+
+pub fn spawn_trait_rows(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    traits: WaveTraits,
+    balance: &TraitBalance,
+    name_ink: Color,
+    rule_ink: Color,
+) {
+    for wave_trait in traits.iter() {
+        parent
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(6.0),
+                    margin: UiRect::top(Val::Px(4.0)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|row| {
+                row.spawn((
+                    ImageNode::new(asset_server.load(wave_trait.icon_path())),
+                    Node {
+                        width: Val::Px(TRAIT_ICON),
+                        height: Val::Px(TRAIT_ICON),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+                row.spawn((
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        flex_shrink: 1.0,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .with_children(|lines| {
+                    lines.spawn((
+                        text(trait_label(wave_trait), 15.0, name_ink),
+                        Pickable::IGNORE,
+                    ));
+                    lines.spawn((
+                        text(wave_trait.rule(balance), 12.0, rule_ink),
+                        Pickable::IGNORE,
+                    ));
+                });
+            });
+    }
+}
+
 fn highlight_tint(highlight: PreviewHighlight) -> Tint {
     match highlight {
         PreviewHighlight::Elite => Tint::Black,
@@ -163,6 +222,7 @@ fn fill_panel(
     panel: &mut ChildSpawnerCommands,
     preview: &WavePreview,
     balance: &WaveBalance,
+    traits: &TraitBalance,
     asset_server: &AssetServer,
     layouts: &mut Assets<TextureAtlasLayout>,
 ) {
@@ -213,6 +273,14 @@ fn fill_panel(
                 row.spawn(text(entry_label(entry), 16.0, INK));
             });
     }
+    spawn_trait_rows(
+        panel,
+        asset_server,
+        preview.traits,
+        traits,
+        ALERT_INK,
+        MUTED_INK,
+    );
 }
 
 fn entry_arrow(
@@ -258,7 +326,14 @@ fn rebuild_preview(
     }
     if let Some(preview) = &preview {
         commands.entity(*panel).with_children(|panel| {
-            fill_panel(panel, preview, &balance.waves, &asset_server, &mut layouts);
+            fill_panel(
+                panel,
+                preview,
+                &balance.waves,
+                &balance.traits,
+                &asset_server,
+                &mut layouts,
+            );
         });
         commands.spawn(entry_arrow(&asset_server, preview.faction));
     }
@@ -299,6 +374,7 @@ fn bob_entry_arrows(time: Res<Time>, mut arrows: Query<(&EntryArrow, &mut Transf
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::rng::GameRng;
     use crate::core::sim::Sim;
     use crate::rounds::{RoundState, StartBattle, WaveEnemy};
     use std::collections::HashMap;
@@ -326,6 +402,22 @@ mod tests {
             entry_label(&entry(EnemySpec::boss(UnitKind::Lancer), 1)),
             "Chefe: Lanceiro"
         );
+    }
+
+    #[test]
+    fn traits_are_announced_as_a_kind_of_wave() {
+        assert_eq!(trait_label(WaveTrait::Armored), "Onda Blindada");
+        assert_eq!(trait_label(WaveTrait::Miserly), "Onda Miserável");
+    }
+
+    #[test]
+    fn the_preview_carries_the_traits_of_the_plan() {
+        let balance = WaveBalance::default();
+        let traits = WaveTraits::one(WaveTrait::Swift).with(WaveTrait::Profane);
+        let plan = crate::rounds::waves::plan_wave(3, &balance, &mut GameRng::seeded(1));
+        assert!(wave_preview(&plan, &balance).traits.is_empty());
+        let preview = wave_preview(&plan.with_traits(traits), &balance);
+        assert_eq!(preview.traits, traits);
     }
 
     #[test]

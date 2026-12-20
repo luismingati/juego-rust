@@ -21,6 +21,7 @@ use crate::meta::relics::loadout_effects;
 use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::restart::RunSetup;
 use crate::rounds::speed::FinalBlow;
+use crate::rounds::traits::WaveTraits;
 use crate::rounds::waves::{
     EnemySpec, WaveBalance, WavePlan, enemy_faction, enemy_modifiers, enemy_points, plan_wave,
 };
@@ -33,6 +34,7 @@ pub mod enemy_choice;
 pub mod restart;
 pub mod run_stats;
 pub mod speed;
+pub mod traits;
 pub mod waves;
 
 pub struct RoundsPlugin;
@@ -100,7 +102,16 @@ impl Plugin for RoundsPlugin {
             battle_report::BattleReportPlugin,
             enemy_choice::EnemyChoicePlugin,
             speed::SpeedPlugin,
+            traits::TraitsPlugin,
         ));
+    }
+}
+
+pub struct RoundsViewPlugin;
+
+impl Plugin for RoundsViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(traits::TraitsViewPlugin);
     }
 }
 
@@ -318,6 +329,7 @@ pub fn spawn_wave_enemies(
     grid: &Grid,
     balance: &Balance,
     faction: Faction,
+    traits: WaveTraits,
     round: u32,
     units: &[EnemySpec],
 ) -> WaveArrived {
@@ -335,6 +347,7 @@ pub fn spawn_wave_enemies(
             commands.entity(enemy).insert((
                 spec.role,
                 WaveEnemy { spec: *spec, round },
+                traits,
                 UnscaledHealth,
                 DamageScale(modifiers.damage),
                 Transform::from_translation(pos.extend(0.0))
@@ -463,6 +476,7 @@ fn release_wave(
         &grid,
         &balance,
         plan.faction,
+        plan.traits,
         round.round,
         &plan.enemies,
     ));
@@ -835,6 +849,7 @@ mod tests {
             &Grid::default(),
             &balance,
             Faction::Black,
+            crate::rounds::traits::WaveTraits::NONE,
             1,
             &[EnemySpec::elite(UnitKind::Warrior)],
         );
@@ -971,6 +986,7 @@ mod tests {
             &Grid::default(),
             &balance,
             faction,
+            crate::rounds::traits::WaveTraits::NONE,
             round,
             &units,
         );

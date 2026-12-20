@@ -6,7 +6,7 @@ use crate::cards::powers::{WarCryBuff, damage_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
-use crate::units::damage_guard::{ArrowGuard, DamageGuard, guarded_damage};
+use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, guarded_damage};
 use crate::units::decree_effects::{DecreeDamage, decree_damage};
 use crate::units::fx_budget::{DEATH_PRIORITY, ImpactFx, admit_impacts};
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
@@ -276,13 +276,13 @@ fn deliver_melee(mut swings: MessageReader<Swing>, mut strikes: MessageWriter<St
 pub fn apply_strikes(
     mut commands: Commands,
     mut strikes: MessageReader<Strike>,
-    attackers: Query<&UnitKind>,
+    attackers: Attackers,
     mut healths: Query<(&mut Health, Option<&DamageGuard>, Option<&ArrowGuard>)>,
 ) {
     for strike in strikes.read() {
         if let Ok((mut health, guard, arrow_guard)) = healths.get_mut(strike.target) {
-            let attacker = attackers.get(strike.attacker).ok().copied();
-            health.current -= guarded_damage(strike.damage, attacker, guard, arrow_guard);
+            let source = attackers.source(strike.attacker);
+            health.current -= guarded_damage(strike.damage, source, guard, arrow_guard);
             commands
                 .entity(strike.target)
                 .insert(LastAttacker(strike.attacker));
