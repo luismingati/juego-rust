@@ -138,10 +138,11 @@ pub enum UpgradeKind {
     Workshop,
     Lighthouse,
     Treasury,
+    Vault,
 }
 
 impl UpgradeKind {
-    pub const ALL: [UpgradeKind; 8] = [
+    pub const ALL: [UpgradeKind; 9] = [
         Self::Forge,
         Self::Banner,
         Self::Altar,
@@ -150,6 +151,7 @@ impl UpgradeKind {
         Self::Workshop,
         Self::Lighthouse,
         Self::Treasury,
+        Self::Vault,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -162,12 +164,13 @@ impl UpgradeKind {
             Self::Workshop => "Oficina",
             Self::Lighthouse => "Farol",
             Self::Treasury => "Tesouraria",
+            Self::Vault => "Cofre-forte",
         }
     }
 
     pub fn shape(self) -> AreaShape {
         match self {
-            Self::Forge | Self::Workshop => AreaShape::Cross,
+            Self::Forge | Self::Workshop | Self::Vault => AreaShape::Cross,
             Self::Banner => AreaShape::Row,
             Self::Altar => AreaShape::Diagonals,
             Self::Wall | Self::Lighthouse => AreaShape::Column,
@@ -185,6 +188,7 @@ impl UpgradeKind {
             Self::Workshop => "tiny_swords/UI Elements/UI Elements/Icons/Icon_10.png",
             Self::Lighthouse => "tiny_swords/Units/Blue Units/Archer/Arrow.png",
             Self::Treasury => "tiny_swords/UI Elements/UI Elements/Icons/Icon_03.png",
+            Self::Vault => "tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 6.png",
         }
     }
 }
@@ -231,6 +235,7 @@ pub struct UpgradeBoost {
     pub revives: u32,
     pub bounty: u32,
     pub heal: f32,
+    pub vaults: u32,
 }
 
 impl UpgradeBoost {
@@ -244,6 +249,7 @@ impl UpgradeBoost {
             UpgradeKind::Workshop => self.cadence += balance.workshop_cadence,
             UpgradeKind::Lighthouse => self.range += balance.lighthouse_range,
             UpgradeKind::Treasury => self.bounty += balance.treasury_bounty,
+            UpgradeKind::Vault => self.vaults += 1,
         }
         self
     }
@@ -269,6 +275,7 @@ impl UpgradeBoost {
             revives: self.revives + other.revives,
             bounty: self.bounty + other.bounty,
             heal: self.heal + other.heal,
+            vaults: self.vaults + other.vaults,
         }
     }
 

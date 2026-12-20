@@ -63,6 +63,7 @@ pub enum CardId {
     Workshop,
     Lighthouse,
     Treasury,
+    Vault,
     BloodPact,
     ExplosiveDeath,
     Recruitment,
@@ -71,6 +72,8 @@ pub enum CardId {
     Martyrs,
     Vanguard,
     Usury,
+    Mercenaries,
+    Pay,
     MartyrLegion,
     EternalRain,
     IronFortress,
@@ -79,7 +82,7 @@ pub enum CardId {
 }
 
 impl CardId {
-    pub const COUNT: usize = 36;
+    pub const COUNT: usize = 39;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -729,8 +732,8 @@ mod tests {
         assert_eq!(count(CardType::Construction), 12);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 2);
-        assert_eq!(count(CardType::Upgrade), 9);
-        assert_eq!(count(CardType::Decree), 8);
+        assert_eq!(count(CardType::Upgrade), 10);
+        assert_eq!(count(CardType::Decree), 10);
         let legendaries = catalog()
             .iter()
             .filter(|d| d.rarity == Rarity::Legendary)
