@@ -21,8 +21,10 @@ use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
 use crate::rounds::battle_report::{BattleReport, Hit};
 use crate::rounds::run_stats::{RunStats, TopDamage};
-use crate::rounds::waves::{Assault, EnemySpec, enemy_modifiers, plan_wave};
-use crate::rounds::{PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_assault};
+use crate::rounds::waves::{EnemySpec, enemy_modifiers, plan_wave};
+use crate::rounds::{
+    PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_wave_enemies,
+};
 use crate::ui::pointer::cursor_world;
 use crate::units::combat::Health;
 use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
@@ -53,7 +55,6 @@ impl Plugin for DebugPlugin {
             Ok("tribute") => Some(Demo::End(RunPhase::Defeat)),
             Ok("wall") => Some(Demo::Wall),
             Ok("clash") => Some(Demo::Clash),
-            Ok("fronts") => Some(Demo::Fronts),
             _ => None,
         };
         if std::env::var("JUEGO_DEMO").as_deref() == Ok("tribute") {
@@ -69,7 +70,7 @@ impl Plugin for DebugPlugin {
             .and_then(|f| f.parse().ok())
             .unwrap_or(match demo {
                 Some(Demo::Wave | Demo::Boss) => WAVE_CAPTURE_FRAME,
-                Some(Demo::Battle | Demo::Fronts) => u32::MAX - EXIT_DELAY,
+                Some(Demo::Battle) => u32::MAX - EXIT_DELAY,
                 Some(Demo::Chain) => CHAIN_CAPTURE_FRAME,
                 Some(Demo::Wall) => WALL_CAPTURE_FRAME,
                 Some(Demo::Clash) => CLASH_CAPTURE_FRAME,
@@ -100,7 +101,6 @@ impl Plugin for DebugPlugin {
                 time_battle_capture,
                 run_spoils_demo,
                 run_chain_demo,
-                run_fronts_demo,
             ),
         );
     }
@@ -121,7 +121,6 @@ enum Demo {
     Council,
     Wall,
     Clash,
-    Fronts,
 }
 
 fn council_demo_profile() -> Profile {
@@ -246,22 +245,6 @@ const BATTLE_DEMO_BOARD: [(Lot, ConstructionKind, u8); 6] = [
     (Lot::new(2, 0), ConstructionKind::Tower, 1),
     (Lot::new(1, 0), ConstructionKind::Barracks, 1),
 ];
-const FRONTS_CAPTURE_SECS: f32 = 4.0;
-const FRONTS_DEMO_CREST: u32 = 3;
-const FRONTS_DEMO_ROUND: u32 = 1;
-const FRONTS_DEMO_HEAVY: [UnitKind; 4] = [
-    UnitKind::Warrior,
-    UnitKind::Warrior,
-    UnitKind::Warrior,
-    UnitKind::Lancer,
-];
-const FRONTS_DEMO_LIGHT: [UnitKind; 2] = [UnitKind::Warrior, UnitKind::Warrior];
-const FRONTS_DEMO_BOARD: [(Lot, ConstructionKind, u8); 4] = [
-    (Lot::new(1, 1), ConstructionKind::Barracks, 2),
-    (Lot::new(1, 2), ConstructionKind::Lancery, 1),
-    (Lot::new(0, 1), ConstructionKind::Archery, 1),
-    (Lot::new(0, 2), ConstructionKind::Monastery, 1),
-];
 const OFFSCREEN_SIZE: UVec2 = UVec2::new(1280, 720);
 const END_DEMO_DEFEAT_ROUND: u32 = 9;
 const END_DEMO_CREST: u32 = 2;
@@ -281,7 +264,6 @@ const END_DEMO_DECREES: [Decree; 4] = [
     Decree::Fury,
     Decree::WarSpoils,
 ];
-const BOSS_DEMO_POINT: usize = 0;
 const BOSS_DEMO_ESCORT: [UnitKind; 5] = [
     UnitKind::Warrior,
     UnitKind::Warrior,
@@ -462,11 +444,10 @@ fn time_battle_capture(
     mut plan: ResMut<ScreenshotPlan>,
     mut battle_began: Local<Option<f32>>,
 ) {
-    let wait = match plan.demo {
-        Some(Demo::Battle) => BATTLE_CAPTURE_SECS,
-        Some(Demo::Fronts) => FRONTS_CAPTURE_SECS,
-        _ => return,
-    };
+    if plan.demo != Some(Demo::Battle) {
+        return;
+    }
+    let wait = BATTLE_CAPTURE_SECS;
     if *phase.get() != RunPhase::Battle {
         return;
     }
@@ -493,51 +474,6 @@ fn run_battle_demo(
     }
     round.round = BATTLE_DEMO_ROUND;
     schedule.plan = Some(plan_wave(BATTLE_DEMO_ROUND, &balance.waves, &mut rng));
-    start_battle.write(StartBattle);
-}
-
-fn run_fronts_demo(
-    mut commands: Commands,
-    plan: Res<ScreenshotPlan>,
-    balance: Res<Balance>,
-    grid: Res<Grid>,
-    mut loadout: ResMut<RunLoadout>,
-    mut board: ResMut<Board>,
-    mut schedule: ResMut<WaveSchedule>,
-    mut rng: ResMut<GameRng>,
-    mut start_battle: MessageWriter<StartBattle>,
-) {
-    if plan.demo != Some(Demo::Fronts) || plan.frame != COMBAT_DEMO_FRAME {
-        return;
-    }
-    loadout.crest = FRONTS_DEMO_CREST;
-    for (lot, kind, level) in FRONTS_DEMO_BOARD {
-        board.place(lot, Construction::at_level(kind, level));
-    }
-    let waves = loadout.crest_rules(&balance).waves(&balance.waves);
-    let mut wave = plan_wave(FRONTS_DEMO_ROUND, &waves, &mut rng);
-    let mut entries: Vec<usize> = wave.assaults.iter().map(|a| a.spawn_point).collect();
-    entries.sort();
-    entries.dedup();
-    for (entry, kinds) in entries
-        .into_iter()
-        .zip([FRONTS_DEMO_HEAVY.as_slice(), FRONTS_DEMO_LIGHT.as_slice()])
-    {
-        let assault = Assault {
-            spawn_point: entry,
-            units: kinds.iter().copied().map(EnemySpec::regular).collect(),
-        };
-        spawn_assault(
-            &mut commands,
-            &grid,
-            &balance,
-            wave.faction,
-            FRONTS_DEMO_ROUND,
-            &assault,
-        );
-    }
-    wave.assaults.clear();
-    schedule.plan = Some(wave);
     start_battle.write(StartBattle);
 }
 
@@ -627,20 +563,17 @@ fn run_boss_demo(
     }
     let boss = std::iter::once(EnemySpec::boss(balance.waves.boss_kind));
     let escort = BOSS_DEMO_ESCORT.into_iter().map(EnemySpec::elite);
-    let assault = Assault {
-        spawn_point: BOSS_DEMO_POINT,
-        units: boss.chain(escort).collect(),
-    };
+    let units: Vec<EnemySpec> = boss.chain(escort).collect();
     let round = balance.rounds.final_round;
-    let spawned = spawn_assault(
+    let spawned = spawn_wave_enemies(
         &mut commands,
         &grid,
         &balance,
         Faction::Black,
         round,
-        &assault,
+        &units,
     );
-    for ((enemy, pos), spec) in spawned.enemies.into_iter().zip(&assault.units) {
+    for ((enemy, pos), spec) in spawned.enemies.into_iter().zip(&units) {
         let scale = enemy_modifiers(*spec, round, &balance.waves).scale;
         commands.entity(enemy).insert(
             Transform::from_translation((pos + BOSS_DEMO_SHIFT).extend(0.0))

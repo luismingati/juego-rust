@@ -178,7 +178,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_front_is_shared_in_proportion_to_the_weight_of_each_assault() {
+    fn the_front_is_shared_in_proportion_to_the_weight_of_each_threat() {
         assert_eq!(share_by_weight(&[12.0, 6.0], 6), vec![4, 2]);
         assert_eq!(share_by_weight(&[3.0, 3.0, 3.0], 9), vec![3, 3, 3]);
         assert_eq!(share_by_weight(&[30.0, 10.0], 8), vec![6, 2]);
@@ -198,7 +198,7 @@ mod tests {
     }
 
     #[test]
-    fn every_assault_gets_a_unit_when_there_are_enough_troops() {
+    fn every_threat_gets_a_unit_when_there_are_enough_troops() {
         assert_eq!(share_by_weight(&[40.0, 1.0], 4), vec![3, 1]);
         assert_eq!(share_by_weight(&[40.0, 1.0, 1.0], 3), vec![1, 1, 1]);
         assert_eq!(share_by_weight(&[1.0, 40.0, 3.0], 2), vec![0, 1, 1]);
@@ -218,7 +218,7 @@ mod tests {
     };
 
     #[test]
-    fn assaults_on_different_lanes_are_distinct_threats() {
+    fn threats_on_different_lanes_are_distinct_threats() {
         let foes = [
             foe(100.0, 0.0, 3.0),
             foe(140.0, 30.0, 3.0),
@@ -231,7 +231,7 @@ mod tests {
     }
 
     #[test]
-    fn assaults_one_behind_the_other_on_the_same_lane_are_one_threat() {
+    fn threats_one_behind_the_other_on_the_same_lane_are_one_threat() {
         let foes = [
             foe(100.0, 0.0, 3.0),
             foe(900.0, 60.0, 3.0),
@@ -261,7 +261,7 @@ mod tests {
     }
 
     #[test]
-    fn each_troop_joins_the_nearest_assault_that_still_needs_it() {
+    fn each_troop_joins_the_nearest_threat_that_still_needs_it() {
         let centers = [Vec2::new(300.0, 400.0), Vec2::new(300.0, -400.0)];
         let recruits = [
             recruit(-60.0, None),
@@ -280,7 +280,7 @@ mod tests {
     }
 
     #[test]
-    fn troops_in_contact_stay_with_the_assault_they_are_fighting() {
+    fn troops_in_contact_stay_with_the_threat_they_are_fighting() {
         let centers = [Vec2::new(300.0, 400.0), Vec2::new(300.0, -400.0)];
         let recruits = [
             recruit(300.0, Some(1)),
@@ -337,7 +337,7 @@ mod tests {
         }
     }
 
-    fn two_assaults() -> Field {
+    fn two_threats() -> Field {
         let mut sim = sturdy();
         sim.spawn_castle();
         let front: Vec<Entity> = (7..13)
@@ -370,8 +370,8 @@ mod tests {
         units.iter().map(|u| sim.pos(*u)).sum::<Vec2>() / units.len() as f32
     }
 
-    fn facing(sim: &Sim, front: &[Entity], assault: &[Entity], other: &[Entity]) -> Vec<Entity> {
-        let (mine, theirs) = (center(sim, assault), center(sim, other));
+    fn facing(sim: &Sim, front: &[Entity], threat: &[Entity], other: &[Entity]) -> Vec<Entity> {
+        let (mine, theirs) = (center(sim, threat), center(sim, other));
         front
             .iter()
             .copied()
@@ -409,8 +409,8 @@ mod tests {
     }
 
     #[test]
-    fn two_assaults_split_the_front_with_more_weight_before_the_heavier() {
-        let mut field = two_assaults();
+    fn two_threats_split_the_front_with_more_weight_before_the_heavier() {
+        let mut field = two_threats();
         assert!(both_met(&mut field));
         let Field {
             sim,
@@ -433,7 +433,7 @@ mod tests {
 
     #[test]
     fn the_rear_stays_with_the_larger_group() {
-        let mut field = two_assaults();
+        let mut field = two_threats();
         assert!(both_met(&mut field));
         field.sim.run_secs(8.0);
         let Field {
@@ -475,8 +475,8 @@ mod tests {
     }
 
     #[test]
-    fn when_one_assault_ends_the_groups_gather_into_a_single_line() {
-        let mut field = two_assaults();
+    fn when_one_threat_ends_the_groups_gather_into_a_single_line() {
+        let mut field = two_threats();
         assert!(both_met(&mut field));
         field.sim.run_secs(2.0);
         assert!(!one_line(&field.sim, &field.front));

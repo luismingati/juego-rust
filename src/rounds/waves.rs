@@ -98,12 +98,9 @@ pub struct WaveBalance {
     pub yellow_roles: RoleShares,
     pub purple_roles: RoleShares,
     pub black_roles: RoleShares,
-    pub spawn_point_unlock_rounds: Vec<u32>,
-    pub units_per_assault: usize,
-    pub assault_interval_secs: f32,
-    pub max_alive_enemies: usize,
     pub gold_per_point: f32,
     pub budget_multiplier: f32,
+    pub unit_multiplier: f32,
 }
 
 impl Default for WaveBalance {
@@ -190,12 +187,9 @@ impl Default for WaveBalance {
                 besieger: 0.15,
                 runner: 0.15,
             },
-            spawn_point_unlock_rounds: vec![1, 6, 11],
-            units_per_assault: 6,
-            assault_interval_secs: 10.0,
-            max_alive_enemies: 80,
             gold_per_point: 1.0,
             budget_multiplier: 1.0,
+            unit_multiplier: 1.0,
         }
     }
 }
@@ -290,32 +284,21 @@ impl EnemySpec {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Assault {
-    pub spawn_point: usize,
-    pub units: Vec<EnemySpec>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct WavePlan {
     pub round: u32,
     pub faction: Faction,
     pub kind: WaveKind,
-    pub assaults: Vec<Assault>,
+    pub enemies: Vec<EnemySpec>,
     pub total_points: f32,
 }
 
 impl WavePlan {
     pub fn units(&self) -> impl Iterator<Item = &EnemySpec> {
-        self.assaults
-            .iter()
-            .flat_map(|assault| assault.units.iter())
+        self.enemies.iter()
     }
 
     pub fn unit_count(&self) -> usize {
-        self.assaults
-            .iter()
-            .map(|assault| assault.units.len())
-            .sum()
+        self.enemies.len()
     }
 }
 
@@ -410,15 +393,6 @@ pub fn composition_weights(
     }
 }
 
-pub fn active_spawn_points(round: u32, balance: &WaveBalance) -> usize {
-    balance
-        .spawn_point_unlock_rounds
-        .iter()
-        .filter(|unlock| round >= **unlock)
-        .count()
-        .max(1)
-}
-
 fn buy_enemies(
     budget: f32,
     weights: &[(UnitKind, f32)],
@@ -484,31 +458,18 @@ fn points_of(units: &[EnemySpec], balance: &WaveBalance) -> f32 {
     units.iter().map(|spec| enemy_points(*spec, balance)).sum()
 }
 
-fn split_into_assaults(
-    units: Vec<EnemySpec>,
-    spawn_points: usize,
-    balance: &WaveBalance,
-    rng: &mut GameRng,
-) -> Vec<Assault> {
-    if units.is_empty() {
-        return Vec::new();
+pub fn extra_unit_count(bought: usize, unit_multiplier: f32) -> usize {
+    (bought as f32 * (unit_multiplier - 1.0).max(0.0)).round() as usize
+}
+
+fn add_extra_units(units: &mut Vec<EnemySpec>, unit_multiplier: f32, rng: &mut GameRng) {
+    let regulars: Vec<EnemySpec> = units.iter().copied().filter(|spec| !spec.boss).collect();
+    if regulars.is_empty() {
+        return;
     }
-    let spawn_points = spawn_points.max(1);
-    let count = units
-        .len()
-        .div_ceil(balance.units_per_assault.max(1))
-        .max(spawn_points.min(units.len()));
-    let offset = rng.below(spawn_points);
-    let mut assaults: Vec<Assault> = (0..count)
-        .map(|index| Assault {
-            spawn_point: (offset + index) % spawn_points,
-            units: Vec::new(),
-        })
-        .collect();
-    for (index, spec) in units.into_iter().enumerate() {
-        assaults[index % count].units.push(spec);
+    for _ in 0..extra_unit_count(regulars.len(), unit_multiplier) {
+        units.push(regulars[rng.below(regulars.len())]);
     }
-    assaults
 }
 
 fn takes_a_role(spec: &EnemySpec) -> bool {
@@ -543,17 +504,10 @@ pub fn draw_roles(units: &[EnemySpec], shares: RoleShares, rng: &mut GameRng) ->
     roles
 }
 
-fn assign_roles(assaults: &mut [Assault], shares: RoleShares, rng: &mut GameRng) {
-    let units: Vec<EnemySpec> = assaults
-        .iter()
-        .flat_map(|assault| assault.units.iter().copied())
-        .collect();
-    let mut roles = draw_roles(&units, shares, rng).into_iter();
-    for spec in assaults
-        .iter_mut()
-        .flat_map(|assault| assault.units.iter_mut())
-    {
-        spec.role = roles.next().unwrap_or_default();
+fn assign_roles(units: &mut [EnemySpec], shares: RoleShares, rng: &mut GameRng) {
+    let roles = draw_roles(units, shares, rng);
+    for (spec, role) in units.iter_mut().zip(roles) {
+        spec.role = role;
     }
 }
 
@@ -580,21 +534,16 @@ pub fn plan_wave_for(
         balance,
         rng,
     ));
+    add_extra_units(&mut units, balance.unit_multiplier, rng);
     let total_points = points_of(&units, balance);
-    let mut assaults =
-        split_into_assaults(units, active_spawn_points(round, balance), balance, rng);
-    assign_roles(&mut assaults, balance.roles(faction), rng);
+    assign_roles(&mut units, balance.roles(faction), rng);
     WavePlan {
         round,
         faction,
         kind,
-        assaults,
+        enemies: units,
         total_points,
     }
-}
-
-pub fn assault_entry_delay(assault_index: usize, balance: &WaveBalance) -> f32 {
-    assault_index as f32 * balance.assault_interval_secs
 }
 
 pub fn enemy_health_multiplier(round: u32, balance: &WaveBalance) -> f32 {
@@ -637,20 +586,6 @@ pub fn enemy_faction(spec: EnemySpec, wave_faction: Faction) -> Faction {
     }
 }
 
-pub fn room_for_enemies(alive: usize, cap: usize) -> usize {
-    cap.saturating_sub(alive)
-}
-
-pub fn admit_assault(assault: &Assault, alive: usize, cap: usize) -> (Assault, Assault) {
-    let entering = room_for_enemies(alive, cap).min(assault.units.len());
-    let (now, later) = assault.units.split_at(entering);
-    let part = |units: &[EnemySpec]| Assault {
-        spawn_point: assault.spawn_point,
-        units: units.to_vec(),
-    };
-    (part(now), part(later))
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PreviewEntry {
     pub spec: EnemySpec,
@@ -662,7 +597,6 @@ pub struct WavePreview {
     pub round: u32,
     pub faction: Faction,
     pub entries: Vec<PreviewEntry>,
-    pub spawn_points: Vec<usize>,
     pub highlight: Option<PreviewHighlight>,
 }
 
@@ -698,14 +632,10 @@ pub fn wave_preview(plan: &WavePlan, balance: &WaveBalance) -> WavePreview {
         }
     }
     entries.sort_by_key(|entry| preview_order(&entry.spec));
-    let mut spawn_points: Vec<usize> = plan.assaults.iter().map(|g| g.spawn_point).collect();
-    spawn_points.sort_unstable();
-    spawn_points.dedup();
     WavePreview {
         round: plan.round,
         faction: plan.faction,
         entries,
-        spawn_points,
         highlight: preview_highlight(plan.round, balance),
     }
 }
@@ -895,49 +825,44 @@ mod tests {
     }
 
     #[test]
-    fn spawn_points_unlock_by_round() {
-        let b = balance();
-        for round in 1..=5 {
-            assert_eq!(active_spawn_points(round, &b), 1);
-        }
-        for round in 6..=10 {
-            assert_eq!(active_spawn_points(round, &b), 2);
-        }
-        for round in 11..=LAST_ROUND {
-            assert_eq!(active_spawn_points(round, &b), 3);
-        }
+    fn extra_units_are_a_rounded_share_of_the_bought_ones() {
+        assert_eq!(extra_unit_count(8, 1.0), 0);
+        assert_eq!(extra_unit_count(8, 1.25), 2);
+        assert_eq!(extra_unit_count(5, 1.25), 1);
+        assert_eq!(extra_unit_count(12, 1.25), 3);
+        assert_eq!(extra_unit_count(8, 0.5), 0);
     }
 
     #[test]
-    fn assaults_use_only_active_spawn_points() {
-        let b = balance();
+    fn unit_multiplier_adds_copies_of_the_wave_enemies() {
+        let base = balance();
+        let more = WaveBalance {
+            unit_multiplier: 1.25,
+            ..balance()
+        };
         for round in 1..=LAST_ROUND {
-            for seed in 0..10 {
-                let wave = plan(round, seed);
-                let active = active_spawn_points(round, &b);
-                for assault in &wave.assaults {
-                    assert!(assault.spawn_point < active);
-                    assert!(!assault.units.is_empty());
-                }
-                if wave.unit_count() >= active {
-                    for point in 0..active {
-                        assert!(wave.assaults.iter().any(|g| g.spawn_point == point));
-                    }
+            for seed in 0..5 {
+                let plain = plan_wave(round, &base, &mut GameRng::seeded(seed));
+                let crowded = plan_wave(round, &more, &mut GameRng::seeded(seed));
+                let regulars = plain.units().filter(|s| !s.boss).count();
+                assert_eq!(
+                    crowded.unit_count(),
+                    plain.unit_count() + extra_unit_count(regulars, 1.25),
+                    "round {round}"
+                );
+                assert_eq!(
+                    crowded.units().filter(|s| s.boss).count(),
+                    plain.units().filter(|s| s.boss).count()
+                );
+                for spec in crowded.units() {
+                    assert!(
+                        plain
+                            .units()
+                            .any(|s| s.without_role() == spec.without_role())
+                    );
                 }
             }
         }
-    }
-
-    #[test]
-    fn large_waves_are_split_into_spaced_assaults() {
-        let b = balance();
-        let wave = plan(13, 1);
-        assert!(wave.assaults.len() > 1);
-        for assault in &wave.assaults {
-            assert!(assault.units.len() <= b.units_per_assault);
-        }
-        assert_close(assault_entry_delay(0, &b), 0.0);
-        assert_close(assault_entry_delay(2, &b), 20.0);
     }
 
     #[test]
@@ -961,7 +886,7 @@ mod tests {
         let bosses: Vec<&EnemySpec> = wave.units().filter(|s| s.boss).collect();
         assert_eq!(bosses.len(), 1);
         assert_eq!(bosses[0].kind, UnitKind::Lancer);
-        assert!(wave.assaults[0].units.iter().any(|s| s.boss));
+        assert!(wave.enemies[0].boss);
         let escort_points = wave.total_points - b.boss_points;
         let escort_budget = round_budget(14, &b) * 0.6;
         assert!(escort_points <= escort_budget + 1e-3);
@@ -1004,11 +929,6 @@ mod tests {
     }
 
     #[test]
-    fn alive_enemy_cap_defaults_to_eighty() {
-        assert_eq!(balance().max_alive_enemies, 80);
-    }
-
-    #[test]
     fn preview_highlights_elite_and_boss() {
         let b = balance();
         assert_eq!(preview_highlight(5, &b), Some(PreviewHighlight::Elite));
@@ -1038,22 +958,6 @@ mod tests {
     }
 
     #[test]
-    fn assault_beyond_the_alive_cap_waits_for_room() {
-        let assault = Assault {
-            spawn_point: 1,
-            units: vec![EnemySpec::regular(UnitKind::Warrior); 6],
-        };
-        let (now, later) = admit_assault(&assault, 76, 80);
-        assert_eq!(now.units.len(), 4);
-        assert_eq!(later.units.len(), 2);
-        assert_eq!(later.spawn_point, 1);
-        let (now, later) = admit_assault(&assault, 0, 80);
-        assert_eq!((now.units.len(), later.units.len()), (6, 0));
-        let (now, later) = admit_assault(&assault, 85, 80);
-        assert_eq!((now.units.len(), later.units.len()), (0, 6));
-    }
-
-    #[test]
     fn preview_counts_every_planned_enemy() {
         let b = balance();
         for round in 1..=LAST_ROUND {
@@ -1070,14 +974,6 @@ mod tests {
             }
             assert_eq!(preview.highlight, preview_highlight(round, &b));
         }
-    }
-
-    #[test]
-    fn preview_lists_the_entry_points_in_use() {
-        let b = balance();
-        assert_eq!(wave_preview(&plan(3, 1), &b).spawn_points, vec![0]);
-        assert_eq!(wave_preview(&plan(7, 1), &b).spawn_points, vec![0, 1]);
-        assert_eq!(wave_preview(&plan(12, 1), &b).spawn_points, vec![0, 1, 2]);
     }
 
     fn role_share(faction: Faction, round: u32, role: Role) -> f32 {

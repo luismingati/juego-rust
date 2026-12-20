@@ -1065,18 +1065,14 @@ mod tests {
         enlist(&mut sim, archer, choice);
         let balance = sim.resource::<Balance>();
         let grid = sim.resource::<crate::core::grid::Grid>();
-        let assault = crate::rounds::waves::Assault {
-            spawn_point: 0,
-            units: vec![crate::rounds::waves::EnemySpec::regular(UnitKind::Warrior)],
-        };
         let mut commands = sim.world_mut().commands();
-        let spawned = crate::rounds::spawn_assault(
+        let spawned = crate::rounds::spawn_wave_enemies(
             &mut commands,
             &grid,
             &balance,
             crate::units::Faction::Red,
             1,
-            &assault,
+            &[crate::rounds::waves::EnemySpec::regular(UnitKind::Warrior)],
         );
         sim.world_mut().flush();
         let enemy = spawned.enemies[0].0;

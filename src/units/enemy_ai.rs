@@ -1056,18 +1056,14 @@ mod tests {
 
     fn spawn_boss(sim: &mut Sim, tile: IVec2) -> Entity {
         let balance = sim.resource::<Balance>();
-        let assault = crate::rounds::waves::Assault {
-            spawn_point: 0,
-            units: vec![crate::rounds::waves::EnemySpec::boss(UnitKind::Lancer)],
-        };
         let mut commands = sim.world_mut().commands();
-        let spawned = crate::rounds::spawn_assault(
+        let spawned = crate::rounds::spawn_wave_enemies(
             &mut commands,
             &Grid::default(),
             &balance,
             crate::units::Faction::Black,
             15,
-            &assault,
+            &[crate::rounds::waves::EnemySpec::boss(UnitKind::Lancer)],
         );
         sim.world_mut().flush();
         let boss = spawned.enemies[0].0;
