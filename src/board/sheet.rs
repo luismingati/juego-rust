@@ -573,6 +573,30 @@ mod tests {
     }
 
     #[test]
+    fn third_specializations_show_up_in_the_title() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        let lot = Lot::new(0, 0);
+        let decrees = Decrees::default();
+        let balance = Balance::default();
+        for (kind, choice, title) in [
+            (
+                ConstructionKind::Barracks,
+                Specialization::RoyalGuard,
+                "Quartel · Nível 3 · Guarda real",
+            ),
+            (
+                ConstructionKind::Tower,
+                Specialization::Watchtower,
+                "Torre · Nível 3 · Torre de vigia",
+            ),
+        ] {
+            board.place(lot, Construction::specialized(kind, choice));
+            let sheet = building_sheet(&board, &decrees, lot, &balance).expect("sheet");
+            assert_eq!(sheet.title(), title);
+        }
+    }
+
+    #[test]
     fn houses_and_recruitment_add_up_as_troops() {
         let mut board = Board::new(UVec2::new(3, 3));
         board.place(Lot::new(1, 1), Construction::new(ConstructionKind::Lancery));
@@ -627,6 +651,26 @@ mod tests {
             refinement: RefinementSlot::Chosen(refinement),
             ..Construction::at_level(kind, 2)
         }
+    }
+
+    #[test]
+    fn a_transformed_building_shows_its_legendary_in_the_title() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        let lot = Lot::new(1, 1);
+        board.place(
+            lot,
+            Construction {
+                refinement: RefinementSlot::Chosen(Refinement::Reach),
+                ..Construction::specialized(ConstructionKind::Archery, Specialization::FireArrows)
+            },
+        );
+        board.transform(lot, Fusion::EternalRain);
+        let balance = Balance::default();
+        let sheet = building_sheet(&board, &Decrees::default(), lot, &balance).expect("sheet");
+        assert_eq!(
+            sheet.title(),
+            "Chuva eterna · Arquearia · Nível 3 · Alcance longo · Flechas de fogo"
+        );
     }
 
     #[test]
@@ -865,7 +909,7 @@ mod tests {
     }
 
     #[test]
-    fn a_transformed_building_shows_its_legendary_in_the_title() {
+    fn the_kings_treasure_names_the_market_in_the_sheet() {
         let mut board = Board::new(UVec2::new(3, 3));
         let lot = Lot::new(1, 1);
         board.place(lot, Construction::at_level(ConstructionKind::Market, 3));

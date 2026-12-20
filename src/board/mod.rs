@@ -18,6 +18,7 @@ use crate::world::map::{TILE, tile_to_world};
 
 pub mod cathedral;
 pub mod influence;
+pub mod legendaries;
 pub mod levels;
 pub mod refinements;
 pub mod sheet;
@@ -43,6 +44,7 @@ impl Plugin for BoardPlugin {
             levels::LevelsPlugin,
             refinements::RefinementsPlugin,
             specializations::SpecializationsPlugin,
+            legendaries::LegendariesPlugin,
             cathedral::CathedralPlugin,
         ));
     }

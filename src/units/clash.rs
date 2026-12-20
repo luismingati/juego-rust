@@ -10,6 +10,9 @@ use crate::rounds::waves::EnemySpec;
 use crate::units::{Path, Team, Unit, UnitKind};
 use crate::world::map::{TILE, walkable_rect};
 
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct ClashWeightFactor(pub f32);
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClashBalance {
     pub warrior_weight: f32,
@@ -269,6 +272,7 @@ type BodyQuery<'a> = (
     &'a UnitKind,
     Option<&'a WaveEnemy>,
     Option<&'a UpgradeBoost>,
+    Option<&'a ClashWeightFactor>,
     Has<Path>,
 );
 
@@ -281,15 +285,18 @@ pub fn resolve_bodies(
 ) {
     let mut found: Vec<(Entity, Body)> = query
         .iter()
-        .map(|(entity, transform, team, kind, wave, boost, moving)| {
-            let body = Body {
-                team: *team,
-                pos: transform.translation.truncate(),
-                weight: boosted_weight(&balance.clash, *kind, wave.map(|w| w.spec), boost),
-                moving,
-            };
-            (entity, body)
-        })
+        .map(
+            |(entity, transform, team, kind, wave, boost, factor, moving)| {
+                let base = boosted_weight(&balance.clash, *kind, wave.map(|w| w.spec), boost);
+                let body = Body {
+                    team: *team,
+                    pos: transform.translation.truncate(),
+                    weight: base * factor.map_or(1.0, |f| f.0),
+                    moving,
+                };
+                (entity, body)
+            },
+        )
         .collect();
     found.sort_by_key(|(entity, _)| *entity);
     let bodies: Vec<Body> = found.iter().map(|(_, body)| *body).collect();

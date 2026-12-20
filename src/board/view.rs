@@ -101,7 +101,7 @@ const BADGE_HEIGHT: f32 = 50.0;
 const BADGE_PADDING: f32 = 54.0;
 const BADGE_CHAR_WIDTH: f32 = 14.5;
 const BADGE_CORNER_SCALE: f32 = 0.5;
-const LEGENDARY_TINT: Color = Color::srgb(0.86, 0.68, 1.0);
+const LEGENDARY_TINT: Color = Color::srgb(0.86, 0.66, 1.0);
 const RIBBON_CAPS: [f32; 4] = [98.0, 0.0, 97.0, 0.0];
 
 pub fn level_label(level: u8) -> Option<&'static str> {
@@ -124,18 +124,20 @@ pub fn specialization_tag(specialization: Specialization) -> &'static str {
         Specialization::Blessing => "Bênção",
         Specialization::Incendiary => "Incêndio",
         Specialization::RapidFire => "Rápida",
+        Specialization::RoyalGuard => "Guarda",
+        Specialization::Hunters => "Caçadores",
+        Specialization::HuntingArrows => "Caça",
+        Specialization::Reliquary => "Relíquia",
+        Specialization::Watchtower => "Vigia",
     }
 }
 
 pub fn board_badge(construction: Construction) -> Option<String> {
     let level = level_label(construction.level)?;
-    let tag = construction
-        .legendary
-        .map(Fusion::name)
-        .or(construction.specialization.map(specialization_tag));
-    Some(match tag {
-        Some(tag) => format!("{level} · {tag}"),
-        None => level.to_string(),
+    let headline = construction.legendary.map_or(level, Fusion::name);
+    Some(match construction.specialization {
+        Some(specialization) => format!("{headline} · {}", specialization_tag(specialization)),
+        None => headline.to_string(),
     })
 }
 
@@ -252,8 +254,9 @@ fn attach_board_building_sprites(
         let mut entity = commands.entity(entity);
         entity.insert((sprite, anchor, YSort));
         if let Some(label) = board_badge(building.construction) {
-            let specialized = building.construction.specialization.is_some()
-                || building.construction.legendary.is_some();
+            let construction = building.construction;
+            let specialized =
+                construction.specialization.is_some() || construction.legendary.is_some();
             entity.with_children(|badge| {
                 badge
                     .spawn((
@@ -361,13 +364,20 @@ mod tests {
     }
 
     #[test]
-    fn a_transformed_building_wears_its_legendary_name_and_a_purple_tint() {
-        let mut cathedral =
-            Construction::specialized(ConstructionKind::Monastery, Specialization::Blessing);
-        assert_eq!(building_tint(cathedral), Color::WHITE);
-        cathedral.legendary = Some(Fusion::Cathedral);
-        assert_eq!(board_badge(cathedral).as_deref(), Some("III · Catedral"));
-        assert_ne!(building_tint(cathedral), Color::WHITE);
+    fn a_transformed_building_shows_its_legendary_and_a_purple_tint() {
+        let fire = Construction::specialized(ConstructionKind::Archery, Specialization::FireArrows);
+        assert_eq!(building_tint(fire), Color::WHITE);
+        let rain = Construction {
+            legendary: Some(Fusion::EternalRain),
+            ..fire
+        };
+        assert_eq!(board_badge(rain).as_deref(), Some("Chuva eterna · Fogo"));
+        assert_ne!(building_tint(rain), Color::WHITE);
+        let fortress = Construction {
+            legendary: Some(Fusion::IronFortress),
+            ..Construction::at_level(ConstructionKind::Barracks, 3)
+        };
+        assert_eq!(board_badge(fortress).as_deref(), Some("Fortaleza de ferro"));
     }
 
     #[test]

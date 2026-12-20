@@ -48,7 +48,7 @@ pub fn awaiting_choice(phase: RunPhase, board: &Board) -> Option<(Lot, Construct
 fn specialization_choices(
     phase: RunPhase,
     board: &Board,
-) -> Option<(Lot, Construction, [Specialization; 2])> {
+) -> Option<(Lot, Construction, [Specialization; 3])> {
     let (lot, construction) = awaiting_choice(phase, board)?;
     let options = specialization_options(construction.kind)?;
     Some((lot, construction, options))
@@ -154,7 +154,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pending_archery_offers_its_two_specializations() {
+    fn a_pending_archery_offers_its_three_specializations() {
         let mut board = Board::starting();
         board.place(
             Lot::new(0, 0),
@@ -168,7 +168,10 @@ mod tests {
             .iter()
             .map(|option| option.name.as_str())
             .collect();
-        assert_eq!(names, ["Flechas de fogo", "Flechas perfurantes"]);
+        assert_eq!(
+            names,
+            ["Flechas de fogo", "Flechas perfurantes", "Flechas de caça"]
+        );
         assert_eq!(specialization_offer(RunPhase::Battle, &board), None);
     }
 
@@ -186,6 +189,13 @@ mod tests {
                 specialization: Specialization::PiercingArrows,
             })
         );
-        assert_eq!(picked_specialization(RunPhase::Planning, &board, 2), None);
+        assert_eq!(
+            picked_specialization(RunPhase::Planning, &board, 2),
+            Some(ChooseSpecialization {
+                lot: Lot::new(0, 0),
+                specialization: Specialization::HuntingArrows,
+            })
+        );
+        assert_eq!(picked_specialization(RunPhase::Planning, &board, 3), None);
     }
 }
