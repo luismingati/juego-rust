@@ -416,7 +416,7 @@ pub fn building_sheet(
         level: construction.level,
         specialization: construction.specialization,
         refinement: construction.refinement.chosen().map(Refinement::name),
-        legendary: None,
+        legendary: construction.legendary.map(Fusion::name),
         sources: origin_lots(&effects),
         effects,
     })
@@ -627,6 +627,26 @@ mod tests {
             refinement: RefinementSlot::Chosen(refinement),
             ..Construction::at_level(kind, 2)
         }
+    }
+
+    #[test]
+    fn a_transformed_building_shows_its_legendary_in_the_title() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        let lot = Lot::new(1, 1);
+        board.place(
+            lot,
+            Construction {
+                refinement: RefinementSlot::Chosen(Refinement::Reach),
+                ..Construction::specialized(ConstructionKind::Archery, Specialization::FireArrows)
+            },
+        );
+        board.transform(lot, Fusion::EternalRain);
+        let balance = Balance::default();
+        let sheet = building_sheet(&board, &Decrees::default(), lot, &balance).expect("sheet");
+        assert_eq!(
+            sheet.title(),
+            "Chuva eterna · Arquearia · Nível 3 · Alcance longo · Flechas de fogo"
+        );
     }
 
     #[test]

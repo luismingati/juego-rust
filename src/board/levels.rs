@@ -1,3 +1,4 @@
+use crate::board::legendaries::LegendaryBalance;
 use bevy::prelude::*;
 
 use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_LEVEL};
@@ -214,6 +215,7 @@ pub struct ConstructionBalance {
     pub tower_damage_by_level: [f32; MAX_LEVEL as usize],
     pub move_price: u32,
     pub specializations: SpecializationBalance,
+    pub legendaries: LegendaryBalance,
 }
 
 impl Default for ConstructionBalance {
@@ -224,6 +226,7 @@ impl Default for ConstructionBalance {
             tower_damage_by_level: [1.0, 1.4, 1.8],
             move_price: 15,
             specializations: SpecializationBalance::default(),
+            legendaries: LegendaryBalance::default(),
         }
     }
 }
