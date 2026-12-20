@@ -1,3 +1,4 @@
+use crate::board::legendaries::LegendaryBalance;
 use bevy::prelude::*;
 
 use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_LEVEL};
@@ -35,6 +36,11 @@ pub enum Specialization {
     Blessing,
     Incendiary,
     RapidFire,
+    RoyalGuard,
+    Hunters,
+    HuntingArrows,
+    Reliquary,
+    Watchtower,
 }
 
 impl Specialization {
@@ -50,6 +56,11 @@ impl Specialization {
             Self::Blessing => "Bênção",
             Self::Incendiary => "Torre incendiária",
             Self::RapidFire => "Torre rápida",
+            Self::RoyalGuard => "Guarda real",
+            Self::Hunters => "Caçadores",
+            Self::HuntingArrows => "Flechas de caça",
+            Self::Reliquary => "Relicário",
+            Self::Watchtower => "Torre de vigia",
         }
     }
 
@@ -65,18 +76,25 @@ impl Specialization {
             Self::Blessing => "Aliados perto dos monges causam mais dano",
             Self::Incendiary => "Flechas da torre queimam em área",
             Self::RapidFire => "A torre atira no dobro da velocidade",
+            Self::RoyalGuard => "Os guerreiros empurram com muito mais Peso no Choque de linhas",
+            Self::Hunters => "Os lanceiros perseguem Corredores e causam dano dobrado neles",
+            Self::HuntingArrows => "Abates dos arqueiros rendem ouro extra",
+            Self::Reliquary => {
+                "Monges mortos disparam o Mártires duas vezes; sem ele, curam em volta"
+            }
+            Self::Watchtower => "A torre causa dano dobrado em Sitiantes",
         }
     }
 }
 
-pub fn specialization_options(kind: ConstructionKind) -> Option<[Specialization; 2]> {
+pub fn specialization_options(kind: ConstructionKind) -> Option<[Specialization; 3]> {
     use Specialization::*;
     match kind {
-        ConstructionKind::Archery => Some([FireArrows, PiercingArrows]),
-        ConstructionKind::Barracks => Some([Shieldbearers, Berserkers]),
-        ConstructionKind::Lancery => Some([LongSpears, Charge]),
-        ConstructionKind::Monastery => Some([AreaHeal, Blessing]),
-        ConstructionKind::Tower => Some([Incendiary, RapidFire]),
+        ConstructionKind::Archery => Some([FireArrows, PiercingArrows, HuntingArrows]),
+        ConstructionKind::Barracks => Some([Shieldbearers, Berserkers, RoyalGuard]),
+        ConstructionKind::Lancery => Some([LongSpears, Charge, Hunters]),
+        ConstructionKind::Monastery => Some([AreaHeal, Blessing, Reliquary]),
+        ConstructionKind::Tower => Some([Incendiary, RapidFire, Watchtower]),
         ConstructionKind::Market | ConstructionKind::House => None,
     }
 }
@@ -181,6 +199,12 @@ pub struct SpecializationBalance {
     pub incendiary_radius: f32,
     pub incendiary_damage: f32,
     pub rapid_fire_interval: f32,
+    pub royal_guard_weight: f32,
+    pub hunter_runner_damage: f32,
+    pub hunting_arrows_gold: u32,
+    pub reliquary_heal: f32,
+    pub reliquary_radius: f32,
+    pub watchtower_besieger_damage: f32,
 }
 
 impl Default for SpecializationBalance {
@@ -203,6 +227,12 @@ impl Default for SpecializationBalance {
             incendiary_radius: 1.25 * TILE,
             incendiary_damage: 0.7,
             rapid_fire_interval: 0.5,
+            royal_guard_weight: 3.0,
+            hunter_runner_damage: 2.0,
+            hunting_arrows_gold: 2,
+            reliquary_heal: 20.0,
+            reliquary_radius: 2.0 * TILE,
+            watchtower_besieger_damage: 2.0,
         }
     }
 }
@@ -214,6 +244,7 @@ pub struct ConstructionBalance {
     pub tower_damage_by_level: [f32; MAX_LEVEL as usize],
     pub move_price: u32,
     pub specializations: SpecializationBalance,
+    pub legendaries: LegendaryBalance,
 }
 
 impl Default for ConstructionBalance {
@@ -224,6 +255,7 @@ impl Default for ConstructionBalance {
             tower_damage_by_level: [1.0, 1.4, 1.8],
             move_price: 15,
             specializations: SpecializationBalance::default(),
+            legendaries: LegendaryBalance::default(),
         }
     }
 }
@@ -322,7 +354,7 @@ mod tests {
     }
 
     #[test]
-    fn every_troop_building_and_the_tower_offer_two_specializations() {
+    fn every_troop_building_and_the_tower_offer_three_specializations() {
         let mut seen = Vec::new();
         for kind in ConstructionKind::ALL {
             let expected = kind.troop().is_some() || kind == ConstructionKind::Tower;
@@ -334,7 +366,37 @@ mod tests {
                 seen.push(choice);
             }
         }
-        assert_eq!(seen.len(), 10);
+        assert_eq!(seen.len(), 15);
+    }
+
+    #[test]
+    fn the_third_option_bridges_to_another_mechanic() {
+        let third = |kind| specialization_options(kind).map(|options| options[2]);
+        assert_eq!(
+            third(ConstructionKind::Barracks),
+            Some(Specialization::RoyalGuard)
+        );
+        assert_eq!(
+            third(ConstructionKind::Lancery),
+            Some(Specialization::Hunters)
+        );
+        assert_eq!(
+            third(ConstructionKind::Archery),
+            Some(Specialization::HuntingArrows)
+        );
+        assert_eq!(
+            third(ConstructionKind::Monastery),
+            Some(Specialization::Reliquary)
+        );
+        assert_eq!(
+            third(ConstructionKind::Tower),
+            Some(Specialization::Watchtower)
+        );
+        assert_eq!(Specialization::RoyalGuard.name(), "Guarda real");
+        assert_eq!(Specialization::Hunters.name(), "Caçadores");
+        assert_eq!(Specialization::HuntingArrows.name(), "Flechas de caça");
+        assert_eq!(Specialization::Reliquary.name(), "Relicário");
+        assert_eq!(Specialization::Watchtower.name(), "Torre de vigia");
     }
 
     #[test]

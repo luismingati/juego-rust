@@ -3,6 +3,20 @@ use bevy::prelude::*;
 use crate::units::ai::nearest_within;
 use crate::world::map::TILE;
 
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RunnerHunter;
+
+pub fn hunted_runner(
+    hunter: bool,
+    from: Vec2,
+    sight: f32,
+    runners: &[(Entity, Vec2)],
+) -> Option<Entity> {
+    hunter
+        .then(|| nearest_within(from, sight, runners.iter().copied()))
+        .flatten()
+}
+
 pub const FLANK_CLEARANCE_RADII: f32 = 2.5;
 pub const FLANK_DEPTH: f32 = 2.0 * TILE;
 
@@ -299,6 +313,19 @@ mod tests {
             runner_in_reach(from, 30.0, false, false, front, &[runner]),
             None
         );
+    }
+
+    #[test]
+    fn only_hunters_go_after_the_nearest_runner_in_sight() {
+        let near = (entity(1), Vec2::new(100.0, 0.0));
+        let far = (entity(2), Vec2::new(300.0, 0.0));
+        let runners = [far, near];
+        assert_eq!(
+            hunted_runner(true, Vec2::ZERO, 400.0, &runners),
+            Some(near.0)
+        );
+        assert_eq!(hunted_runner(false, Vec2::ZERO, 400.0, &runners), None);
+        assert_eq!(hunted_runner(true, Vec2::ZERO, 50.0, &runners), None);
     }
 
     #[test]
