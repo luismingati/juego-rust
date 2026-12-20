@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind};
 use crate::board::levels::Specialization;
 use crate::board::refinements::{
-    RefinementBalance, RefinementSlot, construction_boost, refinement_troops,
+    RefinementBalance, RefinementSlot, construction_boost, housing_troops, refinement_troops,
 };
 use crate::buildings::tower::TowerGun;
 use crate::cards::fusions::Fusion;
@@ -371,19 +371,14 @@ pub fn cross(board: &Board, lot: Lot) -> impl Iterator<Item = Lot> + '_ {
     })
 }
 
-pub fn houses_around(board: &Board, lot: Lot) -> u32 {
-    cross(board, lot)
-        .filter_map(|near| board.construction(near))
-        .filter(|c| c.kind == ConstructionKind::House)
-        .map(|c| c.level as u32)
-        .sum()
-}
-
 pub fn market_income(board: &Board, balance: &BoardBalance) -> u32 {
     board
         .constructions()
         .filter(|(_, c)| c.kind == ConstructionKind::Market)
-        .map(|(_, c)| c.level as u32 * balance.market_income)
+        .map(|(_, c)| {
+            c.level as u32 * balance.market_income
+                + refinements::refinement_income(c, &balance.refinements)
+        })
         .sum()
 }
 
@@ -475,7 +470,7 @@ pub struct Squad {
 pub fn squad_for(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<Squad> {
     let construction = board.construction(lot)?;
     let kind = construction.kind.troop()?;
-    let housing = houses_around(board, lot) * balance.house_bonus;
+    let housing = housing_troops(board, lot, balance);
     let refined = refinement_troops(construction, &balance.refinements);
     Some(Squad {
         kind,
