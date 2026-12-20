@@ -138,10 +138,11 @@ pub enum UpgradeKind {
     Workshop,
     Lighthouse,
     Treasury,
+    Sanctuary,
 }
 
 impl UpgradeKind {
-    pub const ALL: [UpgradeKind; 8] = [
+    pub const ALL: [UpgradeKind; 9] = [
         Self::Forge,
         Self::Banner,
         Self::Altar,
@@ -150,6 +151,7 @@ impl UpgradeKind {
         Self::Workshop,
         Self::Lighthouse,
         Self::Treasury,
+        Self::Sanctuary,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -162,6 +164,7 @@ impl UpgradeKind {
             Self::Workshop => "Oficina",
             Self::Lighthouse => "Farol",
             Self::Treasury => "Tesouraria",
+            Self::Sanctuary => "Santuário",
         }
     }
 
@@ -170,7 +173,7 @@ impl UpgradeKind {
             Self::Forge | Self::Workshop => AreaShape::Cross,
             Self::Banner => AreaShape::Row,
             Self::Altar => AreaShape::Diagonals,
-            Self::Wall | Self::Lighthouse => AreaShape::Column,
+            Self::Wall | Self::Lighthouse | Self::Sanctuary => AreaShape::Column,
             Self::Graveyard | Self::Treasury => AreaShape::Ring,
         }
     }
@@ -185,6 +188,7 @@ impl UpgradeKind {
             Self::Workshop => "tiny_swords/UI Elements/UI Elements/Icons/Icon_10.png",
             Self::Lighthouse => "tiny_swords/Units/Blue Units/Archer/Arrow.png",
             Self::Treasury => "tiny_swords/UI Elements/UI Elements/Icons/Icon_03.png",
+            Self::Sanctuary => "tiny_swords/UI Elements/UI Elements/Icons/Icon_06.png",
         }
     }
 }
@@ -201,6 +205,7 @@ pub struct UpgradeBalance {
     pub lighthouse_range: f32,
     pub treasury_bounty: u32,
     pub revives_per_step: usize,
+    pub sanctuary_damage: f32,
 }
 
 impl Default for UpgradeBalance {
@@ -216,6 +221,7 @@ impl Default for UpgradeBalance {
             lighthouse_range: 0.25,
             treasury_bounty: 2,
             revives_per_step: 8,
+            sanctuary_damage: 0.25,
         }
     }
 }
@@ -231,6 +237,7 @@ pub struct UpgradeBoost {
     pub revives: u32,
     pub bounty: u32,
     pub heal: f32,
+    pub shield_damage: f32,
 }
 
 impl UpgradeBoost {
@@ -244,6 +251,7 @@ impl UpgradeBoost {
             UpgradeKind::Workshop => self.cadence += balance.workshop_cadence,
             UpgradeKind::Lighthouse => self.range += balance.lighthouse_range,
             UpgradeKind::Treasury => self.bounty += balance.treasury_bounty,
+            UpgradeKind::Sanctuary => self.shield_damage += balance.sanctuary_damage,
         }
         self
     }
@@ -269,6 +277,7 @@ impl UpgradeBoost {
             revives: self.revives + other.revives,
             bounty: self.bounty + other.bounty,
             heal: self.heal + other.heal,
+            shield_damage: self.shield_damage + other.shield_damage,
         }
     }
 

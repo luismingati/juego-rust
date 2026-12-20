@@ -174,7 +174,14 @@ mod tests {
         );
         assert_eq!(
             cards_of(Archetype::Healing),
-            [CardId::Monastery, CardId::DivineHeal, CardId::Altar]
+            [
+                CardId::Monastery,
+                CardId::DivineHeal,
+                CardId::Altar,
+                CardId::Sanctuary,
+                CardId::Aegis,
+                CardId::Retribution
+            ]
         );
         assert_eq!(cards_of(Archetype::Gold), [CardId::Market, CardId::Usury]);
     }

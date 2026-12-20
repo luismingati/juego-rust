@@ -28,10 +28,12 @@ pub enum Decree {
     Martyrs,
     Vanguard,
     Usury,
+    Aegis,
+    Retribution,
 }
 
 impl Decree {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 10;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -41,6 +43,8 @@ impl Decree {
         Self::Martyrs,
         Self::Vanguard,
         Self::Usury,
+        Self::Aegis,
+        Self::Retribution,
     ];
 
     pub fn card(self) -> CardId {
@@ -53,6 +57,8 @@ impl Decree {
             Self::Martyrs => CardId::Martyrs,
             Self::Vanguard => CardId::Vanguard,
             Self::Usury => CardId::Usury,
+            Self::Aegis => CardId::Aegis,
+            Self::Retribution => CardId::Retribution,
         }
     }
 
@@ -113,6 +119,9 @@ pub struct DecreeBalance {
     pub martyr_radius: f32,
     pub vanguard_health_bonus: f32,
     pub usury_interest_cap_bonus: u32,
+    pub aegis_shield_cap: f32,
+    pub retribution_damage: f32,
+    pub retribution_radius: f32,
 }
 
 impl Default for DecreeBalance {
@@ -130,6 +139,9 @@ impl Default for DecreeBalance {
             martyr_radius: 2.5 * TILE,
             vanguard_health_bonus: 1.0,
             usury_interest_cap_bonus: 5,
+            aegis_shield_cap: 0.5,
+            retribution_damage: 1.0,
+            retribution_radius: 1.6 * TILE,
         }
     }
 }
@@ -173,6 +185,14 @@ pub fn explosion_damage(decrees: &Decrees, balance: &DecreeBalance) -> f32 {
 
 pub fn martyr_heal(decrees: &Decrees, balance: &DecreeBalance) -> f32 {
     decrees.count(Decree::Martyrs) as f32 * balance.martyr_heal
+}
+
+pub fn aegis_cap(decrees: &Decrees, balance: &DecreeBalance) -> f32 {
+    decrees.count(Decree::Aegis) as f32 * balance.aegis_shield_cap
+}
+
+pub fn retribution_damage(absorbed: f32, decrees: &Decrees, balance: &DecreeBalance) -> f32 {
+    absorbed * decrees.count(Decree::Retribution) as f32 * balance.retribution_damage
 }
 
 pub fn decree_dealable(card: CardId) -> bool {

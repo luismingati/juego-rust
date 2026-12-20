@@ -101,7 +101,8 @@ impl CardPrices {
             | CardId::Altar
             | CardId::Wall
             | CardId::Workshop
-            | CardId::Lighthouse => self.upgrade,
+            | CardId::Lighthouse
+            | CardId::Sanctuary => self.upgrade,
             CardId::BloodPact
             | CardId::ExplosiveDeath
             | CardId::Recruitment
@@ -109,7 +110,9 @@ impl CardPrices {
             | CardId::Fury
             | CardId::Martyrs
             | CardId::Vanguard
-            | CardId::Usury => self.decree,
+            | CardId::Usury
+            | CardId::Aegis
+            | CardId::Retribution => self.decree,
             CardId::MartyrLegion
             | CardId::EternalRain
             | CardId::IronFortress

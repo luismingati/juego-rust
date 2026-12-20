@@ -24,6 +24,7 @@ pub mod fx_budget;
 pub mod role;
 pub mod runner;
 pub mod separation;
+pub mod shield;
 pub mod side;
 pub mod siege;
 pub mod spatial;

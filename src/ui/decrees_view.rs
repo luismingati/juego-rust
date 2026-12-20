@@ -57,6 +57,11 @@ pub fn decree_art(decree: Decree) -> CardArt {
         Decree::Usury => {
             CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png")
         }
+        Decree::Aegis => CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_06.png"),
+        Decree::Retribution => CardArt::frame(
+            "tiny_swords/Particle FX/Explosion_02.png",
+            [436.0, 52.0, 524.0, 140.0],
+        ),
     }
 }
 

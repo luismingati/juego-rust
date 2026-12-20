@@ -259,6 +259,13 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Abates das tropas no Anel dão +2 de ouro",
     )
     .marked(Archetype::Kill),
+    upgrade(
+        CardId::Sanctuary,
+        UpgradeKind::Sanctuary,
+        Uncommon,
+        "Tropas na Coluna com Escudo causam +25% de dano",
+    )
+    .marked(Archetype::Healing),
     decree(
         CardId::BloodPact,
         Uncommon,
@@ -306,6 +313,20 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "A primeira tropa de cada Esquadrão tem vida em dobro",
     ),
     decree(CardId::Usury, Uncommon, "Usura", "Teto de Juros maior").marked(Archetype::Gold),
+    decree(
+        CardId::Aegis,
+        Uncommon,
+        "Égide",
+        "A cura que sobra vira Escudo, até metade da vida",
+    )
+    .marked(Archetype::Healing),
+    decree(
+        CardId::Retribution,
+        Rare,
+        "Retribuição",
+        "O Escudo que quebra causa em área o dano que absorveu",
+    )
+    .marked(Archetype::Healing),
     legendary(
         CardId::MartyrLegion,
         Fusion::MartyrLegion,

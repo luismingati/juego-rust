@@ -8,7 +8,8 @@ use crate::board::refinements::{
 };
 use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
 use crate::cards::decrees::{
-    Decree, DecreeBalance, Decrees, blood_pact_factor, explosion_damage, martyr_heal,
+    Decree, DecreeBalance, Decrees, aegis_cap, blood_pact_factor, explosion_damage, martyr_heal,
+    retribution_damage,
 };
 use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
@@ -79,6 +80,9 @@ pub enum SheetAttribute {
     DamagePerLoss,
     DeathBlast,
     DeathHeal,
+    ShieldedDamage,
+    ShieldCap,
+    ShieldBlast,
 }
 
 impl SheetAttribute {
@@ -100,6 +104,9 @@ impl SheetAttribute {
             Self::DamagePerLoss => "Dano por baixa",
             Self::DeathBlast => "Explosão na morte",
             Self::DeathHeal => "Cura na morte",
+            Self::ShieldedDamage => "Dano com Escudo",
+            Self::ShieldCap => "Escudo da cura que sobra",
+            Self::ShieldBlast => "Explosão do Escudo que quebra",
         }
     }
 
@@ -113,7 +120,10 @@ impl SheetAttribute {
             | Self::Healing
             | Self::LeaderHealth
             | Self::WoundedDamage
-            | Self::DamagePerLoss => percent(total),
+            | Self::DamagePerLoss
+            | Self::ShieldedDamage => percent(total),
+            Self::ShieldCap => format!("até {}% da vida", (total * 100.0).round() as i32),
+            Self::ShieldBlast => format!("{}% do absorvido", (total * 100.0).round() as i32),
             Self::Regen => format!("+{}/s", total.round() as i32),
             Self::ArrowDamage => format!("-{}%", (total * 100.0).round() as i32),
             Self::DeathBlast | Self::DeathHeal => format!("{}", total.round() as i32),
@@ -134,6 +144,7 @@ fn upgrade_attribute(kind: UpgradeKind) -> SheetAttribute {
         UpgradeKind::Workshop => SheetAttribute::Cadence,
         UpgradeKind::Lighthouse => SheetAttribute::Range,
         UpgradeKind::Treasury => SheetAttribute::Bounty,
+        UpgradeKind::Sanctuary => SheetAttribute::ShieldedDamage,
     }
 }
 
@@ -322,6 +333,8 @@ fn squad_decrees(troop: UnitKind) -> Vec<(Decree, SheetAttribute)> {
         (Decree::Fury, SheetAttribute::WoundedDamage),
         (Decree::BloodPact, SheetAttribute::DamagePerLoss),
         (Decree::ExplosiveDeath, SheetAttribute::DeathBlast),
+        (Decree::Aegis, SheetAttribute::ShieldCap),
+        (Decree::Retribution, SheetAttribute::ShieldBlast),
     ];
     if troop == UnitKind::Monk {
         decrees.push((Decree::Martyrs, SheetAttribute::DeathHeal));
@@ -345,6 +358,8 @@ fn decree_total(attribute: SheetAttribute, decrees: &Decrees, balance: &DecreeBa
         SheetAttribute::DamagePerLoss => blood_pact_factor(1, decrees, balance) - 1.0,
         SheetAttribute::DeathBlast => explosion_damage(decrees, balance),
         SheetAttribute::DeathHeal => martyr_heal(decrees, balance),
+        SheetAttribute::ShieldCap => aegis_cap(decrees, balance),
+        SheetAttribute::ShieldBlast => retribution_damage(1.0, decrees, balance),
         _ => 0.0,
     }
 }
@@ -380,6 +395,7 @@ fn fill_totals(
             arrow_reduction(board, lot, &balance.board.refinements),
         ),
         (SheetAttribute::Healing, boost.heal),
+        (SheetAttribute::ShieldedDamage, boost.shield_damage),
     ];
     for (attribute, total) in totals {
         list.set_total(attribute, total);
@@ -390,6 +406,8 @@ fn fill_totals(
         SheetAttribute::DamagePerLoss,
         SheetAttribute::DeathBlast,
         SheetAttribute::DeathHeal,
+        SheetAttribute::ShieldCap,
+        SheetAttribute::ShieldBlast,
     ] {
         list.set_total(
             attribute,
@@ -486,6 +504,9 @@ pub fn upgrade_effect(kind: UpgradeKind, balance: &UpgradeBalance) -> String {
         UpgradeKind::Workshop => format!("{} de cadência", percent(balance.workshop_cadence)),
         UpgradeKind::Lighthouse => format!("{} de alcance", percent(balance.lighthouse_range)),
         UpgradeKind::Treasury => format!("+{} de ouro por abate", balance.treasury_bounty),
+        UpgradeKind::Sanctuary => {
+            format!("{} de dano com Escudo", percent(balance.sanctuary_damage))
+        }
     }
 }
 
@@ -1047,6 +1068,7 @@ mod tests {
                 "+25% de cadência",
                 "+25% de alcance",
                 "+2 de ouro por abate",
+                "+25% de dano com Escudo",
             ]
         );
     }

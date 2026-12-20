@@ -598,9 +598,10 @@ mod tests {
                 .count();
             deadly as f32 / 20_000.0
         };
-        assert!((death_share(Archetypes::default()) - 3.0 / 8.0).abs() < 0.015);
+        let decrees = Decree::COUNT as f32;
+        assert!((death_share(Archetypes::default()) - 3.0 / decrees).abs() < 0.015);
         let owning = death_share(Archetypes::with(&[Archetype::Death]));
-        assert!((owning - 6.0 / 11.0).abs() < 0.015, "{owning}");
+        assert!((owning - 6.0 / (decrees + 3.0)).abs() < 0.015, "{owning}");
     }
 
     #[test]
