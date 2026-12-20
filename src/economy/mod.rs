@@ -6,6 +6,7 @@ use crate::meta::relics::loadout_effects;
 use crate::rounds::restart::RunSetup;
 
 pub mod bounty;
+pub mod hoard;
 pub mod interest;
 
 pub struct EconomyPlugin;
@@ -15,7 +16,7 @@ impl Plugin for EconomyPlugin {
         app.init_resource::<Treasury>()
             .add_systems(Startup, fill_starting_gold)
             .add_systems(RunSetup, fill_starting_gold);
-        app.add_plugins(bounty::BountyPlugin);
+        app.add_plugins((bounty::BountyPlugin, hoard::HoardPlugin));
     }
 }
 

@@ -5,6 +5,7 @@ use crate::board::levels::ConstructionBalance;
 use crate::buildings::BuildingKind;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
+use crate::economy::hoard::HoardBalance;
 use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
 use crate::meta::relics::RelicBalance;
@@ -101,7 +102,8 @@ impl CardPrices {
             | CardId::Altar
             | CardId::Wall
             | CardId::Workshop
-            | CardId::Lighthouse => self.upgrade,
+            | CardId::Lighthouse
+            | CardId::Vault => self.upgrade,
             CardId::BloodPact
             | CardId::ExplosiveDeath
             | CardId::Recruitment
@@ -109,7 +111,9 @@ impl CardPrices {
             | CardId::Fury
             | CardId::Martyrs
             | CardId::Vanguard
-            | CardId::Usury => self.decree,
+            | CardId::Usury
+            | CardId::Mercenaries
+            | CardId::Pay => self.decree,
             CardId::MartyrLegion
             | CardId::EternalRain
             | CardId::IronFortress
@@ -203,6 +207,7 @@ pub struct Balance {
     pub enemy_replan_secs: f32,
     pub decrees: DecreeBalance,
     pub limits: BattleLimits,
+    pub hoard: HoardBalance,
     pub speed: SpeedBalance,
     pub relics: RelicBalance,
     pub crests: CrestBalance,
@@ -295,6 +300,7 @@ impl Default for Balance {
             enemy_replan_secs: 0.5,
             decrees: DecreeBalance::default(),
             limits: BattleLimits::default(),
+            hoard: HoardBalance::default(),
             speed: SpeedBalance::default(),
             relics: RelicBalance::default(),
             crests: CrestBalance::default(),

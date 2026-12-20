@@ -259,6 +259,13 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Abates das tropas no Anel dão +2 de ouro",
     )
     .marked(Archetype::Kill),
+    upgrade(
+        CardId::Vault,
+        UpgradeKind::Vault,
+        Uncommon,
+        "Ouro guardado conta em dobro em Mercenários e Soldo na Cruz",
+    )
+    .marked(Archetype::Gold),
     decree(
         CardId::BloodPact,
         Uncommon,
@@ -306,6 +313,20 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "A primeira tropa de cada Esquadrão tem vida em dobro",
     ),
     decree(CardId::Usury, Uncommon, "Usura", "Teto de Juros maior").marked(Archetype::Gold),
+    decree(
+        CardId::Mercenaries,
+        Uncommon,
+        "Mercenários",
+        "+1% de dano das tropas a cada 10 de ouro guardado, até +50%",
+    )
+    .marked(Archetype::Gold),
+    decree(
+        CardId::Pay,
+        Rare,
+        "Soldo",
+        "+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3",
+    )
+    .marked(Archetype::Gold),
     legendary(
         CardId::MartyrLegion,
         Fusion::MartyrLegion,
