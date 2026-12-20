@@ -3,13 +3,12 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::Board;
-use crate::board::refinements::refined_interest_cap;
-use crate::cards::decrees::{Decrees, interest_cap};
+use crate::cards::decrees::Decrees;
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
+use crate::economy::interest::{InterestCap, InterestForecast, round_interest};
 use crate::meta::loadout::RunLoadout;
-use crate::meta::relics::loadout_effects;
-use crate::rounds::{PauseState, RunPhase, treasure_interest_cap};
+use crate::rounds::{PauseState, RoundState, RunPhase};
 use crate::ui::kit::{Icon, Skin, bold_text, icon, skin_image_scaled};
 use crate::ui::pointer::BlocksWorldPointer;
 
@@ -106,11 +105,11 @@ fn press_pause_button(
     }
 }
 
-pub fn gold_label(gold: u32, interest: u32) -> String {
-    if interest == 0 {
-        gold.to_string()
-    } else {
-        format!("{gold} (+{interest})")
+pub fn gold_label(gold: u32, forecast: InterestForecast) -> String {
+    let interest = forecast.amount;
+    match forecast.ceiling {
+        InterestCap::Limit(limit) => format!("{gold} (+{interest}/{limit})"),
+        InterestCap::NoLimit => format!("{gold} (+{interest}, sem teto)"),
     }
 }
 
@@ -120,20 +119,18 @@ fn update_resource_bar(
     decrees: Res<Decrees>,
     loadout: Res<RunLoadout>,
     board: Res<Board>,
+    round: Res<RoundState>,
     mut labels: Query<&mut Text, With<GoldLabel>>,
 ) {
-    let cap = treasure_interest_cap(
-        &board,
-        interest_cap(&decrees, &balance.decrees)
-            + loadout.lineage.interest_cap_bonus(&balance.lineages)
-            + refined_interest_cap(&board, &balance.board.refinements),
-    );
-    let expected = loadout_effects(&loadout, &balance).interest(
+    let forecast = round_interest(
         treasury.gold,
-        balance.rounds.interest_step,
-        cap,
+        round.round,
+        &decrees,
+        &board,
+        &loadout,
+        &balance,
     );
-    let wanted = gold_label(treasury.gold, expected);
+    let wanted = gold_label(treasury.gold, forecast);
     for mut text in &mut labels {
         if text.0 != wanted {
             text.0 = wanted.clone();
@@ -158,8 +155,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gold_label_shows_the_expected_interest() {
-        assert_eq!(gold_label(120, 5), "120 (+5)");
-        assert_eq!(gold_label(7, 0), "7");
+    fn gold_label_shows_the_expected_interest_and_the_cap_of_the_round() {
+        let capped = |amount, limit| InterestForecast {
+            amount,
+            ceiling: InterestCap::Limit(limit),
+        };
+        assert_eq!(gold_label(120, capped(6, 6)), "120 (+6/6)");
+        assert_eq!(gold_label(47, capped(4, 15)), "47 (+4/15)");
+        assert_eq!(gold_label(7, capped(0, 6)), "7 (+0/6)");
+    }
+
+    #[test]
+    fn gold_label_says_there_is_no_cap_with_the_kings_treasure() {
+        let forecast = InterestForecast {
+            amount: 62,
+            ceiling: InterestCap::NoLimit,
+        };
+        assert_eq!(gold_label(620, forecast), "620 (+62, sem teto)");
     }
 }

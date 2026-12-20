@@ -112,7 +112,6 @@ pub struct DecreeBalance {
     pub martyr_heal: f32,
     pub martyr_radius: f32,
     pub vanguard_health_bonus: f32,
-    pub base_interest_cap: u32,
     pub usury_interest_cap_bonus: u32,
 }
 
@@ -130,14 +129,13 @@ impl Default for DecreeBalance {
             martyr_heal: 45.0,
             martyr_radius: 2.5 * TILE,
             vanguard_health_bonus: 1.0,
-            base_interest_cap: 5,
             usury_interest_cap_bonus: 5,
         }
     }
 }
 
-pub fn interest_cap(decrees: &Decrees, balance: &DecreeBalance) -> u32 {
-    balance.base_interest_cap + decrees.count(Decree::Usury) * balance.usury_interest_cap_bonus
+pub fn usury_interest_cap(decrees: &Decrees, balance: &DecreeBalance) -> u32 {
+    decrees.count(Decree::Usury) * balance.usury_interest_cap_bonus
 }
 
 pub fn recruited(squad: Squad, decrees: &Decrees, balance: &DecreeBalance) -> Squad {
@@ -236,11 +234,11 @@ mod tests {
     #[test]
     fn usury_raises_the_interest_cap() {
         let b = balance();
-        assert_eq!(interest_cap(&Decrees::default(), &b), 5);
-        assert_eq!(interest_cap(&Decrees::with(&[Decree::Usury]), &b), 10);
+        assert_eq!(usury_interest_cap(&Decrees::default(), &b), 0);
+        assert_eq!(usury_interest_cap(&Decrees::with(&[Decree::Usury]), &b), 5);
         assert_eq!(
-            interest_cap(&Decrees::with(&[Decree::Usury, Decree::Usury]), &b),
-            15
+            usury_interest_cap(&Decrees::with(&[Decree::Usury, Decree::Usury]), &b),
+            10
         );
     }
 
@@ -382,8 +380,8 @@ mod tests {
             .insert_resource(Decrees::with(&[Decree::Usury]));
         let balance = sim.resource::<Balance>().decrees;
         assert_eq!(
-            interest_cap(&decrees(&sim), &balance),
-            balance.base_interest_cap + balance.usury_interest_cap_bonus
+            usury_interest_cap(&decrees(&sim), &balance),
+            balance.usury_interest_cap_bonus
         );
     }
 

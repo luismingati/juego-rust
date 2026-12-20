@@ -2,12 +2,10 @@ use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
 use crate::board::refinements::pending_decision;
-use crate::board::refinements::refined_interest_cap;
 use crate::board::{Board, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
-use crate::cards::decrees::{Decrees, interest_cap};
-use crate::cards::fusions::Fusion;
+use crate::cards::decrees::Decrees;
 use crate::cards::powers::UsePower;
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
@@ -15,6 +13,7 @@ use crate::core::grid::{Grid, tile_center};
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
+use crate::economy::interest::round_interest;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
@@ -141,6 +140,8 @@ pub struct RoundBalance {
     pub spoils_secs: f32,
     pub leak_per_point: f32,
     pub interest_step: u32,
+    pub interest_base_cap: u32,
+    pub interest_cap_per_round: u32,
     pub red_reward_gold: u32,
     pub yellow_reward_gold: u32,
     pub reward_gold_per_round: u32,
@@ -154,6 +155,8 @@ impl Default for RoundBalance {
             spoils_secs: 6.0,
             leak_per_point: 15.0,
             interest_step: 10,
+            interest_base_cap: 5,
+            interest_cap_per_round: 1,
             red_reward_gold: 10,
             yellow_reward_gold: 20,
             reward_gold_per_round: 2,
@@ -246,18 +249,6 @@ pub struct WaveEnemy {
 pub struct UnscaledHealth;
 
 pub const ENTRY_TILE: IVec2 = IVec2::new(36, 10);
-
-pub fn interest(gold: u32, step: u32, cap: u32) -> u32 {
-    gold.checked_div(step).unwrap_or(0).min(cap)
-}
-
-pub fn treasure_interest_cap(board: &Board, cap: u32) -> u32 {
-    if board.has_legendary(Fusion::KingsTreasure) {
-        u32::MAX
-    } else {
-        cap
-    }
-}
 
 pub fn leak_damage(
     remaining: impl IntoIterator<Item = EnemySpec>,
@@ -406,16 +397,15 @@ pub fn begin_spoils(
 ) {
     let rounds = &balance.rounds;
     let effects = loadout_effects(&loadout, &balance);
-    round_gold.interest = effects.interest(
+    round_gold.interest = round_interest(
         treasury.gold,
-        rounds.interest_step,
-        treasure_interest_cap(
-            &board,
-            interest_cap(&decrees, &balance.decrees)
-                + loadout.lineage.interest_cap_bonus(&balance.lineages)
-                + refined_interest_cap(&board, &balance.board.refinements),
-        ),
-    );
+        round.round,
+        &decrees,
+        &board,
+        &loadout,
+        &balance,
+    )
+    .amount;
     round_gold.income = effects.fixed_income(rounds.round_income);
     round_gold.market = market_income(&board, &balance.board);
     round_gold.reward = choice.gold_reward_for(round.round);
@@ -607,7 +597,6 @@ fn discard<M: Message>(mut messages: ResMut<Messages<M>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{Construction, ConstructionKind, Lot};
     use crate::core::sim::Sim;
     use crate::rounds::enemy_choice::ChooseFaction;
     use crate::units::UnitKind;
@@ -665,28 +654,6 @@ mod tests {
         assert!(!spoils_finished(2.0, false));
         assert!(spoils_finished(2.0, true));
         assert!(spoils_finished(0.0, false));
-    }
-
-    #[test]
-    fn interest_pays_one_per_ten_saved_up_to_the_cap() {
-        assert_eq!(interest(0, 10, 5), 0);
-        assert_eq!(interest(9, 10, 5), 0);
-        assert_eq!(interest(10, 10, 5), 1);
-        assert_eq!(interest(47, 10, 5), 4);
-        assert_eq!(interest(50, 10, 5), 5);
-        assert_eq!(interest(500, 10, 5), 5);
-        assert_eq!(interest(500, 10, 8), 8);
-        assert_eq!(interest(500, 0, 5), 0);
-    }
-
-    #[test]
-    fn the_kings_treasure_lets_interest_pass_the_cap() {
-        let mut board = Board::default();
-        let market = Lot::new(0, 0);
-        board.place(market, Construction::at_level(ConstructionKind::Market, 3));
-        assert_eq!(interest(500, 10, treasure_interest_cap(&board, 5)), 5);
-        board.transform(market, Fusion::KingsTreasure);
-        assert_eq!(interest(500, 10, treasure_interest_cap(&board, 5)), 50);
     }
 
     #[test]
@@ -871,7 +838,7 @@ mod tests {
         assert_eq!(phase(&sim), RunPhase::Spoils);
         let paid = sim.resource::<RoundGold>();
         assert_eq!(paid.income, 40);
-        assert_eq!(paid.interest, interest(before + paid.from_kills, 10, 5));
+        assert_eq!(paid.interest, ((before + paid.from_kills) / 10).min(6));
         assert_eq!(gold(&sim), before + paid.total());
         sim.world_mut().write_message(ChooseFaction { option: 0 });
         sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning);
