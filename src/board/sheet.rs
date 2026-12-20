@@ -3,7 +3,8 @@ use bevy::prelude::*;
 use crate::board::influence::{AreaShape, UpgradeBalance, UpgradeKind, area_lots, upgrade_sources};
 use crate::board::levels::Specialization;
 use crate::board::refinements::{
-    Refinement, construction_boost, house_area, houses_affecting, housing_troops, refinement_troops,
+    Refinement, RefinementBalance, construction_boost, house_area, houses_affecting,
+    housing_troops, refinement_troops,
 };
 use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
 use crate::cards::decrees::{
@@ -71,7 +72,7 @@ pub enum SheetAttribute {
     Regen,
     Revives,
     Bounty,
-    Weight,
+    ArrowDamage,
     Healing,
     LeaderHealth,
     WoundedDamage,
@@ -92,7 +93,7 @@ impl SheetAttribute {
             Self::Regen => "Regeneração",
             Self::Revives => "Retornos",
             Self::Bounty => "Ouro por abate",
-            Self::Weight => "Peso",
+            Self::ArrowDamage => "Dano de flechas",
             Self::Healing => "Cura",
             Self::LeaderHealth => "Vida do líder",
             Self::WoundedDamage => "Dano ferido",
@@ -114,8 +115,9 @@ impl SheetAttribute {
             | Self::WoundedDamage
             | Self::DamagePerLoss => percent(total),
             Self::Regen => format!("+{}/s", total.round() as i32),
+            Self::ArrowDamage => format!("-{}%", (total * 100.0).round() as i32),
             Self::DeathBlast | Self::DeathHeal => format!("{}", total.round() as i32),
-            Self::Troops | Self::Revives | Self::Bounty | Self::Weight => {
+            Self::Troops | Self::Revives | Self::Bounty => {
                 format!("+{}", total.round() as i32)
             }
         }
@@ -291,7 +293,7 @@ fn refinement_attribute(refinement: Refinement) -> Option<SheetAttribute> {
     match refinement {
         Refinement::ExtraTroop => Some(SheetAttribute::Troops),
         Refinement::Health => Some(SheetAttribute::Health),
-        Refinement::Weight => Some(SheetAttribute::Weight),
+        Refinement::ShieldWall => Some(SheetAttribute::ArrowDamage),
         Refinement::Damage => Some(SheetAttribute::Damage),
         Refinement::Cadence => Some(SheetAttribute::Cadence),
         Refinement::Reach => Some(SheetAttribute::Range),
@@ -373,7 +375,10 @@ fn fill_totals(
         (SheetAttribute::Regen, boost.regen),
         (SheetAttribute::Revives, boost.revives as f32),
         (SheetAttribute::Bounty, boost.bounty as f32),
-        (SheetAttribute::Weight, boost.weight),
+        (
+            SheetAttribute::ArrowDamage,
+            arrow_reduction(board, lot, &balance.board.refinements),
+        ),
         (SheetAttribute::Healing, boost.heal),
     ];
     for (attribute, total) in totals {
@@ -390,6 +395,16 @@ fn fill_totals(
             attribute,
             decree_total(attribute, decrees, &balance.decrees),
         );
+    }
+}
+
+fn arrow_reduction(board: &Board, lot: Lot, balance: &RefinementBalance) -> f32 {
+    let walled = board.construction(lot).is_some_and(|construction| {
+        construction.refinement.chosen() == Some(Refinement::ShieldWall)
+    });
+    match walled {
+        true => balance.shield_wall_arrow_reduction,
+        false => 0.0,
     }
 }
 
@@ -748,12 +763,15 @@ mod tests {
         );
         let sheet = building_sheet(&board, &Decrees::default(), lot, &balance).expect("sheet");
         assert_eq!(sheet.effect_lines()[0], "Tropas +1 Reforço");
-        board.place(lot, refined(ConstructionKind::Barracks, Refinement::Weight));
+        board.place(
+            lot,
+            refined(ConstructionKind::Barracks, Refinement::ShieldWall),
+        );
         let sheet = building_sheet(&board, &Decrees::default(), lot, &balance).expect("sheet");
         assert!(
             sheet
                 .effect_lines()
-                .contains(&"Peso +2 Muralha de escudos".to_string())
+                .contains(&"Dano de flechas -50% Muralha de escudos".to_string())
         );
     }
 

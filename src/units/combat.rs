@@ -7,6 +7,7 @@ use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
 use crate::units::battle_fx::{MAX_LIVE_EFFECTS, has_room};
+use crate::units::damage_guard::{ArrowGuard, DamageGuard, guarded_damage};
 use crate::units::decree_effects::{DecreeDamage, decree_damage};
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
 use crate::world::map::Footprint;
@@ -275,11 +276,13 @@ fn deliver_melee(mut swings: MessageReader<Swing>, mut strikes: MessageWriter<St
 pub fn apply_strikes(
     mut commands: Commands,
     mut strikes: MessageReader<Strike>,
-    mut healths: Query<&mut Health>,
+    attackers: Query<&UnitKind>,
+    mut healths: Query<(&mut Health, Option<&DamageGuard>, Option<&ArrowGuard>)>,
 ) {
     for strike in strikes.read() {
-        if let Ok(mut health) = healths.get_mut(strike.target) {
-            health.current -= strike.damage;
+        if let Ok((mut health, guard, arrow_guard)) = healths.get_mut(strike.target) {
+            let attacker = attackers.get(strike.attacker).ok().copied();
+            health.current -= guarded_damage(strike.damage, attacker, guard, arrow_guard);
             commands
                 .entity(strike.target)
                 .insert(LastAttacker(strike.attacker));

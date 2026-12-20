@@ -15,6 +15,7 @@ pub mod backline;
 pub mod battle_fx;
 pub mod clash;
 pub mod combat;
+pub mod damage_guard;
 pub mod decree_effects;
 pub mod enemy_ai;
 pub mod enemy_line;

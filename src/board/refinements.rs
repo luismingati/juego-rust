@@ -41,7 +41,7 @@ impl RefinementSlot {
 pub enum Refinement {
     ExtraTroop,
     Health,
-    Weight,
+    ShieldWall,
     Damage,
     Cadence,
     Reach,
@@ -59,7 +59,7 @@ impl Refinement {
         match self {
             Self::ExtraTroop => "Reforço",
             Self::Health => "Armadura",
-            Self::Weight => "Muralha de escudos",
+            Self::ShieldWall => "Muralha de escudos",
             Self::Damage => "Fio afiado",
             Self::Cadence => "Ritmo",
             Self::Reach => "Alcance longo",
@@ -86,7 +86,10 @@ pub fn refinement_text(
         }
         Refinement::ExtraTroop => format!("+{} tropa no Esquadrão", balance.extra_troops),
         Refinement::Health => format!("+{}% de vida", percent(balance.health)),
-        Refinement::Weight => format!("+{} de Peso no choque", balance.weight.round() as i32),
+        Refinement::ShieldWall => format!(
+            "{}% menos dano de arqueiros",
+            percent(balance.shield_wall_arrow_reduction)
+        ),
         Refinement::Damage => format!("+{}% de dano", percent(balance.damage)),
         Refinement::Cadence => format!("+{}% de cadência", percent(balance.cadence)),
         Refinement::Reach => format!("+{}% de alcance", percent(balance.reach_for(kind))),
@@ -108,7 +111,7 @@ pub fn refinement_text(
 pub fn refinement_set(kind: ConstructionKind) -> Option<[Refinement; 3]> {
     use Refinement::*;
     match kind {
-        ConstructionKind::Barracks => Some([ExtraTroop, Health, Weight]),
+        ConstructionKind::Barracks => Some([ExtraTroop, Health, ShieldWall]),
         ConstructionKind::Lancery => Some([ExtraTroop, Damage, Reach]),
         ConstructionKind::Archery => Some([ExtraTroop, Cadence, Reach]),
         ConstructionKind::Monastery => Some([ExtraTroop, Healing, Reach]),
@@ -172,7 +175,7 @@ pub fn refine(construction: Construction, choice: Refinement) -> Option<Construc
 pub struct RefinementBalance {
     pub extra_troops: u32,
     pub health: f32,
-    pub weight: f32,
+    pub shield_wall_arrow_reduction: f32,
     pub damage: f32,
     pub cadence: f32,
     pub reach: f32,
@@ -190,7 +193,7 @@ impl Default for RefinementBalance {
         Self {
             extra_troops: 1,
             health: 0.2,
-            weight: 2.0,
+            shield_wall_arrow_reduction: 0.5,
             damage: 0.2,
             cadence: 0.2,
             reach: 0.2,
@@ -219,10 +222,6 @@ pub fn refinement_boost(construction: Construction, balance: &RefinementBalance)
     match construction.refinement.chosen() {
         Some(Refinement::Health) => UpgradeBoost {
             health: balance.health,
-            ..none
-        },
-        Some(Refinement::Weight) => UpgradeBoost {
-            weight: balance.weight,
             ..none
         },
         Some(Refinement::Damage) => UpgradeBoost {
@@ -383,7 +382,7 @@ mod tests {
         use Refinement::*;
         assert_eq!(
             refinement_set(ConstructionKind::Barracks),
-            Some([ExtraTroop, Health, Weight])
+            Some([ExtraTroop, Health, ShieldWall])
         );
         assert_eq!(
             refinement_set(ConstructionKind::Lancery),
@@ -491,14 +490,14 @@ mod tests {
         assert_eq!(refinement_boost(tower, &balance).range, 0.2);
         let monastery = chosen(ConstructionKind::Monastery, Refinement::Healing);
         assert_eq!(refinement_boost(monastery, &balance).heal, 0.25);
-        let barracks = chosen(ConstructionKind::Barracks, Refinement::Weight);
-        assert_eq!(refinement_boost(barracks, &balance).weight, 2.0);
+        let barracks = chosen(ConstructionKind::Barracks, Refinement::ShieldWall);
+        assert!(refinement_boost(barracks, &balance).is_empty());
         let troop = chosen(ConstructionKind::Barracks, Refinement::ExtraTroop);
         assert!(refinement_boost(troop, &balance).is_empty());
         assert_eq!(refinement_troops(troop, &balance), 1);
         assert_eq!(refinement_troops(barracks, &balance), 0);
         let offered = Construction {
-            refinement: RefinementSlot::Offered([Refinement::Health, Refinement::Weight]),
+            refinement: RefinementSlot::Offered([Refinement::Health, Refinement::ShieldWall]),
             ..Construction::at_level(ConstructionKind::Barracks, 2)
         };
         assert!(refinement_boost(offered, &balance).is_empty());
@@ -667,6 +666,7 @@ mod tests {
         use crate::economy::bounty::RoundGold;
         use crate::rounds::{StartBattle, WaveEnemy};
         use crate::units::combat::Health;
+        use crate::units::damage_guard::ArrowGuard;
 
         fn planning_sim() -> Sim {
             let mut sim = Sim::new_run();
@@ -726,7 +726,7 @@ mod tests {
             let picked = if pair.contains(&Refinement::Health) {
                 Refinement::Health
             } else {
-                Refinement::Weight
+                Refinement::ShieldWall
             };
             send(
                 &mut sim,
@@ -738,19 +738,22 @@ mod tests {
             assert_eq!(pending_refinement(&sim.resource::<Board>()), None);
             send(&mut sim, StartBattle);
             assert_eq!(phase(&sim), RunPhase::Battle);
-            let boosts: Vec<UpgradeBoost> = sim
+            let troops: Vec<(UpgradeBoost, Option<ArrowGuard>)> = sim
                 .world_mut()
-                .query::<(&UpgradeBoost, &SquadMember)>()
+                .query::<(&UpgradeBoost, Option<&ArrowGuard>, &SquadMember)>()
                 .iter(sim.world())
-                .filter(|(_, member)| member.lot == center)
-                .map(|(boost, _)| *boost)
+                .filter(|(_, _, member)| member.lot == center)
+                .map(|(boost, guard, _)| (*boost, guard.copied()))
                 .collect();
-            assert!(!boosts.is_empty());
+            assert!(!troops.is_empty());
             let balance = RefinementBalance::default();
-            for boost in boosts {
+            for (boost, guard) in troops {
                 match picked {
-                    Refinement::Health => assert!(boost.health >= balance.health),
-                    _ => assert!(boost.weight >= balance.weight),
+                    Refinement::Health => {
+                        assert!(boost.health >= balance.health);
+                        assert_eq!(guard, None);
+                    }
+                    _ => assert_eq!(guard, Some(ArrowGuard(balance.shield_wall_arrow_reduction))),
                 }
             }
         }
