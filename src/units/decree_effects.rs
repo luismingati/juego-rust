@@ -13,11 +13,13 @@ use crate::core::balance::Balance;
 use crate::economy::hoard::{Hoard, mercenary_factor};
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
+use crate::units::combat::shield_blow;
 use crate::units::combat::{CombatStep, EffectLifetime, Health, UnitDied, in_range};
 use crate::units::fx_budget::{ImpactFx, admit_impacts};
 use crate::units::kills::{Blow, KillClaim, KillCredit, kill_credit};
+use crate::units::shield::{Shield, ShieldBroken, sanctuary_factor};
 use crate::units::spatial::SpatialGrid;
-use crate::units::troops::{TroopHealing, healed};
+use crate::units::troops::TroopHealing;
 use crate::units::{Team, Unit, UnitKind};
 use crate::world::sprites::{Sheet, y_sort_z};
 
@@ -258,6 +260,7 @@ fn empower_troops(
             Entity,
             &Team,
             &Health,
+            &Shield,
             Option<&UpgradeBoost>,
             Option<&mut DecreeDamage>,
         ),
@@ -265,13 +268,14 @@ fn empower_troops(
     >,
 ) {
     let pact = blood_pact_factor(tally.allied_deaths, &decrees, &balance.decrees);
-    for (entity, team, health, boost, bonus) in &mut troops {
+    for (entity, team, health, shield, boost, bonus) in &mut troops {
         if *team != Team::Player {
             continue;
         }
         let vaults = boost.map_or(0, |boost| boost.vaults);
         let factor = pact
             * fury_factor(*health, &decrees, &balance.decrees)
+            * sanctuary_factor(*shield, boost)
             * mercenary_factor(hoard.gold, vaults, &decrees, &balance.hoard);
         match bonus {
             Some(mut bonus) if bonus.0 != factor => bonus.0 = factor,
@@ -306,15 +310,16 @@ fn queue_death_triggers(
     }
 }
 
-fn fire_death_triggers(
+pub fn fire_death_triggers(
     mut commands: Commands,
     balance: Res<Balance>,
     mut queue: ResMut<DeathTriggerQueue>,
     mut stats: ResMut<DeathTriggerStats>,
     spatial: Res<SpatialGrid>,
     healing: Res<TroopHealing>,
-    mut units: Query<(&Team, &Transform, &mut Health), With<Unit>>,
+    mut units: Query<(&Team, &Transform, &mut Health, &mut Shield), With<Unit>>,
     mut fired: MessageWriter<DeathTriggerFired>,
+    mut broken: MessageWriter<ShieldBroken>,
 ) {
     stats.peak_queued = stats.peak_queued.max(queue.len());
     let batch = queue.take(&balance.limits);
@@ -327,12 +332,12 @@ fn fire_death_triggers(
                 .candidates(center, radius)
                 .into_iter()
                 .filter_map(|near| Some((near.entity, units.get(near.entity).ok()?)))
-                .filter(|(_, (team, _, health))| **team == Team::Enemy && !health.is_dead())
-                .map(|(entity, (_, transform, _))| (entity, transform.translation.truncate()));
+                .filter(|(_, (team, _, health, _))| **team == Team::Enemy && !health.is_dead())
+                .map(|(entity, (_, transform, ..))| (entity, transform.translation.truncate()));
             let Some((victim, at)) = mercy_victim(center, radius, living) else {
                 continue;
             };
-            if let Ok((_, _, mut health)) = units.get_mut(victim) {
+            if let Ok((_, _, mut health, _)) = units.get_mut(victim) {
                 health.current -= damage;
                 if health.is_dead() {
                     commands.entity(victim).insert(KillClaim(credit));
@@ -347,7 +352,7 @@ fn fire_death_triggers(
             continue;
         }
         for near in spatial.candidates(center, radius) {
-            let Ok((team, transform, mut health)) = units.get_mut(near.entity) else {
+            let Ok((team, transform, mut health, mut shield)) = units.get_mut(near.entity) else {
                 continue;
             };
             if health.is_dead() {
@@ -362,7 +367,7 @@ fn fire_death_triggers(
                     target,
                     origin,
                 } if *team == target && in_range(at, pos, radius) => {
-                    health.current -= damage;
+                    health.current -= shield_blow(near.entity, &mut shield, damage, &mut broken);
                     if health.is_dead() {
                         let credit = kill_credit(Blow::Explosion(origin));
                         commands.entity(near.entity).insert(KillClaim(credit));
@@ -371,7 +376,7 @@ fn fire_death_triggers(
                 DeathTrigger::MartyrHeal { at, amount, radius }
                     if *team == Team::Player && in_range(at, pos, radius) =>
                 {
-                    *health = healed(*health, healing.received(amount));
+                    healing.mend(&mut health, &mut shield, amount);
                 }
                 _ => {}
             }
@@ -893,5 +898,19 @@ mod tests {
         assert!(seen.peak_queued <= limits.max_queued_death_triggers);
         assert!(sim.resource::<BloodPactTally>().allied_deaths == 0);
         assert!(sim.resource::<DeathTriggerQueue>().is_empty());
+    }
+
+    #[test]
+    fn with_the_aegis_the_martyr_heal_shields_the_full_troops() {
+        let mut sim = Sim::with_balance(|b| b.monk_heal = 0.0);
+        decreed(&mut sim, &[Decree::Martyrs, Decree::Aegis]);
+        let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(10, 10));
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(11, 10));
+        sim.edit::<Health>(ally, |h| *h = Health::full(1000.0));
+        sim.step();
+        kill(&mut sim, monk);
+        sim.run_secs(0.1);
+        let heal = sim.resource::<Balance>().decrees.martyr_heal;
+        assert_eq!(sim.get::<crate::units::shield::Shield>(ally).amount, heal);
     }
 }

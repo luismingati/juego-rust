@@ -4,6 +4,7 @@ use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::PrimaryWindow;
 
+use crate::board::influence::UpgradeKind;
 use crate::board::levels::Specialization;
 use crate::board::refinements::level_up;
 use crate::board::{Board, Construction, ConstructionKind, Lot, lot_at};
@@ -49,6 +50,7 @@ impl Plugin for DebugPlugin {
             Ok("wave") => Some(Demo::Wave),
             Ok("battle") => Some(Demo::Battle),
             Ok("charge") => Some(Demo::Charge),
+            Ok("shield") => Some(Demo::Shield),
             Ok("spoils") => Some(Demo::Spoils),
             Ok("victory") => Some(Demo::End(RunPhase::Victory)),
             Ok("defeat") => Some(Demo::End(RunPhase::Defeat)),
@@ -73,7 +75,7 @@ impl Plugin for DebugPlugin {
             .and_then(|f| f.parse().ok())
             .unwrap_or(match demo {
                 Some(Demo::Wave | Demo::Boss) => WAVE_CAPTURE_FRAME,
-                Some(Demo::Battle | Demo::Charge | Demo::Horde) => {
+                Some(Demo::Battle | Demo::Charge | Demo::Shield | Demo::Horde) => {
                     u32::MAX - horde::HORDE_EXIT_DELAY
                 }
                 Some(Demo::Chain) => CHAIN_CAPTURE_FRAME,
@@ -130,6 +132,7 @@ enum Demo {
     Chain,
     Council,
     Charge,
+    Shield,
     Horde,
 }
 
@@ -203,6 +206,7 @@ const DEMO_TOWER_ENEMIES: (f32, f32) = (27.5, 9.5);
 const WAVE_CAPTURE_FRAME: u32 = 420;
 const BATTLE_CAPTURE_SECS: f32 = 11.0;
 const CHARGE_CAPTURE_SECS: f32 = 7.0;
+const SHIELD_CAPTURE_SECS: f32 = 10.0;
 const SPOILS_DEMO_KILL_GOLD: u32 = 14;
 const SPOILS_DEMO_LEAK: f32 = 120.0;
 const SPOILS_DEMO_SAVED_GOLD: u32 = 37;
@@ -215,6 +219,19 @@ const BATTLE_DEMO_BOARD: [(Lot, ConstructionKind, u8); 6] = [
     (Lot::new(2, 0), ConstructionKind::Tower, 1),
     (Lot::new(1, 0), ConstructionKind::Barracks, 1),
 ];
+const SHIELD_DEMO_BOARD: [(Lot, ConstructionKind, u8); 5] = [
+    (Lot::new(1, 1), ConstructionKind::Barracks, 2),
+    (Lot::new(1, 2), ConstructionKind::Lancery, 2),
+    (Lot::new(0, 1), ConstructionKind::Archery, 2),
+    (Lot::new(0, 2), ConstructionKind::Monastery, 2),
+    (Lot::new(2, 0), ConstructionKind::Monastery, 1),
+];
+const SHIELD_DEMO_UPGRADES: [(Lot, UpgradeKind); 3] = [
+    (Lot::new(0, 0), UpgradeKind::Altar),
+    (Lot::new(2, 1), UpgradeKind::Altar),
+    (Lot::new(1, 0), UpgradeKind::Sanctuary),
+];
+const SHIELD_DEMO_DECREES: [Decree; 2] = [Decree::Aegis, Decree::Retribution];
 const OFFSCREEN_SIZE: UVec2 = UVec2::new(1280, 720);
 const END_DEMO_DEFEAT_ROUND: u32 = 9;
 const END_DEMO_CREST: u32 = 2;
@@ -417,6 +434,7 @@ fn time_battle_capture(
     let wait = match plan.demo {
         Some(Demo::Battle) => BATTLE_CAPTURE_SECS,
         Some(Demo::Charge) => CHARGE_CAPTURE_SECS,
+        Some(Demo::Shield) => SHIELD_CAPTURE_SECS,
         Some(Demo::Horde) => horde::HORDE_CAPTURE_SECS,
         _ => return,
     };
@@ -434,19 +452,31 @@ fn run_battle_demo(
     plan: Res<ScreenshotPlan>,
     balance: Res<Balance>,
     mut board: ResMut<Board>,
+    mut decrees: ResMut<Decrees>,
     mut round: ResMut<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
     mut rng: ResMut<GameRng>,
     mut start_battle: MessageWriter<StartBattle>,
 ) {
-    if !matches!(plan.demo, Some(Demo::Battle | Demo::Charge)) || plan.frame != COMBAT_DEMO_FRAME {
+    let battle = matches!(plan.demo, Some(Demo::Battle | Demo::Charge | Demo::Shield));
+    if !battle || plan.frame != COMBAT_DEMO_FRAME {
         return;
     }
     if plan.demo == Some(Demo::Charge) {
         commands.insert_resource(HoldBattleCry);
     }
-    for (lot, kind, level) in BATTLE_DEMO_BOARD {
-        board.place(lot, Construction::at_level(kind, level));
+    if plan.demo == Some(Demo::Shield) {
+        for (lot, kind, level) in SHIELD_DEMO_BOARD {
+            board.place(lot, Construction::at_level(kind, level));
+        }
+        for (lot, upgrade) in SHIELD_DEMO_UPGRADES {
+            board.place_upgrade(lot, upgrade);
+        }
+        *decrees = Decrees::with(&SHIELD_DEMO_DECREES);
+    } else {
+        for (lot, kind, level) in BATTLE_DEMO_BOARD {
+            board.place(lot, Construction::at_level(kind, level));
+        }
     }
     round.round = BATTLE_DEMO_ROUND;
     schedule.plan = Some(plan_wave(BATTLE_DEMO_ROUND, &balance.waves, &mut rng));

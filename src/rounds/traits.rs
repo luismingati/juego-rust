@@ -260,6 +260,7 @@ pub fn troop_healing(profaned: bool, balance: &TraitBalance) -> TroopHealing {
         } else {
             1.0
         },
+        ..TroopHealing::default()
     }
 }
 
@@ -291,9 +292,9 @@ fn profane_troop_healing(
     let profaned = bearers
         .iter()
         .any(|(traits, health)| traits.has(WaveTrait::Profane) && !health.is_dead());
-    let wanted = troop_healing(profaned, &balance.traits);
-    if *healing != wanted {
-        *healing = wanted;
+    let wanted = troop_healing(profaned, &balance.traits).factor;
+    if healing.factor != wanted {
+        healing.factor = wanted;
     }
 }
 
@@ -623,6 +624,27 @@ mod tests {
     fn against_a_profane_wave_the_same_healing_recovers_half() {
         let plain = healed_by_a_monk(WaveTraits::NONE);
         let profane = healed_by_a_monk(WaveTraits::one(WaveTrait::Profane));
+        assert!(plain > 0.0);
+        assert!(close(profane, plain * 0.5), "{profane} vs {plain}");
+    }
+
+    fn shield_from_a_monk(traits: WaveTraits) -> f32 {
+        let mut sim = still_sim();
+        sim.world_mut()
+            .insert_resource(Decrees::with(&[Decree::Aegis]));
+        let troop = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 10));
+        sim.spawn_player(UnitKind::Monk, IVec2::new(9, 10));
+        sturdy(&mut sim, troop);
+        let enemy = bearer(&mut sim, UnitKind::Warrior, IVec2::new(30, 10), traits);
+        harmless(&mut sim, enemy);
+        sim.run_secs(5.0);
+        sim.get::<crate::units::shield::Shield>(troop).amount
+    }
+
+    #[test]
+    fn against_a_profane_wave_the_same_healing_makes_half_the_shield() {
+        let plain = shield_from_a_monk(WaveTraits::NONE);
+        let profane = shield_from_a_monk(WaveTraits::one(WaveTrait::Profane));
         assert!(plain > 0.0);
         assert!(close(profane, plain * 0.5), "{profane} vs {plain}");
     }

@@ -10,7 +10,8 @@ use crate::board::refinements::{
 use crate::board::squads::fielded_squads;
 use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
 use crate::cards::decrees::{
-    Decree, DecreeBalance, Decrees, blood_pact_factor, explosion_damage, martyr_heal,
+    Decree, DecreeBalance, Decrees, aegis_cap, blood_pact_factor, explosion_damage, martyr_heal,
+    retribution_damage,
 };
 use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
@@ -104,6 +105,9 @@ pub enum SheetAttribute {
     DamagePerLoss,
     DeathBlast,
     DeathHeal,
+    ShieldedDamage,
+    ShieldCap,
+    ShieldBlast,
     CadencePerKill,
     KillCadence,
     HoardWeight,
@@ -129,6 +133,9 @@ impl SheetAttribute {
             Self::DamagePerLoss => "Dano por baixa",
             Self::DeathBlast => "Explosão na morte",
             Self::DeathHeal => "Cura na morte",
+            Self::ShieldedDamage => "Dano com Escudo",
+            Self::ShieldCap => "Escudo da cura que sobra",
+            Self::ShieldBlast => "Explosão do Escudo que quebra",
             Self::CadencePerKill => "Cadência por abate",
             Self::KillCadence => "Cadência acumulada",
             Self::HoardDamage => "Dano do ouro guardado",
@@ -147,9 +154,12 @@ impl SheetAttribute {
             | Self::LeaderHealth
             | Self::WoundedDamage
             | Self::DamagePerLoss
+            | Self::ShieldedDamage
             | Self::CadencePerKill
             | Self::KillCadence
             | Self::HoardDamage => percent(total),
+            Self::ShieldCap => format!("até {}% da vida", (total * 100.0).round() as i32),
+            Self::ShieldBlast => format!("{}% do absorvido", (total * 100.0).round() as i32),
             Self::KillCount | Self::HoardWeight => format!("×{}", total.round() as i32),
             Self::Regen => format!("+{}/s", total.round() as i32),
             Self::ArrowDamage => format!("-{}%", (total * 100.0).round() as i32),
@@ -171,6 +181,7 @@ fn upgrade_attribute(kind: UpgradeKind) -> SheetAttribute {
         UpgradeKind::Workshop => SheetAttribute::Cadence,
         UpgradeKind::Lighthouse => SheetAttribute::Range,
         UpgradeKind::Treasury => SheetAttribute::Bounty,
+        UpgradeKind::Sanctuary => SheetAttribute::ShieldedDamage,
         UpgradeKind::Trophies => SheetAttribute::KillCount,
         UpgradeKind::Vault => SheetAttribute::HoardWeight,
     }
@@ -361,6 +372,8 @@ fn squad_decrees(troop: UnitKind) -> Vec<(Decree, SheetAttribute)> {
         (Decree::Fury, SheetAttribute::WoundedDamage),
         (Decree::BloodPact, SheetAttribute::DamagePerLoss),
         (Decree::ExplosiveDeath, SheetAttribute::DeathBlast),
+        (Decree::Aegis, SheetAttribute::ShieldCap),
+        (Decree::Retribution, SheetAttribute::ShieldBlast),
     ];
     if troop == UnitKind::Monk {
         decrees.push((Decree::Martyrs, SheetAttribute::DeathHeal));
@@ -443,6 +456,8 @@ fn decree_total(attribute: SheetAttribute, decrees: &Decrees, balance: &DecreeBa
         SheetAttribute::DamagePerLoss => blood_pact_factor(1, decrees, balance) - 1.0,
         SheetAttribute::DeathBlast => explosion_damage(decrees, balance),
         SheetAttribute::DeathHeal => martyr_heal(decrees, balance),
+        SheetAttribute::ShieldCap => aegis_cap(decrees, balance),
+        SheetAttribute::ShieldBlast => retribution_damage(1.0, decrees, balance),
         _ => 0.0,
     }
 }
@@ -482,6 +497,7 @@ fn fill_totals(
             arrow_reduction(board, lot, &balance.board.refinements),
         ),
         (SheetAttribute::Healing, boost.heal),
+        (SheetAttribute::ShieldedDamage, boost.shield_damage),
     ];
     for (attribute, total) in totals {
         list.set_total(attribute, total);
@@ -492,6 +508,8 @@ fn fill_totals(
         SheetAttribute::DamagePerLoss,
         SheetAttribute::DeathBlast,
         SheetAttribute::DeathHeal,
+        SheetAttribute::ShieldCap,
+        SheetAttribute::ShieldBlast,
     ] {
         list.set_total(
             attribute,
@@ -608,6 +626,9 @@ pub fn upgrade_effect(kind: UpgradeKind, balance: &UpgradeBalance) -> String {
         UpgradeKind::Workshop => format!("{} de cadência", percent(balance.workshop_cadence)),
         UpgradeKind::Lighthouse => format!("{} de alcance", percent(balance.lighthouse_range)),
         UpgradeKind::Treasury => format!("+{} de ouro por abate", balance.treasury_bounty),
+        UpgradeKind::Sanctuary => {
+            format!("{} de dano com Escudo", percent(balance.sanctuary_damage))
+        }
         UpgradeKind::Trophies => match kill_count(1, balance) {
             2 => "abates contam em dobro".to_string(),
             count => format!("abates contam {count} vezes"),
@@ -1150,6 +1171,46 @@ mod tests {
     }
 
     #[test]
+    fn the_shield_cards_show_on_the_sheet_with_their_source() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        let barracks = Lot::new(1, 1);
+        board.place(barracks, Construction::new(ConstructionKind::Barracks));
+        board.place(Lot::new(0, 1), Construction::new(ConstructionKind::Tower));
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Sanctuary);
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Sanctuary);
+        let decrees = decreed(&[Decree::Aegis, Decree::Retribution]);
+        let balance = Balance::default();
+        let sheet = building_sheet(
+            &board,
+            &decrees,
+            barracks,
+            &balance,
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("barracks");
+        assert_eq!(
+            sheet.effect_lines(),
+            vec![
+                "Dano com Escudo +25% Santuário",
+                "Escudo da cura que sobra até 50% da vida Égide",
+                "Explosão do Escudo que quebra 100% do absorvido Retribuição",
+            ]
+        );
+        assert_eq!(sheet.source_lots(), vec![Lot::new(1, 0)]);
+        let tower = building_sheet(
+            &board,
+            &decrees,
+            Lot::new(0, 1),
+            &balance,
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("tower");
+        assert!(tower.effects.is_empty());
+    }
+
+    #[test]
     fn the_tower_only_lists_attack_upgrades_and_no_decrees() {
         let mut board = Board::new(UVec2::new(3, 3));
         board.place(Lot::new(1, 1), Construction::new(ConstructionKind::Tower));
@@ -1399,6 +1460,7 @@ mod tests {
                 "+25% de cadência",
                 "+25% de alcance",
                 "+2 de ouro por abate",
+                "+25% de dano com Escudo",
                 "abates contam em dobro",
                 "ouro guardado conta em dobro",
             ]

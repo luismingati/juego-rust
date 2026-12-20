@@ -13,6 +13,7 @@ use crate::rounds::WaveEnemy;
 use crate::rounds::traits::WaveTraits;
 use crate::units::combat::{Health, despawn_dead};
 use crate::units::kills::{EnemyKilled, KillCredit, credit_kills};
+use crate::units::shield::Shield;
 use crate::units::troops::TroopHealing;
 use crate::world::sprites::Sheet;
 
@@ -142,12 +143,13 @@ pub enum UpgradeKind {
     Workshop,
     Lighthouse,
     Treasury,
+    Sanctuary,
     Trophies,
     Vault,
 }
 
 impl UpgradeKind {
-    pub const ALL: [UpgradeKind; 10] = [
+    pub const ALL: [UpgradeKind; 11] = [
         Self::Forge,
         Self::Banner,
         Self::Altar,
@@ -156,6 +158,7 @@ impl UpgradeKind {
         Self::Workshop,
         Self::Lighthouse,
         Self::Treasury,
+        Self::Sanctuary,
         Self::Trophies,
         Self::Vault,
     ];
@@ -170,6 +173,7 @@ impl UpgradeKind {
             Self::Workshop => "Oficina",
             Self::Lighthouse => "Farol",
             Self::Treasury => "Tesouraria",
+            Self::Sanctuary => "Santuário",
             Self::Trophies => "Troféus",
             Self::Vault => "Cofre-forte",
         }
@@ -180,7 +184,7 @@ impl UpgradeKind {
             Self::Forge | Self::Workshop | Self::Vault => AreaShape::Cross,
             Self::Banner | Self::Trophies => AreaShape::Row,
             Self::Altar => AreaShape::Diagonals,
-            Self::Wall | Self::Lighthouse => AreaShape::Column,
+            Self::Wall | Self::Lighthouse | Self::Sanctuary => AreaShape::Column,
             Self::Graveyard | Self::Treasury => AreaShape::Ring,
         }
     }
@@ -195,6 +199,7 @@ impl UpgradeKind {
             Self::Workshop => "tiny_swords/UI Elements/UI Elements/Icons/Icon_10.png",
             Self::Lighthouse => "tiny_swords/Units/Blue Units/Archer/Arrow.png",
             Self::Treasury => "tiny_swords/UI Elements/UI Elements/Icons/Icon_03.png",
+            Self::Sanctuary => "tiny_swords/UI Elements/UI Elements/Icons/Icon_06.png",
             Self::Trophies => "tiny_swords/UI Elements/UI Elements/Icons/Icon_08.png",
             Self::Vault => "tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 6.png",
         }
@@ -214,6 +219,7 @@ pub struct UpgradeBalance {
     pub treasury_bounty: u32,
     pub trophies_extra_kills: u32,
     pub revives_per_step: usize,
+    pub sanctuary_damage: f32,
 }
 
 impl Default for UpgradeBalance {
@@ -230,6 +236,7 @@ impl Default for UpgradeBalance {
             treasury_bounty: 2,
             trophies_extra_kills: 1,
             revives_per_step: 8,
+            sanctuary_damage: 0.25,
         }
     }
 }
@@ -245,6 +252,7 @@ pub struct UpgradeBoost {
     pub revives: u32,
     pub bounty: u32,
     pub heal: f32,
+    pub shield_damage: f32,
     pub trophies: u32,
     pub vaults: u32,
 }
@@ -260,6 +268,7 @@ impl UpgradeBoost {
             UpgradeKind::Workshop => self.cadence += balance.workshop_cadence,
             UpgradeKind::Lighthouse => self.range += balance.lighthouse_range,
             UpgradeKind::Treasury => self.bounty += balance.treasury_bounty,
+            UpgradeKind::Sanctuary => self.shield_damage += balance.sanctuary_damage,
             UpgradeKind::Trophies => self.trophies += 1,
             UpgradeKind::Vault => self.vaults += 1,
         }
@@ -287,6 +296,7 @@ impl UpgradeBoost {
             revives: self.revives + other.revives,
             bounty: self.bounty + other.bounty,
             heal: self.heal + other.heal,
+            shield_damage: self.shield_damage + other.shield_damage,
             trophies: self.trophies + other.trophies,
             vaults: self.vaults + other.vaults,
         }
@@ -404,23 +414,32 @@ fn fortify_new_troops(mut troops: Query<(&UpgradeBoost, &mut Health), Added<Upgr
 fn regenerate_troops(
     time: Res<Time>,
     healing: Res<TroopHealing>,
-    mut troops: Query<(&UpgradeBoost, &mut Health)>,
+    mut troops: Query<(&UpgradeBoost, &mut Health, &mut Shield)>,
 ) {
     let dt = time.delta_secs();
-    for (boost, mut health) in &mut troops {
-        if boost.regen > 0.0 && health.is_wounded() && !health.is_dead() {
-            *health = regenerated(*health, healing.received(boost.regen), dt);
+    for (boost, mut health, mut shield) in &mut troops {
+        if boost.regen > 0.0 && healing.reaches(*health, *shield) {
+            healing.mend(&mut health, &mut shield, boost.regen * dt);
         }
     }
 }
 
 pub fn revive_fallen_troops(
     balance: Res<Balance>,
-    mut troops: Query<(Entity, &mut UpgradeBoost, &mut Health, &Transform), With<SquadMember>>,
+    mut troops: Query<
+        (
+            Entity,
+            &mut UpgradeBoost,
+            &mut Health,
+            &mut Shield,
+            &Transform,
+        ),
+        With<SquadMember>,
+    >,
     mut revivals: MessageWriter<TroopRevived>,
 ) {
     let mut budget = balance.board.upgrades.revives_per_step;
-    for (entity, mut boost, mut health, transform) in &mut troops {
+    for (entity, mut boost, mut health, mut shield, transform) in &mut troops {
         if budget == 0 {
             break;
         }
@@ -428,6 +447,7 @@ pub fn revive_fallen_troops(
             continue;
         };
         *health = restored;
+        shield.set_if_neq(Shield::default());
         boost.revives = left;
         budget -= 1;
         revivals.write(TroopRevived {
@@ -1029,6 +1049,96 @@ mod tests {
             let wounded = sim.get::<Health>(troop).current;
             sim.run_secs(1.0);
             assert!(sim.get::<Health>(troop).current > wounded);
+        }
+
+        fn shield_of(sim: &Sim, troop: Entity) -> f32 {
+            sim.get::<crate::units::shield::Shield>(troop).amount
+        }
+
+        fn enact(sim: &mut Sim, decree: crate::cards::decrees::Decree) {
+            sim.world_mut()
+                .resource_mut::<crate::cards::decrees::Decrees>()
+                .enact(decree);
+        }
+
+        #[test]
+        fn with_the_aegis_the_altar_shields_the_full_troops_in_its_diagonals() {
+            let blessed = Lot::new(1, 1);
+            let altar = |board: &mut Board| {
+                board.place_upgrade(Lot::new(0, 0), UpgradeKind::Altar);
+            };
+            let mut plain = planning_with(altar);
+            start_battle(&mut plain);
+            let troop = troops_of(&mut plain, blessed)[0];
+            plain.run_secs(1.0);
+            assert_eq!(shield_of(&plain, troop), 0.0);
+
+            let mut sim = planning_with(altar);
+            enact(&mut sim, crate::cards::decrees::Decree::Aegis);
+            start_battle(&mut sim);
+            let troop = troops_of(&mut sim, blessed)[0];
+            sim.run_secs(1.0);
+            let regen = sim.resource::<Balance>().board.upgrades.altar_regen;
+            assert!((shield_of(&sim, troop) - regen).abs() < 0.2);
+            assert!(!sim.get::<Health>(troop).is_wounded());
+        }
+
+        #[test]
+        fn a_sanctuary_marks_the_squads_of_its_column() {
+            let covered = Lot::new(1, 1);
+            let outside = Lot::new(0, 2);
+            let mut sim = planning_with(|board| {
+                board.place_upgrade(Lot::new(1, 0), UpgradeKind::Sanctuary);
+                board.place(outside, Construction::new(ConstructionKind::Barracks));
+            });
+            start_battle(&mut sim);
+            let bonus = sim.resource::<Balance>().board.upgrades.sanctuary_damage;
+            let boost_of = |sim: &mut Sim, lot| {
+                let troop = troops_of(sim, lot)[0];
+                sim.world()
+                    .get::<UpgradeBoost>(troop)
+                    .map_or(0.0, |boost| boost.shield_damage)
+            };
+            assert_eq!(boost_of(&mut sim, covered), bonus);
+            assert_eq!(boost_of(&mut sim, outside), 0.0);
+        }
+
+        #[test]
+        fn a_troop_back_from_the_graveyard_comes_back_without_shield() {
+            let buried = Lot::new(1, 1);
+            let mut sim = planning_with(|board| {
+                board.place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+            });
+            start_battle(&mut sim);
+            let troop = troops_of(&mut sim, buried)[0];
+            sim.edit::<crate::units::shield::Shield>(troop, |shield| shield.amount = 30.0);
+            sim.edit::<Health>(troop, |health| health.current = 0.0);
+            sim.step();
+            assert!(sim.is_alive(troop));
+            assert!(!sim.get::<Health>(troop).is_wounded());
+            assert_eq!(shield_of(&sim, troop), 0.0);
+        }
+
+        #[test]
+        fn the_shield_is_gone_when_the_battle_ends() {
+            let mut sim = planning_with(|_| {});
+            start_battle(&mut sim);
+            let troop = troops_of(&mut sim, Lot::new(1, 1))[0];
+            sim.edit::<crate::units::shield::Shield>(troop, |shield| shield.amount = 30.0);
+            for (enemy, _) in wave_enemies(&mut sim) {
+                sim.edit::<Health>(enemy, |health| health.current = 0.0);
+            }
+            let over = sim.run_until(30.0, |sim| {
+                *sim.world().resource::<State<RunPhase>>().get() != RunPhase::Battle
+            });
+            assert!(over);
+            let shields = sim
+                .world_mut()
+                .query::<&crate::units::shield::Shield>()
+                .iter(sim.world())
+                .filter(|shield| shield.amount > 0.0)
+                .count();
+            assert_eq!(shields, 0);
         }
     }
 }

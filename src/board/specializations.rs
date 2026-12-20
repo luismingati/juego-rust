@@ -24,8 +24,9 @@ use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
 use crate::units::kills::{EnemyKilled, credit_kills};
 use crate::units::role::Role;
 use crate::units::runner::RunnerHunter;
+use crate::units::shield::Shield;
 use crate::units::troops::{
-    Healed, Projectile, TroopHealing, healed, in_sweep, splash_victims, sweep_victims,
+    Healed, Projectile, TroopHealing, in_sweep, splash_victims, sweep_victims,
 };
 use crate::units::{Team, Unit};
 
@@ -53,7 +54,6 @@ impl Plugin for SpecializationsPlugin {
             (
                 burn_around_hits,
                 pierce_behind_hits,
-                block_hits,
                 spread_heals,
                 bane_hits,
             )
@@ -191,8 +191,8 @@ pub fn reliquary_trigger(
     }
 }
 
-pub fn blocked(health: Health, damage: f32, block: f32) -> Health {
-    healed(health, damage * block.clamp(0.0, 1.0))
+pub fn unblocked(damage: f32, block: Option<&DamageBlock>) -> f32 {
+    damage * (1.0 - block.map_or(0.0, |block| block.0.clamp(0.0, 1.0)))
 }
 
 pub fn equip_specialization(
@@ -529,43 +529,24 @@ fn pierce_behind_hits(
     }
 }
 
-fn block_hits(
-    mut strikes: MessageReader<Strike>,
-    attackers: Attackers,
-    mut shields: Query<(
-        &DamageBlock,
-        &mut Health,
-        Option<&DamageGuard>,
-        Option<&ArrowGuard>,
-    )>,
-) {
-    for strike in strikes.read() {
-        if let Ok((block, mut health, guard, arrow_guard)) = shields.get_mut(strike.target) {
-            let source = attackers.source(strike.attacker);
-            let received = guarded_damage(strike.damage, source, guard, arrow_guard);
-            *health = blocked(*health, received, block.0);
-        }
-    }
-}
-
 fn spread_heals(
     balance: Res<Balance>,
     mut heals: MessageReader<Healed>,
     healers: Query<(&Team, &AreaHeal)>,
     healing: Res<TroopHealing>,
-    mut patients: Query<(Entity, &Team, &Transform, &mut Health), With<Unit>>,
+    mut patients: Query<(Entity, &Team, &Transform, &mut Health, &mut Shield), With<Unit>>,
 ) {
-    let amount = healing.received(balance.monk_heal);
     for heal in heals.read() {
         let Ok((team, area)) = healers.get(heal.healer) else {
             continue;
         };
-        for (entity, other, transform, mut health) in &mut patients {
+        let healing = healing.of(*team);
+        for (entity, other, transform, mut health, mut shield) in &mut patients {
             let near = in_range(heal.to, transform.translation.truncate(), area.radius);
             if entity == heal.target || other != team || !near || health.is_dead() {
                 continue;
             }
-            *health = healed(*health, amount * area.fraction);
+            healing.mend(&mut health, &mut shield, balance.monk_heal * area.fraction);
         }
     }
 }
@@ -766,13 +747,11 @@ mod tests {
     }
 
     #[test]
-    fn shields_give_back_a_share_of_each_hit() {
-        let hit = Health {
-            current: 60.0,
-            max: 100.0,
-        };
-        assert_eq!(blocked(hit, 20.0, 0.4).current, 68.0);
-        assert_eq!(blocked(hit, 200.0, 0.4).current, 100.0);
+    fn shieldbearers_block_a_share_of_each_hit() {
+        let block = DamageBlock(0.4);
+        assert_eq!(unblocked(20.0, Some(&block)), 12.0);
+        assert_eq!(unblocked(20.0, None), 20.0);
+        assert_eq!(unblocked(20.0, Some(&DamageBlock(1.5))), 0.0);
     }
 
     #[test]
@@ -1220,4 +1199,74 @@ mod tests {
     }
 
     const MAX: u8 = crate::board::MAX_LEVEL;
+
+    fn shield_of(sim: &Sim, unit: Entity) -> f32 {
+        sim.get::<crate::units::shield::Shield>(unit).amount
+    }
+
+    #[test]
+    fn with_the_aegis_the_area_heal_shields_the_full_troop_beside_the_patient() {
+        let mut sim = still_sim();
+        sim.world_mut()
+            .insert_resource(Decrees::with(&[Decree::Aegis]));
+        let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(10, 10));
+        enlist(&mut sim, monk, Some(Specialization::AreaHeal));
+        let patient = sim.spawn_player(UnitKind::Warrior, IVec2::new(11, 10));
+        let beside = sim.spawn_player(UnitKind::Warrior, IVec2::new(11, 11));
+        for troop in [patient, beside] {
+            sim.edit::<Health>(troop, |h| *h = Health::full(1000.0));
+        }
+        sim.edit::<Health>(patient, |h| h.current = 10.0);
+        sim.run_secs(0.5);
+        assert!(sim.get::<Health>(patient).current > 10.0);
+        assert!(shield_of(&sim, beside) > 0.0);
+        assert_eq!(shield_of(&sim, patient), 0.0);
+    }
+
+    #[test]
+    fn with_the_aegis_the_reliquary_shields_the_full_troops_around_the_dying_monk() {
+        let mut sim = still_sim();
+        sim.world_mut()
+            .insert_resource(Decrees::with(&[Decree::Aegis]));
+        let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(10, 10));
+        enlist(&mut sim, monk, Some(Specialization::Reliquary));
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(11, 10));
+        sim.edit::<Health>(ally, |h| *h = Health::full(1000.0));
+        sim.step();
+        sim.edit::<Health>(monk, |h| h.current = 0.0);
+        sim.run_secs(0.2);
+        assert!(shield_of(&sim, ally) > 0.0);
+    }
+
+    fn blocked_blows(decrees: &[Decree], profane: bool) -> (f32, f32) {
+        let mut sim = still_sim();
+        sim.world_mut().insert_resource(Decrees::with(decrees));
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 10));
+        enlist(&mut sim, warrior, Some(Specialization::Shieldbearers));
+        sim.edit::<Health>(warrior, |h| *h = Health::full(1000.0));
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(11, 10));
+        sim.edit::<Health>(enemy, |h| *h = Health::full(1000.0));
+        if profane {
+            sim.world_mut()
+                .entity_mut(enemy)
+                .insert(WaveTraits::one(crate::rounds::traits::WaveTrait::Profane));
+        }
+        let mut shield: f32 = 0.0;
+        sim.run_until(3.0, |sim| {
+            shield = shield.max(shield_of(sim, warrior));
+            false
+        });
+        (lost(&sim, warrior), shield)
+    }
+
+    #[test]
+    fn the_shieldbearers_block_is_not_healing_it_makes_no_shield_and_ignores_the_profane() {
+        let (plain, _) = blocked_blows(&[], false);
+        let (with_aegis, shield) = blocked_blows(&[Decree::Aegis], false);
+        let (profaned, _) = blocked_blows(&[], true);
+        assert!(plain > 0.0);
+        assert_eq!(shield, 0.0);
+        assert_eq!(with_aegis, plain);
+        assert_eq!(profaned, plain);
+    }
 }

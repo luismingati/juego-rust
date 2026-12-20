@@ -291,6 +291,24 @@ mod tests {
     }
 
     #[test]
+    fn the_iron_fortress_gives_back_the_blow_its_shield_absorbed() {
+        let mut sim = still_sim();
+        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(10, 10));
+        enlist(&mut sim, warrior, Some(Fusion::IronFortress));
+        sim.edit::<TroopRank>(warrior, |rank| rank.damage = 0.0);
+        sim.edit::<crate::units::shield::Shield>(warrior, |shield| shield.amount = 10_000.0);
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(11, 10));
+        sim.edit::<Health>(enemy, |h| *h = Health::full(10_000.0));
+        let absorbed =
+            |sim: &Sim| 10_000.0 - sim.get::<crate::units::shield::Shield>(warrior).amount;
+        assert!(sim.run_until(5.0, |sim| absorbed(sim) > 0.0));
+        let reflect = LegendaryBalance::default().fortress_reflect;
+        let given_back = 10_000.0 - sim.get::<Health>(enemy).current;
+        assert!(!sim.get::<Health>(warrior).is_wounded());
+        assert!((given_back - absorbed(&sim) * reflect).abs() < 1e-3);
+    }
+
+    #[test]
     fn only_the_blow_given_back_that_kills_claims_the_kill() {
         let wounded = Health {
             current: 10.0,

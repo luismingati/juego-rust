@@ -104,6 +104,7 @@ impl CardPrices {
             | CardId::Wall
             | CardId::Workshop
             | CardId::Lighthouse
+            | CardId::Sanctuary
             | CardId::Trophies
             | CardId::Vault => self.upgrade,
             CardId::BloodPact
@@ -114,6 +115,8 @@ impl CardPrices {
             | CardId::Martyrs
             | CardId::Vanguard
             | CardId::Usury
+            | CardId::Aegis
+            | CardId::Retribution
             | CardId::Bloodthirst
             | CardId::MercyBlow
             | CardId::Mercenaries

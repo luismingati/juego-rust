@@ -107,11 +107,19 @@ Matar o chefe dá vitória imediata.
 | Guerreiro | Linha de frente; muita vida |
 | Lanceiro | Dano alto; golpe em linha |
 | Arqueiro | Longo alcance; flecha teleguiada |
-| Monge | Cura o aliado ferido mais próximo |
+| Monge | Cura o aliado ferido mais próximo; com a Égide, na falta de feridos, cura o aliado de vida cheia mais próximo |
 
 - As tropas não persistem: quem morre volta na próxima Batalha. O investimento permanente é o Tabuleiro.
 - **Atributos**: vida, dano, alcance, cadência e velocidade.
 - **IA na Batalha**: avançar para o leste e atacar o inimigo mais próximo dentro do raio de detecção. Arqueiros e monges ficam atrás da linha de frente.
+- **Escudo**: vida extra temporária de uma tropa.
+  - Nasce da cura que sobra numa tropa de vida cheia quando o Decreto Égide está ativo, até metade da vida máxima por Égide.
+  - Absorve dano antes da vida, depois das reduções (Guarda real, Muralha de escudos, bloqueio dos Escudeiros). Vale para golpes e para a explosão da Onda Vingativa.
+  - Some no fim da Batalha. A tropa que volta pelo Cemitério ou pela Legião volta sem Escudo.
+  - A Fortaleza de ferro devolve dano também do golpe que o Escudo absorveu.
+  - Conta como cura: a cura do monge (inclusive a Cura em área), a regeneração do Altar, o pulso da Catedral, a cura dos Mártires e do Relicário e o Poder Cura divina. Com a Égide, essas curas alcançam também tropas de vida cheia, com os feridos na frente.
+  - O bloqueio dos Escudeiros é redução de dano, não cura: não gera Escudo e a Onda Profana não o corta.
+  - A barra de vida aparece em tropas feridas ou com Escudo, com o Escudo num trecho claro na ponta.
 - **Limites dos assets**:
   - não há animação de morte nem de dano recebido;
   - o monge não tem animação de ataque;
@@ -154,7 +162,7 @@ Matar o chefe dá vitória imediata.
 - Cada carta pode ter a marca de um Arquétipo: Morte, Abate, Cura ou Ouro. A marca não aparece para o jogador.
   - Morte: Pacto de sangue, Morte explosiva, Mártires e Cemitério.
   - Abate: Espólio de guerra, Tesouraria, Sede de sangue, Troféus e Golpe de misericórdia.
-  - Cura: Monastério, Altar e Cura divina.
+  - Cura: Monastério, Altar, Cura divina, Égide, Santuário e Retribuição.
   - Ouro: Mercado, Usura, Mercenários, Cofre-forte e Soldo.
 - O jogador tem um Arquétipo quando tem uma carta dele: construção ou Melhoria no Tabuleiro, Decreto ativo ou Poder num espaço.
 - Cartas de um Arquétipo que o jogador tem pesam o dobro. Os dois pesos se multiplicam: um Monastério no Tabuleiro faz a carta Monastério pesar 4 vezes.
@@ -199,8 +207,8 @@ Matar o chefe dá vitória imediata.
 | Tipo | Cartas |
 |---|---|
 | Construções | Quartel, Lançaria, Arquearia, Monastério, Torre, Mercado, Alojamento, Expandir território |
-| Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Troféus (Linha: abates das construções contam em dobro, para os efeitos de abate e para o ouro), Cofre-forte (Cruz: o ouro guardado conta em dobro em Mercenários e Soldo) |
-| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3) |
+| Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Santuário (Coluna: tropas com Escudo causam +25% de dano), Troféus (Linha: abates das construções contam em dobro, para os efeitos de abate e para o ouro), Cofre-forte (Cruz: o ouro guardado conta em dobro em Mercenários e Soldo) |
+| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3) |
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
 | Dádivas | Reparo do castelo, Baú de ouro |
 
@@ -236,6 +244,8 @@ Uma Onda pode ter até 2 Traços diferentes: regras extras que valem para todos 
 | Vingativa | O inimigo explode ao morrer e fere as tropas num raio pequeno, dentro do teto de reações em cadeia por quadro. |
 | Regenerante | O inimigo recupera 3% da vida máxima por segundo. |
 | Veloz | +25% de velocidade e de cadência. |
+| Profana | A cura recebida pelas tropas vale metade enquanto houver inimigo da Onda vivo, e o Escudo gerado por ela também. |
+| Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra e Aprimoramento do Mercado. |
 | Profana | A cura recebida pelas tropas vale metade enquanto houver inimigo da Onda vivo. |
 | Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra, Aprimoramento do Mercado e Troféus. |
 
