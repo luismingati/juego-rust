@@ -421,17 +421,17 @@ pub fn begin_spoils(
     round.spoils_left = rounds.spoils_secs;
 }
 
-pub fn battle_blocked(board: &Board, decrees: &DecreeChoice) -> bool {
-    pending_decision(board, decrees).is_some()
+pub fn battle_blocked(board: &Board, decree_choice: &DecreeChoice) -> bool {
+    pending_decision(board, decree_choice).is_some()
 }
 
 fn start_battle(
     mut requests: MessageReader<StartBattle>,
     board: Res<Board>,
-    decrees: Res<DecreeChoice>,
+    decree_choice: Res<DecreeChoice>,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
-    if requests.read().count() > 0 && !battle_blocked(&board, &decrees) {
+    if requests.read().count() > 0 && !battle_blocked(&board, &decree_choice) {
         next.set(RunPhase::Battle);
     }
 }

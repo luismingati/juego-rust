@@ -628,6 +628,28 @@ mod tests {
         assert!(close(profane, plain * 0.5), "{profane} vs {plain}");
     }
 
+    fn enemy_healed_by_its_monk(traits: WaveTraits) -> f32 {
+        let mut sim = still_sim();
+        let enemy = bearer(&mut sim, UnitKind::Warrior, IVec2::new(30, 10), traits);
+        sim.spawn_enemy(UnitKind::Monk, IVec2::new(31, 10));
+        sim.edit::<Health>(enemy, |h| {
+            *h = Health {
+                current: 100.0,
+                max: 1000.0,
+            }
+        });
+        sim.run_secs(5.0);
+        sim.get::<Health>(enemy).current - 100.0
+    }
+
+    #[test]
+    fn a_profane_wave_does_not_cut_the_healing_of_its_own_enemies() {
+        let plain = enemy_healed_by_its_monk(WaveTraits::NONE);
+        let profane = enemy_healed_by_its_monk(WaveTraits::one(WaveTrait::Profane));
+        assert!(plain > 0.0);
+        assert!(close(profane, plain), "{profane} vs {plain}");
+    }
+
     fn shield_from_a_monk(traits: WaveTraits) -> f32 {
         let mut sim = still_sim();
         sim.world_mut()

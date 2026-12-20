@@ -149,10 +149,7 @@ impl TroopHealing {
     pub fn of(self, team: Team) -> Self {
         match team {
             Team::Player => self,
-            Team::Enemy => Self {
-                shield_cap: 0.0,
-                ..self
-            },
+            Team::Enemy => Self::default(),
         }
     }
 

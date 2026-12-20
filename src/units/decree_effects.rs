@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::board::Lot;
 use crate::board::influence::UpgradeBoost;
+use crate::board::specializations::{DamageBlock, unblocked};
 use crate::board::squads::{SquadMember, field_squads};
 use crate::cards::decrees::{
     DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor, martyr_heal,
@@ -13,11 +14,11 @@ use crate::core::balance::Balance;
 use crate::economy::hoard::{Hoard, mercenary_factor};
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
-use crate::units::combat::shield_blow;
 use crate::units::combat::{CombatStep, EffectLifetime, Health, UnitDied, in_range};
+use crate::units::damage_guard::{ArrowGuard, DamageGuard, DamageSource, guarded_damage};
 use crate::units::fx_budget::{ImpactFx, admit_impacts};
 use crate::units::kills::{Blow, KillClaim, KillCredit, kill_credit};
-use crate::units::shield::{Shield, ShieldBroken, sanctuary_factor};
+use crate::units::shield::{Shield, ShieldBroken, sanctuary_factor, shield_blow};
 use crate::units::spatial::SpatialGrid;
 use crate::units::troops::TroopHealing;
 use crate::units::{Team, Unit, UnitKind};
@@ -95,6 +96,7 @@ pub enum DeathTrigger {
         damage: f32,
         reach: f32,
         credit: KillCredit,
+        source: DamageSource,
     },
 }
 
@@ -310,6 +312,70 @@ fn queue_death_triggers(
     }
 }
 
+type TriggerUnits<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static Team,
+        &'static Transform,
+        &'static mut Health,
+        &'static mut Shield,
+    ),
+    With<Unit>,
+>;
+
+type VictimGuards<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Option<&'static DamageGuard>,
+        Option<&'static ArrowGuard>,
+        Option<&'static DamageBlock>,
+    ),
+>;
+
+fn strike_mercy_blow(
+    commands: &mut Commands,
+    trigger: DeathTrigger,
+    spatial: &SpatialGrid,
+    units: &mut TriggerUnits,
+    guards: &VictimGuards,
+) -> Option<DeathTrigger> {
+    let DeathTrigger::MercyBlow {
+        at: center,
+        damage,
+        reach,
+        credit,
+        source,
+    } = trigger
+    else {
+        return None;
+    };
+    let living = spatial
+        .candidates(center, reach)
+        .into_iter()
+        .filter_map(|near| Some((near.entity, units.get(near.entity).ok()?)))
+        .filter(|(_, (team, _, health, _))| **team == Team::Enemy && !health.is_dead())
+        .map(|(entity, (_, transform, ..))| (entity, transform.translation.truncate()));
+    let (victim, at) = mercy_victim(center, reach, living)?;
+    let (guard, arrow_guard, block) = guards.get(victim).unwrap_or_default();
+    if let Ok((_, _, mut health, _)) = units.get_mut(victim) {
+        health.current -= unblocked(guarded_damage(damage, source, guard, arrow_guard), block);
+        if health.is_dead() {
+            commands
+                .entity(victim)
+                .insert(KillClaim::carrying(credit, source));
+        }
+    }
+    Some(DeathTrigger::MercyBlow {
+        at,
+        damage,
+        reach: MERCY_FX_RADIUS,
+        credit,
+        source,
+    })
+}
+
 pub fn fire_death_triggers(
     mut commands: Commands,
     balance: Res<Balance>,
@@ -317,7 +383,8 @@ pub fn fire_death_triggers(
     mut stats: ResMut<DeathTriggerStats>,
     spatial: Res<SpatialGrid>,
     healing: Res<TroopHealing>,
-    mut units: Query<(&Team, &Transform, &mut Health, &mut Shield), With<Unit>>,
+    mut units: TriggerUnits,
+    guards: VictimGuards,
     mut fired: MessageWriter<DeathTriggerFired>,
     mut broken: MessageWriter<ShieldBroken>,
 ) {
@@ -327,28 +394,11 @@ pub fn fire_death_triggers(
     stats.fired += batch.len() as u32;
     for trigger in batch {
         let (center, radius) = trigger_area(trigger);
-        if let DeathTrigger::MercyBlow { damage, credit, .. } = trigger {
-            let living = spatial
-                .candidates(center, radius)
-                .into_iter()
-                .filter_map(|near| Some((near.entity, units.get(near.entity).ok()?)))
-                .filter(|(_, (team, _, health, _))| **team == Team::Enemy && !health.is_dead())
-                .map(|(entity, (_, transform, ..))| (entity, transform.translation.truncate()));
-            let Some((victim, at)) = mercy_victim(center, radius, living) else {
-                continue;
-            };
-            if let Ok((_, _, mut health, _)) = units.get_mut(victim) {
-                health.current -= damage;
-                if health.is_dead() {
-                    commands.entity(victim).insert(KillClaim(credit));
-                }
+        if let DeathTrigger::MercyBlow { .. } = trigger {
+            let struck = strike_mercy_blow(&mut commands, trigger, &spatial, &mut units, &guards);
+            if let Some(landed) = struck {
+                fired.write(DeathTriggerFired(landed));
             }
-            fired.write(DeathTriggerFired(DeathTrigger::MercyBlow {
-                at,
-                damage,
-                reach: MERCY_FX_RADIUS,
-                credit,
-            }));
             continue;
         }
         for near in spatial.candidates(center, radius) {
@@ -370,7 +420,7 @@ pub fn fire_death_triggers(
                     health.current -= shield_blow(near.entity, &mut shield, damage, &mut broken);
                     if health.is_dead() {
                         let credit = kill_credit(Blow::Explosion(origin));
-                        commands.entity(near.entity).insert(KillClaim(credit));
+                        commands.entity(near.entity).insert(KillClaim::new(credit));
                     }
                 }
                 DeathTrigger::MartyrHeal { at, amount, radius }

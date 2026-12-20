@@ -11,6 +11,7 @@ use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::rounds::battle_report::BattleReport;
 use crate::units::combat::{AttackCooldown, CombatStep, Health, LastAttacker, despawn_dead};
+use crate::units::damage_guard::{Attackers, DamageSource};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
 use crate::units::{Team, Unit};
 use crate::world::map::TILE;
@@ -94,8 +95,32 @@ pub fn resolved_credit(claim: Option<KillCredit>, striker: Option<Blow>) -> Kill
         .unwrap_or(KillCredit::Nobody)
 }
 
+pub fn striking_blow(tower: Option<Lot>, squad: Option<Lot>, reported: Option<Lot>) -> Blow {
+    match tower {
+        Some(lot) => Blow::Tower(lot),
+        None => Blow::Troop(squad.or(reported)),
+    }
+}
+
+pub fn kill_source(claimed: Option<DamageSource>, striker: Option<DamageSource>) -> DamageSource {
+    claimed.or(striker).unwrap_or(DamageSource::Unknown)
+}
+
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct KillClaim(pub KillCredit);
+pub struct KillClaim {
+    pub credit: KillCredit,
+    pub source: DamageSource,
+}
+
+impl KillClaim {
+    pub fn new(credit: KillCredit) -> Self {
+        Self::carrying(credit, DamageSource::Unknown)
+    }
+
+    pub fn carrying(credit: KillCredit, source: DamageSource) -> Self {
+        Self { credit, source }
+    }
+}
 
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub struct EnemyKilled {
@@ -105,6 +130,7 @@ pub struct EnemyKilled {
     pub attacker: Option<Entity>,
     pub count: u32,
     pub excess: f32,
+    pub source: DamageSource,
 }
 
 pub fn slain(before: Health, after: Health) -> bool {
@@ -165,6 +191,7 @@ pub fn credit_kills(
     >,
     members: Query<&SquadMember>,
     buildings: Query<&BoardBuilding>,
+    attackers: Attackers,
     mut killed: MessageWriter<EnemyKilled>,
 ) {
     for (enemy, team, health, transform, attacker, claim) in &fallen {
@@ -173,13 +200,17 @@ pub fn credit_kills(
         }
         let attacker = attacker.map(|attacker| attacker.0);
         let striker = attacker.map(|attacker| {
-            let squad = members.get(attacker).ok().map(|member| member.lot);
-            match buildings.get(attacker) {
-                Ok(building) => Blow::Tower(building.lot),
-                Err(_) => Blow::Troop(squad.or(report.source(attacker))),
-            }
+            striking_blow(
+                buildings.get(attacker).ok().map(|building| building.lot),
+                members.get(attacker).ok().map(|member| member.lot),
+                report.source(attacker),
+            )
         });
-        let credit = resolved_credit(claim.map(|claim| claim.0), striker);
+        let credit = resolved_credit(claim.map(|claim| claim.credit), striker);
+        let source = kill_source(
+            claim.map(|claim| claim.source),
+            attacker.map(|attacker| attackers.source(attacker)),
+        );
         let trophies = credit.lot().map_or(0, |lot| {
             upgrade_boost(&board, lot, &balance.board.upgrades).trophies
         });
@@ -190,6 +221,7 @@ pub fn credit_kills(
             attacker: attacker.filter(|_| claim.is_none()),
             count: kill_count(trophies, &balance.board.upgrades),
             excess: excess_damage(*health),
+            source,
         });
     }
 }
@@ -216,6 +248,7 @@ fn queue_mercy_blows(
                 damage,
                 reach: balance.kills.mercy_blow_reach,
                 credit: kill.credit,
+                source: kill.source,
             };
             queue.push(blow, &balance.limits);
         }
@@ -288,6 +321,33 @@ mod tests {
             KillCredit::Tower(Lot::new(2, 2))
         );
         assert_eq!(resolved_credit(None, None), KillCredit::Nobody);
+    }
+
+    #[test]
+    fn the_blow_is_of_the_tower_or_else_of_the_squad_or_the_reported_lot_of_the_troop() {
+        let (tower, squad, reported) = (Lot::new(0, 0), Lot::new(1, 1), Lot::new(2, 2));
+        assert_eq!(
+            striking_blow(Some(tower), Some(squad), Some(reported)),
+            Blow::Tower(tower)
+        );
+        assert_eq!(
+            striking_blow(None, Some(squad), Some(reported)),
+            Blow::Troop(Some(squad))
+        );
+        assert_eq!(
+            striking_blow(None, None, Some(reported)),
+            Blow::Troop(Some(reported))
+        );
+        assert_eq!(striking_blow(None, None, None), Blow::Troop(None));
+    }
+
+    #[test]
+    fn a_claimed_kill_keeps_the_source_it_carries_over_the_last_attacker() {
+        let arrow = DamageSource::Tower;
+        let sword = DamageSource::Unit(crate::units::UnitKind::Warrior);
+        assert_eq!(kill_source(Some(arrow), Some(sword)), arrow);
+        assert_eq!(kill_source(None, Some(sword)), sword);
+        assert_eq!(kill_source(None, None), DamageSource::Unknown);
     }
 
     #[test]
@@ -369,6 +429,7 @@ mod tests {
         use crate::core::sim::Sim;
         use crate::units::UnitKind;
         use crate::units::combat::{DamageScale, LastAttacker, Target};
+        use crate::units::damage_guard::ArrowGuard;
         use crate::units::decree_effects::DeathTriggerStats;
         use bevy::ecs::message::Messages;
 
@@ -634,6 +695,57 @@ mod tests {
                 struck_down(&mut sim, &[Decree::MercyBlow], &[(far, 50.0)]),
                 vec![50.0]
             );
+        }
+
+        fn mercy_damage_on_a_bystander(
+            striker: UnitKind,
+            guard: Option<ArrowGuard>,
+            between: Option<f32>,
+        ) -> f32 {
+            let mut sim = calm_sim();
+            sim.world_mut()
+                .insert_resource(Decrees::with(&[Decree::MercyBlow]));
+            let troop = sim.spawn_player(striker, IVec2::new(2, 4));
+            sim.world_mut()
+                .entity_mut(troop)
+                .insert((SquadMember { lot: LOT }, DamageScale(10.0)));
+            let victim = weak_enemy(&mut sim, IVec2::new(3, 4), 10.0);
+            if let Some(health) = between {
+                weak_enemy(&mut sim, IVec2::new(4, 4), health);
+            }
+            let bystander = weak_enemy(&mut sim, IVec2::new(5, 4), 10.0);
+            sim.edit::<Health>(bystander, |h| *h = Health::full(1000.0));
+            if let Some(guard) = guard {
+                sim.world_mut().entity_mut(bystander).insert(guard);
+            }
+            sim.world_mut().entity_mut(troop).insert(Target(victim));
+            assert!(sim.run_until(3.0, |sim| !sim.is_alive(victim)));
+            sim.run_secs(0.2);
+            missing(&sim, bystander)
+        }
+
+        #[test]
+        fn the_mercy_blow_of_an_arrow_is_reduced_by_the_arrow_guard_of_who_takes_it() {
+            let guard = Some(ArrowGuard(0.5));
+            let plain = mercy_damage_on_a_bystander(UnitKind::Archer, None, None);
+            let guarded = mercy_damage_on_a_bystander(UnitKind::Archer, guard, None);
+            assert!(plain > 0.0);
+            assert_eq!(guarded, plain * 0.5);
+            let melee = mercy_damage_on_a_bystander(UnitKind::Warrior, None, None);
+            assert!(melee > 0.0);
+            assert_eq!(
+                mercy_damage_on_a_bystander(UnitKind::Warrior, guard, None),
+                melee
+            );
+        }
+
+        #[test]
+        fn a_chained_mercy_blow_keeps_the_source_of_the_first_hit() {
+            let guard = Some(ArrowGuard(0.5));
+            let plain = mercy_damage_on_a_bystander(UnitKind::Archer, None, Some(5.0));
+            let guarded = mercy_damage_on_a_bystander(UnitKind::Archer, guard, Some(5.0));
+            assert!(plain > 0.0);
+            assert_eq!(guarded, plain * 0.5);
         }
 
         #[test]

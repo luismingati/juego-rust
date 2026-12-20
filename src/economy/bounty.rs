@@ -1,3 +1,4 @@
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::board::Board;
@@ -72,15 +73,42 @@ fn reset_round_gold(
     }
 }
 
+#[derive(SystemParam)]
+pub struct KillGold<'w> {
+    treasury: ResMut<'w, Treasury>,
+    round_gold: ResMut<'w, RoundGold>,
+    earned: MessageWriter<'w, KillGoldEarned>,
+}
+
+impl KillGold<'_> {
+    pub fn pay(
+        &mut self,
+        kill: &EnemyKilled,
+        per_kill: u32,
+        traits: Option<&WaveTraits>,
+        lift: f32,
+    ) {
+        let amount = kill_payout(per_kill, kill.count, traits);
+        if amount == 0 {
+            return;
+        }
+        self.treasury.gold += amount;
+        self.round_gold.from_kills += amount;
+        self.earned.write(KillGoldEarned {
+            enemy: kill.enemy,
+            amount,
+            position: kill.position + Vec2::Y * lift,
+        });
+    }
+}
+
 fn pay_kill_gold(
     balance: Res<Balance>,
     decrees: Res<Decrees>,
     board: Res<Board>,
-    mut treasury: ResMut<Treasury>,
-    mut round_gold: ResMut<RoundGold>,
+    mut gold: KillGold,
     mut kills: MessageReader<EnemyKilled>,
     enemies: Query<(&WaveEnemy, Option<&WaveTraits>)>,
-    mut earned: MessageWriter<KillGoldEarned>,
 ) {
     let market_bounty = refined_kill_gold(&board, &balance.board.refinements);
     for kill in kills.read() {
@@ -88,18 +116,7 @@ fn pay_kill_gold(
             continue;
         };
         let spoils = kill_gold(bounty(enemy, &balance.waves), &decrees, &balance.decrees);
-        let amount =
-            kill_payout(spoils, kill.count, traits) + kill_payout(market_bounty, 1, traits);
-        if amount == 0 {
-            continue;
-        }
-        treasury.gold += amount;
-        round_gold.from_kills += amount;
-        earned.write(KillGoldEarned {
-            enemy: kill.enemy,
-            amount,
-            position: kill.position,
-        });
+        gold.pay(kill, spoils + market_bounty, traits, 0.0);
     }
 }
 

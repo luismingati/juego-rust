@@ -10,8 +10,7 @@ use crate::board::{Board, BoardBuilding};
 use crate::buildings::tower::TowerGun;
 use crate::cards::decrees::{DecreeBalance, Decrees, martyr_heal};
 use crate::core::balance::Balance;
-use crate::economy::Treasury;
-use crate::economy::bounty::{KillGoldEarned, RoundGold, kill_payout};
+use crate::economy::bounty::KillGold;
 use crate::game::GameSet;
 use crate::rounds::WaveEnemy;
 use crate::rounds::traits::WaveTraits;
@@ -567,12 +566,10 @@ fn bane_hits(
 }
 
 fn pay_kill_bonus(
-    mut treasury: ResMut<Treasury>,
-    mut round_gold: ResMut<RoundGold>,
+    mut gold: KillGold,
     mut kills: MessageReader<EnemyKilled>,
     enemies: Query<Option<&WaveTraits>, With<WaveEnemy>>,
     hunters: Query<&KillBonus>,
-    mut earned: MessageWriter<KillGoldEarned>,
 ) {
     for kill in kills.read() {
         let Ok(traits) = enemies.get(kill.enemy) else {
@@ -581,17 +578,7 @@ fn pay_kill_bonus(
         let Some(Ok(KillBonus(bonus))) = kill.attacker.map(|hunter| hunters.get(hunter)) else {
             continue;
         };
-        let amount = kill_payout(*bonus, kill.count, traits);
-        if amount == 0 {
-            continue;
-        }
-        treasury.gold += amount;
-        round_gold.from_kills += amount;
-        earned.write(KillGoldEarned {
-            enemy: kill.enemy,
-            amount,
-            position: kill.position + Vec2::Y * KILL_BONUS_TEXT_LIFT,
-        });
+        gold.pay(kill, *bonus, traits, KILL_BONUS_TEXT_LIFT);
     }
 }
 

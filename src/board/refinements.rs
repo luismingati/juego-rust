@@ -348,8 +348,8 @@ impl PendingDecision {
     }
 }
 
-pub fn pending_decision(board: &Board, decrees: &DecreeChoice) -> Option<PendingDecision> {
-    if decrees.pending() {
+pub fn pending_decision(board: &Board, decree_choice: &DecreeChoice) -> Option<PendingDecision> {
+    if decree_choice.pending() {
         Some(PendingDecision::Decree)
     } else if pending_refinement(board).is_some() {
         Some(PendingDecision::Refinement)
