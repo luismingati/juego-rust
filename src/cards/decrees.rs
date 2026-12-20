@@ -418,6 +418,7 @@ mod tests {
                 &grid,
                 &balance,
                 Faction::Red,
+                crate::rounds::traits::WaveTraits::NONE,
                 1,
                 &[EnemySpec::regular(UnitKind::Warrior)],
             );

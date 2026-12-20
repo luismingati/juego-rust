@@ -11,8 +11,9 @@ use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::combat::{CombatStep, EffectLifetime, Health, UnitDied, in_range};
+use crate::units::fx_budget::{ImpactFx, admit_impacts};
 use crate::units::spatial::SpatialGrid;
-use crate::units::troops::healed;
+use crate::units::troops::{TroopHealing, healed};
 use crate::units::{Team, Unit, UnitKind};
 use crate::world::sprites::{Sheet, y_sort_z};
 
@@ -71,8 +72,17 @@ pub fn troop_room(alive: u32, limits: &BattleLimits) -> u32 {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DeathTrigger {
-    Explosion { at: Vec2, damage: f32, radius: f32 },
-    MartyrHeal { at: Vec2, amount: f32, radius: f32 },
+    Explosion {
+        at: Vec2,
+        damage: f32,
+        radius: f32,
+        target: Team,
+    },
+    MartyrHeal {
+        at: Vec2,
+        amount: f32,
+        radius: f32,
+    },
 }
 
 pub fn death_triggers(
@@ -88,6 +98,7 @@ pub fn death_triggers(
             at,
             damage,
             radius: balance.explosion_radius,
+            target: Team::Enemy,
         });
     }
     let amount = martyr_heal(decrees, balance);
@@ -251,6 +262,7 @@ fn fire_death_triggers(
     mut queue: ResMut<DeathTriggerQueue>,
     mut stats: ResMut<DeathTriggerStats>,
     spatial: Res<SpatialGrid>,
+    healing: Res<TroopHealing>,
     mut units: Query<(&Team, &Transform, &mut Health), With<Unit>>,
     mut fired: MessageWriter<DeathTriggerFired>,
 ) {
@@ -269,15 +281,18 @@ fn fire_death_triggers(
             }
             let pos = transform.translation.truncate();
             match trigger {
-                DeathTrigger::Explosion { at, damage, radius }
-                    if *team == Team::Enemy && in_range(at, pos, radius) =>
-                {
+                DeathTrigger::Explosion {
+                    at,
+                    damage,
+                    radius,
+                    target,
+                } if *team == target && in_range(at, pos, radius) => {
                     health.current -= damage;
                 }
                 DeathTrigger::MartyrHeal { at, amount, radius }
                     if *team == Team::Player && in_range(at, pos, radius) =>
                 {
-                    *health = healed(*health, amount);
+                    *health = healed(*health, healing.received(amount));
                 }
                 _ => {}
             }
@@ -326,14 +341,28 @@ pub fn effect_scale(radius: f32, content: f32) -> f32 {
     2.0 * radius / content
 }
 
+pub fn trigger_priority(trigger: DeathTrigger) -> f32 {
+    match trigger {
+        DeathTrigger::Explosion { damage, .. } => damage,
+        DeathTrigger::MartyrHeal { amount, .. } => amount,
+    }
+}
+
 fn show_death_triggers(
     mut commands: Commands,
     mut fired: MessageReader<DeathTriggerFired>,
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+    effects: Query<(Entity, &ImpactFx)>,
 ) {
-    for DeathTriggerFired(trigger) in fired.read() {
-        let (effect, at, radius) = match *trigger {
+    let triggers: Vec<DeathTrigger> = fired.read().map(|fired| fired.0).collect();
+    if triggers.is_empty() {
+        return;
+    }
+    let priorities: Vec<f32> = triggers.iter().copied().map(trigger_priority).collect();
+    let live = effects.iter().map(|(entity, fx)| (entity, fx.0));
+    for index in admit_impacts(&mut commands, live, &priorities) {
+        let (effect, at, radius) = match triggers[index] {
             DeathTrigger::Explosion { at, radius, .. } => (&EXPLOSION_SHEET, at, radius),
             DeathTrigger::MartyrHeal { at, radius, .. } => (&MARTYR_SHEET, at, radius),
         };
@@ -354,6 +383,7 @@ fn show_death_triggers(
                 effect.frames as f32 / effect.fps,
                 TimerMode::Once,
             )),
+            ImpactFx(priorities[index]),
         ));
     }
 }
@@ -410,6 +440,7 @@ mod tests {
             at: Vec2::ZERO,
             damage: 1.0,
             radius: 1.0,
+            target: Team::Enemy,
         };
         for _ in 0..10 {
             queue.push(boom, &limits);

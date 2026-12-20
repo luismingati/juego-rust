@@ -6,7 +6,7 @@ use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::combat::{CombatStep, EffectLifetime, Health};
-use crate::units::troops::healed;
+use crate::units::troops::{TroopHealing, healed};
 use crate::units::{Faction, Team, Unit};
 use crate::world::sprites::Sheet;
 
@@ -81,6 +81,7 @@ fn pulse_cathedral(
     board: Res<Board>,
     balance: Res<Balance>,
     mut pulse: ResMut<CathedralPulse>,
+    healing: Res<TroopHealing>,
     mut troops: Query<(Entity, &Team, &mut Health), With<Unit>>,
     mut healed_troops: MessageWriter<CathedralHealed>,
 ) {
@@ -95,7 +96,7 @@ fn pulse_cathedral(
     }
     for (troop, team, mut health) in &mut troops {
         if *team == Team::Player && health.is_wounded() && !health.is_dead() {
-            *health = healed(*health, cathedral.heal);
+            *health = healed(*health, healing.received(cathedral.heal));
             healed_troops.write(CathedralHealed { troop });
         }
     }

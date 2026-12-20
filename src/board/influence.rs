@@ -7,10 +7,12 @@ use crate::board::{
 };
 use crate::cards::fusions::Fusion;
 use crate::core::balance::{Balance, CombatStats, TowerStats};
-use crate::economy::bounty::{KillGoldEarned, RoundGold};
+use crate::economy::bounty::{KillGoldEarned, RoundGold, kill_payout};
 use crate::game::GameSet;
 use crate::rounds::WaveEnemy;
+use crate::rounds::traits::WaveTraits;
 use crate::units::combat::{Health, LastAttacker, despawn_dead};
+use crate::units::troops::TroopHealing;
 use crate::world::sprites::Sheet;
 
 pub struct InfluencePlugin;
@@ -375,11 +377,15 @@ fn fortify_new_troops(mut troops: Query<(&UpgradeBoost, &mut Health), Added<Upgr
     }
 }
 
-fn regenerate_troops(time: Res<Time>, mut troops: Query<(&UpgradeBoost, &mut Health)>) {
+fn regenerate_troops(
+    time: Res<Time>,
+    healing: Res<TroopHealing>,
+    mut troops: Query<(&UpgradeBoost, &mut Health)>,
+) {
     let dt = time.delta_secs();
     for (boost, mut health) in &mut troops {
         if boost.regen > 0.0 && health.is_wounded() && !health.is_dead() {
-            *health = regenerated(*health, boost.regen, dt);
+            *health = regenerated(*health, healing.received(boost.regen), dt);
         }
     }
 }
@@ -412,18 +418,28 @@ fn pay_treasury_bounty(
     balance: Res<Balance>,
     mut treasury: ResMut<crate::economy::Treasury>,
     mut round_gold: ResMut<RoundGold>,
-    enemies: Query<(Entity, &Health, &LastAttacker, &Transform), With<WaveEnemy>>,
+    enemies: Query<
+        (
+            Entity,
+            &Health,
+            &LastAttacker,
+            &Transform,
+            Option<&WaveTraits>,
+        ),
+        With<WaveEnemy>,
+    >,
     members: Query<&SquadMember>,
     mut earned: MessageWriter<KillGoldEarned>,
 ) {
-    for (entity, health, attacker, transform) in &enemies {
+    for (entity, health, attacker, transform, traits) in &enemies {
         if !health.is_dead() {
             continue;
         }
         let Ok(member) = members.get(attacker.0) else {
             continue;
         };
-        let amount = upgrade_boost(&board, member.lot, &balance.board.upgrades).bounty;
+        let bounty = upgrade_boost(&board, member.lot, &balance.board.upgrades).bounty;
+        let amount = kill_payout(bounty, traits);
         if amount == 0 {
             continue;
         }

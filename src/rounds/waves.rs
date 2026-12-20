@@ -1,4 +1,5 @@
 use crate::core::rng::GameRng;
+use crate::rounds::traits::WaveTraits;
 use crate::units::role::Role;
 use crate::units::{Faction, UnitKind};
 
@@ -290,9 +291,14 @@ pub struct WavePlan {
     pub kind: WaveKind,
     pub enemies: Vec<EnemySpec>,
     pub total_points: f32,
+    pub traits: WaveTraits,
 }
 
 impl WavePlan {
+    pub fn with_traits(self, traits: WaveTraits) -> Self {
+        Self { traits, ..self }
+    }
+
     pub fn units(&self) -> impl Iterator<Item = &EnemySpec> {
         self.enemies.iter()
     }
@@ -543,6 +549,7 @@ pub fn plan_wave_for(
         kind,
         enemies: units,
         total_points,
+        traits: WaveTraits::NONE,
     }
 }
 
@@ -598,6 +605,7 @@ pub struct WavePreview {
     pub faction: Faction,
     pub entries: Vec<PreviewEntry>,
     pub highlight: Option<PreviewHighlight>,
+    pub traits: WaveTraits,
 }
 
 impl WavePreview {
@@ -637,6 +645,7 @@ pub fn wave_preview(plan: &WavePlan, balance: &WaveBalance) -> WavePreview {
         faction: plan.faction,
         entries,
         highlight: preview_highlight(plan.round, balance),
+        traits: plan.traits,
     }
 }
 

@@ -24,6 +24,7 @@ pub struct TroopsPlugin;
 impl Plugin for TroopsPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Healed>()
+            .init_resource::<TroopHealing>()
             .add_systems(
                 FixedUpdate,
                 guide_monks
@@ -122,6 +123,23 @@ pub fn splash_victims(
 
 pub fn heal_factor(boost: Option<&UpgradeBoost>) -> f32 {
     boost.map_or(1.0, |boost| 1.0 + boost.heal)
+}
+
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct TroopHealing {
+    pub factor: f32,
+}
+
+impl Default for TroopHealing {
+    fn default() -> Self {
+        Self { factor: 1.0 }
+    }
+}
+
+impl TroopHealing {
+    pub fn received(&self, amount: f32) -> f32 {
+        amount * self.factor
+    }
 }
 
 pub fn healed(health: Health, amount: f32) -> Health {
@@ -340,6 +358,7 @@ fn heal_allies(
         Option<&UpgradeBoost>,
     )>,
     mut patients: Query<(Entity, &Team, &Transform, &mut Health), With<Unit>>,
+    healing: Res<TroopHealing>,
     mut heals: MessageWriter<Healed>,
 ) {
     for (entity, team, transform, target, mut cooldown, mut facing, boost) in &mut monks {
@@ -360,7 +379,10 @@ fn heal_allies(
         {
             continue;
         }
-        *health = healed(*health, balance.monk_heal * heal_factor(boost));
+        *health = healed(
+            *health,
+            healing.received(balance.monk_heal * heal_factor(boost)),
+        );
         cooldown.0 = stats.attack_interval;
         if (to.x - from.x).abs() > f32::EPSILON {
             facing.left = to.x < from.x;
