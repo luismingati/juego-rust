@@ -335,6 +335,7 @@ fn deliver_reward(
             let kingdom = Kingdom {
                 board: &board,
                 collection: &cards.collection,
+                decrees: &decrees,
                 castle_wounded: limits.castle_wounded,
             };
             let pool = dealable_cards(&kingdom);

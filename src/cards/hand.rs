@@ -146,6 +146,7 @@ impl Dealer<'_, '_> {
         let kingdom = Kingdom {
             board: &self.board,
             collection,
+            decrees: &self.decrees,
             castle_wounded: wounded,
         };
         let deal = Deal {
@@ -194,6 +195,7 @@ pub(crate) fn reroll_hand(
 pub(crate) struct Kingdoms<'w, 's> {
     board: ResMut<'w, Board>,
     cards: ResMut<'w, PlayerCards>,
+    decrees: Res<'w, Decrees>,
     treasury: ResMut<'w, Treasury>,
     rng: ResMut<'w, GameRng>,
     buildings: Query<'w, 's, (&'static Building, &'static mut Health)>,
@@ -212,6 +214,7 @@ impl Kingdoms<'_, '_> {
         let kingdom = Kingdom {
             board: &self.board,
             collection: &self.cards.collection,
+            decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
         };
         validate_play(card, lot, self.treasury.gold, &kingdom, &balance.cards)

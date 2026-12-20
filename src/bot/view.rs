@@ -24,6 +24,7 @@ impl PlanningView {
         Kingdom {
             board: &self.board,
             collection: &self.powers,
+            decrees: &self.decrees,
             castle_wounded: self.castle.is_wounded(),
         }
     }

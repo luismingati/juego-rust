@@ -821,6 +821,7 @@ impl HandState<'_, '_> {
         let kingdom = Kingdom {
             board: &self.board,
             collection: &self.cards.collection,
+            decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
         };
         let lot = card_def(card)
