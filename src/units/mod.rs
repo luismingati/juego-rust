@@ -26,6 +26,7 @@ pub mod outflank;
 pub mod role;
 pub mod runner;
 pub mod side;
+pub mod spatial;
 pub mod troops;
 
 pub struct UnitsPlugin;
@@ -44,6 +45,7 @@ impl Plugin for UnitsPlugin {
             enemy_ai::EnemyAiPlugin,
             troops::TroopsPlugin,
             decree_effects::DecreeEffectsPlugin,
+            spatial::SpatialPlugin,
         ));
     }
 }

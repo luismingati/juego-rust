@@ -17,6 +17,7 @@ use crate::units::enemy_line::{ENEMY_SIDE, Fighter, group_fronts};
 use crate::units::fronts::{RearPost, within_band};
 use crate::units::role::Role;
 use crate::units::side::Side;
+use crate::units::spatial::SpatialGrid;
 use crate::units::{
     AttackPose, Facing, Faction, MoveTarget, Path, Team, Unit, UnitKind, step_towards,
 };
@@ -155,9 +156,11 @@ pub fn healed(health: Health, amount: f32) -> Health {
 
 fn deliver_sweeps(
     balance: Res<Balance>,
+    spatial: Res<SpatialGrid>,
     mut swings: MessageReader<Swing>,
     teams: Query<&Team>,
-    targets: Query<(Entity, &Team, &Transform), With<Health>>,
+    units: Query<(Entity, &Team, &Transform), (With<Health>, With<Unit>)>,
+    buildings: Query<(Entity, &Team, &Transform), (With<Health>, Without<Unit>)>,
     mut strikes: MessageWriter<Strike>,
 ) {
     let mut hits = Vec::new();
@@ -169,8 +172,12 @@ fn deliver_sweeps(
             continue;
         };
         let reach = balance.combat(swing.kind).range;
-        let enemies = targets
-            .iter()
+        let nearby_units = spatial
+            .candidates(swing.from, reach + balance.lancer_sweep_half_width)
+            .into_iter()
+            .filter_map(|near| units.get(near.entity).ok());
+        let enemies = nearby_units
+            .chain(buildings.iter())
             .filter(|(_, other, _)| are_enemies(*team, **other))
             .map(|(entity, _, transform)| (entity, transform.translation.truncate()));
         let mut victims = sweep_victims(
@@ -227,6 +234,7 @@ fn fly_projectiles(
     mut projectiles: Query<(Entity, &mut Projectile, &mut Transform, Option<&Splash>)>,
     targets: Query<(&Transform, &Health), Without<Projectile>>,
     teams: Query<&Team>,
+    spatial: Res<SpatialGrid>,
     bystanders: Query<(Entity, &Team, &Transform, &Health), (With<Unit>, Without<Projectile>)>,
     mut strikes: MessageWriter<Strike>,
 ) {
@@ -254,8 +262,10 @@ fn fly_projectiles(
                 damage: projectile.damage,
             });
             if let (Some(splash), Ok(team)) = (splash, teams.get(projectile.shooter)) {
-                let around = bystanders
-                    .iter()
+                let around = spatial
+                    .candidates(goal, splash.radius)
+                    .into_iter()
+                    .filter_map(|near| bystanders.get(near.entity).ok())
                     .filter(|(other, other_team, _, health)| {
                         *other != projectile.target
                             && are_enemies(*team, **other_team)

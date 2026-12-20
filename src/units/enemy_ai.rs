@@ -18,6 +18,7 @@ use crate::units::formation::Rank;
 use crate::units::outflank::spare_move;
 use crate::units::role::Role;
 use crate::units::runner::{Flank, flank_waypoint};
+use crate::units::spatial::{SpatialGrid, rebuild_spatial_grid};
 use crate::units::troops::HealTarget;
 use crate::units::{MoveTarget, Pace, Path, Team, Unit, UnitKind};
 use crate::world::map::{Footprint, walkable_rect};
@@ -26,7 +27,12 @@ pub struct EnemyAiPlugin;
 
 impl Plugin for EnemyAiPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(FixedUpdate, guide_enemies.in_set(GameSet::Ai));
+        app.add_systems(
+            FixedUpdate,
+            guide_enemies
+                .in_set(GameSet::Ai)
+                .after(rebuild_spatial_grid),
+        );
     }
 }
 
@@ -526,6 +532,7 @@ fn guide_enemies(
     time: Res<Time>,
     balance: Res<Balance>,
     grid: Res<Grid>,
+    spatial: Res<SpatialGrid>,
     units: Query<Roster, (With<Unit>, With<Health>)>,
     buildings: Query<(Entity, &Building, &Footprint, &Health)>,
     mut brains: Query<EnemyBrain>,
@@ -667,7 +674,13 @@ fn guide_enemies(
         let position_of = |wanted: Entity| players.iter().copied().find(|(e, _)| *e == wanted);
         let current = target.and_then(|t| position_of(t.0));
         let retaliation = attacker.and_then(|a| position_of(a.0)).map(|(e, _)| e);
-        let foe = choose_target(pos, sight, current, &players, retaliation);
+        let nearby_players: Vec<(Entity, Vec2)> = spatial
+            .within(pos, sight.detection)
+            .into_iter()
+            .filter(|near| near.team == Team::Player)
+            .map(|near| (near.entity, near.pos))
+            .collect();
+        let foe = choose_target(pos, sight, current, &nearby_players, retaliation);
         let goals = SiegeGoals {
             tower: nearest_tower(pos, sight.detection, &structures),
             building: (role == Role::Besieger)

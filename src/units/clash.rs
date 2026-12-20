@@ -7,6 +7,7 @@ use crate::core::balance::Balance;
 use crate::core::grid::{Grid, world_to_tile};
 use crate::rounds::WaveEnemy;
 use crate::rounds::waves::EnemySpec;
+use crate::units::spatial::SpatialGrid;
 use crate::units::{Path, Team, Unit, UnitKind};
 use crate::world::map::{TILE, walkable_rect};
 
@@ -91,16 +92,24 @@ pub struct Body {
     pub moving: bool,
 }
 
-pub fn contacts(bodies: &[Body], reach: f32) -> Vec<(usize, usize)> {
-    let mut found = Vec::new();
-    for (i, a) in bodies.iter().enumerate() {
-        for (offset, b) in bodies[i + 1..].iter().enumerate() {
-            if a.team != b.team && a.pos.distance_squared(b.pos) <= reach * reach {
-                found.push((i, i + 1 + offset));
-            }
-        }
+pub fn contacts(bodies: &[Body], pairs: &[(usize, usize)], reach: f32) -> Vec<(usize, usize)> {
+    pairs
+        .iter()
+        .copied()
+        .filter(|&(a, b)| {
+            bodies[a].team != bodies[b].team
+                && bodies[a].pos.distance_squared(bodies[b].pos) <= reach * reach
+        })
+        .collect()
+}
+
+pub fn neighbors_of(count: usize, pairs: &[(usize, usize)]) -> Vec<Vec<usize>> {
+    let mut neighbors = vec![Vec::new(); count];
+    for &(a, b) in pairs {
+        neighbors[a].push(b);
+        neighbors[b].push(a);
     }
-    found
+    neighbors
 }
 
 fn away_from_foes(bodies: &[Body], contacts: &[(usize, usize)]) -> Vec<Vec2> {
@@ -113,7 +122,12 @@ fn away_from_foes(bodies: &[Body], contacts: &[(usize, usize)]) -> Vec<Vec2> {
     away.into_iter().map(|v| v.normalize_or_zero()).collect()
 }
 
-pub fn pushing_weights(bodies: &[Body], contacts: &[(usize, usize)], reach: f32) -> Vec<f32> {
+pub fn pushing_weights(
+    bodies: &[Body],
+    contacts: &[(usize, usize)],
+    neighbors: &[Vec<usize>],
+    reach: f32,
+) -> Vec<f32> {
     let away = away_from_foes(bodies, contacts);
     let in_contact = |i: usize| away[i] != Vec2::ZERO;
     let mut weights: Vec<f32> = bodies.iter().map(|b| b.weight).collect();
@@ -121,9 +135,9 @@ pub fn pushing_weights(bodies: &[Body], contacts: &[(usize, usize)], reach: f32)
         if in_contact(i) {
             continue;
         }
-        let backed = bodies
+        let backed = neighbors[i]
             .iter()
-            .enumerate()
+            .map(|&j| (j, &bodies[j]))
             .filter(|(j, front)| {
                 in_contact(*j)
                     && front.team == body.team
@@ -199,6 +213,7 @@ pub fn ally_shares(a: u8, b: u8) -> (f32, f32) {
 pub fn spacing(
     bodies: &[Body],
     contacts: &[(usize, usize)],
+    pairs: &[(usize, usize)],
     min_distance: f32,
     ally_softness: f32,
 ) -> Vec<Vec2> {
@@ -208,24 +223,22 @@ pub fn spacing(
         in_contact[b] = true;
     }
     let mut pushes = vec![Vec2::ZERO; bodies.len()];
-    for (i, a) in bodies.iter().enumerate() {
-        for (offset, b) in bodies[i + 1..].iter().enumerate() {
-            let j = i + 1 + offset;
-            let push = separation_push(a.pos, b.pos, min_distance);
-            if push == Vec2::ZERO {
-                continue;
-            }
-            if a.team != b.team {
-                let (share_a, share_b) = ally_shares(u8::from(!a.moving), u8::from(!b.moving));
-                pushes[i] += push * share_a;
-                pushes[j] -= push * share_b;
-                continue;
-            }
-            let (share_a, share_b) =
-                ally_shares(standing(a, in_contact[i]), standing(b, in_contact[j]));
-            pushes[i] += push * share_a * ally_softness;
-            pushes[j] -= push * share_b * ally_softness;
+    for &(i, j) in pairs {
+        let (a, b) = (&bodies[i], &bodies[j]);
+        let push = separation_push(a.pos, b.pos, min_distance);
+        if push == Vec2::ZERO {
+            continue;
         }
+        if a.team != b.team {
+            let (share_a, share_b) = ally_shares(u8::from(!a.moving), u8::from(!b.moving));
+            pushes[i] += push * share_a;
+            pushes[j] -= push * share_b;
+            continue;
+        }
+        let (share_a, share_b) =
+            ally_shares(standing(a, in_contact[i]), standing(b, in_contact[j]));
+        pushes[i] += push * share_a * ally_softness;
+        pushes[j] -= push * share_b * ally_softness;
     }
     pushes
 }
@@ -235,12 +248,26 @@ pub struct BodyMoves {
     pub engaged: Vec<bool>,
 }
 
-pub fn body_moves(bodies: &[Body], rules: &ClashBalance, min_distance: f32, dt: f32) -> BodyMoves {
-    let touching = contacts(bodies, rules.contact_reach);
-    let weights = pushing_weights(bodies, &touching, rules.support_reach);
+pub fn pair_reach(rules: &ClashBalance, min_distance: f32) -> f32 {
+    rules
+        .contact_reach
+        .max(rules.support_reach)
+        .max(min_distance)
+}
+
+pub fn body_moves(
+    bodies: &[Body],
+    pairs: &[(usize, usize)],
+    rules: &ClashBalance,
+    min_distance: f32,
+    dt: f32,
+) -> BodyMoves {
+    let touching = contacts(bodies, pairs, rules.contact_reach);
+    let neighbors = neighbors_of(bodies.len(), pairs);
+    let weights = pushing_weights(bodies, &touching, &neighbors, rules.support_reach);
     let velocities = clash_velocities(bodies, &touching, &weights, rules);
     let softness = (rules.ally_spacing_rate * dt).min(1.0);
-    let pushes = spacing(bodies, &touching, min_distance, softness);
+    let pushes = spacing(bodies, &touching, pairs, min_distance, softness);
     let mut engaged = vec![false; bodies.len()];
     for &(a, b) in &touching {
         engaged[a] = true;
@@ -276,9 +303,32 @@ type BodyQuery<'a> = (
     Has<Path>,
 );
 
+pub fn close_pairs(
+    spatial: &SpatialGrid,
+    found: &[(Entity, Body)],
+    reach: f32,
+) -> Vec<(usize, usize)> {
+    let mut pairs: Vec<(usize, usize)> = found
+        .iter()
+        .enumerate()
+        .flat_map(|(i, (_, body))| {
+            spatial
+                .candidates(body.pos, reach)
+                .into_iter()
+                .filter_map(|n| found.binary_search_by_key(&n.entity, |(e, _)| *e).ok())
+                .filter(move |&j| j > i)
+                .map(move |j| (i, j))
+        })
+        .collect();
+    pairs.sort_unstable();
+    pairs.dedup();
+    pairs
+}
+
 pub fn resolve_bodies(
     time: Res<Time>,
     grid: Res<Grid>,
+    spatial: Res<SpatialGrid>,
     balance: Res<Balance>,
     mut engaged: ResMut<Engaged>,
     mut query: Query<BodyQuery, (With<Unit>, Without<NoCollision>)>,
@@ -300,13 +350,16 @@ pub fn resolve_bodies(
         .collect();
     found.sort_by_key(|(entity, _)| *entity);
     let bodies: Vec<Body> = found.iter().map(|(_, body)| *body).collect();
+    let min_distance = balance.unit_radius * 2.0;
+    let pairs = close_pairs(&spatial, &found, pair_reach(&balance.clash, min_distance));
     let BodyMoves {
         shifts,
         engaged: touching,
     } = body_moves(
         &bodies,
+        &pairs,
         &balance.clash,
-        balance.unit_radius * 2.0,
+        min_distance,
         time.delta_secs(),
     );
     engaged.0 = found
@@ -337,6 +390,7 @@ mod tests {
     use super::*;
     use crate::core::sim::Sim;
     use crate::units::role::Role;
+    use crate::units::spatial::Neighbor;
 
     const RULES: ClashBalance = ClashBalance {
         warrior_weight: 3.0,
@@ -352,6 +406,12 @@ mod tests {
         ally_spacing_rate: 12.0,
         engaged_speed_factor: 0.3,
     };
+
+    fn every_pair(count: usize) -> Vec<(usize, usize)> {
+        (0..count)
+            .flat_map(|i| (i + 1..count).map(move |j| (i, j)))
+            .collect()
+    }
 
     fn body(team: Team, x: f32, y: f32, weight: f32) -> Body {
         Body {
@@ -409,7 +469,10 @@ mod tests {
             body(Team::Enemy, 64.0, 0.0, 3.0),
             body(Team::Enemy, 300.0, 0.0, 3.0),
         ];
-        assert_eq!(contacts(&bodies, 80.0), vec![(0, 2), (1, 2)]);
+        assert_eq!(
+            contacts(&bodies, &every_pair(bodies.len()), 80.0),
+            vec![(0, 2), (1, 2)]
+        );
     }
 
     #[test]
@@ -421,8 +484,10 @@ mod tests {
             body(Team::Player, 40.0, 60.0, 3.0),
             body(Team::Enemy, 64.0, 0.0, 3.0),
         ];
-        let touching = contacts(&bodies, 80.0);
-        let weights = pushing_weights(&bodies, &touching, 96.0);
+        let pairs = every_pair(bodies.len());
+        let touching = contacts(&bodies, &pairs, 80.0);
+        let neighbors = neighbors_of(bodies.len(), &pairs);
+        let weights = pushing_weights(&bodies, &touching, &neighbors, 96.0);
         assert_eq!(weights[0], 3.0 + 2.0 + 1.0);
         assert_eq!(weights[4], 3.0);
     }
@@ -433,7 +498,7 @@ mod tests {
             body(Team::Player, 0.0, 0.0, 3.0),
             body(Team::Enemy, 64.0, 0.0, 2.0),
         ];
-        let touching = contacts(&bodies, 80.0);
+        let touching = contacts(&bodies, &every_pair(bodies.len()), 80.0);
         let weights = [3.0, 2.0];
         let velocity = clash_velocities(&bodies, &touching, &weights, &RULES);
         assert_eq!(velocity[0], Vec2::new(6.0, 0.0));
@@ -451,11 +516,43 @@ mod tests {
             rear,
             body(Team::Enemy, 64.0, 0.0, 3.0),
         ];
-        let touching = contacts(&bodies, 80.0);
-        let pushes = spacing(&bodies, &touching, 36.0, 0.5);
+        let pairs = every_pair(bodies.len());
+        let touching = contacts(&bodies, &pairs, 80.0);
+        let pushes = spacing(&bodies, &touching, &pairs, 36.0, 0.5);
         assert_eq!(pushes[0], Vec2::ZERO);
         assert!(pushes[1].x < 0.0);
         assert!(pushes[1].x > -16.0);
+    }
+
+    #[test]
+    fn close_pairs_from_the_grid_are_every_pair_within_reach() {
+        let mut found: Vec<(Entity, Body)> = (0..60u32)
+            .map(|n| {
+                let team = if n % 2 == 0 {
+                    Team::Player
+                } else {
+                    Team::Enemy
+                };
+                let (x, y) = ((n * 37 % 500) as f32, (n * 53 % 300) as f32);
+                (Entity::from_raw_u32(n + 1).unwrap(), body(team, x, y, 1.0))
+            })
+            .collect();
+        found.sort_by_key(|(entity, _)| *entity);
+        let mut spatial = SpatialGrid::default();
+        spatial.rebuild(found.iter().map(|(entity, b)| Neighbor {
+            entity: *entity,
+            pos: b.pos,
+            team: b.team,
+        }));
+        let within = |&(i, j): &(usize, usize)| found[i].1.pos.distance(found[j].1.pos) <= 96.0;
+        let near: Vec<(usize, usize)> = close_pairs(&spatial, &found, 96.0)
+            .into_iter()
+            .filter(within)
+            .collect();
+        let expected: Vec<(usize, usize)> =
+            every_pair(found.len()).into_iter().filter(within).collect();
+        assert!(!expected.is_empty());
+        assert_eq!(near, expected);
     }
 
     #[test]
