@@ -3,11 +3,14 @@ use bevy::prelude::{App, Plugin};
 use crate::board::influence::UpgradeKind;
 use crate::board::levels::{can_level_up, has_upgradable};
 use crate::board::{Board, ConstructionKind, Lot, LotContent, MAX_LEVEL};
+use crate::cards::archetypes::{Archetype, Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::catalog::CATALOG;
+use crate::cards::decrees::Decrees;
 use crate::cards::fusions::{Fusion, Ingredient, transformable_lots};
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
 
+pub mod archetypes;
 pub mod catalog;
 pub mod decree_choice;
 pub mod decrees;
@@ -227,9 +230,17 @@ pub struct CardDef {
     pub name: &'static str,
     pub text: &'static str,
     pub values: EffectValues,
+    pub archetype: Option<Archetype>,
 }
 
 impl CardDef {
+    pub const fn marked(self, archetype: Archetype) -> Self {
+        Self {
+            archetype: Some(archetype),
+            ..self
+        }
+    }
+
     pub fn card_type(&self) -> CardType {
         self.kind.card_type()
     }
@@ -339,6 +350,12 @@ pub struct PityCounter {
     pub points: f32,
 }
 
+impl Kingdom<'_> {
+    pub fn archetypes(&self) -> Archetypes {
+        owned_archetypes(self.board, self.decrees, self.collection)
+    }
+}
+
 impl PityCounter {
     pub fn new(balance: &CardBalance) -> Self {
         Self {
@@ -361,6 +378,7 @@ impl PityCounter {
 pub struct Kingdom<'a> {
     pub board: &'a Board,
     pub collection: &'a CardCollection,
+    pub decrees: &'a Decrees,
     pub castle_wounded: bool,
 }
 
@@ -544,6 +562,10 @@ pub fn synergy_weight(card: CardId, board: &Board, balance: &CardBalance) -> f32
     }
 }
 
+pub fn card_weight(card: CardId, board: &Board, owned: Archetypes, balance: &CardBalance) -> f32 {
+    synergy_weight(card, board, balance) * archetype_weight(card, owned, balance)
+}
+
 pub fn dealable_cards(kingdom: &Kingdom) -> Vec<CardId> {
     catalog()
         .iter()
@@ -564,10 +586,12 @@ pub fn deal_hand(
     balance: &CardBalance,
 ) -> Vec<CardId> {
     let pool = dealable_cards(kingdom);
+    let owned = kingdom.archetypes();
+    let weigh = |card| card_weight(card, kingdom.board, owned, balance);
     let mut hand: Vec<CardId> = Vec::with_capacity(deal.size);
     for _ in 0..deal.size {
         let rarity = roll_rarity(rarity_weights(balance, pity.points), rng);
-        let Some(card) = pick_card(&pool, &hand, rarity, kingdom.board, rng, balance) else {
+        let Some(card) = pick_card(&pool, &hand, rarity, weigh, rng) else {
             break;
         };
         pity.record(card_def(card).rarity, balance);
@@ -580,9 +604,8 @@ fn pick_card(
     pool: &[CardId],
     hand: &[CardId],
     rarity: Rarity,
-    board: &Board,
+    weigh: impl Fn(CardId) -> f32,
     rng: &mut GameRng,
-    balance: &CardBalance,
 ) -> Option<CardId> {
     rarity.fallback_order().into_iter().find_map(|tier| {
         let candidates: Vec<CardId> = pool
@@ -590,10 +613,7 @@ fn pick_card(
             .copied()
             .filter(|id| card_def(*id).rarity == tier && !hand.contains(id))
             .collect();
-        let weights: Vec<f32> = candidates
-            .iter()
-            .map(|id| synergy_weight(*id, board, balance))
-            .collect();
+        let weights: Vec<f32> = candidates.iter().map(|id| weigh(*id)).collect();
         rng.weighted_index(&weights).map(|i| candidates[i])
     })
 }
@@ -623,10 +643,13 @@ mod tests {
         }
     }
 
+    static NO_DECREES: std::sync::LazyLock<Decrees> = std::sync::LazyLock::new(Decrees::default);
+
     fn kingdom<'a>(board: &'a Board, collection: &'a CardCollection) -> Kingdom<'a> {
         Kingdom {
             board,
             collection,
+            decrees: &NO_DECREES,
             castle_wounded: true,
         }
     }
@@ -651,18 +674,14 @@ mod tests {
 
     fn many_hands(board: &Board, b: &CardBalance) -> Vec<Vec<CardId>> {
         let collection = CardCollection::default();
+        many_hands_of(&kingdom(board, &collection), b)
+    }
+
+    fn many_hands_of(kingdom: &Kingdom, b: &CardBalance) -> Vec<Vec<CardId>> {
         let mut rng = GameRng::seeded(42);
         let mut pity = PityCounter::new(b);
         (0..SAMPLES)
-            .map(|_| {
-                deal_hand(
-                    &mut rng,
-                    &kingdom(board, &collection),
-                    &mut pity,
-                    regular(),
-                    b,
-                )
-            })
+            .map(|_| deal_hand(&mut rng, kingdom, &mut pity, regular(), b))
             .collect()
     }
 
@@ -989,6 +1008,7 @@ mod tests {
         let healthy = Kingdom {
             board: &biggest,
             collection: &full_powers,
+            decrees: &NO_DECREES,
             castle_wounded: false,
         };
         let cases = [
@@ -1147,6 +1167,93 @@ mod tests {
         );
         let plain = appearances(&many_hands(&archery_only, &b), CardId::Barracks);
         assert!(boosted as f32 > plain as f32 * 1.3, "{boosted} vs {plain}");
+    }
+
+    fn graveyard_board() -> Board {
+        let mut board = Board::starting();
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+        board
+    }
+
+    const DEATH_CARDS: [CardId; 4] = [
+        CardId::BloodPact,
+        CardId::ExplosiveDeath,
+        CardId::Martyrs,
+        CardId::Graveyard,
+    ];
+
+    #[test]
+    fn a_graveyard_on_the_board_brings_death_cards_more_often() {
+        let b = no_pity();
+        let plain = many_hands(&Board::starting(), &b);
+        let deadly = many_hands(&graveyard_board(), &b);
+        for card in DEATH_CARDS {
+            let (before, after) = (appearances(&plain, card), appearances(&deadly, card));
+            assert!(
+                after as f32 > before as f32 * 1.3,
+                "{card:?}: {before} → {after}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_owned_archetype_leaves_the_rarities_and_the_unmarked_cards_alone() {
+        let b = no_pity();
+        let plain = many_hands(&Board::starting(), &b);
+        let deadly = many_hands(&graveyard_board(), &b);
+        for rarity in [Rarity::Common, Rarity::Uncommon, Rarity::Rare] {
+            let shift = rarity_share(&deadly, rarity) - rarity_share(&plain, rarity);
+            assert!(shift.abs() < 0.01, "{rarity:?}: {shift}");
+        }
+        for card in [CardId::Lancery, CardId::ArrowRain, CardId::Fury] {
+            let (before, after) = (appearances(&plain, card), appearances(&deadly, card));
+            let ratio = after as f32 / before as f32;
+            assert!((ratio - 1.0).abs() < 0.08, "{card:?}: {before} → {after}");
+        }
+        let unmarked = |hands: &[Vec<CardId>]| {
+            appearances(hands, CardId::Wildfire) as f32 / appearances(hands, CardId::House) as f32
+        };
+        assert!((unmarked(&deadly) - unmarked(&plain)).abs() < 0.1);
+    }
+
+    #[test]
+    fn an_active_decree_or_a_power_in_a_slot_weighs_the_hand_too() {
+        let b = no_pity();
+        let board = Board::starting();
+        let none = CardCollection::default();
+        let plain = many_hands(&board, &b);
+        let usury = Decrees::with(&[decrees::Decree::Usury]);
+        let lender = Kingdom {
+            decrees: &usury,
+            ..kingdom(&board, &none)
+        };
+        let golden = many_hands_of(&lender, &b);
+        let market = |hands: &[Vec<CardId>]| appearances(hands, CardId::Market) as f32;
+        assert!(market(&golden) > market(&plain) * 1.3);
+        let healer = powers(&[CardId::DivineHeal]);
+        let blessed = many_hands_of(&kingdom(&board, &healer), &b);
+        let altar = |hands: &[Vec<CardId>]| appearances(hands, CardId::Altar) as f32;
+        assert!(altar(&blessed) > altar(&plain) * 1.3);
+    }
+
+    #[test]
+    fn the_archetype_weight_multiplies_with_the_level_up_weight() {
+        let b = no_pity();
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place(
+            board.center(),
+            Construction::new(ConstructionKind::Monastery),
+        );
+        let collection = CardCollection::default();
+        let realm = kingdom(&board, &collection);
+        let owned = realm.archetypes();
+        assert_eq!(card_weight(CardId::Monastery, &board, owned, &b), 4.0);
+        assert_eq!(card_weight(CardId::Altar, &board, owned, &b), 2.0);
+        assert_eq!(card_weight(CardId::House, &board, owned, &b), 1.0);
+        let hands = many_hands(&board, &b);
+        let monastery = appearances(&hands, CardId::Monastery) as f32;
+        let altar = appearances(&hands, CardId::Altar) as f32;
+        assert!(monastery > altar * 1.5, "{monastery} vs {altar}");
     }
 
     #[test]

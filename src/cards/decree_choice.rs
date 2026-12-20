@@ -1,7 +1,10 @@
 use bevy::prelude::*;
 
+use crate::board::Board;
+use crate::cards::archetypes::{Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::decrees::{Decree, Decrees};
-use crate::core::balance::Balance;
+use crate::cards::effects::PlayerCards;
+use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::rounds::restart::RunSetup;
@@ -22,19 +25,31 @@ impl Plugin for DecreeChoicePlugin {
 
 pub const DECREE_OPTIONS: usize = 3;
 
-fn decree_weight(_decree: Decree) -> f32 {
-    1.0
+pub fn decree_weight(decree: Decree, owned: Archetypes, balance: &CardBalance) -> f32 {
+    archetype_weight(decree.card(), owned, balance)
 }
 
-pub fn draw_decree(pool: &[Decree], rng: &mut GameRng) -> Option<Decree> {
-    let weights: Vec<f32> = pool.iter().copied().map(decree_weight).collect();
+pub fn draw_decree(
+    pool: &[Decree],
+    owned: Archetypes,
+    balance: &CardBalance,
+    rng: &mut GameRng,
+) -> Option<Decree> {
+    let weights: Vec<f32> = pool
+        .iter()
+        .map(|decree| decree_weight(*decree, owned, balance))
+        .collect();
     rng.weighted_index(&weights).map(|picked| pool[picked])
 }
 
-pub fn decree_options(rng: &mut GameRng) -> [Decree; DECREE_OPTIONS] {
+pub fn decree_options(
+    owned: Archetypes,
+    balance: &CardBalance,
+    rng: &mut GameRng,
+) -> [Decree; DECREE_OPTIONS] {
     let mut pool = Decree::ALL.to_vec();
     std::array::from_fn(|_| {
-        let decree = draw_decree(&pool, rng).unwrap_or(pool[0]);
+        let decree = draw_decree(&pool, owned, balance, rng).unwrap_or(pool[0]);
         pool.retain(|other| *other != decree);
         decree
     })
@@ -76,13 +91,17 @@ fn clear_decree_choice(mut choice: ResMut<DecreeChoice>) {
 
 fn offer_decree_choice(
     balance: Res<Balance>,
+    board: Res<Board>,
+    decrees: Res<Decrees>,
+    cards: Res<PlayerCards>,
     mut ended: MessageReader<BattleEnded>,
     mut rng: ResMut<GameRng>,
     mut choice: ResMut<DecreeChoice>,
 ) {
     let won = ended.read().any(|ended| elite_won(*ended, &balance.waves));
     if won && !choice.pending() {
-        *choice = DecreeChoice::offering(decree_options(&mut rng));
+        let owned = owned_archetypes(&board, &decrees, &cards.collection);
+        *choice = DecreeChoice::offering(decree_options(owned, &balance.cards, &mut rng));
     }
 }
 
@@ -102,8 +121,8 @@ fn choose_decrees(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::Board;
     use crate::board::refinements::{PendingDecision, pending_decision};
+    use crate::cards::archetypes::Archetype;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::enemy_choice::ChooseFaction;
@@ -291,14 +310,36 @@ mod tests {
         assert!(!elite_won(ended(15, BattleOutcome::WaveDefeated), &waves));
     }
 
+    fn options_owning(owned: Archetypes, rng: &mut GameRng) -> [Decree; DECREE_OPTIONS] {
+        decree_options(owned, &CardBalance::default(), rng)
+    }
+
+    fn offers_owning(owned: Archetypes) -> Vec<[Decree; DECREE_OPTIONS]> {
+        let mut rng = GameRng::seeded(42);
+        (0..SAMPLES)
+            .map(|_| options_owning(owned, &mut rng))
+            .collect()
+    }
+
+    fn offered_times(offers: &[[Decree; DECREE_OPTIONS]], decree: Decree) -> f32 {
+        offers
+            .iter()
+            .filter(|offer| offer.contains(&decree))
+            .count() as f32
+    }
+
+    const SAMPLES: usize = 20_000;
+
     #[test]
     fn the_draw_brings_three_different_decrees() {
         let mut rng = GameRng::seeded(7);
-        for _ in 0..200 {
-            let options = decree_options(&mut rng);
-            assert_ne!(options[0], options[1]);
-            assert_ne!(options[0], options[2]);
-            assert_ne!(options[1], options[2]);
+        for owned in [Archetypes::default(), Archetypes::with(&Archetype::ALL)] {
+            for _ in 0..200 {
+                let options = options_owning(owned, &mut rng);
+                assert_ne!(options[0], options[1]);
+                assert_ne!(options[0], options[2]);
+                assert_ne!(options[1], options[2]);
+            }
         }
     }
 
@@ -307,8 +348,65 @@ mod tests {
         let mut rng = GameRng::seeded(7);
         let mut seen = std::collections::HashSet::new();
         for _ in 0..200 {
-            seen.extend(decree_options(&mut rng));
+            seen.extend(options_owning(Archetypes::default(), &mut rng));
         }
         assert_eq!(seen.len(), Decree::COUNT);
+    }
+
+    #[test]
+    fn a_decree_of_an_owned_archetype_weighs_double_in_the_draw() {
+        let balance = CardBalance::default();
+        let death = Archetypes::with(&[Archetype::Death]);
+        assert_eq!(decree_weight(Decree::Martyrs, death, &balance), 2.0);
+        assert_eq!(decree_weight(Decree::Usury, death, &balance), 1.0);
+        assert_eq!(decree_weight(Decree::Fury, death, &balance), 1.0);
+        let none = Archetypes::default();
+        assert_eq!(decree_weight(Decree::Martyrs, none, &balance), 1.0);
+    }
+
+    #[test]
+    fn the_choice_offers_decrees_of_an_owned_archetype_more_often() {
+        let plain = offers_owning(Archetypes::default());
+        let deadly = offers_owning(Archetypes::with(&[Archetype::Death]));
+        for decree in [Decree::BloodPact, Decree::ExplosiveDeath, Decree::Martyrs] {
+            let (before, after) = (
+                offered_times(&plain, decree),
+                offered_times(&deadly, decree),
+            );
+            assert!(after > before * 1.25, "{decree:?}: {before} → {after}");
+        }
+        for decree in [Decree::Fury, Decree::Usury, Decree::WarSpoils] {
+            let (before, after) = (
+                offered_times(&plain, decree),
+                offered_times(&deadly, decree),
+            );
+            assert!(after < before, "{decree:?}: {before} → {after}");
+        }
+        let unmarked = |offers: &[[Decree; DECREE_OPTIONS]]| {
+            offered_times(offers, Decree::Fury) / offered_times(offers, Decree::Vanguard)
+        };
+        assert!((unmarked(&deadly) - unmarked(&plain)).abs() < 0.05);
+    }
+
+    #[test]
+    fn the_choice_after_the_elite_follows_the_archetypes_of_the_kingdom() {
+        use crate::board::Lot;
+        use crate::board::influence::UpgradeKind;
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+        sim.world_mut()
+            .resource_mut::<Balance>()
+            .cards
+            .archetype_weight = 1e9;
+        win_round(&mut sim, 5);
+        let mut options = offered(&sim).expect("escolha pendente").to_vec();
+        options.sort_by_key(|decree| *decree as u8);
+        assert_eq!(
+            options,
+            [Decree::BloodPact, Decree::ExplosiveDeath, Decree::Martyrs]
+        );
     }
 }

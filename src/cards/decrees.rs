@@ -365,6 +365,7 @@ mod tests {
         let kingdom = Kingdom {
             board: &board,
             collection: &collection,
+            decrees: &Decrees::default(),
             castle_wounded: true,
         };
         let pool = dealable_cards(&kingdom);
