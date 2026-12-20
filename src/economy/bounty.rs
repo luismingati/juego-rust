@@ -9,7 +9,8 @@ use crate::game::GameSet;
 use crate::rounds::traits::{WaveTrait, WaveTraits, has_trait};
 use crate::rounds::waves::{WaveBalance, enemy_points, gold_for_kill};
 use crate::rounds::{PlanningStarted, WaveEnemy};
-use crate::units::combat::{Health, despawn_dead};
+use crate::units::combat::despawn_dead;
+use crate::units::kills::{EnemyKilled, credit_kills};
 
 pub struct BountyPlugin;
 
@@ -20,7 +21,10 @@ impl Plugin for BountyPlugin {
             .add_systems(FixedUpdate, reset_round_gold.in_set(GameSet::Orders))
             .add_systems(
                 FixedUpdate,
-                pay_kill_gold.in_set(GameSet::Cleanup).before(despawn_dead),
+                pay_kill_gold
+                    .in_set(GameSet::Cleanup)
+                    .after(credit_kills)
+                    .before(despawn_dead),
             );
     }
 }
@@ -47,11 +51,11 @@ pub struct KillGoldEarned {
     pub position: Vec2,
 }
 
-pub fn kill_payout(amount: u32, traits: Option<&WaveTraits>) -> u32 {
+pub fn kill_payout(amount: u32, kills: u32, traits: Option<&WaveTraits>) -> u32 {
     if has_trait(traits, WaveTrait::Miserly) {
         0
     } else {
-        amount
+        amount * kills
     }
 }
 
@@ -74,26 +78,26 @@ fn pay_kill_gold(
     board: Res<Board>,
     mut treasury: ResMut<Treasury>,
     mut round_gold: ResMut<RoundGold>,
-    enemies: Query<(Entity, &WaveEnemy, &Health, &Transform, Option<&WaveTraits>)>,
+    mut kills: MessageReader<EnemyKilled>,
+    enemies: Query<(&WaveEnemy, Option<&WaveTraits>)>,
     mut earned: MessageWriter<KillGoldEarned>,
 ) {
     let market_bounty = refined_kill_gold(&board, &balance.board.refinements);
-    for (entity, enemy, health, transform, traits) in &enemies {
-        if !health.is_dead() {
+    for kill in kills.read() {
+        let Ok((enemy, traits)) = enemies.get(kill.enemy) else {
             continue;
-        }
-        let earned_gold =
-            kill_gold(bounty(enemy, &balance.waves), &decrees, &balance.decrees) + market_bounty;
-        let amount = kill_payout(earned_gold, traits);
+        };
+        let spoils = kill_gold(bounty(enemy, &balance.waves), &decrees, &balance.decrees);
+        let amount = kill_payout(spoils, kill.count, traits) + kill_payout(market_bounty, 1, traits);
         if amount == 0 {
             continue;
         }
         treasury.gold += amount;
         round_gold.from_kills += amount;
         earned.write(KillGoldEarned {
-            enemy: entity,
+            enemy: kill.enemy,
             amount,
-            position: transform.translation.truncate(),
+            position: kill.position,
         });
     }
 }
@@ -101,6 +105,7 @@ fn pay_kill_gold(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::units::combat::Health;
     use crate::core::sim::Sim;
     use crate::rounds::waves::EnemySpec;
     use crate::rounds::{StartBattle, spawn_wave_enemies};
@@ -158,10 +163,18 @@ mod tests {
     fn a_miserly_kill_pays_nothing_and_any_other_pays_in_full() {
         let miserly = WaveTraits::one(WaveTrait::Miserly);
         let swift = WaveTraits::one(WaveTrait::Swift);
-        assert_eq!(kill_payout(7, Some(&miserly)), 0);
-        assert_eq!(kill_payout(7, Some(&swift.with(WaveTrait::Miserly))), 0);
-        assert_eq!(kill_payout(7, Some(&swift)), 7);
-        assert_eq!(kill_payout(7, None), 7);
+        assert_eq!(kill_payout(7, 1, Some(&miserly)), 0);
+        assert_eq!(kill_payout(7, 1, Some(&swift.with(WaveTrait::Miserly))), 0);
+        assert_eq!(kill_payout(7, 1, Some(&swift)), 7);
+        assert_eq!(kill_payout(7, 1, None), 7);
+    }
+
+    #[test]
+    fn a_kill_that_counts_twice_pays_twice_unless_the_wave_is_miserly() {
+        let miserly = WaveTraits::one(WaveTrait::Miserly);
+        assert_eq!(kill_payout(7, 2, None), 14);
+        assert_eq!(kill_payout(7, 3, None), 21);
+        assert_eq!(kill_payout(7, 2, Some(&miserly)), 0);
     }
 
     #[test]

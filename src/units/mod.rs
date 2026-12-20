@@ -20,6 +20,7 @@ pub mod combat;
 pub mod damage_guard;
 pub mod decree_effects;
 pub mod formation;
+pub mod kills;
 pub mod fx_budget;
 pub mod role;
 pub mod runner;
@@ -46,6 +47,7 @@ impl Plugin for UnitsPlugin {
             decree_effects::DecreeEffectsPlugin,
             spatial::SpatialPlugin,
             battle_cry::BattleCryPlugin,
+            kills::KillsPlugin,
         ));
     }
 }

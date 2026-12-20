@@ -14,6 +14,7 @@ use crate::rounds::traits::TraitBalance;
 use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
 use crate::units::decree_effects::BattleLimits;
+use crate::units::kills::KillBalance;
 use crate::world::map::TILE;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,7 +102,8 @@ impl CardPrices {
             | CardId::Altar
             | CardId::Wall
             | CardId::Workshop
-            | CardId::Lighthouse => self.upgrade,
+            | CardId::Lighthouse
+            | CardId::Trophies => self.upgrade,
             CardId::BloodPact
             | CardId::ExplosiveDeath
             | CardId::Recruitment
@@ -109,7 +111,9 @@ impl CardPrices {
             | CardId::Fury
             | CardId::Martyrs
             | CardId::Vanguard
-            | CardId::Usury => self.decree,
+            | CardId::Usury
+            | CardId::Bloodthirst
+            | CardId::MercyBlow => self.decree,
             CardId::MartyrLegion
             | CardId::EternalRain
             | CardId::IronFortress
@@ -203,6 +207,7 @@ pub struct Balance {
     pub enemy_replan_secs: f32,
     pub decrees: DecreeBalance,
     pub limits: BattleLimits,
+    pub kills: KillBalance,
     pub speed: SpeedBalance,
     pub relics: RelicBalance,
     pub crests: CrestBalance,
@@ -295,6 +300,7 @@ impl Default for Balance {
             enemy_replan_secs: 0.5,
             decrees: DecreeBalance::default(),
             limits: BattleLimits::default(),
+            kills: KillBalance::default(),
             speed: SpeedBalance::default(),
             relics: RelicBalance::default(),
             crests: CrestBalance::default(),

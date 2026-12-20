@@ -1,6 +1,8 @@
 use bevy::prelude::*;
 
-use crate::board::influence::{AreaShape, UpgradeBalance, UpgradeKind, area_lots, upgrade_sources};
+use crate::board::influence::{
+    AreaShape, UpgradeBalance, UpgradeKind, area_lots, kill_count, upgrade_sources,
+};
 use crate::board::levels::Specialization;
 use crate::board::refinements::{
     Refinement, RefinementBalance, construction_boost, house_area, houses_affecting,
@@ -72,6 +74,7 @@ pub enum SheetAttribute {
     Regen,
     Revives,
     Bounty,
+    KillCount,
     ArrowDamage,
     Healing,
     LeaderHealth,
@@ -79,6 +82,8 @@ pub enum SheetAttribute {
     DamagePerLoss,
     DeathBlast,
     DeathHeal,
+    CadencePerKill,
+    KillCadence,
 }
 
 impl SheetAttribute {
@@ -93,6 +98,7 @@ impl SheetAttribute {
             Self::Regen => "Regeneração",
             Self::Revives => "Retornos",
             Self::Bounty => "Ouro por abate",
+            Self::KillCount => "Abates",
             Self::ArrowDamage => "Dano de flechas",
             Self::Healing => "Cura",
             Self::LeaderHealth => "Vida do líder",
@@ -100,6 +106,8 @@ impl SheetAttribute {
             Self::DamagePerLoss => "Dano por baixa",
             Self::DeathBlast => "Explosão na morte",
             Self::DeathHeal => "Cura na morte",
+            Self::CadencePerKill => "Cadência por abate",
+            Self::KillCadence => "Cadência acumulada",
         }
     }
 
@@ -113,7 +121,10 @@ impl SheetAttribute {
             | Self::Healing
             | Self::LeaderHealth
             | Self::WoundedDamage
-            | Self::DamagePerLoss => percent(total),
+            | Self::DamagePerLoss
+            | Self::CadencePerKill
+            | Self::KillCadence => percent(total),
+            Self::KillCount => format!("×{}", total.round() as i32),
             Self::Regen => format!("+{}/s", total.round() as i32),
             Self::ArrowDamage => format!("-{}%", (total * 100.0).round() as i32),
             Self::DeathBlast | Self::DeathHeal => format!("{}", total.round() as i32),
@@ -134,6 +145,7 @@ fn upgrade_attribute(kind: UpgradeKind) -> SheetAttribute {
         UpgradeKind::Workshop => SheetAttribute::Cadence,
         UpgradeKind::Lighthouse => SheetAttribute::Range,
         UpgradeKind::Treasury => SheetAttribute::Bounty,
+        UpgradeKind::Trophies => SheetAttribute::KillCount,
     }
 }
 
@@ -486,6 +498,10 @@ pub fn upgrade_effect(kind: UpgradeKind, balance: &UpgradeBalance) -> String {
         UpgradeKind::Workshop => format!("{} de cadência", percent(balance.workshop_cadence)),
         UpgradeKind::Lighthouse => format!("{} de alcance", percent(balance.lighthouse_range)),
         UpgradeKind::Treasury => format!("+{} de ouro por abate", balance.treasury_bounty),
+        UpgradeKind::Trophies => match kill_count(1, balance) {
+            2 => "abates contam em dobro".to_string(),
+            count => format!("abates contam {count} vezes"),
+        },
     }
 }
 
@@ -1047,6 +1063,7 @@ mod tests {
                 "+25% de cadência",
                 "+25% de alcance",
                 "+2 de ouro por abate",
+                "abates contam em dobro",
             ]
         );
     }

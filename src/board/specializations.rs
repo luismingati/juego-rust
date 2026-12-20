@@ -15,6 +15,7 @@ use crate::economy::bounty::{KillGoldEarned, RoundGold, kill_payout};
 use crate::game::GameSet;
 use crate::rounds::WaveEnemy;
 use crate::rounds::traits::WaveTraits;
+use crate::units::kills::{EnemyKilled, credit_kills};
 use crate::units::combat::{
     AttackCooldown, CombatStep, DamageScale, Health, LastAttacker, Strike, Swing, are_enemies,
     despawn_dead, in_range,
@@ -63,7 +64,7 @@ impl Plugin for SpecializationsPlugin {
         .add_systems(
             FixedUpdate,
             (
-                pay_kill_bonus,
+                pay_kill_bonus.after(credit_kills),
                 queue_reliquary_heals.after(revive_fallen_troops),
             )
                 .in_set(GameSet::Cleanup)
@@ -587,36 +588,28 @@ fn bane_hits(
 fn pay_kill_bonus(
     mut treasury: ResMut<Treasury>,
     mut round_gold: ResMut<RoundGold>,
-    enemies: Query<
-        (
-            Entity,
-            &Health,
-            &LastAttacker,
-            &Transform,
-            Option<&WaveTraits>,
-        ),
-        With<WaveEnemy>,
-    >,
+    mut kills: MessageReader<EnemyKilled>,
+    enemies: Query<Option<&WaveTraits>, With<WaveEnemy>>,
     hunters: Query<&KillBonus>,
     mut earned: MessageWriter<KillGoldEarned>,
 ) {
-    for (entity, health, attacker, transform, traits) in &enemies {
-        if !health.is_dead() {
-            continue;
-        }
-        let Ok(KillBonus(bonus)) = hunters.get(attacker.0) else {
+    for kill in kills.read() {
+        let Ok(traits) = enemies.get(kill.enemy) else {
             continue;
         };
-        let amount = kill_payout(*bonus, traits);
+        let Some(Ok(KillBonus(bonus))) = kill.attacker.map(|hunter| hunters.get(hunter)) else {
+            continue;
+        };
+        let amount = kill_payout(*bonus, kill.count, traits);
         if amount == 0 {
             continue;
         }
         treasury.gold += amount;
         round_gold.from_kills += amount;
         earned.write(KillGoldEarned {
-            enemy: entity,
+            enemy: kill.enemy,
             amount,
-            position: transform.translation.truncate() + Vec2::Y * KILL_BONUS_TEXT_LIFT,
+            position: kill.position + Vec2::Y * KILL_BONUS_TEXT_LIFT,
         });
     }
 }

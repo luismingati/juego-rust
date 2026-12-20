@@ -2,6 +2,7 @@ use std::collections::{HashMap, VecDeque};
 
 use bevy::prelude::*;
 
+use crate::board::Lot;
 use crate::board::squads::{SquadMember, field_squads};
 use crate::cards::decrees::{
     DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor, martyr_heal,
@@ -12,6 +13,7 @@ use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::combat::{CombatStep, EffectLifetime, Health, UnitDied, in_range};
 use crate::units::fx_budget::{ImpactFx, admit_impacts};
+use crate::units::kills::{Blow, KillClaim, kill_credit};
 use crate::units::spatial::SpatialGrid;
 use crate::units::troops::{TroopHealing, healed};
 use crate::units::{Team, Unit, UnitKind};
@@ -77,6 +79,7 @@ pub enum DeathTrigger {
         damage: f32,
         radius: f32,
         target: Team,
+        origin: Option<Lot>,
     },
     MartyrHeal {
         at: Vec2,
@@ -88,6 +91,7 @@ pub enum DeathTrigger {
 pub fn death_triggers(
     kind: UnitKind,
     at: Vec2,
+    origin: Option<Lot>,
     decrees: &Decrees,
     balance: &DecreeBalance,
 ) -> Vec<DeathTrigger> {
@@ -99,6 +103,7 @@ pub fn death_triggers(
             damage,
             radius: balance.explosion_radius,
             target: Team::Enemy,
+            origin,
         });
     }
     let amount = martyr_heal(decrees, balance);
@@ -251,13 +256,21 @@ fn queue_death_triggers(
 ) {
     for death in deaths.read().filter(|death| death.team == Team::Player) {
         tally.allied_deaths += 1;
-        for trigger in death_triggers(death.kind, death.position, &decrees, &balance.decrees) {
+        let triggers = death_triggers(
+            death.kind,
+            death.position,
+            death.lot,
+            &decrees,
+            &balance.decrees,
+        );
+        for trigger in triggers {
             queue.push(trigger, &balance.limits);
         }
     }
 }
 
 fn fire_death_triggers(
+    mut commands: Commands,
     balance: Res<Balance>,
     mut queue: ResMut<DeathTriggerQueue>,
     mut stats: ResMut<DeathTriggerStats>,
@@ -286,8 +299,13 @@ fn fire_death_triggers(
                     damage,
                     radius,
                     target,
+                    origin,
                 } if *team == target && in_range(at, pos, radius) => {
                     health.current -= damage;
+                    if health.is_dead() {
+                        let credit = kill_credit(Blow::Explosion(origin));
+                        commands.entity(near.entity).insert(KillClaim(credit));
+                    }
                 }
                 DeathTrigger::MartyrHeal { at, amount, radius }
                     if *team == Team::Player && in_range(at, pos, radius) =>
@@ -391,7 +409,7 @@ fn show_death_triggers(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{Board, Lot};
+    use crate::board::Board;
     use crate::cards::decrees::Decree;
     use crate::core::sim::Sim;
     use crate::game::Scenario;
@@ -418,10 +436,10 @@ mod tests {
     fn deaths_trigger_only_the_enacted_decrees() {
         let b = DecreeBalance::default();
         let at = Vec2::new(5.0, 7.0);
-        assert!(death_triggers(UnitKind::Monk, at, &Decrees::default(), &b).is_empty());
+        assert!(death_triggers(UnitKind::Monk, at, None, &Decrees::default(), &b).is_empty());
         let both = Decrees::with(&[Decree::ExplosiveDeath, Decree::Martyrs]);
-        assert_eq!(death_triggers(UnitKind::Warrior, at, &both, &b).len(), 1);
-        let monk = death_triggers(UnitKind::Monk, at, &both, &b);
+        assert_eq!(death_triggers(UnitKind::Warrior, at, None, &both, &b).len(), 1);
+        let monk = death_triggers(UnitKind::Monk, at, None, &both, &b);
         assert_eq!(monk.len(), 2);
         assert!(
             matches!(monk[1], DeathTrigger::MartyrHeal { amount, .. } if amount == b.martyr_heal)
@@ -441,6 +459,7 @@ mod tests {
             damage: 1.0,
             radius: 1.0,
             target: Team::Enemy,
+            origin: None,
         };
         for _ in 0..10 {
             queue.push(boom, &limits);

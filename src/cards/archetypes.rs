@@ -170,7 +170,13 @@ mod tests {
         );
         assert_eq!(
             cards_of(Archetype::Kill),
-            [CardId::Treasury, CardId::WarSpoils]
+            [
+                CardId::Treasury,
+                CardId::Trophies,
+                CardId::WarSpoils,
+                CardId::Bloodthirst,
+                CardId::MercyBlow
+            ]
         );
         assert_eq!(
             cards_of(Archetype::Healing),
