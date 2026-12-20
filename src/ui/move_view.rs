@@ -189,7 +189,7 @@ fn drop_stale_grab(
     phase: Res<State<RunPhase>>,
     selection: Res<HandSelection>,
     board: Res<Board>,
-    decrees: Res<DecreeChoice>,
+    decree_choice: Res<DecreeChoice>,
     mut grab: ResMut<MoveGrab>,
 ) {
     let Some(from) = grab.from else {
@@ -198,7 +198,7 @@ fn drop_stale_grab(
     let stale = *phase.get() != RunPhase::Planning
         || selection.0.is_some()
         || board.construction(from).is_none()
-        || battle_blocked(&board, &decrees);
+        || battle_blocked(&board, &decree_choice);
     if stale {
         *grab = MoveGrab::default();
     }
@@ -221,9 +221,9 @@ fn can_grab(
     phase: RunPhase,
     selection: HandSelection,
     board: &Board,
-    decrees: &DecreeChoice,
+    decree_choice: &DecreeChoice,
 ) -> bool {
-    phase == RunPhase::Planning && selection.0.is_none() && !battle_blocked(board, decrees)
+    phase == RunPhase::Planning && selection.0.is_none() && !battle_blocked(board, decree_choice)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -233,12 +233,12 @@ fn grab_and_drop(
     phase: Res<State<RunPhase>>,
     selection: Res<HandSelection>,
     board: Res<Board>,
-    decrees: Res<DecreeChoice>,
+    decree_choice: Res<DecreeChoice>,
     cursor: Cursor,
     mut grab: ResMut<MoveGrab>,
     mut moves: MessageWriter<MoveConstruction>,
 ) {
-    if !can_grab(*phase.get(), *selection, &board, &decrees) {
+    if !can_grab(*phase.get(), *selection, &board, &decree_choice) {
         return;
     }
     let lot = cursor.lot(&board);

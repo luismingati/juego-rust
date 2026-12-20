@@ -111,6 +111,20 @@ pub fn absorb(shield: Shield, damage: f32) -> Absorption {
     }
 }
 
+pub fn shield_blow(
+    troop: Entity,
+    shield: &mut Mut<Shield>,
+    damage: f32,
+    broken: &mut MessageWriter<ShieldBroken>,
+) -> f32 {
+    let blow = absorb(**shield, damage);
+    shield.set_if_neq(blow.shield);
+    if let Some(absorbed) = blow.broken {
+        broken.write(ShieldBroken { troop, absorbed });
+    }
+    blow.to_health
+}
+
 pub fn shield_cap(health: Health, cap: f32) -> f32 {
     health.max * cap.max(0.0)
 }

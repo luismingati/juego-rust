@@ -12,7 +12,7 @@ use crate::game::GameSet;
 use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, guarded_damage};
 use crate::units::decree_effects::{DecreeDamage, decree_damage};
 use crate::units::fx_budget::{DEATH_PRIORITY, ImpactFx, admit_impacts};
-use crate::units::shield::{Shield, ShieldBroken, absorb};
+use crate::units::shield::{Shield, ShieldBroken, shield_blow};
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
 use crate::world::map::Footprint;
 use crate::world::sprites::Sheet;
@@ -310,20 +310,6 @@ pub fn apply_strikes(
     }
 }
 
-pub fn shield_blow(
-    troop: Entity,
-    shield: &mut Mut<Shield>,
-    damage: f32,
-    broken: &mut MessageWriter<ShieldBroken>,
-) -> f32 {
-    let blow = absorb(**shield, damage);
-    shield.set_if_neq(blow.shield);
-    if let Some(absorbed) = blow.broken {
-        broken.write(ShieldBroken { troop, absorbed });
-    }
-    blow.to_health
-}
-
 pub fn despawn_dead(
     mut commands: Commands,
     dead: Query<(
@@ -485,11 +471,11 @@ fn sync_health_bars(
         match (bar_change(health, &shield, bar.is_some()), bar) {
             (BarChange::Refill, Some(bar)) => {
                 if let Ok((mut sprite, _)) = fills.get_mut(bar.fill) {
-                    sprite.custom_size = Some(fill_size(fill.0));
+                    sprite.custom_size = Some(fill_size(fill.health));
                 }
                 if let Ok((mut sprite, mut transform)) = fills.get_mut(bar.shield) {
-                    sprite.custom_size = Some(fill_size(fill.1));
-                    transform.translation.x = shield_start(fill.0);
+                    sprite.custom_size = Some(fill_size(fill.shield));
+                    transform.translation.x = shield_start(fill.health);
                 }
             }
             (BarChange::Show, _) => {
@@ -523,13 +509,22 @@ pub fn bar_change(health: &Health, shield: &Shield, has_bar: bool) -> BarChange 
     }
 }
 
-pub fn bar_fill(health: &Health, shield: &Shield) -> (f32, f32) {
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BarFill {
+    pub health: f32,
+    pub shield: f32,
+}
+
+pub fn bar_fill(health: &Health, shield: &Shield) -> BarFill {
     let whole = health.max.max(health.current + shield.amount);
     if whole <= 0.0 {
-        return (0.0, 0.0);
+        return BarFill::default();
     }
     let part = |amount: f32| (amount / whole).clamp(0.0, 1.0);
-    (part(health.current), part(shield.amount))
+    BarFill {
+        health: part(health.current),
+        shield: part(shield.amount),
+    }
 }
 
 fn fill_size(fraction: f32) -> Vec2 {
@@ -544,7 +539,7 @@ fn spawn_health_bar(
     commands: &mut Commands,
     unit: Entity,
     team: Team,
-    fill: (f32, f32),
+    fill: BarFill,
     placement: HealthBarPlacement,
 ) -> HealthBar {
     let color = match team {
@@ -566,7 +561,7 @@ fn spawn_health_bar(
         .id();
     let health = commands
         .spawn((
-            Sprite::from_color(color, fill_size(fill.0)),
+            Sprite::from_color(color, fill_size(fill.health)),
             Anchor::CENTER_LEFT,
             Transform::from_xyz(-BAR_SIZE.x / 2.0, 0.0, BAR_Z),
             ChildOf(root),
@@ -574,9 +569,9 @@ fn spawn_health_bar(
         .id();
     let shield = commands
         .spawn((
-            Sprite::from_color(SHIELD_BAR_COLOR, fill_size(fill.1)),
+            Sprite::from_color(SHIELD_BAR_COLOR, fill_size(fill.shield)),
             Anchor::CENTER_LEFT,
-            Transform::from_xyz(shield_start(fill.0), 0.0, BAR_Z),
+            Transform::from_xyz(shield_start(fill.health), 0.0, BAR_Z),
             ChildOf(root),
         ))
         .id();
@@ -658,11 +653,12 @@ mod tests {
             current: 60.0,
             max: 100.0,
         };
-        assert_eq!(bar_fill(&hurt, &Shield::default()), (0.6, 0.0));
-        assert_eq!(bar_fill(&hurt, &shielded), (0.6, 0.2));
-        let (health, shield) = bar_fill(&Health::full(100.0), &shielded);
-        assert!((health - 100.0 / 120.0).abs() < 1e-6);
-        assert!((shield - 20.0 / 120.0).abs() < 1e-6);
+        let fill = |health, shield| BarFill { health, shield };
+        assert_eq!(bar_fill(&hurt, &Shield::default()), fill(0.6, 0.0));
+        assert_eq!(bar_fill(&hurt, &shielded), fill(0.6, 0.2));
+        let full = bar_fill(&Health::full(100.0), &shielded);
+        assert!((full.health - 100.0 / 120.0).abs() < 1e-6);
+        assert!((full.shield - 20.0 / 120.0).abs() < 1e-6);
     }
 
     #[test]

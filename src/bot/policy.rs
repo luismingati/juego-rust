@@ -3,6 +3,7 @@ use crate::board::refinements::{house_shape, houses_affecting};
 use crate::board::sheet::benefits_from;
 use crate::board::{Board, ConstructionKind, Lot};
 use crate::bot::view::PlanningView;
+use crate::cards::reserve::CardSource;
 use crate::cards::{
     CardId, CardKind, Construct, Refusal, card_def, card_price, validate_play, validate_replacement,
 };
@@ -70,52 +71,44 @@ pub fn valid_moves(view: &PlanningView, cards: &CardBalance) -> Vec<Move> {
     moves
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Source {
-    Hand(usize),
-    Reserve,
-}
-
-impl Source {
-    fn card(self, view: &PlanningView) -> Option<CardId> {
-        match self {
-            Source::Hand(slot) => view.card(slot),
-            Source::Reserve => view.reserve,
-        }
-    }
-
-    fn play(self, lot: Option<Lot>) -> Move {
-        match self {
-            Source::Hand(slot) => Move::Play { slot, lot },
-            Source::Reserve => Move::PlayReserved { lot },
-        }
-    }
-
-    fn replace(self, discard: usize) -> Move {
-        match self {
-            Source::Hand(slot) => Move::ReplacePower { slot, discard },
-            Source::Reserve => Move::ReplacePowerWithReserved { discard },
-        }
+fn source_card(source: CardSource, view: &PlanningView) -> Option<CardId> {
+    match source {
+        CardSource::Hand(slot) => view.card(slot),
+        CardSource::Reserve => view.reserve,
     }
 }
 
-fn sources(view: &PlanningView) -> impl Iterator<Item = Source> {
+fn play_from(source: CardSource, lot: Option<Lot>) -> Move {
+    match source {
+        CardSource::Hand(slot) => Move::Play { slot, lot },
+        CardSource::Reserve => Move::PlayReserved { lot },
+    }
+}
+
+fn replace_from(source: CardSource, discard: usize) -> Move {
+    match source {
+        CardSource::Hand(slot) => Move::ReplacePower { slot, discard },
+        CardSource::Reserve => Move::ReplacePowerWithReserved { discard },
+    }
+}
+
+fn sources(view: &PlanningView) -> impl Iterator<Item = CardSource> {
     (0..view.hand.len())
-        .map(Source::Hand)
-        .chain([Source::Reserve])
+        .map(CardSource::Hand)
+        .chain([CardSource::Reserve])
 }
 
 fn slot_moves(view: &PlanningView, slot: usize, budget: u32, cards: &CardBalance) -> Vec<Move> {
-    source_moves(view, Source::Hand(slot), budget, cards)
+    source_moves(view, CardSource::Hand(slot), budget, cards)
 }
 
 fn source_moves(
     view: &PlanningView,
-    source: Source,
+    source: CardSource,
     budget: u32,
     cards: &CardBalance,
 ) -> Vec<Move> {
-    let Some(card) = source.card(view) else {
+    let Some(card) = source_card(source, view) else {
         return Vec::new();
     };
     let kingdom = view.kingdom();
@@ -125,16 +118,16 @@ fn source_moves(
             .board
             .lots()
             .filter(|lot| fits(Some(*lot)).is_ok())
-            .map(|lot| source.play(Some(lot)))
+            .map(|lot| play_from(source, Some(lot)))
             .collect();
     }
     match fits(None) {
-        Ok(()) => vec![source.play(None)],
+        Ok(()) => vec![play_from(source, None)],
         Err(Refusal::PowerSlotsFull) => (0..view.powers.powers().len())
             .filter(|discard| {
                 validate_replacement(card, *discard, budget, &view.powers, cards).is_ok()
             })
-            .map(|discard| source.replace(discard))
+            .map(|discard| replace_from(source, discard))
             .collect(),
         Err(_) => Vec::new(),
     }
@@ -150,7 +143,7 @@ fn greedy_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Move {
     let mut best: Option<(u32, Vec<Move>)> = None;
     for source in sources(view) {
         let moves = source_moves(view, source, budget, cards);
-        let price = source.card(view).map_or(0, |card| card_price(card, cards));
+        let price = source_card(source, view).map_or(0, |card| card_price(card, cards));
         let dearer = best.as_ref().is_none_or(|(top, _)| price > *top);
         if !moves.is_empty() && dearer {
             best = Some((price, moves));
