@@ -266,6 +266,13 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Tropas na Coluna com Escudo causam +25% de dano",
     )
     .marked(Archetype::Healing),
+    upgrade(
+        CardId::Vault,
+        UpgradeKind::Vault,
+        Uncommon,
+        "Ouro guardado conta em dobro em Mercenários e Soldo na Cruz",
+    )
+    .marked(Archetype::Gold),
     decree(
         CardId::BloodPact,
         Uncommon,
@@ -327,6 +334,20 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "O Escudo que quebra causa em área o dano que absorveu",
     )
     .marked(Archetype::Healing),
+    decree(
+        CardId::Mercenaries,
+        Uncommon,
+        "Mercenários",
+        "+1% de dano das tropas a cada 10 de ouro guardado, até +50%",
+    )
+    .marked(Archetype::Gold),
+    decree(
+        CardId::Pay,
+        Rare,
+        "Soldo",
+        "+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3",
+    )
+    .marked(Archetype::Gold),
     legendary(
         CardId::MartyrLegion,
         Fusion::MartyrLegion,

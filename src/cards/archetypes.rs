@@ -183,7 +183,16 @@ mod tests {
                 CardId::Retribution
             ]
         );
-        assert_eq!(cards_of(Archetype::Gold), [CardId::Market, CardId::Usury]);
+        assert_eq!(
+            cards_of(Archetype::Gold),
+            [
+                CardId::Market,
+                CardId::Vault,
+                CardId::Usury,
+                CardId::Mercenaries,
+                CardId::Pay
+            ]
+        );
     }
 
     #[test]

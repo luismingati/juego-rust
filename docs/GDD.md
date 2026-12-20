@@ -152,6 +152,8 @@ Matar o chefe dá vitória imediata.
 - Aparece ao passar o mouse num Lote ocupado, com um pequeno atraso, no Planejamento e na Batalha. O clique continua servindo para Mover.
 - **Melhoria**: destaca a Área de influência, contorna as construções afetadas e mostra nome, formato, efeito e quantas construções afeta.
 - **Construção**: mostra nome, Nível, Aprimoramento, Especialização e Lendária. Lista os efeitos recebidos somados por atributo, com a origem de cada um (Melhorias e Decretos que mudam o Esquadrão ou a construção), e destaca no Tabuleiro os Lotes de origem. Decretos de economia ficam de fora.
+  - O total de Tropas é o que o Esquadrão ganha de fato ao sair: Alojamento, Aprimoramento, Recrutamento, Soldo e a Trombeta de Guerra, já dentro do teto de tropas vivas.
+  - Os bônus do ouro guardado (Mercenários, Soldo e Cofre-forte) aparecem com o ouro do momento no Planejamento e com o ouro medido no começo durante a Batalha.
 
 **Sorteio da Mão**
 - A raridade é sorteada por carta, com um contador de azar escondido que garante raras de tempos em tempos.
@@ -160,7 +162,7 @@ Matar o chefe dá vitória imediata.
   - Morte: Pacto de sangue, Morte explosiva, Mártires e Cemitério.
   - Abate: Espólio de guerra e Tesouraria.
   - Cura: Monastério, Altar, Cura divina, Égide, Santuário e Retribuição.
-  - Ouro: Mercado e Usura.
+  - Ouro: Mercado, Usura, Mercenários, Cofre-forte e Soldo.
 - O jogador tem um Arquétipo quando tem uma carta dele: construção ou Melhoria no Tabuleiro, Decreto ativo ou Poder num espaço.
 - Cartas de um Arquétipo que o jogador tem pesam o dobro. Os dois pesos se multiplicam: um Monastério no Tabuleiro faz a carta Monastério pesar 4 vezes.
 - O peso de Arquétipo vale também para o Decreto de prêmio do Espólio e para as 3 opções de Decreto depois da Onda de elite.
@@ -204,10 +206,15 @@ Matar o chefe dá vitória imediata.
 | Tipo | Cartas |
 |---|---|
 | Construções | Quartel, Lançaria, Arquearia, Monastério, Torre, Mercado, Alojamento, Expandir território |
-| Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Santuário (Coluna: tropas com Escudo causam +25% de dano) |
-| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro) |
+| Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Santuário (Coluna: tropas com Escudo causam +25% de dano), Cofre-forte (Cruz: o ouro guardado conta em dobro em Mercenários e Soldo) |
+| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3) |
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
 | Dádivas | Reparo do castelo, Baú de ouro |
+
+**Ouro guardado na Batalha**
+- O ouro guardado é medido uma vez, quando a Batalha começa, e nada é gasto. Ouro ganho durante a Batalha só conta na próxima.
+- Mercenários e Soldo têm teto; cópias repetidas multiplicam o bônus e o teto.
+- Com o Cofre-forte, o ouro guardado conta em dobro para as construções na Cruz (dois Cofres, em triplo); o teto não muda. Torres não recebem nada do ouro guardado.
 
 ## 7. Ondas
 

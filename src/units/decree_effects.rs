@@ -9,6 +9,7 @@ use crate::cards::decrees::{
     vanguard_health,
 };
 use crate::core::balance::Balance;
+use crate::economy::hoard::{Hoard, mercenary_factor};
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::combat::shield_blow;
@@ -226,6 +227,7 @@ fn empower_troops(
     balance: Res<Balance>,
     decrees: Res<Decrees>,
     tally: Res<BloodPactTally>,
+    hoard: Res<Hoard>,
     mut troops: Query<
         (
             Entity,
@@ -243,9 +245,11 @@ fn empower_troops(
         if *team != Team::Player {
             continue;
         }
+        let vaults = boost.map_or(0, |boost| boost.vaults);
         let factor = pact
             * fury_factor(*health, &decrees, &balance.decrees)
-            * sanctuary_factor(*shield, boost);
+            * sanctuary_factor(*shield, boost)
+            * mercenary_factor(hoard.gold, vaults, &decrees, &balance.hoard);
         match bonus {
             Some(mut bonus) if bonus.0 != factor => bonus.0 = factor,
             Some(_) => {}

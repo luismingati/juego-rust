@@ -140,10 +140,11 @@ pub enum UpgradeKind {
     Lighthouse,
     Treasury,
     Sanctuary,
+    Vault,
 }
 
 impl UpgradeKind {
-    pub const ALL: [UpgradeKind; 9] = [
+    pub const ALL: [UpgradeKind; 10] = [
         Self::Forge,
         Self::Banner,
         Self::Altar,
@@ -153,6 +154,7 @@ impl UpgradeKind {
         Self::Lighthouse,
         Self::Treasury,
         Self::Sanctuary,
+        Self::Vault,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -166,12 +168,13 @@ impl UpgradeKind {
             Self::Lighthouse => "Farol",
             Self::Treasury => "Tesouraria",
             Self::Sanctuary => "Santuário",
+            Self::Vault => "Cofre-forte",
         }
     }
 
     pub fn shape(self) -> AreaShape {
         match self {
-            Self::Forge | Self::Workshop => AreaShape::Cross,
+            Self::Forge | Self::Workshop | Self::Vault => AreaShape::Cross,
             Self::Banner => AreaShape::Row,
             Self::Altar => AreaShape::Diagonals,
             Self::Wall | Self::Lighthouse | Self::Sanctuary => AreaShape::Column,
@@ -190,6 +193,7 @@ impl UpgradeKind {
             Self::Lighthouse => "tiny_swords/Units/Blue Units/Archer/Arrow.png",
             Self::Treasury => "tiny_swords/UI Elements/UI Elements/Icons/Icon_03.png",
             Self::Sanctuary => "tiny_swords/UI Elements/UI Elements/Icons/Icon_06.png",
+            Self::Vault => "tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 6.png",
         }
     }
 }
@@ -239,6 +243,7 @@ pub struct UpgradeBoost {
     pub bounty: u32,
     pub heal: f32,
     pub shield_damage: f32,
+    pub vaults: u32,
 }
 
 impl UpgradeBoost {
@@ -253,6 +258,7 @@ impl UpgradeBoost {
             UpgradeKind::Lighthouse => self.range += balance.lighthouse_range,
             UpgradeKind::Treasury => self.bounty += balance.treasury_bounty,
             UpgradeKind::Sanctuary => self.shield_damage += balance.sanctuary_damage,
+            UpgradeKind::Vault => self.vaults += 1,
         }
         self
     }
@@ -279,6 +285,7 @@ impl UpgradeBoost {
             bounty: self.bounty + other.bounty,
             heal: self.heal + other.heal,
             shield_damage: self.shield_damage + other.shield_damage,
+            vaults: self.vaults + other.vaults,
         }
     }
 
