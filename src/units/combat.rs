@@ -2,6 +2,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::board::influence::{UpgradeBoost, boosted};
+use crate::board::specializations::{DamageBlock, unblocked};
 use crate::cards::powers::{WarCryBuff, damage_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
@@ -9,6 +10,7 @@ use crate::game::GameSet;
 use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, guarded_damage};
 use crate::units::decree_effects::{DecreeDamage, decree_damage};
 use crate::units::fx_budget::{DEATH_PRIORITY, ImpactFx, admit_impacts};
+use crate::units::shield::{Shield, ShieldBroken, absorb};
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
 use crate::world::map::Footprint;
 use crate::world::sprites::Sheet;
@@ -185,9 +187,11 @@ fn equip_new_unit(
         return;
     };
     let stats = balance.combat(*kind);
-    commands
-        .entity(entity)
-        .insert((Health::full(stats.max_health), AttackCooldown::default()));
+    commands.entity(entity).insert((
+        Health::full(stats.max_health),
+        AttackCooldown::default(),
+        Shield::default(),
+    ));
 }
 
 fn tick_cooldowns(time: Res<Time>, mut query: Query<&mut AttackCooldown>) {
@@ -277,17 +281,44 @@ pub fn apply_strikes(
     mut commands: Commands,
     mut strikes: MessageReader<Strike>,
     attackers: Attackers,
-    mut healths: Query<(&mut Health, Option<&DamageGuard>, Option<&ArrowGuard>)>,
+    mut healths: Query<(
+        &mut Health,
+        Option<&mut Shield>,
+        Option<&DamageGuard>,
+        Option<&ArrowGuard>,
+        Option<&DamageBlock>,
+    )>,
+    mut broken: MessageWriter<ShieldBroken>,
 ) {
     for strike in strikes.read() {
-        if let Ok((mut health, guard, arrow_guard)) = healths.get_mut(strike.target) {
+        if let Ok((mut health, shield, guard, arrow_guard, block)) = healths.get_mut(strike.target)
+        {
             let source = attackers.source(strike.attacker);
-            health.current -= guarded_damage(strike.damage, source, guard, arrow_guard);
+            let guarded = guarded_damage(strike.damage, source, guard, arrow_guard);
+            let received = unblocked(guarded, block);
+            health.current -= match shield {
+                Some(mut shield) => shield_blow(strike.target, &mut shield, received, &mut broken),
+                None => received,
+            };
             commands
                 .entity(strike.target)
                 .insert(LastAttacker(strike.attacker));
         }
     }
+}
+
+pub fn shield_blow(
+    troop: Entity,
+    shield: &mut Mut<Shield>,
+    damage: f32,
+    broken: &mut MessageWriter<ShieldBroken>,
+) -> f32 {
+    let blow = absorb(**shield, damage);
+    shield.set_if_neq(blow.shield);
+    if let Some(absorbed) = blow.broken {
+        broken.write(ShieldBroken { troop, absorbed });
+    }
+    blow.to_health
 }
 
 pub fn despawn_dead(

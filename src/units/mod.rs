@@ -47,6 +47,7 @@ impl Plugin for UnitsPlugin {
             decree_effects::DecreeEffectsPlugin,
             spatial::SpatialPlugin,
             battle_cry::BattleCryPlugin,
+            shield::ShieldPlugin,
         ));
     }
 }

@@ -6,7 +6,8 @@ use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::combat::{CombatStep, EffectLifetime, Health};
-use crate::units::troops::{TroopHealing, healed};
+use crate::units::shield::Shield;
+use crate::units::troops::TroopHealing;
 use crate::units::{Faction, Team, Unit};
 use crate::world::sprites::Sheet;
 
@@ -82,7 +83,7 @@ fn pulse_cathedral(
     balance: Res<Balance>,
     mut pulse: ResMut<CathedralPulse>,
     healing: Res<TroopHealing>,
-    mut troops: Query<(Entity, &Team, &mut Health), With<Unit>>,
+    mut troops: Query<(Entity, &Team, &mut Health, &mut Shield), With<Unit>>,
     mut healed_troops: MessageWriter<CathedralHealed>,
 ) {
     if !has_cathedral(&board) {
@@ -94,9 +95,9 @@ fn pulse_cathedral(
     if !fired {
         return;
     }
-    for (troop, team, mut health) in &mut troops {
-        if *team == Team::Player && health.is_wounded() && !health.is_dead() {
-            *health = healed(*health, healing.received(cathedral.heal));
+    for (troop, team, mut health, mut shield) in &mut troops {
+        if *team == Team::Player && healing.reaches(*health, *shield) {
+            healing.mend(&mut health, &mut shield, cathedral.heal);
             healed_troops.write(CathedralHealed { troop });
         }
     }
@@ -199,5 +200,26 @@ mod tests {
         let heal = Balance::default().board.cathedral.heal;
         assert_eq!(health_after_pulse(Board::default()), 10.0);
         assert_eq!(health_after_pulse(transformed_monastery()), 10.0 + heal);
+    }
+
+    fn shield_after_pulse(decrees: &[crate::cards::decrees::Decree]) -> f32 {
+        let mut sim = Sim::with_balance(|b| b.unit_mut(UnitKind::Warrior).speed = 0.0);
+        *sim.world_mut().resource_mut::<Board>() = transformed_monastery();
+        sim.world_mut()
+            .insert_resource(crate::cards::decrees::Decrees::with(decrees));
+        let full = sim.spawn_player(UnitKind::Warrior, IVec2::new(34, 18));
+        let pulse = sim.resource::<Balance>().board.cathedral.pulse_secs;
+        sim.run_secs(pulse + 0.5);
+        sim.get::<crate::units::shield::Shield>(full).amount
+    }
+
+    #[test]
+    fn with_the_aegis_the_cathedral_pulse_shields_the_full_troops() {
+        let heal = Balance::default().board.cathedral.heal;
+        assert_eq!(shield_after_pulse(&[]), 0.0);
+        assert_eq!(
+            shield_after_pulse(&[crate::cards::decrees::Decree::Aegis]),
+            heal
+        );
     }
 }

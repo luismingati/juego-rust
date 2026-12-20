@@ -1,10 +1,77 @@
 use bevy::prelude::*;
 
-use crate::units::combat::Health;
+use crate::board::influence::UpgradeBoost;
+use crate::cards::decrees::{Decrees, aegis_cap, retribution_damage};
+use crate::core::balance::Balance;
+use crate::game::GameSet;
+use crate::units::Team;
+use crate::units::combat::{CombatStep, Health};
+use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue, fire_death_triggers};
+use crate::units::troops::TroopHealing;
+
+pub struct ShieldPlugin;
+
+impl Plugin for ShieldPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<ShieldBroken>()
+            .add_systems(FixedUpdate, raise_aegis.before(GameSet::Ai))
+            .add_systems(
+                FixedUpdate,
+                queue_retributions
+                    .in_set(GameSet::Combat)
+                    .after(CombatStep::Apply)
+                    .before(fire_death_triggers),
+            );
+    }
+}
+
+fn queue_retributions(
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+    mut broken: MessageReader<ShieldBroken>,
+    troops: Query<&Transform>,
+    mut queue: ResMut<DeathTriggerQueue>,
+) {
+    for shield in broken.read() {
+        let damage = retribution_damage(shield.absorbed, &decrees, &balance.decrees);
+        let Ok(transform) = troops.get(shield.troop) else {
+            continue;
+        };
+        if damage > 0.0 {
+            let blast = DeathTrigger::Explosion {
+                at: transform.translation.truncate(),
+                damage,
+                radius: balance.decrees.retribution_radius,
+                target: Team::Enemy,
+            };
+            queue.push(blast, &balance.limits);
+        }
+    }
+}
+
+pub fn sanctuary_factor(shield: Shield, boost: Option<&UpgradeBoost>) -> f32 {
+    match boost {
+        Some(boost) if shield.amount > 0.0 => 1.0 + boost.shield_damage,
+        _ => 1.0,
+    }
+}
+
+fn raise_aegis(balance: Res<Balance>, decrees: Res<Decrees>, mut healing: ResMut<TroopHealing>) {
+    let cap = aegis_cap(&decrees, &balance.decrees);
+    if healing.shield_cap != cap {
+        healing.shield_cap = cap;
+    }
+}
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Shield {
     pub amount: f32,
+    pub absorbed: f32,
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct ShieldBroken {
+    pub troop: Entity,
     pub absorbed: f32,
 }
 
@@ -68,8 +135,16 @@ pub fn takes_healing(health: Health, shield: Shield, cap: f32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::influence::UpgradeKind;
+    use crate::cards::decrees::{Decree, Decrees};
+    use crate::core::balance::Balance;
+    use crate::core::sim::Sim;
+    use crate::rounds::traits::{WaveTrait, WaveTraits};
     use crate::units::UnitKind;
+    use crate::units::combat::DamageScale;
     use crate::units::damage_guard::{DamageGuard, DamageSource, guarded_damage};
+    use crate::units::decree_effects::DeathTriggerStats;
+    use crate::units::troops::HealTarget;
 
     fn shield(amount: f32) -> Shield {
         Shield {
@@ -155,5 +230,181 @@ mod tests {
         assert!(takes_healing(full, shield(49.0), 0.5));
         assert!(!takes_healing(full, shield(50.0), 0.5));
         assert!(!takes_healing(dead, Shield::default(), 0.5));
+    }
+
+    fn enact(sim: &mut Sim, decrees: &[Decree]) {
+        sim.world_mut().insert_resource(Decrees::with(decrees));
+    }
+
+    fn shield_of(sim: &Sim, troop: Entity) -> f32 {
+        sim.get::<Shield>(troop).amount
+    }
+
+    #[test]
+    fn with_the_aegis_a_monk_heals_a_full_troop_and_the_healing_becomes_shield() {
+        let mut sim = Sim::new();
+        enact(&mut sim, &[Decree::Aegis]);
+        let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(6, 10));
+        let troop = sim.spawn_player(UnitKind::Warrior, IVec2::new(7, 10));
+        let shielded = sim.run_until(5.0, |sim| shield_of(sim, troop) > 0.0);
+        assert!(shielded);
+        assert_eq!(shield_of(&sim, troop), sim.resource::<Balance>().monk_heal);
+        assert_eq!(shield_of(&sim, monk), 0.0);
+        assert!(!sim.get::<Health>(troop).is_wounded());
+    }
+
+    #[test]
+    fn without_the_aegis_a_monk_ignores_full_troops() {
+        let mut sim = Sim::new();
+        let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(6, 10));
+        let troop = sim.spawn_player(UnitKind::Warrior, IVec2::new(7, 10));
+        sim.run_secs(5.0);
+        assert_eq!(shield_of(&sim, troop), 0.0);
+        assert!(!sim.has::<HealTarget>(monk));
+    }
+
+    fn give_shield(sim: &mut Sim, troop: Entity, amount: f32) {
+        sim.edit::<Shield>(troop, |shield| shield.amount = amount);
+    }
+
+    #[test]
+    fn a_blow_on_a_shielded_troop_takes_no_health_until_the_shield_breaks() {
+        let mut sim = Sim::with_balance(|b| {
+            b.warrior_combat.damage = 10.0;
+            b.warrior_combat.max_health = 1000.0;
+        });
+        let troop = sim.spawn_player(UnitKind::Warrior, IVec2::new(6, 10));
+        sim.spawn_enemy(UnitKind::Warrior, IVec2::new(7, 10));
+        give_shield(&mut sim, troop, 25.0);
+        let struck = sim.run_until(10.0, |sim| shield_of(sim, troop) < 25.0);
+        assert!(struck);
+        assert_eq!(shield_of(&sim, troop), 15.0);
+        assert!(!sim.get::<Health>(troop).is_wounded());
+        let broken = sim.run_until(10.0, |sim| shield_of(sim, troop) == 0.0);
+        assert!(broken);
+        assert_eq!(sim.get::<Health>(troop).current, 995.0);
+    }
+
+    #[test]
+    fn the_shield_from_healing_never_passes_half_of_the_max_health() {
+        let mut sim = Sim::with_balance(|b| b.monk_heal = 40.0);
+        enact(&mut sim, &[Decree::Aegis]);
+        let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(6, 10));
+        let troop = sim.spawn_player(UnitKind::Warrior, IVec2::new(7, 10));
+        let cap = sim.get::<Health>(troop).max * 0.5;
+        let mut peak: f32 = 0.0;
+        sim.run_until(40.0, |sim| {
+            peak = peak.max(shield_of(sim, troop));
+            false
+        });
+        assert_eq!(peak, cap);
+        assert!(!sim.has::<HealTarget>(monk));
+    }
+
+    fn retribution_on(decrees: &[Decree]) -> (f32, f32) {
+        let mut sim = Sim::with_balance(|b| {
+            b.warrior_combat.damage = 10.0;
+            b.warrior_combat.max_health = 1000.0;
+            b.unit_mut(UnitKind::Warrior).speed = 0.0;
+        });
+        enact(&mut sim, decrees);
+        let troop = sim.spawn_player(UnitKind::Warrior, IVec2::new(6, 10));
+        sim.world_mut().entity_mut(troop).insert(DamageScale(0.0));
+        let beside = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(7, 10));
+        let far = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(20, 10));
+        give_shield(&mut sim, troop, 25.0);
+        let broken = sim.run_until(10.0, |sim| shield_of(sim, troop) == 0.0);
+        assert!(broken);
+        sim.run_secs(0.1);
+        let lost = |unit| 1000.0 - sim.get::<Health>(unit).current;
+        (lost(beside), lost(far))
+    }
+
+    #[test]
+    fn with_retribution_a_shield_that_breaks_hurts_the_enemy_beside_by_what_it_absorbed() {
+        assert_eq!(retribution_on(&[]), (0.0, 0.0));
+        assert_eq!(retribution_on(&[Decree::Retribution]), (25.0, 0.0));
+        assert_eq!(
+            retribution_on(&[Decree::Retribution, Decree::Retribution]),
+            (50.0, 0.0)
+        );
+    }
+
+    #[test]
+    fn retributions_go_through_the_capped_queue_of_chain_reactions() {
+        let mut sim = Sim::with_balance(|b| b.unit_mut(UnitKind::Warrior).speed = 0.0);
+        enact(&mut sim, &[Decree::Retribution]);
+        let limits = sim.resource::<Balance>().limits;
+        let breaks = limits.max_death_triggers_per_step + 3;
+        let troops: Vec<Entity> = (0..breaks as i32)
+            .map(|row| sim.spawn_player(UnitKind::Warrior, IVec2::new(6, 4 + row)))
+            .collect();
+        sim.step();
+        for troop in troops {
+            sim.world_mut().write_message(ShieldBroken {
+                troop,
+                absorbed: 5.0,
+            });
+        }
+        sim.step();
+        let stats = sim.resource::<DeathTriggerStats>();
+        assert_eq!(stats.fired as usize, limits.max_death_triggers_per_step);
+        sim.step();
+        assert_eq!(sim.resource::<DeathTriggerStats>().fired as usize, breaks);
+    }
+
+    #[test]
+    fn a_vengeful_blast_hits_the_shield_before_the_health() {
+        let mut sim = Sim::with_balance(|b| b.unit_mut(UnitKind::Warrior).speed = 0.0);
+        let troop = sim.spawn_player(UnitKind::Warrior, IVec2::new(6, 10));
+        sim.world_mut().entity_mut(troop).insert(DamageScale(0.0));
+        let vengeful = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(7, 10));
+        sim.world_mut()
+            .entity_mut(vengeful)
+            .insert((DamageScale(0.0), WaveTraits::one(WaveTrait::Vengeful)));
+        give_shield(&mut sim, troop, 1000.0);
+        sim.step();
+        sim.edit::<Health>(vengeful, |health| health.current = 0.0);
+        sim.run_secs(0.2);
+        let blast = sim.resource::<Balance>().traits.vengeful_damage;
+        assert_eq!(shield_of(&sim, troop), 1000.0 - blast);
+        assert!(!sim.get::<Health>(troop).is_wounded());
+    }
+
+    fn first_blow(boost: UpgradeBoost, shield: f32) -> f32 {
+        let mut sim = Sim::with_balance(|b| b.unit_mut(UnitKind::Warrior).speed = 0.0);
+        let troop = sim.spawn_player(UnitKind::Warrior, IVec2::new(6, 10));
+        sim.world_mut().entity_mut(troop).insert(boost);
+        give_shield(&mut sim, troop, shield);
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(7, 10));
+        sim.world_mut().entity_mut(enemy).insert(DamageScale(0.0));
+        sim.edit::<Health>(enemy, |health| *health = Health::full(1000.0));
+        let lost = |sim: &Sim| 1000.0 - sim.get::<Health>(enemy).current;
+        assert!(sim.run_until(5.0, |sim| lost(sim) > 0.0));
+        lost(&sim)
+    }
+
+    #[test]
+    fn under_a_sanctuary_a_troop_hits_harder_only_while_it_has_a_shield() {
+        let balance = Balance::default();
+        let sanctuary =
+            UpgradeBoost::default().with(UpgradeKind::Sanctuary, &balance.board.upgrades);
+        let plain = first_blow(UpgradeBoost::default(), 30.0);
+        let bare = first_blow(sanctuary, 0.0);
+        let shielded = first_blow(sanctuary, 30.0);
+        assert_eq!(bare, plain);
+        let bonus = balance.board.upgrades.sanctuary_damage;
+        assert!((shielded - plain * (1.0 + bonus)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn two_sanctuaries_add_their_bonus() {
+        let boost = UpgradeBoost {
+            shield_damage: 0.5,
+            ..default()
+        };
+        assert_eq!(sanctuary_factor(Shield::default(), Some(&boost)), 1.0);
+        assert_eq!(sanctuary_factor(shield(1.0), Some(&boost)), 1.5);
+        assert_eq!(sanctuary_factor(shield(1.0), None), 1.0);
     }
 }

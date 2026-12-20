@@ -8,7 +8,8 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::{PlanningStarted, RunPhase};
 use crate::units::combat::Health;
-use crate::units::troops::{TroopHealing, healed};
+use crate::units::shield::Shield;
+use crate::units::troops::TroopHealing;
 use crate::units::{Team, Unit};
 
 pub struct PowersPlugin;
@@ -194,6 +195,7 @@ fn use_powers(
     mut charges: ResMut<PowerCharges>,
     healing: Res<TroopHealing>,
     mut units: PowerTargets,
+    mut shields: Query<&mut Shield>,
     mut used: MessageWriter<PowerUsed>,
 ) {
     for &UsePower { slot, target } in requests.read() {
@@ -212,7 +214,9 @@ fn use_powers(
             CardId::ArrowRain | CardId::Explosion => {
                 damage_enemies_in_area(&mut units, center, values.secondary, values.amount);
             }
-            CardId::DivineHeal => heal_allies_in_area(&mut units, center, values, &healing),
+            CardId::DivineHeal => {
+                heal_allies_in_area(&mut units, center, values, &healing, &mut shields)
+            }
             CardId::WarCry => rally_troops(&mut commands, &units, values),
             CardId::Wildfire => {
                 commands.spawn((
@@ -284,11 +288,15 @@ fn heal_allies_in_area(
     center: Vec2,
     values: EffectValues,
     healing: &TroopHealing,
+    shields: &mut Query<&mut Shield>,
 ) {
-    for (_, team, transform, mut health) in units.iter_mut() {
+    for (entity, team, transform, mut health) in units.iter_mut() {
         let inside = in_area(center, values.secondary, transform.translation.truncate());
-        if *team == Team::Player && inside && health.is_wounded() {
-            *health = healed(*health, healing.received(values.amount));
+        let Ok(mut shield) = shields.get_mut(entity) else {
+            continue;
+        };
+        if *team == Team::Player && inside && healing.reaches(*health, *shield) {
+            healing.mend(&mut health, &mut shield, values.amount);
         }
     }
 }
@@ -751,5 +759,26 @@ mod tests {
         sim.run_until(30.0, |sim| phase(sim) == RunPhase::Planning);
         assert_eq!(phase(&sim), RunPhase::Planning);
         assert_eq!(remaining(&sim, 0), 1);
+    }
+
+    fn shield_from_divine_heal(decrees: &[crate::cards::decrees::Decree]) -> f32 {
+        let mut sim = sim_with_powers(&[CardId::DivineHeal]);
+        sim.world_mut()
+            .insert_resource(crate::cards::decrees::Decrees::with(decrees));
+        let ally = sim.spawn_player(UnitKind::Warrior, ENEMY_TILE);
+        sim.edit::<Health>(ally, |h| *h = Health::full(1000.0));
+        sim.step();
+        use_power(&mut sim, 0, Some(tile_center(ENEMY_TILE)));
+        sim.get::<crate::units::shield::Shield>(ally).amount
+    }
+
+    #[test]
+    fn with_the_aegis_divine_heal_shields_the_full_troops_in_the_area() {
+        let heal = CardId::DivineHeal.def().values.amount;
+        assert_eq!(shield_from_divine_heal(&[]), 0.0);
+        assert_eq!(
+            shield_from_divine_heal(&[crate::cards::decrees::Decree::Aegis]),
+            heal
+        );
     }
 }
