@@ -6,6 +6,7 @@ use crate::board::{
     Board, BoardBuilding, Construction, ConstructionKind, LOT_SIZE, Lot, lot_center,
 };
 use crate::buildings::{BuildingKind, building_sprite};
+use crate::cards::fusions::Fusion;
 use crate::world::sprites::YSort;
 
 pub struct BoardSpritesPlugin;
@@ -100,6 +101,7 @@ const BADGE_HEIGHT: f32 = 50.0;
 const BADGE_PADDING: f32 = 54.0;
 const BADGE_CHAR_WIDTH: f32 = 14.5;
 const BADGE_CORNER_SCALE: f32 = 0.5;
+const LEGENDARY_TINT: Color = Color::srgb(0.86, 0.68, 1.0);
 const RIBBON_CAPS: [f32; 4] = [98.0, 0.0, 97.0, 0.0];
 
 pub fn level_label(level: u8) -> Option<&'static str> {
@@ -127,10 +129,21 @@ pub fn specialization_tag(specialization: Specialization) -> &'static str {
 
 pub fn board_badge(construction: Construction) -> Option<String> {
     let level = level_label(construction.level)?;
-    Some(match construction.specialization {
-        Some(specialization) => format!("{level} · {}", specialization_tag(specialization)),
+    let tag = construction
+        .legendary
+        .map(Fusion::name)
+        .or(construction.specialization.map(specialization_tag));
+    Some(match tag {
+        Some(tag) => format!("{level} · {tag}"),
         None => level.to_string(),
     })
+}
+
+pub fn building_tint(construction: Construction) -> Color {
+    match construction.legendary {
+        Some(_) => LEGENDARY_TINT,
+        None => Color::WHITE,
+    }
 }
 
 fn badge_width(label: &str) -> f32 {
@@ -233,12 +246,14 @@ fn attach_board_building_sprites(
     mut buildings: Query<(Entity, &BoardBuilding, &mut Transform), Added<BoardBuilding>>,
 ) {
     for (entity, building, mut transform) in &mut buildings {
-        let (sprite, anchor) = construction_sprite(&asset_server, building.construction.kind);
+        let (mut sprite, anchor) = construction_sprite(&asset_server, building.construction.kind);
+        sprite.color = building_tint(building.construction);
         transform.scale = Vec3::splat(BOARD_SPRITE_SCALE);
         let mut entity = commands.entity(entity);
         entity.insert((sprite, anchor, YSort));
         if let Some(label) = board_badge(building.construction) {
-            let specialized = building.construction.specialization.is_some();
+            let specialized = building.construction.specialization.is_some()
+                || building.construction.legendary.is_some();
             entity.with_children(|badge| {
                 badge
                     .spawn((
@@ -343,6 +358,16 @@ mod tests {
         let fire = Construction::specialized(ConstructionKind::Archery, Specialization::FireArrows);
         assert_eq!(board_badge(fire).as_deref(), Some("III · Fogo"));
         assert!(badge_width("III · Fogo") > badge_width("II"));
+    }
+
+    #[test]
+    fn a_transformed_building_wears_its_legendary_name_and_a_purple_tint() {
+        let mut cathedral =
+            Construction::specialized(ConstructionKind::Monastery, Specialization::Blessing);
+        assert_eq!(building_tint(cathedral), Color::WHITE);
+        cathedral.legendary = Some(Fusion::Cathedral);
+        assert_eq!(board_badge(cathedral).as_deref(), Some("III · Catedral"));
+        assert_ne!(building_tint(cathedral), Color::WHITE);
     }
 
     #[test]

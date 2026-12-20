@@ -6,6 +6,7 @@ use crate::board::{Board, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::decrees::{Decrees, interest_cap};
+use crate::cards::fusions::Fusion;
 use crate::cards::powers::UsePower;
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
@@ -252,6 +253,14 @@ pub fn interest(gold: u32, step: u32, cap: u32) -> u32 {
     gold.checked_div(step).unwrap_or(0).min(cap)
 }
 
+pub fn treasure_interest_cap(board: &Board, cap: u32) -> u32 {
+    if board.has_legendary(Fusion::KingsTreasure) {
+        u32::MAX
+    } else {
+        cap
+    }
+}
+
 pub fn leak_damage(
     remaining: impl IntoIterator<Item = EnemySpec>,
     waves: &WaveBalance,
@@ -420,8 +429,11 @@ pub fn begin_spoils(
     round_gold.interest = effects.interest(
         treasury.gold,
         rounds.interest_step,
-        interest_cap(&decrees, &balance.decrees)
-            + loadout.lineage.interest_cap_bonus(&balance.lineages),
+        treasure_interest_cap(
+            &board,
+            interest_cap(&decrees, &balance.decrees)
+                + loadout.lineage.interest_cap_bonus(&balance.lineages),
+        ),
     );
     round_gold.income = effects.fixed_income(rounds.round_income);
     round_gold.market = market_income(&board, &balance.board);
@@ -633,6 +645,7 @@ fn discard<M: Message>(mut messages: ResMut<Messages<M>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::{Construction, ConstructionKind, Lot};
     use crate::core::sim::Sim;
     use crate::rounds::enemy_choice::ChooseFaction;
     use crate::units::UnitKind;
@@ -702,6 +715,16 @@ mod tests {
         assert_eq!(interest(500, 10, 5), 5);
         assert_eq!(interest(500, 10, 8), 8);
         assert_eq!(interest(500, 0, 5), 0);
+    }
+
+    #[test]
+    fn the_kings_treasure_lets_interest_pass_the_cap() {
+        let mut board = Board::default();
+        let market = Lot::new(0, 0);
+        board.place(market, Construction::at_level(ConstructionKind::Market, 3));
+        assert_eq!(interest(500, 10, treasure_interest_cap(&board, 5)), 5);
+        board.transform(market, Fusion::KingsTreasure);
+        assert_eq!(interest(500, 10, treasure_interest_cap(&board, 5)), 50);
     }
 
     #[test]

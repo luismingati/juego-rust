@@ -2,12 +2,13 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
+use crate::board::Board;
 use crate::cards::decrees::{Decrees, interest_cap};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
-use crate::rounds::{PauseState, RunPhase};
+use crate::rounds::{PauseState, RunPhase, treasure_interest_cap};
 use crate::ui::kit::{Icon, Skin, bold_text, icon, skin_image_scaled};
 use crate::ui::pointer::BlocksWorldPointer;
 
@@ -116,11 +117,15 @@ fn update_resource_bar(
     treasury: Res<Treasury>,
     balance: Res<Balance>,
     decrees: Res<Decrees>,
+    board: Res<Board>,
     loadout: Res<RunLoadout>,
     mut labels: Query<&mut Text, With<GoldLabel>>,
 ) {
-    let cap = interest_cap(&decrees, &balance.decrees)
-        + loadout.lineage.interest_cap_bonus(&balance.lineages);
+    let cap = treasure_interest_cap(
+        &board,
+        interest_cap(&decrees, &balance.decrees)
+            + loadout.lineage.interest_cap_bonus(&balance.lineages),
+    );
     let expected = loadout_effects(&loadout, &balance).interest(
         treasury.gold,
         balance.rounds.interest_step,

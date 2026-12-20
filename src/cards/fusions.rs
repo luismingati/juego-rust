@@ -627,6 +627,13 @@ mod tests {
         }
 
         fn next_planning(sim: &mut Sim) {
+            reach_spoils(sim);
+            sim.world_mut().write_message(ChooseFaction { option: 0 });
+            assert!(sim.run_until(2.0, |sim| phase(sim) == RunPhase::Planning));
+            sim.world_mut().resource_mut::<Treasury>().gold = 10_000;
+        }
+
+        fn reach_spoils(sim: &mut Sim) {
             start_battle(sim);
             let cleared = sim.run_until(120.0, |sim| {
                 let enemies: Vec<Entity> = sim
@@ -640,9 +647,6 @@ mod tests {
                 phase(sim) == RunPhase::Spoils
             });
             assert!(cleared);
-            sim.world_mut().write_message(ChooseFaction { option: 0 });
-            assert!(sim.run_until(2.0, |sim| phase(sim) == RunPhase::Planning));
-            sim.world_mut().resource_mut::<Treasury>().gold = 10_000;
         }
 
         fn ring_troops(sim: &mut Sim) -> Vec<Entity> {
@@ -752,6 +756,32 @@ mod tests {
                 .prices
                 .legendary;
             assert_eq!(sim.resource::<Treasury>().gold, gold - price);
+        }
+
+        #[test]
+        fn usury_stays_enacted_and_interest_passes_the_cap_after_the_kings_treasure() {
+            let mut sim = planning(0.0);
+            let market = Lot::new(0, 0);
+            {
+                let mut board = sim.world_mut().resource_mut::<Board>();
+                board.place(market, Construction::at_level(ConstructionKind::Market, 3));
+                board.place_upgrade(Lot::new(0, 1), UpgradeKind::Treasury);
+            }
+            give_hand(&mut sim, &[CardId::Usury, CardId::KingsTreasure]);
+            play(&mut sim, 0, None);
+            play(&mut sim, 1, Some(market));
+            assert_eq!(
+                sim.resource::<Board>().legendary(market),
+                Some(Fusion::KingsTreasure)
+            );
+            assert!(sim.resource::<Decrees>().has(Decree::Usury));
+            reach_spoils(&mut sim);
+            let balance = sim.resource::<crate::core::balance::Balance>();
+            let capped =
+                balance.decrees.base_interest_cap + balance.decrees.usury_interest_cap_bonus;
+            let paid = sim.resource::<crate::economy::bounty::RoundGold>();
+            assert!(paid.interest > capped, "{} <= {capped}", paid.interest);
+            assert!(sim.resource::<Decrees>().has(Decree::Usury));
         }
 
         #[test]

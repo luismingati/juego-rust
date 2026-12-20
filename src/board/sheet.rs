@@ -416,7 +416,7 @@ pub fn building_sheet(
         level: construction.level,
         specialization: construction.specialization,
         refinement: construction.refinement.chosen().map(Refinement::name),
-        legendary: None,
+        legendary: construction.legendary.map(Fusion::name),
         sources: origin_lots(&effects),
         effects,
     })
@@ -862,6 +862,17 @@ mod tests {
             .expect("linha de Retornos");
         assert!(revives.contains("Legião dos Mártires"), "{revives}");
         assert!(revives.contains('3'), "{revives}");
+    }
+
+    #[test]
+    fn a_transformed_building_shows_its_legendary_in_the_title() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        let lot = Lot::new(1, 1);
+        board.place(lot, Construction::at_level(ConstructionKind::Market, 3));
+        board.transform(lot, Fusion::KingsTreasure);
+        let sheet = building_sheet(&board, &Decrees::default(), lot, &Balance::default())
+            .expect("market sheet");
+        assert_eq!(sheet.title(), "Tesouro do Rei · Mercado · Nível 3");
     }
 
     #[test]
