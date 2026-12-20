@@ -6,7 +6,7 @@ pub mod balance;
 pub mod formation;
 pub mod grid;
 pub mod rng;
-#[cfg(test)]
+#[cfg(any(test, feature = "sim"))]
 pub mod sim;
 
 pub struct CorePlugin;
