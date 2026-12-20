@@ -1,7 +1,8 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::board::{Board, Lot, raised};
+use crate::board::refinements::level_up;
+use crate::board::{Board, Lot};
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::{PlayerCards, heal_fraction};
@@ -196,6 +197,7 @@ struct Kingdoms<'w, 's> {
     board: ResMut<'w, Board>,
     cards: ResMut<'w, PlayerCards>,
     treasury: ResMut<'w, Treasury>,
+    rng: ResMut<'w, GameRng>,
     buildings: Query<'w, 's, (&'static Building, &'static mut Health)>,
 }
 
@@ -213,7 +215,7 @@ impl Kingdoms<'_, '_> {
         self.treasury.gold -= card_price(card, &balance.cards);
         match (card.def().kind, lot) {
             (CardKind::Construction(Construct::Building(kind)), Some(lot)) => {
-                let built = raised(self.board.construction(lot), kind);
+                let built = level_up(self.board.construction(lot), kind, &mut self.rng);
                 self.board.place(lot, built);
             }
             (CardKind::Upgrade(kind), Some(lot)) => {

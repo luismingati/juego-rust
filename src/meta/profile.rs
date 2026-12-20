@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::cards::fusions::Fusion;
 use crate::meta::lineage::Lineage;
 use crate::meta::relics::RelicId;
 use crate::rounds::{RoundState, RunPhase};
@@ -27,6 +28,7 @@ pub struct Profile {
     pub last_crest: u32,
     pub unlocked_lineages: Vec<Lineage>,
     pub last_lineage: Lineage,
+    pub discovered_fusions: Vec<Fusion>,
 }
 
 impl Profile {
@@ -43,6 +45,16 @@ impl Profile {
     pub fn gain_relic(&mut self, relic: RelicId) {
         if !self.owns(relic) {
             self.relics.push(relic);
+        }
+    }
+
+    pub fn discovered(&self, fusion: Fusion) -> bool {
+        self.discovered_fusions.contains(&fusion)
+    }
+
+    pub fn discover(&mut self, fusion: Fusion) {
+        if !self.discovered(fusion) {
+            self.discovered_fusions.push(fusion);
         }
     }
 
@@ -87,6 +99,7 @@ fn read_entry(profile: &mut Profile, key: &str, value: &str) {
     }
     match key {
         "unlocked_lineages" => profile.unlocked_lineages = parse_lineages(value),
+        "discovered_fusions" => profile.discovered_fusions = parse_fusions(value),
         "last_lineage" => {
             if let Some(lineage) = Lineage::from_key(value) {
                 profile.last_lineage = lineage;
@@ -107,6 +120,27 @@ fn parse_lineages(value: &str) -> Vec<Lineage> {
         .split(',')
         .filter_map(|key| Lineage::from_key(key.trim()))
         .collect()
+}
+
+fn parse_fusions(value: &str) -> Vec<Fusion> {
+    let mut fusions = Vec::new();
+    for fusion in value
+        .split(',')
+        .filter_map(|key| Fusion::from_key(key.trim()))
+    {
+        if !fusions.contains(&fusion) {
+            fusions.push(fusion);
+        }
+    }
+    fusions
+}
+
+fn fusion_list(fusions: &[Fusion]) -> String {
+    fusions
+        .iter()
+        .map(|fusion| fusion.key())
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn read_counter(profile: &mut Profile, key: &str, value: &str) {
@@ -155,6 +189,10 @@ pub fn serialize(profile: &Profile) -> String {
             lineage_list(&profile.unlocked_lineages),
         ),
         ("last_lineage", profile.last_lineage.key().to_string()),
+        (
+            "discovered_fusions",
+            fusion_list(&profile.discovered_fusions),
+        ),
     ];
     let crest = profile
         .best_crest_won
@@ -186,6 +224,7 @@ fn record_defeat(round: Res<RoundState>, mut profile: ResMut<Profile>) {
 mod tests {
     use super::*;
     use crate::buildings::{Building, BuildingKind};
+    use crate::cards::fusions::Fusion;
     use crate::core::sim::Sim;
     use crate::units::combat::Health;
 
@@ -200,6 +239,7 @@ mod tests {
             last_crest: 3,
             unlocked_lineages: vec![Lineage::Bow, Lineage::Coin],
             last_lineage: Lineage::Coin,
+            discovered_fusions: vec![Fusion::MartyrLegion, Fusion::Cathedral],
         }
     }
 
@@ -250,6 +290,34 @@ mod tests {
         assert_eq!(profile.unlocked_lineages, [Lineage::Bow, Lineage::Faith]);
         assert_eq!(profile.last_lineage, Lineage::Iron);
         assert_eq!(parse("unlocked_lineages=\n").unlocked_lineages, []);
+    }
+
+    #[test]
+    fn discovered_fusions_skip_unknown_and_repeated_keys() {
+        let profile = parse("discovered_fusions=eternal_rain, lixo,eternal_rain,kings_treasure\n");
+        assert_eq!(
+            profile.discovered_fusions,
+            [Fusion::EternalRain, Fusion::KingsTreasure]
+        );
+        assert!(profile.discovered(Fusion::EternalRain));
+        assert!(!profile.discovered(Fusion::MartyrLegion));
+    }
+
+    #[test]
+    fn an_old_profile_without_discoveries_is_still_read() {
+        let old = "version=1\nruns_played=4\nvictories=1\nbest_round=9\nrelics=mill\n";
+        let profile = parse(old);
+        assert_eq!(profile.runs_played, 4);
+        assert_eq!(profile.relics, [RelicId::Mill]);
+        assert!(profile.discovered_fusions.is_empty());
+    }
+
+    #[test]
+    fn discovering_a_fusion_twice_keeps_one_entry() {
+        let mut profile = Profile::default();
+        profile.discover(Fusion::IronFortress);
+        profile.discover(Fusion::IronFortress);
+        assert_eq!(profile.discovered_fusions, [Fusion::IronFortress]);
     }
 
     #[test]

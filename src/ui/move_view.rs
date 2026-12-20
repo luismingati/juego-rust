@@ -2,14 +2,14 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::board::levels::{MoveConstruction, pending_specialization, validate_move};
+use crate::board::levels::{MoveConstruction, validate_move};
 use crate::board::view::{
     BOARD_SPRITE_SCALE, ChooseLotHighlights, LotHighlights, PaintLotHighlights, construction_sprite,
 };
 use crate::board::{Board, ConstructionKind, Lot, lot_at};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
-use crate::rounds::RunPhase;
+use crate::rounds::{RunPhase, battle_blocked};
 use crate::ui::hand_view::HandSelection;
 use crate::ui::kit::{ALERT_INK, INK, hint_plate, set_display, set_text, text};
 use crate::ui::pointer::{FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world};
@@ -196,7 +196,7 @@ fn drop_stale_grab(
     let stale = *phase.get() != RunPhase::Planning
         || selection.0.is_some()
         || board.construction(from).is_none()
-        || pending_specialization(&board).is_some();
+        || battle_blocked(&board);
     if stale {
         *grab = MoveGrab::default();
     }
@@ -216,7 +216,7 @@ fn cancel_move(
 }
 
 fn can_grab(phase: RunPhase, selection: HandSelection, board: &Board) -> bool {
-    phase == RunPhase::Planning && selection.0.is_none() && pending_specialization(board).is_none()
+    phase == RunPhase::Planning && selection.0.is_none() && !battle_blocked(board)
 }
 
 #[allow(clippy::too_many_arguments)]

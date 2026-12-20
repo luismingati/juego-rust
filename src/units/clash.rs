@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use bevy::prelude::*;
 
+use crate::board::influence::UpgradeBoost;
 use crate::core::balance::Balance;
 use crate::core::grid::{Grid, world_to_tile};
 use crate::rounds::WaveEnemy;
@@ -67,6 +68,15 @@ pub fn unit_weight(rules: &ClashBalance, kind: UnitKind, spec: Option<EnemySpec>
     };
     let lightest = rules.archer_weight.min(rules.monk_weight);
     spec.map_or(own, |spec| spec.role.clash_weight(own, lightest))
+}
+
+pub fn boosted_weight(
+    rules: &ClashBalance,
+    kind: UnitKind,
+    spec: Option<EnemySpec>,
+    boost: Option<&UpgradeBoost>,
+) -> f32 {
+    unit_weight(rules, kind, spec) + boost.map_or(0.0, |boost| boost.weight)
 }
 
 pub fn recede_speed(own: f32, other: f32, rules: &ClashBalance) -> f32 {
@@ -261,6 +271,7 @@ type BodyQuery<'a> = (
     &'a Team,
     &'a UnitKind,
     Option<&'a WaveEnemy>,
+    Option<&'a UpgradeBoost>,
     Option<&'a ClashWeightFactor>,
     Has<Path>,
 );
@@ -274,16 +285,18 @@ pub fn resolve_bodies(
 ) {
     let mut found: Vec<(Entity, Body)> = query
         .iter()
-        .map(|(entity, transform, team, kind, wave, factor, moving)| {
-            let base = unit_weight(&balance.clash, *kind, wave.map(|w| w.spec));
-            let body = Body {
-                team: *team,
-                pos: transform.translation.truncate(),
-                weight: base * factor.map_or(1.0, |f| f.0),
-                moving,
-            };
-            (entity, body)
-        })
+        .map(
+            |(entity, transform, team, kind, wave, boost, factor, moving)| {
+                let base = boosted_weight(&balance.clash, *kind, wave.map(|w| w.spec), boost);
+                let body = Body {
+                    team: *team,
+                    pos: transform.translation.truncate(),
+                    weight: base * factor.map_or(1.0, |f| f.0),
+                    moving,
+                };
+                (entity, body)
+            },
+        )
         .collect();
     found.sort_by_key(|(entity, _)| *entity);
     let bodies: Vec<Body> = found.iter().map(|(_, body)| *body).collect();
@@ -347,6 +360,19 @@ mod tests {
             weight,
             moving: false,
         }
+    }
+
+    #[test]
+    fn a_refined_squad_pushes_with_extra_weight() {
+        let shields = UpgradeBoost {
+            weight: 2.0,
+            ..default()
+        };
+        assert_eq!(
+            boosted_weight(&RULES, UnitKind::Warrior, None, Some(&shields)),
+            5.0
+        );
+        assert_eq!(boosted_weight(&RULES, UnitKind::Warrior, None, None), 3.0);
     }
 
     #[test]

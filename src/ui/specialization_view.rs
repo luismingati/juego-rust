@@ -3,13 +3,13 @@ use bevy::prelude::*;
 use crate::board::levels::{
     ChooseSpecialization, Specialization, pending_specialization, specialization_options,
 };
+use crate::board::refinements::{PendingDecision, pending_refinement};
 use crate::board::view::construction_image_path;
 use crate::board::{Board, Construction, ConstructionKind, Lot};
 use crate::rounds::RunPhase;
 use crate::ui::choice_view::{
     ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceReveal, ChoiceScreenSet, PendingChoice,
 };
-use crate::ui::hand_view::SPECIALIZE_FIRST_HINT;
 
 pub struct SpecializationViewPlugin;
 
@@ -17,7 +17,9 @@ impl Plugin for SpecializationViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (offer_specialization, pick_specialization).before(ChoiceScreenSet),
+            (offer_specialization, pick_specialization)
+                .in_set(SpecializationOfferSet)
+                .before(ChoiceScreenSet),
         );
         if std::env::var("JUEGO_SCREENSHOT").is_ok()
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("specialize")
@@ -27,6 +29,9 @@ impl Plugin for SpecializationViewPlugin {
     }
 }
 
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SpecializationOfferSet;
+
 pub fn choice_title(kind: ConstructionKind) -> String {
     format!(
         "{} chegou ao nível 3: escolha uma Especialização",
@@ -35,7 +40,7 @@ pub fn choice_title(kind: ConstructionKind) -> String {
 }
 
 pub fn awaiting_choice(phase: RunPhase, board: &Board) -> Option<(Lot, Construction)> {
-    (phase == RunPhase::Planning)
+    (phase == RunPhase::Planning && pending_refinement(board).is_none())
         .then(|| pending_specialization(board))
         .flatten()
 }
@@ -55,7 +60,7 @@ pub fn specialization_offer(phase: RunPhase, board: &Board) -> Option<ChoiceOffe
         ribbon: "Especialização".into(),
         title: choice_title(construction.kind),
         badge: "Nível 3".into(),
-        hint: SPECIALIZE_FIRST_HINT.into(),
+        hint: PendingDecision::Specialization.hint().into(),
         options: options
             .iter()
             .map(|specialization| ChoiceOption {

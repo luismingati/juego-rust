@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::refinements::construction_boost;
 use crate::board::squads::SquadMember;
 use crate::board::{
     Board, BoardBuilding, LOT_SIZE, Lot, PlacedUpgrade, lot_center, sync_board_buildings,
@@ -228,6 +229,7 @@ pub struct UpgradeBoost {
     pub revives: u32,
     pub bounty: u32,
     pub heal: f32,
+    pub weight: f32,
 }
 
 impl UpgradeBoost {
@@ -252,6 +254,21 @@ impl UpgradeBoost {
                 ..self
             },
             (kind, _) => self.with(kind, balance),
+        }
+    }
+
+    pub fn plus(self, other: Self) -> Self {
+        Self {
+            damage: self.damage + other.damage,
+            speed: self.speed + other.speed,
+            regen: self.regen + other.regen,
+            health: self.health + other.health,
+            cadence: self.cadence + other.cadence,
+            range: self.range + other.range,
+            revives: self.revives + other.revives,
+            bounty: self.bounty + other.bounty,
+            heal: self.heal + other.heal,
+            weight: self.weight + other.weight,
         }
     }
 
@@ -345,7 +362,7 @@ fn boost_board_buildings(
     buildings: Query<(Entity, &BoardBuilding), Added<BoardBuilding>>,
 ) {
     for (entity, building) in &buildings {
-        let boost = upgrade_boost(&board, building.lot, &balance.board.upgrades);
+        let boost = construction_boost(&board, building.lot, &balance.board);
         if !boost.is_empty() {
             commands.entity(entity).insert(boost);
         }
