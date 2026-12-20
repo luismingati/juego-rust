@@ -2,14 +2,14 @@ use bevy::prelude::*;
 
 use crate::board::Board;
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::{PlayerCards, heal_fraction};
+use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, castle_wounded, deal_new_hand};
 use crate::cards::{CardId, Kingdom, Rarity, card_def, dealable_cards};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
-use crate::cards::decrees::{Decree, Decrees};
-use crate::cards::fusions::Fusion;
 use crate::rounds::traits::{TraitBalance, WaveTraits, draw_traits, fixed_wave_traits};
 use crate::rounds::waves::{
     WaveBalance, WaveKind, WavePlan, faction_for_round, plan_wave_for, wave_kind,
@@ -363,10 +363,10 @@ mod tests {
     use super::*;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
-    use crate::meta::loadout::RunLoadout;
-    use crate::meta::relics::RelicId;
     use crate::economy::bounty::RoundGold;
     use crate::game::Scenario;
+    use crate::meta::loadout::RunLoadout;
+    use crate::meta::relics::RelicId;
     use crate::rounds::traits::WaveTrait;
     use crate::rounds::waves::wave_preview;
     use crate::rounds::{StartBattle, WaveEnemy, WaveSchedule};
@@ -925,10 +925,8 @@ mod tests {
         sim.step();
         reach_spoils(&mut sim, 1);
         wound_castle(&mut sim, 0.5);
-        sim.world_mut()
-            .resource_mut::<EnemyChoice>()
-            .options[1]
-            .reward = FactionReward::CastleRepair;
+        sim.world_mut().resource_mut::<EnemyChoice>().options[1].reward =
+            FactionReward::CastleRepair;
         wound_castle(&mut sim, 1.0);
         choose(&mut sim, 1);
         let large = large_reward_gold(2, &sim.resource::<Balance>().rounds);

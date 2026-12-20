@@ -4,7 +4,9 @@ use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::Board;
 use crate::board::view::level_label;
+use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
+use crate::core::rng::GameRng;
 use crate::economy::bounty::RoundGold;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::battle_report::{BattleReport, ReportLine, report_lines};
@@ -20,6 +22,7 @@ use crate::ui::kit::{
 use crate::ui::pointer::BlocksWorldPointer;
 use crate::ui::wave_preview::{entry_label, faction_label, spawn_trait_rows, unit_icon};
 use crate::units::Faction;
+use crate::units::combat::Health;
 
 pub struct SpoilsViewPlugin;
 
@@ -36,6 +39,11 @@ impl Plugin for SpoilsViewPlugin {
                 Update,
                 (count_down_spoils, glow_hovered_cards).run_if(in_state(RunPhase::Spoils)),
             );
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("traits")
+        {
+            app.add_systems(Update, run_traits_demo);
+        }
     }
 }
 
@@ -103,10 +111,10 @@ pub fn reward_label(reward: FactionReward, balance: &RoundBalance) -> Option<Str
         FactionReward::Gold(amount) => Some(format!("Prêmio: +{amount} ouro no Espólio")),
         FactionReward::RareCard => Some("Prêmio: carta rara na próxima Mão".to_string()),
         FactionReward::CastleRepair => Some(format!(
-            "Prêmio: castelo recupera {}% da vida",
+            "Prêmio: reparo de {}% do castelo",
             (balance.reward_repair_fraction * 100.0).round() as u32
         )),
-        FactionReward::FreeDecree => Some("Prêmio: um Decreto aleatório grátis".to_string()),
+        FactionReward::FreeDecree => Some("Prêmio: Decreto aleatório grátis".to_string()),
         FactionReward::FreeExpansion => Some("Prêmio: Expandir território grátis".to_string()),
         FactionReward::Nothing => None,
     }
@@ -445,12 +453,20 @@ fn spawn_faction_card(
                     icon(asset_server, reward_icon(offer.reward), 22.0),
                     Pickable::IGNORE,
                 ));
-                footer.spawn((centered_text(reward, 13.0, REWARD_INK), Pickable::IGNORE));
+                footer.spawn((
+                    text(reward, 13.0, REWARD_INK),
+                    Node {
+                        max_width: Val::Px(REWARD_TEXT_WIDTH),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
             });
         }
     });
 }
 
+const REWARD_TEXT_WIDTH: f32 = CARD_SIZE.x - 66.0;
 const REWARD_INK: Color = Color::srgb(1.0, 0.86, 0.35);
 
 fn spawn_continue(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
@@ -520,6 +536,32 @@ fn press_faction_card(
     if let Ok(card) = cards.get(activate.event().entity) {
         choose.write(ChooseFaction { option: card.0 });
     }
+}
+
+const DEMO_FRAME: u32 = 30;
+const DEMO_ROUND_WON: u32 = 10;
+const DEMO_SEED: u64 = 1;
+const DEMO_CASTLE_HEALTH: f32 = 0.6;
+
+fn run_traits_demo(
+    mut frame: Local<u32>,
+    mut round: ResMut<RoundState>,
+    mut rng: ResMut<GameRng>,
+    mut buildings: Query<(&Building, &mut Health)>,
+    mut next: ResMut<NextState<RunPhase>>,
+) {
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    round.round = DEMO_ROUND_WON;
+    *rng = GameRng::seeded(DEMO_SEED);
+    for (building, mut health) in &mut buildings {
+        if building.kind == BuildingKind::Castle {
+            health.current = health.max * DEMO_CASTLE_HEALTH;
+        }
+    }
+    next.set(RunPhase::Spoils);
 }
 
 #[cfg(test)]
@@ -602,11 +644,11 @@ mod tests {
         );
         assert_eq!(
             label(FactionReward::CastleRepair).as_deref(),
-            Some("Prêmio: castelo recupera 40% da vida")
+            Some("Prêmio: reparo de 40% do castelo")
         );
         assert_eq!(
             label(FactionReward::FreeDecree).as_deref(),
-            Some("Prêmio: um Decreto aleatório grátis")
+            Some("Prêmio: Decreto aleatório grátis")
         );
         assert_eq!(
             label(FactionReward::FreeExpansion).as_deref(),
