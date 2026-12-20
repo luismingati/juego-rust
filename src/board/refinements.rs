@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::board::influence::{UpgradeBoost, upgrade_boost};
+use crate::board::influence::{AreaShape, UpgradeBoost, area_lots, upgrade_boost};
 use crate::board::levels::pending_specialization;
 use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot, raised};
 use crate::core::rng::GameRng;
@@ -46,6 +46,12 @@ pub enum Refinement {
     Cadence,
     Reach,
     Healing,
+    Income,
+    InterestCap,
+    KillGold,
+    Bunks,
+    RingArea,
+    Infirmary,
 }
 
 impl Refinement {
@@ -58,6 +64,12 @@ impl Refinement {
             Self::Cadence => "Ritmo",
             Self::Reach => "Alcance longo",
             Self::Healing => "Fé",
+            Self::Income => "Rota comercial",
+            Self::InterestCap => "Cofre real",
+            Self::KillGold => "Prêmio por cabeça",
+            Self::Bunks => "Beliches",
+            Self::RingArea => "Vizinhança",
+            Self::Infirmary => "Enfermaria",
         }
     }
 }
@@ -79,6 +91,17 @@ pub fn refinement_text(
         Refinement::Cadence => format!("+{}% de cadência", percent(balance.cadence)),
         Refinement::Reach => format!("+{}% de alcance", percent(balance.reach_for(kind))),
         Refinement::Healing => format!("+{}% de cura", percent(balance.healing)),
+        Refinement::Income => format!("+{} de ouro por rodada", balance.market_income),
+        Refinement::InterestCap => format!("+{} no teto de Juros", balance.interest_cap),
+        Refinement::KillGold => format!("+{} de ouro por abate", balance.kill_gold),
+        Refinement::Bunks => format!("+{} tropa a mais nos vizinhos", balance.house_troops),
+        Refinement::RingArea => "área em Anel: os 8 Lotes em volta".to_string(),
+        Refinement::Infirmary => {
+            format!(
+                "+{}% de vida nos vizinhos",
+                percent(balance.neighbor_health)
+            )
+        }
     }
 }
 
@@ -90,7 +113,8 @@ pub fn refinement_set(kind: ConstructionKind) -> Option<[Refinement; 3]> {
         ConstructionKind::Archery => Some([ExtraTroop, Cadence, Reach]),
         ConstructionKind::Monastery => Some([ExtraTroop, Healing, Reach]),
         ConstructionKind::Tower => Some([Damage, Cadence, Reach]),
-        ConstructionKind::Market | ConstructionKind::House => None,
+        ConstructionKind::Market => Some([Income, InterestCap, KillGold]),
+        ConstructionKind::House => Some([Bunks, RingArea, Infirmary]),
     }
 }
 
@@ -154,6 +178,11 @@ pub struct RefinementBalance {
     pub reach: f32,
     pub lancery_reach: f32,
     pub healing: f32,
+    pub market_income: u32,
+    pub interest_cap: u32,
+    pub kill_gold: u32,
+    pub house_troops: u32,
+    pub neighbor_health: f32,
 }
 
 impl Default for RefinementBalance {
@@ -167,6 +196,11 @@ impl Default for RefinementBalance {
             reach: 0.2,
             lancery_reach: 0.15,
             healing: 0.25,
+            market_income: 10,
+            interest_cap: 2,
+            kill_gold: 1,
+            house_troops: 1,
+            neighbor_health: 0.1,
         }
     }
 }
@@ -207,7 +241,7 @@ pub fn refinement_boost(construction: Construction, balance: &RefinementBalance)
             heal: balance.healing,
             ..none
         },
-        Some(Refinement::ExtraTroop) | None => none,
+        Some(_) | None => none,
     }
 }
 
@@ -218,10 +252,82 @@ pub fn refinement_troops(construction: Construction, balance: &RefinementBalance
     }
 }
 
+fn chosen_count(board: &Board, refinement: Refinement) -> u32 {
+    board
+        .constructions()
+        .filter(|(_, construction)| construction.refinement.chosen() == Some(refinement))
+        .count() as u32
+}
+
+pub fn refinement_income(construction: Construction, balance: &RefinementBalance) -> u32 {
+    match construction.refinement.chosen() {
+        Some(Refinement::Income) => balance.market_income,
+        _ => 0,
+    }
+}
+
+pub fn refined_interest_cap(board: &Board, balance: &RefinementBalance) -> u32 {
+    chosen_count(board, Refinement::InterestCap) * balance.interest_cap
+}
+
+pub fn refined_kill_gold(board: &Board, balance: &RefinementBalance) -> u32 {
+    chosen_count(board, Refinement::KillGold) * balance.kill_gold
+}
+
+pub fn house_shape(construction: Construction) -> AreaShape {
+    match construction.refinement.chosen() {
+        Some(Refinement::RingArea) => AreaShape::Ring,
+        _ => AreaShape::Cross,
+    }
+}
+
+pub fn house_area(board: &Board, lot: Lot) -> Vec<Lot> {
+    board
+        .construction(lot)
+        .filter(|construction| construction.kind == ConstructionKind::House)
+        .map_or_else(Vec::new, |house| {
+            area_lots(house_shape(house), lot, board.size())
+        })
+}
+
+pub fn houses_affecting(board: &Board, lot: Lot) -> impl Iterator<Item = (Lot, Construction)> + '_ {
+    board
+        .constructions()
+        .filter(move |(origin, _)| house_area(board, *origin).contains(&lot))
+}
+
+pub fn housing_troops(board: &Board, lot: Lot, balance: &BoardBalance) -> u32 {
+    houses_affecting(board, lot)
+        .map(|(_, house)| {
+            let bunks = match house.refinement.chosen() {
+                Some(Refinement::Bunks) => balance.refinements.house_troops,
+                _ => 0,
+            };
+            house.level as u32 * balance.house_bonus + bunks
+        })
+        .sum()
+}
+
+pub fn housing_health(board: &Board, lot: Lot, balance: &RefinementBalance) -> f32 {
+    let infirmaries = houses_affecting(board, lot)
+        .filter(|(_, house)| house.refinement.chosen() == Some(Refinement::Infirmary))
+        .count();
+    infirmaries as f32 * balance.neighbor_health
+}
+
 pub fn construction_boost(board: &Board, lot: Lot, balance: &BoardBalance) -> UpgradeBoost {
     let upgrades = upgrade_boost(board, lot, &balance.upgrades);
     board.construction(lot).map_or(upgrades, |construction| {
-        upgrades.plus(refinement_boost(construction, &balance.refinements))
+        let housing = match construction.kind.troop() {
+            Some(_) => UpgradeBoost {
+                health: housing_health(board, lot, &balance.refinements),
+                ..UpgradeBoost::default()
+            },
+            None => UpgradeBoost::default(),
+        };
+        upgrades
+            .plus(refinement_boost(construction, &balance.refinements))
+            .plus(housing)
     })
 }
 
@@ -295,8 +401,14 @@ mod tests {
             refinement_set(ConstructionKind::Tower),
             Some([Damage, Cadence, Reach])
         );
-        assert_eq!(refinement_set(ConstructionKind::Market), None);
-        assert_eq!(refinement_set(ConstructionKind::House), None);
+        assert_eq!(
+            refinement_set(ConstructionKind::Market),
+            Some([Income, InterestCap, KillGold])
+        );
+        assert_eq!(
+            refinement_set(ConstructionKind::House),
+            Some([Bunks, RingArea, Infirmary])
+        );
     }
 
     fn archery_offer() -> [Refinement; 2] {
@@ -320,7 +432,7 @@ mod tests {
             ConstructionKind::Market,
             &mut rng,
         );
-        assert_eq!(market.refinement, RefinementSlot::Unoffered);
+        assert!(matches!(market.refinement, RefinementSlot::Offered(_)));
     }
 
     #[test]
@@ -447,10 +559,100 @@ mod tests {
         for refinement in refinement_set(ConstructionKind::Archery).unwrap() {
             assert!(seen.contains(&refinement), "{refinement:?}");
         }
-        assert_eq!(
-            roll_refinements(ConstructionKind::Market, &mut GameRng::seeded(1)),
-            None
+    }
+
+    #[test]
+    fn market_refinements_raise_income_interest_cap_and_kill_gold() {
+        use crate::board::{BoardBalance, market_income};
+        let balance = BoardBalance::default();
+        let mut board = Board::new(STARTING_SIZE);
+        board.place(
+            Lot::new(0, 0),
+            Construction::at_level(ConstructionKind::Market, 2),
         );
+        assert_eq!(market_income(&board, &balance), 30);
+        assert_eq!(refined_interest_cap(&board, &balance.refinements), 0);
+        assert_eq!(refined_kill_gold(&board, &balance.refinements), 0);
+        board.place(
+            Lot::new(0, 0),
+            chosen(ConstructionKind::Market, Refinement::Income),
+        );
+        assert_eq!(market_income(&board, &balance), 40);
+        board.place(
+            Lot::new(1, 0),
+            chosen(ConstructionKind::Market, Refinement::InterestCap),
+        );
+        board.place(
+            Lot::new(2, 0),
+            chosen(ConstructionKind::Market, Refinement::KillGold),
+        );
+        board.place(
+            Lot::new(2, 1),
+            chosen(ConstructionKind::Market, Refinement::KillGold),
+        );
+        assert_eq!(refined_interest_cap(&board, &balance.refinements), 2);
+        assert_eq!(refined_kill_gold(&board, &balance.refinements), 2);
+    }
+
+    #[test]
+    fn a_house_in_ring_reaches_the_eight_lots_around_it() {
+        let mut board = Board::new(STARTING_SIZE);
+        let center = Lot::new(1, 1);
+        board.place(center, Construction::at_level(ConstructionKind::House, 2));
+        let mut cross = house_area(&board, center);
+        cross.sort();
+        assert_eq!(
+            cross,
+            vec![
+                Lot::new(0, 1),
+                Lot::new(1, 0),
+                Lot::new(1, 2),
+                Lot::new(2, 1)
+            ]
+        );
+        board.place(
+            center,
+            chosen(ConstructionKind::House, Refinement::RingArea),
+        );
+        assert_eq!(house_area(&board, center).len(), 8);
+        assert!(house_area(&board, Lot::new(0, 0)).is_empty());
+    }
+
+    #[test]
+    fn houses_feed_troops_and_health_to_the_squads_in_their_area() {
+        use crate::board::BoardBalance;
+        let balance = BoardBalance::default();
+        let mut board = Board::new(STARTING_SIZE);
+        let corner = Lot::new(0, 0);
+        board.place(corner, Construction::new(ConstructionKind::Barracks));
+        board.place(
+            Lot::new(1, 1),
+            Construction::at_level(ConstructionKind::House, 2),
+        );
+        assert_eq!(housing_troops(&board, corner, &balance), 0);
+        board.place(
+            Lot::new(1, 1),
+            chosen(ConstructionKind::House, Refinement::RingArea),
+        );
+        assert_eq!(housing_troops(&board, corner, &balance), 2);
+        board.place(
+            Lot::new(1, 0),
+            chosen(ConstructionKind::House, Refinement::Bunks),
+        );
+        assert_eq!(housing_troops(&board, corner, &balance), 5);
+        assert_eq!(construction_boost(&board, corner, &balance).health, 0.0);
+        board.place(
+            Lot::new(0, 1),
+            chosen(ConstructionKind::House, Refinement::Infirmary),
+        );
+        assert!((construction_boost(&board, corner, &balance).health - 0.1).abs() < 1e-6);
+        let tower = Lot::new(2, 2);
+        board.place(tower, Construction::new(ConstructionKind::Tower));
+        board.place(
+            Lot::new(2, 1),
+            chosen(ConstructionKind::House, Refinement::Infirmary),
+        );
+        assert_eq!(construction_boost(&board, tower, &balance).health, 0.0);
     }
 
     mod in_the_run {
@@ -462,7 +664,9 @@ mod tests {
         use crate::cards::hand::{Hand, PlayCard};
         use crate::core::sim::Sim;
         use crate::economy::Treasury;
-        use crate::rounds::StartBattle;
+        use crate::economy::bounty::RoundGold;
+        use crate::rounds::{StartBattle, WaveEnemy};
+        use crate::units::combat::Health;
 
         fn planning_sim() -> Sim {
             let mut sim = Sim::new_run();
@@ -549,6 +753,39 @@ mod tests {
                     _ => assert!(boost.weight >= balance.weight),
                 }
             }
+        }
+
+        fn spoils_gold_with_a_market(sim: &mut Sim, market: Construction) -> RoundGold {
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .place(Lot::new(0, 0), market);
+            send(sim, StartBattle);
+            sim.run_until(60.0, |sim| {
+                let enemies: Vec<Entity> = sim
+                    .world_mut()
+                    .query_filtered::<Entity, With<WaveEnemy>>()
+                    .iter(sim.world())
+                    .collect();
+                for enemy in enemies {
+                    sim.edit::<Health>(enemy, |health| health.current = 0.0);
+                }
+                phase(sim) == RunPhase::Spoils
+            });
+            sim.resource::<RoundGold>()
+        }
+
+        #[test]
+        fn a_market_with_more_income_pays_more_gold_in_the_spoils() {
+            let plain = Construction::at_level(ConstructionKind::Market, 2);
+            let refined = Construction {
+                refinement: RefinementSlot::Chosen(Refinement::Income),
+                ..plain
+            };
+            let plain_gold = spoils_gold_with_a_market(&mut planning_sim(), plain);
+            let refined_gold = spoils_gold_with_a_market(&mut planning_sim(), refined);
+            assert_eq!(plain_gold.market, 30);
+            assert_eq!(refined_gold.market, 40);
+            assert_eq!(refined_gold.total(), plain_gold.total() + 10);
         }
 
         #[test]

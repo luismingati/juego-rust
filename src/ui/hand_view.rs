@@ -4,11 +4,11 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
-use crate::board::influence::area_lots;
+use crate::board::influence::{AreaShape, UpgradeKind, area_lots};
 use crate::board::levels::can_level_up;
-use crate::board::refinements::{PendingDecision, pending_decision};
+use crate::board::refinements::{PendingDecision, house_shape, pending_decision};
 use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_path};
-use crate::board::{Board, Lot, lot_at};
+use crate::board::{Board, ConstructionKind, Lot, lot_at};
 use crate::buildings::Building;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
@@ -277,10 +277,17 @@ pub fn hovered_area(card: CardId, hovered: Option<Lot>, valid: &[Lot], board: &B
             Ingredient::Upgrade(kind) => Some(kind),
             _ => None,
         });
-    match (shaped, hovered) {
-        (Some(kind), Some(lot)) if valid.contains(&lot) => {
-            area_lots(kind.shape(), lot, board.size())
-        }
+    let shape = |lot: Lot| match card.building() {
+        Some(ConstructionKind::House) => Some(
+            board
+                .construction(lot)
+                .filter(|current| current.kind == ConstructionKind::House)
+                .map_or(AreaShape::Cross, house_shape),
+        ),
+        _ => shaped.map(UpgradeKind::shape),
+    };
+    match hovered.and_then(|lot| Some((lot, shape(lot)?))) {
+        Some((lot, shape)) if valid.contains(&lot) => area_lots(shape, lot, board.size()),
         _ => Vec::new(),
     }
 }
@@ -1316,5 +1323,27 @@ mod tests {
         assert!(hovered_area(CardId::Forge, Some(board.center()), &valid, &board).is_empty());
         assert!(hovered_area(CardId::Tower, edge, &valid, &board).is_empty());
         assert!(hovered_area(CardId::Forge, None, &valid, &board).is_empty());
+    }
+
+    #[test]
+    fn hovering_with_a_house_shows_its_cross_or_the_ring_it_already_has() {
+        use crate::board::refinements::{Refinement, RefinementSlot};
+        use crate::board::{Construction, ConstructionKind};
+        let mut board = Board::starting();
+        let corner = Lot::new(0, 0);
+        board.place(
+            corner,
+            Construction {
+                refinement: RefinementSlot::Chosen(Refinement::RingArea),
+                ..Construction::at_level(ConstructionKind::House, 2)
+            },
+        );
+        let valid = valid_lots(CardId::House, &board);
+        let mut ring = hovered_area(CardId::House, Some(corner), &valid, &board);
+        ring.sort();
+        assert_eq!(ring, vec![Lot::new(0, 1), Lot::new(1, 0), Lot::new(1, 1)]);
+        let mut cross = hovered_area(CardId::House, Some(Lot::new(2, 2)), &valid, &board);
+        cross.sort();
+        assert_eq!(cross, vec![Lot::new(1, 2), Lot::new(2, 1)]);
     }
 }

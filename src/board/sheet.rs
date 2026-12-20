@@ -2,8 +2,10 @@ use bevy::prelude::*;
 
 use crate::board::influence::{AreaShape, UpgradeBalance, UpgradeKind, area_lots, upgrade_sources};
 use crate::board::levels::Specialization;
-use crate::board::refinements::{Refinement, construction_boost, refinement_troops};
-use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade, cross, houses_around};
+use crate::board::refinements::{
+    Refinement, construction_boost, house_area, houses_affecting, housing_troops, refinement_troops,
+};
+use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
 use crate::cards::decrees::{
     Decree, DecreeBalance, Decrees, blood_pact_factor, explosion_damage, martyr_heal,
 };
@@ -35,7 +37,7 @@ impl LotSheet {
     pub fn area(&self) -> &[Lot] {
         match self {
             Self::Upgrade(sheet) => &sheet.area,
-            Self::Building(_) => &[],
+            Self::Building(sheet) => &sheet.area,
         }
     }
 
@@ -194,6 +196,7 @@ pub struct BuildingSheet {
     pub legendary: Option<&'static str>,
     pub effects: Vec<ReceivedEffect>,
     pub sources: Vec<Lot>,
+    pub area: Vec<Lot>,
 }
 
 impl BuildingSheet {
@@ -263,17 +266,15 @@ impl EffectList {
 }
 
 fn add_housing(list: &mut EffectList, board: &Board, lot: Lot) {
-    let houses = cross(board, lot).filter(|near| {
-        board
-            .construction(*near)
-            .is_some_and(|c| c.kind == ConstructionKind::House)
-    });
-    for near in houses {
-        list.add(
-            SheetAttribute::Troops,
-            ConstructionKind::House.name(),
-            Some(near),
-        );
+    for (origin, house) in houses_affecting(board, lot) {
+        list.add(SheetAttribute::Troops, house.kind.name(), Some(origin));
+        if house.refinement.chosen() == Some(Refinement::Infirmary) {
+            list.add(
+                SheetAttribute::Health,
+                Refinement::Infirmary.name(),
+                Some(origin),
+            );
+        }
     }
 }
 
@@ -286,21 +287,29 @@ fn add_upgrades(list: &mut EffectList, board: &Board, lot: Lot, kind: Constructi
     }
 }
 
-fn refinement_attribute(refinement: Refinement) -> SheetAttribute {
+fn refinement_attribute(refinement: Refinement) -> Option<SheetAttribute> {
     match refinement {
-        Refinement::ExtraTroop => SheetAttribute::Troops,
-        Refinement::Health => SheetAttribute::Health,
-        Refinement::Weight => SheetAttribute::Weight,
-        Refinement::Damage => SheetAttribute::Damage,
-        Refinement::Cadence => SheetAttribute::Cadence,
-        Refinement::Reach => SheetAttribute::Range,
-        Refinement::Healing => SheetAttribute::Healing,
+        Refinement::ExtraTroop => Some(SheetAttribute::Troops),
+        Refinement::Health => Some(SheetAttribute::Health),
+        Refinement::Weight => Some(SheetAttribute::Weight),
+        Refinement::Damage => Some(SheetAttribute::Damage),
+        Refinement::Cadence => Some(SheetAttribute::Cadence),
+        Refinement::Reach => Some(SheetAttribute::Range),
+        Refinement::Healing => Some(SheetAttribute::Healing),
+        Refinement::Income
+        | Refinement::InterestCap
+        | Refinement::KillGold
+        | Refinement::Bunks
+        | Refinement::RingArea
+        | Refinement::Infirmary => None,
     }
 }
 
 fn add_refinement(list: &mut EffectList, refinement: Option<Refinement>) {
-    if let Some(refinement) = refinement {
-        list.add(refinement_attribute(refinement), refinement.name(), None);
+    if let Some((refinement, attribute)) =
+        refinement.and_then(|chosen| Some((chosen, refinement_attribute(chosen)?)))
+    {
+        list.add(attribute, refinement.name(), None);
     }
 }
 
@@ -346,7 +355,7 @@ fn fill_totals(
     balance: &Balance,
 ) {
     let boost = construction_boost(board, lot, &balance.board);
-    let housing = houses_around(board, lot) * balance.board.house_bonus;
+    let housing = housing_troops(board, lot, &balance.board);
     let recruits = decrees.count(Decree::Recruitment) * balance.decrees.recruitment_troops;
     let refined = board.construction(lot).map_or(0, |construction| {
         refinement_troops(construction, &balance.board.refinements)
@@ -419,6 +428,7 @@ pub fn building_sheet(
         legendary: None,
         sources: origin_lots(&effects),
         effects,
+        area: house_area(board, lot),
     })
 }
 
@@ -585,6 +595,47 @@ mod tests {
             vec!["Tropas +2 Alojamento, Recrutamento"]
         );
         assert_eq!(sheet.source_lots(), vec![Lot::new(1, 0)]);
+    }
+
+    #[test]
+    fn a_ring_house_with_infirmary_shows_on_the_diagonal_squad_and_its_own_area() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        let corner = Lot::new(0, 0);
+        let house = Lot::new(1, 1);
+        board.place(corner, Construction::new(ConstructionKind::Archery));
+        let ring = Construction {
+            refinement: RefinementSlot::Chosen(Refinement::RingArea),
+            ..Construction::at_level(ConstructionKind::House, 2)
+        };
+        board.place(house, ring);
+        board.place(
+            Lot::new(1, 0),
+            Construction {
+                refinement: RefinementSlot::Chosen(Refinement::Infirmary),
+                ..Construction::at_level(ConstructionKind::House, 2)
+            },
+        );
+        let balance = Balance::default();
+        let decrees = Decrees::default();
+        let sheet = building_sheet(&board, &decrees, corner, &balance).expect("archery sheet");
+        assert_eq!(
+            sheet.effect_lines(),
+            vec!["Tropas +4 Alojamento ×2", "Vida +10% Enfermaria"]
+        );
+        assert_eq!(sheet.source_lots(), vec![Lot::new(1, 0), house]);
+        let squad = squad_for(&board, corner, &balance.board).expect("squad");
+        assert!((squad.boost.health - 0.1).abs() < 1e-6);
+        let house_sheet = lot_sheet(&board, &decrees, house, &balance).expect("house sheet");
+        assert_eq!(house_sheet.area().len(), 8);
+        let cross_sheet =
+            lot_sheet(&board, &decrees, Lot::new(1, 0), &balance).expect("cross sheet");
+        assert_eq!(cross_sheet.area().len(), 3);
+        assert!(
+            lot_sheet(&board, &decrees, corner, &balance)
+                .unwrap()
+                .area()
+                .is_empty()
+        );
     }
 
     #[test]
