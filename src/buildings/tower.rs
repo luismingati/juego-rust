@@ -7,6 +7,7 @@ use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
 use crate::units::combat::{AttackCooldown, CombatStep, Health, are_enemies, in_range};
 use crate::units::role::Role;
+use crate::units::spatial::SpatialGrid;
 use crate::units::troops::Projectile;
 use crate::units::{Faction, Team, Unit};
 use crate::world::map::{Footprint, TILE};
@@ -82,6 +83,7 @@ fn fire_towers(
         &mut AttackCooldown,
         Option<&UpgradeBoost>,
     )>,
+    spatial: Res<SpatialGrid>,
     units: Query<(Entity, &Team, &Transform, &Health, Option<&Role>), With<Unit>>,
 ) {
     for (tower, team, gun, mut cooldown, boost) in &mut towers {
@@ -90,8 +92,10 @@ fn fire_towers(
             continue;
         }
         let center = gun.center;
-        let enemies = units
-            .iter()
+        let enemies = spatial
+            .candidates(center, stats.range)
+            .into_iter()
+            .filter_map(|near| units.get(near.entity).ok())
             .filter(|(_, other, _, health, _)| are_enemies(*team, **other) && !health.is_dead())
             .map(|(entity, _, transform, _, role)| {
                 (

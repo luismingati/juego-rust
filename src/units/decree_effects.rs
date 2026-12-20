@@ -11,6 +11,7 @@ use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::combat::{CombatStep, EffectLifetime, Health, UnitDied, in_range};
+use crate::units::spatial::SpatialGrid;
 use crate::units::troops::healed;
 use crate::units::{Team, Unit, UnitKind};
 use crate::world::sprites::{Sheet, y_sort_z};
@@ -98,6 +99,13 @@ pub fn death_triggers(
         });
     }
     triggers
+}
+
+pub fn trigger_area(trigger: DeathTrigger) -> (Vec2, f32) {
+    match trigger {
+        DeathTrigger::Explosion { at, radius, .. }
+        | DeathTrigger::MartyrHeal { at, radius, .. } => (at, radius),
+    }
 }
 
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
@@ -242,6 +250,7 @@ fn fire_death_triggers(
     balance: Res<Balance>,
     mut queue: ResMut<DeathTriggerQueue>,
     mut stats: ResMut<DeathTriggerStats>,
+    spatial: Res<SpatialGrid>,
     mut units: Query<(&Team, &Transform, &mut Health), With<Unit>>,
     mut fired: MessageWriter<DeathTriggerFired>,
 ) {
@@ -250,7 +259,11 @@ fn fire_death_triggers(
     stats.peak_per_step = stats.peak_per_step.max(batch.len());
     stats.fired += batch.len() as u32;
     for trigger in batch {
-        for (team, transform, mut health) in &mut units {
+        let (center, radius) = trigger_area(trigger);
+        for near in spatial.candidates(center, radius) {
+            let Ok((team, transform, mut health)) = units.get_mut(near.entity) else {
+                continue;
+            };
             if health.is_dead() {
                 continue;
             }

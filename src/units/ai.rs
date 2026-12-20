@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 
@@ -25,6 +25,7 @@ use crate::units::interception::{Zone, most_pressing};
 use crate::units::outflank::{Outflank, spare_move};
 use crate::units::role::Role;
 use crate::units::runner::{Flank, RunnerHunter, hunted_runner, runner_in_reach};
+use crate::units::spatial::{SpatialGrid, rebuild_spatial_grid};
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
 use crate::world::map::{TILE, walkable_rect};
 
@@ -32,8 +33,10 @@ pub struct AiPlugin;
 
 impl Plugin for AiPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<RearPost>()
-            .add_systems(FixedUpdate, think.in_set(GameSet::Ai));
+        app.init_resource::<RearPost>().add_systems(
+            FixedUpdate,
+            think.in_set(GameSet::Ai).after(rebuild_spatial_grid),
+        );
     }
 }
 
@@ -467,6 +470,7 @@ fn opposing_ranks(snapshot: &[Snapshot], team: Team, castle: Option<Vec2>) -> (F
 pub fn think(
     mut commands: Commands,
     balance: Res<Balance>,
+    spatial: Res<SpatialGrid>,
     mut rear: ResMut<RearPost>,
     everyone: Query<
         (
@@ -497,12 +501,8 @@ pub fn think(
             weight: unit_weight(&balance.clash, *kind, wave.map(|w| w.spec)),
         })
         .collect();
-    let position_of = |entity: Entity| {
-        snapshot
-            .iter()
-            .find(|s| s.entity == entity)
-            .map(|s| (s.entity, s.pos))
-    };
+    let positions: HashMap<Entity, Vec2> = snapshot.iter().map(|s| (s.entity, s.pos)).collect();
+    let position_of = |entity: Entity| positions.get(&entity).map(|pos| (entity, *pos));
     let front = player_front_line(snapshot.iter().map(|s| (s.team, s.kind, s.pos)));
     let line = front_line_slots(&snapshot, castle, &balance);
     *rear = line.rear;
@@ -514,6 +514,16 @@ pub fn think(
         .filter_map(|(entity, _, _, _, target, ..)| target.map(|t| (entity, t.0)))
         .collect();
     let rescues = rescue_orders(&snapshot, &targets, &field, castle, &balance);
+    let (enemies, runners) = enemies_of(&snapshot, Team::Player, castle);
+    let chased: HashSet<Entity> = enemies.iter().map(|(entity, _)| *entity).collect();
+    let chased_near = |pos: Vec2, radius: f32| -> Foes {
+        spatial
+            .within(pos, radius)
+            .into_iter()
+            .filter(|near| chased.contains(&near.entity))
+            .map(|near| (near.entity, near.pos))
+            .collect()
+    };
     for (entity, kind, team, transform, target, move_target, boost, hunter) in &brains {
         if *team != Team::Player {
             continue;
@@ -525,10 +535,9 @@ pub fn think(
         }
         let move_target = move_target.map(|m| m.0);
         let mut unit = commands.entity(entity);
-        let (enemies, runners) = enemies_of(&snapshot, *team, castle);
         let current = target
             .and_then(|t| position_of(t.0))
-            .filter(|(e, _)| enemies.iter().any(|(other, _)| other == e));
+            .filter(|(e, _)| chased.contains(e));
         let engaged = current.is_some_and(|(_, p)| in_range(pos, p, stats.range));
         let found = |chosen: Entity| (chosen, position_of(chosen).map_or(pos, |(_, p)| p));
         let sight = balance.detection_for(*kind);
@@ -551,9 +560,13 @@ pub fn think(
                 stats.range,
                 balance.backline_range_fraction,
             );
-            let retreat = nearest_threat(pos, rules.threat_radius, &enemies)
-                .map(|threat| retreat_point(pos, threat, rules.retreat_step, walkable_rect()))
-                .or_else(|| rejoin_band(pos, hold, line.rear.band));
+            let retreat = nearest_threat(
+                pos,
+                rules.threat_radius,
+                &chased_near(pos, rules.threat_radius),
+            )
+            .map(|threat| retreat_point(pos, threat, rules.retreat_step, walkable_rect()))
+            .or_else(|| rejoin_band(pos, hold, line.rear.band));
             if shot.is_some() || retreat.is_some() {
                 let tolerance = rules.retreat_step / 2.0;
                 shoot_and_back_away(&mut unit, target, shot, retreat, move_target, tolerance);
@@ -573,7 +586,12 @@ pub fn think(
             continue;
         }
         if is_front_liner(*kind)
-            && let Some(foe) = contact_target(pos, current, &enemies, balance.clash.contact_reach)
+            && let Some(foe) = contact_target(
+                pos,
+                current,
+                &chased_near(pos, balance.clash.contact_reach),
+                balance.clash.contact_reach,
+            )
         {
             engage(&mut unit, pos, found(foe), stats.range, move_target);
             continue;
