@@ -7,7 +7,7 @@ use crate::board::{
 };
 use crate::cards::fusions::Fusion;
 use crate::core::balance::{Balance, CombatStats, TowerStats};
-use crate::economy::bounty::{KillGoldEarned, RoundGold, kill_payout};
+use crate::economy::bounty::KillGold;
 use crate::game::GameSet;
 use crate::rounds::WaveEnemy;
 use crate::rounds::traits::WaveTraits;
@@ -460,28 +460,16 @@ pub fn revive_fallen_troops(
 fn pay_treasury_bounty(
     board: Res<Board>,
     balance: Res<Balance>,
-    mut treasury: ResMut<crate::economy::Treasury>,
-    mut round_gold: ResMut<RoundGold>,
+    mut gold: KillGold,
     mut kills: MessageReader<EnemyKilled>,
     enemies: Query<Option<&WaveTraits>, With<WaveEnemy>>,
-    mut earned: MessageWriter<KillGoldEarned>,
 ) {
     for kill in kills.read() {
         let (Ok(traits), KillCredit::Squad(lot)) = (enemies.get(kill.enemy), kill.credit) else {
             continue;
         };
         let bounty = upgrade_boost(&board, lot, &balance.board.upgrades).bounty;
-        let amount = kill_payout(bounty, kill.count, traits);
-        if amount == 0 {
-            continue;
-        }
-        treasury.gold += amount;
-        round_gold.from_kills += amount;
-        earned.write(KillGoldEarned {
-            enemy: kill.enemy,
-            amount,
-            position: kill.position + Vec2::Y * BOUNTY_TEXT_LIFT,
-        });
+        gold.pay(kill, bounty, traits, BOUNTY_TEXT_LIFT);
     }
 }
 
@@ -1020,6 +1008,39 @@ mod tests {
             assert_eq!(
                 gold_for_kill_by(&mut sim, second, plain),
                 2 * bounty(&second_spec, &balance.waves)
+            );
+        }
+
+        #[test]
+        fn trophies_also_double_the_kill_gold_of_the_market_refinement() {
+            use crate::board::refinements::{Refinement, RefinementSlot};
+            let proud = Lot::new(1, 1);
+            let plain = Lot::new(2, 2);
+            let mut sim = planning_with(|board| {
+                board.place_upgrade(Lot::new(0, 1), UpgradeKind::Trophies);
+                board.place(plain, Construction::new(ConstructionKind::Barracks));
+                board.place(
+                    Lot::new(2, 0),
+                    Construction {
+                        refinement: RefinementSlot::Chosen(Refinement::KillGold),
+                        ..Construction::at_level(ConstructionKind::Market, 2)
+                    },
+                );
+            });
+            start_battle(&mut sim);
+            let enemies = wave_enemies(&mut sim);
+            let balance = sim.resource::<Balance>();
+            let market = balance.board.refinements.kill_gold;
+            assert!(market > 0);
+            let (first, first_spec) = enemies[0];
+            let (second, second_spec) = enemies[1];
+            assert_eq!(
+                gold_for_kill_by(&mut sim, first, proud),
+                2 * (bounty(&first_spec, &balance.waves) + market)
+            );
+            assert_eq!(
+                gold_for_kill_by(&mut sim, second, plain),
+                bounty(&second_spec, &balance.waves) + market
             );
         }
 
