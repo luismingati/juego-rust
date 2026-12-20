@@ -11,6 +11,7 @@ use crate::rounds::battle_report::{BattleReport, ReportLine, report_lines};
 use crate::rounds::enemy_choice::{
     ChooseFaction, EnemyChoice, FactionOption, FactionReward, offer_factions,
 };
+use crate::rounds::traits::TraitBalance;
 use crate::rounds::waves::{WaveBalance, WavePreview, wave_preview};
 use crate::rounds::{LeaveSpoils, RoundState, RunPhase, begin_spoils};
 use crate::ui::kit::{
@@ -18,7 +19,7 @@ use crate::ui::kit::{
     kit_button, set_text, skin_image, text,
 };
 use crate::ui::pointer::BlocksWorldPointer;
-use crate::ui::wave_preview::{entry_label, faction_label, unit_icon};
+use crate::ui::wave_preview::{entry_label, faction_label, spawn_trait_rows, unit_icon};
 use crate::units::Faction;
 
 pub struct SpoilsViewPlugin;
@@ -250,7 +251,13 @@ fn show_spoils(
                         })
                         .with_children(|cards| {
                             for offer in &offers {
-                                spawn_faction_card(cards, &asset_server, &mut layouts, offer);
+                                spawn_faction_card(
+                                    cards,
+                                    &asset_server,
+                                    &mut layouts,
+                                    &data.balance.traits,
+                                    offer,
+                                );
                             }
                         });
                     if !awaiting {
@@ -340,6 +347,7 @@ fn spawn_faction_card(
     parent: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
     layouts: &mut Assets<TextureAtlasLayout>,
+    traits: &TraitBalance,
     offer: &Offer,
 ) {
     let mut card = parent.spawn((
@@ -399,6 +407,14 @@ fn spawn_faction_card(
                 row.spawn((text(entry_label(entry), 15.0, CREAM), Pickable::IGNORE));
             });
         }
+        spawn_trait_rows(
+            body,
+            asset_server,
+            preview.traits,
+            traits,
+            REWARD_INK,
+            CREAM,
+        );
         if let Some(reward) = reward_label(offer.reward) {
             body.spawn((
                 Node {

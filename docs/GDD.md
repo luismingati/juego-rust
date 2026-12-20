@@ -174,7 +174,7 @@ Matar o chefe dá vitória imediata.
 
 - Cada inimigo vale pontos, e cada rodada tem um orçamento crescente.
 - As rodadas 5 e 10 são de elite, e as rodadas 6 e 11 são de respiro.
-- A vida dos inimigos cresce por rodada. Há um teto de inimigos vivos.
+- A vida dos inimigos cresce por rodada. A Onda entra inteira de uma vez.
 
 | Facção | Composição | Prêmio típico na escolha |
 |---|---|---|
@@ -185,6 +185,23 @@ Matar o chefe dá vitória imediata.
 
 - **Chefe** (rodada 15): lanceiro preto gigante com escolta grande. É anunciado a partir da rodada 13.
 - Cada abate paga ouro proporcional aos pontos do inimigo.
+
+### Traços
+
+Uma Onda pode ter até 2 Traços diferentes: regras extras que valem para todos os seus inimigos, independentes da Facção e do Papel.
+
+| Traço | Regra |
+|---|---|
+| Blindada | Recebe metade do dano de arqueiros e de Torres, inclusive o dano em área de Flechas de fogo, Flechas perfurantes e Torre incendiária. Poderes não são reduzidos. |
+| Vingativa | O inimigo explode ao morrer e fere as tropas num raio pequeno, dentro do teto de reações em cadeia por quadro. |
+| Regenerante | O inimigo recupera 3% da vida máxima por segundo. |
+| Veloz | +25% de velocidade e de cadência. |
+| Profana | A cura recebida pelas tropas vale metade enquanto houver inimigo da Onda vivo. |
+| Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra e Aprimoramento do Mercado. |
+
+- As elites das rodadas 5 e 10 vêm com 1 Traço sorteado, mostrado no Espólio da rodada anterior. O chefe nunca tem Traço, e as outras rodadas ainda não têm.
+- A prévia da Onda e a carta do Espólio mostram o ícone, o nome e a regra de cada Traço.
+- Os inimigos de uma Onda com Traço têm um tingimento próprio; com 2 Traços, as duas cores se misturam.
 
 ## 8. Interface
 
