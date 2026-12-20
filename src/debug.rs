@@ -26,6 +26,7 @@ use crate::rounds::{
     PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_wave_enemies,
 };
 use crate::ui::pointer::cursor_world;
+use crate::units::battle_cry::HoldBattleCry;
 use crate::units::combat::Health;
 use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
 use crate::world::camera::MainCamera;
@@ -45,6 +46,7 @@ impl Plugin for DebugPlugin {
             Ok("tower") => Some(Demo::Tower),
             Ok("wave") => Some(Demo::Wave),
             Ok("battle") => Some(Demo::Battle),
+            Ok("charge") => Some(Demo::Charge),
             Ok("spoils") => Some(Demo::Spoils),
             Ok("victory") => Some(Demo::End(RunPhase::Victory)),
             Ok("defeat") => Some(Demo::End(RunPhase::Defeat)),
@@ -68,7 +70,7 @@ impl Plugin for DebugPlugin {
             .and_then(|f| f.parse().ok())
             .unwrap_or(match demo {
                 Some(Demo::Wave | Demo::Boss) => WAVE_CAPTURE_FRAME,
-                Some(Demo::Battle) => u32::MAX - EXIT_DELAY,
+                Some(Demo::Battle | Demo::Charge) => u32::MAX - EXIT_DELAY,
                 Some(Demo::Chain) => CHAIN_CAPTURE_FRAME,
                 _ => DEFAULT_CAPTURE_FRAME,
             });
@@ -115,6 +117,7 @@ enum Demo {
     Pause,
     Chain,
     Council,
+    Charge,
 }
 
 fn council_demo_profile() -> Profile {
@@ -185,7 +188,8 @@ const COMBAT_DEMO_TILE: (f32, f32) = (23.5, 9.0);
 const DEMO_TOWER_TILE: IVec2 = IVec2::new(22, 8);
 const DEMO_TOWER_ENEMIES: (f32, f32) = (27.5, 9.5);
 const WAVE_CAPTURE_FRAME: u32 = 420;
-const BATTLE_CAPTURE_SECS: f32 = 6.5;
+const BATTLE_CAPTURE_SECS: f32 = 11.0;
+const CHARGE_CAPTURE_SECS: f32 = 7.0;
 const SPOILS_DEMO_KILL_GOLD: u32 = 14;
 const SPOILS_DEMO_LEAK: f32 = 120.0;
 const SPOILS_DEMO_SAVED_GOLD: u32 = 37;
@@ -397,10 +401,11 @@ fn time_battle_capture(
     mut plan: ResMut<ScreenshotPlan>,
     mut battle_began: Local<Option<f32>>,
 ) {
-    if plan.demo != Some(Demo::Battle) {
-        return;
-    }
-    let wait = BATTLE_CAPTURE_SECS;
+    let wait = match plan.demo {
+        Some(Demo::Battle) => BATTLE_CAPTURE_SECS,
+        Some(Demo::Charge) => CHARGE_CAPTURE_SECS,
+        _ => return,
+    };
     if *phase.get() != RunPhase::Battle {
         return;
     }
@@ -411,6 +416,7 @@ fn time_battle_capture(
 }
 
 fn run_battle_demo(
+    mut commands: Commands,
     plan: Res<ScreenshotPlan>,
     balance: Res<Balance>,
     mut board: ResMut<Board>,
@@ -419,8 +425,11 @@ fn run_battle_demo(
     mut rng: ResMut<GameRng>,
     mut start_battle: MessageWriter<StartBattle>,
 ) {
-    if plan.demo != Some(Demo::Battle) || plan.frame != COMBAT_DEMO_FRAME {
+    if !matches!(plan.demo, Some(Demo::Battle | Demo::Charge)) || plan.frame != COMBAT_DEMO_FRAME {
         return;
+    }
+    if plan.demo == Some(Demo::Charge) {
+        commands.insert_resource(HoldBattleCry);
     }
     for (lot, kind, level) in BATTLE_DEMO_BOARD {
         board.place(lot, Construction::at_level(kind, level));

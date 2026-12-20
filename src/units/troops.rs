@@ -5,6 +5,7 @@ use crate::core::balance::Balance;
 use crate::core::grid::Regions;
 use crate::game::GameSet;
 use crate::units::ai::{is_front_liner, think};
+use crate::units::battle_cry::battle_unleashed;
 use crate::units::combat::{
     AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Strike, Swing, are_enemies,
     attack_style, in_range,
@@ -22,7 +23,13 @@ pub struct TroopsPlugin;
 impl Plugin for TroopsPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Healed>()
-            .add_systems(FixedUpdate, guide_monks.in_set(GameSet::Ai).after(think))
+            .add_systems(
+                FixedUpdate,
+                guide_monks
+                    .run_if(battle_unleashed)
+                    .in_set(GameSet::Ai)
+                    .after(think),
+            )
             .add_systems(
                 FixedUpdate,
                 (deliver_sweeps, fly_projectiles, fire_arrows, heal_allies)

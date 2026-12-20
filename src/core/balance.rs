@@ -213,6 +213,11 @@ pub struct Balance {
     pub separation_rate: f32,
     pub runner_alarm_radius: f32,
     pub queue_depth: f32,
+    pub central_line: f32,
+    pub formation_half_gap: f32,
+    pub formation_max_secs: f32,
+    pub formation_tolerance: f32,
+    pub rear_depth_share: f32,
 }
 
 impl Default for Balance {
@@ -299,6 +304,11 @@ impl Default for Balance {
             separation_rate: 12.0,
             runner_alarm_radius: 8.0 * TILE,
             queue_depth: 1.5 * TILE,
+            central_line: 8.5 * TILE,
+            formation_half_gap: 1.5 * TILE,
+            formation_max_secs: 8.0,
+            formation_tolerance: 0.5 * TILE,
+            rear_depth_share: 0.4,
         }
     }
 }
