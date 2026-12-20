@@ -6,7 +6,9 @@ use crate::board::{Board, Lot};
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::{PlayerCards, heal_fraction};
-use crate::cards::fusions::{Fusion, FusionRecord, fusion_progress, legendary_offer};
+use crate::cards::fusions::{
+    Fusion, FusionRecord, fusion_progress, legendary_offer, legendary_on_board,
+};
 use crate::cards::{
     CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, card_price, deal_hand,
     reroll_price, validate_play,
@@ -134,7 +136,11 @@ impl Dealer<'_, '_> {
     }
 
     fn offer_legendary(&mut self) -> Option<CardId> {
-        let complete = fusion_progress(&self.board, &self.decrees).complete;
+        let complete: Vec<Fusion> = fusion_progress(&self.board, &self.decrees)
+            .complete
+            .into_iter()
+            .filter(|fusion| !legendary_on_board(*fusion, &self.board))
+            .collect();
         let chance = self.balance.cards.legendary_return_chance;
         let fusion = legendary_offer(&complete, &self.fusions, chance, &mut self.rng)?;
         self.fusions.mark_offered(fusion);
