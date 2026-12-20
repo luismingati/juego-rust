@@ -36,6 +36,9 @@ impl Policy {
 pub enum Move {
     Play { slot: usize, lot: Option<Lot> },
     ReplacePower { slot: usize, discard: usize },
+    Stash { slot: usize },
+    PlayReserved { lot: Option<Lot> },
+    ReplacePowerWithReserved { discard: usize },
     Reroll,
     Battle,
 }
@@ -67,8 +70,52 @@ pub fn valid_moves(view: &PlanningView, cards: &CardBalance) -> Vec<Move> {
     moves
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Source {
+    Hand(usize),
+    Reserve,
+}
+
+impl Source {
+    fn card(self, view: &PlanningView) -> Option<CardId> {
+        match self {
+            Source::Hand(slot) => view.card(slot),
+            Source::Reserve => view.reserve,
+        }
+    }
+
+    fn play(self, lot: Option<Lot>) -> Move {
+        match self {
+            Source::Hand(slot) => Move::Play { slot, lot },
+            Source::Reserve => Move::PlayReserved { lot },
+        }
+    }
+
+    fn replace(self, discard: usize) -> Move {
+        match self {
+            Source::Hand(slot) => Move::ReplacePower { slot, discard },
+            Source::Reserve => Move::ReplacePowerWithReserved { discard },
+        }
+    }
+}
+
+fn sources(view: &PlanningView) -> impl Iterator<Item = Source> {
+    (0..view.hand.len())
+        .map(Source::Hand)
+        .chain([Source::Reserve])
+}
+
 fn slot_moves(view: &PlanningView, slot: usize, budget: u32, cards: &CardBalance) -> Vec<Move> {
-    let Some(card) = view.card(slot) else {
+    source_moves(view, Source::Hand(slot), budget, cards)
+}
+
+fn source_moves(
+    view: &PlanningView,
+    source: Source,
+    budget: u32,
+    cards: &CardBalance,
+) -> Vec<Move> {
+    let Some(card) = source.card(view) else {
         return Vec::new();
     };
     let kingdom = view.kingdom();
@@ -78,19 +125,16 @@ fn slot_moves(view: &PlanningView, slot: usize, budget: u32, cards: &CardBalance
             .board
             .lots()
             .filter(|lot| fits(Some(*lot)).is_ok())
-            .map(|lot| Move::Play {
-                slot,
-                lot: Some(lot),
-            })
+            .map(|lot| source.play(Some(lot)))
             .collect();
     }
     match fits(None) {
-        Ok(()) => vec![Move::Play { slot, lot: None }],
+        Ok(()) => vec![source.play(None)],
         Err(Refusal::PowerSlotsFull) => (0..view.powers.powers().len())
             .filter(|discard| {
                 validate_replacement(card, *discard, budget, &view.powers, cards).is_ok()
             })
-            .map(|discard| Move::ReplacePower { slot, discard })
+            .map(|discard| source.replace(discard))
             .collect(),
         Err(_) => Vec::new(),
     }
@@ -104,15 +148,33 @@ fn random_move(view: &PlanningView, cards: &CardBalance, rng: &mut GameRng) -> M
 
 fn greedy_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Move {
     let mut best: Option<(u32, Vec<Move>)> = None;
-    for slot in 0..view.hand.len() {
-        let moves = slot_moves(view, slot, budget, cards);
-        let price = view.card(slot).map_or(0, |card| card_price(card, cards));
+    for source in sources(view) {
+        let moves = source_moves(view, source, budget, cards);
+        let price = source.card(view).map_or(0, |card| card_price(card, cards));
         let dearer = best.as_ref().is_none_or(|(top, _)| price > *top);
         if !moves.is_empty() && dearer {
             best = Some((price, moves));
         }
     }
-    best.map_or(Move::Battle, |(_, moves)| best_placed(view, &moves))
+    best.map(|(_, moves)| best_placed(view, &moves))
+        .or_else(|| stash_move(view, budget, cards))
+        .unwrap_or(Move::Battle)
+}
+
+fn stash_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Option<Move> {
+    let held = view.reserve.map(|card| card_price(card, cards));
+    let mut dearest: Option<(usize, u32)> = None;
+    for slot in 0..view.hand.len() {
+        let Some(price) = view.card(slot).map(|card| card_price(card, cards)) else {
+            continue;
+        };
+        if price > budget && dearest.is_none_or(|(_, top)| price > top) {
+            dearest = Some((slot, price));
+        }
+    }
+    let (slot, price) = dearest?;
+    held.is_none_or(|held| price > held)
+        .then_some(Move::Stash { slot })
 }
 
 fn best_placed(view: &PlanningView, moves: &[Move]) -> Move {
@@ -135,6 +197,9 @@ fn move_reach(view: &PlanningView, step: Move) -> usize {
             lot: Some(lot),
         } => view
             .card(slot)
+            .map_or(0, |card| lot_reach(card, lot, &view.board)),
+        Move::PlayReserved { lot: Some(lot) } => view
+            .reserve
             .map_or(0, |card| lot_reach(card, lot, &view.board)),
         _ => 0,
     }
@@ -190,6 +255,7 @@ mod tests {
             round: 1,
             gold,
             hand: hand.iter().copied().map(Some).collect(),
+            reserve: None,
             reroll_price: 1_000,
             board: Board::starting(),
             decrees: Decrees::default(),
@@ -235,10 +301,73 @@ mod tests {
     }
 
     #[test]
-    fn greedy_battles_when_nothing_fits_the_gold() {
-        let broke = view(0, &[CardId::House, CardId::Tower]);
-        assert_eq!(decide(Policy::Greedy, &broke), Move::Battle);
+    fn greedy_battles_when_there_is_nothing_to_play_or_stash() {
         assert_eq!(decide(Policy::Greedy, &view(1_000, &[])), Move::Battle);
+        assert_eq!(decide(Policy::Greedy, &view(0, &[])), Move::Battle);
+    }
+
+    fn stashed(view: &PlanningView, slot: usize) -> PlanningView {
+        let mut after = view.clone();
+        after.hand[slot] = after.reserve.replace(view.card(slot).unwrap());
+        after
+    }
+
+    #[test]
+    fn greedy_stashes_the_most_expensive_card_that_did_not_fit_the_gold_and_then_battles() {
+        let prices = cards();
+        assert!(card_price(CardId::Tower, &prices) > card_price(CardId::House, &prices));
+        let broke = view(0, &[CardId::House, CardId::Tower, CardId::Barracks]);
+        assert_eq!(decide(Policy::Greedy, &broke), Move::Stash { slot: 1 });
+        let kept = stashed(&broke, 1);
+        assert_eq!(kept.reserve, Some(CardId::Tower));
+        assert_eq!(decide(Policy::Greedy, &kept), Move::Battle);
+    }
+
+    #[test]
+    fn greedy_swaps_the_reserve_only_for_a_more_expensive_card() {
+        let mut broke = view(0, &[CardId::Tower]);
+        broke.reserve = Some(CardId::House);
+        assert_eq!(decide(Policy::Greedy, &broke), Move::Stash { slot: 0 });
+        let swapped = stashed(&broke, 0);
+        assert_eq!(swapped.card(0), Some(CardId::House));
+        assert_eq!(decide(Policy::Greedy, &swapped), Move::Battle);
+        let mut same = view(0, &[CardId::Tower]);
+        same.reserve = Some(CardId::Tower);
+        assert_eq!(decide(Policy::Greedy, &same), Move::Battle);
+    }
+
+    #[test]
+    fn greedy_plays_what_fits_before_stashing_what_does_not() {
+        let prices = cards();
+        let gold = card_price(CardId::Tower, &prices) - 1;
+        let state = view(gold, &[CardId::House, CardId::Tower]);
+        assert!(matches!(
+            decide(Policy::Greedy, &state),
+            Move::Play { slot: 0, .. }
+        ));
+    }
+
+    #[test]
+    fn a_card_refused_for_another_reason_is_not_stashed() {
+        let state = view(1_000, &[CardId::CastleRepair]);
+        assert_eq!(decide(Policy::Greedy, &state), Move::Battle);
+    }
+
+    #[test]
+    fn greedy_plays_the_reserved_card_once_the_gold_pays_for_it() {
+        let mut state = view(1_000, &[CardId::House]);
+        state.reserve = Some(CardId::Tower);
+        assert!(matches!(
+            decide(Policy::Greedy, &state),
+            Move::PlayReserved { lot: Some(_) }
+        ));
+        state.powers = full_powers();
+        state.reserve = Some(CardId::Explosion);
+        state.hand.clear();
+        assert!(matches!(
+            decide(Policy::Greedy, &state),
+            Move::ReplacePowerWithReserved { .. }
+        ));
     }
 
     #[test]
@@ -305,10 +434,17 @@ mod tests {
         let prices = cards();
         let price = card_price(CardId::Barracks, &prices);
         let mut state = view(50 + price - 1, &[CardId::Barracks]);
-        assert_eq!(decide(Policy::Saver, &state), Move::Battle);
+        assert_eq!(decide(Policy::Saver, &state), Move::Stash { slot: 0 });
         assert!(matches!(
             decide(Policy::Greedy, &state),
             Move::Play { slot: 0, .. }
+        ));
+        let mut kept = stashed(&state, 0);
+        assert_eq!(decide(Policy::Saver, &kept), Move::Battle);
+        kept.gold = 50 + price;
+        assert!(matches!(
+            decide(Policy::Saver, &kept),
+            Move::PlayReserved { lot: Some(_) }
         ));
         state.gold = 50 + price;
         assert!(matches!(
