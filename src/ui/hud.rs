@@ -9,7 +9,7 @@ use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
-use crate::rounds::{PauseState, RunPhase};
+use crate::rounds::{PauseState, RunPhase, treasure_interest_cap};
 use crate::ui::kit::{Icon, Skin, bold_text, icon, skin_image_scaled};
 use crate::ui::pointer::BlocksWorldPointer;
 
@@ -122,9 +122,12 @@ fn update_resource_bar(
     board: Res<Board>,
     mut labels: Query<&mut Text, With<GoldLabel>>,
 ) {
-    let cap = interest_cap(&decrees, &balance.decrees)
-        + loadout.lineage.interest_cap_bonus(&balance.lineages)
-        + refined_interest_cap(&board, &balance.board.refinements);
+    let cap = treasure_interest_cap(
+        &board,
+        interest_cap(&decrees, &balance.decrees)
+            + loadout.lineage.interest_cap_bonus(&balance.lineages)
+            + refined_interest_cap(&board, &balance.board.refinements),
+    );
     let expected = loadout_effects(&loadout, &balance).interest(
         treasury.gold,
         balance.rounds.interest_step,

@@ -318,7 +318,7 @@ impl RelicEffects {
     }
 
     pub fn interest(&self, gold: u32, step: u32, cap: u32) -> u32 {
-        interest(gold, step, cap + self.interest_cap) * self.interest_multiplier
+        interest(gold, step, cap.saturating_add(self.interest_cap)) * self.interest_multiplier
     }
 
     pub fn hand_size(&self, base: usize) -> usize {

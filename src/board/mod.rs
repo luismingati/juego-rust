@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::cathedral::CathedralBalance;
 use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind};
 use crate::board::levels::Specialization;
 use crate::board::refinements::{
@@ -15,6 +16,7 @@ use crate::units::UnitKind;
 use crate::units::combat::AttackCooldown;
 use crate::world::map::{TILE, tile_to_world};
 
+pub mod cathedral;
 pub mod influence;
 pub mod legendaries;
 pub mod levels;
@@ -43,6 +45,7 @@ impl Plugin for BoardPlugin {
             refinements::RefinementsPlugin,
             specializations::SpecializationsPlugin,
             legendaries::LegendariesPlugin,
+            cathedral::CathedralPlugin,
         ));
     }
 }
@@ -51,7 +54,11 @@ pub struct BoardViewPlugin;
 
 impl Plugin for BoardViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((view::BoardSpritesPlugin, influence::InfluenceViewPlugin));
+        app.add_plugins((
+            view::BoardSpritesPlugin,
+            influence::InfluenceViewPlugin,
+            cathedral::CathedralViewPlugin,
+        ));
     }
 }
 
@@ -274,6 +281,10 @@ impl Board {
         }
     }
 
+    pub fn has_legendary(&self, fusion: Fusion) -> bool {
+        self.lots().any(|lot| self.legendary(lot) == Some(fusion))
+    }
+
     pub fn transform(&mut self, lot: Lot, fusion: Fusion) -> bool {
         let Some(i) = self.index(lot) else {
             return false;
@@ -434,6 +445,7 @@ pub struct BoardBalance {
     pub market_income: u32,
     pub upgrades: UpgradeBalance,
     pub refinements: RefinementBalance,
+    pub cathedral: CathedralBalance,
 }
 
 impl Default for BoardBalance {
@@ -445,6 +457,7 @@ impl Default for BoardBalance {
             market_income: 15,
             upgrades: UpgradeBalance::default(),
             refinements: RefinementBalance::default(),
+            cathedral: CathedralBalance::default(),
         }
     }
 }

@@ -960,6 +960,17 @@ mod tests {
     }
 
     #[test]
+    fn the_kings_treasure_names_the_market_in_the_sheet() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        let lot = Lot::new(1, 1);
+        board.place(lot, Construction::at_level(ConstructionKind::Market, 3));
+        board.transform(lot, Fusion::KingsTreasure);
+        let sheet = building_sheet(&board, &Decrees::default(), lot, &Balance::default())
+            .expect("market sheet");
+        assert_eq!(sheet.title(), "Tesouro do Rei · Mercado · Nível 3");
+    }
+
+    #[test]
     fn sheet_reads_like_the_card_and_counts_affected_buildings() {
         let sheet = upgrade_sheet(
             &board_with_forge(),
