@@ -13,10 +13,13 @@ use crate::world::map::TILE;
 use crate::world::sprites::{FrameAnimation, Sheet, YSort};
 
 pub mod ai;
+pub mod battle_cry;
+pub mod battle_cry_view;
 pub mod battle_fx;
 pub mod combat;
 pub mod damage_guard;
 pub mod decree_effects;
+pub mod formation;
 pub mod role;
 pub mod runner;
 pub mod separation;
@@ -41,6 +44,7 @@ impl Plugin for UnitsPlugin {
             troops::TroopsPlugin,
             decree_effects::DecreeEffectsPlugin,
             spatial::SpatialPlugin,
+            battle_cry::BattleCryPlugin,
         ));
     }
 }
@@ -58,6 +62,7 @@ impl Plugin for UnitsViewPlugin {
             battle_fx::BattleFxPlugin,
             troops::TroopsViewPlugin,
             decree_effects::DecreeEffectsViewPlugin,
+            battle_cry_view::BattleCryViewPlugin,
         ));
     }
 }

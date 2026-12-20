@@ -5,6 +5,7 @@ use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::core::grid::{Grid, Regions, footprint_rect};
 use crate::game::GameSet;
+use crate::units::battle_cry::{FormationStep, battle_unleashed};
 use crate::units::combat::{Health, Target, are_enemies, in_range};
 use crate::units::role::Role;
 use crate::units::runner::{Flank, RunnerHunter};
@@ -19,10 +20,11 @@ impl Plugin for AiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Regions>().add_systems(
             FixedUpdate,
-            (refresh_regions, think)
+            (refresh_regions, think.run_if(battle_unleashed))
                 .chain()
                 .in_set(GameSet::Ai)
-                .after(rebuild_spatial_grid),
+                .after(rebuild_spatial_grid)
+                .after(FormationStep),
         );
     }
 }

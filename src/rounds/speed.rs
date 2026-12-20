@@ -14,7 +14,6 @@ impl Plugin for SpeedPlugin {
             .add_message::<CycleBattleSpeed>()
             .add_systems(FixedFirst, apply_state_transitions)
             .add_systems(RunSetup, reset_time_scale)
-            .add_systems(OnEnter(RunPhase::Planning), reset_battle_speed)
             .add_systems(
                 FixedUpdate,
                 tick_final_blow
@@ -105,10 +104,6 @@ pub fn time_scale(
 
 fn apply_state_transitions(world: &mut World) {
     world.run_schedule(StateTransition);
-}
-
-fn reset_battle_speed(mut speed: ResMut<BattleSpeed>) {
-    *speed = BattleSpeed::Normal;
 }
 
 fn reset_time_scale(mut commands: Commands, mut speed: ResMut<BattleSpeed>) {
@@ -284,7 +279,7 @@ mod tests {
     }
 
     #[test]
-    fn planning_ignores_speed_and_resets_it() {
+    fn planning_ignores_speed_and_the_chosen_speed_carries_to_the_next_battle() {
         let mut sim = Sim::new_run();
         sim.step();
         send(&mut sim, CycleBattleSpeed);
@@ -308,10 +303,29 @@ mod tests {
         sim.run_until(30.0, |sim| phase(sim) == RunPhase::Planning);
         assert_eq!(phase(&sim), RunPhase::Planning);
         sim.step();
-        assert_eq!(sim.resource::<BattleSpeed>(), BattleSpeed::Normal);
+        assert_eq!(sim.resource::<BattleSpeed>(), BattleSpeed::Double);
         assert_eq!(
             sim.world().resource::<Time<Virtual>>().relative_speed(),
             1.0
         );
+        send(&mut sim, StartBattle);
+        sim.step();
+        assert_eq!(phase(&sim), RunPhase::Battle);
+        assert_eq!(
+            sim.world().resource::<Time<Virtual>>().relative_speed(),
+            2.0
+        );
+    }
+
+    #[test]
+    fn a_new_run_starts_back_at_normal_speed() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        send(&mut sim, StartBattle);
+        sim.step();
+        send(&mut sim, CycleBattleSpeed);
+        assert_eq!(sim.resource::<BattleSpeed>(), BattleSpeed::Double);
+        sim.app.world_mut().run_schedule(RunSetup);
+        assert_eq!(sim.resource::<BattleSpeed>(), BattleSpeed::Normal);
     }
 }
