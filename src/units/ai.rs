@@ -13,7 +13,7 @@ use crate::units::formation::{
     threat_around,
 };
 use crate::units::role::Role;
-use crate::units::runner::runner_in_reach;
+use crate::units::runner::{RunnerHunter, hunted_runner, runner_in_reach};
 use crate::units::{MoveTarget, Path, Team, Unit, UnitKind};
 use crate::world::map::{TILE, walkable_rect};
 
@@ -179,6 +179,7 @@ type Brain<'a> = (
     Option<&'a Target>,
     Option<&'a MoveTarget>,
     Option<&'a UpgradeBoost>,
+    Has<RunnerHunter>,
 );
 
 pub fn contact_target(
@@ -297,7 +298,7 @@ fn think(
     };
     let front = player_front_line(snapshot.iter().map(|s| (s.team, s.kind, s.pos)));
     let slots = front_line_slots(&snapshot, castle, &balance);
-    for (entity, kind, team, transform, target, move_target, boost) in &brains {
+    for (entity, kind, team, transform, target, move_target, boost, hunter) in &brains {
         if *team != Team::Player {
             continue;
         }
@@ -313,13 +314,18 @@ fn think(
             .and_then(|t| position_of(t.0))
             .filter(|(e, _)| enemies.iter().any(|(other, _)| other == e));
         let engaged = current.is_some_and(|(_, p)| in_range(pos, p, stats.range));
+        let found = |chosen: Entity| (chosen, position_of(chosen).map_or(pos, |(_, p)| p));
+        let sight = balance.detection_for(*kind);
+        if let Some(runner) = hunted_runner(hunter, pos, sight, &runners) {
+            engage(&mut unit, pos, found(runner), stats.range, move_target);
+            continue;
+        }
         let is_archer = *kind == UnitKind::Archer;
         if let Some(runner) = runner_in_reach(pos, stats.range, engaged, is_archer, front, &runners)
         {
             strike_in_place(&mut unit, target, runner, move_target);
             continue;
         }
-        let found = |chosen: Entity| (chosen, position_of(chosen).map_or(pos, |(_, p)| p));
         if is_front_liner(*kind)
             && let Some(foe) = contact_target(pos, current, &enemies, balance.clash.contact_reach)
         {

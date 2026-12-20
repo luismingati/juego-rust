@@ -6,12 +6,20 @@ use crate::board::levels::{
 use crate::board::squads::SquadMember;
 use crate::board::{Board, BoardBuilding};
 use crate::buildings::tower::TowerGun;
+use crate::cards::decrees::{DecreeBalance, Decrees, martyr_heal};
 use crate::core::balance::Balance;
+use crate::economy::Treasury;
+use crate::economy::bounty::{KillGoldEarned, RoundGold};
 use crate::game::GameSet;
+use crate::rounds::WaveEnemy;
+use crate::units::clash::ClashWeightFactor;
 use crate::units::combat::{
     AttackCooldown, CombatStep, DamageScale, Health, LastAttacker, Strike, Swing, are_enemies,
-    in_range,
+    despawn_dead, in_range,
 };
+use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
+use crate::units::role::Role;
+use crate::units::runner::RunnerHunter;
 use crate::units::troops::{Healed, Projectile, healed, in_sweep, splash_victims, sweep_victims};
 use crate::units::{Team, Unit};
 
@@ -41,10 +49,17 @@ impl Plugin for SpecializationsPlugin {
                 pierce_behind_hits,
                 block_hits,
                 spread_heals,
+                bane_hits,
             )
                 .chain()
                 .in_set(GameSet::Combat)
                 .after(CombatStep::Apply),
+        )
+        .add_systems(
+            FixedUpdate,
+            (pay_kill_bonus, queue_reliquary_heals)
+                .in_set(GameSet::Cleanup)
+                .before(despawn_dead),
         );
     }
 }
@@ -102,6 +117,21 @@ pub struct RapidFire {
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct TowerRank(pub f32);
 
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct RoleBane {
+    pub role: Role,
+    pub factor: f32,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KillBonus(pub u32);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Reliquary {
+    pub heal: f32,
+    pub radius: f32,
+}
+
 pub fn berserk_factor(max_bonus: f32, health_fraction: f32) -> f32 {
     1.0 + max_bonus * (1.0 - health_fraction.clamp(0.0, 1.0))
 }
@@ -120,6 +150,36 @@ pub fn blessing_factor(pos: Vec2, team: Team, blessers: &[(Team, Vec2, Blessing)
         .map(|(_, _, blessing)| blessing.bonus)
         .fold(0.0, f32::max);
     1.0 + bonus
+}
+
+pub fn bane_damage(damage: f32, bane: RoleBane, target: Role) -> f32 {
+    if bane.role == target {
+        damage * (bane.factor - 1.0)
+    } else {
+        0.0
+    }
+}
+
+pub fn reliquary_trigger(
+    at: Vec2,
+    reliquary: Reliquary,
+    decrees: &Decrees,
+    balance: &DecreeBalance,
+) -> DeathTrigger {
+    let martyr = martyr_heal(decrees, balance);
+    if martyr > 0.0 {
+        DeathTrigger::MartyrHeal {
+            at,
+            amount: martyr,
+            radius: balance.martyr_radius,
+        }
+    } else {
+        DeathTrigger::MartyrHeal {
+            at,
+            amount: reliquary.heal,
+            radius: reliquary.radius,
+        }
+    }
 }
 
 pub fn blocked(health: Health, damage: f32, block: f32) -> Health {
@@ -187,6 +247,33 @@ pub fn equip_specialization(
         Specialization::RapidFire => {
             troop.insert(RapidFire {
                 interval: balance.tower_attack.attack_interval * s.rapid_fire_interval,
+            });
+        }
+        Specialization::RoyalGuard => {
+            troop.insert(ClashWeightFactor(s.royal_guard_weight));
+        }
+        Specialization::Hunters => {
+            troop.insert((
+                RunnerHunter,
+                RoleBane {
+                    role: Role::Runner,
+                    factor: s.hunter_runner_damage,
+                },
+            ));
+        }
+        Specialization::HuntingArrows => {
+            troop.insert(KillBonus(s.hunting_arrows_gold));
+        }
+        Specialization::Reliquary => {
+            troop.insert(Reliquary {
+                heal: s.reliquary_heal,
+                radius: s.reliquary_radius,
+            });
+        }
+        Specialization::Watchtower => {
+            troop.insert(RoleBane {
+                role: Role::Besieger,
+                factor: s.watchtower_besieger_damage,
             });
         }
     }
@@ -434,14 +521,73 @@ fn spread_heals(
     }
 }
 
+fn bane_hits(
+    mut strikes: MessageReader<Strike>,
+    banes: Query<&RoleBane>,
+    mut targets: Query<(&Role, &mut Health)>,
+) {
+    for strike in strikes.read() {
+        let Ok(bane) = banes.get(strike.attacker) else {
+            continue;
+        };
+        if let Ok((role, mut health)) = targets.get_mut(strike.target) {
+            health.current -= bane_damage(strike.damage, *bane, *role);
+        }
+    }
+}
+
+fn pay_kill_bonus(
+    mut treasury: ResMut<Treasury>,
+    mut round_gold: ResMut<RoundGold>,
+    enemies: Query<(Entity, &Health, &LastAttacker, &Transform), With<WaveEnemy>>,
+    hunters: Query<&KillBonus>,
+    mut earned: MessageWriter<KillGoldEarned>,
+) {
+    for (entity, health, attacker, transform) in &enemies {
+        if !health.is_dead() {
+            continue;
+        }
+        let Ok(KillBonus(amount)) = hunters.get(attacker.0) else {
+            continue;
+        };
+        treasury.gold += amount;
+        round_gold.from_kills += amount;
+        earned.write(KillGoldEarned {
+            enemy: entity,
+            amount: *amount,
+            position: transform.translation.truncate() + Vec2::Y * KILL_BONUS_TEXT_LIFT,
+        });
+    }
+}
+
+const KILL_BONUS_TEXT_LIFT: f32 = 48.0;
+
+fn queue_reliquary_heals(
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+    mut queue: ResMut<DeathTriggerQueue>,
+    monks: Query<(&Health, &Transform, &Reliquary)>,
+) {
+    for (health, transform, reliquary) in &monks {
+        if !health.is_dead() {
+            continue;
+        }
+        let at = transform.translation.truncate();
+        let trigger = reliquary_trigger(at, *reliquary, &decrees, &balance.decrees);
+        queue.push(trigger, &balance.limits);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::board::levels::ChooseSpecialization;
     use crate::board::{Construction, ConstructionKind, Lot, lot_center};
+    use crate::cards::decrees::Decree;
     use crate::core::grid::world_to_tile;
     use crate::core::sim::Sim;
     use crate::units::UnitKind;
+    use crate::world::map::TILE;
 
     fn still_sim() -> Sim {
         Sim::with_balance(|b| {
@@ -527,6 +673,42 @@ mod tests {
             1.0
         );
         assert_eq!(blessing_factor(Vec2::ZERO, Team::Enemy, &monks), 1.0);
+    }
+
+    #[test]
+    fn bane_adds_the_extra_share_only_against_its_role() {
+        let bane = RoleBane {
+            role: Role::Besieger,
+            factor: 2.0,
+        };
+        assert_eq!(bane_damage(10.0, bane, Role::Besieger), 10.0);
+        assert_eq!(bane_damage(10.0, bane, Role::Common), 0.0);
+    }
+
+    #[test]
+    fn reliquary_repeats_the_martyrs_or_heals_a_little_without_them() {
+        let balance = DecreeBalance::default();
+        let reliquary = Reliquary {
+            heal: 20.0,
+            radius: 50.0,
+        };
+        assert_eq!(
+            reliquary_trigger(Vec2::ZERO, reliquary, &Decrees::default(), &balance),
+            DeathTrigger::MartyrHeal {
+                at: Vec2::ZERO,
+                amount: 20.0,
+                radius: 50.0,
+            }
+        );
+        let martyrs = Decrees::with(&[Decree::Martyrs]);
+        assert_eq!(
+            reliquary_trigger(Vec2::ZERO, reliquary, &martyrs, &balance),
+            DeathTrigger::MartyrHeal {
+                at: Vec2::ZERO,
+                amount: balance.martyr_heal,
+                radius: balance.martyr_radius,
+            }
+        );
     }
 
     #[test]
@@ -774,6 +956,163 @@ mod tests {
             let expected = balance.combat(kind).max_health * rank.health * lineage;
             assert!((health.max - expected).abs() < 1e-3);
         }
+    }
+
+    fn line(sim: &mut Sim, team: Team, x: i32) -> Vec<Entity> {
+        [8, 10, 12]
+            .into_iter()
+            .map(|y| match team {
+                Team::Player => sim.spawn_player(UnitKind::Warrior, IVec2::new(x, y)),
+                Team::Enemy => sim.spawn_enemy(UnitKind::Warrior, IVec2::new(x, y)),
+            })
+            .collect()
+    }
+
+    fn enemy_line_drift(choice: Option<Specialization>) -> f32 {
+        let mut sim = Sim::with_balance(|b| b.warrior_combat.max_health = 1e6);
+        for warrior in line(&mut sim, Team::Player, 22) {
+            enlist(&mut sim, warrior, choice);
+        }
+        let enemies = line(&mut sim, Team::Enemy, 25);
+        let mean_x = |sim: &Sim| enemies.iter().map(|e| sim.pos(*e).x).sum::<f32>() / 3.0;
+        sim.run_secs(3.0);
+        let before = mean_x(&sim);
+        sim.run_secs(5.0);
+        mean_x(&sim) - before
+    }
+
+    #[test]
+    fn barracks_royal_guard_wins_a_clash_that_was_a_tie_of_weight() {
+        let tied = enemy_line_drift(None);
+        assert!(tied.abs() < 8.0, "{tied}");
+        let pushed = enemy_line_drift(Some(Specialization::RoyalGuard));
+        assert!(pushed > 0.4 * TILE, "inimigos recuaram só {pushed}");
+    }
+
+    fn runner_dies_to_lancer(choice: Option<Specialization>) -> bool {
+        let mut sim = Sim::new();
+        let castle = sim.spawn_castle();
+        let lancer = sim.spawn_player(UnitKind::Lancer, IVec2::new(22, 10));
+        enlist(&mut sim, lancer, choice);
+        sim.run_secs(2.0);
+        let runner = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(33, 4));
+        let damage = sim.resource::<Balance>().lancer_combat.damage;
+        sim.world_mut()
+            .entity_mut(runner)
+            .insert((Role::Runner, Health::full(damage * 5.5)));
+        sim.run_until(25.0, |sim| {
+            !sim.is_alive(runner) || sim.get::<Health>(castle).is_wounded()
+        });
+        !sim.is_alive(runner)
+    }
+
+    #[test]
+    fn lancery_hunters_chase_and_kill_a_runner_before_it_reaches_the_castle() {
+        assert!(!runner_dies_to_lancer(None));
+        assert!(!runner_dies_to_lancer(Some(Specialization::Charge)));
+        assert!(runner_dies_to_lancer(Some(Specialization::Hunters)));
+    }
+
+    fn gold_for_an_archer_kill(choice: Option<Specialization>) -> u32 {
+        let mut sim = still_sim();
+        let archer = sim.spawn_player(UnitKind::Archer, IVec2::new(10, 10));
+        enlist(&mut sim, archer, choice);
+        let balance = sim.resource::<Balance>();
+        let grid = sim.resource::<crate::core::grid::Grid>();
+        let assault = crate::rounds::waves::Assault {
+            spawn_point: 0,
+            units: vec![crate::rounds::waves::EnemySpec::regular(UnitKind::Warrior)],
+        };
+        let mut commands = sim.world_mut().commands();
+        let spawned = crate::rounds::spawn_assault(
+            &mut commands,
+            &grid,
+            &balance,
+            crate::units::Faction::Red,
+            1,
+            &assault,
+        );
+        sim.world_mut().flush();
+        let enemy = spawned.enemies[0].0;
+        sim.world_mut().entity_mut(enemy).insert((
+            Transform::from_translation(
+                crate::core::grid::tile_center(IVec2::new(14, 10)).extend(0.0),
+            ),
+            Health::full(1.0),
+        ));
+        let before = sim.resource::<crate::economy::Treasury>().gold;
+        assert!(sim.run_until(5.0, |sim| !sim.is_alive(enemy)));
+        sim.resource::<crate::economy::Treasury>().gold - before
+    }
+
+    #[test]
+    fn archery_hunting_arrows_earn_more_gold_per_kill() {
+        let plain = gold_for_an_archer_kill(None);
+        let fire = gold_for_an_archer_kill(Some(Specialization::FireArrows));
+        let hunting = gold_for_an_archer_kill(Some(Specialization::HuntingArrows));
+        let extra = Balance::default()
+            .constructions
+            .specializations
+            .hunting_arrows_gold;
+        assert!(plain > 0);
+        assert_eq!(fire, plain);
+        assert_eq!(hunting, plain + extra);
+    }
+
+    fn healed_by_a_dying_monk(choice: Option<Specialization>, decrees: &[Decree]) -> f32 {
+        let mut sim = Sim::with_balance(|b| {
+            b.monk_heal = 0.0;
+            b.unit_mut(UnitKind::Monk).speed = 0.0;
+            b.unit_mut(UnitKind::Warrior).speed = 0.0;
+        });
+        sim.world_mut().insert_resource(Decrees::with(decrees));
+        let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(10, 10));
+        enlist(&mut sim, monk, choice);
+        let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(11, 10));
+        sim.world_mut().entity_mut(ally).insert(DamageScale(0.0));
+        sim.edit::<Health>(ally, |h| *h = Health::full(1000.0));
+        sim.edit::<Health>(ally, |h| h.current = 100.0);
+        sim.edit::<Health>(monk, |h| h.current = 0.0);
+        sim.run_secs(0.2);
+        sim.get::<Health>(ally).current - 100.0
+    }
+
+    #[test]
+    fn monastery_reliquary_heals_around_a_dying_monk_and_doubles_the_martyrs() {
+        let balance = Balance::default();
+        let martyr = balance.decrees.martyr_heal;
+        let relic = balance.constructions.specializations.reliquary_heal;
+        let reliquary = Some(Specialization::Reliquary);
+        assert_eq!(healed_by_a_dying_monk(None, &[]), 0.0);
+        assert!((healed_by_a_dying_monk(reliquary, &[]) - relic).abs() < 1e-3);
+        let martyrs = [Decree::Martyrs];
+        assert!((healed_by_a_dying_monk(None, &martyrs) - martyr).abs() < 1e-3);
+        assert!((healed_by_a_dying_monk(reliquary, &martyrs) - 2.0 * martyr).abs() < 1e-3);
+    }
+
+    fn tower_damage_on(construction: Construction, role: Role, secs: f32) -> f32 {
+        let (mut sim, base) = tower_sim(construction);
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, base);
+        sim.world_mut().entity_mut(enemy).insert(role);
+        sim.edit::<Health>(enemy, |h| *h = Health::full(10_000.0));
+        sim.run_secs(secs);
+        lost(&sim, enemy)
+    }
+
+    #[test]
+    fn watchtower_deals_double_damage_to_besiegers() {
+        let tower = ConstructionKind::Tower;
+        let plain = Construction::at_level(tower, 3);
+        let watch = Construction::specialized(tower, Specialization::Watchtower);
+        let common = tower_damage_on(plain, Role::Common, 2.0);
+        assert!(common > 0.0);
+        assert!((tower_damage_on(watch, Role::Common, 2.0) - common).abs() < 1e-3);
+        let besieged = tower_damage_on(plain, Role::Besieger, 2.0);
+        let watched = tower_damage_on(watch, Role::Besieger, 2.0);
+        assert!(
+            (watched - 2.0 * besieged).abs() < 1e-3,
+            "{watched} vs {besieged}"
+        );
     }
 
     const MAX: u8 = crate::board::MAX_LEVEL;

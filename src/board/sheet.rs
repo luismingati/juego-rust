@@ -573,6 +573,30 @@ mod tests {
     }
 
     #[test]
+    fn third_specializations_show_up_in_the_title() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        let lot = Lot::new(0, 0);
+        let decrees = Decrees::default();
+        let balance = Balance::default();
+        for (kind, choice, title) in [
+            (
+                ConstructionKind::Barracks,
+                Specialization::RoyalGuard,
+                "Quartel · Nível 3 · Guarda real",
+            ),
+            (
+                ConstructionKind::Tower,
+                Specialization::Watchtower,
+                "Torre · Nível 3 · Torre de vigia",
+            ),
+        ] {
+            board.place(lot, Construction::specialized(kind, choice));
+            let sheet = building_sheet(&board, &decrees, lot, &balance).expect("sheet");
+            assert_eq!(sheet.title(), title);
+        }
+    }
+
+    #[test]
     fn houses_and_recruitment_add_up_as_troops() {
         let mut board = Board::new(UVec2::new(3, 3));
         board.place(Lot::new(1, 1), Construction::new(ConstructionKind::Lancery));
