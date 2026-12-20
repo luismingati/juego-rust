@@ -6,6 +6,7 @@ use crate::board::{Board, BoardBuilding};
 use crate::buildings::Building;
 use crate::cards::effects::init_player_cards;
 use crate::cards::hand::Hand;
+use crate::cards::reserve::Reserve;
 use crate::cards::powers::{PowerCharges, Wildfire};
 use crate::core::grid::Grid;
 use crate::economy::bounty::RoundGold;
@@ -83,6 +84,7 @@ fn reset_run_resources(world: &mut World) {
     reset::<WaveSchedule>(world);
     reset::<PowerCharges>(world);
     reset::<Hand>(world);
+    reset::<Reserve>(world);
     reset::<RoundGold>(world);
     reset::<EnemyChoice>(world);
     reset::<BattleReport>(world);

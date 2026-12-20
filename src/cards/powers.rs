@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::{CardPlayed, Hand};
 use crate::cards::{CardCollection, CardId, EffectValues, card_price, validate_replacement};
-use crate::core::balance::Balance;
+use crate::core::balance::{Balance, CardBalance};
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::{PlanningStarted, RunPhase};
@@ -247,21 +247,28 @@ fn replace_powers(
         let Some(card) = hand.card(slot_in_hand) else {
             continue;
         };
-        let allowed = validate_replacement(
-            card,
-            discard,
-            treasury.gold,
-            &cards.collection,
-            &balance.cards,
-        );
-        if allowed.is_err() {
+        if !replace_power(card, discard, &mut cards, &mut treasury, &balance.cards) {
             continue;
         }
-        cards.collection.replace_power(discard, card);
-        treasury.gold -= card_price(card, &balance.cards);
         hand.slots[slot_in_hand] = None;
         played.write(CardPlayed { card, lot: None });
     }
+}
+
+pub(crate) fn replace_power(
+    card: CardId,
+    discard: usize,
+    cards: &mut PlayerCards,
+    treasury: &mut Treasury,
+    balance: &CardBalance,
+) -> bool {
+    let allowed = validate_replacement(card, discard, treasury.gold, &cards.collection, balance);
+    if allowed.is_err() {
+        return false;
+    }
+    cards.collection.replace_power(discard, card);
+    treasury.gold -= card_price(card, balance);
+    true
 }
 
 fn damage_enemies_in_area(units: &mut PowerTargets, center: Vec2, radius: f32, damage: f32) {
