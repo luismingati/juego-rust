@@ -267,6 +267,13 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
     )
     .marked(Archetype::Healing),
     upgrade(
+        CardId::Trophies,
+        UpgradeKind::Trophies,
+        Uncommon,
+        "Abates das construções na Linha contam em dobro",
+    )
+    .marked(Archetype::Kill),
+    upgrade(
         CardId::Vault,
         UpgradeKind::Vault,
         Uncommon,
@@ -334,6 +341,20 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "O Escudo que quebra causa em área o dano que absorveu",
     )
     .marked(Archetype::Healing),
+    decree(
+        CardId::Bloodthirst,
+        Uncommon,
+        "Sede de sangue",
+        "Cada abate dá +4% de cadência ao Esquadrão que matou até o fim da Batalha",
+    )
+    .marked(Archetype::Kill),
+    decree(
+        CardId::MercyBlow,
+        Rare,
+        "Golpe de misericórdia",
+        "O dano que sobra de um abate passa para o inimigo mais próximo",
+    )
+    .marked(Archetype::Kill),
     decree(
         CardId::Mercenaries,
         Uncommon,

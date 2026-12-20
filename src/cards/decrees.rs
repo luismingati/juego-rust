@@ -30,12 +30,14 @@ pub enum Decree {
     Usury,
     Aegis,
     Retribution,
+    Bloodthirst,
+    MercyBlow,
     Mercenaries,
     Pay,
 }
 
 impl Decree {
-    pub const COUNT: usize = 12;
+    pub const COUNT: usize = 14;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -47,6 +49,8 @@ impl Decree {
         Self::Usury,
         Self::Aegis,
         Self::Retribution,
+        Self::Bloodthirst,
+        Self::MercyBlow,
         Self::Mercenaries,
         Self::Pay,
     ];
@@ -63,6 +67,8 @@ impl Decree {
             Self::Usury => CardId::Usury,
             Self::Aegis => CardId::Aegis,
             Self::Retribution => CardId::Retribution,
+            Self::Bloodthirst => CardId::Bloodthirst,
+            Self::MercyBlow => CardId::MercyBlow,
             Self::Mercenaries => CardId::Mercenaries,
             Self::Pay => CardId::Pay,
         }

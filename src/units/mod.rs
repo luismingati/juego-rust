@@ -21,6 +21,7 @@ pub mod damage_guard;
 pub mod decree_effects;
 pub mod formation;
 pub mod fx_budget;
+pub mod kills;
 pub mod role;
 pub mod runner;
 pub mod separation;
@@ -48,6 +49,7 @@ impl Plugin for UnitsPlugin {
             spatial::SpatialPlugin,
             battle_cry::BattleCryPlugin,
             shield::ShieldPlugin,
+            kills::KillsPlugin,
         ));
     }
 }

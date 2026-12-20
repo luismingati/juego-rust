@@ -48,3 +48,4 @@
 - Demo `shield` em `debug.rs` (`Demo::Shield`, no mesmo `run_battle_demo`): Tabuleiro com dois Monastérios, dois Altares e um Santuário, Égide e Retribuição ativas, captura 10 s depois do começo da Batalha (Formação de até 8 s mais o começo da luta). O Altar já gera Escudo durante a Formação.
 - O teste `the_reward_decree_of_an_owned_archetype_comes_more_often` passou a calcular as frações a partir de `Decree::COUNT`, para não quebrar a cada Decreto novo.
 - Sem tingimento de sprite para o Escudo: a barra já mostra, e um tint novo disputaria `sprite.color` com o `HitFlash`.
+- Depois do ticket 08: o abate feito pela Retribuição é do Esquadrão da tropa cujo Escudo quebrou (`queue_retributions` preenche `DeathTrigger::Explosion.origin` com o Lote do `SquadMember`; tropa avulsa, sem Lote, não dá abate a ninguém). Conta para Sede de sangue, Troféus e Tesouraria como a Morte explosiva. O Golpe de misericórdia só fere inimigos e não passa pelo Escudo.

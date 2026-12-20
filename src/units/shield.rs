@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::influence::UpgradeBoost;
+use crate::board::squads::SquadMember;
 use crate::cards::decrees::{Decrees, aegis_cap, retribution_damage};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
@@ -29,12 +30,12 @@ fn queue_retributions(
     balance: Res<Balance>,
     decrees: Res<Decrees>,
     mut broken: MessageReader<ShieldBroken>,
-    troops: Query<&Transform>,
+    troops: Query<(&Transform, Option<&SquadMember>)>,
     mut queue: ResMut<DeathTriggerQueue>,
 ) {
     for shield in broken.read() {
         let damage = retribution_damage(shield.absorbed, &decrees, &balance.decrees);
-        let Ok(transform) = troops.get(shield.troop) else {
+        let Ok((transform, member)) = troops.get(shield.troop) else {
             continue;
         };
         if damage > 0.0 {
@@ -43,6 +44,7 @@ fn queue_retributions(
                 damage,
                 radius: balance.decrees.retribution_radius,
                 target: Team::Enemy,
+                origin: member.map(|member| member.lot),
             };
             queue.push(blast, &balance.limits);
         }
@@ -423,5 +425,35 @@ mod tests {
         assert!(sim.get::<Health>(wounded).current > 900.0);
         assert!(sim.get::<Health>(wounded).is_wounded());
         assert_eq!(shield_of(&sim, full), 0.0);
+    }
+
+    #[test]
+    fn a_kill_by_retribution_belongs_to_the_squad_whose_shield_broke() {
+        use crate::board::Lot;
+        use crate::units::kills::{EnemyKilled, KillCredit};
+        use bevy::ecs::message::Messages;
+        let mut sim = Sim::with_balance(|b| b.unit_mut(UnitKind::Warrior).speed = 0.0);
+        enact(&mut sim, &[Decree::Retribution]);
+        let lot = Lot::new(1, 2);
+        let troop = sim.spawn_player(UnitKind::Warrior, IVec2::new(6, 10));
+        sim.world_mut()
+            .entity_mut(troop)
+            .insert((SquadMember { lot }, DamageScale(0.0)));
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, IVec2::new(7, 10));
+        sim.world_mut().entity_mut(enemy).insert(DamageScale(0.0));
+        sim.step();
+        sim.edit::<Health>(enemy, |health| health.current = 5.0);
+        sim.world_mut().write_message(ShieldBroken {
+            troop,
+            absorbed: 20.0,
+        });
+        let mut cursor = sim.world().resource::<Messages<EnemyKilled>>().get_cursor();
+        let mut credits = Vec::new();
+        sim.run_until(0.5, |sim| {
+            let messages = sim.world().resource::<Messages<EnemyKilled>>();
+            credits.extend(cursor.read(messages).map(|kill| kill.credit));
+            false
+        });
+        assert_eq!(credits, vec![KillCredit::Squad(lot)]);
     }
 }

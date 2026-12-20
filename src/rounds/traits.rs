@@ -249,6 +249,7 @@ pub fn vengeful_blast(at: Vec2, balance: &TraitBalance) -> DeathTrigger {
         damage: balance.vengeful_damage,
         radius: balance.vengeful_radius,
         target: Team::Player,
+        origin: None,
     }
 }
 

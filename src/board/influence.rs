@@ -11,7 +11,8 @@ use crate::economy::bounty::{KillGoldEarned, RoundGold, kill_payout};
 use crate::game::GameSet;
 use crate::rounds::WaveEnemy;
 use crate::rounds::traits::WaveTraits;
-use crate::units::combat::{Health, LastAttacker, despawn_dead};
+use crate::units::combat::{Health, despawn_dead};
+use crate::units::kills::{EnemyKilled, KillCredit, credit_kills};
 use crate::units::shield::Shield;
 use crate::units::troops::TroopHealing;
 use crate::world::sprites::Sheet;
@@ -28,7 +29,10 @@ impl Plugin for InfluencePlugin {
                     .before(GameSet::Ai),
                 fortify_new_troops.before(GameSet::Ai),
                 regenerate_troops.in_set(GameSet::Combat),
-                (pay_treasury_bounty, revive_fallen_troops)
+                (
+                    pay_treasury_bounty.after(credit_kills),
+                    revive_fallen_troops,
+                )
                     .in_set(GameSet::Cleanup)
                     .before(despawn_dead),
             ),
@@ -140,11 +144,12 @@ pub enum UpgradeKind {
     Lighthouse,
     Treasury,
     Sanctuary,
+    Trophies,
     Vault,
 }
 
 impl UpgradeKind {
-    pub const ALL: [UpgradeKind; 10] = [
+    pub const ALL: [UpgradeKind; 11] = [
         Self::Forge,
         Self::Banner,
         Self::Altar,
@@ -154,6 +159,7 @@ impl UpgradeKind {
         Self::Lighthouse,
         Self::Treasury,
         Self::Sanctuary,
+        Self::Trophies,
         Self::Vault,
     ];
 
@@ -168,6 +174,7 @@ impl UpgradeKind {
             Self::Lighthouse => "Farol",
             Self::Treasury => "Tesouraria",
             Self::Sanctuary => "Santuário",
+            Self::Trophies => "Troféus",
             Self::Vault => "Cofre-forte",
         }
     }
@@ -175,7 +182,7 @@ impl UpgradeKind {
     pub fn shape(self) -> AreaShape {
         match self {
             Self::Forge | Self::Workshop | Self::Vault => AreaShape::Cross,
-            Self::Banner => AreaShape::Row,
+            Self::Banner | Self::Trophies => AreaShape::Row,
             Self::Altar => AreaShape::Diagonals,
             Self::Wall | Self::Lighthouse | Self::Sanctuary => AreaShape::Column,
             Self::Graveyard | Self::Treasury => AreaShape::Ring,
@@ -193,6 +200,7 @@ impl UpgradeKind {
             Self::Lighthouse => "tiny_swords/Units/Blue Units/Archer/Arrow.png",
             Self::Treasury => "tiny_swords/UI Elements/UI Elements/Icons/Icon_03.png",
             Self::Sanctuary => "tiny_swords/UI Elements/UI Elements/Icons/Icon_06.png",
+            Self::Trophies => "tiny_swords/UI Elements/UI Elements/Icons/Icon_08.png",
             Self::Vault => "tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 6.png",
         }
     }
@@ -209,6 +217,7 @@ pub struct UpgradeBalance {
     pub workshop_cadence: f32,
     pub lighthouse_range: f32,
     pub treasury_bounty: u32,
+    pub trophies_extra_kills: u32,
     pub revives_per_step: usize,
     pub sanctuary_damage: f32,
 }
@@ -225,6 +234,7 @@ impl Default for UpgradeBalance {
             workshop_cadence: 0.25,
             lighthouse_range: 0.25,
             treasury_bounty: 2,
+            trophies_extra_kills: 1,
             revives_per_step: 8,
             sanctuary_damage: 0.25,
         }
@@ -243,6 +253,7 @@ pub struct UpgradeBoost {
     pub bounty: u32,
     pub heal: f32,
     pub shield_damage: f32,
+    pub trophies: u32,
     pub vaults: u32,
 }
 
@@ -258,6 +269,7 @@ impl UpgradeBoost {
             UpgradeKind::Lighthouse => self.range += balance.lighthouse_range,
             UpgradeKind::Treasury => self.bounty += balance.treasury_bounty,
             UpgradeKind::Sanctuary => self.shield_damage += balance.sanctuary_damage,
+            UpgradeKind::Trophies => self.trophies += 1,
             UpgradeKind::Vault => self.vaults += 1,
         }
         self
@@ -285,6 +297,7 @@ impl UpgradeBoost {
             bounty: self.bounty + other.bounty,
             heal: self.heal + other.heal,
             shield_damage: self.shield_damage + other.shield_damage,
+            trophies: self.trophies + other.trophies,
             vaults: self.vaults + other.vaults,
         }
     }
@@ -323,6 +336,10 @@ pub fn upgrade_boost(board: &Board, lot: Lot, balance: &UpgradeBalance) -> Upgra
         .fold(UpgradeBoost::default(), |boost, (_, placed)| {
             boost.with_placed(placed, balance)
         })
+}
+
+pub fn kill_count(trophies: u32, balance: &UpgradeBalance) -> u32 {
+    1 + trophies * balance.trophies_extra_kills
 }
 
 pub fn boosted(stats: CombatStats, boost: Option<&UpgradeBoost>) -> CombatStats {
@@ -445,37 +462,25 @@ fn pay_treasury_bounty(
     balance: Res<Balance>,
     mut treasury: ResMut<crate::economy::Treasury>,
     mut round_gold: ResMut<RoundGold>,
-    enemies: Query<
-        (
-            Entity,
-            &Health,
-            &LastAttacker,
-            &Transform,
-            Option<&WaveTraits>,
-        ),
-        With<WaveEnemy>,
-    >,
-    members: Query<&SquadMember>,
+    mut kills: MessageReader<EnemyKilled>,
+    enemies: Query<Option<&WaveTraits>, With<WaveEnemy>>,
     mut earned: MessageWriter<KillGoldEarned>,
 ) {
-    for (entity, health, attacker, transform, traits) in &enemies {
-        if !health.is_dead() {
-            continue;
-        }
-        let Ok(member) = members.get(attacker.0) else {
+    for kill in kills.read() {
+        let (Ok(traits), KillCredit::Squad(lot)) = (enemies.get(kill.enemy), kill.credit) else {
             continue;
         };
-        let bounty = upgrade_boost(&board, member.lot, &balance.board.upgrades).bounty;
-        let amount = kill_payout(bounty, traits);
+        let bounty = upgrade_boost(&board, lot, &balance.board.upgrades).bounty;
+        let amount = kill_payout(bounty, kill.count, traits);
         if amount == 0 {
             continue;
         }
         treasury.gold += amount;
         round_gold.from_kills += amount;
         earned.write(KillGoldEarned {
-            enemy: entity,
+            enemy: kill.enemy,
             amount,
-            position: transform.translation.truncate() + Vec2::Y * BOUNTY_TEXT_LIFT,
+            position: kill.position + Vec2::Y * BOUNTY_TEXT_LIFT,
         });
     }
 }
@@ -820,10 +825,13 @@ mod tests {
     mod battle {
         use super::*;
         use crate::board::{Construction, ConstructionKind};
+        use crate::cards::decrees::{Decree, Decrees};
         use crate::core::sim::Sim;
         use crate::economy::Treasury;
         use crate::economy::bounty::bounty;
+        use crate::rounds::traits::WaveTrait;
         use crate::rounds::{RunPhase, StartBattle};
+        use crate::units::combat::LastAttacker;
         use crate::units::combat::Swing;
         use crate::units::{Team, UnitKind};
         use bevy::ecs::message::Messages;
@@ -976,6 +984,57 @@ mod tests {
                 let earned = sim.resource::<Treasury>().gold - before;
                 assert_eq!(earned, bounty(&spec, &balance.waves) + bonus, "{lot:?}");
             }
+        }
+
+        fn gold_for_kill_by(sim: &mut Sim, enemy: Entity, lot: Lot) -> u32 {
+            let killer = troops_of(sim, lot)[0];
+            sim.world_mut()
+                .entity_mut(enemy)
+                .insert(LastAttacker(killer));
+            let before = sim.resource::<Treasury>().gold;
+            kill(sim, enemy);
+            sim.resource::<Treasury>().gold - before
+        }
+
+        #[test]
+        fn trophies_double_the_gold_of_the_kills_of_the_buildings_in_their_row() {
+            let proud = Lot::new(1, 1);
+            let plain = Lot::new(2, 2);
+            let mut sim = planning_with(|board| {
+                board.place_upgrade(Lot::new(0, 1), UpgradeKind::Trophies);
+                board.place_upgrade(Lot::new(0, 0), UpgradeKind::Treasury);
+                board.place(plain, Construction::new(ConstructionKind::Barracks));
+            });
+            sim.world_mut()
+                .insert_resource(Decrees::with(&[Decree::WarSpoils]));
+            start_battle(&mut sim);
+            let enemies = wave_enemies(&mut sim);
+            let balance = sim.resource::<Balance>();
+            let extra = balance.board.upgrades.treasury_bounty;
+            let (first, first_spec) = enemies[0];
+            let (second, second_spec) = enemies[1];
+            assert_eq!(
+                gold_for_kill_by(&mut sim, first, proud),
+                2 * (2 * bounty(&first_spec, &balance.waves) + extra)
+            );
+            assert_eq!(
+                gold_for_kill_by(&mut sim, second, plain),
+                2 * bounty(&second_spec, &balance.waves)
+            );
+        }
+
+        #[test]
+        fn in_a_miserly_wave_the_trophies_bring_no_gold() {
+            let proud = Lot::new(1, 1);
+            let mut sim = planning_with(|board| {
+                board.place_upgrade(Lot::new(0, 1), UpgradeKind::Trophies);
+            });
+            start_battle(&mut sim);
+            let (enemy, _) = wave_enemies(&mut sim)[0];
+            sim.world_mut()
+                .entity_mut(enemy)
+                .insert(WaveTraits::one(WaveTrait::Miserly));
+            assert_eq!(gold_for_kill_by(&mut sim, enemy, proud), 0);
         }
 
         #[test]

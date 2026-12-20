@@ -8,6 +8,7 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::{PlanningStarted, RunPhase};
 use crate::units::combat::Health;
+use crate::units::kills::{Blow, KillClaim, kill_credit, slain};
 use crate::units::shield::Shield;
 use crate::units::troops::TroopHealing;
 use crate::units::{Team, Unit};
@@ -212,7 +213,13 @@ fn use_powers(
         let center = target.unwrap_or_default();
         match card {
             CardId::ArrowRain | CardId::Explosion => {
-                damage_enemies_in_area(&mut units, center, values.secondary, values.amount);
+                damage_enemies_in_area(
+                    &mut commands,
+                    &mut units,
+                    center,
+                    values.secondary,
+                    values.amount,
+                );
             }
             CardId::DivineHeal => {
                 heal_allies_in_area(&mut units, center, values, &healing, &mut shields)
@@ -275,10 +282,22 @@ pub(crate) fn replace_power(
     true
 }
 
-fn damage_enemies_in_area(units: &mut PowerTargets, center: Vec2, radius: f32, damage: f32) {
-    for (_, team, transform, mut health) in units.iter_mut() {
+fn damage_enemies_in_area(
+    commands: &mut Commands,
+    units: &mut PowerTargets,
+    center: Vec2,
+    radius: f32,
+    damage: f32,
+) {
+    for (entity, team, transform, mut health) in units.iter_mut() {
         if *team == Team::Enemy && in_area(center, radius, transform.translation.truncate()) {
+            let before = *health;
             health.current -= damage;
+            if slain(before, *health) {
+                commands
+                    .entity(entity)
+                    .insert(KillClaim(kill_credit(Blow::Power)));
+            }
         }
     }
 }
@@ -335,6 +354,7 @@ fn burn_wildfires(
     for (entity, mut fire, transform) in &mut fires {
         let burn = fire.damage_per_sec * dt.min(fire.remaining);
         damage_enemies_in_area(
+            &mut commands,
             &mut units,
             transform.translation.truncate(),
             fire.radius,
