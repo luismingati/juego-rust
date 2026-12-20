@@ -1,4 +1,5 @@
 use crate::board::legendaries::LegendaryBalance;
+use crate::cards::decree_choice::PlanningOrders;
 use bevy::prelude::*;
 
 use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_LEVEL};
@@ -292,7 +293,7 @@ fn choose_specializations(
 
 fn move_constructions(
     balance: Res<Balance>,
-    mut requests: MessageReader<MoveConstruction>,
+    mut requests: PlanningOrders<MoveConstruction>,
     mut board: ResMut<Board>,
     mut treasury: ResMut<Treasury>,
 ) {

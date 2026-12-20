@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::cards::decree_choice::PlanningOrders;
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::{CardPlayed, Hand};
 use crate::cards::{CardCollection, CardId, EffectValues, card_price, validate_replacement};
@@ -244,7 +245,7 @@ fn use_powers(
 
 fn replace_powers(
     balance: Res<Balance>,
-    mut requests: MessageReader<ReplacePower>,
+    mut requests: PlanningOrders<ReplacePower>,
     mut hand: ResMut<Hand>,
     mut cards: ResMut<PlayerCards>,
     mut treasury: ResMut<Treasury>,

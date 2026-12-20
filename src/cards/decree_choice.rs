@@ -1,3 +1,4 @@
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::board::Board;
@@ -105,12 +106,27 @@ fn offer_decree_choice(
     }
 }
 
+#[derive(SystemParam)]
+pub struct PlanningOrders<'w, 's, M: Message> {
+    requests: MessageReader<'w, 's, M>,
+    choice: Res<'w, DecreeChoice>,
+}
+
+impl<M: Message> PlanningOrders<'_, '_, M> {
+    pub fn read(&mut self) -> impl Iterator<Item = &M> {
+        let refused = self.choice.pending();
+        self.requests.read().filter(move |_| !refused)
+    }
+}
+
 fn choose_decrees(
+    phase: Res<State<RunPhase>>,
     mut requests: MessageReader<ChooseDecree>,
     mut choice: ResMut<DecreeChoice>,
     mut decrees: ResMut<Decrees>,
 ) {
-    for request in requests.read() {
+    let planning = *phase.get() == RunPhase::Planning;
+    for request in requests.read().filter(|_| planning) {
         if let Some(decree) = choice.option(request.option) {
             decrees.enact(decree);
             *choice = DecreeChoice::default();
@@ -121,8 +137,13 @@ fn choose_decrees(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::levels::MoveConstruction;
     use crate::board::refinements::{PendingDecision, pending_decision};
     use crate::cards::archetypes::Archetype;
+    use crate::cards::hand::{Hand, PlayCard, RerollHand};
+    use crate::cards::powers::ReplacePower;
+    use crate::cards::reserve::{PlayReserved, ReplacePowerWithReserved, Reserve, StashCard};
+    use crate::cards::{CardCollection, CardId};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::enemy_choice::ChooseFaction;
@@ -285,6 +306,166 @@ mod tests {
         assert_eq!(sim.resource::<Decrees>(), Decrees::default());
         order_battle(&mut sim);
         assert_eq!(phase(&sim), RunPhase::Planning);
+    }
+
+    type Kingdom = (Hand, Reserve, Board, CardCollection, u32);
+
+    fn kingdom(sim: &Sim) -> Kingdom {
+        (
+            sim.resource::<Hand>(),
+            sim.resource::<Reserve>(),
+            sim.resource::<Board>(),
+            sim.resource::<PlayerCards>().collection,
+            sim.resource::<Treasury>().gold,
+        )
+    }
+
+    fn order<M: Message>(sim: &mut Sim, message: M) {
+        sim.world_mut().write_message(message);
+        sim.step();
+        sim.step();
+    }
+
+    fn rich_kingdom_with_a_full_power_bar(sim: &mut Sim) {
+        sim.world_mut().resource_mut::<Treasury>().gold = 10_000;
+        let slots = sim.resource::<Balance>().cards.max_power_slots;
+        let powers = [
+            CardId::ArrowRain,
+            CardId::WarCry,
+            CardId::Wildfire,
+            CardId::DivineHeal,
+        ];
+        assert_eq!(slots, powers.len());
+        let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
+        cards.collection = CardCollection::default();
+        for power in powers {
+            cards.collection.take_power(power, slots);
+        }
+    }
+
+    fn deal(sim: &mut Sim, hand: &[CardId], reserve: Option<CardId>) {
+        *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(hand.to_vec());
+        *sim.world_mut().resource_mut::<Reserve>() = Reserve(reserve);
+    }
+
+    type Order = (Option<CardId>, Box<dyn Fn(&mut Sim)>);
+
+    fn planning_orders(sim: &mut Sim) -> Vec<Order> {
+        let board = sim.resource::<Board>();
+        let built = board.constructions().next().expect("uma construção").0;
+        let free = board
+            .lots()
+            .find(|lot| board.is_free(*lot))
+            .expect("um Lote livre");
+        let lot = Some(free);
+        let play = PlayCard {
+            slot_in_hand: 0,
+            lot,
+        };
+        let replace = ReplacePower {
+            slot_in_hand: 1,
+            discard: 0,
+        };
+        let moving = MoveConstruction {
+            from: built,
+            to: free,
+        };
+        vec![
+            (None, Box::new(move |sim| order(sim, play))),
+            (None, Box::new(|sim| order(sim, RerollHand))),
+            (
+                None,
+                Box::new(|sim| order(sim, StashCard { slot_in_hand: 0 })),
+            ),
+            (
+                Some(CardId::Tower),
+                Box::new(move |sim| order(sim, PlayReserved { lot })),
+            ),
+            (None, Box::new(move |sim| order(sim, replace))),
+            (
+                Some(CardId::Explosion),
+                Box::new(|sim| order(sim, ReplacePowerWithReserved { discard: 1 })),
+            ),
+            (None, Box::new(move |sim| order(sim, moving))),
+        ]
+    }
+
+    fn kingdom_change(sim: &mut Sim, (reserve, send): &Order) -> (Kingdom, Kingdom) {
+        rich_kingdom_with_a_full_power_bar(sim);
+        deal(sim, &[CardId::Tower, CardId::Explosion], *reserve);
+        let before = kingdom(sim);
+        send(sim);
+        (before, kingdom(sim))
+    }
+
+    #[test]
+    fn with_the_decree_choice_pending_every_planning_order_is_refused() {
+        let mut sim = after_winning(5);
+        rich_kingdom_with_a_full_power_bar(&mut sim);
+        for (index, order) in planning_orders(&mut sim).iter().enumerate() {
+            let (before, after) = kingdom_change(&mut sim, order);
+            assert_eq!(after, before, "ordem {index}");
+        }
+        assert!(offered(&sim).is_some());
+    }
+
+    #[test]
+    fn an_order_refused_by_the_pending_choice_does_not_happen_after_choosing() {
+        let mut sim = after_winning(5);
+        rich_kingdom_with_a_full_power_bar(&mut sim);
+        deal(&mut sim, &[CardId::Tower], None);
+        let before = kingdom(&sim);
+        let lot = sim
+            .resource::<Board>()
+            .lots()
+            .find(|lot| sim.resource::<Board>().is_free(*lot));
+        sim.world_mut().write_message(PlayCard {
+            slot_in_hand: 0,
+            lot,
+        });
+        sim.step();
+        choose(&mut sim, 0);
+        sim.run_secs(0.5);
+        assert_eq!(offered(&sim), None);
+        assert_eq!(kingdom(&sim), before);
+    }
+
+    #[test]
+    fn once_the_decree_is_chosen_the_planning_orders_are_accepted_again() {
+        let mut sim = after_winning(5);
+        rich_kingdom_with_a_full_power_bar(&mut sim);
+        choose(&mut sim, 0);
+        for (index, order) in planning_orders(&mut sim).iter().enumerate() {
+            let (before, after) = kingdom_change(&mut sim, order);
+            assert_ne!(after, before, "ordem {index}");
+        }
+    }
+
+    #[test]
+    fn a_decree_chosen_during_the_spoils_is_not_accepted() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut().resource_mut::<RoundState>().round = 5;
+        order_battle(&mut sim);
+        sim.run_until(60.0, |sim| {
+            if sim.resource::<WaveSchedule>().pending_units() == 0 {
+                kill_enemies(sim);
+            }
+            phase(sim) == RunPhase::Spoils
+        });
+        let options = offered(&sim);
+        assert!(options.is_some());
+        choose(&mut sim, 0);
+        assert_eq!(phase(&sim), RunPhase::Spoils);
+        assert_eq!(offered(&sim), options);
+        sim.run_until(5.0, |sim| {
+            sim.world_mut().write_message(ChooseFaction { option: 0 });
+            sim.world_mut().write_message(LeaveSpoils);
+            phase(sim) == RunPhase::Planning
+        });
+        sim.run_secs(0.5);
+        assert_eq!(offered(&sim), options);
+        assert_eq!(sim.resource::<Decrees>(), Decrees::default());
     }
 
     #[test]

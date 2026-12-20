@@ -4,6 +4,7 @@ use bevy::prelude::*;
 use crate::board::refinements::level_up;
 use crate::board::{Board, Lot};
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::decree_choice::PlanningOrders;
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::fusions::{
@@ -169,7 +170,7 @@ fn discard_hand(mut hand: ResMut<Hand>) {
 }
 
 pub(crate) fn reroll_hand(
-    mut requests: MessageReader<RerollHand>,
+    mut requests: PlanningOrders<RerollHand>,
     mut dealer: Dealer,
     loadout: Res<RunLoadout>,
     mut hand: ResMut<Hand>,
@@ -262,7 +263,7 @@ impl Kingdoms<'_, '_> {
 
 fn play_cards(
     balance: Res<Balance>,
-    mut requests: MessageReader<PlayCard>,
+    mut requests: PlanningOrders<PlayCard>,
     mut hand: ResMut<Hand>,
     mut kingdoms: Kingdoms,
     mut played: MessageWriter<CardPlayed>,
