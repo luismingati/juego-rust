@@ -9,6 +9,11 @@ bevy = "0.20.1"
 
 [features]
 dev = ["bevy/dynamic_linking"]
+sim = []
+
+[[example]]
+name = "balance_bot"
+required-features = ["sim"]
 
 [profile.dev]
 opt-level = 1

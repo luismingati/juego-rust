@@ -1,4 +1,5 @@
 use bevy::ecs::component::Mutable;
+use bevy::ecs::schedule::SingleThreadedExecutor;
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
@@ -39,14 +40,23 @@ impl Sim {
     }
 
     pub fn at_council() -> Self {
-        Self::assemble(Scenario::NewRun, |_| {}, false)
+        Self::assemble(Scenario::NewRun, |_| {}, false, false)
+    }
+
+    pub fn at_council_on_one_thread() -> Self {
+        Self::assemble(Scenario::NewRun, |_| {}, false, true)
     }
 
     pub fn build(scenario: Scenario, edit: impl FnOnce(&mut Balance)) -> Self {
-        Self::assemble(scenario, edit, true)
+        Self::assemble(scenario, edit, true, false)
     }
 
-    fn assemble(scenario: Scenario, edit: impl FnOnce(&mut Balance), skip_council: bool) -> Self {
+    fn assemble(
+        scenario: Scenario,
+        edit: impl FnOnce(&mut Balance),
+        skip_council: bool,
+        one_thread: bool,
+    ) -> Self {
         let mut balance = Balance::default();
         edit(&mut balance);
         let mut app = App::new();
@@ -58,6 +68,12 @@ impl Sim {
             app.insert_resource(SkipCouncilAtStart);
         }
         app.add_plugins(GameLogicPlugin { scenario });
+        if one_thread {
+            let mut schedules = app.world_mut().resource_mut::<Schedules>();
+            for (_, schedule) in schedules.iter_mut() {
+                schedule.set_executor(SingleThreadedExecutor::new());
+            }
+        }
         app.update();
         Self { app }
     }
