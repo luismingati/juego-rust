@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use bevy::prelude::*;
 
 use crate::board::influence::{kill_count, upgrade_boost};
@@ -7,7 +9,9 @@ use crate::cards::decrees::{Decree, Decrees};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::rounds::battle_report::BattleReport;
-use crate::units::combat::{Health, LastAttacker, despawn_dead};
+use crate::rounds::RunPhase;
+use crate::units::combat::{AttackCooldown, CombatStep, Health, LastAttacker, despawn_dead};
+use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
 use crate::units::{Team, Unit};
 use crate::world::map::TILE;
 
@@ -15,10 +19,18 @@ pub struct KillsPlugin;
 
 impl Plugin for KillsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<EnemyKilled>().add_systems(
-            FixedUpdate,
-            credit_kills.in_set(GameSet::Cleanup).before(despawn_dead),
-        );
+        app.init_resource::<Bloodthirst>()
+            .add_message::<EnemyKilled>()
+            .add_systems(OnEnter(RunPhase::Battle), calm_bloodthirst)
+            .add_systems(OnExit(RunPhase::Battle), calm_bloodthirst)
+            .add_systems(FixedUpdate, hasten_the_bloodthirsty.in_set(CombatStep::Resolve))
+            .add_systems(
+                FixedUpdate,
+                (credit_kills, (feed_bloodthirst, queue_mercy_blows))
+                    .chain()
+                    .in_set(GameSet::Cleanup)
+                    .before(despawn_dead),
+            );
     }
 }
 
@@ -102,6 +114,29 @@ pub fn bloodthirst_cadence(kills: u32, decrees: &Decrees, balance: &KillBalance)
     stacks * earned.min(balance.bloodthirst_max_cadence)
 }
 
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Bloodthirst {
+    kills: BTreeMap<Lot, u32>,
+}
+
+impl Bloodthirst {
+    pub fn kills(&self, lot: Lot) -> u32 {
+        self.kills.get(&lot).copied().unwrap_or(0)
+    }
+
+    pub fn feed(&mut self, lot: Lot, kills: u32) {
+        *self.kills.entry(lot).or_default() += kills;
+    }
+
+    pub fn is_calm(&self) -> bool {
+        self.kills.is_empty()
+    }
+}
+
+pub fn hastened(cooldown: f32, cadence: f32, dt: f32) -> f32 {
+    (cooldown - cadence * dt).max(0.0)
+}
+
 pub fn excess_damage(health: Health) -> f32 {
     (-health.current).max(0.0)
 }
@@ -153,6 +188,66 @@ pub fn credit_kills(
             count: kill_count(trophies, &balance.board.upgrades),
             excess: excess_damage(*health),
         });
+    }
+}
+
+fn feed_bloodthirst(mut kills: MessageReader<EnemyKilled>, mut thirst: ResMut<Bloodthirst>) {
+    for kill in kills.read() {
+        if let Some(lot) = kill.credit.lot() {
+            thirst.feed(lot, kill.count);
+        }
+    }
+}
+
+fn queue_mercy_blows(
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+    mut kills: MessageReader<EnemyKilled>,
+    mut queue: ResMut<DeathTriggerQueue>,
+) {
+    for kill in kills.read() {
+        let damage = mercy_damage(kill.excess, &decrees, &balance.kills);
+        if damage > 0.0 {
+            let blow = DeathTrigger::MercyBlow {
+                at: kill.position,
+                damage,
+                reach: balance.kills.mercy_blow_reach,
+                credit: kill.credit,
+            };
+            queue.push(blow, &balance.limits);
+        }
+    }
+}
+
+fn calm_bloodthirst(mut thirst: ResMut<Bloodthirst>) {
+    *thirst = Bloodthirst::default();
+}
+
+fn hasten_the_bloodthirsty(
+    time: Res<Time>,
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+    thirst: Res<Bloodthirst>,
+    mut troops: Query<(&SquadMember, &mut AttackCooldown)>,
+    mut towers: Query<(&BoardBuilding, &mut AttackCooldown), Without<SquadMember>>,
+) {
+    if thirst.is_calm() || !decrees.has(Decree::Bloodthirst) {
+        return;
+    }
+    let dt = time.delta_secs();
+    let cadence = |lot| bloodthirst_cadence(thirst.kills(lot), &decrees, &balance.kills);
+    let cooldowns = troops
+        .iter_mut()
+        .map(|(member, cooldown)| (member.lot, cooldown))
+        .chain(
+            towers
+                .iter_mut()
+                .map(|(building, cooldown)| (building.lot, cooldown)),
+        );
+    for (lot, mut cooldown) in cooldowns {
+        if cooldown.0 > 0.0 {
+            cooldown.0 = hastened(cooldown.0, cadence(lot), dt);
+        }
     }
 }
 
@@ -225,6 +320,13 @@ mod tests {
     }
 
     #[test]
+    fn a_hastened_cooldown_runs_down_faster_and_stops_at_zero() {
+        assert!((hastened(1.0, 0.5, 0.1) - 0.95).abs() < 1e-6);
+        assert_eq!(hastened(1.0, 0.0, 0.1), 1.0);
+        assert_eq!(hastened(0.02, 1.0, 0.1), 0.0);
+    }
+
+    #[test]
     fn the_mercy_blow_carries_only_the_damage_past_the_kill() {
         let b = KillBalance::default();
         let none = Decrees::default();
@@ -264,6 +366,7 @@ mod tests {
         use crate::core::sim::Sim;
         use crate::units::UnitKind;
         use crate::units::combat::{DamageScale, LastAttacker, Target};
+        use crate::units::decree_effects::DeathTriggerStats;
         use bevy::ecs::message::Messages;
 
         const LOT: Lot = Lot::new(1, 1);
@@ -373,6 +476,253 @@ mod tests {
             sim.edit::<Health>(martyr, |h| h.current = 0.0);
             assert_eq!(credits_within(&mut sim, 0.5), vec![KillCredit::Squad(LOT)]);
             assert!(!sim.is_alive(enemy));
+        }
+
+        fn thirsty_sim(decrees: &[Decree]) -> Sim {
+            let mut sim = Sim::with_balance(|b| {
+                b.kills.bloodthirst_cadence_per_kill = 1.0;
+                b.kills.bloodthirst_max_cadence = 1.0;
+                b.detection_radius = 0.0;
+            });
+            sim.world_mut().insert_resource(Decrees::with(decrees));
+            sim
+        }
+
+        fn feed_kill(sim: &mut Sim, killer: Entity) {
+            let prey = weak_enemy(sim, IVec2::new(20, 16), 1.0);
+            sim.world_mut().entity_mut(prey).insert(LastAttacker(killer));
+            sim.edit::<Health>(prey, |h| h.current = 0.0);
+            sim.step();
+        }
+
+        fn missing(sim: &Sim, unit: Entity) -> f32 {
+            let health = sim.get::<Health>(unit);
+            health.max - health.current
+        }
+
+        fn tough_enemy(sim: &mut Sim, tile: IVec2) -> Entity {
+            let enemy = weak_enemy(sim, tile, 1.0);
+            sim.edit::<Health>(enemy, |h| *h = Health::full(100_000.0));
+            enemy
+        }
+
+        fn troop_damage_in_ten_secs(decrees: &[Decree], kills: u32) -> f32 {
+            let mut sim = thirsty_sim(decrees);
+            let troop = squad_troop(&mut sim, LOT, IVec2::new(4, 4));
+            for _ in 0..kills {
+                feed_kill(&mut sim, troop);
+            }
+            let dummy = tough_enemy(&mut sim, IVec2::new(5, 4));
+            sim.world_mut().entity_mut(troop).insert(Target(dummy));
+            sim.run_secs(10.0);
+            missing(&sim, dummy)
+        }
+
+        #[test]
+        fn with_bloodthirst_a_squad_attacks_faster_after_a_kill() {
+            let calm = troop_damage_in_ten_secs(&[Decree::Bloodthirst], 0);
+            let thirsty = troop_damage_in_ten_secs(&[Decree::Bloodthirst], 1);
+            let undecreed = troop_damage_in_ten_secs(&[], 1);
+            assert!(calm > 0.0);
+            assert_eq!(undecreed, calm);
+            assert!(thirsty >= calm * 1.8, "{thirsty} vs {calm}");
+            assert!(thirsty <= calm * 2.2, "{thirsty} vs {calm}");
+        }
+
+        #[test]
+        fn the_bloodthirst_of_a_squad_does_not_hasten_another() {
+            let mut sim = thirsty_sim(&[Decree::Bloodthirst]);
+            let killer = idle_troop(&mut sim, OTHER, IVec2::new(3, 12));
+            feed_kill(&mut sim, killer);
+            let troop = squad_troop(&mut sim, LOT, IVec2::new(4, 4));
+            let dummy = tough_enemy(&mut sim, IVec2::new(5, 4));
+            sim.world_mut().entity_mut(troop).insert(Target(dummy));
+            sim.run_secs(10.0);
+            let calm = troop_damage_in_ten_secs(&[Decree::Bloodthirst], 0);
+            assert_eq!(missing(&sim, dummy), calm);
+        }
+
+        fn tower_damage_in_ten_secs(kills: u32) -> f32 {
+            let mut sim = thirsty_sim(&[Decree::Bloodthirst]);
+            let tile = board_tower(&mut sim, LOT);
+            let tower = sim
+                .world_mut()
+                .query_filtered::<Entity, With<TowerGun>>()
+                .single(sim.world())
+                .expect("one tower");
+            for _ in 0..kills {
+                feed_kill(&mut sim, tower);
+            }
+            let dummy = tough_enemy(&mut sim, tile + IVec2::new(3, 0));
+            sim.run_secs(10.0);
+            missing(&sim, dummy)
+        }
+
+        #[test]
+        fn bloodthirst_also_hastens_the_tower_that_killed() {
+            let calm = tower_damage_in_ten_secs(0);
+            let thirsty = tower_damage_in_ten_secs(1);
+            assert!(calm > 0.0);
+            assert!(thirsty >= calm * 1.7, "{thirsty} vs {calm}");
+        }
+
+        fn struck_down(sim: &mut Sim, decrees: &[Decree], bystanders: &[(IVec2, f32)]) -> Vec<f32> {
+            sim.world_mut().insert_resource(Decrees::with(decrees));
+            let troop = squad_troop(sim, LOT, IVec2::new(4, 4));
+            sim.world_mut().entity_mut(troop).insert(DamageScale(10.0));
+            let victim = weak_enemy(sim, IVec2::new(5, 4), 10.0);
+            let others: Vec<Entity> = bystanders
+                .iter()
+                .map(|(tile, health)| weak_enemy(sim, *tile, *health))
+                .collect();
+            sim.world_mut().entity_mut(troop).insert(Target(victim));
+            assert!(sim.run_until(3.0, |sim| !sim.is_alive(victim)));
+            sim.run_secs(0.2);
+            others
+                .into_iter()
+                .map(|enemy| match sim.is_alive(enemy) {
+                    true => sim.get::<Health>(enemy).current,
+                    false => 0.0,
+                })
+                .collect()
+        }
+
+        fn calm_sim() -> Sim {
+            Sim::with_balance(|b| b.detection_radius = 0.0)
+        }
+
+        #[test]
+        fn with_the_mercy_blow_a_big_hit_kills_two_weak_enemies_and_chains_on() {
+            let line = [
+                (IVec2::new(6, 4), 50.0),
+                (IVec2::new(7, 4), 50.0),
+                (IVec2::new(8, 4), 100.0),
+            ];
+            let mut sim = calm_sim();
+            let hit = sim.resource::<Balance>().warrior_combat.damage * 10.0;
+            assert_eq!(hit, 120.0);
+            assert_eq!(
+                struck_down(&mut sim, &[Decree::MercyBlow], &line),
+                vec![0.0, 0.0, 90.0]
+            );
+            let mut plain = calm_sim();
+            assert_eq!(struck_down(&mut plain, &[], &line), vec![50.0, 50.0, 100.0]);
+        }
+
+        #[test]
+        fn the_kills_of_a_mercy_blow_go_to_whoever_made_the_first_kill() {
+            let mut sim = calm_sim();
+            struck_down(&mut sim, &[Decree::MercyBlow], &[(IVec2::new(6, 4), 50.0)]);
+            assert_eq!(sim.resource::<Bloodthirst>().kills(LOT), 2);
+        }
+
+        #[test]
+        fn the_mercy_blow_does_not_reach_a_distant_enemy() {
+            let mut sim = calm_sim();
+            let reach = sim.resource::<Balance>().kills.mercy_blow_reach;
+            let far = IVec2::new(5 + (reach / TILE).ceil() as i32 + 2, 4);
+            assert_eq!(
+                struck_down(&mut sim, &[Decree::MercyBlow], &[(far, 50.0)]),
+                vec![50.0]
+            );
+        }
+
+        #[test]
+        fn mercy_blows_chain_within_the_reactions_allowed_per_step() {
+            let mut sim = Sim::with_balance(|b| {
+                b.detection_radius = 0.0;
+                b.limits.max_death_triggers_per_step = 2;
+            });
+            sim.world_mut()
+                .insert_resource(Decrees::with(&[Decree::MercyBlow]));
+            let doomed: Vec<Entity> = (0..8)
+                .map(|n| weak_enemy(&mut sim, IVec2::new(4 + n, 6), 10.0))
+                .collect();
+            let crowd: Vec<Entity> = (0..8)
+                .map(|n| weak_enemy(&mut sim, IVec2::new(4 + n, 7), 5.0))
+                .collect();
+            for enemy in doomed {
+                sim.edit::<Health>(enemy, |h| h.current = -20.0);
+            }
+            sim.step();
+            sim.step();
+            let dead = crowd.iter().filter(|enemy| !sim.is_alive(**enemy)).count();
+            assert_eq!(dead, 2);
+            sim.run_secs(1.0);
+            assert!(crowd.iter().all(|enemy| !sim.is_alive(*enemy)));
+            assert_eq!(sim.resource::<DeathTriggerStats>().peak_per_step, 2);
+        }
+
+        mod run {
+            use super::*;
+            use crate::board::influence::UpgradeKind;
+            use crate::rounds::{RunPhase, StartBattle, WaveEnemy};
+            use crate::units::Team;
+
+            fn battle_with(build: impl FnOnce(&mut Board)) -> Sim {
+                let mut sim = Sim::new_run();
+                sim.step();
+                build(&mut sim.world_mut().resource_mut::<Board>());
+                sim.step();
+                sim.world_mut().write_message(StartBattle);
+                sim.step();
+                sim.step();
+                assert_eq!(phase(&sim), RunPhase::Battle);
+                sim
+            }
+
+            fn phase(sim: &Sim) -> RunPhase {
+                *sim.world().resource::<State<RunPhase>>().get()
+            }
+
+            fn troop_of(sim: &mut Sim, lot: Lot) -> Entity {
+                sim.world_mut()
+                    .query::<(Entity, &Team, &SquadMember)>()
+                    .iter(sim.world())
+                    .find(|(_, team, member)| **team == Team::Player && member.lot == lot)
+                    .map(|(entity, ..)| entity)
+                    .expect("a troop of the lot")
+            }
+
+            fn wave(sim: &mut Sim) -> Vec<Entity> {
+                sim.world_mut()
+                    .query_filtered::<Entity, With<WaveEnemy>>()
+                    .iter(sim.world())
+                    .collect()
+            }
+
+            fn kill_by(sim: &mut Sim, enemy: Entity, killer: Entity) {
+                sim.world_mut()
+                    .entity_mut(enemy)
+                    .insert(LastAttacker(killer));
+                sim.edit::<Health>(enemy, |h| h.current = 0.0);
+                sim.step();
+            }
+
+            #[test]
+            fn the_bloodthirst_lasts_until_the_end_of_the_battle() {
+                let mut sim = battle_with(|_| {});
+                let troop = troop_of(&mut sim, LOT);
+                let enemies = wave(&mut sim);
+                kill_by(&mut sim, enemies[0], troop);
+                assert_eq!(sim.resource::<Bloodthirst>().kills(LOT), 1);
+                for enemy in enemies.into_iter().skip(1) {
+                    kill_by(&mut sim, enemy, troop);
+                }
+                assert!(sim.run_until(10.0, |sim| phase(sim) != RunPhase::Battle));
+                assert_eq!(sim.resource::<Bloodthirst>().kills(LOT), 0);
+            }
+
+            #[test]
+            fn with_trophies_the_same_kill_feeds_the_bloodthirst_twice() {
+                let mut sim = battle_with(|board| {
+                    board.place_upgrade(Lot::new(0, 1), UpgradeKind::Trophies);
+                });
+                let troop = troop_of(&mut sim, LOT);
+                let enemy = wave(&mut sim)[0];
+                kill_by(&mut sim, enemy, troop);
+                assert_eq!(sim.resource::<Bloodthirst>().kills(LOT), 2);
+            }
         }
     }
 }
