@@ -22,6 +22,11 @@ impl Plugin for BoardSpritesPlugin {
             )
                 .chain(),
         );
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("legendary-board")
+        {
+            app.add_systems(Update, run_legendary_board_demo);
+        }
     }
 }
 
@@ -101,6 +106,8 @@ const BADGE_HEIGHT: f32 = 50.0;
 const BADGE_PADDING: f32 = 54.0;
 const BADGE_CHAR_WIDTH: f32 = 14.5;
 const BADGE_CORNER_SCALE: f32 = 0.5;
+const BADGE_MAX_WIDTH: f32 = 1.25 * LOT_SIZE;
+const BADGE_MIN_FONT: f32 = 14.0;
 const LEGENDARY_TINT: Color = Color::srgb(0.86, 0.66, 1.0);
 const RIBBON_CAPS: [f32; 4] = [98.0, 0.0, 97.0, 0.0];
 
@@ -134,10 +141,12 @@ pub fn specialization_tag(specialization: Specialization) -> &'static str {
 
 pub fn board_badge(construction: Construction) -> Option<String> {
     let level = level_label(construction.level)?;
-    let headline = construction.legendary.map_or(level, Fusion::name);
+    if let Some(fusion) = construction.legendary {
+        return Some(fusion.name().to_string());
+    }
     Some(match construction.specialization {
-        Some(specialization) => format!("{headline} · {}", specialization_tag(specialization)),
-        None => headline.to_string(),
+        Some(specialization) => format!("{level} · {}", specialization_tag(specialization)),
+        None => level.to_string(),
     })
 }
 
@@ -152,12 +161,34 @@ fn badge_width(label: &str) -> f32 {
     BADGE_PADDING + label.chars().count() as f32 * BADGE_CHAR_WIDTH
 }
 
-fn badge_ribbon(asset_server: &AssetServer, label: &str, specialized: bool) -> Sprite {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BadgeLayout {
+    pub width: f32,
+    pub font: f32,
+}
+
+pub fn badge_layout(label: &str) -> BadgeLayout {
+    let natural = badge_width(label);
+    if natural <= BADGE_MAX_WIDTH {
+        return BadgeLayout {
+            width: natural,
+            font: BADGE_FONT,
+        };
+    }
+    let shrink = (BADGE_MAX_WIDTH - BADGE_PADDING) / (natural - BADGE_PADDING);
+    let font = (BADGE_FONT * shrink).max(BADGE_MIN_FONT);
+    BadgeLayout {
+        width: BADGE_PADDING + (natural - BADGE_PADDING) * font / BADGE_FONT,
+        font,
+    }
+}
+
+fn badge_ribbon(asset_server: &AssetServer, width: f32, specialized: bool) -> Sprite {
     let [left, top, right, bottom] = RIBBON_CAPS;
     let tint = if specialized { "purple" } else { "yellow" };
     Sprite {
         image: asset_server.load(format!("ui/ribbon_{tint}.png")),
-        custom_size: Some(Vec2::new(badge_width(label), BADGE_HEIGHT)),
+        custom_size: Some(Vec2::new(width, BADGE_HEIGHT)),
         image_mode: SpriteImageMode::Sliced(TextureSlicer {
             border: BorderRect {
                 min_inset: Vec2::new(left, top),
@@ -257,15 +288,16 @@ fn attach_board_building_sprites(
             let construction = building.construction;
             let specialized =
                 construction.specialization.is_some() || construction.legendary.is_some();
+            let layout = badge_layout(&label);
             entity.with_children(|badge| {
                 badge
                     .spawn((
-                        badge_ribbon(&asset_server, &label, specialized),
+                        badge_ribbon(&asset_server, layout.width, specialized),
                         Transform::from_translation(BADGE_OFFSET),
                     ))
                     .with_child((
                         Text2d::new(label),
-                        TextFont::from_font_size(BADGE_FONT),
+                        TextFont::from_font_size(layout.font),
                         TextColor(Color::WHITE),
                         Text2dShadow {
                             offset: Vec2::new(1.5, -1.5),
@@ -276,6 +308,36 @@ fn attach_board_building_sprites(
             });
         }
     }
+}
+
+const DEMO_FRAME: u32 = 30;
+
+fn run_legendary_board_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
+    use crate::board::influence::UpgradeKind;
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    let archery = Construction::specialized(ConstructionKind::Archery, Specialization::FireArrows);
+    board.place(
+        Lot::new(0, 0),
+        Construction {
+            legendary: Some(Fusion::EternalRain),
+            ..archery
+        },
+    );
+    board.place(Lot::new(1, 0), archery);
+    let barracks =
+        Construction::specialized(ConstructionKind::Barracks, Specialization::Berserkers);
+    board.place(
+        Lot::new(2, 0),
+        Construction {
+            legendary: Some(Fusion::IronFortress),
+            ..barracks
+        },
+    );
+    board.place_upgrade(Lot::new(0, 1), UpgradeKind::Lighthouse);
+    board.place_upgrade(Lot::new(2, 1), UpgradeKind::Wall);
 }
 
 #[cfg(test)]
@@ -364,6 +426,17 @@ mod tests {
     }
 
     #[test]
+    fn a_badge_never_spills_onto_the_neighbouring_lots_badge() {
+        let short = badge_layout("III · Fogo");
+        assert_eq!(short.font, BADGE_FONT);
+        assert!(short.width <= BADGE_MAX_WIDTH);
+        let long = badge_layout("Fortaleza de ferro");
+        assert_eq!(long.width, BADGE_MAX_WIDTH);
+        assert!(long.font < BADGE_FONT);
+        assert!(long.font >= BADGE_MIN_FONT);
+    }
+
+    #[test]
     fn a_transformed_building_shows_its_legendary_and_a_purple_tint() {
         let fire = Construction::specialized(ConstructionKind::Archery, Specialization::FireArrows);
         assert_eq!(building_tint(fire), Color::WHITE);
@@ -371,7 +444,7 @@ mod tests {
             legendary: Some(Fusion::EternalRain),
             ..fire
         };
-        assert_eq!(board_badge(rain).as_deref(), Some("Chuva eterna · Fogo"));
+        assert_eq!(board_badge(rain).as_deref(), Some("Chuva eterna"));
         assert_ne!(building_tint(rain), Color::WHITE);
         let fortress = Construction {
             legendary: Some(Fusion::IronFortress),
