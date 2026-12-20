@@ -55,6 +55,10 @@ impl Hunt {
     }
 }
 
+pub fn blocks_the_way(me: Vec2, ally: Vec2, foe: Vec2, range: f32) -> bool {
+    (ally - me).dot(foe - me) > 0.0 && ally.distance(foe) <= range
+}
+
 pub fn pick_target(
     from: Vec2,
     current: Option<(Entity, Vec2)>,
@@ -192,10 +196,9 @@ impl Battlefield<'_> {
         if gap <= range || gap > range + self.balance.queue_depth {
             return false;
         }
-        let ahead = (at - me.pos).normalize_or_zero();
         let touch = self.balance.unit_radius * 2.0 + QUEUE_CONTACT;
         self.spatial.within(me.pos, touch).iter().any(|n| {
-            n.team == me.team && n.entity != me.entity && (n.pos - me.pos).dot(ahead) > 0.0
+            n.team == me.team && n.entity != me.entity && blocks_the_way(me.pos, n.pos, at, range)
         })
     }
 
@@ -386,6 +389,16 @@ mod tests {
             Some(entity(1))
         );
         assert_eq!(pick_target(from, None, None, 96.0), None);
+    }
+
+    #[test]
+    fn only_an_ally_already_in_reach_of_the_foe_makes_us_wait() {
+        let me = Vec2::ZERO;
+        let foe = Vec2::new(400.0, 0.0);
+        let fighting = Vec2::new(40.0, 0.0);
+        assert!(!blocks_the_way(me, fighting, foe, 352.0));
+        assert!(blocks_the_way(me, fighting, foe, 360.0));
+        assert!(!blocks_the_way(me, Vec2::new(-40.0, 0.0), foe, 500.0));
     }
 
     #[test]

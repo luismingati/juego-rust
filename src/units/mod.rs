@@ -20,6 +20,7 @@ pub mod combat;
 pub mod damage_guard;
 pub mod decree_effects;
 pub mod formation;
+pub mod fx_budget;
 pub mod role;
 pub mod runner;
 pub mod separation;
