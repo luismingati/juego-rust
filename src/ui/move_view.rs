@@ -7,6 +7,7 @@ use crate::board::view::{
     BOARD_SPRITE_SCALE, ChooseLotHighlights, LotHighlights, PaintLotHighlights, construction_sprite,
 };
 use crate::board::{Board, ConstructionKind, Lot, lot_at};
+use crate::cards::decree_choice::DecreeChoice;
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::rounds::{RunPhase, battle_blocked};
@@ -188,6 +189,7 @@ fn drop_stale_grab(
     phase: Res<State<RunPhase>>,
     selection: Res<HandSelection>,
     board: Res<Board>,
+    decrees: Res<DecreeChoice>,
     mut grab: ResMut<MoveGrab>,
 ) {
     let Some(from) = grab.from else {
@@ -196,7 +198,7 @@ fn drop_stale_grab(
     let stale = *phase.get() != RunPhase::Planning
         || selection.0.is_some()
         || board.construction(from).is_none()
-        || battle_blocked(&board);
+        || battle_blocked(&board, &decrees);
     if stale {
         *grab = MoveGrab::default();
     }
@@ -215,8 +217,13 @@ fn cancel_move(
     }
 }
 
-fn can_grab(phase: RunPhase, selection: HandSelection, board: &Board) -> bool {
-    phase == RunPhase::Planning && selection.0.is_none() && !battle_blocked(board)
+fn can_grab(
+    phase: RunPhase,
+    selection: HandSelection,
+    board: &Board,
+    decrees: &DecreeChoice,
+) -> bool {
+    phase == RunPhase::Planning && selection.0.is_none() && !battle_blocked(board, decrees)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -226,11 +233,12 @@ fn grab_and_drop(
     phase: Res<State<RunPhase>>,
     selection: Res<HandSelection>,
     board: Res<Board>,
+    decrees: Res<DecreeChoice>,
     cursor: Cursor,
     mut grab: ResMut<MoveGrab>,
     mut moves: MessageWriter<MoveConstruction>,
 ) {
-    if !can_grab(*phase.get(), *selection, &board) {
+    if !can_grab(*phase.get(), *selection, &board, &decrees) {
         return;
     }
     let lot = cursor.lot(&board);

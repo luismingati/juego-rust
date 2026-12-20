@@ -47,6 +47,13 @@ Rodada = Planejamento → Batalha → Espólio
 - Escolha do inimigo: 2 facções para a próxima rodada, cada uma com composição e prêmio.
 - Nas rodadas 5 e 10 (elite) e 15 (chefe), a facção é fixa e não há escolha.
 
+**Escolha pós-elite**
+- Vencer a Onda de elite das rodadas 5 e 10 (eliminar a Onda; sobreviver só com Vazamento não conta) dá 1 Decreto grátis, escolhido entre 3.
+- Os 3 Decretos são diferentes entre si e podem repetir um que o jogador já tem: Decretos acumulam.
+- A escolha abre no Planejamento seguinte (rodadas 6 e 11), com as opções desvirando como a Mão, e a Batalha fica bloqueada até ela ser feita. O Decreto escolhido vale na hora.
+- As opções são sorteadas uma vez, ao vencer, e não mudam se a tela for reaberta.
+- Se houver também um Aprimoramento ou uma Especialização pendente, a tela mostra primeiro o Decreto, depois o Aprimoramento e por fim a Especialização.
+
 Matar o chefe dá vitória imediata.
 
 **Pausa**: Esc pausa a qualquer momento.

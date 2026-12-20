@@ -2,6 +2,7 @@ use bevy::asset::AssetId;
 use bevy::prelude::*;
 
 pub mod choice_view;
+pub mod decree_choice_view;
 pub mod decrees_view;
 pub mod end_screen;
 pub mod hand_reveal;
@@ -39,6 +40,7 @@ impl Plugin for UiPlugin {
             power_discard_view::PowerDiscardViewPlugin,
             speed_view::SpeedViewPlugin,
             choice_view::ChoiceViewPlugin,
+            decree_choice_view::DecreeChoiceViewPlugin,
         ));
     }
 }

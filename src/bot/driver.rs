@@ -11,6 +11,7 @@ use crate::bot::report::{RoundRecord, RunOutcome, RunRecord};
 use crate::bot::view::PlanningView;
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::CardId;
+use crate::cards::decree_choice::{ChooseDecree, DECREE_OPTIONS, DecreeChoice};
 use crate::cards::decrees::{Decrees, interest_cap};
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::{Hand, PlayCard, RerollHand};
@@ -274,7 +275,10 @@ impl BotRun {
     fn settle_choices(&mut self) {
         for _ in 0..MAX_CHOICES_PER_ROUND {
             let board = self.sim.resource::<Board>();
-            if let Some((lot, _, offered)) = pending_refinement(&board) {
+            if self.sim.resource::<DecreeChoice>().pending() {
+                let option = self.rng.below(DECREE_OPTIONS);
+                self.send(ChooseDecree { option });
+            } else if let Some((lot, _, offered)) = pending_refinement(&board) {
                 let refinement = offered[self.rng.below(offered.len())];
                 self.send(ChooseRefinement { lot, refinement });
             } else if let Some((lot, construction)) = pending_specialization(&board) {
@@ -338,6 +342,7 @@ impl BotRun {
 mod tests {
     use super::*;
     use crate::cards::CardId;
+    use crate::cards::decrees::Decree;
 
     fn config(policy: Policy, seed: u64) -> RunConfig {
         RunConfig {
@@ -449,6 +454,24 @@ mod tests {
             run.sim.resource::<PowerCharges>().remaining(&collection, 0),
             0
         );
+    }
+
+    #[test]
+    fn the_bot_picks_one_of_the_offered_decrees_before_the_battle() {
+        let mut run = BotRun::start(config(Policy::Greedy, 4));
+        advance_to(&mut run, RunPhase::Planning);
+        run.sim.world_mut().resource_mut::<Treasury>().gold = 0;
+        let options = [Decree::Fury, Decree::Usury, Decree::Martyrs];
+        run.sim
+            .world_mut()
+            .insert_resource(DecreeChoice::offering(options));
+        run.advance();
+        assert_eq!(phase(&run.sim), RunPhase::Battle);
+        assert!(!run.sim.resource::<DecreeChoice>().pending());
+        let active: Vec<(Decree, u32)> = run.sim.resource::<Decrees>().active().collect();
+        assert_eq!(active.len(), 1);
+        assert!(options.contains(&active[0].0));
+        assert_eq!(active[0].1, 1);
     }
 
     #[test]

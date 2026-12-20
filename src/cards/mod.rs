@@ -9,6 +9,7 @@ use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
 
 pub mod catalog;
+pub mod decree_choice;
 pub mod decrees;
 pub mod effects;
 pub mod fusions;
@@ -24,6 +25,7 @@ impl Plugin for CardsPlugin {
             hand::HandPlugin,
             powers::PowersPlugin,
             decrees::DecreesPlugin,
+            decree_choice::DecreeChoicePlugin,
             fusions::FusionsPlugin,
         ));
     }
@@ -514,12 +516,8 @@ pub fn validate_replacement(
     }
 }
 
-pub fn rarity_weights(balance: &CardBalance, after_elite: bool, pity: f32) -> RarityWeights {
-    let base = if after_elite {
-        balance.elite_offer_rarity
-    } else {
-        balance.offer_rarity
-    };
+pub fn rarity_weights(balance: &CardBalance, pity: f32) -> RarityWeights {
+    let base = balance.offer_rarity;
     let rare = (base.rare + pity).max(0.0);
     let common = (base.common - (rare - base.rare)).max(0.0);
     RarityWeights {
@@ -553,7 +551,6 @@ pub fn dealable_cards(kingdom: &Kingdom) -> Vec<CardId> {
 }
 
 pub struct Deal {
-    pub after_elite: bool,
     pub size: usize,
 }
 
@@ -567,7 +564,7 @@ pub fn deal_hand(
     let pool = dealable_cards(kingdom);
     let mut hand: Vec<CardId> = Vec::with_capacity(deal.size);
     for _ in 0..deal.size {
-        let rarity = roll_rarity(rarity_weights(balance, deal.after_elite, pity.points), rng);
+        let rarity = roll_rarity(rarity_weights(balance, pity.points), rng);
         let Some(card) = pick_card(&pool, &hand, rarity, kingdom.board, rng, balance) else {
             break;
         };
@@ -641,19 +638,16 @@ mod tests {
             &mut rng,
             &kingdom(board, &collection),
             &mut pity,
-            regular(false),
+            regular(),
             &b,
         )
     }
 
-    fn regular(after_elite: bool) -> Deal {
-        Deal {
-            after_elite,
-            size: HAND_SIZE,
-        }
+    fn regular() -> Deal {
+        Deal { size: HAND_SIZE }
     }
 
-    fn many_hands(board: &Board, after_elite: bool, b: &CardBalance) -> Vec<Vec<CardId>> {
+    fn many_hands(board: &Board, b: &CardBalance) -> Vec<Vec<CardId>> {
         let collection = CardCollection::default();
         let mut rng = GameRng::seeded(42);
         let mut pity = PityCounter::new(b);
@@ -663,7 +657,7 @@ mod tests {
                     &mut rng,
                     &kingdom(board, &collection),
                     &mut pity,
-                    regular(after_elite),
+                    regular(),
                     b,
                 )
             })
@@ -789,7 +783,7 @@ mod tests {
             },
             ..balance()
         };
-        let hands = many_hands(&board, true, &generous);
+        let hands = many_hands(&board, &generous);
         for fusion in Fusion::ALL {
             assert_eq!(appearances(&hands, fusion.card()), 0, "{fusion:?}");
         }
@@ -908,7 +902,7 @@ mod tests {
             validate_play(CardId::Forge, free, 1000, &kingdom(&full, &collection), &b),
             Err(Refusal::NoFreeLot)
         );
-        let hands = many_hands(&empty, false, &b);
+        let hands = many_hands(&empty, &b);
         assert_eq!(appearances(&hands, CardId::Graveyard), 0);
     }
 
@@ -1064,31 +1058,28 @@ mod tests {
     fn pity_shifts_chance_from_common_to_rare() {
         let b = balance();
         assert_eq!(
-            rarity_weights(&b, false, -5.0),
+            rarity_weights(&b, -5.0),
             RarityWeights {
                 common: 70.0,
                 uncommon: 30.0,
                 rare: 0.0
             }
         );
-        assert_eq!(rarity_weights(&b, true, 0.0), b.elite_offer_rarity);
     }
 
     #[test]
     fn hand_rarity_follows_the_balance() {
-        let hands = many_hands(&Board::starting(), false, &no_pity());
+        let hands = many_hands(&Board::starting(), &no_pity());
         assert!((rarity_share(&hands, Rarity::Common) - 0.65).abs() < 0.015);
         assert!((rarity_share(&hands, Rarity::Uncommon) - 0.30).abs() < 0.015);
         assert!((rarity_share(&hands, Rarity::Rare) - 0.05).abs() < 0.01);
-        let after_elite = many_hands(&Board::starting(), true, &no_pity());
-        assert!((rarity_share(&after_elite, Rarity::Rare) - 0.10).abs() < 0.01);
     }
 
     #[test]
     fn pity_counter_raises_rare_frequency() {
         let board = Board::starting();
-        let without = many_hands(&board, false, &no_pity());
-        let with = many_hands(&board, false, &balance());
+        let without = many_hands(&board, &no_pity());
+        let with = many_hands(&board, &balance());
         assert!(rarity_share(&with, Rarity::Rare) > rarity_share(&without, Rarity::Rare) + 0.01);
     }
 
@@ -1123,12 +1114,12 @@ mod tests {
                 Construction::at_level(ConstructionKind::Barracks, MAX_LEVEL),
             );
         }
-        let hands = many_hands(&biggest, false, &balance());
+        let hands = many_hands(&biggest, &balance());
         for card in [CardId::Expand, CardId::Barracks, CardId::Market] {
             assert_eq!(appearances(&hands, card), 0, "{card:?}");
         }
         let roomy = Board::starting();
-        let hands = many_hands(&roomy, false, &balance());
+        let hands = many_hands(&roomy, &balance());
         assert!(appearances(&hands, CardId::Expand) > 0);
     }
 
@@ -1146,13 +1137,13 @@ mod tests {
             Construction::at_level(ConstructionKind::Barracks, MAX_LEVEL),
         );
         assert_eq!(synergy_weight(CardId::Barracks, &maxed, &b), 1.0);
-        let boosted = appearances(&many_hands(&Board::starting(), false, &b), CardId::Barracks);
+        let boosted = appearances(&many_hands(&Board::starting(), &b), CardId::Barracks);
         let mut archery_only = Board::new(UVec2::new(3, 3));
         archery_only.place(
             archery_only.center(),
             Construction::new(ConstructionKind::Archery),
         );
-        let plain = appearances(&many_hands(&archery_only, false, &b), CardId::Barracks);
+        let plain = appearances(&many_hands(&archery_only, &b), CardId::Barracks);
         assert!(boosted as f32 > plain as f32 * 1.3, "{boosted} vs {plain}");
     }
 
@@ -1174,7 +1165,7 @@ mod tests {
             &mut rng,
             &kingdom(&board, &collection),
             &mut pity,
-            regular(false),
+            regular(),
             &commons_only,
         );
         assert_eq!(pity.points, -97.0);

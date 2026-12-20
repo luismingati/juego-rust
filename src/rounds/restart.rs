@@ -99,6 +99,8 @@ mod tests {
     use super::*;
     use crate::board::{Construction, ConstructionKind, Lot};
     use crate::buildings::BuildingKind;
+    use crate::cards::decree_choice::DecreeChoice;
+    use crate::cards::decrees::Decree;
     use crate::cards::effects::PlayerCards;
     use crate::cards::{CardCollection, CardId};
     use crate::core::sim::Sim;
@@ -117,6 +119,7 @@ mod tests {
         occupied: usize,
         treasury: Treasury,
         cards: CardCollection,
+        decree_choice: DecreeChoice,
         round: u32,
         phase: RunPhase,
         pause: PauseState,
@@ -153,6 +156,7 @@ mod tests {
             occupied,
             treasury: sim.resource::<Treasury>(),
             cards: sim.world().resource::<PlayerCards>().collection.clone(),
+            decree_choice: sim.resource::<DecreeChoice>(),
             round: sim.resource::<RoundState>().round,
             phase: *sim.world().resource::<State<RunPhase>>().get(),
             pause: *sim.world().resource::<State<PauseState>>().get(),
@@ -194,6 +198,8 @@ mod tests {
         sim.spawn_enemy(UnitKind::Warrior, IVec2::new(16, 10));
         sim.world_mut().resource_mut::<Treasury>().gold = 999;
         sim.world_mut().resource_mut::<RoundState>().round = 7;
+        sim.world_mut()
+            .insert_resource(DecreeChoice::offering(Decree::ALL[..3].try_into().unwrap()));
         sim.world_mut().resource_mut::<RunStats>().enemies_killed = 12;
     }
 

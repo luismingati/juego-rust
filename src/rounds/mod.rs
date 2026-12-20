@@ -6,6 +6,7 @@ use crate::board::refinements::refined_interest_cap;
 use crate::board::{Board, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::decree_choice::DecreeChoice;
 use crate::cards::decrees::{Decrees, interest_cap};
 use crate::cards::fusions::Fusion;
 use crate::cards::powers::UsePower;
@@ -424,16 +425,17 @@ pub fn begin_spoils(
     round.spoils_left = rounds.spoils_secs;
 }
 
-pub fn battle_blocked(board: &Board) -> bool {
-    pending_decision(board).is_some()
+pub fn battle_blocked(board: &Board, decrees: &DecreeChoice) -> bool {
+    pending_decision(board, decrees).is_some()
 }
 
 fn start_battle(
     mut requests: MessageReader<StartBattle>,
     board: Res<Board>,
+    decrees: Res<DecreeChoice>,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
-    if requests.read().count() > 0 && !battle_blocked(&board) {
+    if requests.read().count() > 0 && !battle_blocked(&board, &decrees) {
         next.set(RunPhase::Battle);
     }
 }
