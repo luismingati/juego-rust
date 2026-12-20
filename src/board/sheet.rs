@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::influence::{
-    AreaShape, UpgradeBalance, UpgradeKind, area_lots, upgrade_boost, upgrade_sources,
+    AreaShape, UpgradeBalance, UpgradeKind, area_lots, kill_count, upgrade_boost, upgrade_sources,
 };
 use crate::board::levels::Specialization;
 use crate::board::refinements::{
@@ -18,6 +18,7 @@ use crate::economy::hoard::{mercenary_bonus, pay_troops};
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::{RelicId, loadout_effects};
 use crate::units::UnitKind;
+use crate::units::kills::{KillBalance, bloodthirst_cadence};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum LotSheet {
@@ -63,10 +64,23 @@ pub fn lot_sheet(
     loadout: &RunLoadout,
     gold: u32,
 ) -> Option<LotSheet> {
+    battle_lot_sheet(board, decrees, lot, balance, loadout, gold, 0)
+}
+
+pub fn battle_lot_sheet(
+    board: &Board,
+    decrees: &Decrees,
+    lot: Lot,
+    balance: &Balance,
+    loadout: &RunLoadout,
+    gold: u32,
+    kills: u32,
+) -> Option<LotSheet> {
     upgrade_sheet(board, lot, &balance.board.upgrades)
         .map(LotSheet::Upgrade)
         .or_else(|| {
-            building_sheet(board, decrees, lot, balance, loadout, gold).map(LotSheet::Building)
+            battle_building_sheet(board, decrees, lot, balance, loadout, gold, kills)
+                .map(LotSheet::Building)
         })
 }
 
@@ -82,6 +96,7 @@ pub enum SheetAttribute {
     Regen,
     Revives,
     Bounty,
+    KillCount,
     ArrowDamage,
     Healing,
     LeaderHealth,
@@ -89,6 +104,8 @@ pub enum SheetAttribute {
     DamagePerLoss,
     DeathBlast,
     DeathHeal,
+    CadencePerKill,
+    KillCadence,
     HoardWeight,
 }
 
@@ -104,6 +121,7 @@ impl SheetAttribute {
             Self::Regen => "Regeneração",
             Self::Revives => "Retornos",
             Self::Bounty => "Ouro por abate",
+            Self::KillCount => "Abates",
             Self::ArrowDamage => "Dano de flechas",
             Self::Healing => "Cura",
             Self::LeaderHealth => "Vida do líder",
@@ -111,6 +129,8 @@ impl SheetAttribute {
             Self::DamagePerLoss => "Dano por baixa",
             Self::DeathBlast => "Explosão na morte",
             Self::DeathHeal => "Cura na morte",
+            Self::CadencePerKill => "Cadência por abate",
+            Self::KillCadence => "Cadência acumulada",
             Self::HoardDamage => "Dano do ouro guardado",
             Self::HoardWeight => "Ouro guardado",
         }
@@ -127,8 +147,10 @@ impl SheetAttribute {
             | Self::LeaderHealth
             | Self::WoundedDamage
             | Self::DamagePerLoss
+            | Self::CadencePerKill
+            | Self::KillCadence
             | Self::HoardDamage => percent(total),
-            Self::HoardWeight => format!("×{}", total.round() as i32),
+            Self::KillCount | Self::HoardWeight => format!("×{}", total.round() as i32),
             Self::Regen => format!("+{}/s", total.round() as i32),
             Self::ArrowDamage => format!("-{}%", (total * 100.0).round() as i32),
             Self::DeathBlast | Self::DeathHeal => format!("{}", total.round() as i32),
@@ -149,6 +171,7 @@ fn upgrade_attribute(kind: UpgradeKind) -> SheetAttribute {
         UpgradeKind::Workshop => SheetAttribute::Cadence,
         UpgradeKind::Lighthouse => SheetAttribute::Range,
         UpgradeKind::Treasury => SheetAttribute::Bounty,
+        UpgradeKind::Trophies => SheetAttribute::KillCount,
         UpgradeKind::Vault => SheetAttribute::HoardWeight,
     }
 }
@@ -353,6 +376,26 @@ fn add_decrees(list: &mut EffectList, decrees: &Decrees, troop: UnitKind) {
     }
 }
 
+fn kills_enemies(kind: ConstructionKind) -> bool {
+    kind == ConstructionKind::Tower || kind.troop().is_some_and(|troop| troop != UnitKind::Monk)
+}
+
+fn add_bloodthirst(list: &mut EffectList, decrees: &Decrees, kills: u32, balance: &KillBalance) {
+    let name = Decree::Bloodthirst.name();
+    for _ in 0..decrees.count(Decree::Bloodthirst) {
+        list.add(SheetAttribute::CadencePerKill, name, None);
+    }
+    list.set_total(
+        SheetAttribute::CadencePerKill,
+        bloodthirst_cadence(1, decrees, balance),
+    );
+    let built_up = bloodthirst_cadence(kills, decrees, balance);
+    if built_up > 0.0 {
+        list.add(SheetAttribute::KillCadence, name, None);
+        list.set_total(SheetAttribute::KillCadence, built_up);
+    }
+}
+
 fn add_hoard(list: &mut EffectList, decrees: &Decrees, vaults: u32, gold: u32, balance: &Balance) {
     for _ in 0..decrees.count(Decree::Mercenaries) {
         list.add(
@@ -431,6 +474,10 @@ fn fill_totals(
         (SheetAttribute::Revives, boost.revives as f32),
         (SheetAttribute::Bounty, boost.bounty as f32),
         (
+            SheetAttribute::KillCount,
+            kill_count(boost.trophies, &balance.board.upgrades) as f32,
+        ),
+        (
             SheetAttribute::ArrowDamage,
             arrow_reduction(board, lot, &balance.board.refinements),
         ),
@@ -482,6 +529,18 @@ pub fn building_sheet(
     loadout: &RunLoadout,
     gold: u32,
 ) -> Option<BuildingSheet> {
+    battle_building_sheet(board, decrees, lot, balance, loadout, gold, 0)
+}
+
+pub fn battle_building_sheet(
+    board: &Board,
+    decrees: &Decrees,
+    lot: Lot,
+    balance: &Balance,
+    loadout: &RunLoadout,
+    gold: u32,
+    kills: u32,
+) -> Option<BuildingSheet> {
     let construction = board.construction(lot)?;
     let mut list = EffectList::default();
     if let Some(troop) = construction.kind.troop() {
@@ -490,6 +549,9 @@ pub fn building_sheet(
         add_decrees(&mut list, decrees, troop);
         add_hoard(&mut list, decrees, vaults, gold, balance);
         add_relics(&mut list, loadout, balance);
+    }
+    if kills_enemies(construction.kind) {
+        add_bloodthirst(&mut list, decrees, kills, &balance.kills);
     }
     add_upgrades(&mut list, board, lot, construction.kind);
     add_refinement(&mut list, construction.refinement.chosen());
@@ -546,6 +608,10 @@ pub fn upgrade_effect(kind: UpgradeKind, balance: &UpgradeBalance) -> String {
         UpgradeKind::Workshop => format!("{} de cadência", percent(balance.workshop_cadence)),
         UpgradeKind::Lighthouse => format!("{} de alcance", percent(balance.lighthouse_range)),
         UpgradeKind::Treasury => format!("+{} de ouro por abate", balance.treasury_bounty),
+        UpgradeKind::Trophies => match kill_count(1, balance) {
+            2 => "abates contam em dobro".to_string(),
+            count => format!("abates contam {count} vezes"),
+        },
         UpgradeKind::Vault => "ouro guardado conta em dobro".to_string(),
     }
 }
@@ -570,7 +636,10 @@ pub fn benefits_from(construction: ConstructionKind, upgrade: UpgradeKind) -> bo
     match construction {
         ConstructionKind::Tower => matches!(
             upgrade,
-            UpgradeKind::Forge | UpgradeKind::Workshop | UpgradeKind::Lighthouse
+            UpgradeKind::Forge
+                | UpgradeKind::Workshop
+                | UpgradeKind::Lighthouse
+                | UpgradeKind::Trophies
         ),
         kind => kind.troop().is_some(),
     }
@@ -986,6 +1055,100 @@ mod tests {
         assert_eq!(barracks.effects.len(), 4);
     }
 
+    fn kill_board() -> Board {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place(
+            Lot::new(0, 0),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.place(Lot::new(1, 0), Construction::new(ConstructionKind::Tower));
+        board.place(
+            Lot::new(2, 2),
+            Construction::new(ConstructionKind::Monastery),
+        );
+        board
+    }
+
+    #[test]
+    fn bloodthirst_shows_its_cadence_per_kill_on_squads_that_fight_and_on_towers() {
+        let board = kill_board();
+        let decrees = decreed(&[Decree::Bloodthirst, Decree::Bloodthirst]);
+        let balance = Balance::default();
+        let lines = |lot| {
+            building_sheet(&board, &decrees, lot, &balance, &RunLoadout::default(), 0)
+                .expect("sheet")
+                .effect_lines()
+        };
+        let thirst = vec!["Cadência por abate +8% Sede de sangue ×2"];
+        assert_eq!(lines(Lot::new(0, 0)), thirst);
+        assert_eq!(lines(Lot::new(1, 0)), thirst);
+        assert!(lines(Lot::new(2, 2)).is_empty());
+    }
+
+    #[test]
+    fn trophies_show_the_doubled_kills_with_their_origin() {
+        let mut board = kill_board();
+        board.place_upgrade(Lot::new(2, 0), UpgradeKind::Trophies);
+        let balance = Balance::default();
+        for lot in [Lot::new(0, 0), Lot::new(1, 0)] {
+            let sheet = building_sheet(
+                &board,
+                &Decrees::default(),
+                lot,
+                &balance,
+                &RunLoadout::default(),
+                0,
+            )
+            .expect("sheet");
+            assert_eq!(sheet.effect_lines(), vec!["Abates ×2 Troféus"]);
+            assert_eq!(sheet.source_lots(), vec![Lot::new(2, 0)]);
+        }
+    }
+
+    #[test]
+    fn in_battle_the_sheet_shows_the_cadence_the_bloodthirst_has_built_up() {
+        let board = kill_board();
+        let balance = Balance::default();
+        let thirsty = decreed(&[Decree::Bloodthirst]);
+        let lot = Lot::new(0, 0);
+        let lines = |decrees: &Decrees, kills| {
+            battle_lot_sheet(
+                &board,
+                decrees,
+                lot,
+                &balance,
+                &RunLoadout::default(),
+                0,
+                kills,
+            )
+            .expect("sheet")
+            .lines()
+        };
+        assert_eq!(
+            lines(&thirsty, 5),
+            vec![
+                "Quartel · Nível 1",
+                "Cadência por abate +4% Sede de sangue",
+                "Cadência acumulada +20% Sede de sangue",
+            ]
+        );
+        assert_eq!(
+            lines(&thirsty, 100)[2],
+            "Cadência acumulada +60% Sede de sangue"
+        );
+        assert_eq!(lines(&thirsty, 0).len(), 2);
+        assert_eq!(
+            lines(&Decrees::default(), 5),
+            vec!["Quartel · Nível 1", "sem efeitos recebidos"]
+        );
+        assert_eq!(
+            lot_sheet(&board, &thirsty, lot, &balance, &RunLoadout::default(), 0)
+                .expect("sheet")
+                .lines(),
+            lines(&thirsty, 0)
+        );
+    }
+
     #[test]
     fn the_tower_only_lists_attack_upgrades_and_no_decrees() {
         let mut board = Board::new(UVec2::new(3, 3));
@@ -1236,6 +1399,7 @@ mod tests {
                 "+25% de cadência",
                 "+25% de alcance",
                 "+2 de ouro por abate",
+                "abates contam em dobro",
                 "ouro guardado conta em dobro",
             ]
         );
@@ -1252,7 +1416,8 @@ mod tests {
             vec![
                 UpgradeKind::Forge,
                 UpgradeKind::Workshop,
-                UpgradeKind::Lighthouse
+                UpgradeKind::Lighthouse,
+                UpgradeKind::Trophies
             ]
         );
         assert!(!benefits_from(ConstructionKind::House, UpgradeKind::Forge));

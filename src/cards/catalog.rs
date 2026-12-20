@@ -260,6 +260,13 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
     )
     .marked(Archetype::Kill),
     upgrade(
+        CardId::Trophies,
+        UpgradeKind::Trophies,
+        Uncommon,
+        "Abates das construções na Linha contam em dobro",
+    )
+    .marked(Archetype::Kill),
+    upgrade(
         CardId::Vault,
         UpgradeKind::Vault,
         Uncommon,
@@ -313,6 +320,20 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "A primeira tropa de cada Esquadrão tem vida em dobro",
     ),
     decree(CardId::Usury, Uncommon, "Usura", "Teto de Juros maior").marked(Archetype::Gold),
+    decree(
+        CardId::Bloodthirst,
+        Uncommon,
+        "Sede de sangue",
+        "Cada abate dá +4% de cadência ao Esquadrão que matou até o fim da Batalha",
+    )
+    .marked(Archetype::Kill),
+    decree(
+        CardId::MercyBlow,
+        Rare,
+        "Golpe de misericórdia",
+        "O dano que sobra de um abate passa para o inimigo mais próximo",
+    )
+    .marked(Archetype::Kill),
     decree(
         CardId::Mercenaries,
         Uncommon,

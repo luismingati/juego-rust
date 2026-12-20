@@ -1,7 +1,9 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
+use crate::board::Lot;
 use crate::board::influence::{UpgradeBoost, boosted};
+use crate::board::squads::SquadMember;
 use crate::cards::powers::{WarCryBuff, damage_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
@@ -146,6 +148,7 @@ pub struct UnitDied {
     pub team: Team,
     pub kind: UnitKind,
     pub position: Vec2,
+    pub lot: Option<Lot>,
 }
 
 pub fn are_enemies(a: Team, b: Team) -> bool {
@@ -292,10 +295,17 @@ pub fn apply_strikes(
 
 pub fn despawn_dead(
     mut commands: Commands,
-    dead: Query<(Entity, &Health, &Team, &UnitKind, &Transform)>,
+    dead: Query<(
+        Entity,
+        &Health,
+        &Team,
+        &UnitKind,
+        &Transform,
+        Option<&SquadMember>,
+    )>,
     mut deaths: MessageWriter<UnitDied>,
 ) {
-    for (entity, health, team, kind, transform) in &dead {
+    for (entity, health, team, kind, transform, member) in &dead {
         if !health.is_dead() {
             continue;
         }
@@ -304,6 +314,7 @@ pub fn despawn_dead(
             team: *team,
             kind: *kind,
             position: transform.translation.truncate(),
+            lot: member.map(|member| member.lot),
         });
         commands.entity(entity).despawn();
     }
