@@ -141,8 +141,11 @@ pub struct RoundBalance {
     pub spoils_secs: f32,
     pub leak_per_point: f32,
     pub interest_step: u32,
-    pub red_reward_gold: u32,
-    pub yellow_reward_gold: u32,
+    pub small_reward_gold: u32,
+    pub large_reward_gold: u32,
+    pub reward_repair_fraction: f32,
+    pub first_trait_round: u32,
+    pub two_trait_round: u32,
     pub reward_gold_per_round: u32,
 }
 
@@ -154,8 +157,11 @@ impl Default for RoundBalance {
             spoils_secs: 6.0,
             leak_per_point: 15.0,
             interest_step: 10,
-            red_reward_gold: 10,
-            yellow_reward_gold: 20,
+            small_reward_gold: 10,
+            large_reward_gold: 20,
+            reward_repair_fraction: 0.4,
+            first_trait_round: 3,
+            two_trait_round: 9,
             reward_gold_per_round: 2,
         }
     }
