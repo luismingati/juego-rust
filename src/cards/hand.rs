@@ -283,6 +283,8 @@ fn play_cards(
 mod tests {
     use super::*;
     use crate::board::{Construction, ConstructionKind, MAX_SIZE, squads::SquadMember};
+    use crate::cards::Rarity;
+    use crate::cards::decrees::Decree;
     use crate::core::sim::Sim;
     use crate::rounds::StartBattle;
     use crate::units::{Team, UnitKind};
@@ -334,6 +336,32 @@ mod tests {
             .iter(sim.world())
             .filter(|(k, t, m)| **k == kind && **t == Team::Player && m.lot == lot)
             .count()
+    }
+
+    #[test]
+    fn the_hand_of_a_run_weighs_the_archetypes_of_the_active_decrees() {
+        let mut sim = planning_sim();
+        sim.world_mut()
+            .resource_mut::<Balance>()
+            .cards
+            .archetype_weight = 1e9;
+        sim.world_mut()
+            .insert_resource(Decrees::with(&[Decree::Martyrs]));
+        set_gold(&mut sim, 1_000_000);
+        let mut with_uncommons = 0;
+        for _ in 0..40 {
+            send(&mut sim, RerollHand);
+            let hand: Vec<CardId> = sim.resource::<Hand>().cards().collect();
+            if hand
+                .iter()
+                .any(|card| card.def().rarity == Rarity::Uncommon)
+            {
+                with_uncommons += 1;
+                let deadly = [CardId::BloodPact, CardId::Martyrs];
+                assert!(hand.iter().any(|card| deadly.contains(card)), "{hand:?}");
+            }
+        }
+        assert!(with_uncommons > 10);
     }
 
     #[test]

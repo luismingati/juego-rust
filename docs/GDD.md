@@ -147,7 +147,16 @@ Matar o chefe dá vitória imediata.
 
 **Sorteio da Mão**
 - A raridade é sorteada por carta, com um contador de azar escondido que garante raras de tempos em tempos.
-- Cartas que combinam com o Tabuleiro atual pesam mais.
+- Uma construção que já está no Tabuleiro e ainda pode subir de nível pesa o dobro.
+- Cada carta pode ter a marca de um Arquétipo: Morte, Abate, Cura ou Ouro. A marca não aparece para o jogador.
+  - Morte: Pacto de sangue, Morte explosiva, Mártires e Cemitério.
+  - Abate: Espólio de guerra e Tesouraria.
+  - Cura: Monastério, Altar e Cura divina.
+  - Ouro: Mercado e Usura.
+- O jogador tem um Arquétipo quando tem uma carta dele: construção ou Melhoria no Tabuleiro, Decreto ativo ou Poder num espaço.
+- Cartas de um Arquétipo que o jogador tem pesam o dobro. Os dois pesos se multiplicam: um Monastério no Tabuleiro faz a carta Monastério pesar 4 vezes.
+- O peso de Arquétipo vale também para o Decreto de prêmio do Espólio e para as 3 opções de Decreto depois da Onda de elite.
+- O peso muda só a chance entre cartas da mesma raridade; a chance de cada raridade não muda.
 - Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia.
 - As raridades sorteadas são Comum, Incomum e Rara. A Lendária fica fora do sorteio e do contador de azar e só sai por Fusão (ver [ADR 0001](adr/0001-lendaria-so-por-fusao.md)).
 

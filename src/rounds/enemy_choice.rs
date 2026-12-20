@@ -2,13 +2,14 @@ use bevy::prelude::*;
 
 use crate::board::Board;
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::archetypes::{Archetypes, owned_archetypes};
 use crate::cards::decree_choice::draw_decree;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, castle_wounded, deal_new_hand};
 use crate::cards::{CardId, Kingdom, Rarity, card_def, dealable_cards};
-use crate::core::balance::Balance;
+use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::rounds::traits::{TraitBalance, WaveTraits, draw_traits, fixed_wave_traits};
@@ -191,8 +192,8 @@ pub fn reward_at_delivery(
     }
 }
 
-pub fn draw_reward_decree(rng: &mut GameRng) -> Decree {
-    draw_decree(&Decree::ALL, rng).unwrap_or(Decree::ALL[0])
+pub fn draw_reward_decree(owned: Archetypes, balance: &CardBalance, rng: &mut GameRng) -> Decree {
+    draw_decree(&Decree::ALL, owned, balance, rng).unwrap_or(Decree::ALL[0])
 }
 
 fn shuffled<const N: usize>(mut items: [usize; N], rng: &mut GameRng) -> [usize; N] {
@@ -352,7 +353,10 @@ fn deliver_reward(
                 }
             }
         }
-        FactionReward::FreeDecree => decrees.enact(draw_reward_decree(&mut rng)),
+        FactionReward::FreeDecree => {
+            let owned = owned_archetypes(&board, &decrees, &cards.collection);
+            decrees.enact(draw_reward_decree(owned, &balance.cards, &mut rng));
+        }
         FactionReward::FreeExpansion => {
             board.expand();
         }
@@ -363,6 +367,8 @@ fn deliver_reward(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::{Construction, ConstructionKind, Lot};
+    use crate::cards::archetypes::Archetype;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::economy::bounty::RoundGold;
@@ -577,8 +583,31 @@ mod tests {
     }
 
     #[test]
+    fn the_reward_decree_of_an_owned_archetype_comes_more_often() {
+        let cards = CardBalance::default();
+        let death_share = |owned: Archetypes| {
+            let mut rng = GameRng::seeded(42);
+            let deadly = (0..20_000)
+                .map(|_| draw_reward_decree(owned, &cards, &mut rng))
+                .filter(|decree| {
+                    matches!(
+                        decree,
+                        Decree::BloodPact | Decree::ExplosiveDeath | Decree::Martyrs
+                    )
+                })
+                .count();
+            deadly as f32 / 20_000.0
+        };
+        assert!((death_share(Archetypes::default()) - 3.0 / 8.0).abs() < 0.015);
+        let owning = death_share(Archetypes::with(&[Archetype::Death]));
+        assert!((owning - 6.0 / 11.0).abs() < 0.015, "{owning}");
+    }
+
+    #[test]
     fn the_reward_decree_is_any_decree_and_the_same_for_the_same_seed() {
-        let draw = |seed| draw_reward_decree(&mut GameRng::seeded(seed));
+        let cards = CardBalance::default();
+        let draw =
+            |seed| draw_reward_decree(Archetypes::default(), &cards, &mut GameRng::seeded(seed));
         assert_eq!(draw(3), draw(3));
         let mut drawn: Vec<Decree> = (0..400).map(draw).collect();
         drawn.sort_by_key(|decree| *decree as u8);
@@ -904,6 +933,22 @@ mod tests {
         let after: u32 = sim.resource::<Decrees>().active().map(|(_, n)| n).sum();
         assert_eq!(after, before + 1);
         assert_eq!(sim.resource::<Treasury>().gold, gold);
+    }
+
+    #[test]
+    fn the_free_decree_reward_follows_the_archetypes_of_the_kingdom() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut()
+            .resource_mut::<Balance>()
+            .cards
+            .archetype_weight = 1e9;
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(Lot::new(0, 0), Construction::new(ConstructionKind::Market));
+        reach_spoils(&mut sim, 1);
+        choose_with_reward(&mut sim, FactionReward::FreeDecree);
+        assert_eq!(sim.resource::<Decrees>(), Decrees::with(&[Decree::Usury]));
     }
 
     #[test]
