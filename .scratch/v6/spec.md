@@ -1,6 +1,6 @@
 # Spec v6: Batalha em escala (Formação, Grito e IA simples)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
