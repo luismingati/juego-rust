@@ -304,7 +304,7 @@ mod tests {
             let mut victim = sim.world_mut().entity_mut(enemy);
             victim.insert(LastAttacker(troop));
             if let Some(blow) = claim {
-                victim.insert(KillClaim(kill_credit(blow)));
+                victim.insert(KillClaim::new(kill_credit(blow)));
             }
             sim.edit::<Health>(enemy, |h| h.current = 0.0);
             sim.step();

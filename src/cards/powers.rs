@@ -296,7 +296,7 @@ fn damage_enemies_in_area(
             if slain(before, *health) {
                 commands
                     .entity(entity)
-                    .insert(KillClaim(kill_credit(Blow::Power)));
+                    .insert(KillClaim::new(kill_credit(Blow::Power)));
             }
         }
     }
