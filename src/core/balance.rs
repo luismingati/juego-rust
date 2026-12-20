@@ -316,7 +316,7 @@ impl Default for Balance {
             lineages: LineageBalance::default(),
             retarget_margin: 1.5 * TILE,
             separation_rate: 12.0,
-            runner_alarm_radius: 8.0 * TILE,
+            runner_alarm_radius: 10.0 * TILE,
             queue_depth: 1.5 * TILE,
             central_line: 8.5 * TILE,
             formation_half_gap: 1.5 * TILE,
