@@ -8,24 +8,20 @@ use crate::cards::powers::{WarCryBuff, speed_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::{Grid, tile_center, world_to_tile};
 use crate::game::GameSet;
+use crate::units::combat::in_range;
+use crate::world::map::TILE;
 use crate::world::sprites::{FrameAnimation, Sheet, YSort};
 
 pub mod ai;
-pub mod backline;
 pub mod battle_fx;
-pub mod clash;
 pub mod combat;
 pub mod damage_guard;
 pub mod decree_effects;
-pub mod enemy_ai;
-pub mod enemy_line;
-pub mod formation;
-pub mod fronts;
-pub mod interception;
-pub mod outflank;
 pub mod role;
 pub mod runner;
+pub mod separation;
 pub mod side;
+pub mod siege;
 pub mod spatial;
 pub mod troops;
 
@@ -33,16 +29,15 @@ pub struct UnitsPlugin;
 
 impl Plugin for UnitsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<clash::Engaged>().add_systems(
+        app.add_systems(
             FixedUpdate,
-            (plan_paths, follow_paths, clash::resolve_bodies)
+            (plan_paths, follow_paths, separation::separate_units)
                 .chain()
                 .in_set(GameSet::Movement),
         );
         app.add_plugins((
             combat::CombatPlugin,
             ai::AiPlugin,
-            enemy_ai::EnemyAiPlugin,
             troops::TroopsPlugin,
             decree_effects::DecreeEffectsPlugin,
             spatial::SpatialPlugin,
@@ -113,11 +108,34 @@ pub struct Facing {
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct MoveTarget(pub Vec2);
 
-#[derive(Component, Clone, Copy, Debug, PartialEq)]
-pub struct Pace(pub f32);
+const REPATH_DISTANCE: f32 = 24.0;
 
-pub fn paced_speed(own: f32, pace: Option<&Pace>) -> f32 {
-    pace.map_or(own, |pace| own.min(pace.0))
+pub fn needs_repath(current: Option<Vec2>, wanted: Vec2) -> bool {
+    current.is_none_or(|current| !in_range(current, wanted, REPATH_DISTANCE))
+}
+
+pub fn walk_into_range(
+    unit: &mut EntityCommands,
+    pos: Vec2,
+    goal: Vec2,
+    range: f32,
+    move_target: Option<Vec2>,
+) {
+    if in_range(pos, goal, range) {
+        if move_target.is_some() {
+            unit.remove::<(MoveTarget, Path)>();
+        }
+        return;
+    }
+    if needs_repath(move_target, goal) {
+        unit.insert(MoveTarget(goal));
+    }
+}
+
+pub fn stand_still(unit: &mut EntityCommands, move_target: Option<Vec2>) {
+    if move_target.is_some() {
+        unit.remove::<(MoveTarget, Path)>();
+    }
 }
 
 #[derive(Component, Clone, Debug, Default)]
@@ -202,7 +220,12 @@ pub fn passed_waypoint(pos: Vec2, waypoint: Vec2, intermediate: bool) -> bool {
     intermediate && pos.distance_squared(waypoint) <= WAYPOINT_SLACK * WAYPOINT_SLACK
 }
 
+const LINE_CLEARANCE: f32 = 0.3 * TILE;
+
 pub fn plan_waypoints(grid: &Grid, from: Vec2, target: Vec2) -> Option<Vec<Vec2>> {
+    if grid.clear_line(from, target, LINE_CLEARANCE) {
+        return Some(vec![target]);
+    }
     let start = world_to_tile(from);
     let wanted = world_to_tile(target);
     let goal = grid.nearest_free(wanted)?;
@@ -241,7 +264,6 @@ fn follow_paths(
     mut commands: Commands,
     time: Res<Time>,
     balance: Res<Balance>,
-    engaged: Res<clash::Engaged>,
     mut query: Query<(
         Entity,
         &UnitKind,
@@ -250,14 +272,10 @@ fn follow_paths(
         &mut Facing,
         Option<&WarCryBuff>,
         Option<&UpgradeBoost>,
-        Option<&Pace>,
     )>,
 ) {
-    for (entity, kind, mut path, mut transform, mut facing, buff, boost, pace) in &mut query {
-        let speed = paced_speed(balance.unit(*kind).speed, pace)
-            * speed_factor(buff)
-            * upgrade_speed_factor(boost)
-            * clash::stride_factor(&engaged, entity, &balance.clash);
+    for (entity, kind, mut path, mut transform, mut facing, buff, boost) in &mut query {
+        let speed = balance.unit(*kind).speed * speed_factor(buff) * upgrade_speed_factor(boost);
         let mut budget = speed * time.delta_secs();
         let mut pos = transform.translation.truncate();
         let start = pos;
@@ -542,6 +560,21 @@ mod tests {
             attack_anim(UnitKind::Warrior, up),
             UnitAnim::Attack(AimDir::Right)
         );
+    }
+
+    #[test]
+    fn repath_only_when_the_goal_moved_enough() {
+        assert!(needs_repath(None, Vec2::ZERO));
+        assert!(!needs_repath(Some(Vec2::new(5.0, 0.0)), Vec2::ZERO));
+        assert!(needs_repath(Some(Vec2::new(100.0, 0.0)), Vec2::ZERO));
+    }
+
+    #[test]
+    fn an_open_field_needs_no_detour() {
+        let grid = Grid::default();
+        let from = tile_center(IVec2::new(2, 3));
+        let to = tile_center(IVec2::new(20, 9)) + Vec2::new(7.0, -5.0);
+        assert_eq!(plan_waypoints(&grid, from, to), Some(vec![to]));
     }
 
     #[test]

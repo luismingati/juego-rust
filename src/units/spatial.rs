@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::game::GameSet;
 use crate::units::combat::Health;
+use crate::units::role::Role;
 use crate::units::{Team, Unit};
 use crate::world::map::TILE;
 
@@ -24,6 +25,7 @@ pub struct Neighbor {
     pub entity: Entity,
     pub pos: Vec2,
     pub team: Team,
+    pub role: Role,
 }
 
 #[derive(Resource, Clone, Debug)]
@@ -31,6 +33,7 @@ pub struct SpatialGrid {
     cell_size: f32,
     entries: Vec<Neighbor>,
     cells: HashMap<IVec2, Vec<usize>>,
+    occupied: Option<IRect>,
 }
 
 impl Default for SpatialGrid {
@@ -45,20 +48,61 @@ impl SpatialGrid {
             cell_size,
             entries: Vec::new(),
             cells: HashMap::new(),
+            occupied: None,
         }
     }
 
     pub fn rebuild(&mut self, units: impl IntoIterator<Item = Neighbor>) {
         self.entries.clear();
         self.cells.values_mut().for_each(Vec::clear);
+        self.occupied = None;
         for unit in units {
             let index = self.entries.len();
-            self.cells
-                .entry(self.cell_of(unit.pos))
-                .or_default()
-                .push(index);
+            let cell = self.cell_of(unit.pos);
+            self.cells.entry(cell).or_default().push(index);
             self.entries.push(unit);
+            self.occupied = Some(
+                self.occupied
+                    .map_or(IRect::from_corners(cell, cell), |area| {
+                        area.union_point(cell)
+                    }),
+            );
         }
+    }
+
+    pub fn nearest(
+        &self,
+        center: Vec2,
+        mut accept: impl FnMut(&Neighbor) -> bool,
+    ) -> Option<Neighbor> {
+        let area = self.occupied?;
+        let origin = self.cell_of(center);
+        let last_ring = (origin - area.min)
+            .abs()
+            .max((area.max - origin).abs())
+            .max_element();
+        let mut best: Option<(f32, usize)> = None;
+        for ring in 0..=last_ring {
+            let closest_possible = (ring - 1).max(0) as f32 * self.cell_size;
+            if best.is_some_and(|(d2, _)| d2 < closest_possible * closest_possible) {
+                break;
+            }
+            for index in ring_cells(origin, ring)
+                .filter_map(|cell| self.cells.get(&cell))
+                .flatten()
+                .copied()
+            {
+                let entry = &self.entries[index];
+                let d2 = entry.pos.distance_squared(center);
+                let better = best.is_none_or(|(best_d2, best_index)| {
+                    d2 < best_d2 || (d2 == best_d2 && index < best_index)
+                });
+                if better && accept(entry) {
+                    best = Some((d2, index));
+                }
+            }
+        }
+        best.map(|(_, index)| self.entries[index])
     }
 
     pub fn len(&self) -> usize {
@@ -101,15 +145,30 @@ impl SpatialGrid {
     }
 }
 
+fn ring_cells(origin: IVec2, ring: i32) -> impl Iterator<Item = IVec2> {
+    (-ring..=ring).flat_map(move |dy| {
+        let edge_row = dy.abs() == ring;
+        let step = if edge_row { 1 } else { (2 * ring).max(1) };
+        (-ring..=ring)
+            .step_by(step as usize)
+            .map(move |dx| origin + IVec2::new(dx, dy))
+    })
+}
+
 pub fn rebuild_spatial_grid(
     mut grid: ResMut<SpatialGrid>,
-    units: Query<(Entity, &Transform, &Team), (With<Unit>, With<Health>)>,
+    units: Query<(Entity, &Transform, &Team, Option<&Role>), (With<Unit>, With<Health>)>,
 ) {
-    grid.rebuild(units.iter().map(|(entity, transform, team)| Neighbor {
-        entity,
-        pos: transform.translation.truncate(),
-        team: *team,
-    }));
+    grid.rebuild(
+        units
+            .iter()
+            .map(|(entity, transform, team, role)| Neighbor {
+                entity,
+                pos: transform.translation.truncate(),
+                team: *team,
+                role: role.copied().unwrap_or_default(),
+            }),
+    );
 }
 
 #[cfg(test)]
@@ -128,6 +187,7 @@ mod tests {
             entity: entity(n),
             pos: Vec2::new(x, y),
             team: Team::Enemy,
+            role: Role::Common,
         }
     }
 
@@ -207,6 +267,77 @@ mod tests {
         let grid = grid_of(&[unit(1, 50.0 + MAX_DRIFT, 0.0)]);
         assert!(grid.within(Vec2::ZERO, 50.0).is_empty());
         assert_eq!(entities(&grid.candidates(Vec2::ZERO, 50.0)), vec![1]);
+    }
+
+    #[test]
+    fn ring_cells_walk_the_border_of_a_square_once() {
+        assert_eq!(
+            ring_cells(IVec2::ZERO, 0).collect::<Vec<_>>(),
+            vec![IVec2::ZERO]
+        );
+        let ring: Vec<IVec2> = ring_cells(IVec2::new(5, 5), 2).collect();
+        assert_eq!(ring.len(), 16);
+        assert!(
+            ring.iter()
+                .all(|c| (*c - IVec2::new(5, 5)).abs().max_element() == 2)
+        );
+    }
+
+    #[test]
+    fn nearest_finds_the_closest_accepted_unit_across_the_field() {
+        let grid = grid_of(&[
+            unit(1, 950.0, 0.0),
+            unit(2, -400.0, 300.0),
+            unit(3, 30.0, 0.0),
+            unit(4, 2000.0, 0.0),
+        ]);
+        let found = |accept: fn(&Neighbor) -> bool| {
+            grid.nearest(Vec2::ZERO, accept)
+                .map(|n| n.entity.index_u32())
+        };
+        assert_eq!(found(|_| true), Some(3));
+        assert_eq!(found(|n| n.entity.index_u32() != 3), Some(2));
+        assert_eq!(found(|n| n.pos.x > 100.0), Some(1));
+        assert_eq!(found(|_| false), None);
+        assert!(
+            SpatialGrid::new(100.0)
+                .nearest(Vec2::ZERO, |_| true)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn nearest_matches_a_full_scan_and_breaks_ties_by_order() {
+        let units: Vec<Neighbor> = (0..60)
+            .map(|i| {
+                let angle = i as f32 * 0.7;
+                let radius = 40.0 + (i * 37 % 23) as f32 * 45.0;
+                unit(i, angle.cos() * radius, angle.sin() * radius)
+            })
+            .collect();
+        let grid = grid_of(&units);
+        for center in [
+            Vec2::ZERO,
+            Vec2::new(500.0, -300.0),
+            Vec2::new(-3000.0, 50.0),
+        ] {
+            let scanned = units
+                .iter()
+                .min_by(|a, b| {
+                    a.pos
+                        .distance_squared(center)
+                        .total_cmp(&b.pos.distance_squared(center))
+                })
+                .map(|n| n.entity);
+            assert_eq!(grid.nearest(center, |_| true).map(|n| n.entity), scanned);
+        }
+        let twins = grid_of(&[unit(8, 50.0, 0.0), unit(4, -50.0, 0.0)]);
+        assert_eq!(
+            twins
+                .nearest(Vec2::ZERO, |_| true)
+                .map(|n| n.entity.index_u32()),
+            Some(8)
+        );
     }
 
     #[test]

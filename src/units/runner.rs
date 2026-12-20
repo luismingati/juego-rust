@@ -1,21 +1,9 @@
 use bevy::prelude::*;
 
-use crate::units::ai::nearest_within;
 use crate::world::map::TILE;
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RunnerHunter;
-
-pub fn hunted_runner(
-    hunter: bool,
-    from: Vec2,
-    sight: f32,
-    runners: &[(Entity, Vec2)],
-) -> Option<Entity> {
-    hunter
-        .then(|| nearest_within(from, sight, runners.iter().copied()))
-        .flatten()
-}
 
 pub const FLANK_CLEARANCE_RADII: f32 = 2.5;
 pub const FLANK_DEPTH: f32 = 2.0 * TILE;
@@ -106,60 +94,13 @@ pub fn distance_to_segment(point: Vec2, a: Vec2, b: Vec2) -> f32 {
     point.distance(a + ab * t)
 }
 
-pub fn has_passed_the_line(x: f32, front_x: Option<f32>) -> bool {
-    front_x.is_none_or(|front| x < front)
-}
-
-pub fn runner_past_the_line(
-    from: Vec2,
-    range: f32,
-    front_x: Option<f32>,
-    runners: &[(Entity, Vec2)],
-) -> Option<Entity> {
-    nearest_within(
-        from,
-        range,
-        runners
-            .iter()
-            .copied()
-            .filter(|(_, pos)| has_passed_the_line(pos.x, front_x)),
-    )
-}
-
-pub fn passing_runner(from: Vec2, range: f32, runners: &[(Entity, Vec2)]) -> Option<Entity> {
-    nearest_within(from, range, runners.iter().copied())
-}
-
-pub fn runner_in_reach(
-    from: Vec2,
-    range: f32,
-    engaged: bool,
-    is_archer: bool,
-    front_x: Option<f32>,
-    runners: &[(Entity, Vec2)],
-) -> Option<Entity> {
-    let priority = is_archer
-        .then(|| runner_past_the_line(from, range, front_x, runners))
-        .flatten();
-    priority.or_else(|| {
-        (!engaged)
-            .then(|| passing_runner(from, range, runners))
-            .flatten()
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::core::sim::Sim;
     use crate::units::UnitKind;
-    use crate::units::ai::rally_x;
     use crate::units::combat::{Health, Target};
     use crate::units::role::Role;
-
-    fn entity(n: u32) -> Entity {
-        Entity::from_raw_u32(n).unwrap()
-    }
 
     fn flank() -> Flank {
         Flank {
@@ -273,62 +214,6 @@ mod tests {
     }
 
     #[test]
-    fn archers_shoot_first_the_runner_that_slipped_past_the_line() {
-        let behind = (entity(1), Vec2::new(100.0, 0.0));
-        let ahead = (entity(2), Vec2::new(250.0, 0.0));
-        let runners = [ahead, behind];
-        let from = Vec2::new(150.0, 0.0);
-        assert_eq!(
-            runner_past_the_line(from, 300.0, Some(200.0), &runners),
-            Some(entity(1))
-        );
-        assert_eq!(
-            runner_past_the_line(from, 300.0, Some(50.0), &runners),
-            None
-        );
-        assert_eq!(
-            runner_past_the_line(from, 60.0, None, &runners),
-            Some(entity(1))
-        );
-    }
-
-    #[test]
-    fn engaged_troops_keep_their_foe_but_archers_still_turn_on_runners_past_the_line() {
-        let runner = (entity(1), Vec2::new(100.0, 0.0));
-        let from = Vec2::new(150.0, 0.0);
-        let front = Some(200.0);
-        assert_eq!(
-            runner_in_reach(from, 64.0, true, false, front, &[runner]),
-            None
-        );
-        assert_eq!(
-            runner_in_reach(from, 64.0, false, false, front, &[runner]),
-            Some(entity(1))
-        );
-        assert_eq!(
-            runner_in_reach(from, 300.0, true, true, front, &[runner]),
-            Some(entity(1))
-        );
-        assert_eq!(
-            runner_in_reach(from, 30.0, false, false, front, &[runner]),
-            None
-        );
-    }
-
-    #[test]
-    fn only_hunters_go_after_the_nearest_runner_in_sight() {
-        let near = (entity(1), Vec2::new(100.0, 0.0));
-        let far = (entity(2), Vec2::new(300.0, 0.0));
-        let runners = [far, near];
-        assert_eq!(
-            hunted_runner(true, Vec2::ZERO, 400.0, &runners),
-            Some(near.0)
-        );
-        assert_eq!(hunted_runner(false, Vec2::ZERO, 400.0, &runners), None);
-        assert_eq!(hunted_runner(true, Vec2::ZERO, 50.0, &runners), None);
-    }
-
-    #[test]
     fn distance_to_segment_clamps_to_the_ends() {
         let (a, b) = (Vec2::ZERO, Vec2::new(100.0, 0.0));
         assert_eq!(distance_to_segment(Vec2::new(50.0, 30.0), a, b), 30.0);
@@ -363,27 +248,5 @@ mod tests {
         });
         assert!(hit, "runner stuck at {}", sim.pos(runner) / TILE);
         assert!(!fought, "the runner stopped to fight the troops");
-    }
-
-    #[test]
-    fn troops_strike_a_passing_runner_without_leaving_their_post() {
-        let mut sim = Sim::new();
-        sim.spawn_castle();
-        let warrior = sim.spawn_player(UnitKind::Warrior, IVec2::new(22, 10));
-        sim.run_secs(3.0);
-        let post = sim.pos(warrior);
-        assert!((post.x - rally_x()).abs() < TILE);
-        let runner = spawn_runner(&mut sim, IVec2::new(33, 10));
-        let mut drift: f32 = 0.0;
-        let passed = sim.run_until(20.0, |sim| {
-            drift = drift.max(sim.pos(warrior).distance(post));
-            sim.pos(runner).x < post.x - 4.0 * TILE
-        });
-        assert!(passed, "runner stuck at {}", sim.pos(runner) / TILE);
-        assert!(
-            sim.get::<Health>(runner).is_wounded(),
-            "nobody hit the runner"
-        );
-        assert!(drift < 0.5 * TILE, "warrior drifted {drift}");
     }
 }
