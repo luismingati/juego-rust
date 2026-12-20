@@ -84,6 +84,14 @@ _Evitar_: classe, comportamento, tipo
 A cor e a composição de uma Onda; o jogador escolhe a facção da próxima rodada no Espólio.
 _Evitar_: reino inimigo, time
 
+**Traço**:
+Uma regra extra que vale para todos os inimigos de uma Onda, independente da Facção e do Papel.
+_Evitar_: modificador, afixo, mutador
+
+**Escudo**:
+Vida extra temporária de uma tropa, criada pela cura que sobra; absorve dano antes da vida e some no fim da Batalha.
+_Evitar_: barreira, armadura, vida extra
+
 **Vazamento**:
 O dano que o castelo sofre quando todas as tropas do jogador caem e ainda restam inimigos.
 _Evitar_: dano residual, overflow
@@ -132,6 +140,10 @@ _Evitar_: card, upgrade, perk
 As cartas sorteadas a cada Planejamento; as não jogadas são descartadas ao começar a Batalha.
 _Evitar_: oferta, loja, opções
 
+**Reserva**:
+O espaço, fora da Mão, onde o jogador guarda uma carta para uma rodada seguinte; a carta fica lá até ser jogada ou substituída.
+_Evitar_: banco, congelar, travar
+
 **Melhoria**:
 Carta posicionada num Lote vazio que afeta as construções na sua Área de influência.
 _Evitar_: buff, aura, passiva
@@ -151,6 +163,10 @@ _Evitar_: bônus, presente
 **Raridade**:
 O quão difícil é uma carta sair na Mão: Comum, Incomum, Rara ou Lendária.
 _Evitar_: tier, qualidade
+
+**Arquétipo**:
+A família de cartas que alimentam o mesmo gatilho: Morte, Abate, Cura ou Ouro; não aparece para o jogador e só pesa no sorteio.
+_Evitar_: sinergia, tema, classe, build
 
 **Fusão**:
 A receita que combina Ingredientes que o jogador já tem e libera uma carta Lendária; é secreta até ser descoberta pela primeira vez.
@@ -198,3 +214,4 @@ _Evitar_: dificuldade, ascensão, coroa, heat
 
 - "Casa" é só a linhagem escolhida no Conselho. A construção que dá +1 tropa aos vizinhos se chama **Alojamento**.
 - "Horda" é a Onda, que entra inteira de uma vez.
+- Facção é a composição da Onda, Papel é a conduta de cada inimigo e Traço é a regra extra da Onda inteira; os três são independentes.
