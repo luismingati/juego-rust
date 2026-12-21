@@ -14,6 +14,7 @@ use crate::rounds::battle_report::{BattleReport, Fighter, ReportLine, report_lin
 use crate::rounds::enemy_choice::{
     ChooseFaction, EnemyChoice, FactionOption, FactionReward, offer_factions,
 };
+use crate::rounds::traits::{PermanentTraits, WaveTraits};
 use crate::rounds::waves::{WaveBalance, WavePreview, wave_preview};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, begin_spoils};
 use crate::ui::kit::{
@@ -151,6 +152,13 @@ pub fn faction_tint(faction: Faction) -> Tint {
     }
 }
 
+pub fn permanents_only_label(
+    traits: &WaveTraits,
+    permanent: &PermanentTraits,
+) -> Option<&'static str> {
+    (traits.is_empty() && !permanent.is_empty()).then_some("Só os permanentes")
+}
+
 struct Offer {
     index: Option<usize>,
     preview: WavePreview,
@@ -188,6 +196,7 @@ struct SpoilsData<'w> {
     report: Res<'w, BattleReport>,
     works: Res<'w, Works>,
     choice: Res<'w, EnemyChoice>,
+    permanent: Res<'w, PermanentTraits>,
 }
 
 fn show_spoils(
@@ -291,6 +300,7 @@ fn show_spoils(
                                     &asset_server,
                                     &mut layouts,
                                     &data.balance,
+                                    &data.permanent,
                                     offer,
                                 );
                             }
@@ -383,6 +393,7 @@ fn spawn_faction_card(
     asset_server: &AssetServer,
     layouts: &mut Assets<TextureAtlasLayout>,
     balance: &Balance,
+    permanent: &PermanentTraits,
     offer: &Offer,
 ) {
     let mut card = parent.spawn((
@@ -450,6 +461,17 @@ fn spawn_faction_card(
             REWARD_INK,
             CREAM,
         );
+        if let Some(label) = permanents_only_label(&preview.traits, permanent) {
+            body.spawn((
+                text(label, 15.0, REWARD_INK),
+                Node {
+                    width: Val::Percent(100.0),
+                    margin: UiRect::top(Val::Px(4.0)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
+        }
         if let Some(reward) = reward_label(offer.reward, &balance.rounds) {
             body.spawn((
                 Node {
@@ -582,6 +604,7 @@ mod tests {
     use super::*;
     use crate::board::{Construction, ConstructionKind, Lot};
     use crate::rounds::battle_report::{ReportSource, Tally};
+    use crate::rounds::traits::WaveTrait;
 
     #[test]
     fn spoils_show_gold_by_source_and_total() {
@@ -680,6 +703,19 @@ mod tests {
             Some("Prêmio: Expandir território grátis")
         );
         assert_eq!(label(FactionReward::Nothing), None);
+    }
+
+    #[test]
+    fn the_option_without_traits_says_when_the_permanents_still_apply() {
+        let swift = WaveTraits::one(WaveTrait::Swift);
+        let mut permanent = PermanentTraits::NONE;
+        assert_eq!(permanents_only_label(&WaveTraits::NONE, &permanent), None);
+        permanent.add(WaveTrait::Profane);
+        assert_eq!(
+            permanents_only_label(&WaveTraits::NONE, &permanent),
+            Some("Só os permanentes")
+        );
+        assert_eq!(permanents_only_label(&swift, &permanent), None);
     }
 
     #[test]

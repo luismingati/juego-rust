@@ -18,6 +18,10 @@ impl BossHistory {
         self.first_fall == Some(round)
     }
 
+    pub fn just_fell(&self, round: u32) -> bool {
+        self.last_fall == Some(round)
+    }
+
     pub fn record_fall(&mut self, round: u32) {
         self.alive = false;
         self.first_fall.get_or_insert(round);

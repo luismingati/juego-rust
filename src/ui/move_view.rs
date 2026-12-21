@@ -10,6 +10,7 @@ use crate::board::{Board, ConstructionKind, Lot, lot_at};
 use crate::cards::decree_choice::DecreeChoice;
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
+use crate::rounds::trait_choice::TraitChoice;
 use crate::rounds::{RunPhase, battle_blocked};
 use crate::ui::construction_panel::OpenConstruction;
 use crate::ui::hand_view::HandSelection;
@@ -223,6 +224,7 @@ fn cancel_move(
 pub struct PlanningHands<'w> {
     phase: Res<'w, State<RunPhase>>,
     selection: Res<'w, HandSelection>,
+    trait_choice: Res<'w, TraitChoice>,
     decree_choice: Res<'w, DecreeChoice>,
     pub board: Res<'w, Board>,
 }
@@ -231,7 +233,7 @@ impl PlanningHands<'_> {
     pub fn free(&self) -> bool {
         *self.phase.get() == RunPhase::Planning
             && self.selection.0.is_none()
-            && !battle_blocked(&self.board, &self.decree_choice)
+            && !battle_blocked(&self.board, &self.trait_choice, &self.decree_choice)
     }
 }
 
