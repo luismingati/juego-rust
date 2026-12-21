@@ -254,6 +254,10 @@ Termos já decididos e ainda não implementados; as regras estão nas seções 1
 A escolha, entre duas opções próprias da Especialização, que uma construção ganha ao chegar ao nível 5.
 _Evitar_: ramo, talento, evolução, perk
 
+**Em chamas**:
+A marca temporária que o dano de fogo deixa num inimigo; não causa dano sozinha e serve de gatilho para as Doutrinas de fogo.
+_Evitar_: queimadura, queimando, veneno
+
 **Ápice**:
 O remate sem escolha que uma construção ganha no nível 8 e que amplifica a Doutrina dela.
 _Evitar_: ultimate, forma final, capstone

@@ -11,8 +11,8 @@
 - [ ] Bastilha: a Torre atira ao mesmo tempo em todos os inimigos ao alcance
 - [ ] Cidadela: as construções na área geram o Esquadrão em dobro, depois dos outros bônus de tropa e dentro do teto de tropas vivas
 - [ ] Baluarte sagrado: o Escudo das tropas na Coluna não tem limite de tamanho
-- [ ] Um Lote que já tem Lendária não é destacado nem aceita outra transformação; outro Lote do mesmo tipo aceita
-- [ ] O Ingrediente transformado continua contando pelo tipo original em outras Fusões
+- [ ] Um Lote que já tem Lendária não é destacado nem aceita outra transformação, e o Ingrediente transformado continua contando pelo tipo original em outras Fusões: as funções puras já fazem isso, e este ticket cobre as duas regras com cenários no `Sim`
+- [ ] O limite do Escudo, hoje global, passa a poder ser tirado por tropa, pela construção de origem dela estar na Coluna do Baluarte
 - [ ] As dicas de Fusão (brilho roxo antes da descoberta, texto depois) valem para os Ingredientes das quatro
 - [ ] As Lendárias novas têm o tom roxo e a fita com o nome no Tabuleiro, e a revelação com suspense na Mão
 - [ ] O Perfil grava e lê as chaves das Fusões novas; uma chave desconhecida é ignorada

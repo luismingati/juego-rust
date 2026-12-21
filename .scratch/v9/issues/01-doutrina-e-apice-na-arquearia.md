@@ -2,7 +2,7 @@
 
 **What to build:** a regra inteira da árvore com uma construção só. Pagar o nível 5 de uma Arquearia com Especialização abre a escolha de 1 entre 2 Doutrinas; o nível 8 dá o Ápice, que amplifica a Doutrina. A tela de Especialização passa a mostrar as Doutrinas de cada opção e o painel da construção desenha a árvore. Inclui as 6 Doutrinas da Arquearia: Brasa, Fornalha, Ricochete, Ponta pesada, Cabeça a prêmio e Abate limpo (tabela na seção 11 do GDD).
 
-**Blocked by:** None (can start immediately)
+**Blocked by:** 00 (Ponto único de dano)
 
 **Status:** ready-for-agent
 
@@ -10,8 +10,10 @@
 - [ ] A Doutrina é a última da fila de escolhas do Planejamento; uma escolha fora da vez é recusada; a construção com Doutrina pendente recusa subir de nível
 - [ ] Os níveis 5 e 8 custam o preço normal do nível e dão o ×1,25 de sempre
 - [ ] No nível 8 a construção ganha o Ápice sem tela de escolha, com um aviso visível no Tabuleiro, e o efeito da Doutrina fica mais forte
+- [ ] O dano de fogo (Flechas de fogo, Torre incendiária e o Poder Incêndio) deixa o inimigo em chamas por alguns segundos, com um tom próprio; a marca não causa dano e não muda os números das cartas antigas; o Chefe também fica em chamas
 - [ ] As 6 Doutrinas da Arquearia e seus Ápices têm o efeito da tabela na Batalha, com os números numa estrutura de balanceamento própria
 - [ ] O Abate limpo não mata o Chefe; a Fornalha vale para tropas, Torres, Torreão, Poderes e explosões; Brasa e Ricochete respeitam o teto de reações em cadeia por quadro; morte por Exaustão não dispara Doutrina
+- [ ] A Doutrina entra na tela de escolha como mais uma origem de opções, ao lado das quatro que já existem
 - [ ] Os abates causados por Doutrina seguem a regra única de autoria
 - [ ] Cada Arquearia guarda a sua Doutrina; mover a construção não mexe nela; a Lendária escolhe Doutrina e mantém o efeito Lendário
 - [ ] Mercado, Alojamento e as construções ainda sem Doutrinas publicadas não abrem a escolha

@@ -251,4 +251,13 @@ As regras e as tabelas de conteúdo estão na seção 11 do `docs/GDD.md`. Esta 
 - **Volume**: as 30 Doutrinas cabem melhor em vários tickets, um por construção, depois de um ticket que entrega a regra, a tela e a árvore com uma construção só.
 - **Desempenho**: Bastilha, Lanças do horizonte, Brasa e Estopim multiplicam acertos por quadro. O teto de reações em cadeia por quadro continua sendo o único limite, e a demo `horde` é a medida.
 - **Decisões tomadas nesta spec, fora do grilling**: imunidade do Chefe a atordoamento, empurrão e Abate limpo; o maior golpe conta o dano além da vida que restava; o Ingrediente transformado continua contando em outras Fusões; a Grande obra não multiplica contagens inteiras nem outros multiplicadores.
+- **Correções depois da exploração do código**:
+  - Não existia estado de queimadura: o dano de fogo era só instantâneo. Entra a marca **Em chamas**, sem dano próprio, para as cartas antigas não mudarem; Brasa, Estopim, Chão em chamas e Inferno foram reescritas no GDD em cima dela.
+  - Não existia um ponto único de dano. O ticket 00 é um prefactor que cria esse ponto, e bloqueia os tickets 01 e 14.
+  - A Torre já mira Corredores e Sitiantes primeiro; a Sentinela passou a dar alcance e dano dobrado em Corredores.
+  - Os efeitos das Especializações moram no assunto `board`, e as Doutrinas seguem o mesmo lugar, não `units`.
+  - A Doutrina é a quinta origem da tela de escolha, não a quarta.
+  - Melhoria não tem "Mover": só troca de Lote quando uma construção é movida para cima dela. O Espelho e a Arena acompanham essa troca.
+  - A cadeia da Façanha começa num gatilho (abate, morte de tropa com Morte explosiva ou Escudo quebrado com Retribuição), não só num abate.
+  - Nada desfaz a oferta de uma Lendária hoje, e isso continua assim com Poder como Ingrediente.
 - **Sessões paralelas**: o checkout principal fica na `main`; a integração da v9 acontece num worktree próprio.

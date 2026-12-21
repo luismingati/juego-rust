@@ -6,6 +6,7 @@
 
 **Status:** ready-for-agent
 
+- [ ] A escolha de Doutrina passa pela política (hoje o condutor sorteia todas as escolhas pendentes sem consultá-la); as outras escolhas continuam como estão
 - [ ] As três políticas respondem à escolha de Doutrina: a aleatória sorteia; a gulosa e a poupadora pegam a primeira opção
 - [ ] Nenhuma run do bot fica presa numa escolha pendente
 - [ ] O relatório mostra, por Doutrina, a taxa de escolha e a taxa de vitória das runs que a escolheram

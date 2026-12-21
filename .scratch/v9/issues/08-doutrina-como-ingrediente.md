@@ -8,7 +8,7 @@
 
 - [ ] O Ingrediente ganha o caso Doutrina, presente quando alguma construção do Tabuleiro tem aquela Doutrina, em qualquer nível a partir do 5
 - [ ] A Lendária transforma a construção que tem a Doutrina; só os Lotes com ela são destacados
-- [ ] Inferno: a queimadura das flechas não apaga e acumula a cada flecha
+- [ ] Inferno: a marca de em chamas deixada por aquela Arquearia não apaga, e cada flecha a mais no mesmo inimigo aumenta o dano que ele recebe, sem teto
 - [ ] Olho da tormenta: o acúmulo do Aquecimento não se perde ao trocar de alvo
 - [ ] A dica de Fusão aparece na opção de Doutrina da tela de escolha: brilho roxo antes da descoberta, texto depois
 - [ ] A construção transformada mantém Nível, Especialização, Doutrina e Ápice

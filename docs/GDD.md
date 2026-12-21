@@ -381,11 +381,12 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - A tela de Especialização mostra, embaixo de cada opção, as duas Doutrinas dela. O painel da construção desenha a árvore inteira, com o caminho percorrido aceso.
 - A construção Lendária também escolhe Doutrina e soma tudo.
 - A Ficha mostra a Doutrina e o Ápice junto do Aprimoramento e da Especialização.
+- **Em chamas**: marca de alguns segundos que o dano de fogo (Flechas de fogo, Torre incendiária e o Poder Incêndio) deixa no inimigo, com um tom próprio. Não causa dano sozinha, e por isso não muda as cartas antigas; as Doutrinas de fogo leem a marca. O Chefe também fica em chamas.
 
 | Construção | Especialização | Doutrina | Efeito | Ápice |
 |---|---|---|---|---|
-| Arquearia | Flechas de fogo | Brasa | O inimigo que morre queimando passa a queimadura para 1 inimigo em volta | Passa para 3 |
-| | | Fornalha | Inimigos queimando recebem +25% de dano de todas as fontes | +50% |
+| Arquearia | Flechas de fogo | Brasa | O inimigo que morre em chamas causa o dano de fogo da flecha em 1 inimigo próximo, que fica em chamas | Em 3 |
+| | | Fornalha | Inimigos em chamas recebem +25% de dano de todas as fontes | +50% |
 | | Flechas perfurantes | Ricochete | Depois do último alvo, a flecha volta para o inimigo mais próximo | Ricocheteia 3 vezes |
 | | | Ponta pesada | Cada inimigo atravessado aumenta em 20% o dano da flecha no seguinte | 40% |
 | | Flechas de caça | Cabeça a prêmio | O primeiro abate de cada arqueiro na Batalha rende ouro em triplo | Os 3 primeiros |
@@ -408,12 +409,12 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | | | Unção | A Bênção alcança o dobro da distância | Alcança todas as tropas |
 | | Relicário | Relíquia caída | O monge morto deixa no chão uma relíquia que cura em volta por 5 s | 10 s |
 | | | Entrega | Abaixo de 25% de vida, o monge morre e cura por inteiro o aliado mais ferido | Os 2 mais feridos |
-| Torre | Torre incendiária | Chão em chamas | O chão atingido queima por 3 s | 6 s |
-| | | Estopim | O inimigo que morre queimando explode | Explosão com o dobro do raio |
+| Torre | Torre incendiária | Chão em chamas | O chão atingido queima por 3 s: fere e deixa em chamas quem passa | 6 s |
+| | | Estopim | O inimigo que morre em chamas explode em área | Explosão com o dobro do raio |
 | | Torre rápida | Saraivada | A cada 10 disparos, o seguinte atinge 3 alvos | A cada 5 |
 | | | Aquecimento | Cada disparo seguido no mesmo alvo causa +5% de dano, até trocar de alvo | +10% |
 | | Torre de vigia | Alarme | Corredores e Sitiantes no alcance recebem +25% de dano de todas as fontes | +50% |
-| | | Sentinela | +50% de alcance, e a Torre mira primeiro Corredores e Sitiantes | +100% |
+| | | Sentinela | +50% de alcance, e o dano dobrado vale também em Corredores | +100% de alcance |
 
 ### Fusões novas e Códice
 
@@ -429,7 +430,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Cidadela (Construção) | Alojamento nv 3 + Recrutamento | As construções na área geram o Esquadrão em dobro |
 | Baluarte sagrado (Melhoria) | Santuário + Égide + Retribuição | O Escudo das tropas na Coluna não tem limite de tamanho |
 | Tambores de guerra (Melhoria) | Estandarte + Grito de guerra | As tropas da Linha lutam a Batalha inteira sob o Grito de guerra |
-| Inferno (Construção) | Arquearia com Fornalha + Incêndio | A queimadura não apaga e acumula a cada flecha |
+| Inferno (Construção) | Arquearia com Fornalha + Incêndio | A marca de em chamas não apaga, e cada flecha a mais no mesmo inimigo aumenta em 10% o dano que ele recebe, sem teto |
 | Olho da tormenta (Construção) | Torre com Aquecimento + Sede de sangue | O acúmulo do Aquecimento não se perde ao trocar de alvo |
 
 ### Cartas que multiplicam, copiam e crescem
@@ -453,7 +454,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 
 - Três recordes de feito, mostrados na tela final e guardados no Perfil. A linha da Façanha batida na run aparece destacada. Valem em qualquer Brasão, numa tabela só.
 - **Maior golpe**: o maior dano de um único acerto de tropa, Torre ou Poder. A Exaustão não conta.
-- **Maior cadeia**: o maior número de abates encadeados a partir de um único abate inicial (Golpe de misericórdia, Morte explosiva, Retribuição), mesmo espalhados por vários quadros.
+- **Maior cadeia**: o maior número de abates encadeados a partir de um único abate inicial (Golpe de misericórdia, Morte explosiva, Retribuição), mesmo espalhados por vários quadros. Uma cadeia começa num gatilho (um abate, a morte de uma tropa com Morte explosiva ou um Escudo quebrado com Retribuição) e junta todos os abates das reações que descendem dele.
 - **Mais ouro num Espólio**: o maior total de ouro recebido num só Espólio.
 - As Façanhas aparecem na aba Crônicas do Conselho, ao lado do Códice.
 

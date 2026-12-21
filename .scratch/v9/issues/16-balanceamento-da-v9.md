@@ -2,7 +2,7 @@
 
 **What to build:** medir a v9 com o bot contra a linha de base da v8 e ajustar só o conteúdo novo. Ondas, Chefes, Traços, Relíquias, Brasões, Tributo e as cartas antigas não mudam de número.
 
-**Blocked by:** 01 a 15 (todos os tickets da v9)
+**Blocked by:** 00 a 15 (todos os tickets da v9)
 
 **Status:** ready-for-agent
 

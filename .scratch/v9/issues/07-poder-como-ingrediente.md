@@ -10,7 +10,7 @@
 - [ ] Com o Estandarte no Tabuleiro e o Grito de guerra num espaço, a Lendária Tambores de guerra vem na Mão seguinte e transforma o Estandarte
 - [ ] As tropas das construções na Linha dos Tambores têm o efeito do Grito de guerra do Grito até o fim da Batalha
 - [ ] O Poder usado como Ingrediente continua no espaço dele e mantém os usos
-- [ ] Descartar o Poder antes de jogar a Lendária desfaz a oferta, como acontece com os outros Ingredientes
+- [ ] A Lendária já oferecida continua valendo se o Poder for descartado depois, como acontece hoje com os outros Ingredientes
 - [ ] A dica de Fusão aparece na carta de Poder na Mão: brilho roxo antes da descoberta, texto depois
-- [ ] Cenários no `Sim` para a Fusão e para o descarte do Poder; testes puros de Ingrediente presente e faltante com Poder
+- [ ] Cenários no `Sim` para a Fusão; testes puros de Ingrediente presente e faltante com Poder
 - [ ] GDD atualizado: Tambores de guerra na tabela e Poder na regra de Ingredientes
