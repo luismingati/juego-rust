@@ -235,7 +235,7 @@ _Evitar_: épica, mítica, fusionada
 ## Entre runs
 
 **Perfil**:
-O progresso guardado entre runs: Relíquias conquistadas, Casas liberadas, Fusões descobertas e o maior Brasão vencido.
+O progresso guardado entre runs: Relíquias conquistadas, Casas liberadas, Fusões descobertas, Façanhas e o maior Brasão vencido.
 _Evitar_: save, conta, progresso
 
 **Conselho**:
@@ -270,13 +270,13 @@ _Evitar_: estatísticas, histórico, coleção
 A lista de todas as Fusões na aba Crônicas; as descobertas aparecem inteiras e as outras, como silhuetas.
 _Evitar_: coleção, enciclopédia, bestiário
 
-## Planejado para a v9 e a v10
-
-Termos já decididos e ainda não implementados; as regras estão nas seções 11 e 12 do GDD.
-
 **Façanha**:
 Um recorde de feito guardado no Perfil: maior golpe, maior cadeia ou mais ouro num Espólio.
 _Evitar_: conquista, achievement, recorde (que é só o maior dia alcançado)
+
+## Planejado para a v10
+
+Termos já decididos e ainda não implementados; as regras estão na seção 12 do GDD.
 
 **Selo**:
 Uma marca sorteada numa carta da Mão que muda o que ela faz: Dourada, Gêmea ou Efêmera.

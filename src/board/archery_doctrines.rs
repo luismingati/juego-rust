@@ -145,7 +145,7 @@ fn scatter_embers(
                 at: kill.position,
                 ember,
             };
-            queue.push(trigger, &muster.balance.limits);
+            queue.push_linked(trigger, Some(kill.chain), &muster.balance.limits);
         }
     }
 }

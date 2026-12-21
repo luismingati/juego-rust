@@ -17,6 +17,7 @@ pub mod battle_cry;
 pub mod battle_cry_view;
 pub mod battle_fx;
 pub mod burning;
+pub mod chains;
 pub mod combat;
 pub mod control;
 pub mod damage;
@@ -51,6 +52,7 @@ impl Plugin for UnitsPlugin {
             combat::CombatPlugin,
             damage::DamagePlugin,
             burning::BurningPlugin,
+            chains::ChainsPlugin,
             control::ControlPlugin,
             ai::AiPlugin,
             troops::TroopsPlugin,

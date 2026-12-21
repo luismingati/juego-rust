@@ -16,6 +16,7 @@ use crate::economy::hoard::{Hoard, mercenary_factor};
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::burning::{Burning, kindle};
+use crate::units::chains::{ChainId, KillChains};
 use crate::units::combat::{CombatStep, EffectLifetime, Health, UnitDied, in_range};
 use crate::units::damage::{DamageOrigin, Defenses, Hit, HitLedger};
 use crate::units::damage_guard::DamageSource;
@@ -210,22 +211,37 @@ pub fn trigger_area(trigger: DeathTrigger) -> (Vec2, f32) {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LinkedTrigger {
+    pub trigger: DeathTrigger,
+    pub chain: Option<ChainId>,
+}
+
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct DeathTriggerQueue {
-    pending: VecDeque<DeathTrigger>,
+    pending: VecDeque<LinkedTrigger>,
     pub dropped: u32,
 }
 
 impl DeathTriggerQueue {
     pub fn push(&mut self, trigger: DeathTrigger, limits: &BattleLimits) {
+        self.push_linked(trigger, None, limits);
+    }
+
+    pub fn push_linked(
+        &mut self,
+        trigger: DeathTrigger,
+        chain: Option<ChainId>,
+        limits: &BattleLimits,
+    ) {
         if self.pending.len() >= limits.max_queued_death_triggers {
             self.dropped += 1;
             return;
         }
-        self.pending.push_back(trigger);
+        self.pending.push_back(LinkedTrigger { trigger, chain });
     }
 
-    pub fn take(&mut self, limits: &BattleLimits) -> Vec<DeathTrigger> {
+    pub fn take(&mut self, limits: &BattleLimits) -> Vec<LinkedTrigger> {
         let count = self.pending.len().min(limits.max_death_triggers_per_step);
         self.pending.drain(..count).collect()
     }
@@ -354,6 +370,7 @@ fn queue_death_triggers(
     balance: Res<Balance>,
     decrees: Res<Decrees>,
     mut deaths: MessageReader<UnitDied>,
+    mut chains: ResMut<KillChains>,
     mut queue: ResMut<DeathTriggerQueue>,
     mut tally: ResMut<BloodPactTally>,
 ) {
@@ -366,8 +383,12 @@ fn queue_death_triggers(
             &decrees,
             &balance.decrees,
         );
+        if triggers.is_empty() {
+            continue;
+        }
+        let chain = chains.open();
         for trigger in triggers {
-            queue.push(trigger, &balance.limits);
+            queue.push_linked(trigger, Some(chain), &balance.limits);
         }
     }
 }
@@ -408,7 +429,7 @@ fn land_hit(
 
 fn strike_mercy_blow(
     commands: &mut Commands,
-    trigger: DeathTrigger,
+    LinkedTrigger { trigger, chain }: LinkedTrigger,
     spatial: &SpatialGrid,
     units: &mut TriggerUnits,
     ledger: &mut HitLedger,
@@ -426,7 +447,7 @@ fn strike_mercy_blow(
     let living = living_foes(spatial, units, center, reach);
     let (victim, at) = mercy_victim(center, reach, living)?;
     let hit = Hit::mercy_blow(damage, source);
-    let claim = KillClaim::carrying(credit, source);
+    let claim = KillClaim::carrying(credit, source).linked(chain);
     land_hit(commands, units, ledger, victim, hit, claim);
     Some(DeathTrigger::MercyBlow {
         at,
@@ -441,6 +462,7 @@ fn spread_ember(
     commands: &mut Commands,
     center: Vec2,
     ember: Ember,
+    chain: Option<ChainId>,
     flames: Burning,
     spatial: &SpatialGrid,
     units: &mut TriggerUnits,
@@ -449,7 +471,7 @@ fn spread_ember(
     let living = living_foes(spatial, units, center, ember.reach);
     let victims = nearest_victims(center, ember.reach, ember.targets, living);
     let hit = Hit::strike(ember.damage, DamageOrigin::Reaction, ember.source);
-    let claim = KillClaim::carrying(ember.credit, ember.source);
+    let claim = KillClaim::carrying(ember.credit, ember.source).linked(chain);
     victims
         .into_iter()
         .map(|(victim, at)| {
@@ -506,12 +528,13 @@ pub fn fire_death_triggers(
     let batch = queue.take(&balance.limits);
     stats.peak_per_step = stats.peak_per_step.max(batch.len());
     stats.fired += batch.len() as u32;
-    for trigger in batch {
+    for linked in batch {
+        let LinkedTrigger { trigger, chain } = linked;
         let (center, radius) = trigger_area(trigger);
         match trigger {
             DeathTrigger::MercyBlow { .. } => {
                 let struck =
-                    strike_mercy_blow(&mut commands, trigger, &spatial, &mut units, &mut ledger);
+                    strike_mercy_blow(&mut commands, linked, &spatial, &mut units, &mut ledger);
                 fired.write_batch(struck.map(DeathTriggerFired));
                 continue;
             }
@@ -520,6 +543,7 @@ pub fn fire_death_triggers(
                     &mut commands,
                     at,
                     ember,
+                    chain,
                     balance.burning.mark(),
                     &spatial,
                     &mut units,
@@ -536,7 +560,7 @@ pub fn fire_death_triggers(
             }
             DeathTrigger::FireBlast { at, blast } => {
                 let hit = Hit::strike(blast.damage, DamageOrigin::Reaction, blast.source);
-                let claim = KillClaim::carrying(blast.credit, blast.source);
+                let claim = KillClaim::carrying(blast.credit, blast.source).linked(chain);
                 for (victim, _) in living_foes(&spatial, &units, at, blast.radius)
                     .into_iter()
                     .filter(|(_, pos)| in_range(at, *pos, blast.radius))
@@ -565,7 +589,9 @@ pub fn fire_death_triggers(
                     defenses.suffer(near.entity, Hit::blast(damage, target), &mut ledger);
                     if defenses.health.is_dead() {
                         let credit = kill_credit(Blow::Explosion(origin));
-                        commands.entity(near.entity).insert(KillClaim::new(credit));
+                        commands
+                            .entity(near.entity)
+                            .insert(KillClaim::new(credit).linked(chain));
                     }
                 }
                 DeathTrigger::MartyrHeal { at, amount, radius }

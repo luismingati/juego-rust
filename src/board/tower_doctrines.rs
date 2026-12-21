@@ -367,7 +367,7 @@ fn light_the_fuses(
                 at: kill.position,
                 blast,
             };
-            queue.push(trigger, &balance.limits);
+            queue.push_linked(trigger, Some(kill.chain), &balance.limits);
         }
     }
 }

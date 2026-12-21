@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::cards::fusions::Fusion;
+use crate::meta::feats::{Feat, Feats, RunFeats};
 use crate::meta::lineage::Lineage;
 use crate::meta::relics::RelicId;
 use crate::rounds::reign::VictoryWon;
@@ -31,12 +32,14 @@ pub struct Profile {
     pub unlocked_lineages: Vec<Lineage>,
     pub last_lineage: Lineage,
     pub discovered_fusions: Vec<Fusion>,
+    pub feats: Feats,
 }
 
 impl Profile {
-    pub fn record_run_end(&mut self, round: u32) {
+    pub fn record_run_end(&mut self, round: u32, feats: Feats) {
         self.runs_played += 1;
         self.best_round = self.best_round.max(round);
+        self.feats.outdo(feats);
     }
 
     pub fn owns(&self, relic: RelicId) -> bool {
@@ -152,6 +155,10 @@ fn fusion_list(fusions: &[Fusion]) -> String {
 }
 
 fn read_counter(profile: &mut Profile, key: &str, value: &str) {
+    if let Some(feat) = Feat::ALL.into_iter().find(|feat| feat.key() == key) {
+        read_number(profile.feats.value_mut(feat), value);
+        return;
+    }
     let field = match key {
         "runs_played" => &mut profile.runs_played,
         "victories" => &mut profile.victories,
@@ -205,8 +212,10 @@ pub fn serialize(profile: &Profile) -> String {
     let crest = profile
         .best_crest_won
         .map(|crest| ("best_crest_won", crest.to_string()));
+    let feats = Feat::ALL.map(|feat| (feat.key(), profile.feats.value(feat).to_string()));
     entries
         .into_iter()
+        .chain(feats)
         .chain(crest)
         .map(|(key, value)| format!("{key}={value}\n"))
         .collect()
@@ -224,8 +233,8 @@ fn record_victory(mut profile: ResMut<Profile>) {
     profile.victories += 1;
 }
 
-fn record_run_end(round: Res<RoundState>, mut profile: ResMut<Profile>) {
-    profile.record_run_end(round.round);
+pub fn record_run_end(round: Res<RoundState>, feats: Res<RunFeats>, mut profile: ResMut<Profile>) {
+    profile.record_run_end(round.round, feats.0);
 }
 
 #[cfg(test)]
@@ -248,6 +257,7 @@ mod tests {
             unlocked_lineages: vec![Lineage::Bow, Lineage::Coin],
             last_lineage: Lineage::Coin,
             discovered_fusions: vec![Fusion::MartyrLegion, Fusion::Cathedral],
+            feats: Feats::new(870, 12, 240),
         }
     }
 
@@ -255,6 +265,25 @@ mod tests {
     fn serialized_profile_parses_back_to_itself() {
         assert_eq!(parse(&serialize(&veteran())), veteran());
         assert_eq!(parse(&serialize(&Profile::default())), Profile::default());
+    }
+
+    #[test]
+    fn a_profile_from_before_the_feats_opens_with_them_at_zero() {
+        let old: String = serialize(&veteran())
+            .lines()
+            .filter(|line| !Feat::ALL.iter().any(|feat| line.starts_with(feat.key())))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        assert!(old.starts_with("version=1\n"));
+        assert_eq!(
+            parse(&old),
+            Profile {
+                feats: Feats::default(),
+                ..veteran()
+            }
+        );
+        let text = format!("{old}strongest_hit=muito\nlongest_chain=7\n");
+        assert_eq!(parse(&text).feats, Feats::new(0, 7, 0));
     }
 
     #[test]
@@ -354,13 +383,13 @@ mod tests {
     #[test]
     fn recording_a_run_counts_it_and_keeps_the_best_round() {
         let mut profile = veteran();
-        profile.record_run_end(7);
+        profile.record_run_end(7, Feats::default());
         assert_eq!(profile.runs_played, 13);
         assert_eq!(profile.victories, 3);
         assert_eq!(profile.best_round, 15);
         let mut rookie = Profile::default();
-        rookie.record_run_end(4);
-        rookie.record_run_end(23);
+        rookie.record_run_end(4, Feats::default());
+        rookie.record_run_end(23, Feats::default());
         assert_eq!(record_label(rookie.best_round), "Dia 23");
         assert_eq!(record_label(0), "nenhum");
         assert_eq!(

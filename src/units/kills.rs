@@ -12,6 +12,7 @@ use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::rounds::battle_report::{BattleReport, ReportSource};
 use crate::rounds::reinforcements::Reinforcement;
+use crate::units::chains::{ChainId, KillChains};
 use crate::units::combat::{AttackCooldown, CombatStep, Health, LastAttacker, despawn_dead};
 use crate::units::damage_guard::{Attackers, DamageSource};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
@@ -128,6 +129,7 @@ pub fn kill_source(claimed: Option<DamageSource>, striker: Option<DamageSource>)
 pub struct KillClaim {
     pub credit: KillCredit,
     pub source: DamageSource,
+    pub chain: Option<ChainId>,
 }
 
 impl KillClaim {
@@ -136,7 +138,15 @@ impl KillClaim {
     }
 
     pub fn carrying(credit: KillCredit, source: DamageSource) -> Self {
-        Self { credit, source }
+        Self {
+            credit,
+            source,
+            chain: None,
+        }
+    }
+
+    pub fn linked(self, chain: Option<ChainId>) -> Self {
+        Self { chain, ..self }
     }
 }
 
@@ -150,6 +160,7 @@ pub struct EnemyKilled {
     pub prize: u32,
     pub excess: f32,
     pub source: DamageSource,
+    pub chain: ChainId,
 }
 
 pub fn slain(before: Health, after: Health) -> bool {
@@ -213,6 +224,7 @@ pub fn credit_kills(
     members: Query<&SquadMember>,
     buildings: Query<&BoardBuilding>,
     attackers: Attackers,
+    mut chains: ResMut<KillChains>,
     mut killed: MessageWriter<EnemyKilled>,
 ) {
     for (enemy, team, health, transform, attacker, claim, reinforcement) in &fallen {
@@ -249,6 +261,7 @@ pub fn credit_kills(
             prize,
             excess: excess_damage(*health),
             source,
+            chain: chains.follow(claim.and_then(|claim| claim.chain)),
         });
     }
 }
@@ -277,7 +290,7 @@ fn queue_mercy_blows(
                 credit: kill.credit,
                 source: kill.source,
             };
-            queue.push(blow, &balance.limits);
+            queue.push_linked(blow, Some(kill.chain), &balance.limits);
         }
     }
 }

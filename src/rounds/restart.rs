@@ -13,6 +13,7 @@ use crate::core::grid::Grid;
 use crate::economy::bounty::RoundGold;
 use crate::economy::fill_starting_gold;
 use crate::game::Scenario;
+use crate::meta::feats::RunFeats;
 use crate::rounds::battle_report::BattleReport;
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::enemy_choice::EnemyChoice;
@@ -85,6 +86,7 @@ fn reset_run_resources(world: &mut World) {
     reset::<Works>(world);
     reset::<RunStats>(world);
     reset::<RunDamage>(world);
+    reset::<RunFeats>(world);
     reset::<RoundState>(world);
     reset::<BossHistory>(world);
     reset::<WaveSchedule>(world);

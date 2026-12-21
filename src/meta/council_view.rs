@@ -68,11 +68,12 @@ impl CouncilSection {
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChroniclesSection {
+    Feats,
     Codex,
 }
 
 impl ChroniclesSection {
-    pub const ALL: [Self; 1] = [Self::Codex];
+    pub const ALL: [Self; 2] = [Self::Feats, Self::Codex];
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -255,7 +256,7 @@ fn spawn_realm_page(
                 20.0,
                 MUTED_CREAM,
             ));
-            spawn_profile_strip(page, asset_server, profile);
+            spawn_plate_strip(page, asset_server, profile_lines(profile));
             spawn_sections(page, asset_server);
         });
 }
@@ -334,10 +335,10 @@ fn spawn_title(screen: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
         .with_child(bold_text("Conselho", 40.0));
 }
 
-fn spawn_profile_strip(
+pub fn spawn_plate_strip(
     panel: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
-    profile: &Profile,
+    lines: impl IntoIterator<Item = (&'static str, String)>,
 ) {
     panel
         .spawn(Node {
@@ -345,7 +346,7 @@ fn spawn_profile_strip(
             ..default()
         })
         .with_children(|strip| {
-            for (label, value) in profile_lines(profile) {
+            for (label, value) in lines {
                 strip
                     .spawn(hint_plate(asset_server))
                     .with_children(|plate| {

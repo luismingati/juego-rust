@@ -460,7 +460,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - ouro ganho, separado por fonte;
   - relatório por construção, com dano e abates;
   - três facções para escolher, cada carta com composição, Traços e prêmio.
-- **Telas finais**: Vitória, com "Continuar reinando" e "Encerrar"; Fim do reinado, que diz que o jogador venceu e até que dia reinou; Derrota. Todas mostram as estatísticas da run, e as duas últimas, o recorde e o Tributo.
+- **Telas finais**: Vitória, com "Continuar reinando" e "Encerrar"; Fim do reinado, que diz que o jogador venceu e até que dia reinou; Derrota. Todas mostram as estatísticas e as três Façanhas da run, com destaque nas que superaram o Perfil, e as duas últimas, o recorde e o Tributo.
 - **Pausa**: Continuar, Reiniciar, Sair e, depois da Vitória, "Encerrar reinado".
 
 ## 9. Controles
@@ -486,10 +486,14 @@ O loop entre runs dá variedade e um objetivo de longo prazo sem virar grind: o 
 Conselho → Run → Tributo → Conselho
 ```
 
-- **Perfil**: salvo em disco; guarda Relíquias conquistadas, Casas liberadas, Fusões descobertas, maior Brasão vencido, recorde (maior dia alcançado) e contadores de marcos.
+- **Perfil**: salvo em disco; guarda Relíquias conquistadas, Casas liberadas, Fusões descobertas, maior Brasão vencido, recorde (maior dia alcançado), Façanhas e contadores de marcos.
 - **Conselho**: antes de cada run, o jogador escolhe a Casa, o Brasão (até o maior liberado) e as Relíquias que cabem nos Espaços. A tela tem duas abas, Reino e Crônicas, e "Começar" fica visível nas duas. O Conselho abre sempre na aba Reino: a aba escolhida não é guardada no Perfil.
-- **Crônicas**: a segunda aba do Conselho. Mostra o Códice.
+- **Crônicas**: a segunda aba do Conselho. Mostra as Façanhas e o Códice.
 - **Códice**: um espaço para cada Fusão do jogo, na ordem do catálogo, com a contagem de descobertas sobre o total. A Fusão descoberta mostra a carta, os Ingredientes e o efeito. A não descoberta mostra uma silhueta com "?", sem nome, Ingrediente nem pista. O Códice só lê o catálogo de Fusões e o Perfil; as Fusões descobertas antes de ele existir já aparecem.
+- **Façanhas**: três recordes de feito, numa tabela só para qualquer Brasão. A tela final mostra os valores da run e destaca os que superaram o Perfil; eles são gravados junto com o recorde de dia, no fim de verdade da run, então fechar o jogo no meio do Reinado perde as duas coisas.
+  - **Maior golpe**: o dano de um único acerto de tropa, Torre, Torreão ou Poder num inimigo, depois das reduções e do Escudo e sem cortar pela vida que restava. Reações (explosões, Golpe de misericórdia, Brasas) e a Exaustão não contam.
+  - **Maior cadeia**: quantos abates as reações de um mesmo gatilho causaram, mesmo espalhados por vários quadros. O gatilho é um abate, a morte de uma tropa com Morte explosiva ou um Escudo quebrado com Retribuição, e ele próprio não entra na conta. A morte de uma tropa abre sempre uma cadeia nova. A reação descartada pelo teto de pendentes só encerra a cadeia.
+  - **Mais ouro num Espólio**: o total recebido num só Espólio, somando todas as fontes.
 - **Tributo**: uma vez por run, no fim de verdade (derrota, ou ao encerrar depois da Vitória), o jogador escolhe 1 entre 3 Relíquias que ainda não tem. O desempenho (rodadas vencidas, inclusive as do Reinado, vitória e Brasão) aumenta a chance de opções raras e lendárias.
 - **Relíquias**: comuns, raras e lendárias. A maioria muda o começo ou o ritmo da run; algumas são trocas (ganha algo, perde algo). Repetidas não saem.
 - **Espaços de Relíquia**: 1 no início; +1 na primeira vitória; +1 na primeira vitória no Brasão III.
@@ -499,14 +503,6 @@ Conselho → Run → Tributo → Conselho
 ## 11. v9: profundidade da run (planejado)
 
 Decidido e ainda não implementado. As regras estão fechadas; as tabelas de conteúdo são propostas para revisão, e os números vão para o `Balance`. Ondas, Chefes, Traços, Relíquias, Brasões e Tributo não mudam. O conteúdo entra com números de primeira estimativa e o último ticket recalibra só o que é novo com o bot, contra `.scratch/v8/relatorio-final.txt`.
-
-### Façanhas
-
-- Três recordes de feito, mostrados na tela final e guardados no Perfil. A linha da Façanha batida na run aparece destacada. Valem em qualquer Brasão, numa tabela só.
-- **Maior golpe**: o maior dano de um único acerto de tropa, Torre ou Poder. A Exaustão não conta.
-- **Maior cadeia**: o maior número de abates encadeados a partir de um único abate inicial (Golpe de misericórdia, Morte explosiva, Retribuição), mesmo espalhados por vários quadros. Uma cadeia começa num gatilho (um abate, a morte de uma tropa com Morte explosiva ou um Escudo quebrado com Retribuição) e junta todos os abates das reações que descendem dele.
-- **Mais ouro num Espólio**: o maior total de ouro recebido num só Espólio.
-- As Façanhas aparecem na aba Crônicas do Conselho, ao lado do Códice.
 
 ### Bot
 

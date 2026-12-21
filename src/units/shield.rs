@@ -6,6 +6,7 @@ use crate::cards::decrees::{Decrees, aegis_cap, retribution_damage};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::units::Team;
+use crate::units::chains::KillChains;
 use crate::units::combat::{CombatStep, Health};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue, fire_death_triggers};
 use crate::units::troops::TroopHealing;
@@ -34,6 +35,7 @@ pub fn queue_retributions(
     decrees: Res<Decrees>,
     mut broken: MessageReader<ShieldBroken>,
     troops: Query<(&Transform, Option<&SquadMember>)>,
+    mut chains: ResMut<KillChains>,
     mut queue: ResMut<DeathTriggerQueue>,
 ) {
     for shield in broken.read() {
@@ -49,7 +51,7 @@ pub fn queue_retributions(
                 target: Team::Enemy,
                 origin: member.map(|member| member.lot),
             };
-            queue.push(blast, &balance.limits);
+            queue.push_linked(blast, Some(chains.open()), &balance.limits);
         }
     }
 }
