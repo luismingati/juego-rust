@@ -18,6 +18,7 @@ use crate::units::combat::AttackCooldown;
 use crate::world::map::{TILE, tile_to_world};
 
 pub mod archery_doctrines;
+pub mod barracks_doctrines;
 pub mod cathedral;
 pub mod construction_panel;
 #[cfg(test)]
@@ -61,6 +62,7 @@ impl Plugin for BoardPlugin {
             doctrines::DoctrinesPlugin,
             exposure::ExposurePlugin,
             archery_doctrines::ArcheryDoctrinesPlugin,
+            barracks_doctrines::BarracksDoctrinesPlugin,
             legendaries::LegendariesPlugin,
             cathedral::CathedralPlugin,
         ));

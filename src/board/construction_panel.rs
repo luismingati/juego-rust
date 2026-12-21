@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::doctrines::Doctrine;
 use crate::board::levels::{MoveRefusal, Specialization};
 use crate::board::path_tree::path_tree;
 use crate::board::raising::{
@@ -173,6 +174,7 @@ fn run_levels_demo(
     let archery = Construction::specialized(ConstructionKind::Archery, Specialization::FireArrows);
     let fortress = Construction {
         legendary: Some(Fusion::IronFortress),
+        doctrine: Some(Doctrine::Taunt),
         ..Construction::specialized(ConstructionKind::Barracks, Specialization::RoyalGuard)
     };
     board.place(Lot::new(1, 1), at_level(archery, 4));

@@ -156,6 +156,7 @@ fn raise_constructions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::doctrines::Doctrine;
     use crate::board::levels::Specialization;
     use crate::board::refinements::Refinement;
     use crate::board::squads::SquadMember;
@@ -294,6 +295,7 @@ mod tests {
     fn the_highest_level_there_is_refuses_to_charge() {
         let topped = Construction {
             level: u8::MAX,
+            doctrine: Some(Doctrine::Thirst),
             ..berserkers()
         };
         let mut sim = planning_with(topped, u32::MAX);

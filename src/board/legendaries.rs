@@ -280,7 +280,29 @@ fn rain_volleys(
     }
 }
 
-fn reflect_hits(
+pub fn strike_back(
+    commands: &mut Commands,
+    attackers: &mut Query<Defenses, With<Unit>>,
+    ledger: &mut HitLedger,
+    strike: Strike,
+    damage: f32,
+) {
+    if strike.attacker == strike.target {
+        return;
+    }
+    if let Ok(mut attacker) = attackers.get_mut(strike.attacker) {
+        let before = *attacker.health;
+        let back = Hit::piercing(damage, DamageOrigin::Reaction);
+        let suffered = attacker.suffer(strike.attacker, back, ledger);
+        if reflection_kills(before, suffered) {
+            commands
+                .entity(strike.attacker)
+                .insert(LastAttacker(strike.target));
+        }
+    }
+}
+
+pub fn reflect_hits(
     mut commands: Commands,
     mut strikes: MessageReader<Strike>,
     thorns: Query<&Thorns>,
@@ -288,21 +310,9 @@ fn reflect_hits(
     mut ledger: HitLedger,
 ) {
     for strike in strikes.read() {
-        let Ok(thorns) = thorns.get(strike.target) else {
-            continue;
-        };
-        if strike.attacker == strike.target {
-            continue;
-        }
-        if let Ok(mut attacker) = attackers.get_mut(strike.attacker) {
-            let before = *attacker.health;
-            let back = Hit::piercing(reflected(strike.damage, thorns.0), DamageOrigin::Reaction);
-            let damage = attacker.suffer(strike.attacker, back, &mut ledger);
-            if reflection_kills(before, damage) {
-                commands
-                    .entity(strike.attacker)
-                    .insert(LastAttacker(strike.target));
-            }
+        if let Ok(thorns) = thorns.get(strike.target) {
+            let back = reflected(strike.damage, thorns.0);
+            strike_back(&mut commands, &mut attackers, &mut ledger, *strike, back);
         }
     }
 }

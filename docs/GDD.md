@@ -161,6 +161,12 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | | | Ponta pesada | Cada inimigo atravessado aumenta em 20% o dano da flecha no seguinte | 40% |
 | | Flechas de caça | Cabeça a prêmio | O primeiro abate de cada arqueiro na Batalha rende ouro em triplo | Os 3 primeiros |
 | | | Abate limpo | O inimigo atingido com menos de 15% de vida morre na hora | 30% |
+| Quartel | Escudeiros | Parede | O guerreiro com outro guerreiro ao lado bloqueia o dobro | O triplo |
+| | | Contragolpe | Cada bloqueio devolve ao atacante o dano bloqueado | Devolve o dobro |
+| | Berserkers | Sede | Os guerreiros recuperam 10% do dano que causam | 25% |
+| | | Último fôlego | Ao chegar a zero de vida, o guerreiro luta mais 3 s antes de cair | 6 s |
+| | Guarda real | Provocação | Inimigos a até 2 tiles preferem atacar a Guarda | 4 tiles |
+| | | Juramento | Com um guarda vivo, a Retaguarda recebe 20% menos dano | 40% |
 
 - **Brasa**: vale para qualquer morte em chamas, também a causada por outra construção, por um Poder ou por outra brasa. Cada Arquearia com Brasa solta a sua, com o fogo da flecha dela, e o abate é dela. A morte por Exaustão não solta brasa.
 - **Fornalha**: vale enquanto a Arquearia estiver no Tabuleiro, para quem queima por qualquer fogo. Duas Fornalhas somam os bônus.
@@ -169,6 +175,12 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - **Cabeça a prêmio**: triplica todo o ouro do abate, incluindo o das Flechas de caça. Um Reforço, que não rende ouro, não gasta o prêmio.
 - **Abate limpo**: a conta é depois do dano do golpe, e ignora o Escudo. O Chefe é imune.
 - As brasas e os ricochetes entram na mesma fila de reações da Morte explosiva e respeitam o teto dela por quadro.
+- **Parede**: vale para guerreiros do mesmo lado, de qualquer Quartel. O bloqueio aumentado nunca passa de 90%.
+- **Contragolpe**: o dano devolvido ignora o bloqueio do atacante e o abate é do Quartel.
+- **Sede**: conta como cura. Gera Escudo com a Égide, vale metade na Onda Profana e para na Exaustão.
+- **Último fôlego**: o guerreiro continua batendo e não pode ser curado; cai ao fim do tempo, com os efeitos normais de morte. Só acontece uma vez por vida.
+- **Provocação**: vale também para os Sitiantes. O Chefe e os Corredores mantêm o alvo deles.
+- **Juramento**: vale para arqueiros e monges enquanto houver um guarda daquele Quartel de pé. Dois Quartéis com Juramento multiplicam as reduções.
 
 ## 5. Unidades
 
@@ -440,12 +452,6 @@ As regras de Doutrina e Ápice e as Doutrinas da Arquearia já estão no jogo (v
 
 | Construção | Especialização | Doutrina | Efeito | Ápice |
 |---|---|---|---|---|
-| Quartel | Escudeiros | Parede | O guerreiro com outro guerreiro ao lado bloqueia o dobro | O triplo |
-| | | Contragolpe | Cada bloqueio devolve ao atacante o dano bloqueado | Devolve o dobro |
-| | Berserkers | Sede | Os guerreiros recuperam 10% do dano que causam | 25% |
-| | | Último fôlego | Ao chegar a zero de vida, o guerreiro luta mais 3 s antes de cair | 6 s |
-| | Guarda real | Provocação | Inimigos a até 2 tiles preferem atacar a Guarda | 4 tiles |
-| | | Juramento | Com um guarda vivo, a Retaguarda recebe 20% menos dano | 40% |
 | Lançaria | Lanças longas | Falange | +15% de dano por lanceiro ao lado, até 2 | +30% |
 | | | Estocada | O golpe em linha empurra os inimigos atingidos para trás | Empurra o dobro |
 | | Investida | Nova carga | Cada abate recarrega a Investida | O golpe da carga causa dano quíntuplo |

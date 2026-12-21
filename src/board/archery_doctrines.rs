@@ -112,7 +112,7 @@ pub fn equip_archery_doctrine(
         Doctrine::CleanKill => {
             archer.insert(CleanKill(balance.clean_kill_share.at(apex)));
         }
-        Doctrine::Ember | Doctrine::Furnace => {}
+        _ => {}
     }
 }
 

@@ -25,6 +25,7 @@ impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Swing>()
             .add_message::<Strike>()
+            .add_message::<StrikeLanded>()
             .add_message::<UnitDied>()
             .add_observer(equip_new_unit)
             .configure_sets(
@@ -144,6 +145,12 @@ pub struct Swing {
 pub struct Strike {
     pub attacker: Entity,
     pub target: Entity,
+    pub damage: f32,
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct StrikeLanded {
+    pub attacker: Entity,
     pub damage: f32,
 }
 
@@ -289,11 +296,17 @@ pub fn apply_strikes(
     attackers: Attackers,
     mut victims: Query<Defenses>,
     mut ledger: HitLedger,
+    mut landed: MessageWriter<StrikeLanded>,
 ) {
     for strike in strikes.read() {
         if let Ok(mut victim) = victims.get_mut(strike.target) {
             let hit = attackers.strike(strike.attacker, strike.damage);
-            victim.suffer(strike.target, hit, &mut ledger);
+            let life = victim.health.current.max(0.0);
+            let taken = victim.suffer(strike.target, hit, &mut ledger);
+            landed.write(StrikeLanded {
+                attacker: strike.attacker,
+                damage: taken.min(life),
+            });
             commands
                 .entity(strike.target)
                 .insert(LastAttacker(strike.attacker));

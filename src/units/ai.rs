@@ -1,10 +1,12 @@
 use bevy::prelude::*;
 
+use crate::board::barracks_doctrines::Taunt;
 use crate::board::influence::{UpgradeBoost, boosted};
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::core::grid::{Grid, Regions, footprint_rect};
 use crate::game::GameSet;
+use crate::rounds::WaveEnemy;
 use crate::units::battle_cry::{FormationStep, battle_unleashed};
 use crate::units::combat::{Health, Target, are_enemies, in_range};
 use crate::units::flight::Fleeing;
@@ -100,7 +102,15 @@ type Brain<'a> = (
     Has<RearguardHunter>,
     Option<&'a Breach>,
     Option<&'a mut March>,
+    Option<&'a WaveEnemy>,
 );
+
+type Provoker<'a> = (Entity, &'a Transform, &'a UnitKind, &'a Health, &'a Taunt);
+
+struct Provocation {
+    sighting: Sighting,
+    radius: f32,
+}
 
 type Foe<'a> = (
     &'a Transform,
@@ -242,6 +252,30 @@ impl Battlefield<'_> {
             .find(|s| s.entity == chosen)
     }
 
+    fn provoker(&self, me: &Fighter, provocations: &[Provocation]) -> Option<Sighting> {
+        let heard = || {
+            provocations
+                .iter()
+                .filter(|p| in_range(me.pos, p.sighting.pos, p.radius))
+                .map(|p| p.sighting)
+                .filter(|foe| self.regions.connected(me.pos, foe.pos))
+        };
+        let distance = |foe: &Sighting| me.pos.distance_squared(foe.pos);
+        let nearest = heard().min_by(|a, b| {
+            distance(a)
+                .total_cmp(&distance(b))
+                .then(a.entity.cmp(&b.entity))
+        })?;
+        let current = heard().find(|foe| me.target == Some(foe.entity));
+        let chosen = pick_target(
+            me.pos,
+            current.map(Sighting::pair),
+            Some(nearest.pair()),
+            self.balance.retarget_margin,
+        )?;
+        heard().find(|foe| foe.entity == chosen)
+    }
+
     fn waits_behind(&self, me: &Fighter, at: Vec2, range: f32) -> bool {
         let gap = me.pos.distance(at);
         if gap <= range || gap > range + self.balance.queue_depth {
@@ -309,6 +343,26 @@ fn stand_down(unit: &mut EntityCommands, me: &Fighter, move_target: Option<Vec2>
     stand_still(unit, move_target);
 }
 
+pub fn provokable(team: Team, role: Role, boss: bool) -> bool {
+    team == Team::Enemy && role != Role::Runner && !boss
+}
+
+fn provocations(provokers: &Query<Provoker>) -> Vec<Provocation> {
+    provokers
+        .iter()
+        .filter(|(_, _, _, health, _)| !health.is_dead())
+        .map(|(entity, transform, kind, _, taunt)| Provocation {
+            sighting: Sighting {
+                entity,
+                pos: transform.translation.truncate(),
+                kind: *kind,
+                role: Role::Common,
+            },
+            radius: taunt.radius,
+        })
+        .collect()
+}
+
 pub fn think(
     mut commands: Commands,
     time: Res<Time>,
@@ -319,7 +373,9 @@ pub fn think(
     mut brains: Query<Brain, Without<Fleeing>>,
     foes: Query<Foe, With<Unit>>,
     buildings: Query<(Entity, &Building, &Footprint, &Health)>,
+    provokers: Query<Provoker>,
 ) {
+    let provocations = provocations(&provokers);
     let structures = structures_of(&buildings);
     let siege = Siege {
         grid: &grid,
@@ -349,6 +405,7 @@ pub fn think(
         rearguard_hunter,
         breach,
         mut march,
+        enemy,
     ) in &mut brains
     {
         if let Some(march) = march.as_mut() {
@@ -369,7 +426,12 @@ pub fn think(
         let role = role.copied().unwrap_or_default();
         let mut unit = commands.entity(entity);
         let besieging = *team == Team::Enemy && role != Role::Common;
-        if !besieging && let Some(foe) = field.choose(&me, &foes) {
+        let boss = enemy.is_some_and(|enemy| enemy.spec.is_boss());
+        let provoker = provokable(*team, role, boss)
+            .then(|| field.provoker(&me, &provocations))
+            .flatten();
+        let chosen = provoker.or_else(|| (!besieging).then(|| field.choose(&me, &foes)).flatten());
+        if let Some(foe) = chosen {
             let order = Engagement {
                 foe,
                 range: stats.range,

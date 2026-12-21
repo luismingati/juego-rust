@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::archery_doctrines::{ArcheryDoctrineBalance, equip_archery_doctrine};
+use crate::board::barracks_doctrines::{BarracksDoctrineBalance, equip_barracks_doctrine};
 use crate::board::levels::Specialization;
 use crate::board::{Board, Construction, Lot};
 use crate::core::balance::Balance;
@@ -34,6 +35,12 @@ pub enum Doctrine {
     HeavyTip,
     PrizeHunt,
     CleanKill,
+    Rampart,
+    Riposte,
+    Thirst,
+    LastBreath,
+    Taunt,
+    Oath,
 }
 
 impl Doctrine {
@@ -45,6 +52,12 @@ impl Doctrine {
             Self::HeavyTip => "Ponta pesada",
             Self::PrizeHunt => "Cabeça a prêmio",
             Self::CleanKill => "Abate limpo",
+            Self::Rampart => "Parede",
+            Self::Riposte => "Contragolpe",
+            Self::Thirst => "Sede",
+            Self::LastBreath => "Último fôlego",
+            Self::Taunt => "Provocação",
+            Self::Oath => "Juramento",
         }
     }
 
@@ -56,6 +69,12 @@ impl Doctrine {
             Self::HeavyTip => "Cada inimigo atravessado soma 20% ao dano da flecha no seguinte",
             Self::PrizeHunt => "O primeiro abate de cada arqueiro na Batalha rende ouro em triplo",
             Self::CleanKill => "O inimigo atingido que fica com menos de 15% de vida morre na hora",
+            Self::Rampart => "O guerreiro com outro guerreiro ao lado bloqueia o dobro",
+            Self::Riposte => "Cada bloqueio devolve ao atacante o dano bloqueado",
+            Self::Thirst => "Os guerreiros recuperam 10% do dano que causam",
+            Self::LastBreath => "Ao chegar a zero de vida, o guerreiro luta mais 3 s antes de cair",
+            Self::Taunt => "Inimigos a até 2 tiles preferem atacar a Guarda",
+            Self::Oath => "Com um guarda vivo, arqueiros e monges recebem 20% menos dano",
         }
     }
 
@@ -67,6 +86,12 @@ impl Doctrine {
             Self::HeavyTip => "40% a cada inimigo",
             Self::PrizeHunt => "Os 3 primeiros abates",
             Self::CleanKill => "Menos de 30% de vida",
+            Self::Rampart => "Bloqueia o triplo, até 90%",
+            Self::Riposte => "Devolve o dobro",
+            Self::Thirst => "Recuperam 25%",
+            Self::LastBreath => "Luta mais 6 s",
+            Self::Taunt => "A até 4 tiles",
+            Self::Oath => "40% menos dano",
         }
     }
 }
@@ -90,6 +115,7 @@ impl<T: Copy> Milestone<T> {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DoctrineBalance {
     pub archery: ArcheryDoctrineBalance,
+    pub barracks: BarracksDoctrineBalance,
 }
 
 pub fn doctrine_options(specialization: Specialization) -> Option<[Doctrine; 2]> {
@@ -97,6 +123,9 @@ pub fn doctrine_options(specialization: Specialization) -> Option<[Doctrine; 2]>
         Specialization::FireArrows => Some([Doctrine::Ember, Doctrine::Furnace]),
         Specialization::PiercingArrows => Some([Doctrine::Ricochet, Doctrine::HeavyTip]),
         Specialization::HuntingArrows => Some([Doctrine::PrizeHunt, Doctrine::CleanKill]),
+        Specialization::Shieldbearers => Some([Doctrine::Rampart, Doctrine::Riposte]),
+        Specialization::Berserkers => Some([Doctrine::Thirst, Doctrine::LastBreath]),
+        Specialization::RoyalGuard => Some([Doctrine::Taunt, Doctrine::Oath]),
         _ => None,
     }
 }
@@ -141,6 +170,7 @@ pub fn equip_doctrine(bearer: &mut EntityCommands, construction: Construction, b
     if let Some(doctrine) = construction.doctrine {
         let apex = has_apex(construction);
         equip_archery_doctrine(bearer, doctrine, apex, balance);
+        equip_barracks_doctrine(bearer, doctrine, apex, balance);
     }
 }
 

@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::barracks_doctrines::Gasping;
 use crate::board::influence::{UpgradeBoost, boosted};
 use crate::board::levels::{TroopRank, rank_healing};
 use crate::core::balance::Balance;
@@ -407,6 +408,7 @@ fn guide_monks(
     regions: Res<Regions>,
     monks: Query<MonkBrain, Without<Fleeing>>,
     units: Query<(&UnitKind, &Health, &Shield), With<Unit>>,
+    gasping: Query<(), With<Gasping>>,
     healing: Res<TroopHealing>,
 ) {
     let range = balance.combat(UnitKind::Monk).range;
@@ -418,16 +420,17 @@ fn guide_monks(
         let move_target = move_target.map(|m| m.0);
         let ally =
             |n: &Neighbor| n.team == *team && n.entity != entity && regions.connected(pos, n.pos);
+        let treatable = |n: &Neighbor| ally(n) && !gasping.contains(n.entity);
         let healing = healing.of(*team);
         let wounded = spatial.nearest(pos, |n| {
-            ally(n)
+            treatable(n)
                 && units
                     .get(n.entity)
                     .is_ok_and(|(_, health, _)| health.is_wounded() && !health.is_dead())
         });
         let patient = wounded.or_else(|| {
             spatial.nearest(pos, |n| {
-                ally(n)
+                treatable(n)
                     && units
                         .get(n.entity)
                         .is_ok_and(|(_, health, shield)| healing.reaches(*health, *shield))
@@ -477,7 +480,10 @@ fn heal_allies(
         Option<&UpgradeBoost>,
         Option<&TroopRank>,
     )>,
-    mut patients: Query<(&Team, &Transform, &mut Health, &mut Shield), With<Unit>>,
+    mut patients: Query<
+        (&Team, &Transform, &mut Health, &mut Shield),
+        (With<Unit>, Without<Gasping>),
+    >,
     healing: Res<TroopHealing>,
     mut heals: MessageWriter<Healed>,
 ) {
