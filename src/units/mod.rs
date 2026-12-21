@@ -16,6 +16,7 @@ pub mod battle_cry;
 pub mod battle_cry_view;
 pub mod battle_fx;
 pub mod combat;
+pub mod damage;
 pub mod damage_guard;
 pub mod decree_effects;
 pub mod exhaustion;
@@ -45,6 +46,7 @@ impl Plugin for UnitsPlugin {
         );
         app.add_plugins((
             combat::CombatPlugin,
+            damage::DamagePlugin,
             ai::AiPlugin,
             troops::TroopsPlugin,
             decree_effects::DecreeEffectsPlugin,

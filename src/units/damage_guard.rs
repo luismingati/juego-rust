@@ -2,7 +2,9 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::buildings::tower::TowerGun;
+use crate::buildings::{Building, BuildingKind};
 use crate::units::UnitKind;
+use crate::units::damage::{DamageOrigin, Hit, damage_origin};
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct DamageGuard(pub f32);
@@ -33,16 +35,37 @@ pub fn damage_source(kind: Option<UnitKind>, is_tower: bool) -> DamageSource {
 
 #[derive(SystemParam)]
 pub struct Attackers<'w, 's> {
-    attackers: Query<'w, 's, (Option<&'static UnitKind>, Has<TowerGun>)>,
+    attackers: Query<
+        'w,
+        's,
+        (
+            Option<&'static UnitKind>,
+            Has<TowerGun>,
+            Option<&'static Building>,
+        ),
+    >,
 }
 
 impl Attackers<'_, '_> {
     pub fn source(&self, attacker: Entity) -> DamageSource {
         self.attackers
             .get(attacker)
-            .map_or(DamageSource::Unknown, |(kind, is_tower)| {
+            .map_or(DamageSource::Unknown, |(kind, is_tower, _)| {
                 damage_source(kind.copied(), is_tower)
             })
+    }
+
+    pub fn origin(&self, attacker: Entity) -> DamageOrigin {
+        self.attackers
+            .get(attacker)
+            .map_or(DamageOrigin::Unknown, |(kind, is_tower, building)| {
+                let is_castle = building.is_some_and(|b| b.kind == BuildingKind::Castle);
+                damage_origin(kind.is_some(), is_tower, is_castle)
+            })
+    }
+
+    pub fn strike(&self, attacker: Entity, amount: f32) -> Hit {
+        Hit::strike(amount, self.origin(attacker), self.source(attacker))
     }
 }
 
@@ -59,10 +82,6 @@ pub fn guarded_damage(
         0.0
     };
     damage * kept_fraction(against_all) * kept_fraction(against_arrows)
-}
-
-pub fn withstood(damage: f32, guard: Option<&DamageGuard>) -> f32 {
-    guarded_damage(damage, DamageSource::Unknown, guard, None)
 }
 
 fn kept_fraction(reduction: f32) -> f32 {
