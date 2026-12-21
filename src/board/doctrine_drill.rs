@@ -38,9 +38,7 @@ fn home_of(doctrine: Doctrine) -> (ConstructionKind, Specialization) {
                 .flatten()
                 .map(move |specialization| (kind, specialization))
         })
-        .find(|(_, specialization)| {
-            doctrine_options(*specialization).is_some_and(|options| options.contains(&doctrine))
-        })
+        .find(|(_, specialization)| doctrine_options(*specialization).contains(&doctrine))
         .expect("every doctrine belongs to a specialization")
 }
 

@@ -179,6 +179,12 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | | | Unção | A Bênção alcança o dobro da distância | Alcança todas as tropas |
 | | Relicário | Relíquia caída | O monge morto deixa no chão uma relíquia que cura em volta por 5 s | 10 s |
 | | | Entrega | Abaixo de 25% de vida, o monge morre e cura por inteiro o aliado mais ferido | Os 2 mais feridos |
+| Torre | Torre incendiária | Chão em chamas | O chão atingido queima por 3 s: fere e deixa em chamas quem passa | 6 s |
+| | | Estopim | O inimigo que morre em chamas explode em área | Explosão com o dobro do raio |
+| | Torre rápida | Saraivada | A cada 10 disparos, o seguinte atinge 3 alvos | A cada 5 |
+| | | Aquecimento | Cada disparo seguido no mesmo alvo causa +5% de dano, até trocar de alvo | +10% |
+| | Torre de vigia | Alarme | Corredores e Sitiantes no alcance recebem +25% de dano de todas as fontes | +50% |
+| | | Sentinela | +50% de alcance, e o dano dobrado vale também em Corredores | +100% de alcance |
 
 - **Brasa**: vale para qualquer morte em chamas, também a causada por outra construção, por um Poder ou por outra brasa. Cada Arquearia com Brasa solta a sua, com o fogo da flecha dela, e o abate é dela. A morte por Exaustão não solta brasa.
 - **Fornalha**: vale enquanto a Arquearia estiver no Tabuleiro, para quem queima por qualquer fogo. Duas Fornalhas somam os bônus.
@@ -204,6 +210,11 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - **Relíquia caída**: cura toda tropa a até 2 tiles, 6 de vida por segundo vezes a cura do nível do Monastério.
 - **Entrega**: só acontece se houver aliado ferido e se a cura estiver valendo. Conta como morte de monge.
 - As curas das Doutrinas seguem as regras de cura: geram Escudo com a Égide, valem metade na Onda Profana e param na Exaustão.
+- **Chão em chamas**: queima num raio de 1 tile e fere a cada meio segundo por 15% do dano do disparo. Um disparo novo da mesma Torre no mesmo lugar renova o fogo em vez de somar.
+- **Estopim**: a explosão causa o dano de um disparo da Torre num raio de 1,25 tile. Ela não põe fogo em ninguém; só explode de novo quem já estava em chamas. Vale para qualquer morte em chamas, e cada Torre com Estopim solta a sua.
+- **Aquecimento**: o acúmulo zera ao trocar de alvo e no fim da Batalha. A Ficha o mostra durante a luta.
+- **Alarme e Fornalha** no mesmo inimigo multiplicam: (1 + soma das Fornalhas) × (1 + soma dos Alarmes no alcance).
+- A Blindada reduz também o dano do Chão em chamas e do Estopim. O Torreão não tem Doutrina.
 
 ## 5. Unidades
 
@@ -468,19 +479,6 @@ Conselho → Run → Tributo → Conselho
 ## 11. v9: profundidade da run (planejado)
 
 Decidido e ainda não implementado. As regras estão fechadas; as tabelas de conteúdo são propostas para revisão, e os números vão para o `Balance`. Ondas, Chefes, Traços, Relíquias, Brasões e Tributo não mudam. O conteúdo entra com números de primeira estimativa e o último ticket recalibra só o que é novo com o bot, contra `.scratch/v8/relatorio-final.txt`.
-
-### Doutrinas das outras construções
-
-As regras de Doutrina e Ápice e as Doutrinas da Arquearia já estão no jogo (ver seção 4). Faltam as das outras construções:
-
-| Construção | Especialização | Doutrina | Efeito | Ápice |
-|---|---|---|---|---|
-| Torre | Torre incendiária | Chão em chamas | O chão atingido queima por 3 s: fere e deixa em chamas quem passa | 6 s |
-| | | Estopim | O inimigo que morre em chamas explode em área | Explosão com o dobro do raio |
-| | Torre rápida | Saraivada | A cada 10 disparos, o seguinte atinge 3 alvos | A cada 5 |
-| | | Aquecimento | Cada disparo seguido no mesmo alvo causa +5% de dano, até trocar de alvo | +10% |
-| | Torre de vigia | Alarme | Corredores e Sitiantes no alcance recebem +25% de dano de todas as fontes | +50% |
-| | | Sentinela | +50% de alcance, e o dano dobrado vale também em Corredores | +100% de alcance |
 
 ### Fusões novas e Códice
 

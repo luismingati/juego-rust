@@ -377,7 +377,7 @@ const GLOW_FPS: f32 = 9.0;
 const GLOW_CONTENT: f32 = 128.0;
 const GLOW_COLOR: Color = Color::srgba(1.0, 0.9, 0.55, 0.6);
 const RELIC_PATH: &str = "tiny_swords/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png";
-const RELIC_SIZE: f32 = 56.0;
+const RELIC_SIZE: f32 = 176.0;
 
 fn light_relics(
     mut commands: Commands,

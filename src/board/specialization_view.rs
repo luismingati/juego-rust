@@ -80,7 +80,6 @@ pub fn specialization_offer(phase: RunPhase, board: &Board) -> Option<ChoiceOffe
 fn doctrine_notes(specialization: Specialization) -> Vec<ChoiceNote> {
     doctrine_options(specialization)
         .into_iter()
-        .flatten()
         .map(|doctrine| ChoiceNote {
             title: format!("Doutrina: {}", doctrine.name()),
             text: doctrine.text().into(),

@@ -4,7 +4,7 @@ use crate::game::GameSet;
 use crate::rounds::traits::{WaveTraits, resting_tint, tint_trait_bearers};
 use crate::units::appearance::{Appearance, overlaid};
 use crate::units::battle_fx::HitFlash;
-use crate::world::sprites::Sheet;
+use crate::world::sprites::{FrameAnimation, Sheet};
 
 pub struct BurningPlugin;
 
@@ -75,9 +75,10 @@ const BURNING_TINT: Color = Color::srgb(1.35, 0.62, 0.3);
 const FLAME_PATH: &str = "tiny_swords/Particle FX/Fire_01.png";
 const FLAME_FRAME: u32 = 64;
 const FLAME_FRAMES: usize = 8;
-const FLAME_FPS: f32 = 12.0;
-const FLAME_SCALE: f32 = 0.75;
-const FLAME_OFFSET: Vec3 = Vec3::new(0.0, 14.0, 0.03);
+const FLAME_BRIGHT_FRAMES: usize = 4;
+const FLAME_FPS: f32 = 10.0;
+const FLAME_SCALE: f32 = 1.3;
+const FLAME_OFFSET: Vec3 = Vec3::new(0.0, 34.0, 0.03);
 
 #[derive(Component)]
 struct Scorched {
@@ -116,8 +117,8 @@ fn tint_the_burning(
         let flame = commands
             .spawn((
                 Name::new("Flame"),
-                sheet.sprite(entity.index_u32() as usize % FLAME_FRAMES),
-                sheet.animation(FLAME_FPS),
+                sheet.sprite(entity.index_u32() as usize % FLAME_BRIGHT_FRAMES),
+                FrameAnimation::new(FLAME_BRIGHT_FRAMES, FLAME_FPS),
                 Transform::from_translation(FLAME_OFFSET).with_scale(Vec3::splat(FLAME_SCALE)),
                 ChildOf(entity),
             ))

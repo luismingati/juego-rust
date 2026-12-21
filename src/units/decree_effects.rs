@@ -108,6 +108,18 @@ pub enum DeathTrigger {
         at: Vec2,
         arrow: RicochetArrow,
     },
+    FireBlast {
+        at: Vec2,
+        blast: FireBlast,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FireBlast {
+    pub damage: f32,
+    pub radius: f32,
+    pub credit: KillCredit,
+    pub source: DamageSource,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -193,6 +205,7 @@ pub fn trigger_area(trigger: DeathTrigger) -> (Vec2, f32) {
         DeathTrigger::MercyBlow { at, reach, .. } => (at, reach),
         DeathTrigger::Ember { at, ember } => (at, ember.reach),
         DeathTrigger::Ricochet { at, arrow } => (at, arrow.reach),
+        DeathTrigger::FireBlast { at, blast } => (at, blast.radius),
     }
 }
 
@@ -518,6 +531,16 @@ pub fn fire_death_triggers(
                 pierced.write_batch(flights);
                 continue;
             }
+            DeathTrigger::FireBlast { at, blast } => {
+                let hit = Hit::strike(blast.damage, DamageOrigin::Reaction, blast.source);
+                let claim = KillClaim::carrying(blast.credit, blast.source);
+                for (victim, _) in living_foes(&spatial, &units, at, blast.radius)
+                    .into_iter()
+                    .filter(|(_, pos)| in_range(at, *pos, blast.radius))
+                {
+                    land_hit(&mut commands, &mut units, &mut ledger, victim, hit, claim);
+                }
+            }
             DeathTrigger::Explosion { .. } | DeathTrigger::MartyrHeal { .. } => {}
         }
         for near in spatial.candidates(center, radius) {
@@ -612,6 +635,7 @@ pub fn trigger_priority(trigger: DeathTrigger) -> f32 {
         DeathTrigger::MercyBlow { damage, .. } => damage,
         DeathTrigger::Ember { ember, .. } => ember.damage,
         DeathTrigger::Ricochet { arrow, .. } => arrow.damage,
+        DeathTrigger::FireBlast { blast, .. } => blast.damage,
     }
 }
 
@@ -631,6 +655,7 @@ fn show_death_triggers(
     for index in admit_impacts(&mut commands, live, &priorities) {
         let (effect, at, radius) = match triggers[index] {
             DeathTrigger::Explosion { at, radius, .. } => (&EXPLOSION_SHEET, at, radius),
+            DeathTrigger::FireBlast { at, blast } => (&EXPLOSION_SHEET, at, blast.radius),
             DeathTrigger::MartyrHeal { at, radius, .. } => (&MARTYR_SHEET, at, radius),
             DeathTrigger::MercyBlow { at, reach, .. } => (&EXPLOSION_SHEET, at, reach),
             DeathTrigger::Ember { at, .. } => (&EMBER_SHEET, at, MERCY_FX_RADIUS),

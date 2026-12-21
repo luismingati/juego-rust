@@ -120,7 +120,7 @@ fn slide_the_pushed(
 }
 
 const STAR_COUNT: usize = 3;
-const STAR_SIZE: f32 = 9.0;
+const STAR_SIZE: f32 = 11.0;
 const STAR_ORBIT: Vec2 = Vec2::new(24.0, 8.0);
 const STAR_HEIGHT: f32 = 72.0;
 const STAR_Z: f32 = 0.08;

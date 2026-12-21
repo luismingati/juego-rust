@@ -5,6 +5,7 @@ use crate::board::barracks_doctrines::{BarracksDoctrineBalance, equip_barracks_d
 use crate::board::lancery_doctrines::{LanceryDoctrineBalance, equip_lancery_doctrine};
 use crate::board::levels::Specialization;
 use crate::board::monastery_doctrines::{MonasteryDoctrineBalance, equip_monastery_doctrine};
+use crate::board::tower_doctrines::{TowerDoctrineBalance, equip_tower_doctrine};
 use crate::board::{Board, Construction, Lot};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
@@ -55,6 +56,12 @@ pub enum Doctrine {
     Unction,
     FallenRelic,
     Offering,
+    BurningGround,
+    Fuse,
+    Volley,
+    HeatedAim,
+    Alarm,
+    Lookout,
 }
 
 impl Doctrine {
@@ -84,6 +91,12 @@ impl Doctrine {
             Self::Unction => "Unção",
             Self::FallenRelic => "Relíquia caída",
             Self::Offering => "Entrega",
+            Self::BurningGround => "Chão em chamas",
+            Self::Fuse => "Estopim",
+            Self::Volley => "Saraivada",
+            Self::HeatedAim => "Aquecimento",
+            Self::Alarm => "Alarme",
+            Self::Lookout => "Sentinela",
         }
     }
 
@@ -119,6 +132,16 @@ impl Doctrine {
             Self::Offering => {
                 "Abaixo de 25% de vida, o monge morre e cura por inteiro o aliado mais ferido"
             }
+            Self::BurningGround => {
+                "O chão atingido queima por 3 s: fere e deixa em chamas quem passa"
+            }
+            Self::Fuse => "O inimigo que morre em chamas explode em área",
+            Self::Volley => "A cada 10 disparos, o seguinte atinge 3 alvos",
+            Self::HeatedAim => "Cada disparo seguido no mesmo alvo causa +5% de dano",
+            Self::Alarm => {
+                "Corredores e Sitiantes no alcance recebem +25% de dano de todas as fontes"
+            }
+            Self::Lookout => "+50% de alcance, e o dano dobrado vale também em Corredores",
         }
     }
 
@@ -148,6 +171,12 @@ impl Doctrine {
             Self::Unction => "Alcança todas as tropas",
             Self::FallenRelic => "Cura por 10 s",
             Self::Offering => "Cura os 2 mais feridos",
+            Self::BurningGround => "Queima por 6 s",
+            Self::Fuse => "Explosão com o dobro do raio",
+            Self::Volley => "A cada 5 disparos",
+            Self::HeatedAim => "+10% por disparo",
+            Self::Alarm => "+50% de dano",
+            Self::Lookout => "+100% de alcance",
         }
     }
 }
@@ -174,28 +203,31 @@ pub struct DoctrineBalance {
     pub barracks: BarracksDoctrineBalance,
     pub lancery: LanceryDoctrineBalance,
     pub monastery: MonasteryDoctrineBalance,
+    pub tower: TowerDoctrineBalance,
 }
 
-pub fn doctrine_options(specialization: Specialization) -> Option<[Doctrine; 2]> {
+pub fn doctrine_options(specialization: Specialization) -> [Doctrine; 2] {
     match specialization {
-        Specialization::FireArrows => Some([Doctrine::Ember, Doctrine::Furnace]),
-        Specialization::PiercingArrows => Some([Doctrine::Ricochet, Doctrine::HeavyTip]),
-        Specialization::HuntingArrows => Some([Doctrine::PrizeHunt, Doctrine::CleanKill]),
-        Specialization::Shieldbearers => Some([Doctrine::Rampart, Doctrine::Riposte]),
-        Specialization::Berserkers => Some([Doctrine::Thirst, Doctrine::LastBreath]),
-        Specialization::RoyalGuard => Some([Doctrine::Taunt, Doctrine::Oath]),
-        Specialization::LongSpears => Some([Doctrine::Phalanx, Doctrine::Thrust]),
-        Specialization::Charge => Some([Doctrine::FreshCharge, Doctrine::Impact]),
-        Specialization::Hunters => Some([Doctrine::Ambush, Doctrine::Trail]),
-        Specialization::AreaHeal => Some([Doctrine::Purge, Doctrine::Vigil]),
-        Specialization::Blessing => Some([Doctrine::Fervor, Doctrine::Unction]),
-        Specialization::Reliquary => Some([Doctrine::FallenRelic, Doctrine::Offering]),
-        _ => None,
+        Specialization::FireArrows => [Doctrine::Ember, Doctrine::Furnace],
+        Specialization::PiercingArrows => [Doctrine::Ricochet, Doctrine::HeavyTip],
+        Specialization::HuntingArrows => [Doctrine::PrizeHunt, Doctrine::CleanKill],
+        Specialization::Shieldbearers => [Doctrine::Rampart, Doctrine::Riposte],
+        Specialization::Berserkers => [Doctrine::Thirst, Doctrine::LastBreath],
+        Specialization::RoyalGuard => [Doctrine::Taunt, Doctrine::Oath],
+        Specialization::LongSpears => [Doctrine::Phalanx, Doctrine::Thrust],
+        Specialization::Charge => [Doctrine::FreshCharge, Doctrine::Impact],
+        Specialization::Hunters => [Doctrine::Ambush, Doctrine::Trail],
+        Specialization::AreaHeal => [Doctrine::Purge, Doctrine::Vigil],
+        Specialization::Blessing => [Doctrine::Fervor, Doctrine::Unction],
+        Specialization::Reliquary => [Doctrine::FallenRelic, Doctrine::Offering],
+        Specialization::Incendiary => [Doctrine::BurningGround, Doctrine::Fuse],
+        Specialization::RapidFire => [Doctrine::Volley, Doctrine::HeatedAim],
+        Specialization::Watchtower => [Doctrine::Alarm, Doctrine::Lookout],
     }
 }
 
 pub fn offered_doctrines(construction: Construction) -> Option<[Doctrine; 2]> {
-    construction.specialization.and_then(doctrine_options)
+    construction.specialization.map(doctrine_options)
 }
 
 pub fn awaits_doctrine(construction: Construction) -> bool {
@@ -237,6 +269,7 @@ pub fn equip_doctrine(bearer: &mut EntityCommands, construction: Construction, b
         equip_barracks_doctrine(bearer, doctrine, apex, balance);
         equip_lancery_doctrine(bearer, doctrine, apex, balance);
         equip_monastery_doctrine(bearer, doctrine, apex, balance);
+        equip_tower_doctrine(bearer, doctrine, apex, balance);
     }
 }
 
@@ -329,7 +362,7 @@ mod tests {
         for kind in ConstructionKind::ALL {
             let specializations = crate::board::levels::specialization_options(kind);
             for option in specializations.into_iter().flatten() {
-                for doctrine in doctrine_options(option).into_iter().flatten() {
+                for doctrine in doctrine_options(option) {
                     assert!(!seen.contains(&doctrine), "{doctrine:?}");
                     assert!(!doctrine.name().is_empty());
                     assert!(!doctrine.text().is_empty() && !doctrine.apex_text().is_empty());

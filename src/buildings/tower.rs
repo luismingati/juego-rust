@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::influence::{UpgradeBoost, boosted_tower};
+use crate::board::tower_doctrines::{HeatedAim, Volley};
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
@@ -44,16 +45,29 @@ pub fn tower_target(
     range: f32,
     candidates: impl IntoIterator<Item = (Entity, Vec2, Role)>,
 ) -> Option<(Entity, Vec2)> {
-    candidates
+    tower_targets(from, range, 1, candidates).pop()
+}
+
+pub fn tower_targets(
+    from: Vec2,
+    range: f32,
+    count: usize,
+    candidates: impl IntoIterator<Item = (Entity, Vec2, Role)>,
+) -> Vec<(Entity, Vec2)> {
+    let mut near: Vec<(Entity, Vec2, Role)> = candidates
         .into_iter()
         .filter(|(_, pos, _)| in_range(from, *pos, range))
-        .min_by(|a, b| {
-            target_priority(a.2).cmp(&target_priority(b.2)).then(
-                a.1.distance_squared(from)
-                    .total_cmp(&b.1.distance_squared(from)),
-            )
-        })
+        .collect();
+    near.sort_by(|a, b| {
+        target_priority(a.2).cmp(&target_priority(b.2)).then(
+            a.1.distance_squared(from)
+                .total_cmp(&b.1.distance_squared(from)),
+        )
+    });
+    near.truncate(count);
+    near.into_iter()
         .map(|(entity, pos, _)| (entity, pos))
+        .collect()
 }
 
 pub fn barrage_targets(
@@ -66,6 +80,19 @@ pub fn barrage_targets(
         .filter(|(_, pos, _)| in_range(from, *pos, range))
         .map(|(entity, pos, _)| (entity, pos))
         .collect()
+}
+
+fn barrage_or_ranked(
+    from: Vec2,
+    range: f32,
+    barrage: bool,
+    candidates: impl IntoIterator<Item = (Entity, Vec2, Role)>,
+) -> Vec<(Entity, Vec2)> {
+    if barrage {
+        barrage_targets(from, range, candidates)
+    } else {
+        tower_targets(from, range, usize::MAX, candidates)
+    }
 }
 
 pub fn tower_center(footprint: &Footprint) -> Vec2 {
@@ -98,11 +125,13 @@ fn fire_towers(
         &mut AttackCooldown,
         Option<&UpgradeBoost>,
         Has<Barrage>,
+        Option<&mut Volley>,
+        Option<&mut HeatedAim>,
     )>,
     spatial: Res<SpatialGrid>,
     units: Query<(Entity, &Team, &Transform, &Health, Option<&Role>), With<Unit>>,
 ) {
-    for (tower, team, gun, mut cooldown, boost, barrage) in &mut towers {
+    for (tower, team, gun, mut cooldown, boost, barrage, volley, aim) in &mut towers {
         let stats = boosted_tower(balance.tower_attack, boost);
         if cooldown.0 > 0.0 || stats.damage <= 0.0 {
             continue;
@@ -120,22 +149,24 @@ fn fire_towers(
                     role.copied().unwrap_or_default(),
                 )
             });
-        let targets = match barrage {
-            true => barrage_targets(center, stats.range, enemies),
-            false => Vec::from_iter(tower_target(center, stats.range, enemies)),
-        };
+        let mut targets = barrage_or_ranked(center, stats.range, barrage, enemies);
         if targets.is_empty() {
             continue;
         }
+        if !barrage {
+            targets.truncate(volley.map_or(1, |mut volley| volley.next_targets()));
+        }
+        let aimed: Vec<Entity> = targets.iter().map(|(target, _)| *target).collect();
+        let heat = aim.map_or_else(|| vec![1.0; aimed.len()], |mut aim| aim.aim(&aimed));
         cooldown.0 = stats.attack_interval;
         let muzzle = center + Vec2::Y * MUZZLE_HEIGHT;
-        for (target, target_pos) in targets {
+        for ((target, target_pos), heat) in targets.into_iter().zip(heat) {
             commands.spawn((
                 Name::new("TowerArrow"),
                 Projectile {
                     shooter: tower,
                     target,
-                    damage: stats.damage,
+                    damage: stats.damage * heat,
                     speed: balance.arrow_speed,
                     faction: Faction::Blue,
                     heading: (target_pos - muzzle).normalize_or(Vec2::X),

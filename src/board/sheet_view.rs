@@ -2,9 +2,10 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::board::sheet::{LotSheet, SheetLayer, battle_lot_sheet};
+use crate::board::sheet::{BattleTally, LotSheet, SheetLayer, battle_lot_sheet};
+use crate::board::tower_doctrines::HeatedAim;
 use crate::board::view::{ChooseLotHighlights, LotHighlights, PaintLotHighlights};
-use crate::board::{Board, Lot, lot_at};
+use crate::board::{Board, BoardBuilding, Lot, lot_at};
 use crate::cards::decrees::Decrees;
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
@@ -131,7 +132,7 @@ fn track_sheet_hover(
 }
 
 #[derive(SystemParam)]
-struct SheetSource<'w> {
+struct SheetSource<'w, 's> {
     hover: Res<'w, SheetHover>,
     time: Res<'w, Time<Real>>,
     board: Res<'w, Board>,
@@ -142,11 +143,19 @@ struct SheetSource<'w> {
     treasury: Res<'w, Treasury>,
     hoard: Res<'w, Hoard>,
     phase: Res<'w, State<RunPhase>>,
+    towers: Query<'w, 's, (&'static BoardBuilding, &'static HeatedAim)>,
 }
 
-impl SheetSource<'_> {
+impl SheetSource<'_, '_> {
     fn gold(&self) -> u32 {
         hoard_in_effect(*self.phase.get(), self.treasury.gold, self.hoard.gold)
+    }
+
+    fn heat(&self, lot: Lot) -> f32 {
+        self.towers
+            .iter()
+            .find(|(building, _)| building.lot == lot)
+            .map_or(0.0, |(_, aim)| aim.built_up())
     }
 
     fn shown(&self) -> Option<LotSheet> {
@@ -158,7 +167,10 @@ impl SheetSource<'_> {
                 &self.balance,
                 &self.loadout,
                 self.gold(),
-                self.thirst.kills(lot),
+                BattleTally {
+                    kills: self.thirst.kills(lot),
+                    heat: self.heat(lot),
+                },
             )
         })
     }

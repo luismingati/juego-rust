@@ -40,6 +40,7 @@ pub mod sheet_view;
 pub mod specialization_view;
 pub mod specializations;
 pub mod squads;
+pub mod tower_doctrines;
 pub mod view;
 
 pub struct BoardPlugin;
@@ -64,6 +65,7 @@ impl Plugin for BoardPlugin {
             doctrines::DoctrinesPlugin,
             exposure::ExposurePlugin,
             archery_doctrines::ArcheryDoctrinesPlugin,
+            tower_doctrines::TowerDoctrinesPlugin,
             monastery_doctrines::MonasteryDoctrinesPlugin,
             lancery_doctrines::LanceryDoctrinesPlugin,
             barracks_doctrines::BarracksDoctrinesPlugin,
@@ -86,6 +88,7 @@ impl Plugin for BoardViewPlugin {
             specialization_view::SpecializationViewPlugin,
             refinement_view::RefinementViewPlugin,
             doctrine_view::DoctrineViewPlugin,
+            tower_doctrines::TowerDoctrinesViewPlugin,
             monastery_doctrines::MonasteryDoctrinesViewPlugin,
         ));
     }

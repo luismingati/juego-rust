@@ -80,7 +80,21 @@ pub fn lot_sheet(
     loadout: &RunLoadout,
     gold: u32,
 ) -> Option<LotSheet> {
-    battle_lot_sheet(board, decrees, lot, balance, loadout, gold, 0)
+    battle_lot_sheet(
+        board,
+        decrees,
+        lot,
+        balance,
+        loadout,
+        gold,
+        BattleTally::default(),
+    )
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BattleTally {
+    pub kills: u32,
+    pub heat: f32,
 }
 
 pub fn battle_lot_sheet(
@@ -90,12 +104,12 @@ pub fn battle_lot_sheet(
     balance: &Balance,
     loadout: &RunLoadout,
     gold: u32,
-    kills: u32,
+    tally: BattleTally,
 ) -> Option<LotSheet> {
     upgrade_sheet(board, lot, &balance.board.upgrades)
         .map(LotSheet::Upgrade)
         .or_else(|| {
-            battle_building_sheet(board, decrees, lot, balance, loadout, gold, kills)
+            battle_building_sheet(board, decrees, lot, balance, loadout, gold, tally)
                 .map(LotSheet::Building)
         })
 }
@@ -133,6 +147,7 @@ pub enum SheetAttribute {
     ShieldBlast,
     CadencePerKill,
     KillCadence,
+    HeatedAim,
     HoardWeight,
     DamageMultiplier,
     UpgradeMultiplier,
@@ -171,6 +186,7 @@ impl SheetAttribute {
             Self::ShieldBlast => "Explosão do Escudo que quebra",
             Self::CadencePerKill => "Cadência por abate",
             Self::KillCadence => "Cadência acumulada",
+            Self::HeatedAim => "Dano no mesmo alvo",
             Self::HoardDamage => "Dano do ouro guardado",
             Self::HoardWeight => "Ouro guardado",
             Self::DamageMultiplier => "Multiplicador de dano",
@@ -192,6 +208,7 @@ impl SheetAttribute {
             | Self::ShieldedDamage
             | Self::CadencePerKill
             | Self::KillCadence
+            | Self::HeatedAim
             | Self::HoardDamage => percent(total),
             Self::LastingWarCry => "a Batalha inteira".to_string(),
             Self::ShieldCap if total.is_infinite() => "sem limite".to_string(),
@@ -454,6 +471,19 @@ fn add_refinement(list: &mut EffectList, refinement: Option<Refinement>) {
     }
 }
 
+fn add_tower_doctrine(list: &mut EffectList, doctrine: Option<Doctrine>, heat: f32) {
+    match doctrine {
+        Some(Doctrine::Lookout) => {
+            list.add(SheetAttribute::Range, Doctrine::Lookout.name(), None);
+        }
+        Some(Doctrine::HeatedAim) if heat > 0.0 => {
+            list.add(SheetAttribute::HeatedAim, Doctrine::HeatedAim.name(), None);
+            list.set_total(SheetAttribute::HeatedAim, heat);
+        }
+        _ => {}
+    }
+}
+
 fn squad_decrees(troop: UnitKind) -> Vec<(Decree, SheetAttribute)> {
     let mut decrees = vec![
         (Decree::Recruitment, SheetAttribute::Troops),
@@ -642,7 +672,15 @@ pub fn building_sheet(
     loadout: &RunLoadout,
     gold: u32,
 ) -> Option<BuildingSheet> {
-    battle_building_sheet(board, decrees, lot, balance, loadout, gold, 0)
+    battle_building_sheet(
+        board,
+        decrees,
+        lot,
+        balance,
+        loadout,
+        gold,
+        BattleTally::default(),
+    )
 }
 
 pub fn battle_building_sheet(
@@ -652,7 +690,7 @@ pub fn battle_building_sheet(
     balance: &Balance,
     loadout: &RunLoadout,
     gold: u32,
-    kills: u32,
+    tally: BattleTally,
 ) -> Option<BuildingSheet> {
     let construction = board.construction(lot)?;
     let mut list = EffectList::default();
@@ -664,11 +702,12 @@ pub fn battle_building_sheet(
         add_relics(&mut list, loadout, balance);
     }
     if kills_enemies(construction.kind) {
-        add_bloodthirst(&mut list, decrees, kills, &balance.kills);
+        add_bloodthirst(&mut list, decrees, tally.kills, &balance.kills);
     }
     add_upgrades(&mut list, board, lot, construction.kind);
     add_great_work(&mut list, board, decrees, lot, construction.kind);
     add_refinement(&mut list, construction.refinement.chosen());
+    add_tower_doctrine(&mut list, construction.doctrine, tally.heat);
     fill_totals(&mut list, board, decrees, lot, balance, loadout, gold);
     let effects = list.finish();
     Some(BuildingSheet {
@@ -1070,6 +1109,41 @@ mod tests {
     }
 
     #[test]
+    fn the_sheet_of_the_tower_shows_the_lookout_and_the_heat_of_the_battle() {
+        let lines = |specialization, doctrine, heat| {
+            let mut board = Board::new(UVec2::new(3, 3));
+            let tower = Construction {
+                level: 5,
+                doctrine: Some(doctrine),
+                ..Construction::specialized(ConstructionKind::Tower, specialization)
+            };
+            board.place(Lot::new(0, 0), tower);
+            battle_building_sheet(
+                &board,
+                &Decrees::default(),
+                Lot::new(0, 0),
+                &Balance::default(),
+                &RunLoadout::default(),
+                0,
+                BattleTally { kills: 0, heat },
+            )
+            .expect("tower sheet")
+            .effect_lines()
+        };
+        let watch = Specialization::Watchtower;
+        assert_eq!(
+            lines(watch, Doctrine::Lookout, 0.0),
+            vec!["Alcance +50% Sentinela"]
+        );
+        let rapid = Specialization::RapidFire;
+        assert!(lines(rapid, Doctrine::HeatedAim, 0.0).is_empty());
+        assert_eq!(
+            lines(rapid, Doctrine::HeatedAim, 0.45),
+            vec!["Dano no mesmo alvo +45% Aquecimento"]
+        );
+    }
+
+    #[test]
     fn third_specializations_show_up_in_the_title() {
         let mut board = Board::new(UVec2::new(3, 3));
         let lot = Lot::new(0, 0);
@@ -1458,7 +1532,10 @@ mod tests {
                 &balance,
                 &RunLoadout::default(),
                 0,
-                kills,
+                BattleTally {
+                    kills,
+                    ..BattleTally::default()
+                },
             )
             .expect("sheet")
             .lines()

@@ -5,12 +5,15 @@ use crate::board::doctrines::{
     APEX_LEVEL, ApexReached, ChooseDoctrine, DOCTRINE_LEVEL, Doctrine, pending_doctrine,
 };
 use crate::board::levels::Specialization;
+use crate::board::monastery_doctrines::FallenRelic;
 use crate::board::refinements::{Refinement, RefinementSlot};
 use crate::board::specialization_view::{
     SpecializationOfferSet, awaiting_choice, specialization_offer,
 };
+use crate::board::tower_doctrines::BurningGround;
 use crate::board::view::construction_image_path;
 use crate::board::{Board, Construction, ConstructionKind, Lot, lot_center};
+use crate::core::grid::tile_center;
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PendingDecision;
 use crate::ui::action_panel::OpenPanel;
@@ -19,7 +22,11 @@ use crate::ui::choice_view::{
     PendingChoice, offer_choice,
 };
 use crate::ui::hand_view::CardArt;
+use crate::units::burning::Burning;
 use crate::units::combat::EffectLifetime;
+use crate::units::control::Stunned;
+use crate::units::{Faction, Team, UnitKind, spawn_unit};
+use crate::world::map::TILE;
 use crate::world::sprites::Sheet;
 
 pub struct DoctrineViewPlugin;
@@ -181,6 +188,7 @@ enum DoctrineDemo {
     Choice,
     Specialization,
     Tree,
+    Marks,
 }
 
 impl DoctrineDemo {
@@ -189,6 +197,7 @@ impl DoctrineDemo {
             "doctrine" => Some(Self::Choice),
             "specialize-doctrines" => Some(Self::Specialization),
             "doctrine-tree" => Some(Self::Tree),
+            "doctrine-marks" => Some(Self::Marks),
             _ => None,
         }
     }
@@ -198,7 +207,49 @@ const DEMO_FRAME: u32 = 30;
 const DEMO_LOT: Lot = Lot::new(0, 2);
 const TREE_LOT: Lot = Lot::new(1, 1);
 
+const MARKS_ROW: i32 = 9;
+const MARKS_SECS: f32 = 60.0;
+
+fn spawn_doctrine_marks(commands: &mut Commands) {
+    let at = |x: i32| tile_center(IVec2::new(x, MARKS_ROW));
+    let mut foe = |x| {
+        spawn_unit(
+            commands,
+            UnitKind::Warrior,
+            Team::Enemy,
+            Faction::Red,
+            at(x),
+        )
+    };
+    let [stunned, burning, tower] = [foe(12), foe(24), foe(27)];
+    commands.entity(stunned).insert(Stunned {
+        remaining: MARKS_SECS,
+    });
+    commands.entity(burning).insert(Burning {
+        remaining: MARKS_SECS,
+    });
+    commands.spawn((
+        BurningGround {
+            tower,
+            damage: 0.0,
+            remaining: MARKS_SECS,
+            radius: TILE,
+            next_tick: MARKS_SECS,
+        },
+        Transform::from_translation(at(15).extend(0.0)),
+    ));
+    commands.spawn((
+        FallenRelic {
+            remaining: MARKS_SECS,
+            heal_per_sec: 0.0,
+            radius: 2.0 * TILE,
+        },
+        Transform::from_translation(at(18).extend(0.0)),
+    ));
+}
+
 fn run_doctrine_demo(
+    mut commands: Commands,
     mut frame: Local<u32>,
     demo: Res<DoctrineDemo>,
     phase: Res<State<RunPhase>>,
@@ -243,6 +294,10 @@ fn run_doctrine_demo(
                 },
             );
             *open = OpenPanel::Construction(TREE_LOT);
+            None
+        }
+        DoctrineDemo::Marks => {
+            spawn_doctrine_marks(&mut commands);
             None
         }
     };

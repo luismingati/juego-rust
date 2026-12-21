@@ -1,6 +1,4 @@
-use crate::board::doctrines::{
-    APEX_LEVEL, DOCTRINE_LEVEL, Doctrine, doctrine_options, has_apex, offered_doctrines,
-};
+use crate::board::doctrines::{APEX_LEVEL, DOCTRINE_LEVEL, Doctrine, has_apex, offered_doctrines};
 use crate::board::levels::specialization_options;
 use crate::board::refinements::{REFINEMENT_LEVEL, refinement_set};
 use crate::board::{Construction, MAX_CARD_LEVEL};
@@ -31,10 +29,7 @@ fn specialization_branches(construction: Construction) -> Vec<TreeBranch> {
 }
 
 fn has_doctrines(construction: Construction) -> bool {
-    specialization_options(construction.kind)
-        .into_iter()
-        .flatten()
-        .any(|option| doctrine_options(option).is_some())
+    specialization_options(construction.kind).is_some()
 }
 
 fn doctrine_branches(construction: Construction) -> Vec<TreeBranch> {
