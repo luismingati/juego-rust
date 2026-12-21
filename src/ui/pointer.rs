@@ -35,6 +35,10 @@ pub fn cursor_world(
     camera.viewport_to_world_2d(camera_transform, cursor).ok()
 }
 
+pub fn take_cancel(mouse: &mut ButtonInput<MouseButton>, keys: &mut ButtonInput<KeyCode>) -> bool {
+    keys.clear_just_pressed(KeyCode::Escape) | mouse.clear_just_pressed(MouseButton::Right)
+}
+
 fn track_pointer_over_ui(
     mut over: ResMut<PointerOverUi>,
     panels: Query<(&Hovered, &Node), With<BlocksWorldPointer>>,

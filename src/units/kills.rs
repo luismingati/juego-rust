@@ -9,7 +9,7 @@ use crate::cards::decrees::{Decree, Decrees};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
-use crate::rounds::battle_report::BattleReport;
+use crate::rounds::battle_report::{BattleReport, ReportSource};
 use crate::units::combat::{AttackCooldown, CombatStep, Health, LastAttacker, despawn_dead};
 use crate::units::damage_guard::{Attackers, DamageSource};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
@@ -61,6 +61,7 @@ impl Default for KillBalance {
 pub enum KillCredit {
     Squad(Lot),
     Tower(Lot),
+    Castle,
     Nobody,
 }
 
@@ -68,7 +69,14 @@ impl KillCredit {
     pub fn lot(self) -> Option<Lot> {
         match self {
             Self::Squad(lot) | Self::Tower(lot) => Some(lot),
-            Self::Nobody => None,
+            Self::Castle | Self::Nobody => None,
+        }
+    }
+
+    pub fn source(self) -> Option<ReportSource> {
+        match self {
+            Self::Castle => Some(ReportSource::Castle),
+            _ => self.lot().map(ReportSource::Lot),
         }
     }
 }
@@ -77,6 +85,7 @@ impl KillCredit {
 pub enum Blow {
     Troop(Option<Lot>),
     Tower(Lot),
+    Castle,
     Power,
     Explosion(Option<Lot>),
 }
@@ -85,6 +94,7 @@ pub fn kill_credit(blow: Blow) -> KillCredit {
     match blow {
         Blow::Troop(Some(lot)) | Blow::Explosion(Some(lot)) => KillCredit::Squad(lot),
         Blow::Tower(lot) => KillCredit::Tower(lot),
+        Blow::Castle => KillCredit::Castle,
         Blow::Troop(None) | Blow::Explosion(None) | Blow::Power => KillCredit::Nobody,
     }
 }
@@ -95,10 +105,16 @@ pub fn resolved_credit(claim: Option<KillCredit>, striker: Option<Blow>) -> Kill
         .unwrap_or(KillCredit::Nobody)
 }
 
-pub fn striking_blow(tower: Option<Lot>, squad: Option<Lot>, reported: Option<Lot>) -> Blow {
-    match tower {
-        Some(lot) => Blow::Tower(lot),
-        None => Blow::Troop(squad.or(reported)),
+pub fn striking_blow(
+    tower: Option<Lot>,
+    squad: Option<Lot>,
+    reported: Option<ReportSource>,
+) -> Blow {
+    match (tower, squad, reported) {
+        (Some(lot), ..) => Blow::Tower(lot),
+        (None, Some(lot), _) | (None, None, Some(ReportSource::Lot(lot))) => Blow::Troop(Some(lot)),
+        (None, None, Some(ReportSource::Castle)) => Blow::Castle,
+        (None, None, None) => Blow::Troop(None),
     }
 }
 
@@ -327,18 +343,22 @@ mod tests {
     fn the_blow_is_of_the_tower_or_else_of_the_squad_or_the_reported_lot_of_the_troop() {
         let (tower, squad, reported) = (Lot::new(0, 0), Lot::new(1, 1), Lot::new(2, 2));
         assert_eq!(
-            striking_blow(Some(tower), Some(squad), Some(reported)),
+            striking_blow(Some(tower), Some(squad), Some(reported.into())),
             Blow::Tower(tower)
         );
         assert_eq!(
-            striking_blow(None, Some(squad), Some(reported)),
+            striking_blow(None, Some(squad), Some(reported.into())),
             Blow::Troop(Some(squad))
         );
         assert_eq!(
-            striking_blow(None, None, Some(reported)),
+            striking_blow(None, None, Some(reported.into())),
             Blow::Troop(Some(reported))
         );
         assert_eq!(striking_blow(None, None, None), Blow::Troop(None));
+        let castle = striking_blow(None, None, Some(ReportSource::Castle));
+        assert_eq!(kill_credit(castle), KillCredit::Castle);
+        assert_eq!(KillCredit::Castle.source(), Some(ReportSource::Castle));
+        assert_eq!(KillCredit::Castle.lot(), None);
     }
 
     #[test]

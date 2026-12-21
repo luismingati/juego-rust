@@ -51,7 +51,7 @@ Rodada = Planejamento → Batalha → Espólio
 **Espólio** (jogo pausado)
 - Ouro da rodada: renda fixa, abates e Juros (+1 a cada 10 guardados, com teto).
 - O teto de Juros é 5 + o número da rodada (6 na rodada 1, 20 na 15). Usura, o Cofre real do Mercado, a Casa da Moeda e a Bolsa do Usurário somam ao teto, o Pacto do Avarento dobra os Juros e o teto, e o Tesouro do Rei tira o teto.
-- Relatório da Batalha: dano causado e abates por construção.
+- Relatório da Batalha: dano causado e abates por construção, com uma linha do Castelo se houver Torreão.
 - Escolha do inimigo: as três facções (Vermelha, Amarela e Roxa, nessa ordem) para a próxima rodada, cada uma com composição, Traços e prêmio.
   - Para a rodada 2, as três vêm sem Traço. Da rodada 3 à 8, as opções têm 0, 1 e 1 Traços; da 9 em diante, 0, 1 e 2. Qual facção recebe cada quantidade é sorteado, e os Traços de opções diferentes são diferentes.
   - O prêmio vem do número de Traços: sem Traço, ouro pequeno (10 + 2 por rodada); com 1 Traço, um entre ouro maior (20 + 2 por rodada), carta Rara garantida na próxima Mão e reparo de 40% do castelo; com 2 Traços, um entre Decreto aleatório grátis e "Expandir território" grátis.
@@ -79,6 +79,18 @@ Matar o chefe dá vitória imediata.
 - Construções do Tabuleiro não bloqueiam a passagem nem são alvo de inimigos. O alvo inimigo são as tropas e o castelo.
 - **Painel da construção**: no Planejamento, sem carta selecionada, clicar numa construção abre um painel com "Mover" e "Subir nível", com preço e ganho. Clique direito, Esc ou um clique fora fecham. Com uma carta selecionada, o clique joga a carta.
 - **Mover**: uma construção pode ser trocada de Lote durante o Planejamento, pagando ouro, pelo painel ou arrastando.
+
+### Obras do Castelo
+
+Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Planejamento, sem carta selecionada, clicar no Castelo abre o painel com efeito, preço e quantidade comprada. Clique direito, Esc ou um clique fora fecham. As Obras são zeradas na run nova.
+
+| Obra | Efeito | Preço |
+|---|---|---|
+| Muralhas reforçadas | +25% da vida máxima com que o castelo começou a run (já com Brasão e Relíquias) e cura do mesmo valor | 80, +40 a cada compra |
+| Torreão | O castelo atira como uma Torre de nível 1; cada compra seguinte vale um nível de Torre | 120, +60 a cada compra |
+
+- O Torreão usa o alcance e a cadência da Torre, medidos do centro do castelo, e a mesma prioridade de alvos. Só atira depois do Grito e não recebe Melhorias. A Blindada reduz o dano dele como o de uma Torre.
+- Os abates do Torreão são do Castelo. Golpe de misericórdia encadeia a partir deles; efeitos por construção, como Sede de sangue e Troféus, não valem.
 
 ## 4. Construções e níveis
 
@@ -243,7 +255,7 @@ Matar o chefe dá vitória imediata.
 
 - **Chefe** (rodada 15): lanceiro preto gigante com escolta grande. É anunciado a partir da rodada 13.
 - Cada abate paga ouro proporcional aos pontos do inimigo.
-- De quem é o abate: do Esquadrão da tropa que deu o golpe; da Torre que atirou; de ninguém, se veio de um Poder; do Esquadrão da tropa que explodiu, na Morte explosiva. O abate de um Golpe de misericórdia fica com quem fez o primeiro abate. O relatório da Batalha, a Tesouraria, as Flechas de caça, a Sede de sangue e os Troféus usam a mesma autoria.
+- De quem é o abate: do Esquadrão da tropa que deu o golpe; da Torre que atirou; do Castelo, se foi o Torreão; de ninguém, se veio de um Poder; do Esquadrão da tropa que explodiu, na Morte explosiva. O abate de um Golpe de misericórdia fica com quem fez o primeiro abate. O relatório da Batalha, a Tesouraria, as Flechas de caça, a Sede de sangue e os Troféus usam a mesma autoria.
 
 ### Traços
 
@@ -293,8 +305,9 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 | Clique / arrastar carta | Jogar carta no Lote |
 | Clique na Reserva com uma carta selecionada | Guardar a carta, ou trocar as duas de lugar |
 | Clique numa construção, sem carta selecionada | Abrir o painel com Mover e Subir nível |
+| Clique no Castelo, sem carta selecionada | Abrir as Obras |
 | Arrastar construção | Mover para outro Lote |
-| Clique direito / Esc | Cancelar posicionamento, fechar o painel da construção |
+| Clique direito / Esc | Cancelar posicionamento, fechar o painel da construção ou das Obras |
 | 1–4 | Poderes na Batalha |
 | Espaço | Batalhar / alternar velocidade |
 | WASD / roda do mouse | Câmera e zoom |

@@ -13,7 +13,7 @@ use crate::ui::action_panel::{
     ActionPanel, ActionPanelSet, ActionPressed, PanelAction, PanelContent, action_panel,
 };
 use crate::ui::move_view::{MoveGrab, PlanningHands};
-use crate::ui::pointer::{PauseInput, WorldInput};
+use crate::ui::pointer::{PauseInput, WorldInput, take_cancel};
 
 pub struct ConstructionPanelPlugin;
 
@@ -120,7 +120,7 @@ fn close_with_cancel(
     if open.0.is_none() {
         return;
     }
-    if keys.clear_just_pressed(KeyCode::Escape) | mouse.clear_just_pressed(MouseButton::Right) {
+    if take_cancel(&mut mouse, &mut keys) {
         open.0 = None;
     }
 }

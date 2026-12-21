@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::board::BoardBalance;
 use crate::board::levels::ConstructionBalance;
 use crate::buildings::BuildingKind;
+use crate::buildings::works::WorkBalance;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
 use crate::economy::hoard::HoardBalance;
@@ -204,6 +205,7 @@ pub struct Balance {
     pub board: BoardBalance,
     pub constructions: ConstructionBalance,
     pub cards: CardBalance,
+    pub works: WorkBalance,
     pub castle: BuildingStats,
     pub house: BuildingStats,
     pub barracks: BuildingStats,
@@ -277,6 +279,7 @@ impl Default for Balance {
             board: BoardBalance::default(),
             constructions: ConstructionBalance::default(),
             cards: CardBalance::default(),
+            works: WorkBalance::default(),
             castle: BuildingStats {
                 size: IVec2::new(5, 3),
                 max_health: 2000.0,

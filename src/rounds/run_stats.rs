@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use crate::board::{Board, Construction, Lot};
 use crate::economy::bounty::{KillGoldEarned, RoundGold};
 use crate::game::GameSet;
-use crate::rounds::battle_report::{BattleReport, report_lines};
+use crate::rounds::battle_report::BattleReport;
 use crate::rounds::{PauseState, RunPhase, begin_spoils, run_active};
 use crate::units::Team;
 use crate::units::combat::UnitDied;
@@ -138,8 +138,8 @@ fn tally_battle_damage(
     mut damage: ResMut<RunDamage>,
     mut stats: ResMut<RunStats>,
 ) {
-    for line in report_lines(&board, &report) {
-        damage.add(line.lot, line.construction, line.tally.damage);
+    for (lot, construction) in board.constructions() {
+        damage.add(lot, construction, report.tally(lot).damage);
     }
     stats.top_damage = damage.top();
 }
