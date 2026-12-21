@@ -59,7 +59,7 @@ pub fn end_title(outcome: Outcome) -> &'static str {
 pub fn end_subtitle(outcome: Outcome, round: u32) -> String {
     match outcome {
         Outcome::Victory => "O chefe caiu e o reino está salvo.".to_string(),
-        Outcome::Defeat => format!("O castelo caiu na rodada {round}."),
+        Outcome::Defeat => format!("O castelo caiu no dia {round}."),
     }
 }
 
@@ -92,7 +92,7 @@ pub fn decree_line(decrees: &Decrees) -> String {
 
 pub fn stat_lines(stats: &RunStats, rounds: u32, final_round: u32) -> Vec<(&'static str, String)> {
     vec![
-        ("Rodadas sobrevividas", format!("{rounds}/{final_round}")),
+        ("Dias sobrevividos", format!("{rounds}/{final_round}")),
         ("Inimigos abatidos", stats.enemies_killed.to_string()),
         ("Ouro ganho", stats.gold_earned.to_string()),
         ("Maior nível", stats.highest_level.to_string()),
@@ -378,10 +378,7 @@ mod tests {
     fn titles_follow_the_outcome() {
         assert_eq!(end_title(Outcome::Victory), "Vitória!");
         assert_eq!(end_title(Outcome::Defeat), "Derrota");
-        assert_eq!(
-            end_subtitle(Outcome::Defeat, 7),
-            "O castelo caiu na rodada 7."
-        );
+        assert_eq!(end_subtitle(Outcome::Defeat, 7), "O castelo caiu no dia 7.");
     }
 
     #[test]
@@ -405,7 +402,7 @@ mod tests {
                 .unwrap()
         };
         assert_eq!(lines.len(), 6);
-        assert_eq!(value("Rodadas sobrevividas"), "6/15");
+        assert_eq!(value("Dias sobrevividos"), "6/15");
         assert_eq!(value("Inimigos abatidos"), "42");
         assert_eq!(value("Ouro ganho"), "977");
         assert_eq!(value("Maior nível"), "3");

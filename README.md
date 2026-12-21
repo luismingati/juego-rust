@@ -24,7 +24,7 @@ cargo run --features dev   # build de desenvolvimento, com linking dinâmico (co
 | Começar a Batalha | Botão "Batalhar" ou Espaço (bloqueado enquanto houver Especialização pendente) |
 | Velocidade da Batalha | Tab ou Espaço alterna 1×/2×/4× |
 | Usar um Poder | 1–4 e clique no alvo |
-| Sair do Espólio | Escolha a facção da próxima rodada ou Espaço |
+| Sair do Espólio | Escolha a facção do próximo dia ou Espaço |
 | Cancelar seleção | Clique direito ou Esc |
 | Pausar | Esc ou a engrenagem |
 | Mover a câmera | WASD / setas, ou arrastar com o botão do meio |
@@ -49,7 +49,7 @@ JUEGO_PROFILE=/tmp/perfil.txt cargo run             # joga com outro arquivo de 
 
 ## Perfil
 
-O jogo abre no Conselho, que mostra o Perfil: runs jogadas, vitórias e maior rodada alcançada. O Perfil é salvo em texto ao fim de cada run, em `JUEGO_PROFILE` se a variável estiver definida, senão em `~/Library/Application Support/juego/perfil.txt` no macOS (`$XDG_DATA_HOME/juego` ou `~/.local/share/juego` no Linux, `%APPDATA%\juego` no Windows) e, se nada disso der certo, em `perfil.txt` no diretório atual. Um arquivo corrompido ou de versão desconhecida vira um Perfil novo.
+O jogo abre no Conselho, que mostra o Perfil: runs jogadas, vitórias e maior dia alcançado. O Perfil é salvo em texto ao fim de cada run, em `JUEGO_PROFILE` se a variável estiver definida, senão em `~/Library/Application Support/juego/perfil.txt` no macOS (`$XDG_DATA_HOME/juego` ou `~/.local/share/juego` no Linux, `%APPDATA%\juego` no Windows) e, se nada disso der certo, em `perfil.txt` no diretório atual. Um arquivo corrompido ou de versão desconhecida vira um Perfil novo.
 
 ## Assets
 
