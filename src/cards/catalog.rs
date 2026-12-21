@@ -417,4 +417,28 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Tesouro do Rei",
         "Os Juros ficam sem teto",
     ),
+    legendary(
+        CardId::HorizonSpears,
+        Fusion::HorizonSpears,
+        "Lanças do horizonte",
+        "O golpe em linha da Lançaria atravessa a Onda inteira",
+    ),
+    legendary(
+        CardId::Bastille,
+        Fusion::Bastille,
+        "Bastilha",
+        "A Torre atira ao mesmo tempo em todos os inimigos ao alcance",
+    ),
+    legendary(
+        CardId::Citadel,
+        Fusion::Citadel,
+        "Cidadela",
+        "As construções na área do Alojamento geram o Esquadrão em dobro",
+    ),
+    legendary(
+        CardId::HolyBulwark,
+        Fusion::HolyBulwark,
+        "Baluarte sagrado",
+        "O Escudo das tropas na Coluna do Santuário não tem limite",
+    ),
 ];

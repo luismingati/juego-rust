@@ -310,6 +310,7 @@ pub struct UpgradeBoost {
     pub trophies: u32,
     pub vaults: u32,
     pub multipliers: Multipliers,
+    pub boundless_shield: bool,
 }
 
 impl UpgradeBoost {
@@ -338,6 +339,10 @@ impl UpgradeBoost {
                 revives: self.revives + balance.legion_revives,
                 ..self
             },
+            (UpgradeKind::Sanctuary, Some(Fusion::HolyBulwark)) => Self {
+                boundless_shield: true,
+                ..self.with(UpgradeKind::Sanctuary, balance)
+            },
             (kind, _) => self.with(kind, balance),
         }
     }
@@ -357,6 +362,7 @@ impl UpgradeBoost {
             trophies: self.trophies + other.trophies,
             vaults: self.vaults + other.vaults,
             multipliers: self.multipliers.times(other.multipliers),
+            boundless_shield: self.boundless_shield || other.boundless_shield,
         }
     }
 
@@ -546,7 +552,8 @@ pub fn revive_fallen_troops(
             continue;
         };
         *health = restored;
-        shield.set_if_neq(Shield::default());
+        let emptied = shield.emptied();
+        shield.set_if_neq(emptied);
         boost.revives = left;
         budget -= 1;
         revivals.write(TroopRevived {
@@ -1184,6 +1191,7 @@ mod tests {
             trophies: 1,
             vaults: 1,
             multipliers: Multipliers { damage: 1.5 },
+            boundless_shield: true,
         };
         let amplified = boost.amplified(2.0);
         assert_eq!(

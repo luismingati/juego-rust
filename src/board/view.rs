@@ -356,8 +356,26 @@ fn run_legendary_board_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
             ..barracks
         },
     );
-    board.place_upgrade(Lot::new(0, 1), UpgradeKind::Lighthouse);
     board.place_upgrade(Lot::new(2, 1), UpgradeKind::Wall);
+    board.place_upgrade(Lot::new(0, 1), UpgradeKind::Sanctuary);
+    board.transform(Lot::new(0, 1), Fusion::HolyBulwark);
+    let lancery = Construction::specialized(ConstructionKind::Lancery, Specialization::LongSpears);
+    let tower = Construction::specialized(ConstructionKind::Tower, Specialization::RapidFire);
+    let house = Construction::at_level(ConstructionKind::House, 3);
+    let new_legendaries = [
+        (lancery, Fusion::HorizonSpears),
+        (tower, Fusion::Bastille),
+        (house, Fusion::Citadel),
+    ];
+    for (column, (construction, fusion)) in (0..).zip(new_legendaries) {
+        board.place(
+            Lot::new(column, 2),
+            Construction {
+                legendary: Some(fusion),
+                ..construction
+            },
+        );
+    }
 }
 
 #[cfg(test)]

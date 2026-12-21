@@ -88,10 +88,14 @@ pub enum CardId {
     IronFortress,
     Cathedral,
     KingsTreasure,
+    HorizonSpears,
+    Bastille,
+    Citadel,
+    HolyBulwark,
 }
 
 impl CardId {
-    pub const COUNT: usize = 48;
+    pub const COUNT: usize = 52;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -752,10 +756,10 @@ mod tests {
     #[test]
     fn catalog_has_the_constructions_powers_boons_and_decrees() {
         let count = |t| catalog().iter().filter(|d| d.card_type() == t).count();
-        assert_eq!(count(CardType::Construction), 12);
+        assert_eq!(count(CardType::Construction), 15);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 2);
-        assert_eq!(count(CardType::Upgrade), 14);
+        assert_eq!(count(CardType::Upgrade), 15);
         assert_eq!(count(CardType::Decree), 15);
         let legendaries = catalog()
             .iter()

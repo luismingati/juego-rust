@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::legendaries::citadel_squad;
 use crate::board::refinements::amplified_construction_boost;
 use crate::board::{Board, Lot, Squad, squad_for, squad_origin};
 use crate::cards::decrees::{Decrees, great_work_factor, recruited};
@@ -45,7 +46,13 @@ pub fn mustered_squad(
     let squad = recruited(squad, decrees, &balance.decrees);
     let squad = paid(squad, gold, decrees, &balance.hoard);
     let squad = lineage_squad(squad, loadout.lineage, &balance.lineages);
-    Some(loadout_effects(loadout, balance).reinforced(squad))
+    let squad = loadout_effects(loadout, balance).reinforced(squad);
+    Some(citadel_squad(
+        squad,
+        board,
+        lot,
+        &balance.constructions.legendaries,
+    ))
 }
 
 pub fn fielded_squads(
