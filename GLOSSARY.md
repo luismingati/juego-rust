@@ -184,6 +184,10 @@ _Evitar_: banco, congelar, travar
 Carta posicionada num Lote vazio que afeta as construções na sua Área de influência.
 _Evitar_: buff, aura, passiva
 
+**Espelho**:
+Melhoria que repete a Melhoria do Lote imediatamente à esquerda, com a Área de influência da copiada contada a partir do próprio Lote; sem Melhoria à esquerda, não faz nada.
+_Evitar_: clone, duplicador, reflexo
+
 **Decreto**:
 Carta de regra global e permanente para a run (ex.: aliados explodem ao morrer).
 _Evitar_: lei, passiva, relíquia

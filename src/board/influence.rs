@@ -52,10 +52,16 @@ impl Plugin for InfluenceViewPlugin {
                 show_revivals,
             ),
         );
-        if std::env::var("JUEGO_SCREENSHOT").is_ok()
-            && std::env::var("JUEGO_DEMO").as_deref() == Ok("upgrades")
-        {
-            app.add_systems(Update, run_upgrades_demo);
+        if std::env::var("JUEGO_SCREENSHOT").is_ok() {
+            match std::env::var("JUEGO_DEMO").as_deref() {
+                Ok("upgrades") => {
+                    app.add_systems(Update, run_upgrades_demo);
+                }
+                Ok("mirror") => {
+                    app.add_systems(Update, run_mirror_demo);
+                }
+                _ => {}
+            }
         }
     }
 }
@@ -148,10 +154,11 @@ pub enum UpgradeKind {
     Trophies,
     Vault,
     Arsenal,
+    Mirror,
 }
 
 impl UpgradeKind {
-    pub const ALL: [UpgradeKind; 12] = [
+    pub const ALL: [UpgradeKind; 13] = [
         Self::Forge,
         Self::Banner,
         Self::Altar,
@@ -164,6 +171,7 @@ impl UpgradeKind {
         Self::Trophies,
         Self::Vault,
         Self::Arsenal,
+        Self::Mirror,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -180,17 +188,24 @@ impl UpgradeKind {
             Self::Trophies => "Troféus",
             Self::Vault => "Cofre-forte",
             Self::Arsenal => "Arsenal",
+            Self::Mirror => "Espelho",
         }
     }
 
-    pub fn shape(self) -> AreaShape {
+    pub fn shape(self) -> Option<AreaShape> {
         match self {
-            Self::Forge | Self::Workshop | Self::Vault | Self::Arsenal => AreaShape::Cross,
-            Self::Banner | Self::Trophies => AreaShape::Row,
-            Self::Altar => AreaShape::Diagonals,
-            Self::Wall | Self::Lighthouse | Self::Sanctuary => AreaShape::Column,
-            Self::Graveyard | Self::Treasury => AreaShape::Ring,
+            Self::Forge | Self::Workshop | Self::Vault | Self::Arsenal => Some(AreaShape::Cross),
+            Self::Banner | Self::Trophies => Some(AreaShape::Row),
+            Self::Altar => Some(AreaShape::Diagonals),
+            Self::Wall | Self::Lighthouse | Self::Sanctuary => Some(AreaShape::Column),
+            Self::Graveyard | Self::Treasury => Some(AreaShape::Ring),
+            Self::Mirror => None,
         }
+    }
+
+    pub fn area(self, origin: Lot, board_size: UVec2) -> Vec<Lot> {
+        self.shape()
+            .map_or_else(Vec::new, |shape| area_lots(shape, origin, board_size))
     }
 
     pub fn is_percentage(self) -> bool {
@@ -219,6 +234,7 @@ impl UpgradeKind {
             Self::Trophies => "tiny_swords/UI Elements/UI Elements/Icons/Icon_08.png",
             Self::Vault => "tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 6.png",
             Self::Arsenal => "tiny_swords/UI Elements/UI Elements/Icons/Icon_09.png",
+            Self::Mirror => "tiny_swords/UI Elements/UI Elements/Icons/Icon_11.png",
         }
     }
 }
@@ -311,6 +327,7 @@ impl UpgradeBoost {
             UpgradeKind::Trophies => self.trophies += 1,
             UpgradeKind::Vault => self.vaults += 1,
             UpgradeKind::Arsenal => self.multipliers.damage *= balance.arsenal_damage,
+            UpgradeKind::Mirror => {}
         }
         self
     }
@@ -360,12 +377,33 @@ impl UpgradeBoost {
     }
 }
 
-pub fn placed_upgrades_affecting(board: &Board, lot: Lot) -> Vec<(Lot, PlacedUpgrade)> {
+pub fn mirrored_upgrade(board: &Board, mirror: Lot) -> Option<PlacedUpgrade> {
+    effective_upgrade(board, shifted(mirror, IVec2::NEG_X)?)
+}
+
+pub fn played_upgrade(board: &Board, lot: Lot, played: UpgradeKind) -> Option<UpgradeKind> {
+    match played {
+        UpgradeKind::Mirror => mirrored_upgrade(board, lot).map(|placed| placed.kind),
+        kind => Some(kind),
+    }
+}
+
+pub fn effective_upgrade(board: &Board, lot: Lot) -> Option<PlacedUpgrade> {
+    match board.placed_upgrade(lot)? {
+        placed if placed.kind == UpgradeKind::Mirror => mirrored_upgrade(board, lot),
+        placed => Some(placed),
+    }
+}
+
+pub fn effective_upgrades(board: &Board) -> impl Iterator<Item = (Lot, PlacedUpgrade)> + '_ {
     board
-        .placed_upgrades()
-        .filter(|(origin, placed)| {
-            area_lots(placed.kind.shape(), *origin, board.size()).contains(&lot)
-        })
+        .lots()
+        .filter_map(|lot| effective_upgrade(board, lot).map(|placed| (lot, placed)))
+}
+
+pub fn placed_upgrades_affecting(board: &Board, lot: Lot) -> Vec<(Lot, PlacedUpgrade)> {
+    effective_upgrades(board)
+        .filter(|(origin, placed)| placed.kind.area(*origin, board.size()).contains(&lot))
         .collect()
 }
 
@@ -543,6 +581,11 @@ const UPGRADE_LABEL_SIZE: f32 = 17.0;
 const UPGRADE_LABEL_COLOR: Color = Color::srgb(1.0, 0.95, 0.78);
 const UPGRADE_PLATE_COLOR: Color = Color::srgba(0.24, 0.16, 0.08, 0.55);
 const LEGENDARY_PLATE_COLOR: Color = Color::srgba(0.42, 0.16, 0.6, 0.8);
+const MIRROR_PLATE_COLOR: Color = Color::srgba(0.3, 0.5, 0.62, 0.75);
+const IDLE_MIRROR_PLATE_COLOR: Color = Color::srgba(0.2, 0.22, 0.25, 0.3);
+const IDLE_MIRROR_INK: Color = Color::srgba(0.7, 0.7, 0.7, 0.4);
+const COPIED_ICON_SIZE: f32 = 0.26 * LOT_SIZE;
+const COPIED_ICON_OFFSET: Vec2 = Vec2::new(0.2 * LOT_SIZE, 0.2 * LOT_SIZE);
 const UPGRADE_PLATE_SIZE: f32 = 0.62 * LOT_SIZE;
 const REVIVE_PATH: &str = "tiny_swords/Particle FX/Dust_02.png";
 const REVIVE_FRAME: u32 = 64;
@@ -558,10 +601,36 @@ pub struct UpgradeMarker {
     pub kind: UpgradeKind,
 }
 
-pub fn marker_look(placed: PlacedUpgrade) -> (Color, &'static str) {
-    match placed.legendary {
-        Some(fusion) => (LEGENDARY_PLATE_COLOR, fusion.name()),
-        None => (UPGRADE_PLATE_COLOR, placed.kind.name()),
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MarkerLook {
+    pub plate: Color,
+    pub ink: Color,
+    pub name: &'static str,
+    pub copied: Option<UpgradeKind>,
+}
+
+pub fn marker_look(board: &Board, lot: Lot) -> MarkerLook {
+    let lit = |plate, name| MarkerLook {
+        plate,
+        ink: Color::WHITE,
+        name,
+        copied: None,
+    };
+    let mirror = UpgradeKind::Mirror.name();
+    match (board.placed_upgrade(lot), mirrored_upgrade(board, lot)) {
+        (Some(placed), Some(copied)) if placed.kind == UpgradeKind::Mirror => MarkerLook {
+            copied: Some(copied.kind),
+            ..lit(MIRROR_PLATE_COLOR, mirror)
+        },
+        (Some(placed), None) if placed.kind == UpgradeKind::Mirror => MarkerLook {
+            ink: IDLE_MIRROR_INK,
+            ..lit(IDLE_MIRROR_PLATE_COLOR, mirror)
+        },
+        (Some(placed), _) => match placed.legendary {
+            Some(fusion) => lit(LEGENDARY_PLATE_COLOR, fusion.name()),
+            None => lit(UPGRADE_PLATE_COLOR, placed.kind.name()),
+        },
+        (None, _) => lit(UPGRADE_PLATE_COLOR, ""),
     }
 }
 
@@ -577,22 +646,35 @@ fn draw_upgrades(
     for (lot, placed) in board.placed_upgrades() {
         let kind = placed.kind;
         let center = lot_center(board.size(), lot);
-        let mut icon = Sprite::from_image(asset_server.load(kind.icon_path()));
-        icon.custom_size = Some(Vec2::splat(UPGRADE_ICON_SIZE));
-        let (plate, name) = marker_look(placed);
+        let look = marker_look(&board, lot);
+        let icon_of = |kind: UpgradeKind, size: f32| {
+            let mut icon = Sprite::from_image(asset_server.load(kind.icon_path()));
+            icon.custom_size = Some(Vec2::splat(size));
+            icon.color = look.ink;
+            icon
+        };
         commands
             .spawn((
-                Name::new(name),
+                Name::new(look.name),
                 UpgradeMarker { lot, kind },
-                Sprite::from_color(plate, Vec2::splat(UPGRADE_PLATE_SIZE)),
+                Sprite::from_color(look.plate, Vec2::splat(UPGRADE_PLATE_SIZE)),
                 Transform::from_translation(center.extend(UPGRADE_Z)),
             ))
             .with_children(|marker| {
-                marker.spawn((icon, Transform::from_xyz(0.0, UPGRADE_ICON_LIFT, 0.01)));
                 marker.spawn((
-                    Text2d::new(name),
+                    icon_of(kind, UPGRADE_ICON_SIZE),
+                    Transform::from_xyz(0.0, UPGRADE_ICON_LIFT, 0.01),
+                ));
+                if let Some(copied) = look.copied {
+                    marker.spawn((
+                        icon_of(copied, COPIED_ICON_SIZE),
+                        Transform::from_translation(COPIED_ICON_OFFSET.extend(0.03)),
+                    ));
+                }
+                marker.spawn((
+                    Text2d::new(look.name),
                     TextFont::from_font_size(UPGRADE_LABEL_SIZE),
-                    TextColor(UPGRADE_LABEL_COLOR),
+                    TextColor(UPGRADE_LABEL_COLOR.with_alpha(look.ink.alpha())),
                     Transform::from_xyz(0.0, -UPGRADE_LABEL_DROP, 0.02),
                 ));
             });
@@ -663,6 +745,44 @@ fn run_upgrades_demo(
     treasury.gold = DEMO_GOLD;
     selection.0 = Some(crate::cards::reserve::CardSource::Hand(0));
     fallback.0 = Some(lot_center(board.size(), DEMO_HOVERED));
+}
+
+const MIRROR_DEMO_HAND: [crate::cards::CardId; 3] = [
+    crate::cards::CardId::Mirror,
+    crate::cards::CardId::Forge,
+    crate::cards::CardId::Barracks,
+];
+const MIRROR_DEMO_HOVERED: Lot = Lot::new(3, 3);
+
+fn run_mirror_demo(
+    mut frame: Local<u32>,
+    mut board: ResMut<Board>,
+    mut hand: ResMut<crate::cards::hand::Hand>,
+    mut treasury: ResMut<crate::economy::Treasury>,
+    mut selection: ResMut<crate::ui::hand_view::HandSelection>,
+    mut fallback: ResMut<crate::ui::pointer::FallbackCursor>,
+    mut reveal: ResMut<crate::ui::hand_reveal::HandReveal>,
+) {
+    use crate::board::{Construction, ConstructionKind};
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    while board.expand() {}
+    board.place_upgrade(Lot::new(0, 3), UpgradeKind::Banner);
+    board.place_upgrade(Lot::new(1, 3), UpgradeKind::Mirror);
+    board.place_upgrade(Lot::new(2, 3), UpgradeKind::Mirror);
+    board.place(Lot::new(4, 3), Construction::new(ConstructionKind::Archery));
+    board.place_upgrade(Lot::new(0, 2), UpgradeKind::Forge);
+    board.place_upgrade(Lot::new(1, 2), UpgradeKind::Mirror);
+    board.place(Lot::new(2, 2), Construction::new(ConstructionKind::Lancery));
+    board.place_upgrade(Lot::new(0, 0), UpgradeKind::Mirror);
+    board.place_upgrade(Lot::new(3, 4), UpgradeKind::Mirror);
+    *hand = crate::cards::hand::Hand::dealt(MIRROR_DEMO_HAND.to_vec());
+    *reveal = crate::ui::hand_reveal::HandReveal::settled(&hand);
+    treasury.gold = DEMO_GOLD;
+    selection.0 = Some(crate::cards::reserve::CardSource::Hand(0));
+    fallback.0 = Some(lot_center(board.size(), MIRROR_DEMO_HOVERED));
 }
 
 #[cfg(test)]
@@ -807,12 +927,159 @@ mod tests {
         );
     }
 
+    fn mirror_row(left: &[Option<UpgradeKind>]) -> Board {
+        let mut board = Board::new(LARGE);
+        for (x, kind) in left.iter().enumerate() {
+            if let Some(kind) = kind {
+                board.place_upgrade(Lot::new(x as u32, 2), *kind);
+            }
+        }
+        board
+    }
+
+    #[test]
+    fn a_mirror_takes_the_upgrade_of_the_lot_on_its_left() {
+        let board = mirror_row(&[Some(UpgradeKind::Forge), Some(UpgradeKind::Mirror)]);
+        assert_eq!(
+            effective_upgrade(&board, Lot::new(1, 2)),
+            Some(PlacedUpgrade::new(UpgradeKind::Forge))
+        );
+        assert_eq!(
+            effective_upgrade(&board, Lot::new(0, 2)),
+            Some(PlacedUpgrade::new(UpgradeKind::Forge))
+        );
+        assert_eq!(effective_upgrade(&board, Lot::new(2, 2)), None);
+    }
+
+    #[test]
+    fn mirrors_in_a_row_all_repeat_the_first_upgrade_on_their_left() {
+        let board = mirror_row(&[
+            Some(UpgradeKind::Banner),
+            Some(UpgradeKind::Mirror),
+            Some(UpgradeKind::Mirror),
+            Some(UpgradeKind::Mirror),
+        ]);
+        for x in 1..4 {
+            assert_eq!(
+                effective_upgrade(&board, Lot::new(x, 2)).map(|placed| placed.kind),
+                Some(UpgradeKind::Banner),
+                "{x}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_mirror_at_the_edge_or_beside_an_empty_lot_or_a_building_copies_nothing() {
+        let edge = mirror_row(&[Some(UpgradeKind::Mirror), Some(UpgradeKind::Mirror)]);
+        assert_eq!(effective_upgrade(&edge, Lot::new(0, 2)), None);
+        assert_eq!(effective_upgrade(&edge, Lot::new(1, 2)), None);
+        let gap = mirror_row(&[Some(UpgradeKind::Forge), None, Some(UpgradeKind::Mirror)]);
+        assert_eq!(effective_upgrade(&gap, Lot::new(2, 2)), None);
+        let mut built = mirror_row(&[None, Some(UpgradeKind::Mirror)]);
+        built.place(
+            Lot::new(0, 2),
+            crate::board::Construction::new(crate::board::ConstructionKind::Barracks),
+        );
+        assert_eq!(effective_upgrade(&built, Lot::new(1, 2)), None);
+        let above = {
+            let mut board = Board::new(LARGE);
+            board.place_upgrade(Lot::new(1, 1), UpgradeKind::Forge);
+            board.place_upgrade(Lot::new(1, 2), UpgradeKind::Mirror);
+            board
+        };
+        assert_eq!(effective_upgrade(&above, Lot::new(1, 2)), None);
+    }
+
+    #[test]
+    fn the_copy_reaches_out_from_the_lot_of_the_mirror() {
+        let balance = UpgradeBalance::default();
+        let board = mirror_row(&[Some(UpgradeKind::Forge), Some(UpgradeKind::Mirror)]);
+        let beside_the_mirror = Lot::new(2, 2);
+        let above_the_mirror = Lot::new(1, 1);
+        let above_the_forge = Lot::new(0, 1);
+        for lot in [beside_the_mirror, above_the_mirror, above_the_forge] {
+            assert_eq!(upgrades_affecting(&board, lot), vec![UpgradeKind::Forge]);
+            assert!((upgrade_boost(&board, lot, &balance).damage - 0.25).abs() < 1e-6);
+        }
+        assert!(upgrades_affecting(&board, Lot::new(3, 2)).is_empty());
+        assert_eq!(
+            upgrade_sources(&board, beside_the_mirror),
+            vec![(Lot::new(1, 2), UpgradeKind::Forge)]
+        );
+    }
+
+    #[test]
+    fn a_banner_with_two_mirrors_applies_three_times() {
+        let balance = UpgradeBalance::default();
+        let board = mirror_row(&[
+            Some(UpgradeKind::Banner),
+            Some(UpgradeKind::Mirror),
+            Some(UpgradeKind::Mirror),
+        ]);
+        let boost = upgrade_boost(&board, Lot::new(4, 2), &balance);
+        assert!((boost.speed - 0.6).abs() < 1e-6);
+        assert_eq!(upgrade_boost(&board, Lot::new(4, 1), &balance).speed, 0.0);
+    }
+
+    #[test]
+    fn a_mirror_copies_the_arsenal_and_the_martyr_legion() {
+        let balance = UpgradeBalance::default();
+        let armed = mirror_row(&[Some(UpgradeKind::Arsenal), Some(UpgradeKind::Mirror)]);
+        let boost = upgrade_boost(&armed, Lot::new(2, 2), &balance);
+        assert!((boost.multipliers.damage - 1.5).abs() < 1e-6);
+        let mut haunted = mirror_row(&[Some(UpgradeKind::Graveyard), Some(UpgradeKind::Mirror)]);
+        haunted.transform(Lot::new(0, 2), Fusion::MartyrLegion);
+        assert_eq!(upgrade_boost(&haunted, Lot::new(2, 1), &balance).revives, 3);
+        assert_eq!(upgrade_boost(&haunted, Lot::new(1, 1), &balance).revives, 6);
+    }
+
+    #[test]
+    fn an_idle_mirror_affects_nothing() {
+        let balance = UpgradeBalance::default();
+        let board = mirror_row(&[None, Some(UpgradeKind::Mirror)]);
+        for lot in board.lots() {
+            assert!(upgrade_boost(&board, lot, &balance).is_empty(), "{lot:?}");
+        }
+    }
+
+    #[test]
+    fn an_idle_mirror_looks_faded_and_a_working_one_shows_what_it_copies() {
+        let board = mirror_row(&[
+            Some(UpgradeKind::Forge),
+            Some(UpgradeKind::Mirror),
+            None,
+            Some(UpgradeKind::Mirror),
+        ]);
+        let forge = marker_look(&board, Lot::new(0, 2));
+        let working = marker_look(&board, Lot::new(1, 2));
+        let idle = marker_look(&board, Lot::new(3, 2));
+        assert_eq!((forge.name, forge.copied), ("Forja", None));
+        assert_eq!(
+            (working.name, working.copied),
+            ("Espelho", Some(UpgradeKind::Forge))
+        );
+        assert_eq!((idle.name, idle.copied), ("Espelho", None));
+        assert_eq!(working.ink, forge.ink);
+        assert!(idle.ink.alpha() < working.ink.alpha());
+        assert!(idle.plate.alpha() < working.plate.alpha());
+        let mut legion = mirror_row(&[Some(UpgradeKind::Graveyard)]);
+        legion.transform(Lot::new(0, 2), Fusion::MartyrLegion);
+        assert_eq!(
+            marker_look(&legion, Lot::new(0, 2)).name,
+            "Legião dos Mártires"
+        );
+        assert_eq!(
+            marker_look(&legion, Lot::new(0, 2)).plate,
+            LEGENDARY_PLATE_COLOR
+        );
+    }
+
     #[test]
     fn every_upgrade_changes_one_effect() {
         let balance = UpgradeBalance::default();
         for kind in UpgradeKind::ALL {
             let boost = UpgradeBoost::default().with(kind, &balance);
-            assert!(!boost.is_empty(), "{kind:?}");
+            assert_eq!(boost.is_empty(), kind == UpgradeKind::Mirror, "{kind:?}");
         }
     }
 
@@ -1109,6 +1376,139 @@ mod tests {
             let damage = first_swings(&mut sim, &[armed]);
             let base = warrior_damage(&sim);
             assert!((damage[&armed] - base * 1.25 * 1.5).abs() < 1e-3);
+        }
+
+        #[test]
+        fn a_mirror_beside_a_forge_gives_its_damage_to_its_own_cross() {
+            let mirrored = Lot::new(1, 1);
+            let plain = Lot::new(2, 2);
+            let mut sim = planning_with(|board| {
+                board.place_upgrade(Lot::new(0, 0), UpgradeKind::Forge);
+                board.place_upgrade(Lot::new(1, 0), UpgradeKind::Mirror);
+                board.place(plain, Construction::new(ConstructionKind::Barracks));
+            });
+            start_battle(&mut sim);
+            let damage = first_swings(&mut sim, &[mirrored, plain]);
+            let base = warrior_damage(&sim);
+            assert!((damage[&mirrored] - base * 1.25).abs() < 1e-3, "{damage:?}");
+            assert!((damage[&plain] - base).abs() < 1e-3, "{damage:?}");
+        }
+
+        #[test]
+        fn a_mirror_with_nothing_on_its_left_changes_nothing() {
+            let beside = Lot::new(1, 1);
+            let mut sim = planning_with(|board| {
+                board.place_upgrade(Lot::new(1, 0), UpgradeKind::Mirror);
+                board.place_upgrade(Lot::new(0, 1), UpgradeKind::Mirror);
+            });
+            start_battle(&mut sim);
+            let damage = first_swings(&mut sim, &[beside]);
+            assert!((damage[&beside] - warrior_damage(&sim)).abs() < 1e-3);
+        }
+
+        #[test]
+        fn a_forge_with_two_mirrors_reaches_a_barracks_three_times_over() {
+            let tripled = Lot::new(3, 1);
+            let mut sim = planning_with(|board| {
+                *board = Board::new(UVec2::new(5, 5));
+                board.place(tripled, Construction::new(ConstructionKind::Barracks));
+                board.place_upgrade(Lot::new(0, 1), UpgradeKind::Banner);
+                board.place_upgrade(Lot::new(1, 1), UpgradeKind::Mirror);
+                board.place_upgrade(Lot::new(2, 1), UpgradeKind::Mirror);
+            });
+            start_battle(&mut sim);
+            let troop = troops_of(&mut sim, tripled)[0];
+            assert!((sim.get::<UpgradeBoost>(troop).speed - 0.6).abs() < 1e-6);
+        }
+
+        fn building_boost(sim: &mut Sim, lot: Lot) -> UpgradeBoost {
+            sim.world_mut()
+                .query::<(&BoardBuilding, Option<&UpgradeBoost>)>()
+                .iter(sim.world())
+                .find(|(building, _)| building.lot == lot)
+                .and_then(|(_, boost)| boost.copied())
+                .unwrap_or_default()
+        }
+
+        fn move_building(sim: &mut Sim, from: Lot, to: Lot) {
+            use crate::board::levels::MoveConstruction;
+            sim.world_mut().resource_mut::<Treasury>().gold = 1_000;
+            sim.world_mut().write_message(MoveConstruction { from, to });
+            sim.step();
+            sim.step();
+        }
+
+        #[test]
+        fn swapping_the_forge_away_leaves_the_mirror_idle_and_swapping_it_back_wakes_it() {
+            let tower = Lot::new(1, 1);
+            let forge = Lot::new(0, 0);
+            let far = Lot::new(2, 2);
+            let mut sim = planning_with(|board| {
+                board.place(tower, Construction::new(ConstructionKind::Tower));
+                board.place(far, Construction::new(ConstructionKind::Market));
+                board.place_upgrade(forge, UpgradeKind::Forge);
+                board.place_upgrade(Lot::new(1, 0), UpgradeKind::Mirror);
+            });
+            sim.step();
+            assert_eq!(building_boost(&mut sim, tower).damage, 0.25);
+            move_building(&mut sim, far, forge);
+            assert_eq!(
+                sim.resource::<Board>().upgrade(far),
+                Some(UpgradeKind::Forge)
+            );
+            assert_eq!(building_boost(&mut sim, tower).damage, 0.0);
+            move_building(&mut sim, forge, far);
+            assert_eq!(building_boost(&mut sim, tower).damage, 0.25);
+        }
+
+        #[test]
+        fn playing_the_mirror_and_then_a_forge_on_its_left_wakes_the_copy() {
+            use crate::cards::CardId;
+            use crate::cards::hand::{Hand, PlayCard};
+            let tower = Lot::new(2, 0);
+            let mut sim = planning_with(|board| {
+                board.place(tower, Construction::new(ConstructionKind::Tower));
+                board.place_upgrade(Lot::new(2, 2), UpgradeKind::Banner);
+            });
+            sim.world_mut().resource_mut::<Treasury>().gold = 1_000;
+            *sim.world_mut().resource_mut::<Hand>() =
+                Hand::dealt(vec![CardId::Mirror, CardId::Forge]);
+            let play = |sim: &mut Sim, slot_in_hand, lot| {
+                sim.world_mut().write_message(PlayCard {
+                    slot_in_hand,
+                    lot: Some(lot),
+                });
+                sim.step();
+                sim.step();
+            };
+            play(&mut sim, 0, Lot::new(1, 0));
+            assert_eq!(
+                sim.resource::<Board>().upgrade(Lot::new(1, 0)),
+                Some(UpgradeKind::Mirror)
+            );
+            assert_eq!(building_boost(&mut sim, tower).damage, 0.0);
+            play(&mut sim, 1, Lot::new(0, 0));
+            assert_eq!(building_boost(&mut sim, tower).damage, 0.25);
+        }
+
+        #[test]
+        fn a_mirror_swapped_to_another_lot_copies_what_is_on_its_new_left() {
+            let tower = Lot::new(2, 0);
+            let mirror = Lot::new(1, 0);
+            let market = Lot::new(2, 2);
+            let mut sim = planning_with(|board| {
+                board.place(tower, Construction::new(ConstructionKind::Tower));
+                board.place(market, Construction::new(ConstructionKind::Market));
+                board.place_upgrade(Lot::new(0, 0), UpgradeKind::Forge);
+                board.place_upgrade(mirror, UpgradeKind::Mirror);
+                board.place_upgrade(Lot::new(1, 2), UpgradeKind::Lighthouse);
+            });
+            sim.step();
+            let before = building_boost(&mut sim, tower);
+            assert_eq!((before.damage, before.range), (0.25, 0.0));
+            move_building(&mut sim, market, mirror);
+            let after = building_boost(&mut sim, tower);
+            assert_eq!((after.damage, after.range), (0.0, 0.25));
         }
 
         #[test]

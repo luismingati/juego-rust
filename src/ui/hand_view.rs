@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
-use crate::board::influence::{AreaShape, UpgradeKind, area_lots};
+use crate::board::influence::{AreaShape, UpgradeKind, area_lots, played_upgrade};
 use crate::board::levels::can_level_up;
 use crate::board::refinements::house_shape;
 use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_path};
@@ -320,7 +320,9 @@ pub fn hovered_area(card: CardId, hovered: Option<Lot>, valid: &[Lot], board: &B
                 .filter(|current| current.kind == ConstructionKind::House)
                 .map_or(AreaShape::Cross, house_shape),
         ),
-        _ => shaped.map(UpgradeKind::shape),
+        _ => shaped
+            .and_then(|kind| played_upgrade(board, lot, kind))
+            .and_then(UpgradeKind::shape),
     };
     match hovered.and_then(|lot| Some((lot, shape(lot)?))) {
         Some((lot, shape)) if valid.contains(&lot) => area_lots(shape, lot, board.size()),
@@ -1793,6 +1795,28 @@ mod tests {
         let lots = valid_lots(CardId::Tower, &board);
         assert_eq!(lots.len(), 8);
         assert!(!lots.contains(&board.center()));
+    }
+
+    #[test]
+    fn hovering_a_lot_with_the_mirror_shows_the_area_the_copy_would_take_there() {
+        let mut board = Board::new(UVec2::new(5, 5));
+        board.place_upgrade(Lot::new(0, 2), UpgradeKind::Wall);
+        board.place_upgrade(Lot::new(1, 2), UpgradeKind::Mirror);
+        let valid = valid_lots(CardId::Mirror, &board);
+        let mut column = hovered_area(CardId::Mirror, Some(Lot::new(2, 2)), &valid, &board);
+        column.sort();
+        assert_eq!(
+            column,
+            vec![
+                Lot::new(2, 0),
+                Lot::new(2, 1),
+                Lot::new(2, 3),
+                Lot::new(2, 4)
+            ]
+        );
+        assert!(hovered_area(CardId::Mirror, Some(Lot::new(4, 2)), &valid, &board).is_empty());
+        assert!(hovered_area(CardId::Mirror, Some(Lot::new(0, 0)), &valid, &board).is_empty());
+        assert!(hovered_area(CardId::Mirror, Some(Lot::new(1, 2)), &valid, &board).is_empty());
     }
 
     #[test]

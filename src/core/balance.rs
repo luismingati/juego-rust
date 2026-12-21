@@ -57,6 +57,7 @@ pub struct CardPrices {
     pub upgrade: u32,
     pub rare_upgrade: u32,
     pub arsenal: u32,
+    pub mirror: u32,
     pub decree: u32,
     pub great_work: u32,
     pub legendary: u32,
@@ -79,6 +80,7 @@ impl Default for CardPrices {
             upgrade: 35,
             rare_upgrade: 50,
             arsenal: 60,
+            mirror: 60,
             decree: 35,
             great_work: 60,
             legendary: 80,
@@ -106,6 +108,7 @@ impl CardPrices {
             CardId::GoldChest => self.gold_chest,
             CardId::Graveyard | CardId::Treasury => self.rare_upgrade,
             CardId::Arsenal => self.arsenal,
+            CardId::Mirror => self.mirror,
             CardId::GreatWork => self.great_work,
             CardId::Forge
             | CardId::Banner
