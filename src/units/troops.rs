@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::influence::{UpgradeBoost, boosted};
+use crate::board::levels::{TroopRank, rank_healing};
 use crate::core::balance::Balance;
 use crate::core::grid::Regions;
 use crate::game::GameSet;
@@ -381,12 +382,13 @@ fn heal_allies(
         &mut AttackCooldown,
         &mut Facing,
         Option<&UpgradeBoost>,
+        Option<&TroopRank>,
     )>,
     mut patients: Query<(&Team, &Transform, &mut Health, &mut Shield), With<Unit>>,
     healing: Res<TroopHealing>,
     mut heals: MessageWriter<Healed>,
 ) {
-    for (entity, team, transform, target, mut cooldown, mut facing, boost) in &mut monks {
+    for (entity, team, transform, target, mut cooldown, mut facing, boost, rank) in &mut monks {
         let stats = boosted(*balance.combat(UnitKind::Monk), boost);
         if cooldown.0 > 0.0 || target.0 == entity {
             continue;
@@ -408,7 +410,7 @@ fn heal_allies(
         healing.mend(
             &mut health,
             &mut shield,
-            balance.monk_heal * heal_factor(boost),
+            balance.monk_heal * heal_factor(boost) * rank_healing(rank),
         );
         cooldown.0 = stats.attack_interval;
         if (to.x - from.x).abs() > f32::EPSILON {

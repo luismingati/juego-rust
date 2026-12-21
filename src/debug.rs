@@ -108,15 +108,18 @@ impl Plugin for DebugPlugin {
             Update,
             (
                 run_screenshot_plan,
-                run_tower_demo,
-                run_wave_demo,
-                run_end_demo,
-                run_boss_demo,
-                run_battle_demo,
-                time_battle_capture,
-                run_spoils_demo,
-                run_chain_demo,
-            ),
+                (
+                    run_tower_demo,
+                    run_wave_demo,
+                    run_end_demo,
+                    run_boss_demo,
+                    run_battle_demo,
+                    time_battle_capture,
+                    run_spoils_demo,
+                    run_chain_demo,
+                ),
+            )
+                .chain(),
         );
     }
 }

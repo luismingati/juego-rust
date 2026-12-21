@@ -77,7 +77,8 @@ Rodada = Planejamento → Batalha → Espólio
 - Cada Lote recebe uma construção ou uma Melhoria.
 - O campo de batalha fica à direita do Tabuleiro, e os inimigos entram pela borda leste.
 - Construções do Tabuleiro não bloqueiam a passagem nem são alvo de inimigos. O alvo inimigo são as tropas e o castelo.
-- **Mover**: uma construção pode ser trocada de Lote durante o Planejamento, pagando ouro.
+- **Painel da construção**: no Planejamento, sem carta selecionada, clicar numa construção abre um painel com "Mover" e "Subir nível", com preço e ganho. Clique direito, Esc ou um clique fora fecham. Com uma carta selecionada, o clique joga a carta.
+- **Mover**: uma construção pode ser trocada de Lote durante o Planejamento, pagando ouro, pelo painel ou arrastando.
 
 ## 4. Construções e níveis
 
@@ -91,7 +92,11 @@ Rodada = Planejamento → Batalha → Espólio
 | Mercado | Aumenta a renda fixa |
 | Alojamento | +1 tropa nos Esquadrões das construções vizinhas (Cruz) |
 
-- Jogar a carta de uma construção em cima da mesma construção sobe o Nível (1 a 3). Cada nível dá mais tropas e atributos.
+- Jogar a carta de uma construção em cima da mesma construção sobe o Nível, até o 3. Cada um desses níveis dá mais tropas e atributos.
+- Do nível 4 em diante, sem limite, o nível é pago com ouro no painel da construção, sem carta: 100 para o nível 4 e +50 a cada nível seguinte, por construção.
+  - Cada nível pago multiplica por 1,25 a vida e o dano das tropas ou o dano da Torre. No Monastério, também a cura dos monges, incluindo a Cura em área e o Relicário. No Mercado, soma a mesma renda dos níveis anteriores.
+  - O número de tropas para de crescer no nível 3, e o Alojamento não passa dele.
+  - Uma construção com Aprimoramento ou Especialização pendente não sobe até a escolha ser feita. Uma construção Lendária sobe e mantém o efeito.
 - No nível 2, o jogador escolhe 1 entre 2 Aprimoramentos, sorteados de um conjunto de 3 da construção. São bônus pequenos de atributo, sem mudar o comportamento. Todas as construções têm Aprimoramento.
 - No nível 3, o jogador escolhe 1 entre 3 Especializações que mudam o comportamento da construção. A terceira opção de cada uma é uma ponte com outra mecânica do jogo. Mercado e Alojamento não têm Especialização.
 - As duas escolhas usam a mesma tela, e o Planejamento só continua depois da escolha.
@@ -155,7 +160,7 @@ Rodada = Planejamento → Batalha → Espólio
 - Efeitos iguais se somam.
 
 **Ficha**
-- Aparece ao passar o mouse num Lote ocupado, com um pequeno atraso, no Planejamento e na Batalha. O clique continua servindo para Mover.
+- Aparece ao passar o mouse num Lote ocupado, com um pequeno atraso, no Planejamento e na Batalha. O clique abre o painel da construção, e a Ficha some enquanto ele está aberto.
 - **Melhoria**: destaca a Área de influência, contorna as construções afetadas e mostra nome, formato, efeito e quantas construções afeta.
 - **Construção**: mostra nome, Nível, Aprimoramento, Especialização e Lendária. Lista os efeitos recebidos somados por atributo, com a origem de cada um (Melhorias e Decretos que mudam o Esquadrão ou a construção), e destaca no Tabuleiro os Lotes de origem. Decretos de economia ficam de fora.
   - O total de Tropas é o que o Esquadrão ganha de fato ao sair: Alojamento, Aprimoramento, Recrutamento, Soldo e a Trombeta de Guerra, já dentro do teto de tropas vivas.
@@ -164,7 +169,7 @@ Rodada = Planejamento → Batalha → Espólio
 
 **Sorteio da Mão**
 - A raridade é sorteada por carta, com um contador de azar escondido que garante raras de tempos em tempos.
-- Uma construção que já está no Tabuleiro e ainda pode subir de nível pesa o dobro.
+- Uma construção que já está no Tabuleiro e ainda pode subir de nível por carta pesa o dobro.
 - Cada carta pode ter a marca de um Arquétipo: Morte, Abate, Cura ou Ouro. A marca não aparece para o jogador.
   - Morte: Pacto de sangue, Morte explosiva, Mártires e Cemitério.
   - Abate: Espólio de guerra, Tesouraria, Sede de sangue, Troféus e Golpe de misericórdia.
@@ -196,7 +201,7 @@ Rodada = Planejamento → Batalha → Espólio
 - Uma Fusão é uma receita de Ingredientes que o jogador já tem. Pelo menos um Ingrediente fica no Tabuleiro.
 - Ao completar os Ingredientes, a próxima Mão traz a Lendária garantida como uma 4ª carta. Ela continua na Mão se o jogador trocar a Mão. Se a Batalha começar sem ela ser jogada, passa a ter chance alta de voltar em cada Mão seguinte. Guardada na Reserva, ela não é oferecida de novo enquanto estiver lá.
 - A Lendária é de um dos tipos existentes, custa mais que uma Rara e cabe no ouro típico da fase. Ao ser jogada sobre o Ingrediente do Tabuleiro, transforma esse Ingrediente: a construção mantém Nível e Especialização e soma o efeito Lendário. Com mais de um Ingrediente igual, o jogador escolhe o Lote entre os destacados. Decretos usados como Ingrediente continuam ativos.
-- Uma construção como Ingrediente pede nível 3 e, se tiver Especialização, qualquer uma delas.
+- Uma construção como Ingrediente pede nível 3 ou mais e, se tiver Especialização, qualquer uma delas.
 - Cada Lendária sai no máximo uma vez por run.
 - As receitas são secretas. Na primeira vez, quando falta só um Ingrediente, a carta dele aparece na Mão com um leve brilho roxo, sem texto. Depois de descoberta, a Fusão fica no Perfil e as cartas de Ingrediente passam a mostrar a dica.
 
@@ -289,7 +294,9 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 |---|---|
 | Clique / arrastar carta | Jogar carta no Lote |
 | Clique na Reserva com uma carta selecionada | Guardar a carta, ou trocar as duas de lugar |
-| Clique direito / Esc | Cancelar posicionamento |
+| Clique numa construção, sem carta selecionada | Abrir o painel com Mover e Subir nível |
+| Arrastar construção | Mover para outro Lote |
+| Clique direito / Esc | Cancelar posicionamento, fechar o painel da construção |
 | 1–4 | Poderes na Batalha |
 | Espaço | Batalhar / alternar velocidade |
 | WASD / roda do mouse | Câmera e zoom |

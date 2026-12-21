@@ -57,8 +57,7 @@ enum EndButton {
 const RIBBON_SIZE: Vec2 = Vec2::new(480.0, 84.0);
 const VALUE_INK: Color = Color::srgb(0.45, 0.22, 0.08);
 
-const VICTORY_HINT: &str =
-    "A Vitória já está gravada. Encerre e receba o Tributo, ou reine até o castelo cair.";
+const VICTORY_HINT: &str = "A Vitória já está gravada. Encerrar entrega o Tributo agora.";
 
 pub fn end_outcome(phase: RunPhase, won: bool) -> Outcome {
     match (phase, won) {
