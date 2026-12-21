@@ -40,15 +40,20 @@ pub struct ChoiceScreenSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChoiceOrigin {
+    Trait,
     Decree,
     Refinement,
     Specialization,
 }
 
 impl ChoiceOrigin {
-    pub const COUNT: usize = 3;
-    pub const BY_PRIORITY: [ChoiceOrigin; Self::COUNT] =
-        [Self::Decree, Self::Refinement, Self::Specialization];
+    pub const COUNT: usize = 4;
+    pub const BY_PRIORITY: [ChoiceOrigin; Self::COUNT] = [
+        Self::Trait,
+        Self::Decree,
+        Self::Refinement,
+        Self::Specialization,
+    ];
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -469,12 +474,13 @@ mod tests {
     }
 
     #[test]
-    fn the_decree_comes_first_then_the_refinement_then_the_specialization() {
+    fn the_trait_comes_first_then_the_decree_the_refinement_and_the_specialization() {
         let mut pending = PendingChoice::default();
         for origin in [
             ChoiceOrigin::Specialization,
             ChoiceOrigin::Refinement,
             ChoiceOrigin::Decree,
+            ChoiceOrigin::Trait,
         ] {
             pending.set(origin, Some(offer(&["A", "B"])));
             assert_eq!(pending.shown().map(|(shown, _)| shown), Some(origin));
