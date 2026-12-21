@@ -271,14 +271,19 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 | Roxa | Lanceiros com monges | Carta rara garantida na próxima Mão |
 | Preta | Elite e chefe | (fixa) |
 
-- **Chefe** (rodada 15 e a cada 5 rodadas do Reinado): inimigo único da Facção Preta, gigante e com cor própria, com escolta grande e Papel de Sitiante. É sorteado 3 rodadas antes (12 no primeiro), nunca repete o anterior e não muda até cair. A prévia mostra o nome, a regra e o dia em que ele chega. Se o anterior caiu a menos de 4 rodadas do próximo, o anúncio sai já na rodada seguinte à queda.
+- **Chefe** (rodada 15 e a cada 5 rodadas do Reinado): inimigo único da Facção Preta, gigante e com cor própria, com escolta grande e Papel de Sitiante, menos a Caçadora, que enfrenta as tropas. É sorteado 3 rodadas antes (12 no primeiro), nunca repete o anterior e não muda até cair. A prévia mostra o nome, a regra e o dia em que ele chega. Se o anterior caiu a menos de 4 rodadas do próximo, o anúncio sai já na rodada seguinte à queda.
 
 | Chefe | Unidade | Aparência | Vida e dano | Regra |
 |---|---|---|---|---|
 | O Conquistador | Lanceiro | Vermelho, 1,6× | 25× e 3× | Com 50% da vida ou menos, fica furioso até o fim da Batalha: +50% de cadência e +30% de velocidade. Numa revanche já abaixo disso, começa furioso. |
 | O Guardião | Guerreiro | Azul-claro, 1,9× | 20× e 4× | Recebe metade do dano de qualquer fonte, inclusive Poderes e explosões, com ao menos 1 inimigo da escolta vivo a até 3 tiles. Sem escolta por perto, dano cheio. |
+| A Caçadora | Arqueiro | Verde, 1,8× | 35× e 4× | Mira arqueiros e monges, mesmo com outras tropas mais perto; sem Retaguarda, ataca as outras. Só vai ao castelo sem tropas de pé. A flecha causa o dano cheio também às tropas a até 1,25 tile do alvo. |
+| O Profeta | Monge | Dourado, 1,8× | 28× e não ataca | Cura como um monge. A cada 12 s depois do Grito, chama 6 inimigos comuns da rodada, até 5 vezes por Batalha. |
 
 Vida e dano multiplicam os da unidade comum, antes do crescimento por rodada.
+
+- A Caçadora e o Profeta formam no centro da coluna dos arqueiros e na dos monges, atrás da escolta; os outros dois, à frente.
+- **Reforços do Profeta**: entram pela entrada da Onda, sem elites nem Papel, com os Traços e a força extra da Onda. Contam no teto de 250 inimigos vivos: se não couberem todos, vem só o que cabe e a chamada é gasta. Não pagam ouro de nenhum tipo, contam como abate e no Vazamento, e param na Exaustão. A Batalha só é vencida quando o Profeta cai.
 
 - Cada abate paga ouro proporcional aos pontos do inimigo.
 - De quem é o abate: do Esquadrão da tropa que deu o golpe; da Torre que atirou; do Castelo, se foi o Torreão; de ninguém, se veio de um Poder; do Esquadrão da tropa que explodiu, na Morte explosiva. O abate de um Golpe de misericórdia fica com quem fez o primeiro abate. O relatório da Batalha, a Tesouraria, as Flechas de caça, a Sede de sangue e os Troféus usam a mesma autoria.

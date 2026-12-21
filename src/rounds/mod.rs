@@ -39,6 +39,7 @@ pub mod calendar;
 pub mod enemy_choice;
 pub mod enemy_looks;
 pub mod reign;
+pub mod reinforcements;
 pub mod restart;
 pub mod run_stats;
 pub mod speed;
@@ -110,6 +111,7 @@ impl Plugin for RoundsPlugin {
         app.add_plugins((
             run_stats::RunStatsPlugin,
             bosses::BossesPlugin,
+            reinforcements::ReinforcementsPlugin,
             reign::ReignPlugin,
             restart::RestartPlugin,
             battle_report::BattleReportPlugin,

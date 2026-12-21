@@ -1,12 +1,15 @@
 use bevy::prelude::*;
 
 use crate::board::influence::UpgradeBoost;
+use crate::board::specializations::SplashShots;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
+use crate::rounds::reinforcements::ReinforcementCall;
 use crate::rounds::waves::EnemyModifiers;
 use crate::rounds::{WaveEnemy, scale_wave_enemies};
 use crate::units::UnitKind;
+use crate::units::ai::{RearguardHunter, think};
 use crate::units::combat::{Health, in_range};
 use crate::units::damage_guard::DamageGuard;
 use crate::units::role::Role;
@@ -18,9 +21,10 @@ impl Plugin for BossesPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             FixedUpdate,
-            (enrage_conqueror, shelter_guardian)
+            (enrage_conqueror, shelter_guardian, arm_huntress)
                 .in_set(GameSet::Ai)
-                .after(scale_wave_enemies),
+                .after(scale_wave_enemies)
+                .before(think),
         );
     }
 }
@@ -29,21 +33,31 @@ impl Plugin for BossesPlugin {
 pub enum Boss {
     Conqueror,
     Guardian,
+    Huntress,
+    Prophet,
 }
 
 impl Boss {
-    pub const ALL: [Self; 2] = [Self::Conqueror, Self::Guardian];
+    pub const ALL: [Self; 4] = [
+        Self::Conqueror,
+        Self::Guardian,
+        Self::Huntress,
+        Self::Prophet,
+    ];
 
     pub fn kind(self) -> UnitKind {
         match self {
             Self::Conqueror => UnitKind::Lancer,
             Self::Guardian => UnitKind::Warrior,
+            Self::Huntress => UnitKind::Archer,
+            Self::Prophet => UnitKind::Monk,
         }
     }
 
     pub fn role(self) -> Role {
         match self {
-            Self::Conqueror | Self::Guardian => Role::Besieger,
+            Self::Conqueror | Self::Guardian | Self::Prophet => Role::Besieger,
+            Self::Huntress => Role::Common,
         }
     }
 
@@ -51,6 +65,8 @@ impl Boss {
         match self {
             Self::Conqueror => "O Conquistador",
             Self::Guardian => "O Guardião",
+            Self::Huntress => "A Caçadora",
+            Self::Prophet => "O Profeta",
         }
     }
 
@@ -65,6 +81,15 @@ impl Boss {
             Self::Guardian => format!(
                 "Com escolta por perto, recebe {}% menos dano, até de Poderes",
                 percent(balance.guardian_guard)
+            ),
+            Self::Huntress => {
+                "Mira arqueiros e monges primeiro, com flechas que explodem".to_string()
+            }
+            Self::Prophet => format!(
+                "Cura os aliados e chama {} reforços a cada {} s, até {} vezes",
+                balance.prophet_call.enemies,
+                balance.prophet_call.interval_secs,
+                balance.prophet_call.limit
             ),
         }
     }
@@ -83,6 +108,11 @@ pub struct BossBalance {
     pub guardian: EnemyModifiers,
     pub guardian_guard: f32,
     pub guardian_escort_reach: f32,
+    pub huntress: EnemyModifiers,
+    pub huntress_blast_radius: f32,
+    pub huntress_blast_share: f32,
+    pub prophet: EnemyModifiers,
+    pub prophet_call: ReinforcementCall,
     pub escort_flight_boost: f32,
 }
 
@@ -102,6 +132,21 @@ impl Default for BossBalance {
             },
             guardian_guard: 0.5,
             guardian_escort_reach: 3.0 * TILE,
+            huntress: EnemyModifiers {
+                health: 35.0,
+                damage: 4.0,
+            },
+            huntress_blast_radius: 1.25 * TILE,
+            huntress_blast_share: 1.0,
+            prophet: EnemyModifiers {
+                health: 28.0,
+                damage: 1.0,
+            },
+            prophet_call: ReinforcementCall {
+                enemies: 6,
+                interval_secs: 12.0,
+                limit: 5,
+            },
             escort_flight_boost: 3.0,
         }
     }
@@ -112,6 +157,8 @@ impl BossBalance {
         match boss {
             Boss::Conqueror => self.conqueror,
             Boss::Guardian => self.guardian,
+            Boss::Huntress => self.huntress,
+            Boss::Prophet => self.prophet,
         }
     }
 }
@@ -148,6 +195,25 @@ fn enrage_conqueror(
     for (entity, enemy, health) in &calm {
         if enemy.spec.boss == Some(Boss::Conqueror) && is_furious(*health, bosses) {
             commands.entity(entity).insert((Furious, fury(bosses)));
+        }
+    }
+}
+
+fn arm_huntress(
+    mut commands: Commands,
+    balance: Res<Balance>,
+    unarmed: Query<(Entity, &WaveEnemy), Without<RearguardHunter>>,
+) {
+    let bosses = &balance.waves.bosses;
+    for (entity, enemy) in &unarmed {
+        if enemy.spec.boss == Some(Boss::Huntress) {
+            commands.entity(entity).insert((
+                RearguardHunter,
+                SplashShots {
+                    radius: bosses.huntress_blast_radius,
+                    fraction: bosses.huntress_blast_share,
+                },
+            ));
         }
     }
 }
@@ -196,7 +262,7 @@ mod tests {
     use crate::rounds::waves::EnemySpec;
     use crate::rounds::{RoundState, RunPhase, StartBattle, WaveSchedule};
     use crate::units::battle_cry::BattleStage;
-    use crate::units::combat::{DamageScale, Strike, Swing};
+    use crate::units::combat::{DamageScale, Strike, Swing, Target};
     use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
     use crate::units::{Team, Unit};
     use bevy::ecs::message::Messages;
@@ -227,6 +293,14 @@ mod tests {
         assert_eq!(
             Boss::Guardian.rule(&balance),
             "Com escolta por perto, recebe 50% menos dano, até de Poderes"
+        );
+        assert_eq!(
+            Boss::Huntress.rule(&balance),
+            "Mira arqueiros e monges primeiro, com flechas que explodem"
+        );
+        assert_eq!(
+            Boss::Prophet.rule(&balance),
+            "Cura os aliados e chama 6 reforços a cada 12 s, até 5 vezes"
         );
     }
 
@@ -307,6 +381,80 @@ mod tests {
     fn the_furious_conqueror_walks_thirty_percent_faster() {
         let ratio = conqueror_walk(0.4) / conqueror_walk(1.0);
         assert!((ratio - 1.3).abs() < 0.03, "{ratio}");
+    }
+
+    fn sturdy_troop(sim: &mut Sim, kind: UnitKind, tile: IVec2) -> Entity {
+        let troop = sim.spawn_player(kind, tile);
+        sim.edit::<Health>(troop, |health| *health = Health::full(HUGE));
+        troop
+    }
+
+    fn huntress_facing(troops: &[(UnitKind, i32)]) -> (Sim, Entity, Vec<Entity>) {
+        let mut sim = still_sim();
+        sim.spawn_castle();
+        let boss = spawn_wave_enemy(&mut sim, EnemySpec::boss(Boss::Huntress), ARENA);
+        let troops = troops
+            .iter()
+            .map(|(kind, gap)| sturdy_troop(&mut sim, *kind, ARENA - IVec2::X * *gap))
+            .collect();
+        sim.run_secs(0.5);
+        (sim, boss, troops)
+    }
+
+    #[test]
+    fn the_huntress_prefers_archers_and_monks_to_closer_front_liners() {
+        for prey in [UnitKind::Archer, UnitKind::Monk] {
+            let lineup = [(UnitKind::Warrior, 1), (UnitKind::Lancer, 2), (prey, 4)];
+            let (mut sim, boss, troops) = huntress_facing(&lineup);
+            assert_eq!(sim.get::<Target>(boss).0, troops[2]);
+            sim.edit::<Health>(troops[2], |health| health.current = 0.0);
+            sim.run_secs(0.5);
+            assert_eq!(sim.get::<Target>(boss).0, troops[0]);
+            let recruit = sturdy_troop(&mut sim, prey, ARENA - IVec2::X * 5);
+            sim.run_secs(0.5);
+            assert_eq!(sim.get::<Target>(boss).0, recruit, "largou a Retaguarda");
+        }
+    }
+
+    #[test]
+    fn the_huntress_leaves_the_castle_alone_while_a_troop_stands() {
+        let mut sim = Sim::new();
+        let castle = sim.spawn_castle();
+        let gates = IVec2::new(10, 10);
+        let boss = spawn_wave_enemy(&mut sim, EnemySpec::boss(Boss::Huntress), gates);
+        let troop = sturdy_troop(&mut sim, UnitKind::Warrior, IVec2::new(24, 10));
+        sim.world_mut().entity_mut(troop).insert(DamageScale(0.0));
+        sim.run_secs(6.0);
+        assert_eq!(loss(&sim, castle), 0.0);
+        assert!(loss(&sim, troop) > 0.0);
+        sim.edit::<Health>(troop, |health| health.current = 0.0);
+        assert!(sim.run_until(20.0, |sim| loss(sim, castle) > 0.0));
+        assert!(sim.is_alive(boss));
+    }
+
+    #[test]
+    fn the_arrow_of_the_huntress_hurts_everyone_around_the_target() {
+        let (mut sim, boss, troops) = huntress_facing(&[
+            (UnitKind::Archer, 4),
+            (UnitKind::Warrior, 3),
+            (UnitKind::Warrior, 2),
+        ]);
+        sim.world_mut().entity_mut(boss).insert(DamageScale(4.0));
+        let before: Vec<f32> = troops.iter().map(|troop| loss(&sim, *troop)).collect();
+        assert!(sim.run_until(4.0, |sim| loss(sim, troops[0]) > before[0]));
+        sim.step();
+        let hurt: Vec<f32> = troops.iter().map(|troop| loss(&sim, *troop)).collect();
+        assert!(hurt[0] > 0.0);
+        assert_eq!(hurt[0], hurt[1]);
+        assert_eq!(hurt[2], 0.0);
+    }
+
+    #[test]
+    fn only_the_huntress_is_no_besieger() {
+        for boss in Boss::ALL {
+            let common = boss.role() == Role::Common;
+            assert_eq!(common, boss == Boss::Huntress);
+        }
     }
 
     fn loss(sim: &Sim, unit: Entity) -> f32 {

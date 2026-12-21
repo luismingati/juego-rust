@@ -34,8 +34,7 @@ struct EntryArrow {
 
 const ICON_SIZE: f32 = 32.0;
 const SMALL_ICON_SIZE: f32 = 26.0;
-const ROOMY_ENTRIES: usize = 5;
-const PANEL_WIDTH: f32 = 270.0;
+const PANEL_WIDTH: f32 = 310.0;
 const PANEL_TOP: f32 = TOP_BAR_HEIGHT + 4.0;
 const ARROW_PATH: &str = "Archer/Arrow.png";
 const ARROW_SCALE: f32 = 1.3;
@@ -89,6 +88,22 @@ pub fn entry_label(entry: &PreviewEntry) -> String {
     } else {
         format!("{} {name}", entry.count)
     }
+}
+
+fn preview_rows(entries: &[PreviewEntry]) -> Vec<(EnemySpec, String)> {
+    let escort = || entries.iter().filter(|entry| !entry.spec.is_boss());
+    let elites_of = |kind| escort().find(|entry| entry.spec.elite && entry.spec.kind == kind);
+    let has_common = |kind| escort().any(|entry| !entry.spec.elite && entry.spec.kind == kind);
+    escort()
+        .filter(|entry| !entry.spec.elite || !has_common(entry.spec.kind))
+        .map(|entry| {
+            let label = match elites_of(entry.spec.kind).filter(|_| !entry.spec.elite) {
+                Some(elites) => format!("{} + {} de elite", entry_label(entry), elites.count),
+                None => entry_label(entry),
+            };
+            (entry.spec, label)
+        })
+        .collect()
 }
 
 pub fn faction_label(faction: Faction) -> String {
@@ -183,8 +198,8 @@ pub fn spawn_trait_rows(
     }
 }
 
-fn entry_icon_size(entries: usize) -> f32 {
-    if entries > ROOMY_ENTRIES {
+fn entry_icon_size(preview: &WavePreview) -> f32 {
+    if announced_boss(preview.highlight).is_some() {
         SMALL_ICON_SIZE
     } else {
         ICON_SIZE
@@ -308,8 +323,8 @@ fn fill_panel(
     if let Some(boss) = announced_boss(preview.highlight) {
         spawn_boss_rule(panel, boss, balance, asset_server, layouts);
     }
-    let icon_size = entry_icon_size(preview.entries.len());
-    for entry in preview.entries.iter().filter(|e| !e.spec.is_boss()) {
+    let icon_size = entry_icon_size(preview);
+    for (spec, label) in preview_rows(&preview.entries) {
         panel
             .spawn(Node {
                 align_items: AlignItems::Center,
@@ -321,7 +336,7 @@ fn fill_panel(
                     unit_icon(
                         asset_server,
                         layouts,
-                        &balance.looks.appearance(entry.spec, preview.faction),
+                        &balance.looks.appearance(spec, preview.faction),
                     ),
                     Node {
                         width: Val::Px(icon_size),
@@ -329,7 +344,7 @@ fn fill_panel(
                         ..default()
                     },
                 ));
-                row.spawn(text(entry_label(entry), 16.0, INK));
+                row.spawn(text(label, 15.0, INK));
             });
     }
     if let Some(label) = empowerment_label(preview.empowerment) {
@@ -494,6 +509,29 @@ mod tests {
         assert_eq!(
             entry_label(&entry(EnemySpec::boss(Boss::Conqueror), 1)),
             "Chefe: O Conquistador"
+        );
+    }
+
+    #[test]
+    fn the_elites_share_the_row_of_their_kind() {
+        let entries = [
+            entry(EnemySpec::boss(Boss::Prophet), 1),
+            entry(EnemySpec::elite(UnitKind::Warrior), 14),
+            entry(EnemySpec::elite(UnitKind::Monk), 2),
+            entry(EnemySpec::regular(UnitKind::Warrior), 41),
+            entry(EnemySpec::regular(UnitKind::Archer), 1),
+        ];
+        let labels: Vec<String> = preview_rows(&entries)
+            .into_iter()
+            .map(|(_, label)| label)
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                "2 Monges de elite",
+                "41 Guerreiros + 14 de elite",
+                "1 Arqueiro"
+            ]
         );
     }
 

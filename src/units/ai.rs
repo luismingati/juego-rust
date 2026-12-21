@@ -8,6 +8,7 @@ use crate::game::GameSet;
 use crate::units::battle_cry::{FormationStep, battle_unleashed};
 use crate::units::combat::{Health, Target, are_enemies, in_range};
 use crate::units::flight::Fleeing;
+use crate::units::formation::holds_the_rear;
 use crate::units::role::Role;
 use crate::units::runner::{Flank, RunnerHunter};
 use crate::units::siege::{Breach, Errand, March, Siege, Structure};
@@ -29,6 +30,9 @@ impl Plugin for AiPlugin {
         );
     }
 }
+
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RearguardHunter;
 
 const RUNNER_LOOKAHEAD: f32 = 10.0 * TILE;
 const QUEUE_CONTACT: f32 = 4.0;
@@ -93,11 +97,18 @@ type Brain<'a> = (
     Option<&'a MoveTarget>,
     Option<&'a UpgradeBoost>,
     Has<RunnerHunter>,
+    Has<RearguardHunter>,
     Option<&'a Breach>,
     Option<&'a mut March>,
 );
 
-type Foe<'a> = (&'a Transform, &'a Team, Option<&'a Role>, &'a Health);
+type Foe<'a> = (
+    &'a Transform,
+    &'a Team,
+    &'a UnitKind,
+    Option<&'a Role>,
+    &'a Health,
+);
 
 struct Battlefield<'a> {
     spatial: &'a SpatialGrid,
@@ -110,6 +121,7 @@ struct Battlefield<'a> {
 struct Sighting {
     entity: Entity,
     pos: Vec2,
+    kind: UnitKind,
     role: Role,
 }
 
@@ -126,11 +138,34 @@ pub fn chase_range(range: f32, prey: Role) -> f32 {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Preference {
+    Runners,
+    Rearguard,
+}
+
+impl Preference {
+    fn of(runner_hunter: bool, rearguard_hunter: bool) -> Option<Self> {
+        if runner_hunter {
+            Some(Self::Runners)
+        } else {
+            rearguard_hunter.then_some(Self::Rearguard)
+        }
+    }
+
+    fn favors(self, foe: Sighting) -> bool {
+        match self {
+            Self::Runners => foe.role == Role::Runner,
+            Self::Rearguard => holds_the_rear(foe.kind),
+        }
+    }
+}
+
 struct Fighter {
     entity: Entity,
     pos: Vec2,
     team: Team,
-    hunter: bool,
+    preference: Option<Preference>,
     target: Option<Entity>,
 }
 
@@ -138,7 +173,7 @@ impl Battlefield<'_> {
     fn hunt(&self, me: &Fighter) -> Hunt {
         Hunt {
             team: me.team,
-            hunter: me.hunter,
+            hunter: me.preference == Some(Preference::Runners),
             castle: self.castle,
             alarm: self.balance.runner_alarm_radius,
         }
@@ -152,34 +187,49 @@ impl Battlefield<'_> {
 
     fn current(&self, me: &Fighter, foes: &Query<Foe, With<Unit>>) -> Option<Sighting> {
         let entity = me.target?;
-        let (transform, team, role, health) = foes.get(entity).ok()?;
+        let (transform, team, kind, role, health) = foes.get(entity).ok()?;
         let sighting = Sighting {
             entity,
             pos: transform.translation.truncate(),
+            kind: *kind,
             role: role.copied().unwrap_or_default(),
         };
         (!health.is_dead() && self.sees(me, *team, sighting.role, sighting.pos)).then_some(sighting)
     }
 
-    fn nearest(&self, me: &Fighter, only_runners: bool) -> Option<Sighting> {
-        self.spatial
-            .nearest(me.pos, |n: &Neighbor| {
-                (!only_runners || n.role == Role::Runner) && self.sees(me, n.team, n.role, n.pos)
-            })
-            .map(|n| Sighting {
+    fn nearest(
+        &self,
+        me: &Fighter,
+        preference: Option<Preference>,
+        foes: &Query<Foe, With<Unit>>,
+    ) -> Option<Sighting> {
+        let sighted = |n: &Neighbor| {
+            let (_, _, kind, _, _) = foes.get(n.entity).ok()?;
+            Some(Sighting {
                 entity: n.entity,
                 pos: n.pos,
+                kind: *kind,
                 role: n.role,
             })
+        };
+        let favored = |n: &Neighbor| {
+            preference.is_none_or(|preference| sighted(n).is_some_and(|foe| preference.favors(foe)))
+        };
+        self.spatial
+            .nearest(me.pos, |n| {
+                self.sees(me, n.team, n.role, n.pos) && favored(n)
+            })
+            .and_then(|n| sighted(&n))
     }
 
     fn choose(&self, me: &Fighter, foes: &Query<Foe, With<Unit>>) -> Option<Sighting> {
         let current = self.current(me, foes);
-        let hunted = me.hunter.then(|| self.nearest(me, true)).flatten();
-        let (current, nearest) = match hunted {
-            Some(runner) => (current.filter(|c| c.role == Role::Runner), Some(runner)),
-            None => (current, self.nearest(me, false)),
-        };
+        let favorite = me.preference.and_then(|preference| {
+            let found = self.nearest(me, Some(preference), foes)?;
+            Some((current.filter(|foe| preference.favors(*foe)), Some(found)))
+        });
+        let (current, nearest) =
+            favorite.unwrap_or_else(|| (current, self.nearest(me, None, foes)));
         let chosen = pick_target(
             me.pos,
             current.map(Sighting::pair),
@@ -295,7 +345,8 @@ pub fn think(
         target,
         move_target,
         boost,
-        hunter,
+        runner_hunter,
+        rearguard_hunter,
         breach,
         mut march,
     ) in &mut brains
@@ -311,7 +362,7 @@ pub fn think(
             entity,
             pos: transform.translation.truncate(),
             team: *team,
-            hunter,
+            preference: Preference::of(runner_hunter, rearguard_hunter),
             target: target.map(|t| t.0),
         };
         let move_target = move_target.map(|m| m.0);

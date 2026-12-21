@@ -41,12 +41,12 @@ pub fn depth_rank(kind: UnitKind) -> u8 {
     }
 }
 
-fn holds_the_rear(kind: UnitKind) -> bool {
+pub fn holds_the_rear(kind: UnitKind) -> bool {
     matches!(kind, UnitKind::Archer | UnitKind::Monk)
 }
 
 fn rank_of(recruit: &Recruit) -> u8 {
-    if recruit.boss {
+    if recruit.boss && !holds_the_rear(recruit.kind) {
         0
     } else {
         depth_rank(recruit.kind)
@@ -81,7 +81,7 @@ fn block_slots(recruits: &[Recruit], field: &Field) -> (Vec<(usize, Slot)>, f32)
     for group in order.chunk_by(|a, b| rank_of(&recruits[*a]) == rank_of(&recruits[*b])) {
         let first = &recruits[group[0]];
         let mut depth = next_depth;
-        if !first.boss && holds_the_rear(first.kind) {
+        if holds_the_rear(first.kind) {
             let reach = group.iter().map(|&i| recruits[i].range).fold(0.0, f32::max);
             depth = depth.max(reach * field.rear_share);
         }
@@ -264,6 +264,19 @@ mod tests {
         });
         let slots = formation_slots(&recruits, Side::East, &field());
         assert_eq!(slots[4], Vec2::new(600.0, 0.0));
+    }
+
+    #[test]
+    fn a_boss_of_the_rear_stands_behind_the_escort_at_the_center_of_its_column() {
+        let mut recruits = many(UnitKind::Warrior, 64.0, 4);
+        recruits.extend(many(UnitKind::Archer, 200.0, 2));
+        recruits.push(Recruit {
+            boss: true,
+            ..Recruit::new(UnitKind::Archer, 200.0)
+        });
+        let slots = formation_slots(&recruits, Side::East, &field());
+        assert_eq!(slots[6], Vec2::new(700.0, 0.0));
+        assert!(slots[..4].iter().all(|slot| slot.x == 600.0));
     }
 
     #[test]
