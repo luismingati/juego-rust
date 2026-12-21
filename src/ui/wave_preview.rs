@@ -41,6 +41,7 @@ const ARROW_BOB: f32 = 8.0;
 const ARROW_BOB_SPEED: f32 = 4.0;
 const ICON_CROP: f32 = 0.5;
 const TRAIT_ICON: f32 = 26.0;
+const PERCENT_SLACK: f32 = 0.01;
 
 pub fn faction_name(faction: Faction) -> &'static str {
     match faction {
@@ -104,6 +105,11 @@ pub fn highlight_label(highlight: Option<PreviewHighlight>, round: u32) -> Optio
         }
         PreviewHighlight::Boss { arrives } => Some(format!("O chefe chega no dia {arrives}!")),
     }
+}
+
+pub fn empowerment_label(empowerment: f32) -> Option<String> {
+    let extra = ((empowerment - 1.0) * 100.0 - PERCENT_SLACK).ceil();
+    (extra > 0.0).then(|| format!("Reforçados: +{extra:.0}% de vida e dano"))
 }
 
 pub fn trait_label(wave_trait: WaveTrait) -> String {
@@ -300,6 +306,9 @@ fn fill_panel(
                 row.spawn(text(entry_label(entry), 16.0, INK));
             });
     }
+    if let Some(label) = empowerment_label(preview.empowerment) {
+        panel.spawn(text(label, 14.0, ALERT_INK));
+    }
     spawn_trait_rows(
         panel,
         asset_server,
@@ -424,6 +433,19 @@ mod tests {
         assert_eq!(
             entry_label(&entry(EnemySpec::boss(UnitKind::Lancer), 1)),
             "Chefe: Lanceiro"
+        );
+    }
+
+    #[test]
+    fn a_wave_past_the_cap_announces_the_extra_strength() {
+        assert_eq!(empowerment_label(1.0), None);
+        assert_eq!(
+            empowerment_label(1.5).as_deref(),
+            Some("Reforçados: +50% de vida e dano")
+        );
+        assert_eq!(
+            empowerment_label(1.002).as_deref(),
+            Some("Reforçados: +1% de vida e dano")
         );
     }
 

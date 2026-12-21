@@ -2,10 +2,11 @@ use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::prelude::*;
 use bevy::window::{PresentMode, PrimaryWindow};
 
+use crate::core::balance::Balance;
 use crate::core::grid::{Grid, tile_center, world_to_tile};
 use crate::rounds::calendar::CalendarRound;
 use crate::rounds::traits::WaveTraits;
-use crate::rounds::waves::{EnemySpec, WaveKind, WavePlan};
+use crate::rounds::waves::{EnemySpec, WaveBalance, WaveKind, WavePlan, empowerment, enemy_points};
 use crate::rounds::{RoundState, StartBattle, WaveSchedule};
 use crate::ui::kit::{CREAM, shadowed_text};
 use crate::units::battle_cry::BattleCry;
@@ -119,6 +120,7 @@ fn run_horde_demo(
     mut commands: Commands,
     plan: Res<ScreenshotPlan>,
     grid: Res<Grid>,
+    balance: Res<Balance>,
     mut round: ResMut<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
     mut start_battle: MessageWriter<StartBattle>,
@@ -128,7 +130,7 @@ fn run_horde_demo(
     }
     muster_horde(&mut commands, &grid, HORDE_SIZE);
     round.round = HORDE_ROUND;
-    schedule.plan = Some(horde_wave(HORDE_SIZE));
+    schedule.plan = Some(horde_wave(HORDE_SIZE, &balance.waves));
     start_battle.write(StartBattle);
 }
 
@@ -139,7 +141,16 @@ pub fn muster_horde(commands: &mut Commands, grid: &Grid, count: usize) {
     }
 }
 
-pub fn horde_wave(count: usize) -> WavePlan {
+pub fn horde_wave(count: usize, balance: &WaveBalance) -> WavePlan {
+    let horde = |count| -> Vec<EnemySpec> {
+        horde_kinds(count)
+            .into_iter()
+            .map(EnemySpec::regular)
+            .collect()
+    };
+    let points = |units: &[EnemySpec]| units.iter().map(|spec| enemy_points(*spec, balance)).sum();
+    let total_points = points(&horde(count));
+    let enemies = horde(count.min(balance.enemy_cap));
     WavePlan {
         calendar: CalendarRound {
             round: HORDE_ROUND,
@@ -148,11 +159,9 @@ pub fn horde_wave(count: usize) -> WavePlan {
             survivor: None,
         },
         faction: Faction::Red,
-        enemies: horde_kinds(count)
-            .into_iter()
-            .map(EnemySpec::regular)
-            .collect(),
-        total_points: 0.0,
+        total_points,
+        empowerment: empowerment(total_points, points(&enemies)),
+        enemies,
         traits: WaveTraits::NONE,
     }
 }
@@ -218,7 +227,7 @@ mod tests {
     }
 
     #[test]
-    fn a_battle_of_500_against_500_ends_in_reasonable_game_time() {
+    fn a_battle_of_500_against_a_capped_horde_ends_in_reasonable_game_time() {
         let mut sim = Sim::new_run();
         sim.step();
         sim.world_mut().resource_scope(|world, grid: Mut<Grid>| {
@@ -227,7 +236,10 @@ mod tests {
         });
         sim.world_mut().flush();
         sim.world_mut().resource_mut::<RoundState>().round = HORDE_ROUND;
-        sim.world_mut().resource_mut::<WaveSchedule>().plan = Some(horde_wave(HORDE_SIZE));
+        let wave = horde_wave(HORDE_SIZE, &sim.resource::<Balance>().waves);
+        assert_eq!(wave.unit_count(), 250);
+        assert_eq!(wave.empowerment, 2.0);
+        sim.world_mut().resource_mut::<WaveSchedule>().plan = Some(wave);
         sim.world_mut().write_message(StartBattle);
         sim.step();
         sim.step();

@@ -22,7 +22,9 @@ use crate::ui::kit::{
     kit_button, set_text, skin_image, text,
 };
 use crate::ui::pointer::BlocksWorldPointer;
-use crate::ui::wave_preview::{entry_label, faction_label, spawn_trait_rows, unit_icon};
+use crate::ui::wave_preview::{
+    empowerment_label, entry_label, faction_label, spawn_trait_rows, unit_icon,
+};
 use crate::units::Faction;
 use crate::units::combat::Health;
 
@@ -456,6 +458,9 @@ fn spawn_faction_card(
                 ));
                 row.spawn((text(entry_label(entry), 15.0, CREAM), Pickable::IGNORE));
             });
+        }
+        if let Some(label) = empowerment_label(preview.empowerment) {
+            body.spawn((text(label, 13.0, REWARD_INK), Pickable::IGNORE));
         }
         spawn_trait_rows(
             body,

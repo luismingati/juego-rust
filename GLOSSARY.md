@@ -85,7 +85,7 @@ O grupo de tropas que uma construção gera no início de cada Batalha; quem mor
 _Evitar_: pelotão, grupo, time
 
 **Onda**:
-Os inimigos de uma rodada, que entram juntos pela direita como um único exército; fica mais forte a cada rodada.
+Os inimigos de uma rodada, que entram juntos pela direita como um único exército de até 250; fica mais forte a cada rodada.
 _Evitar_: horda, leva
 
 **Chefe**:
