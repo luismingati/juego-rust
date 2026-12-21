@@ -3,9 +3,7 @@ use bevy::prelude::*;
 use crate::core::balance::Balance;
 use crate::core::grid::tile_center;
 use crate::rounds::traits::{TraitBalance, WaveTrait, WaveTraits};
-use crate::rounds::waves::{
-    PreviewEntry, PreviewHighlight, WaveBalance, WavePreview, wave_preview,
-};
+use crate::rounds::waves::{PreviewEntry, PreviewHighlight, WavePreview, wave_preview};
 use crate::rounds::{ENTRY_TILE, RunPhase, WaveSchedule};
 use crate::ui::hud::TOP_BAR_HEIGHT;
 use crate::ui::kit::{ALERT_INK, INK, MUTED_INK, Skin, Tint, bold_text, skin_image, text};
@@ -93,19 +91,15 @@ pub fn faction_label(faction: Faction) -> String {
     format!("Facção {}", faction_name(faction))
 }
 
-pub fn highlight_label(
-    highlight: Option<PreviewHighlight>,
-    round: u32,
-    balance: &WaveBalance,
-) -> Option<String> {
+pub fn highlight_label(highlight: Option<PreviewHighlight>, round: u32) -> Option<String> {
     match highlight? {
         PreviewHighlight::Elite => {
             Some("Dia de elite: inimigos pretos com mais vida e dano".to_string())
         }
-        PreviewHighlight::Boss if round >= balance.boss_round => {
+        PreviewHighlight::Boss { arrives } if round >= arrives => {
             Some("O chefe vem nesta onda!".to_string())
         }
-        PreviewHighlight::Boss => Some(format!("O chefe chega no dia {}!", balance.boss_round)),
+        PreviewHighlight::Boss { arrives } => Some(format!("O chefe chega no dia {arrives}!")),
     }
 }
 
@@ -169,7 +163,7 @@ pub fn spawn_trait_rows(
 fn highlight_tint(highlight: PreviewHighlight) -> Tint {
     match highlight {
         PreviewHighlight::Elite => Tint::Black,
-        PreviewHighlight::Boss => Tint::Red,
+        PreviewHighlight::Boss { .. } => Tint::Red,
     }
 }
 
@@ -234,7 +228,7 @@ fn fill_panel(
     ));
     if let (Some(highlight), Some(label)) = (
         preview.highlight,
-        highlight_label(preview.highlight, preview.round, &balance.waves),
+        highlight_label(preview.highlight, preview.round),
     ) {
         panel
             .spawn((
@@ -369,7 +363,8 @@ mod tests {
     use super::*;
     use crate::core::rng::GameRng;
     use crate::core::sim::Sim;
-    use crate::rounds::waves::{EnemySpec, enemy_faction};
+    use crate::rounds::calendar::{BossHistory, calendar};
+    use crate::rounds::waves::{EnemySpec, WaveBalance, enemy_faction};
     use crate::rounds::{RoundState, StartBattle, WaveEnemy};
     use std::collections::HashMap;
 
@@ -408,7 +403,11 @@ mod tests {
     fn the_preview_carries_the_traits_of_the_plan() {
         let balance = WaveBalance::default();
         let traits = WaveTraits::one(WaveTrait::Swift).with(WaveTrait::Profane);
-        let plan = crate::rounds::waves::plan_wave(3, &balance, &mut GameRng::seeded(1));
+        let plan = crate::rounds::waves::plan_wave(
+            calendar(3, &BossHistory::default(), &balance),
+            &balance,
+            &mut GameRng::seeded(1),
+        );
         assert!(wave_preview(&plan, &balance).traits.is_empty());
         let preview = wave_preview(&plan.with_traits(traits), &balance);
         assert_eq!(preview.traits, traits);
@@ -424,18 +423,17 @@ mod tests {
 
     #[test]
     fn highlight_announces_elite_and_boss() {
-        let b = WaveBalance::default();
-        assert_eq!(highlight_label(None, 3, &b), None);
+        assert_eq!(highlight_label(None, 3), None);
         assert_eq!(
-            highlight_label(Some(PreviewHighlight::Elite), 5, &b).unwrap(),
+            highlight_label(Some(PreviewHighlight::Elite), 5).unwrap(),
             "Dia de elite: inimigos pretos com mais vida e dano"
         );
         assert_eq!(
-            highlight_label(Some(PreviewHighlight::Boss), 13, &b).unwrap(),
-            "O chefe chega no dia 15!"
+            highlight_label(Some(PreviewHighlight::Boss { arrives: 20 }), 18).unwrap(),
+            "O chefe chega no dia 20!"
         );
         assert_eq!(
-            highlight_label(Some(PreviewHighlight::Boss), 15, &b).unwrap(),
+            highlight_label(Some(PreviewHighlight::Boss { arrives: 15 }), 15).unwrap(),
             "O chefe vem nesta onda!"
         );
     }

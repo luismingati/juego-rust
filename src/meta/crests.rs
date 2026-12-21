@@ -1,13 +1,10 @@
 use bevy::prelude::*;
 
-use crate::buildings::{Building, BuildingKind, spawn_starting_castle};
-use crate::core::balance::Balance;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::RunPhase;
-use crate::rounds::restart::RunSetup;
+use crate::rounds::reign::VictoryWon;
 use crate::rounds::waves::WaveBalance;
-use crate::units::combat::Health;
 
 pub const MAX_CREST: u32 = 5;
 
@@ -18,8 +15,10 @@ impl Plugin for CrestsPlugin {
         app.add_message::<ChooseCrest>()
             .add_systems(OnEnter(RunPhase::Council), restore_last_crest)
             .add_systems(Update, choose_crest.run_if(in_state(RunPhase::Council)))
-            .add_systems(OnEnter(RunPhase::Victory), record_crest_victory)
-            .add_systems(RunSetup, weaken_castle.after(spawn_starting_castle));
+            .add_systems(
+                Update,
+                record_crest_victory.run_if(on_message::<VictoryWon>),
+            );
     }
 }
 
@@ -188,31 +187,18 @@ fn record_crest_victory(loadout: Res<RunLoadout>, mut profile: ResMut<Profile>) 
     profile.record_crest_victory(loadout.crest);
 }
 
-fn weaken_castle(
-    balance: Res<Balance>,
-    loadout: Res<RunLoadout>,
-    mut buildings: Query<(&Building, &mut Health)>,
-) {
-    let rules = loadout.crest_rules(&balance);
-    if rules.castle_health == 1.0 {
-        return;
-    }
-    for (building, mut health) in &mut buildings {
-        if building.kind == BuildingKind::Castle {
-            *health = Health::full(health.max * rules.castle_health);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::buildings::{Building, BuildingKind};
     use crate::cards::hand::{Hand, RerollHand};
+    use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::restart::RestartRun;
-    use crate::rounds::waves::round_budget;
+    use crate::rounds::waves::{WaveKind, round_budget};
     use crate::rounds::{RoundState, StartBattle, WaveEnemy, WaveSchedule};
+    use crate::units::combat::Health;
 
     fn assert_close(actual: f32, expected: f32) {
         assert!((actual - expected).abs() < 1e-3, "{actual} != {expected}");
@@ -295,7 +281,10 @@ mod tests {
         let rules = crest_rules(3, &CrestBalance::default());
         let waves = rules.waves(&base);
         assert_close(waves.unit_multiplier, 1.25);
-        assert_close(round_budget(1, &waves), round_budget(1, &base));
+        assert_close(
+            round_budget(1, WaveKind::Normal, &waves),
+            round_budget(1, WaveKind::Normal, &base),
+        );
         assert_eq!(
             crest_rule_line(3, &CrestBalance::default()),
             "+25% de unidades na Onda"
@@ -385,7 +374,10 @@ mod tests {
     fn crest_four_raises_the_wave_budget() {
         let base = WaveBalance::default();
         let raised = crest_rules(4, &CrestBalance::default()).waves(&base);
-        assert_close(round_budget(1, &raised), round_budget(1, &base) * 1.2);
+        assert_close(
+            round_budget(1, WaveKind::Normal, &raised),
+            round_budget(1, WaveKind::Normal, &base) * 1.2,
+        );
         let plain = first_plan(&run_at_crest(3)).total_points;
         let crested = first_plan(&run_at_crest(4)).total_points;
         assert!(crested > plain, "{plain} -> {crested}");
@@ -439,9 +431,7 @@ mod tests {
     #[test]
     fn winning_records_the_crest_of_the_run() {
         let mut sim = run_at_crest(0);
-        sim.world_mut()
-            .resource_mut::<NextState<RunPhase>>()
-            .set(RunPhase::Victory);
+        sim.world_mut().write_message(VictoryWon);
         sim.step();
         assert_eq!(sim.resource::<Profile>().best_crest_won, Some(0));
         assert_eq!(highest_unlocked_crest(&sim.resource::<Profile>()), 1);

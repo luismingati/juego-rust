@@ -4,12 +4,13 @@ use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::Board;
 use crate::board::view::level_label;
+use crate::buildings::works::{Work, Works};
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::economy::bounty::RoundGold;
 use crate::meta::loadout::RunLoadout;
-use crate::rounds::battle_report::{BattleReport, ReportLine, report_lines};
+use crate::rounds::battle_report::{BattleReport, Fighter, ReportLine, report_lines};
 use crate::rounds::enemy_choice::{
     ChooseFaction, EnemyChoice, FactionOption, FactionReward, offer_factions,
 };
@@ -95,9 +96,12 @@ pub fn countdown_label(secs_left: f32) -> String {
 }
 
 pub fn report_row(line: &ReportLine) -> [String; 3] {
-    let name = match level_label(line.construction.level) {
-        Some(level) => format!("{} {level}", line.construction.kind.name()),
-        None => line.construction.kind.name().to_string(),
+    let name = match line.fighter {
+        Fighter::Castle => BuildingKind::Castle.name().to_string(),
+        Fighter::Construction(construction) => match level_label(construction.level) {
+            Some(level) => format!("{} {level}", construction.kind.name()),
+            None => construction.kind.name().to_string(),
+        },
     };
     [
         name,
@@ -182,6 +186,7 @@ struct SpoilsData<'w> {
     round: Res<'w, RoundState>,
     board: Res<'w, Board>,
     report: Res<'w, BattleReport>,
+    works: Res<'w, Works>,
     choice: Res<'w, EnemyChoice>,
 }
 
@@ -193,10 +198,11 @@ fn show_spoils(
 ) {
     let lines = spoils_lines(&data.gold);
     let leak = leak_line(data.round.last_leak);
-    let rows: Vec<[String; 3]> = report_lines(&data.board, &data.report)
-        .iter()
-        .map(report_row)
-        .collect();
+    let rows: Vec<[String; 3]> =
+        report_lines(&data.board, &data.report, data.works.has(Work::Keep))
+            .iter()
+            .map(report_row)
+            .collect();
     let next_round = data.round.round + 1;
     let waves = data
         .loadout
@@ -579,7 +585,7 @@ fn run_traits_demo(
 mod tests {
     use super::*;
     use crate::board::{Construction, ConstructionKind, Lot};
-    use crate::rounds::battle_report::LotTally;
+    use crate::rounds::battle_report::{ReportSource, Tally};
 
     #[test]
     fn spoils_show_gold_by_source_and_total() {
@@ -621,9 +627,9 @@ mod tests {
     #[test]
     fn report_row_names_the_level_and_rounds_the_damage() {
         let line = ReportLine {
-            lot: Lot::new(0, 0),
-            construction: Construction::at_level(ConstructionKind::Archery, 2),
-            tally: LotTally {
+            source: Lot::new(0, 0).into(),
+            fighter: Fighter::Construction(Construction::at_level(ConstructionKind::Archery, 2)),
+            tally: Tally {
                 damage: 123.6,
                 kills: 4,
             },
@@ -636,6 +642,12 @@ mod tests {
                 "4".to_string()
             ]
         );
+        let castle = ReportLine {
+            source: ReportSource::Castle,
+            fighter: Fighter::Castle,
+            ..line
+        };
+        assert_eq!(report_row(&castle)[0], "Castelo");
     }
 
     #[test]

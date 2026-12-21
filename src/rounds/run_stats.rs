@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use crate::board::{Board, Construction, Lot};
 use crate::economy::bounty::{KillGoldEarned, RoundGold};
 use crate::game::GameSet;
-use crate::rounds::battle_report::{BattleReport, report_lines};
+use crate::rounds::battle_report::BattleReport;
 use crate::rounds::{PauseState, RunPhase, begin_spoils, run_active};
 use crate::units::Team;
 use crate::units::combat::UnitDied;
@@ -22,10 +22,9 @@ impl Plugin for RunStatsPlugin {
             )
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                (count_spoils_gold.after(begin_spoils), tally_battle_damage),
+                count_spoils_gold.after(begin_spoils),
             )
-            .add_systems(OnEnter(RunPhase::Victory), tally_battle_damage)
-            .add_systems(OnEnter(RunPhase::Defeat), tally_battle_damage)
+            .add_systems(OnExit(RunPhase::Battle), tally_battle_damage)
             .add_systems(
                 FixedUpdate,
                 count_play_time
@@ -86,14 +85,6 @@ pub fn spoils_gold(gold: &RoundGold) -> u32 {
     gold.total() - gold.from_kills
 }
 
-pub fn rounds_survived(round: u32, victory: bool) -> u32 {
-    if victory {
-        round
-    } else {
-        round.saturating_sub(1)
-    }
-}
-
 pub fn format_play_time(secs: f32) -> String {
     let whole = secs.max(0.0).floor() as u32;
     let (hours, minutes, seconds) = (whole / 3600, whole / 60 % 60, whole % 60);
@@ -138,8 +129,8 @@ fn tally_battle_damage(
     mut damage: ResMut<RunDamage>,
     mut stats: ResMut<RunStats>,
 ) {
-    for line in report_lines(&board, &report) {
-        damage.add(line.lot, line.construction, line.tally.damage);
+    for (lot, construction) in board.constructions() {
+        damage.add(lot, construction, report.tally(lot).damage);
     }
     stats.top_damage = damage.top();
 }
@@ -155,13 +146,6 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::units::UnitKind;
     use crate::units::combat::Health;
-
-    #[test]
-    fn rounds_survived_counts_the_final_round_only_on_victory() {
-        assert_eq!(rounds_survived(15, true), 15);
-        assert_eq!(rounds_survived(7, false), 6);
-        assert_eq!(rounds_survived(1, false), 0);
-    }
 
     #[test]
     fn play_time_shows_minutes_and_seconds() {

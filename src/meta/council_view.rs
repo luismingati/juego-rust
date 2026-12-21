@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use crate::meta::council::BeginRun;
-use crate::meta::profile::Profile;
+use crate::meta::profile::{Profile, record_label};
 use crate::rounds::RunPhase;
 use crate::ui::kit::{
     CREAM, INK, Icon, MUTED_CREAM, MUTED_INK, Skin, Tint, Tone, bold_text, centered_text,
@@ -77,7 +77,7 @@ pub fn profile_lines(profile: &Profile) -> [(&'static str, String); 3] {
     [
         ("Runs jogadas", profile.runs_played.to_string()),
         ("Vitórias", profile.victories.to_string()),
-        ("Maior dia", profile.best_round.to_string()),
+        ("Recorde", record_label(profile.best_round)),
     ]
 }
 
@@ -346,7 +346,7 @@ mod tests {
             [
                 ("Runs jogadas", "12".to_string()),
                 ("Vitórias", "3".to_string()),
-                ("Maior dia", "15".to_string()),
+                ("Recorde", "Dia 15".to_string()),
             ]
         );
     }

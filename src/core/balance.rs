@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::board::BoardBalance;
 use crate::board::levels::ConstructionBalance;
 use crate::buildings::BuildingKind;
+use crate::buildings::works::WorkBalance;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
 use crate::economy::hoard::HoardBalance;
@@ -16,6 +17,7 @@ use crate::rounds::traits::TraitBalance;
 use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
 use crate::units::decree_effects::BattleLimits;
+use crate::units::exhaustion::ExhaustionBalance;
 use crate::units::kills::KillBalance;
 use crate::world::map::TILE;
 
@@ -205,6 +207,7 @@ pub struct Balance {
     pub board: BoardBalance,
     pub constructions: ConstructionBalance,
     pub cards: CardBalance,
+    pub works: WorkBalance,
     pub castle: BuildingStats,
     pub house: BuildingStats,
     pub barracks: BuildingStats,
@@ -217,6 +220,7 @@ pub struct Balance {
     pub decrees: DecreeBalance,
     pub limits: BattleLimits,
     pub kills: KillBalance,
+    pub exhaustion: ExhaustionBalance,
     pub hoard: HoardBalance,
     pub speed: SpeedBalance,
     pub relics: RelicBalance,
@@ -278,6 +282,7 @@ impl Default for Balance {
             board: BoardBalance::default(),
             constructions: ConstructionBalance::default(),
             cards: CardBalance::default(),
+            works: WorkBalance::default(),
             castle: BuildingStats {
                 size: IVec2::new(5, 3),
                 max_health: 2000.0,
@@ -312,6 +317,7 @@ impl Default for Balance {
             decrees: DecreeBalance::default(),
             limits: BattleLimits::default(),
             kills: KillBalance::default(),
+            exhaustion: ExhaustionBalance::default(),
             hoard: HoardBalance::default(),
             speed: SpeedBalance::default(),
             relics: RelicBalance::default(),

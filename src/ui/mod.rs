@@ -19,6 +19,7 @@ pub mod round_view;
 pub mod speed_view;
 pub mod spoils_view;
 pub mod wave_preview;
+pub mod works_panel;
 
 const GAME_FONT: &[u8] = include_bytes!("../../assets/fonts/PixelifySans.ttf");
 
@@ -42,6 +43,7 @@ impl Plugin for UiPlugin {
                 action_panel::ActionPanelPlugin,
                 construction_panel::ConstructionPanelPlugin,
                 move_view::MoveViewPlugin,
+                works_panel::WorksPanelPlugin,
             ),
             power_discard_view::PowerDiscardViewPlugin,
             speed_view::SpeedViewPlugin,
