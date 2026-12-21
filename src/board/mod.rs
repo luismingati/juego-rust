@@ -30,6 +30,7 @@ pub mod influence;
 pub mod lancery_doctrines;
 pub mod legendaries;
 pub mod levels;
+pub mod monastery_doctrines;
 pub mod path_tree;
 pub mod raising;
 pub mod refinement_view;
@@ -63,6 +64,7 @@ impl Plugin for BoardPlugin {
             doctrines::DoctrinesPlugin,
             exposure::ExposurePlugin,
             archery_doctrines::ArcheryDoctrinesPlugin,
+            monastery_doctrines::MonasteryDoctrinesPlugin,
             lancery_doctrines::LanceryDoctrinesPlugin,
             barracks_doctrines::BarracksDoctrinesPlugin,
             legendaries::LegendariesPlugin,
@@ -84,6 +86,7 @@ impl Plugin for BoardViewPlugin {
             specialization_view::SpecializationViewPlugin,
             refinement_view::RefinementViewPlugin,
             doctrine_view::DoctrineViewPlugin,
+            monastery_doctrines::MonasteryDoctrinesViewPlugin,
         ));
     }
 }

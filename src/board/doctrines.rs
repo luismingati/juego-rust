@@ -4,6 +4,7 @@ use crate::board::archery_doctrines::{ArcheryDoctrineBalance, equip_archery_doct
 use crate::board::barracks_doctrines::{BarracksDoctrineBalance, equip_barracks_doctrine};
 use crate::board::lancery_doctrines::{LanceryDoctrineBalance, equip_lancery_doctrine};
 use crate::board::levels::Specialization;
+use crate::board::monastery_doctrines::{MonasteryDoctrineBalance, equip_monastery_doctrine};
 use crate::board::{Board, Construction, Lot};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
@@ -48,6 +49,12 @@ pub enum Doctrine {
     Impact,
     Ambush,
     Trail,
+    Purge,
+    Vigil,
+    Fervor,
+    Unction,
+    FallenRelic,
+    Offering,
 }
 
 impl Doctrine {
@@ -71,6 +78,12 @@ impl Doctrine {
             Self::Impact => "Impacto",
             Self::Ambush => "Emboscada",
             Self::Trail => "Rastro",
+            Self::Purge => "Purificação",
+            Self::Vigil => "Vigília",
+            Self::Fervor => "Fervor",
+            Self::Unction => "Unção",
+            Self::FallenRelic => "Relíquia caída",
+            Self::Offering => "Entrega",
         }
     }
 
@@ -96,6 +109,16 @@ impl Doctrine {
             Self::Trail => {
                 "Cada Corredor abatido dá +5% de dano aos Caçadores até o fim da Batalha"
             }
+            Self::Purge => "A cura em área fere os inimigos dentro dela pelo valor curado",
+            Self::Vigil => "A tropa curada ganha +10% de cadência por 3 s",
+            Self::Fervor => "A Bênção aumenta também a cadência",
+            Self::Unction => "A Bênção alcança o dobro da distância",
+            Self::FallenRelic => {
+                "O monge morto deixa no chão uma relíquia que cura em volta por 5 s"
+            }
+            Self::Offering => {
+                "Abaixo de 25% de vida, o monge morre e cura por inteiro o aliado mais ferido"
+            }
         }
     }
 
@@ -119,6 +142,12 @@ impl Doctrine {
             Self::Impact => "Atordoa por 3 s",
             Self::Ambush => "Dano triplo nos dois",
             Self::Trail => "+10% por Corredor",
+            Self::Purge => "Fere pelo dobro",
+            Self::Vigil => "+25% de cadência",
+            Self::Fervor => "O dobro da cadência",
+            Self::Unction => "Alcança todas as tropas",
+            Self::FallenRelic => "Cura por 10 s",
+            Self::Offering => "Cura os 2 mais feridos",
         }
     }
 }
@@ -144,6 +173,7 @@ pub struct DoctrineBalance {
     pub archery: ArcheryDoctrineBalance,
     pub barracks: BarracksDoctrineBalance,
     pub lancery: LanceryDoctrineBalance,
+    pub monastery: MonasteryDoctrineBalance,
 }
 
 pub fn doctrine_options(specialization: Specialization) -> Option<[Doctrine; 2]> {
@@ -157,6 +187,9 @@ pub fn doctrine_options(specialization: Specialization) -> Option<[Doctrine; 2]>
         Specialization::LongSpears => Some([Doctrine::Phalanx, Doctrine::Thrust]),
         Specialization::Charge => Some([Doctrine::FreshCharge, Doctrine::Impact]),
         Specialization::Hunters => Some([Doctrine::Ambush, Doctrine::Trail]),
+        Specialization::AreaHeal => Some([Doctrine::Purge, Doctrine::Vigil]),
+        Specialization::Blessing => Some([Doctrine::Fervor, Doctrine::Unction]),
+        Specialization::Reliquary => Some([Doctrine::FallenRelic, Doctrine::Offering]),
         _ => None,
     }
 }
@@ -203,6 +236,7 @@ pub fn equip_doctrine(bearer: &mut EntityCommands, construction: Construction, b
         equip_archery_doctrine(bearer, doctrine, apex, balance);
         equip_barracks_doctrine(bearer, doctrine, apex, balance);
         equip_lancery_doctrine(bearer, doctrine, apex, balance);
+        equip_monastery_doctrine(bearer, doctrine, apex, balance);
     }
 }
 

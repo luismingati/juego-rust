@@ -173,6 +173,12 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | | | Impacto | O golpe da carga atordoa por 1,5 s quem for atingido | 3 s |
 | | Caçadores | Emboscada | O dano dobrado vale também em Sitiantes | Triplo nos dois |
 | | | Rastro | Cada Corredor abatido dá +5% de dano aos Caçadores até o fim da Batalha | +10% |
+| Monastério | Cura em área | Purificação | A cura em área fere os inimigos dentro dela pelo valor curado | Pelo dobro |
+| | | Vigília | A tropa curada ganha +10% de cadência por 3 s | +25% |
+| | Bênção | Fervor | A Bênção aumenta também a cadência | O dobro do bônus |
+| | | Unção | A Bênção alcança o dobro da distância | Alcança todas as tropas |
+| | Relicário | Relíquia caída | O monge morto deixa no chão uma relíquia que cura em volta por 5 s | 10 s |
+| | | Entrega | Abaixo de 25% de vida, o monge morre e cura por inteiro o aliado mais ferido | Os 2 mais feridos |
 
 - **Brasa**: vale para qualquer morte em chamas, também a causada por outra construção, por um Poder ou por outra brasa. Cada Arquearia com Brasa solta a sua, com o fogo da flecha dela, e o abate é dela. A morte por Exaustão não solta brasa.
 - **Fornalha**: vale enquanto a Arquearia estiver no Tabuleiro, para quem queima por qualquer fogo. Duas Fornalhas somam os bônus.
@@ -193,6 +199,11 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - O Chefe é imune a atordoamento e a empurrão; a escolta e os Reforços não são.
 - **Emboscada**: vale para Corredores e Sitiantes, com o mesmo multiplicador.
 - **Rastro**: conta todo Corredor que cai na Batalha, seja quem for o autor. O bônus zera na Batalha seguinte.
+- **Purificação**: fere pelo valor da cura em área, já com o nível do Monastério e com o corte da Onda Profana. Escudo e bloqueio do inimigo valem.
+- **Vigília**: vale para quem recebe a cura direta e a em área.
+- **Relíquia caída**: cura toda tropa a até 2 tiles, 6 de vida por segundo vezes a cura do nível do Monastério.
+- **Entrega**: só acontece se houver aliado ferido e se a cura estiver valendo. Conta como morte de monge.
+- As curas das Doutrinas seguem as regras de cura: geram Escudo com a Égide, valem metade na Onda Profana e param na Exaustão.
 
 ## 5. Unidades
 
@@ -464,12 +475,6 @@ As regras de Doutrina e Ápice e as Doutrinas da Arquearia já estão no jogo (v
 
 | Construção | Especialização | Doutrina | Efeito | Ápice |
 |---|---|---|---|---|
-| Monastério | Cura em área | Purificação | A cura em área fere os inimigos dentro dela pelo valor curado | Pelo dobro |
-| | | Vigília | A tropa curada ganha +10% de cadência por 3 s | +25% |
-| | Bênção | Fervor | A Bênção aumenta também a cadência | O dobro do bônus |
-| | | Unção | A Bênção alcança o dobro da distância | Alcança todas as tropas |
-| | Relicário | Relíquia caída | O monge morto deixa no chão uma relíquia que cura em volta por 5 s | 10 s |
-| | | Entrega | Abaixo de 25% de vida, o monge morre e cura por inteiro o aliado mais ferido | Os 2 mais feridos |
 | Torre | Torre incendiária | Chão em chamas | O chão atingido queima por 3 s: fere e deixa em chamas quem passa | 6 s |
 | | | Estopim | O inimigo que morre em chamas explode em área | Explosão com o dobro do raio |
 | | Torre rápida | Saraivada | A cada 10 disparos, o seguinte atinge 3 alvos | A cada 5 |

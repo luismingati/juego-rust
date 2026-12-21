@@ -7,6 +7,7 @@ use crate::board::lancery_doctrines::{Phalanx, Trail};
 use crate::board::levels::{
     Specialization, SpecializationBalance, TroopRank, rank_healing, tower_damage_factor, troop_rank,
 };
+use crate::board::monastery_doctrines::{Vigil, Watched};
 use crate::board::refinements::Refinement;
 use crate::board::squads::SquadMember;
 use crate::board::{Board, BoardBuilding, sync_board_buildings};
@@ -150,6 +151,15 @@ pub struct Blessing {
     pub bonus: f32,
 }
 
+impl Blessing {
+    pub fn given(balance: &SpecializationBalance) -> Self {
+        Self {
+            radius: balance.blessing_radius,
+            bonus: balance.blessing_damage,
+        }
+    }
+}
+
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct RapidFire {
     pub interval: f32,
@@ -276,10 +286,7 @@ pub fn equip_specialization(
             });
         }
         Specialization::Blessing => {
-            troop.insert(Blessing {
-                radius: s.blessing_radius,
-                bonus: s.blessing_damage,
-            });
+            troop.insert(Blessing::given(s));
         }
         Specialization::Incendiary => {
             troop.insert(SplashShots {
@@ -627,25 +634,41 @@ fn pierce_behind_hits(
     }
 }
 
+type Patient<'a> = (
+    Entity,
+    &'a Team,
+    &'a Transform,
+    &'a mut Health,
+    &'a mut Shield,
+    Option<&'a Watched>,
+);
+
 fn spread_heals(
+    mut commands: Commands,
     balance: Res<Balance>,
     mut heals: MessageReader<Healed>,
-    healers: Query<(&Team, &AreaHeal, Option<&TroopRank>)>,
+    healers: Query<(&Team, &AreaHeal, Option<&Vigil>, Option<&TroopRank>)>,
     healing: Res<TroopHealing>,
-    mut patients: Query<(Entity, &Team, &Transform, &mut Health, &mut Shield), With<Unit>>,
+    mut patients: Query<Patient, With<Unit>>,
 ) {
     for heal in heals.read() {
-        let Ok((team, area, rank)) = healers.get(heal.healer) else {
+        let Ok((team, area, vigil, rank)) = healers.get(heal.healer) else {
             continue;
         };
         let healing = healing.of(*team);
         let amount = balance.monk_heal * area.fraction * rank_healing(rank);
-        for (entity, other, transform, mut health, mut shield) in &mut patients {
+        for (entity, other, transform, mut health, mut shield, watched) in &mut patients {
             let near = in_range(heal.to, transform.translation.truncate(), area.radius);
-            if entity == heal.target || other != team || !near || health.is_dead() {
+            let healed = entity == heal.target || healing.reaches(*health, *shield);
+            if other != team || !near || health.is_dead() {
                 continue;
             }
-            healing.mend(&mut health, &mut shield, amount);
+            if entity != heal.target {
+                healing.mend(&mut health, &mut shield, amount);
+            }
+            if let Some(vigil) = vigil.filter(|_| healed) {
+                commands.entity(entity).insert(vigil.over(watched));
+            }
         }
     }
 }
