@@ -2,14 +2,47 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use crate::bot::policy::Policy;
+use crate::buildings::works::Work;
 use crate::cards::CardId;
+use crate::rounds::bosses::Boss;
 use crate::units::combat::Health;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum RunOutcome {
-    Victory,
-    Defeat,
+pub enum RunEnding {
+    Fallen,
+    Capped,
     Stalled,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BossBattle {
+    pub boss: Boss,
+    pub rematch: bool,
+    pub fell: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Purchase {
+    Level,
+    Work(Work),
+    Reroll,
+}
+
+impl Purchase {
+    fn all() -> impl Iterator<Item = Self> {
+        [Self::Level]
+            .into_iter()
+            .chain(Work::ALL.into_iter().map(Self::Work))
+            .chain([Self::Reroll])
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Level => "Nível",
+            Self::Work(work) => work.name(),
+            Self::Reroll => "Troca de Mão",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -17,6 +50,8 @@ pub struct RoundRecord {
     pub round: u32,
     pub castle: Health,
     pub gold_saved: u32,
+    pub boss: Option<BossBattle>,
+    pub exhausted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -24,11 +59,30 @@ pub struct RunRecord {
     pub policy: Policy,
     pub seed: u64,
     pub crest: u32,
-    pub outcome: RunOutcome,
+    pub ending: RunEnding,
+    pub victory: Option<u32>,
     pub final_round: u32,
     pub rounds: Vec<RoundRecord>,
     pub offered: Vec<CardId>,
     pub played: Vec<CardId>,
+    pub purchases: Vec<Purchase>,
+}
+
+impl RunRecord {
+    fn reign_rounds(&self) -> impl Iterator<Item = &RoundRecord> {
+        let victory = self.victory.unwrap_or(u32::MAX);
+        self.rounds
+            .iter()
+            .filter(move |record| record.round > victory)
+    }
+
+    fn fell_to(&self) -> Option<Boss> {
+        let last = self
+            .rounds
+            .last()
+            .filter(|_| self.ending == RunEnding::Fallen)?;
+        last.boss.map(|battle| battle.boss)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,13 +107,60 @@ impl CardRate {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Spread {
+    pub count: u32,
+    pub mean: f32,
+    pub median: f32,
+    pub largest: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BossTally {
+    pub boss: Boss,
+    pub arrivals: u32,
+    pub battles: u32,
+    pub falls: u32,
+    pub runs_ended_before_victory: u32,
+    pub runs_ended_in_reign: u32,
+}
+
+impl BossTally {
+    pub fn runs_ended(&self) -> u32 {
+        self.runs_ended_before_victory + self.runs_ended_in_reign
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ExhaustionTally {
+    pub battles: u32,
+    pub exhausted: u32,
+    pub runs: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PurchaseTally {
+    pub purchase: Purchase,
+    pub total: u32,
+    pub runs: u32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PolicyReport {
     pub policy: Policy,
     pub runs: u32,
     pub victories: u32,
     pub stalled: Vec<u64>,
+    pub capped: Vec<u64>,
     pub defeats_by_round: BTreeMap<u32, u32>,
+    pub reign_ends_by_round: BTreeMap<u32, u32>,
+    pub final_day: Spread,
+    pub reign_final_day: Spread,
+    pub past_distant_day: u32,
+    pub reign_gold: Spread,
+    pub bosses: Vec<BossTally>,
+    pub exhaustion: ExhaustionTally,
+    pub purchases: Vec<PurchaseTally>,
     pub rounds: Vec<RoundAverage>,
     pub cards: Vec<CardRate>,
 }
@@ -84,27 +185,119 @@ fn ratio(part: u32, whole: u32) -> f32 {
     part as f32 / whole as f32
 }
 
-pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
-    let victories = runs
-        .iter()
-        .filter(|run| run.outcome == RunOutcome::Victory)
-        .count() as u32;
-    let mut defeats_by_round = BTreeMap::new();
-    for run in runs.iter().filter(|run| run.outcome == RunOutcome::Defeat) {
-        *defeats_by_round.entry(run.final_round).or_insert(0) += 1;
+fn spread(mut values: Vec<u32>) -> Spread {
+    values.sort_unstable();
+    let Some(largest) = values.last().copied() else {
+        return Spread::default();
+    };
+    let middle = values.len() / 2;
+    let median = if values.len().is_multiple_of(2) {
+        (values[middle - 1] + values[middle]) as f32 / 2.0
+    } else {
+        values[middle] as f32
+    };
+    let sum: u64 = values.iter().map(|value| u64::from(*value)).sum();
+    Spread {
+        count: values.len() as u32,
+        mean: sum as f32 / values.len() as f32,
+        median,
+        largest,
     }
+}
+
+const DISTANT_DAY: u32 = 50;
+
+pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
+    let reigns: Vec<&RunRecord> = runs.iter().filter(|run| run.victory.is_some()).collect();
+    let fallen_early = runs.iter().filter(|run| run.victory.is_none());
     PolicyReport {
         policy,
         runs: runs.len() as u32,
-        victories,
-        stalled: runs
+        victories: reigns.len() as u32,
+        stalled: seeds_ending(runs, RunEnding::Stalled),
+        capped: seeds_ending(runs, RunEnding::Capped),
+        defeats_by_round: falls_by_round(fallen_early),
+        reign_ends_by_round: falls_by_round(reigns.iter().copied()),
+        final_day: spread(runs.iter().map(|run| run.final_round).collect()),
+        reign_final_day: spread(reigns.iter().map(|run| run.final_round).collect()),
+        past_distant_day: reigns
             .iter()
-            .filter(|run| run.outcome == RunOutcome::Stalled)
-            .map(|run| run.seed)
+            .filter(|run| run.final_round > DISTANT_DAY)
+            .count() as u32,
+        reign_gold: spread(
+            reigns
+                .iter()
+                .flat_map(|run| run.reign_rounds())
+                .map(|record| record.gold_saved)
+                .collect(),
+        ),
+        bosses: Boss::ALL.map(|boss| boss_tally(boss, runs)).to_vec(),
+        exhaustion: exhaustion_tally(runs),
+        purchases: Purchase::all()
+            .map(|purchase| purchase_tally(purchase, runs))
             .collect(),
-        defeats_by_round,
         rounds: round_averages(runs),
         cards: card_rates(runs),
+    }
+}
+
+fn seeds_ending(runs: &[RunRecord], ending: RunEnding) -> Vec<u64> {
+    runs.iter()
+        .filter(|run| run.ending == ending)
+        .map(|run| run.seed)
+        .collect()
+}
+
+fn falls_by_round<'a>(runs: impl Iterator<Item = &'a RunRecord>) -> BTreeMap<u32, u32> {
+    let mut falls = BTreeMap::new();
+    for run in runs.filter(|run| run.ending == RunEnding::Fallen) {
+        *falls.entry(run.final_round).or_insert(0) += 1;
+    }
+    falls
+}
+
+fn boss_tally(boss: Boss, runs: &[RunRecord]) -> BossTally {
+    let battles: Vec<BossBattle> = runs
+        .iter()
+        .flat_map(|run| &run.rounds)
+        .filter_map(|record| record.boss)
+        .filter(|battle| battle.boss == boss)
+        .collect();
+    let ended = |won: bool| {
+        runs.iter()
+            .filter(|run| run.victory.is_some() == won && run.fell_to() == Some(boss))
+            .count() as u32
+    };
+    BossTally {
+        boss,
+        arrivals: battles.iter().filter(|battle| !battle.rematch).count() as u32,
+        battles: battles.len() as u32,
+        falls: battles.iter().filter(|battle| battle.fell).count() as u32,
+        runs_ended_before_victory: ended(false),
+        runs_ended_in_reign: ended(true),
+    }
+}
+
+fn exhaustion_tally(runs: &[RunRecord]) -> ExhaustionTally {
+    let exhausted = |run: &RunRecord| run.rounds.iter().filter(|round| round.exhausted).count();
+    ExhaustionTally {
+        battles: runs.iter().map(|run| run.rounds.len()).sum::<usize>() as u32,
+        exhausted: runs.iter().map(exhausted).sum::<usize>() as u32,
+        runs: runs.iter().filter(|run| exhausted(run) > 0).count() as u32,
+    }
+}
+
+fn purchase_tally(purchase: Purchase, runs: &[RunRecord]) -> PurchaseTally {
+    let bought = |run: &RunRecord| {
+        run.purchases
+            .iter()
+            .filter(|other| **other == purchase)
+            .count()
+    };
+    PurchaseTally {
+        purchase,
+        total: runs.iter().map(bought).sum::<usize>() as u32,
+        runs: runs.iter().filter(|run| bought(run) > 0).count() as u32,
     }
 }
 
@@ -166,6 +359,56 @@ pub fn render(title: &str, reports: &[PolicyReport]) -> String {
     text
 }
 
+fn render_spread(text: &mut String, label: &str, spread: Spread) {
+    let _ = writeln!(
+        text,
+        "{label}: média {:.1}, mediana {:.1}, maior {}",
+        spread.mean, spread.median, spread.largest
+    );
+}
+
+fn render_histogram(text: &mut String, label: &str, falls: &BTreeMap<u32, u32>) {
+    let _ = writeln!(text, "\n{label} (rodada, runs):");
+    let largest = falls.values().copied().max().unwrap_or(0);
+    for (round, count) in falls {
+        let _ = writeln!(text, "  {round:>2} {count:>5} {}", bar(*count, largest));
+    }
+}
+
+fn render_bosses(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nChefes (chegadas, Batalhas com revanches, vezes derrotado, runs derrubadas sem Vitória, no Reinado, total por chegada):"
+    );
+    for tally in &report.bosses {
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>5} {:>5} {:>5} {:>5} {:>5} {:>5.1}%",
+            tally.boss.name(),
+            tally.arrivals,
+            tally.battles,
+            tally.falls,
+            tally.runs_ended_before_victory,
+            tally.runs_ended_in_reign,
+            ratio(tally.runs_ended(), tally.arrivals) * 100.0
+        );
+    }
+}
+
+fn render_purchases(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(text, "\nCompras (total, runs que compraram, % das runs):");
+    for tally in &report.purchases {
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>6} {:>5} {:>5.1}%",
+            tally.purchase.name(),
+            tally.total,
+            tally.runs,
+            ratio(tally.runs, report.runs) * 100.0
+        );
+    }
+}
+
 fn render_policy(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(text, "\n== {} ==", report.policy.name());
     let _ = writeln!(
@@ -181,11 +424,45 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
         report.stalled.len(),
         report.stalled
     );
-    let _ = writeln!(text, "\nRodada de derrota (rodada, runs):");
-    let largest = report.defeats_by_round.values().copied().max().unwrap_or(0);
-    for (round, defeats) in &report.defeats_by_round {
-        let _ = writeln!(text, "  {round:>2} {defeats:>5} {}", bar(*defeats, largest));
-    }
+    let _ = writeln!(
+        text,
+        "Teto de segurança: {} (seeds {:?})",
+        report.capped.len(),
+        report.capped
+    );
+    render_spread(text, "Dia final, todas as runs", report.final_day);
+    render_spread(
+        text,
+        "Dia final, só as que venceram",
+        report.reign_final_day,
+    );
+    let _ = writeln!(
+        text,
+        "Passaram do dia {DISTANT_DAY}: {} ({:.1}% das que venceram)",
+        report.past_distant_day,
+        ratio(report.past_distant_day, report.victories) * 100.0
+    );
+    render_spread(text, "Ouro parado por dia no Reinado", report.reign_gold);
+    let _ = writeln!(
+        text,
+        "Batalhas que chegaram à Exaustão: {}/{} ({:.2}%), em {} runs",
+        report.exhaustion.exhausted,
+        report.exhaustion.battles,
+        ratio(report.exhaustion.exhausted, report.exhaustion.battles) * 100.0,
+        report.exhaustion.runs
+    );
+    render_histogram(
+        text,
+        "Rodada de derrota sem Vitória",
+        &report.defeats_by_round,
+    );
+    render_histogram(
+        text,
+        "Rodada de queda no Reinado",
+        &report.reign_ends_by_round,
+    );
+    render_bosses(text, report);
+    render_purchases(text, report);
     let _ = writeln!(
         text,
         "\nVida do castelo e ouro guardado ao Batalhar (rodada, runs, vida, vida %, ouro):"
@@ -229,37 +506,39 @@ mod tests {
                 max: 200.0,
             },
             gold_saved,
+            boss: None,
+            exhausted: false,
         }
     }
 
-    fn run(outcome: RunOutcome, rounds: Vec<RoundRecord>) -> RunRecord {
+    fn run(ending: RunEnding, rounds: Vec<RoundRecord>) -> RunRecord {
         RunRecord {
             policy: Policy::Greedy,
             seed: 1,
             crest: 0,
-            outcome,
+            ending,
+            victory: None,
             final_round: rounds.last().map_or(1, |last| last.round),
             rounds,
             offered: Vec::new(),
             played: Vec::new(),
+            purchases: Vec::new(),
         }
     }
 
     fn sample() -> Vec<RunRecord> {
         let mut winner = run(
-            RunOutcome::Victory,
+            RunEnding::Fallen,
             vec![round(1, 200.0, 10), round(2, 100.0, 30)],
         );
+        winner.victory = Some(1);
         winner.offered = vec![CardId::Barracks, CardId::Tower, CardId::Barracks];
         winner.played = vec![CardId::Barracks];
-        let mut loser = run(RunOutcome::Defeat, vec![round(1, 100.0, 20)]);
+        let mut loser = run(RunEnding::Fallen, vec![round(1, 100.0, 20)]);
         loser.offered = vec![CardId::Barracks, CardId::Forge];
         loser.played = vec![CardId::Barracks, CardId::Forge];
-        let late = run(
-            RunOutcome::Defeat,
-            vec![round(1, 0.0, 0), round(2, 50.0, 0)],
-        );
-        let mut stuck = run(RunOutcome::Stalled, Vec::new());
+        let late = run(RunEnding::Fallen, vec![round(1, 0.0, 0), round(2, 50.0, 0)]);
+        let mut stuck = run(RunEnding::Stalled, Vec::new());
         stuck.seed = 9;
         vec![winner, loser, late, stuck]
     }
@@ -272,6 +551,7 @@ mod tests {
         assert_eq!(report.stalled, vec![9]);
         assert_eq!(report.win_rate(), 0.25);
         assert_eq!(report.defeats_by_round, BTreeMap::from([(1, 1), (2, 1)]));
+        assert_eq!(report.reign_ends_by_round, BTreeMap::from([(2, 1)]));
     }
 
     #[test]
@@ -326,6 +606,165 @@ mod tests {
         assert!((report.mean_card_rate() - (2.0 / 3.0 + 0.0 + 1.0) / 3.0).abs() < 1e-6);
     }
 
+    fn reign(victory: u32, ending: RunEnding, days: Vec<RoundRecord>) -> RunRecord {
+        RunRecord {
+            victory: Some(victory),
+            ..run(ending, days)
+        }
+    }
+
+    fn facing(day: RoundRecord, boss: Boss, rematch: bool, fell: bool) -> RoundRecord {
+        RoundRecord {
+            boss: Some(BossBattle {
+                boss,
+                rematch,
+                fell,
+            }),
+            ..day
+        }
+    }
+
+    #[test]
+    fn the_final_day_is_apart_from_the_victory_and_shows_mean_median_and_largest() {
+        let day = |number| vec![round(number, 100.0, 0)];
+        let mut capped = reign(15, RunEnding::Capped, day(60));
+        capped.seed = 8;
+        let runs = [
+            run(RunEnding::Fallen, day(5)),
+            reign(15, RunEnding::Fallen, day(20)),
+            reign(16, RunEnding::Fallen, day(25)),
+            capped,
+        ];
+        let report = aggregate(Policy::Greedy, &runs);
+        assert_eq!(report.victories, 3);
+        assert_eq!(report.capped, [8]);
+        assert_eq!(
+            report.final_day,
+            Spread {
+                count: 4,
+                mean: 27.5,
+                median: 22.5,
+                largest: 60,
+            }
+        );
+        assert_eq!(
+            report.reign_final_day,
+            Spread {
+                count: 3,
+                mean: 35.0,
+                median: 25.0,
+                largest: 60,
+            }
+        );
+        assert_eq!(report.past_distant_day, 1);
+    }
+
+    #[test]
+    fn the_idle_gold_of_the_reign_starts_after_the_victory() {
+        let days = vec![
+            round(15, 100.0, 900),
+            round(16, 100.0, 10),
+            round(17, 100.0, 30),
+        ];
+        let runs = [
+            reign(15, RunEnding::Fallen, days.clone()),
+            run(RunEnding::Fallen, days),
+        ];
+        let gold = aggregate(Policy::Greedy, &runs).reign_gold;
+        assert_eq!((gold.count, gold.mean, gold.largest), (2, 20.0, 30));
+    }
+
+    #[test]
+    fn every_boss_counts_arrivals_battles_falls_and_the_runs_it_ended() {
+        let conqueror = Boss::Conqueror;
+        let guardian = Boss::Guardian;
+        let runs = [
+            reign(
+                16,
+                RunEnding::Fallen,
+                vec![
+                    facing(round(15, 9.0, 0), conqueror, false, false),
+                    facing(round(16, 9.0, 0), conqueror, true, true),
+                    facing(round(20, 9.0, 0), guardian, false, false),
+                ],
+            ),
+            run(
+                RunEnding::Fallen,
+                vec![facing(round(15, 9.0, 0), conqueror, false, false)],
+            ),
+            reign(
+                15,
+                RunEnding::Fallen,
+                vec![
+                    facing(round(15, 9.0, 0), guardian, false, true),
+                    round(16, 9.0, 0),
+                ],
+            ),
+        ];
+        let report = aggregate(Policy::Greedy, &runs);
+        assert_eq!(report.bosses.len(), Boss::ALL.len());
+        let tally = |boss| {
+            *report
+                .bosses
+                .iter()
+                .find(|tally| tally.boss == boss)
+                .unwrap()
+        };
+        assert_eq!(
+            tally(conqueror),
+            BossTally {
+                boss: conqueror,
+                arrivals: 2,
+                battles: 3,
+                falls: 1,
+                runs_ended_before_victory: 1,
+                runs_ended_in_reign: 0,
+            }
+        );
+        assert_eq!(
+            tally(guardian),
+            BossTally {
+                boss: guardian,
+                arrivals: 2,
+                battles: 2,
+                falls: 1,
+                runs_ended_before_victory: 0,
+                runs_ended_in_reign: 1,
+            }
+        );
+    }
+
+    #[test]
+    fn exhausted_battles_and_purchases_are_counted() {
+        let tired = RoundRecord {
+            exhausted: true,
+            ..round(2, 100.0, 0)
+        };
+        let mut long = run(RunEnding::Fallen, vec![round(1, 100.0, 0), tired, tired]);
+        long.purchases = vec![Purchase::Level, Purchase::Level, Purchase::Work(Work::Keep)];
+        let short = run(RunEnding::Fallen, vec![round(1, 100.0, 0)]);
+        let report = aggregate(Policy::Greedy, &[long, short]);
+        assert_eq!(
+            report.exhaustion,
+            ExhaustionTally {
+                battles: 4,
+                exhausted: 2,
+                runs: 1,
+            }
+        );
+        let bought = |purchase| {
+            report
+                .purchases
+                .iter()
+                .find(|tally| tally.purchase == purchase)
+                .map(|tally| (tally.total, tally.runs))
+        };
+        assert_eq!(bought(Purchase::Level), Some((2, 1)));
+        assert_eq!(bought(Purchase::Work(Work::Keep)), Some((1, 1)));
+        assert_eq!(bought(Purchase::Work(Work::Walls)), Some((0, 0)));
+        assert_eq!(bought(Purchase::Reroll), Some((0, 0)));
+    }
+
     #[test]
     fn an_empty_batch_reports_zeros() {
         let report = aggregate(Policy::Random, &[]);
@@ -342,7 +781,15 @@ mod tests {
         assert!(text.contains("== gulosa =="));
         assert!(text.contains("Vitórias: 1/4 (25.0%)"));
         assert!(text.contains("Travadas: 1 (seeds [9])"));
-        assert!(text.contains("Rodada de derrota"));
+        assert!(text.contains("Teto de segurança: 0 (seeds [])"));
+        assert!(text.contains("Dia final, todas as runs: média 1.5, mediana 1.5, maior 2"));
+        assert!(text.contains("Dia final, só as que venceram: média 2.0, mediana 2.0, maior 2"));
+        assert!(text.contains("Ouro parado por dia no Reinado: média 30.0"));
+        assert!(text.contains("Batalhas que chegaram à Exaustão: 0/5"));
+        assert!(text.contains("Rodada de derrota sem Vitória"));
+        assert!(text.contains("Rodada de queda no Reinado"));
+        assert!(Boss::ALL.iter().all(|boss| text.contains(boss.name())));
+        assert!(Work::ALL.iter().all(|work| text.contains(work.name())));
         assert!(text.contains("Vida do castelo e ouro guardado ao Batalhar"));
         assert!(text.contains("Taxa de escolha por carta"));
         assert!(text.contains("Quartel"));

@@ -1,14 +1,17 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
 use crate::board::Board;
 use crate::board::levels::{ChooseSpecialization, pending_specialization, specialization_options};
+use crate::board::raising::RaiseConstruction;
 use crate::board::refinements::{ChooseRefinement, pending_refinement};
 use crate::bot::policy::{Move, Policy, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
-use crate::bot::report::{RoundRecord, RunOutcome, RunRecord};
+use crate::bot::report::{BossBattle, Purchase, RoundRecord, RunEnding, RunRecord};
 use crate::bot::view::PlanningView;
+use crate::buildings::works::{BuyWork, Works};
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::CardId;
 use crate::cards::decree_choice::{ChooseDecree, DECREE_OPTIONS, DecreeChoice};
@@ -23,14 +26,19 @@ use crate::core::sim::{STEPS_PER_SEC, Sim};
 use crate::economy::Treasury;
 use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
+use crate::rounds::calendar::BossHistory;
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
+use crate::rounds::reign::KeepReigning;
 use crate::rounds::speed::{BattleSpeed, CycleBattleSpeed};
-use crate::rounds::waves::wave_preview;
+use crate::rounds::trait_choice::{ChooseTrait, TRAIT_OPTIONS, TraitChoice};
+use crate::rounds::waves::{WaveKind, wave_preview};
 use crate::rounds::{LeaveSpoils, RoundState, RunPhase, StartBattle, WaveEnemy, WaveSchedule};
 use crate::units::battle_cry::BattleStage;
 use crate::units::combat::Health;
+use crate::units::exhaustion::ExhaustionBegan;
 
 const BOT_RNG_SALT: u64 = 0x9E37_79B9_7F4A_7C15;
+pub const SAFETY_ROUND: u32 = 100;
 const MAX_MOVES_PER_ROUND: usize = 200;
 const MAX_CHOICES_PER_ROUND: usize = 50;
 const MAX_BATTLE_UPDATES: usize = 40_000;
@@ -47,6 +55,7 @@ pub struct BotRun {
     pub sim: Sim,
     rng: GameRng,
     record: RunRecord,
+    safety_round: u32,
     ended: bool,
 }
 
@@ -134,6 +143,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
             .as_ref()
             .map(wave_preview),
         interest_goal: balance.rounds.interest_step.saturating_mul(cap),
+        works: world.resource::<Works>().clone(),
     }
 }
 
@@ -166,31 +176,42 @@ impl BotRun {
                 policy: config.policy,
                 seed: config.seed,
                 crest: config.crest,
-                outcome: RunOutcome::Stalled,
+                ending: RunEnding::Stalled,
+                victory: None,
                 final_round: 1,
                 rounds: Vec::new(),
                 offered: Vec::new(),
                 played: Vec::new(),
+                purchases: Vec::new(),
             },
+            safety_round: SAFETY_ROUND,
             ended: false,
         }
     }
 
     pub fn finished(&self) -> bool {
-        self.ended
-            || matches!(
-                phase(&self.sim),
-                RunPhase::Victory | RunPhase::Retired | RunPhase::Defeat
-            )
+        self.ended || matches!(phase(&self.sim), RunPhase::Retired | RunPhase::Defeat)
+    }
+
+    fn round(&self) -> u32 {
+        self.sim.world().resource::<RoundState>().round
     }
 
     pub fn advance(&mut self) {
         let before = phase(&self.sim);
+        if before == RunPhase::Planning && self.round() > self.safety_round {
+            self.record.ending = RunEnding::Capped;
+            self.ended = true;
+            return;
+        }
         match before {
             RunPhase::Planning => self.plan(),
             RunPhase::Battle => self.fight(),
             RunPhase::Spoils => self.collect_spoils(),
-            RunPhase::Victory | RunPhase::Retired | RunPhase::Defeat => return,
+            RunPhase::Victory => {
+                self.sim.world_mut().write_message(KeepReigning);
+            }
+            RunPhase::Retired | RunPhase::Defeat => return,
             RunPhase::Council | RunPhase::Sandbox => {}
         }
         if !self.leave(before) {
@@ -199,12 +220,13 @@ impl BotRun {
     }
 
     pub fn finish(mut self) -> RunRecord {
-        self.record.final_round = self.sim.world().resource::<RoundState>().round;
-        self.record.outcome = match phase(&self.sim) {
-            RunPhase::Victory | RunPhase::Retired => RunOutcome::Victory,
-            RunPhase::Defeat => RunOutcome::Defeat,
-            _ => RunOutcome::Stalled,
-        };
+        if phase(&self.sim) == RunPhase::Defeat {
+            self.record.ending = RunEnding::Fallen;
+        }
+        self.record.victory = self.sim.world().resource::<BossHistory>().first_fall;
+        if let Some(last) = self.record.rounds.last() {
+            self.record.final_round = last.round;
+        }
         self.record
     }
 
@@ -229,10 +251,14 @@ impl BotRun {
         for _ in 0..MAX_MOVES_PER_ROUND {
             self.settle_choices();
             let view = observe(&mut self.sim);
-            let cards = self.sim.world().resource::<Balance>().cards;
-            match next_move(self.record.policy, &view, &cards, &mut self.rng) {
+            let balance = self.sim.world().resource::<Balance>().clone();
+            match next_move(self.record.policy, &view, &balance, &mut self.rng) {
                 Move::Battle => break,
                 Move::Reroll => self.reroll(),
+                Move::Raise { lot } => {
+                    self.purchase(Purchase::Level, RaiseConstruction { lot });
+                }
+                Move::Buy(work) => self.purchase(Purchase::Work(work), BuyWork(work)),
                 Move::Play { slot, lot } => self.play(
                     slot,
                     PlayCard {
@@ -261,12 +287,37 @@ impl BotRun {
         }
         self.settle_choices();
         let record = RoundRecord {
-            round: self.sim.world().resource::<RoundState>().round,
+            round: self.round(),
             castle: castle_health(&mut self.sim),
-            gold_saved: self.sim.world().resource::<Treasury>().gold,
+            gold_saved: self.gold(),
+            boss: self.expected_boss(),
+            exhausted: false,
         };
         self.record.rounds.push(record);
         self.sim.world_mut().write_message(StartBattle);
+    }
+
+    fn gold(&self) -> u32 {
+        self.sim.world().resource::<Treasury>().gold
+    }
+
+    fn expected_boss(&self) -> Option<BossBattle> {
+        let plan = self.sim.world().resource::<WaveSchedule>().plan.as_ref()?;
+        let day = plan.calendar;
+        let boss = day.boss.filter(|_| day.kind.brings_a_boss())?;
+        Some(BossBattle {
+            boss,
+            rematch: day.kind == WaveKind::Rematch,
+            fell: false,
+        })
+    }
+
+    fn purchase<M: Message>(&mut self, purchase: Purchase, message: M) {
+        let gold = self.gold();
+        self.send(message);
+        if self.gold() < gold {
+            self.record.purchases.push(purchase);
+        }
     }
 
     fn play<M: Message>(&mut self, slot: usize, message: M) {
@@ -291,7 +342,7 @@ impl BotRun {
 
     fn reroll(&mut self) {
         let kept = self.hand().legendary();
-        self.send(RerollHand);
+        self.purchase(Purchase::Reroll, RerollHand);
         let dealt: Vec<CardId> = self
             .hand()
             .cards()
@@ -303,7 +354,10 @@ impl BotRun {
     fn settle_choices(&mut self) {
         for _ in 0..MAX_CHOICES_PER_ROUND {
             let board = self.sim.resource::<Board>();
-            if self.sim.resource::<DecreeChoice>().pending() {
+            if self.sim.resource::<TraitChoice>().pending() {
+                let option = self.rng.below(TRAIT_OPTIONS);
+                self.send(ChooseTrait { option });
+            } else if self.sim.resource::<DecreeChoice>().pending() {
                 let option = self.rng.below(DECREE_OPTIONS);
                 self.send(ChooseDecree { option });
             } else if let Some((lot, _, offered)) = pending_refinement(&board) {
@@ -326,8 +380,15 @@ impl BotRun {
 
     fn fight(&mut self) {
         let mut watch = CryWatch::default();
+        let mut exhaustion = self
+            .sim
+            .world()
+            .resource::<Messages<ExhaustionBegan>>()
+            .get_cursor_current();
+        let mut exhausted = false;
         for _ in 0..MAX_BATTLE_UPDATES {
             if phase(&self.sim) != RunPhase::Battle {
+                self.conclude(exhausted);
                 return;
             }
             if self.sim.resource::<BattleSpeed>() != BattleSpeed::Quadruple {
@@ -337,8 +398,22 @@ impl BotRun {
                 self.use_powers();
             }
             self.sim.step();
+            let began = self.sim.world().resource::<Messages<ExhaustionBegan>>();
+            exhausted |= exhaustion.read(began).count() > 0;
         }
+        self.conclude(exhausted);
         self.ended = true;
+    }
+
+    fn conclude(&mut self, exhausted: bool) {
+        let bosses = self.sim.resource::<BossHistory>();
+        let Some(record) = self.record.rounds.last_mut() else {
+            return;
+        };
+        record.exhausted = exhausted;
+        if let Some(battle) = &mut record.boss {
+            battle.fell = bosses.just_fell(record.round);
+        }
     }
 
     fn use_powers(&mut self) {
@@ -369,8 +444,10 @@ impl BotRun {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::CardId;
+    use crate::buildings::works::Work;
     use crate::cards::decrees::Decree;
+    use crate::cards::{CardId, card_price};
+    use crate::rounds::traits::{PermanentTraits, WaveTrait};
     use crate::world::map::TILE;
 
     fn config(policy: Policy, seed: u64) -> RunConfig {
@@ -413,12 +490,9 @@ mod tests {
     }
 
     #[test]
-    fn a_run_with_a_fixed_seed_ends_in_victory_or_defeat() {
+    fn a_run_with_a_fixed_seed_goes_on_until_the_castle_falls() {
         let record = play_run(config(Policy::Greedy, 5));
-        assert!(matches!(
-            record.outcome,
-            RunOutcome::Victory | RunOutcome::Defeat
-        ));
+        assert_eq!(record.ending, RunEnding::Fallen);
         let rounds: Vec<u32> = record.rounds.iter().map(|round| round.round).collect();
         assert_eq!(rounds, (1..=record.final_round).collect::<Vec<u32>>());
         assert!(!record.played.is_empty());
@@ -497,7 +571,8 @@ mod tests {
         assert_eq!(observe(&mut run.sim).reserve, [Some(CardId::Tower)]);
         assert!(!run.record.played.contains(&CardId::Tower));
         advance_to(&mut run, RunPhase::Planning);
-        run.sim.world_mut().resource_mut::<Treasury>().gold = 1_000;
+        let price = card_price(CardId::Tower, &run.sim.resource::<Balance>().cards);
+        run.sim.world_mut().resource_mut::<Treasury>().gold = price;
         *run.sim.world_mut().resource_mut::<Hand>() = Hand::default();
         run.advance();
         assert_eq!(run.sim.resource::<Reserve>().card(0), None);
@@ -570,9 +645,130 @@ mod tests {
         let stalled: Vec<u64> = runs
             .into_iter()
             .map(played_out)
-            .filter(|record| record.outcome == RunOutcome::Stalled)
+            .filter(|record| record.ending == RunEnding::Stalled)
             .map(|record| record.seed)
             .collect();
         assert!(stalled.is_empty(), "travadas: {stalled:?}");
+    }
+
+    fn planning_with_gold(gold: u32) -> BotRun {
+        let mut run = BotRun::start(config(Policy::Greedy, 4));
+        advance_to(&mut run, RunPhase::Planning);
+        run.sim.world_mut().resource_mut::<Treasury>().gold = gold;
+        *run.sim.world_mut().resource_mut::<Hand>() = Hand::default();
+        run
+    }
+
+    #[test]
+    fn the_bot_adds_one_of_the_offered_traits_and_then_the_decree() {
+        let mut run = planning_with_gold(0);
+        let traits = [WaveTrait::Swift, WaveTrait::Vengeful];
+        let decrees = [Decree::Fury, Decree::Usury, Decree::Martyrs];
+        run.sim
+            .world_mut()
+            .insert_resource(TraitChoice::offering(traits));
+        run.sim
+            .world_mut()
+            .insert_resource(DecreeChoice::offering(decrees));
+        run.advance();
+        assert_eq!(phase(&run.sim), RunPhase::Battle);
+        let permanent: Vec<WaveTrait> = run.sim.resource::<PermanentTraits>().iter().collect();
+        assert_eq!(permanent.len(), 1);
+        assert!(traits.contains(&permanent[0]));
+        assert_eq!(run.sim.resource::<Decrees>().active().count(), 1);
+    }
+
+    #[test]
+    fn the_bot_buys_works_and_uses_the_second_space_of_the_reserve() {
+        let mut run = planning_with_gold(150);
+        run.sim
+            .world_mut()
+            .insert_resource(Works::owning(&[(Work::Keep, 3)]));
+        let world = run.sim.world_mut();
+        *world.resource_mut::<Hand>() = Hand::dealt(vec![CardId::Tower, CardId::Monastery]);
+        let mut balance = world.resource_mut::<Balance>();
+        balance.cards.prices.tower = 1_000;
+        balance.cards.prices.monastery = 900;
+        run.advance();
+        assert_eq!(run.record.purchases, [Purchase::Work(Work::SecondReserve)]);
+        assert_eq!(
+            run.sim.resource::<Reserve>().spaces(),
+            [Some(CardId::Tower), Some(CardId::Monastery)]
+        );
+    }
+
+    #[test]
+    fn the_bot_keeps_reigning_after_the_victory() {
+        let mut run = planning_with_gold(0);
+        run.sim
+            .world_mut()
+            .resource_mut::<BossHistory>()
+            .record_fall(1);
+        run.sim
+            .world_mut()
+            .resource_mut::<NextState<RunPhase>>()
+            .set(RunPhase::Victory);
+        run.sim.step();
+        assert_eq!(phase(&run.sim), RunPhase::Victory);
+        assert!(!run.finished());
+        run.advance();
+        assert_eq!(phase(&run.sim), RunPhase::Spoils);
+        advance_to(&mut run, RunPhase::Planning);
+        assert_eq!(run.round(), 2);
+        assert_eq!(run.finish().victory, Some(1));
+    }
+
+    #[test]
+    fn a_run_past_the_safety_round_is_capped() {
+        let mut run = BotRun::start(config(Policy::Greedy, 5));
+        run.safety_round = 1;
+        let record = played_out(run);
+        assert_eq!(record.ending, RunEnding::Capped);
+        assert_eq!(record.final_round, 1);
+        assert_eq!(record.rounds.len(), 1);
+    }
+
+    #[test]
+    fn the_record_tells_which_battles_reached_exhaustion() {
+        let exhausted_with = |start_secs| {
+            let mut run = BotRun::start_with(config(Policy::Greedy, 5), |balance| {
+                balance.exhaustion.start_secs = start_secs;
+            });
+            run.safety_round = 1;
+            played_out(run).rounds[0].exhausted
+        };
+        assert!(exhausted_with(0.0));
+        assert!(!exhausted_with(10_000.0));
+    }
+
+    #[test]
+    fn the_record_tells_which_boss_was_fought_and_whether_it_fell() {
+        let mut run = BotRun::start_with(config(Policy::Greedy, 5), |balance| {
+            balance.waves.boss_round = 1;
+        });
+        advance_to(&mut run, RunPhase::Planning);
+        let announced = run.sim.resource::<BossHistory>().current.unwrap();
+        run.advance();
+        run.sim.step();
+        run.sim.step();
+        let boss = run
+            .sim
+            .world_mut()
+            .query::<(Entity, &WaveEnemy)>()
+            .iter(run.sim.world())
+            .find(|(_, enemy)| enemy.spec.is_boss())
+            .map(|(entity, _)| entity)
+            .unwrap();
+        run.sim.edit::<Health>(boss, |health| health.current = 0.0);
+        run.advance();
+        assert_eq!(phase(&run.sim), RunPhase::Victory);
+        assert_eq!(
+            run.record.rounds[0].boss,
+            Some(BossBattle {
+                boss: announced,
+                rematch: false,
+                fell: true,
+            })
+        );
     }
 }
