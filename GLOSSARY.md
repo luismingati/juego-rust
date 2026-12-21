@@ -246,7 +246,53 @@ _Evitar_: recompensa, drop, loot
 Nível de dificuldade escolhido no Conselho; cada Brasão soma uma regra adversa às anteriores e é liberado ao vencer uma run no Brasão anterior.
 _Evitar_: dificuldade, ascensão, coroa, heat
 
+## Planejado para a v9 e a v10
+
+Termos já decididos e ainda não implementados; as regras estão nas seções 11 e 12 do GDD.
+
+**Doutrina**:
+A escolha, entre duas opções próprias da Especialização, que uma construção ganha ao chegar ao nível 5.
+_Evitar_: ramo, talento, evolução, perk
+
+**Ápice**:
+O remate sem escolha que uma construção ganha no nível 8 e que amplifica a Doutrina dela.
+_Evitar_: ultimate, forma final, capstone
+
+**Códice**:
+A lista de todas as Fusões no Conselho; as descobertas aparecem inteiras e as outras, como silhuetas.
+_Evitar_: coleção, enciclopédia, bestiário
+
+**Façanha**:
+Um recorde de feito guardado no Perfil: maior golpe, maior cadeia ou mais ouro num Espólio.
+_Evitar_: conquista, achievement, recorde (que é só o maior dia alcançado)
+
+**Crônicas**:
+A aba do Conselho que reúne o Códice e as Façanhas.
+_Evitar_: estatísticas, histórico, coleção
+
+**Selo**:
+Uma marca sorteada numa carta da Mão que muda o que ela faz: Dourada, Gêmea ou Efêmera.
+_Evitar_: edição, variante, encantamento
+
+**Audiência**:
+O momento do Planejamento em que um visitante oferece dois Pactos e o jogador aceita um ou recusa.
+_Evitar_: evento, encontro, mercador
+
+**Pacto**:
+A oferta de um visitante numa Audiência, com um ganho e um custo.
+_Evitar_: barganha, contrato, maldição
+
+**Demolição**:
+A retirada de uma construção ou Melhoria do Tabuleiro pelo jogador, que libera o Lote e devolve parte do ouro gasto nele.
+_Evitar_: venda, sacrifício, destruição
+
+**Maestria**:
+O progresso de uma Casa no Perfil, contado em vitórias com ela, que libera uma regra alternativa e uma carta exclusiva.
+_Evitar_: nível da Casa, experiência, árvore
+
 ## Ambiguidades resolvidas
+
+- "Pacto" é só a oferta de uma Audiência. "Pacto de sangue" (Decreto) e "Pacto do Avarento" (Relíquia) são nomes de cartas e não são Pactos.
 
 - "Casa" é só a linhagem escolhida no Conselho. A construção que dá +1 tropa aos vizinhos se chama **Alojamento**.
 - "Horda" é a Onda, que entra inteira de uma vez.
