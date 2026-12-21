@@ -5,12 +5,20 @@ Jogo 2D medieval de construção de reino com cartas e batalhas automáticas. O 
 ## Estrutura da partida
 
 **Run**:
-Uma partida inteira, do início até a vitória (derrotar o chefe da última rodada) ou a derrota (castelo destruído).
+Uma partida inteira, do início até o castelo cair ou o jogador encerrar depois da Vitória.
 _Evitar_: partida, jogo, sessão
 
+**Vitória**:
+O marco de derrotar o Chefe da rodada 15; vale mesmo que o castelo caia depois.
+_Evitar_: fim da run, zerar
+
+**Reinado**:
+O trecho opcional da run depois da Vitória, em que o jogador continua, com dificuldade cada vez maior, até o castelo cair.
+_Evitar_: modo infinito, endless, pós-jogo
+
 **Rodada**:
-A unidade de progresso da run, composta por Planejamento, Batalha e Espólio, nessa ordem.
-_Evitar_: turno, fase, nível
+A unidade de progresso da run, composta por Planejamento, Batalha e Espólio, nessa ordem; o jogador a vê na tela como "Dia".
+_Evitar_: turno, fase, nível, dia (é só o texto mostrado)
 
 **Planejamento**:
 Fase da rodada, sem cronômetro, em que o jogador vê a Mão, joga cartas no Tabuleiro e decide quando começar a Batalha.
@@ -30,6 +38,10 @@ _Evitar_: recompensa, resumo, loot
 A construção central do jogador; sua vida persiste entre rodadas, não se recupera sozinha e, quando chega a zero, a run termina em derrota.
 _Evitar_: base, fortaleza, núcleo
 
+**Obra**:
+Melhoria permanente do Castelo para a run, comprada direto com ouro no Planejamento, sem passar pela Mão.
+_Evitar_: upgrade do castelo, Melhoria, Construção
+
 **Tabuleiro**:
 A grade de Lotes ao lado do castelo onde o jogador posiciona construções; começa pequena e cresce com cartas.
 _Evitar_: grid, mapa, território
@@ -43,7 +55,7 @@ Estrutura posicionada num Lote; as de tropa geram um Esquadrão a cada Batalha, 
 _Evitar_: prédio, edifício, estrutura
 
 **Nível**:
-O grau de uma construção, de 1 a 3, que sobe ao jogar a mesma carta de construção em cima dela; o nível 2 traz um Aprimoramento e o nível 3 uma Especialização.
+O grau de uma construção, sem limite; o nível 2 traz um Aprimoramento, o nível 3 uma Especialização e os seguintes só atributos.
 _Evitar_: tier, rank, estrela
 
 **Aprimoramento**:
@@ -73,8 +85,12 @@ O grupo de tropas que uma construção gera no início de cada Batalha; quem mor
 _Evitar_: pelotão, grupo, time
 
 **Onda**:
-Os inimigos de uma rodada, que entram juntos pela direita como um único exército; fica mais forte a cada rodada e a última traz um chefe.
+Os inimigos de uma rodada, que entram juntos pela direita como um único exército; fica mais forte a cada rodada.
 _Evitar_: horda, leva
+
+**Chefe**:
+Um inimigo único com regra própria que lidera a Onda das rodadas 15, 20, 25 e assim por diante; se sobreviver à Batalha, volta na rodada seguinte com a vida que sobrou.
+_Evitar_: boss, elite, rei
 
 **Papel**:
 A conduta de um inimigo na Batalha, independente do seu tipo: comum (enfrenta as tropas), Corredor (ignora as tropas e vai ao castelo) ou Sitiante (prioriza torres e construções); a Facção define a proporção de cada Papel.
@@ -87,6 +103,10 @@ _Evitar_: reino inimigo, time
 **Traço**:
 Uma regra extra que vale para todos os inimigos de uma Onda, independente da Facção e do Papel.
 _Evitar_: modificador, afixo, mutador
+
+**Traço permanente**:
+Um Traço que o jogador escolhe ao derrotar um Chefe e que vale para todas as Ondas seguintes da run, somado aos Traços do Espólio.
+_Evitar_: maldição, praga
 
 **Escudo**:
 Vida extra temporária de uma tropa, criada pela cura que sobra; absorve dano antes da vida e some no fim da Batalha.
@@ -107,6 +127,10 @@ _Evitar_: preparação, posicionamento, setup
 **Grito**:
 O sinal que encerra a Formação e libera a luta.
 _Evitar_: largada, início, "ao ataque" (é só o texto mostrado)
+
+**Exaustão**:
+O estado que toma conta da Batalha longa demais: a cura para e todos, menos o Chefe, perdem vida cada vez mais rápido.
+_Evitar_: morte súbita, fadiga, timeout
 
 **Linha de frente**:
 Os guerreiros e lanceiros de um lado, que formam a parede do Choque de linhas.
@@ -141,7 +165,7 @@ As cartas sorteadas a cada Planejamento; as não jogadas são descartadas ao com
 _Evitar_: oferta, loja, opções
 
 **Reserva**:
-O espaço, fora da Mão, onde o jogador guarda uma carta para uma rodada seguinte; a carta fica lá até ser jogada ou substituída.
+O espaço, fora da Mão, onde o jogador guarda uma carta para uma rodada seguinte; começa com um lugar e uma Obra abre o segundo. A carta fica lá até ser jogada ou substituída.
 _Evitar_: banco, congelar, travar
 
 **Melhoria**:
