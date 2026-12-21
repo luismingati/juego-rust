@@ -21,6 +21,7 @@ use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
 use crate::rounds::battle_report::{BattleReport, Hit};
+use crate::rounds::bosses::Boss;
 use crate::rounds::calendar::{BossHistory, calendar};
 use crate::rounds::run_stats::{RunStats, TopDamage};
 use crate::rounds::waves::{EnemySpec, WaveBalance, WavePlan, plan_wave};
@@ -57,7 +58,9 @@ impl Plugin for DebugPlugin {
             Ok("spoils") => Some(Demo::Spoils),
             Ok("victory") => Some(Demo::End(VICTORY_DEMO)),
             Ok("defeat") => Some(Demo::End(DEFEAT_DEMO)),
-            Ok("boss") => Some(Demo::Boss),
+            Ok("conqueror") => Some(Demo::Boss(Boss::Conqueror)),
+            Ok("guardian") => Some(Demo::Boss(Boss::Guardian)),
+            Ok("boss-notice") => Some(Demo::BossNotice),
             Ok("pause") => Some(Demo::Pause),
             Ok("chain") => Some(Demo::Chain),
             Ok("council") => Some(Demo::Council),
@@ -80,7 +83,7 @@ impl Plugin for DebugPlugin {
             .ok()
             .and_then(|f| f.parse().ok())
             .unwrap_or(match demo {
-                Some(Demo::Wave | Demo::Boss) => WAVE_CAPTURE_FRAME,
+                Some(Demo::Wave) => WAVE_CAPTURE_FRAME,
                 Some(
                     Demo::Battle | Demo::Charge | Demo::Shield | Demo::Exhaustion | Demo::Horde,
                 ) => u32::MAX - horde::HORDE_EXIT_DELAY,
@@ -114,7 +117,7 @@ impl Plugin for DebugPlugin {
                 (
                     run_tower_demo,
                     run_wave_demo,
-                    run_rematch_demo,
+                    run_boss_preview_demo,
                     run_end_demo,
                     run_boss_demo,
                     run_battle_demo,
@@ -138,7 +141,8 @@ enum Demo {
     Battle,
     Spoils,
     End(EndDemo),
-    Boss,
+    Boss(Boss),
+    BossNotice,
     Rematch,
     Pause,
     ReignPause,
@@ -158,6 +162,7 @@ struct EndDemo {
 }
 
 const REMATCH_DEMO_ROUND: u32 = 16;
+const BOSS_NOTICE_DEMO_ROUND: u32 = 12;
 const REMATCH_DEMO_HEALTH: Health = Health {
     current: 1748.0,
     max: 4600.0,
@@ -299,7 +304,8 @@ const BOSS_DEMO_ESCORT: [UnitKind; 5] = [
     UnitKind::Archer,
     UnitKind::Archer,
 ];
-const BOSS_DEMO_SHIFT: Vec2 = Vec2::new(-9.0 * TILE, 0.0);
+const BOSS_DEMO_SHIFT: Vec2 = Vec2::new(-13.0 * TILE, 0.0);
+const BOSS_DEMO_TROOPS_TILE: (f32, f32) = (20.0, 10.0);
 
 fn spawn_squad(commands: &mut Commands, kind: UnitKind, team: Team, center: Vec2) {
     let faction = match team {
@@ -395,7 +401,9 @@ const CHAIN_BLASTS: u32 = 8;
 const CHAIN_CAPTURE_FRAME: u32 = CHAIN_FIRST_BLAST_FRAME + CHAIN_BLAST_EVERY * CHAIN_BLASTS;
 
 fn demo_wave(round: u32, waves: &WaveBalance, rng: &mut GameRng) -> WavePlan {
-    plan_wave(calendar(round, &BossHistory::default(), waves), waves, rng)
+    let mut bosses = BossHistory::default();
+    bosses.announce(round, waves, rng);
+    plan_wave(calendar(round, &bosses, waves), waves, rng)
 }
 
 fn run_chain_demo(
@@ -587,7 +595,7 @@ fn run_wave_demo(
     }
 }
 
-fn run_rematch_demo(
+fn run_boss_preview_demo(
     plan: Res<ScreenshotPlan>,
     balance: Res<Balance>,
     mut bosses: ResMut<BossHistory>,
@@ -595,12 +603,22 @@ fn run_rematch_demo(
     mut schedule: ResMut<WaveSchedule>,
     mut rng: ResMut<GameRng>,
 ) {
-    if plan.demo != Some(Demo::Rematch) || plan.frame != COMBAT_DEMO_FRAME {
+    if plan.frame != COMBAT_DEMO_FRAME {
         return;
     }
-    bosses.survivor = Some(REMATCH_DEMO_HEALTH);
-    round.round = REMATCH_DEMO_ROUND;
-    let entry = calendar(REMATCH_DEMO_ROUND, &bosses, &balance.waves);
+    match plan.demo {
+        Some(Demo::Rematch) => {
+            bosses.current = Some(Boss::Conqueror);
+            bosses.survivor = Some(REMATCH_DEMO_HEALTH);
+            round.round = REMATCH_DEMO_ROUND;
+        }
+        Some(Demo::BossNotice) => {
+            bosses.current = Some(Boss::Guardian);
+            round.round = BOSS_NOTICE_DEMO_ROUND;
+        }
+        _ => return,
+    }
+    let entry = calendar(round.round, &bosses, &balance.waves);
     schedule.plan = Some(plan_wave(entry, &balance.waves, &mut rng));
 }
 
@@ -639,12 +657,17 @@ fn run_boss_demo(
     balance: Res<Balance>,
     grid: Res<Grid>,
 ) {
-    if plan.demo != Some(Demo::Boss) || plan.frame != COMBAT_DEMO_FRAME {
+    let Some(Demo::Boss(boss)) = plan.demo else {
+        return;
+    };
+    if plan.frame != COMBAT_DEMO_FRAME {
         return;
     }
-    let boss = std::iter::once(EnemySpec::boss(balance.waves.boss_kind));
+    let boss = std::iter::once(EnemySpec::boss(boss));
     let escort = BOSS_DEMO_ESCORT.into_iter().map(EnemySpec::elite);
     let units: Vec<EnemySpec> = boss.chain(escort).collect();
+    let troops = tile_to_world(BOSS_DEMO_TROOPS_TILE.0, BOSS_DEMO_TROOPS_TILE.1);
+    spawn_squad(&mut commands, UnitKind::Warrior, Team::Player, troops);
     let round = balance.waves.boss_round;
     let spawned = spawn_wave_enemies(
         &mut commands,

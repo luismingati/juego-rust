@@ -160,7 +160,7 @@ struct Offer {
 fn offers(choice: &EnemyChoice, next_round: u32, waves: &WaveBalance) -> Vec<Offer> {
     let offer = |index: Option<usize>, option: &FactionOption| Offer {
         index,
-        preview: wave_preview(&option.plan(waves), waves),
+        preview: wave_preview(&option.plan(waves)),
         reward: option.reward,
     };
     if choice.awaiting() {

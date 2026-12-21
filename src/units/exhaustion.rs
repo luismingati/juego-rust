@@ -101,7 +101,7 @@ fn exhaust_armies(
         return;
     }
     for (entity, transform, mut health, enemy) in &mut units {
-        if health.is_dead() || enemy.is_some_and(|enemy| enemy.spec.boss) {
+        if health.is_dead() || enemy.is_some_and(|enemy| enemy.spec.is_boss()) {
             continue;
         }
         health.current -= health.max * share;
@@ -123,6 +123,7 @@ mod tests {
     use crate::cards::decrees::{Decree, Decrees};
     use crate::core::sim::{STEPS_PER_SEC, Sim};
     use crate::economy::Treasury;
+    use crate::rounds::bosses::Boss;
     use crate::rounds::speed::CycleBattleSpeed;
     use crate::rounds::traits::{WaveTrait, WaveTraits};
     use crate::rounds::waves::EnemySpec;
@@ -234,7 +235,7 @@ mod tests {
 
     #[test]
     fn the_boss_does_not_tire_while_everyone_else_does() {
-        let wave = [EnemySpec::boss(UnitKind::Warrior), regular(UnitKind::Monk)];
+        let wave = [EnemySpec::boss(Boss::Guardian), regular(UnitKind::Monk)];
         let mut sim = battle_of(&[UnitKind::Monk], &wave, WaveTraits::NONE);
         tire(&mut sim);
         sim.run_secs(5.0);
@@ -243,7 +244,7 @@ mod tests {
             .query::<(&WaveEnemy, &Health)>()
             .iter(sim.world())
         {
-            assert_eq!(health.is_wounded(), !enemy.spec.boss);
+            assert_eq!(health.is_wounded(), !enemy.spec.is_boss());
         }
         let troop = units(&mut sim, Team::Player)[0];
         assert!(sim.get::<Health>(troop).is_wounded());
@@ -276,10 +277,7 @@ mod tests {
 
     #[test]
     fn a_death_by_exhaustion_pays_nothing_and_sets_off_no_blast_nor_return() {
-        let wave = [
-            EnemySpec::boss(UnitKind::Warrior),
-            regular(UnitKind::Warrior),
-        ];
+        let wave = [EnemySpec::boss(Boss::Guardian), regular(UnitKind::Warrior)];
         let mut sim = battle_of(
             &[UnitKind::Warrior; 2],
             &wave,

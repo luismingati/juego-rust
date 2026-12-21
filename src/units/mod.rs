@@ -19,6 +19,7 @@ pub mod damage_guard;
 pub mod decree_effects;
 pub mod exhaustion;
 pub mod exhaustion_view;
+pub mod flight;
 pub mod formation;
 pub mod fx_budget;
 pub mod kills;

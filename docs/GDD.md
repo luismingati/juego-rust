@@ -67,15 +67,15 @@ Rodada = Planejamento → Batalha → Espólio
 - Se houver também um Aprimoramento ou uma Especialização pendente, a tela mostra primeiro o Decreto, depois o Aprimoramento e por fim a Especialização.
 
 **Vitória e Reinado**
-- Matar um chefe encerra a Batalha na hora, com o golpe final em câmera lenta. Durante a câmera lenta o castelo não cai, e a escolta que sobrou sai do campo sem pagar ouro.
+- Matar um chefe encerra a Batalha na hora, com o golpe final em câmera lenta. Durante a câmera lenta o castelo não cai, e a escolta que sobrou larga a luta e foge para leste: não ataca, não pode ser ferida, não paga ouro e não conta como abate.
 - No primeiro chefe, a Vitória, o Brasão e os marcos são gravados no golpe, e a tela de Vitória oferece "Encerrar" ou "Continuar reinando". Nos seguintes, a run vai direto ao Espólio.
 - Encerrar termina a run e entrega o Tributo. Continuar abre o Espólio do dia do chefe, com o ouro e a escolha de Facção da rodada 16.
 - O Reinado dura até o castelo cair ou até "Encerrar reinado", na Pausa, que só aparece depois da Vitória.
 - O fim da run grava uma vez a run jogada e o recorde (o maior dia alcançado) e entrega um único Tributo. Fechar o jogo no Reinado mantém a Vitória e perde o recorde e o Tributo.
-- **Revanche**: se as tropas caem e o castelo aguenta, o chefe volta na rodada seguinte com a vida exata que sobrou, até ele ou o castelo cair. Vem junto da Onda normal da rodada, da Facção Preta, sem escolha no Espólio.
-  - A vida máxima do chefe continua a da primeira Batalha: só a Onda cresce com a rodada. A prévia mostra "O chefe volta com 38% da vida!".
+- **Revanche**: se as tropas caem e o castelo aguenta, o mesmo chefe volta na rodada seguinte com a vida exata que sobrou, até ele ou o castelo cair. Vem junto da Onda normal da rodada, da Facção Preta, sem escolha no Espólio.
+  - A vida máxima do chefe continua a da primeira Batalha: só a Onda cresce com a rodada. A prévia mostra "O Conquistador volta com 38% da vida!".
   - Vencer uma Onda sem derrotar o chefe nunca dá a Vitória; ela sai na rodada em que ele cair, 16 ou depois.
-  - Enquanto ele viver, nenhum outro chefe aparece. A rodada seguinte à queda é de respiro, menos quando ele cai na véspera de um múltiplo de 5: aí já é a vez do próximo chefe.
+  - Enquanto ele viver, nenhum outro chefe aparece. A rodada seguinte à queda é sempre de respiro.
 
 **Pausa**: Esc pausa a qualquer momento.
 
@@ -253,7 +253,7 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 
 - Cada inimigo vale pontos, e cada rodada tem um orçamento crescente.
 - As rodadas 5 e 10 são de elite, as rodadas 6 e 11 são de respiro, e a 14 é um alívio antes do chefe.
-- No Reinado, a rodada seguinte à morte de um chefe é de respiro, o próximo chefe vem no primeiro múltiplo de 5 depois da queda, e não há elites.
+- No Reinado, a rodada seguinte à morte de um chefe é de respiro, o próximo chefe vem no primeiro múltiplo de 5 a pelo menos 3 rodadas da queda (caiu na 17, vem na 20; caiu na 18 ou 19, vem na 25), e não há elites.
 - A vida dos inimigos cresce por rodada. Da rodada 16 em diante, o orçamento cresce 12% e a vida 8% por rodada, de forma composta. A Onda entra inteira de uma vez.
 
 | Facção | Composição | Prêmio típico na escolha |
@@ -263,7 +263,15 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 | Roxa | Lanceiros com monges | Carta rara garantida na próxima Mão |
 | Preta | Elite e chefe | (fixa) |
 
-- **Chefe** (rodada 15 e a cada 5 rodadas do Reinado): lanceiro preto gigante com escolta grande. É anunciado a partir de 2 rodadas antes (13 no primeiro).
+- **Chefe** (rodada 15 e a cada 5 rodadas do Reinado): inimigo único da Facção Preta, gigante e com cor própria, com escolta grande e Papel de Sitiante. É sorteado 3 rodadas antes (12 no primeiro), nunca repete o anterior e não muda até cair. A prévia mostra o nome, a regra e o dia em que ele chega. Se o anterior caiu a menos de 4 rodadas do próximo, o anúncio sai já na rodada seguinte à queda.
+
+| Chefe | Unidade | Aparência | Vida e dano | Regra |
+|---|---|---|---|---|
+| O Conquistador | Lanceiro | Vermelho, 1,6× | 25× e 3× | Com 50% da vida ou menos, fica furioso até o fim da Batalha: +50% de cadência e +30% de velocidade. Numa revanche já abaixo disso, começa furioso. |
+| O Guardião | Guerreiro | Azul-claro, 1,9× | 20× e 4× | Recebe metade do dano de qualquer fonte, inclusive Poderes e explosões, com ao menos 1 inimigo da escolta vivo a até 3 tiles. Sem escolta por perto, dano cheio. |
+
+Vida e dano multiplicam os da unidade comum, antes do crescimento por rodada.
+
 - Cada abate paga ouro proporcional aos pontos do inimigo.
 - De quem é o abate: do Esquadrão da tropa que deu o golpe; da Torre que atirou; do Castelo, se foi o Torreão; de ninguém, se veio de um Poder; do Esquadrão da tropa que explodiu, na Morte explosiva. O abate de um Golpe de misericórdia fica com quem fez o primeiro abate. O relatório da Batalha, a Tesouraria, as Flechas de caça, a Sede de sangue e os Troféus usam a mesma autoria.
 

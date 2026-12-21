@@ -1,10 +1,14 @@
 use bevy::prelude::*;
 
+use crate::core::rng::GameRng;
+use crate::rounds::bosses::{Boss, draw_boss};
 use crate::rounds::waves::{WaveBalance, WaveKind};
 use crate::units::combat::Health;
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct BossHistory {
+    pub current: Option<Boss>,
+    pub previous: Option<Boss>,
     pub survivor: Option<Health>,
     pub first_fall: Option<u32>,
     pub last_fall: Option<u32>,
@@ -19,7 +23,15 @@ impl BossHistory {
         self.first_fall == Some(round)
     }
 
+    pub fn announce(&mut self, round: u32, balance: &WaveBalance, rng: &mut GameRng) {
+        let due = boss_due(round, self, balance);
+        if self.current.is_none() && round + balance.boss_notice_rounds >= due {
+            self.current = Some(draw_boss(self.previous, rng));
+        }
+    }
+
     pub fn record_fall(&mut self, round: u32) {
+        self.previous = self.current.take().or(self.previous);
         self.survivor = None;
         self.first_fall.get_or_insert(round);
         self.last_fall = Some(round);
@@ -31,6 +43,7 @@ pub struct CalendarRound {
     pub round: u32,
     pub kind: WaveKind,
     pub boss_due: u32,
+    pub boss: Option<Boss>,
     pub survivor: Option<Health>,
 }
 
@@ -52,6 +65,7 @@ pub fn calendar(round: u32, bosses: &BossHistory, balance: &WaveBalance) -> Cale
         round,
         kind,
         boss_due,
+        boss: bosses.current,
         survivor: bosses.survivor,
     }
 }
@@ -61,7 +75,7 @@ fn boss_due(round: u32, bosses: &BossHistory, balance: &WaveBalance) -> u32 {
         return round;
     }
     match bosses.last_fall {
-        Some(fall) => (fall / balance.boss_interval + 1) * balance.boss_interval,
+        Some(fall) => (fall + balance.boss_rest_rounds).next_multiple_of(balance.boss_interval),
         None => balance.boss_round,
     }
 }
@@ -115,14 +129,18 @@ mod tests {
     }
 
     #[test]
-    fn a_late_fall_waits_for_the_next_multiple_of_five() {
+    fn the_next_boss_waits_for_a_multiple_of_five_at_least_three_rounds_away() {
         use WaveKind::{Boss, Breather, Normal};
         assert_eq!(
             kinds(18..=20, fell_at(17)),
             [Breather, Normal, Boss],
             "queda na 17"
         );
-        assert_eq!(kinds(20..=20, fell_at(19)), [Boss]);
+        for fall in [18, 19] {
+            assert_eq!(kinds(fall + 1..=fall + 1, fell_at(fall)), [Breather]);
+            assert!(!kinds(fall + 2..=24, fell_at(fall)).contains(&Boss));
+            assert_eq!(kinds(25..=25, fell_at(fall)), [Boss], "queda na {fall}");
+        }
         assert_eq!(
             kinds(21..=25, fell_at(20)),
             [Breather, Normal, Normal, Normal, Boss]
@@ -140,6 +158,41 @@ mod tests {
             assert_eq!(entry.kind, WaveKind::Rematch);
             assert_eq!(entry.boss_due, round);
             assert_eq!(entry.survivor, alive.survivor);
+        }
+    }
+
+    fn announced_at(round: u32, mut bosses: BossHistory, seed: u64) -> BossHistory {
+        bosses.announce(round, &balance(), &mut GameRng::seeded(seed));
+        bosses
+    }
+
+    #[test]
+    fn the_boss_is_announced_three_rounds_before_and_does_not_change() {
+        let quiet = announced_at(11, BossHistory::default(), 1);
+        assert_eq!(quiet.current, None);
+        let announced = announced_at(12, quiet, 1);
+        assert!(announced.current.is_some());
+        for seed in 0..10 {
+            assert_eq!(announced_at(13, announced, seed), announced);
+        }
+        assert_eq!(calendar(12, &announced, &balance()).boss, announced.current);
+        for (fall, first_notice) in [(15, 17), (17, 18), (18, 22), (19, 22)] {
+            let before = announced_at(first_notice - 1, fell_at(fall), 1);
+            assert!(first_notice - 1 == fall || before.current.is_none());
+            let notice = announced_at(first_notice, fell_at(fall), 1);
+            assert!(notice.current.is_some(), "queda na {fall}");
+        }
+    }
+
+    #[test]
+    fn the_next_boss_is_never_the_one_that_just_fell() {
+        for seed in 0..20 {
+            let first = announced_at(15, BossHistory::default(), seed);
+            let mut fallen = first;
+            fallen.record_fall(15);
+            let second = announced_at(20, fallen, seed + 100);
+            assert_ne!(second.current, first.current);
+            assert!(second.current.is_some());
         }
     }
 

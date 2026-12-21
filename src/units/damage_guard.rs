@@ -61,6 +61,10 @@ pub fn guarded_damage(
     damage * kept_fraction(against_all) * kept_fraction(against_arrows)
 }
 
+pub fn withstood(damage: f32, guard: Option<&DamageGuard>) -> f32 {
+    guarded_damage(damage, DamageSource::Unknown, guard, None)
+}
+
 fn kept_fraction(reduction: f32) -> f32 {
     1.0 - reduction.clamp(0.0, 1.0)
 }

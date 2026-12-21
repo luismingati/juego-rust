@@ -271,12 +271,13 @@ pub fn with_rare_card(hand: &[CardId], pool: &[CardId], rng: &mut GameRng) -> Ve
 pub fn offer_factions(
     balance: Res<Balance>,
     round: Res<RoundState>,
-    bosses: Res<BossHistory>,
+    mut bosses: ResMut<BossHistory>,
     board: Res<Board>,
     buildings: Query<(&Building, &Health)>,
     mut rng: ResMut<GameRng>,
     mut choice: ResMut<EnemyChoice>,
 ) {
+    bosses.announce(round.round + 1, &balance.waves, &mut rng);
     let next = calendar(round.round + 1, &bosses, &balance.waves);
     let limits = RewardLimits {
         castle_wounded: castle_wounded(buildings.iter()),
@@ -786,7 +787,7 @@ mod tests {
             let (fixed, plan, carried) = fixed_wave_after(elite_round - 1);
             assert_eq!(fixed.traits.len(), 1, "rodada {elite_round}");
             assert_eq!(plan.traits, fixed.traits);
-            assert_eq!(wave_preview(&plan, &waves()).traits, fixed.traits);
+            assert_eq!(wave_preview(&plan).traits, fixed.traits);
             assert_eq!(carried.len(), plan.unit_count());
             assert!(carried.iter().all(|traits| *traits == fixed.traits));
         }

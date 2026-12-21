@@ -107,7 +107,7 @@ mod tests {
         assert!(sim.run_until(5.0, |sim| !enemies(sim).is_empty()));
         let (boss, _) = enemies(sim)
             .into_iter()
-            .find(|(_, enemy)| enemy.spec.boss)
+            .find(|(_, enemy)| enemy.spec.is_boss())
             .expect("Onda sem Chefe");
         sim.edit::<Health>(boss, |health| health.current = 0.0);
         sim.step();
@@ -293,7 +293,7 @@ mod tests {
     fn boss(sim: &mut Sim) -> Option<Entity> {
         enemies(sim)
             .into_iter()
-            .find(|(_, enemy)| enemy.spec.boss)
+            .find(|(_, enemy)| enemy.spec.is_boss())
             .map(|(entity, _)| entity)
     }
 
@@ -367,7 +367,7 @@ mod tests {
         send(&mut sim, StartBattle);
         assert!(sim.run_until(5.0, |sim| boss(sim).is_some()));
         for (enemy, wave) in enemies(&mut sim) {
-            if !wave.spec.boss {
+            if !wave.spec.is_boss() {
                 sim.edit::<Health>(enemy, |health| health.current = 0.0);
             }
         }
@@ -389,7 +389,7 @@ mod tests {
         leave_the_spoils(&mut sim);
         let plan = planned(&sim);
         assert_eq!(plan.calendar.round, 20);
-        assert_eq!(plan.units().filter(|spec| spec.boss).count(), 1);
+        assert_eq!(plan.units().filter(|spec| spec.is_boss()).count(), 1);
 
         sim.hold_the_line();
         kill_the_boss(&mut sim);

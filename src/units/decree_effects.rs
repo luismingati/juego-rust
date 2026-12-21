@@ -15,7 +15,9 @@ use crate::economy::hoard::{Hoard, mercenary_factor};
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::combat::{CombatStep, EffectLifetime, Health, UnitDied, in_range};
-use crate::units::damage_guard::{ArrowGuard, DamageGuard, DamageSource, guarded_damage};
+use crate::units::damage_guard::{
+    ArrowGuard, DamageGuard, DamageSource, guarded_damage, withstood,
+};
 use crate::units::fx_budget::{ImpactFx, admit_impacts};
 use crate::units::kills::{Blow, KillClaim, KillCredit, kill_credit};
 use crate::units::shield::{Shield, ShieldBroken, sanctuary_factor, shield_blow};
@@ -417,7 +419,13 @@ pub fn fire_death_triggers(
                     target,
                     origin,
                 } if *team == target && in_range(at, pos, radius) => {
-                    health.current -= shield_blow(near.entity, &mut shield, damage, &mut broken);
+                    let guard = guards
+                        .get(near.entity)
+                        .ok()
+                        .and_then(|(guard, ..)| guard)
+                        .filter(|_| target == Team::Enemy);
+                    let received = withstood(damage, guard);
+                    health.current -= shield_blow(near.entity, &mut shield, received, &mut broken);
                     if health.is_dead() {
                         let credit = kill_credit(Blow::Explosion(origin));
                         commands.entity(near.entity).insert(KillClaim::new(credit));

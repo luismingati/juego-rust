@@ -135,7 +135,7 @@ fn enroll_armies(
                     kind: *kind,
                     range: boosted(*balance.combat(*kind), boost).range,
                     role: role.copied().unwrap_or_default(),
-                    boss: enemy.is_some_and(|enemy| enemy.spec.boss),
+                    boss: enemy.is_some_and(|enemy| enemy.spec.is_boss()),
                 };
                 (entity, recruit)
             })

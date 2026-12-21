@@ -28,10 +28,12 @@ use crate::rounds::waves::{
     EnemySpec, WaveBalance, WavePlan, enemy_faction, enemy_modifiers, enemy_points, plan_wave,
 };
 use crate::units::combat::{DamageScale, Health, despawn_dead};
+use crate::units::flight::flee;
 use crate::units::{Faction, Team, Unit, spawn_unit};
 use crate::world::map::walkable_rect;
 
 pub mod battle_report;
+pub mod bosses;
 pub mod calendar;
 pub mod enemy_choice;
 pub mod enemy_looks;
@@ -105,6 +107,7 @@ impl Plugin for RoundsPlugin {
             );
         app.add_plugins((
             run_stats::RunStatsPlugin,
+            bosses::BossesPlugin,
             reign::ReignPlugin,
             restart::RestartPlugin,
             battle_report::BattleReportPlugin,
@@ -376,13 +379,14 @@ pub fn begin_planning(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     round: Res<RoundState>,
-    bosses: Res<BossHistory>,
+    mut bosses: ResMut<BossHistory>,
     choice: Res<EnemyChoice>,
     mut schedule: ResMut<WaveSchedule>,
     mut rng: ResMut<GameRng>,
     mut started: MessageWriter<PlanningStarted>,
 ) {
     let waves = loadout.crest_rules(&balance).waves(&balance.waves);
+    bosses.announce(round.round, &waves, &mut rng);
     let plan = match choice.chosen_for(round.round) {
         Some(option) => option.plan(&waves),
         None => plan_wave(calendar(round.round, &bosses, &waves), &waves, &mut rng),
@@ -492,7 +496,7 @@ fn release_wave(
     ));
 }
 
-fn scale_wave_enemy_health(
+pub fn scale_wave_enemy_health(
     mut commands: Commands,
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
@@ -503,7 +507,10 @@ fn scale_wave_enemy_health(
     for (entity, enemy, mut health) in &mut enemies {
         let modifiers = enemy_modifiers(enemy.spec, enemy.round, &balance.waves);
         let fresh = Health::full(health.max * modifiers.health * crest_health);
-        *health = bosses.survivor.filter(|_| enemy.spec.boss).unwrap_or(fresh);
+        *health = bosses
+            .survivor
+            .filter(|_| enemy.spec.is_boss())
+            .unwrap_or(fresh);
         commands.entity(entity).remove::<UnscaledHealth>();
     }
 }
@@ -536,7 +543,7 @@ impl Battlefield<'_, '_> {
         self.units
             .iter()
             .find(|(_, _, health, enemy)| {
-                !health.is_dead() && enemy.is_some_and(|enemy| enemy.spec.boss)
+                !health.is_dead() && enemy.is_some_and(|enemy| enemy.spec.is_boss())
             })
             .map(|(_, _, health, _)| *health)
     }
@@ -604,14 +611,14 @@ fn conclude_battle(
 fn detect_boss_defeat(
     mut commands: Commands,
     balance: Res<Balance>,
-    enemies: Query<(&WaveEnemy, &Health)>,
+    enemies: Query<(Entity, &WaveEnemy, &Health, &Transform)>,
     mut round: ResMut<RoundState>,
     mut bosses: ResMut<BossHistory>,
     mut victory: MessageWriter<VictoryWon>,
 ) {
     let boss_fell = enemies
         .iter()
-        .any(|(enemy, health)| enemy.spec.boss && health.is_dead());
+        .any(|(_, enemy, health, _)| enemy.spec.is_boss() && health.is_dead());
     if !boss_fell {
         return;
     }
@@ -620,6 +627,17 @@ fn detect_boss_defeat(
     }
     bosses.record_fall(round.round);
     round.survived = round.round;
+    let field = walkable_rect();
+    for (enemy, _, health, transform) in &enemies {
+        if !health.is_dead() {
+            flee(
+                &mut commands.entity(enemy),
+                transform.translation.truncate(),
+                field,
+                balance.waves.bosses.escort_flight_boost,
+            );
+        }
+    }
     commands.insert_resource(FinalBlow {
         remaining: balance.speed.final_blow_game_secs(),
     });
@@ -644,6 +662,7 @@ fn discard<M: Message>(mut messages: ResMut<Messages<M>>) {
 mod tests {
     use super::*;
     use crate::core::sim::Sim;
+    use crate::rounds::bosses::Boss;
     use crate::rounds::enemy_choice::ChooseFaction;
     use crate::units::UnitKind;
     use crate::units::appearance::Appearance;
@@ -1000,7 +1019,7 @@ mod tests {
             vec![
                 EnemySpec::regular(UnitKind::Warrior),
                 EnemySpec::elite(UnitKind::Warrior),
-                EnemySpec::boss(UnitKind::Lancer),
+                EnemySpec::boss(Boss::Conqueror),
             ],
         );
         assert_eq!(sim.get::<Faction>(spawned[0]), Faction::Red);
@@ -1067,7 +1086,7 @@ mod tests {
     fn the_boss(sim: &mut Sim) -> Option<Entity> {
         wave_enemies(sim)
             .into_iter()
-            .find(|(_, enemy)| enemy.spec.boss)
+            .find(|(_, enemy)| enemy.spec.is_boss())
             .map(|(entity, _)| entity)
     }
 
@@ -1085,14 +1104,15 @@ mod tests {
         assert_eq!(wave.len(), plan.unit_count());
         let bosses: Vec<Entity> = wave
             .iter()
-            .filter(|(_, enemy)| enemy.spec.boss)
+            .filter(|(_, enemy)| enemy.spec.is_boss())
             .map(|(entity, _)| *entity)
             .collect();
         assert_eq!(bosses.len(), 1);
         let boss = bosses[0];
-        assert_eq!(sim.get::<UnitKind>(boss), UnitKind::Lancer);
+        let announced = plan.calendar.boss.unwrap();
+        assert_eq!(sim.get::<UnitKind>(boss), announced.kind());
         assert_eq!(sim.get::<Faction>(boss), Faction::Black);
-        assert_eq!(sim.get::<Appearance>(boss).look.scale, 1.6);
+        assert!(sim.get::<Appearance>(boss).look.scale > 1.5);
         assert_eq!(
             sim.get::<crate::units::role::Role>(boss),
             crate::units::role::Role::Besieger
@@ -1101,7 +1121,7 @@ mod tests {
         let balance = sim.resource::<Balance>().waves;
         let escort_points: f32 = wave
             .iter()
-            .filter(|(_, enemy)| !enemy.spec.boss)
+            .filter(|(_, enemy)| !enemy.spec.is_boss())
             .map(|(_, enemy)| enemy_points(enemy.spec, &balance))
             .sum();
         let escort_budget = crate::rounds::waves::round_budget(

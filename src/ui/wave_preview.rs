@@ -2,8 +2,9 @@ use bevy::prelude::*;
 
 use crate::core::balance::Balance;
 use crate::core::grid::tile_center;
+use crate::rounds::bosses::Boss;
 use crate::rounds::traits::{TraitBalance, WaveTrait, WaveTraits};
-use crate::rounds::waves::{PreviewEntry, PreviewHighlight, WavePreview, wave_preview};
+use crate::rounds::waves::{EnemySpec, PreviewEntry, PreviewHighlight, WavePreview, wave_preview};
 use crate::rounds::{ENTRY_TILE, RunPhase, WaveSchedule};
 use crate::ui::hud::TOP_BAR_HEIGHT;
 use crate::ui::kit::{ALERT_INK, INK, MUTED_INK, Skin, Tint, bold_text, skin_image, text};
@@ -31,7 +32,9 @@ struct EntryArrow {
     base: Vec2,
 }
 
-const ICON_SIZE: f32 = 40.0;
+const ICON_SIZE: f32 = 32.0;
+const SMALL_ICON_SIZE: f32 = 26.0;
+const ROOMY_ENTRIES: usize = 5;
 const PANEL_WIDTH: f32 = 270.0;
 const PANEL_TOP: f32 = TOP_BAR_HEIGHT + 4.0;
 const ARROW_PATH: &str = "Archer/Arrow.png";
@@ -78,8 +81,8 @@ pub fn kind_name(kind: UnitKind, count: usize) -> &'static str {
 
 pub fn entry_label(entry: &PreviewEntry) -> String {
     let name = kind_name(entry.spec.kind, entry.count);
-    if entry.spec.boss {
-        format!("Chefe: {name}")
+    if let Some(boss) = entry.spec.boss {
+        format!("Chefe: {}", boss.name())
     } else if entry.spec.elite {
         format!("{} {name} de elite", entry.count)
     } else {
@@ -96,13 +99,24 @@ pub fn highlight_label(highlight: Option<PreviewHighlight>, round: u32) -> Optio
         PreviewHighlight::Elite => {
             Some("Dia de elite: inimigos pretos com mais vida e dano".to_string())
         }
-        PreviewHighlight::Boss { arrives } if round >= arrives => {
-            Some("O chefe vem nesta onda!".to_string())
+        PreviewHighlight::Boss { boss, arrives } if round >= arrives => {
+            Some(format!("{} vem nesta onda!", boss.name()))
         }
-        PreviewHighlight::BossReturns { percent } => {
-            Some(format!("O chefe volta com {percent}% da vida!"))
+        PreviewHighlight::BossReturns { boss, percent } => {
+            Some(format!("{} volta com {percent}% da vida!", boss.name()))
         }
-        PreviewHighlight::Boss { arrives } => Some(format!("O chefe chega no dia {arrives}!")),
+        PreviewHighlight::Boss { boss, arrives } => {
+            Some(format!("{} chega no dia {arrives}!", boss.name()))
+        }
+    }
+}
+
+pub fn announced_boss(highlight: Option<PreviewHighlight>) -> Option<Boss> {
+    match highlight? {
+        PreviewHighlight::Boss { boss, .. } | PreviewHighlight::BossReturns { boss, .. } => {
+            Some(boss)
+        }
+        PreviewHighlight::Elite => None,
     }
 }
 
@@ -160,6 +174,14 @@ pub fn spawn_trait_rows(
                     ));
                 });
             });
+    }
+}
+
+fn entry_icon_size(entries: usize) -> f32 {
+    if entries > ROOMY_ENTRIES {
+        SMALL_ICON_SIZE
+    } else {
+        ICON_SIZE
     }
 }
 
@@ -247,7 +269,11 @@ fn fill_panel(
             ))
             .with_child(bold_text(label, 13.0));
     }
-    for entry in &preview.entries {
+    if let Some(boss) = announced_boss(preview.highlight) {
+        spawn_boss_rule(panel, boss, balance, asset_server, layouts);
+    }
+    let icon_size = entry_icon_size(preview.entries.len());
+    for entry in preview.entries.iter().filter(|e| !e.spec.is_boss()) {
         panel
             .spawn(Node {
                 align_items: AlignItems::Center,
@@ -262,8 +288,8 @@ fn fill_panel(
                         &balance.looks.appearance(entry.spec, preview.faction),
                     ),
                     Node {
-                        width: Val::Px(ICON_SIZE),
-                        height: Val::Px(ICON_SIZE),
+                        width: Val::Px(icon_size),
+                        height: Val::Px(icon_size),
                         ..default()
                     },
                 ));
@@ -278,6 +304,44 @@ fn fill_panel(
         ALERT_INK,
         MUTED_INK,
     );
+}
+
+fn spawn_boss_rule(
+    panel: &mut ChildSpawnerCommands,
+    boss: Boss,
+    balance: &Balance,
+    asset_server: &AssetServer,
+    layouts: &mut Assets<TextureAtlasLayout>,
+) {
+    let appearance = balance
+        .looks
+        .appearance(EnemySpec::boss(boss), Faction::Black);
+    panel
+        .spawn(Node {
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(6.0),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn((
+                unit_icon(asset_server, layouts, &appearance),
+                Node {
+                    width: Val::Px(ICON_SIZE),
+                    height: Val::Px(ICON_SIZE),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+            ));
+            row.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                flex_shrink: 1.0,
+                ..default()
+            })
+            .with_children(|lines| {
+                lines.spawn(text(boss.name(), 16.0, ALERT_INK));
+                lines.spawn(text(boss.rule(&balance.waves.bosses), 12.0, MUTED_INK));
+            });
+        });
 }
 
 fn entry_arrow(
@@ -310,10 +374,7 @@ fn rebuild_preview(
     panel: Single<Entity, With<PreviewPanel>>,
     arrows: Query<Entity, With<EntryArrow>>,
 ) {
-    let preview = schedule
-        .plan
-        .as_ref()
-        .map(|plan| wave_preview(plan, &balance.waves));
+    let preview = schedule.plan.as_ref().map(wave_preview);
     if *shown == preview {
         return;
     }
@@ -367,7 +428,7 @@ mod tests {
     use crate::core::rng::GameRng;
     use crate::core::sim::Sim;
     use crate::rounds::calendar::{BossHistory, calendar};
-    use crate::rounds::waves::{EnemySpec, WaveBalance, enemy_faction};
+    use crate::rounds::waves::{WaveBalance, enemy_faction};
     use crate::rounds::{RoundState, StartBattle, WaveEnemy};
     use std::collections::HashMap;
 
@@ -391,8 +452,8 @@ mod tests {
             "2 Guerreiros de elite"
         );
         assert_eq!(
-            entry_label(&entry(EnemySpec::boss(UnitKind::Lancer), 1)),
-            "Chefe: Lanceiro"
+            entry_label(&entry(EnemySpec::boss(Boss::Conqueror), 1)),
+            "Chefe: O Conquistador"
         );
     }
 
@@ -411,8 +472,8 @@ mod tests {
             &balance,
             &mut GameRng::seeded(1),
         );
-        assert!(wave_preview(&plan, &balance).traits.is_empty());
-        let preview = wave_preview(&plan.with_traits(traits), &balance);
+        assert!(wave_preview(&plan).traits.is_empty());
+        let preview = wave_preview(&plan.with_traits(traits));
         assert_eq!(preview.traits, traits);
     }
 
@@ -432,20 +493,41 @@ mod tests {
             "Dia de elite: inimigos pretos com mais vida e dano"
         );
         assert_eq!(
-            highlight_label(Some(PreviewHighlight::Boss { arrives: 20 }), 18).unwrap(),
-            "O chefe chega no dia 20!"
+            highlight_label(
+                Some(PreviewHighlight::Boss {
+                    boss: Boss::Guardian,
+                    arrives: 20
+                }),
+                18
+            )
+            .unwrap(),
+            "O Guardião chega no dia 20!"
         );
         assert_eq!(
-            highlight_label(Some(PreviewHighlight::Boss { arrives: 15 }), 15).unwrap(),
-            "O chefe vem nesta onda!"
+            highlight_label(
+                Some(PreviewHighlight::Boss {
+                    boss: Boss::Conqueror,
+                    arrives: 15
+                }),
+                15
+            )
+            .unwrap(),
+            "O Conquistador vem nesta onda!"
         );
         assert_eq!(
-            highlight_label(Some(PreviewHighlight::BossReturns { percent: 38 }), 16).unwrap(),
-            "O chefe volta com 38% da vida!"
+            highlight_label(
+                Some(PreviewHighlight::BossReturns {
+                    boss: Boss::Guardian,
+                    percent: 38
+                }),
+                16
+            )
+            .unwrap(),
+            "O Guardião volta com 38% da vida!"
         );
     }
 
-    type Tally = HashMap<(UnitKind, bool, bool), usize>;
+    type Tally = HashMap<(UnitKind, bool, Option<Boss>), usize>;
 
     fn preview_tally(preview: &WavePreview) -> Tally {
         preview
@@ -462,7 +544,7 @@ mod tests {
         sim.start_rounds();
         let balance = sim.resource::<Balance>();
         let plan = sim.resource::<WaveSchedule>().plan.unwrap();
-        let preview = wave_preview(&plan, &balance.waves);
+        let preview = wave_preview(&plan);
         sim.run_secs(1.0);
         assert_eq!(
             sim.resource::<WaveSchedule>().plan.unwrap(),
@@ -471,7 +553,7 @@ mod tests {
         );
         sim.hold_the_line();
         sim.world_mut().write_message(StartBattle);
-        let mut seen: HashMap<Entity, (UnitKind, bool, bool, Faction)> = HashMap::new();
+        let mut seen: HashMap<Entity, (UnitKind, bool, Option<Boss>, Faction)> = HashMap::new();
         sim.run_until(60.0, |sim| {
             let fresh: Vec<_> = sim
                 .world_mut()
@@ -508,7 +590,7 @@ mod tests {
 
     #[test]
     fn battle_wave_is_exactly_the_preview() {
-        for round in [1, 7, 10, 12] {
+        for round in [1, 7, 10, 12, 15] {
             battle_matches_preview(round);
         }
     }
