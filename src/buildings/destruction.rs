@@ -49,7 +49,7 @@ pub struct CastleDestroyed {
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Fallen;
 
-fn announce_fallen_buildings(
+pub fn announce_fallen_buildings(
     mut commands: Commands,
     buildings: Query<(Entity, &Building, &Footprint, &Health), Without<Fallen>>,
     mut destroyed: MessageWriter<BuildingDestroyed>,

@@ -173,7 +173,11 @@ impl BotRun {
     }
 
     pub fn finished(&self) -> bool {
-        self.ended || matches!(phase(&self.sim), RunPhase::Victory | RunPhase::Defeat)
+        self.ended
+            || matches!(
+                phase(&self.sim),
+                RunPhase::Victory | RunPhase::Retired | RunPhase::Defeat
+            )
     }
 
     pub fn advance(&mut self) {
@@ -182,7 +186,7 @@ impl BotRun {
             RunPhase::Planning => self.plan(),
             RunPhase::Battle => self.fight(),
             RunPhase::Spoils => self.collect_spoils(),
-            RunPhase::Victory | RunPhase::Defeat => return,
+            RunPhase::Victory | RunPhase::Retired | RunPhase::Defeat => return,
             RunPhase::Council | RunPhase::Sandbox => {}
         }
         if !self.leave(before) {
@@ -193,7 +197,7 @@ impl BotRun {
     pub fn finish(mut self) -> RunRecord {
         self.record.final_round = self.sim.world().resource::<RoundState>().round;
         self.record.outcome = match phase(&self.sim) {
-            RunPhase::Victory => RunOutcome::Victory,
+            RunPhase::Victory | RunPhase::Retired => RunOutcome::Victory,
             RunPhase::Defeat => RunOutcome::Defeat,
             _ => RunOutcome::Stalled,
         };

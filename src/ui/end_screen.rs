@@ -3,14 +3,16 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use crate::cards::decrees::Decrees;
-use crate::core::balance::Balance;
 use crate::meta::crests::crest_name;
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::profile::{Profile, record_label};
 use crate::meta::tribute::Tribute;
 use crate::meta::tribute_view::TributeSlot;
+use crate::rounds::calendar::BossHistory;
+use crate::rounds::reign::{EndReign, KeepReigning};
 use crate::rounds::restart::RestartRun;
-use crate::rounds::run_stats::{RunStats, TopDamage, format_play_time, rounds_survived};
+use crate::rounds::run_stats::{RunStats, TopDamage, format_play_time};
 use crate::rounds::{RoundState, RunPhase};
 use crate::ui::kit::{
     CREAM, INK, KitButton, MUTED_INK, SHADE, Skin, Tint, Tone, bold_text, centered_text,
@@ -23,9 +25,11 @@ pub struct EndScreenPlugin;
 impl Plugin for EndScreenPlugin {
     fn build(&self, app: &mut App) {
         app.add_observer(press_end_button)
-            .add_systems(OnEnter(RunPhase::Victory), show_victory)
-            .add_systems(OnEnter(RunPhase::Defeat), show_defeat)
+            .add_systems(OnEnter(RunPhase::Victory), show_end_screen)
+            .add_systems(OnEnter(RunPhase::Retired), show_end_screen)
+            .add_systems(OnEnter(RunPhase::Defeat), show_end_screen)
             .add_systems(OnExit(RunPhase::Victory), hide_end_screen)
+            .add_systems(OnExit(RunPhase::Retired), hide_end_screen)
             .add_systems(OnExit(RunPhase::Defeat), hide_end_screen)
             .add_systems(Update, hold_play_again_for_tribute);
     }
@@ -34,6 +38,8 @@ impl Plugin for EndScreenPlugin {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Victory,
+    Retired,
+    ReignFell,
     Defeat,
 }
 
@@ -42,6 +48,8 @@ struct EndScreen;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 enum EndButton {
+    KeepReigning,
+    EndReign,
     PlayAgain,
     Quit,
 }
@@ -49,9 +57,22 @@ enum EndButton {
 const RIBBON_SIZE: Vec2 = Vec2::new(480.0, 84.0);
 const VALUE_INK: Color = Color::srgb(0.45, 0.22, 0.08);
 
+const VICTORY_HINT: &str =
+    "A Vitória já está gravada. Encerre e receba o Tributo, ou reine até o castelo cair.";
+
+pub fn end_outcome(phase: RunPhase, won: bool) -> Outcome {
+    match (phase, won) {
+        (RunPhase::Victory, _) => Outcome::Victory,
+        (RunPhase::Retired, _) => Outcome::Retired,
+        (_, true) => Outcome::ReignFell,
+        (_, false) => Outcome::Defeat,
+    }
+}
+
 pub fn end_title(outcome: Outcome) -> &'static str {
     match outcome {
         Outcome::Victory => "Vitória!",
+        Outcome::Retired | Outcome::ReignFell => "Fim do reinado",
         Outcome::Defeat => "Derrota",
     }
 }
@@ -59,6 +80,8 @@ pub fn end_title(outcome: Outcome) -> &'static str {
 pub fn end_subtitle(outcome: Outcome, round: u32) -> String {
     match outcome {
         Outcome::Victory => "O chefe caiu e o reino está salvo.".to_string(),
+        Outcome::Retired => format!("Você venceu e encerrou o reinado no dia {round}."),
+        Outcome::ReignFell => format!("Você venceu e reinou até o dia {round}."),
         Outcome::Defeat => format!("O castelo caiu no dia {round}."),
     }
 }
@@ -90,9 +113,9 @@ pub fn decree_line(decrees: &Decrees) -> String {
     }
 }
 
-pub fn stat_lines(stats: &RunStats, rounds: u32, final_round: u32) -> Vec<(&'static str, String)> {
+pub fn stat_lines(stats: &RunStats, survived: u32) -> Vec<(&'static str, String)> {
     vec![
-        ("Dias sobrevividos", format!("{rounds}/{final_round}")),
+        ("Dias sobrevividos", survived.to_string()),
         ("Inimigos abatidos", stats.enemies_killed.to_string()),
         ("Ouro ganho", stats.gold_earned.to_string()),
         ("Maior nível", stats.highest_level.to_string()),
@@ -101,54 +124,34 @@ pub fn stat_lines(stats: &RunStats, rounds: u32, final_round: u32) -> Vec<(&'sta
     ]
 }
 
-#[derive(Clone, Copy)]
 struct EndContext<'a> {
     outcome: Outcome,
     stats: &'a RunStats,
     decrees: &'a Decrees,
     lineage: Lineage,
-    round: u32,
-    final_round: u32,
+    round: RoundState,
+    record: u32,
     crest: u32,
 }
 
-fn show_victory(
+fn show_end_screen(
     commands: Commands,
     asset_server: Res<AssetServer>,
+    phase: Res<State<RunPhase>>,
+    bosses: Res<BossHistory>,
     stats: Res<RunStats>,
     decrees: Res<Decrees>,
     round: Res<RoundState>,
-    balance: Res<Balance>,
+    profile: Res<Profile>,
     loadout: Res<RunLoadout>,
 ) {
     let context = EndContext {
-        outcome: Outcome::Victory,
+        outcome: end_outcome(*phase.get(), bosses.won()),
         stats: &stats,
         decrees: &decrees,
         lineage: loadout.lineage,
-        round: round.round,
-        final_round: balance.rounds.final_round,
-        crest: loadout.crest,
-    };
-    spawn_end_screen(commands, &asset_server, context);
-}
-
-fn show_defeat(
-    commands: Commands,
-    asset_server: Res<AssetServer>,
-    stats: Res<RunStats>,
-    decrees: Res<Decrees>,
-    round: Res<RoundState>,
-    balance: Res<Balance>,
-    loadout: Res<RunLoadout>,
-) {
-    let context = EndContext {
-        outcome: Outcome::Defeat,
-        stats: &stats,
-        decrees: &decrees,
-        lineage: loadout.lineage,
-        round: round.round,
-        final_round: balance.rounds.final_round,
+        round: round.clone(),
+        record: profile.best_round.max(round.round),
         crest: loadout.crest,
     };
     spawn_end_screen(commands, &asset_server, context);
@@ -162,7 +165,7 @@ fn hide_end_screen(mut commands: Commands, screens: Query<Entity, With<EndScreen
 
 fn ribbon_tint(outcome: Outcome) -> Tint {
     match outcome {
-        Outcome::Victory => Tint::Blue,
+        Outcome::Victory | Outcome::Retired | Outcome::ReignFell => Tint::Blue,
         Outcome::Defeat => Tint::Red,
     }
 }
@@ -174,11 +177,11 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
         decrees,
         lineage,
         round,
-        final_round,
+        record,
         crest,
     } = context;
-    let rounds = rounds_survived(round, outcome == Outcome::Victory);
-    let lines = stat_lines(stats, rounds, final_round);
+    let run_is_over = outcome != Outcome::Victory;
+    let lines = stat_lines(stats, round.survived);
     let decrees = decree_line(decrees);
     let (left, right) = lines.split_at(lines.len().div_ceil(2));
     commands
@@ -231,7 +234,7 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                     skin_image(asset_server, Skin::Paper),
                 ))
                 .with_children(|panel| {
-                    panel.spawn(centered_text(end_subtitle(outcome, round), 22.0, INK));
+                    panel.spawn(centered_text(end_subtitle(outcome, round.round), 22.0, INK));
                     panel
                         .spawn(Node {
                             column_gap: Val::Px(44.0),
@@ -260,15 +263,24 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                             row.spawn(text(lineage.name(), 19.0, VALUE_INK));
                             row.spawn(text("·", 19.0, MUTED_INK));
                             row.spawn(text(crest_name(crest), 19.0, VALUE_INK));
+                            if run_is_over {
+                                row.spawn(text("·", 19.0, MUTED_INK));
+                                row.spawn(text("Recorde", 19.0, MUTED_INK));
+                                row.spawn(text(record_label(record), 19.0, VALUE_INK));
+                            }
                         });
-                    panel.spawn((
-                        TributeSlot,
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                    ));
+                    if run_is_over {
+                        panel.spawn((
+                            TributeSlot,
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                        ));
+                    } else {
+                        panel.spawn(centered_text(VICTORY_HINT, 17.0, MUTED_INK));
+                    }
                     panel
                         .spawn(Node {
                             column_gap: Val::Px(24.0),
@@ -276,17 +288,26 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                             ..default()
                         })
                         .with_children(|buttons| {
-                            spawn_button(
-                                buttons,
-                                asset_server,
-                                EndButton::PlayAgain,
-                                Tone::Blue,
-                                "Jogar de novo",
-                            );
-                            spawn_button(buttons, asset_server, EndButton::Quit, Tone::Red, "Sair");
+                            for (action, tone, label) in end_buttons(run_is_over) {
+                                spawn_button(buttons, asset_server, action, tone, label);
+                            }
                         });
                 });
         });
+}
+
+fn end_buttons(run_is_over: bool) -> [(EndButton, Tone, &'static str); 2] {
+    if run_is_over {
+        [
+            (EndButton::PlayAgain, Tone::Blue, "Jogar de novo"),
+            (EndButton::Quit, Tone::Red, "Sair"),
+        ]
+    } else {
+        [
+            (EndButton::KeepReigning, Tone::Blue, "Continuar reinando"),
+            (EndButton::EndReign, Tone::Red, "Encerrar"),
+        ]
+    }
 }
 
 fn spawn_stat_column(parent: &mut ChildSpawnerCommands, lines: &[(&'static str, String)]) {
@@ -351,6 +372,8 @@ fn press_end_button(
     activate: On<Activate>,
     buttons: Query<&EndButton>,
     tribute: Res<Tribute>,
+    mut keep_reigning: MessageWriter<KeepReigning>,
+    mut end_reign: MessageWriter<EndReign>,
     mut restart: MessageWriter<RestartRun>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -358,6 +381,12 @@ fn press_end_button(
         return;
     };
     match button {
+        EndButton::KeepReigning => {
+            keep_reigning.write(KeepReigning);
+        }
+        EndButton::EndReign => {
+            end_reign.write(EndReign);
+        }
         EndButton::PlayAgain if tribute.pending() => {}
         EndButton::PlayAgain => {
             restart.write(RestartRun);
@@ -382,6 +411,17 @@ mod tests {
     }
 
     #[test]
+    fn falling_after_the_victory_still_tells_the_player_won() {
+        let fell = end_outcome(RunPhase::Defeat, true);
+        assert_eq!(end_title(fell), "Fim do reinado");
+        assert_eq!(end_subtitle(fell, 23), "Você venceu e reinou até o dia 23.");
+        assert_eq!(end_outcome(RunPhase::Defeat, false), Outcome::Defeat);
+        assert_eq!(end_outcome(RunPhase::Victory, true), Outcome::Victory);
+        let retired = end_outcome(RunPhase::Retired, true);
+        assert!(end_subtitle(retired, 15).starts_with("Você venceu"));
+    }
+
+    #[test]
     fn stat_lines_show_every_run_statistic() {
         let stats = RunStats {
             enemies_killed: 42,
@@ -393,7 +433,7 @@ mod tests {
             }),
             play_secs: 754.0,
         };
-        let lines = stat_lines(&stats, 6, 15);
+        let lines = stat_lines(&stats, 6);
         let value = |label: &str| {
             lines
                 .iter()
@@ -402,7 +442,7 @@ mod tests {
                 .unwrap()
         };
         assert_eq!(lines.len(), 6);
-        assert_eq!(value("Dias sobrevividos"), "6/15");
+        assert_eq!(value("Dias sobrevividos"), "6");
         assert_eq!(value("Inimigos abatidos"), "42");
         assert_eq!(value("Ouro ganho"), "977");
         assert_eq!(value("Maior nível"), "3");

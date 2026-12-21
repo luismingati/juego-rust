@@ -1,10 +1,14 @@
 use bevy::prelude::*;
 use bevy::state::state::StateTransition;
 
+use crate::buildings::destruction::announce_fallen_buildings;
+use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
-use crate::rounds::RunPhase;
+use crate::rounds::calendar::BossHistory;
 use crate::rounds::restart::RunSetup;
+use crate::rounds::{BattleEnded, BattleOutcome, RoundState, RunPhase, WaveEnemy, detect_defeat};
+use crate::units::combat::{CombatStep, Health};
 
 pub struct SpeedPlugin;
 
@@ -18,6 +22,15 @@ impl Plugin for SpeedPlugin {
                 FixedUpdate,
                 tick_final_blow
                     .in_set(GameSet::Cleanup)
+                    .after(detect_defeat)
+                    .run_if(resource_exists::<FinalBlow>),
+            )
+            .add_systems(
+                FixedUpdate,
+                shelter_castle
+                    .in_set(GameSet::Combat)
+                    .after(CombatStep::Apply)
+                    .before(announce_fallen_buildings)
                     .run_if(resource_exists::<FinalBlow>),
             )
             .add_systems(PostUpdate, (cycle_battle_speed, apply_time_scale).chain());
@@ -139,26 +152,53 @@ fn apply_time_scale(
 fn tick_final_blow(
     mut commands: Commands,
     time: Res<Time>,
+    round: Res<RoundState>,
+    bosses: Res<BossHistory>,
+    escort: Query<Entity, With<WaveEnemy>>,
     mut final_blow: ResMut<FinalBlow>,
+    mut ended: MessageWriter<BattleEnded>,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
     final_blow.remaining -= time.delta_secs();
-    if final_blow.remaining <= 0.0 {
-        commands.remove_resource::<FinalBlow>();
-        next.set(RunPhase::Victory);
+    if final_blow.remaining > 0.0 {
+        return;
+    }
+    commands.remove_resource::<FinalBlow>();
+    for enemy in &escort {
+        commands.entity(enemy).try_despawn();
+    }
+    ended.write(BattleEnded {
+        round: round.round,
+        outcome: BattleOutcome::WaveDefeated,
+        leak: 0.0,
+    });
+    next.set(phase_after_boss(round.round, &bosses));
+}
+
+pub fn phase_after_boss(round: u32, bosses: &BossHistory) -> RunPhase {
+    if bosses.just_won(round) {
+        RunPhase::Victory
+    } else {
+        RunPhase::Spoils
+    }
+}
+
+fn shelter_castle(mut buildings: Query<(&Building, &mut Health)>) {
+    for (building, mut health) in &mut buildings {
+        if building.kind == BuildingKind::Castle && health.is_dead() {
+            health.current = 1.0;
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::buildings::{Building, BuildingKind};
     use crate::core::rng::GameRng;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::rounds::StartBattle;
     use crate::rounds::run_stats::RunStats;
-    use crate::rounds::{BattleEnded, RoundState, StartBattle};
-    use crate::units::combat::Health;
     use bevy::ecs::message::Messages;
 
     fn phase(sim: &Sim) -> RunPhase {

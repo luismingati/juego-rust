@@ -4,7 +4,7 @@ use crate::board::influence::UpgradeBoost;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
-use crate::rounds::waves::{WaveBalance, WaveKind, wave_kind};
+use crate::rounds::waves::WaveKind;
 use crate::units::battle_fx::HitFlash;
 use crate::units::combat::{Health, despawn_dead};
 use crate::units::damage_guard::ArrowGuard;
@@ -207,13 +207,8 @@ pub fn draw_traits(count: usize, taken: WaveTraits, rng: &mut GameRng) -> WaveTr
     drawn
 }
 
-pub fn fixed_wave_traits(
-    round: u32,
-    waves: &WaveBalance,
-    balance: &TraitBalance,
-    rng: &mut GameRng,
-) -> WaveTraits {
-    match wave_kind(round, waves) {
+pub fn fixed_wave_traits(kind: WaveKind, balance: &TraitBalance, rng: &mut GameRng) -> WaveTraits {
+    match kind {
         WaveKind::Elite => draw_traits(balance.elite_traits, WaveTraits::NONE, rng),
         _ => WaveTraits::NONE,
     }
@@ -786,16 +781,17 @@ mod tests {
 
     #[test]
     fn only_elite_rounds_get_a_fixed_trait() {
-        let waves = WaveBalance::default();
         let balance = TraitBalance::default();
-        let traits =
-            |round| fixed_wave_traits(round, &waves, &balance, &mut GameRng::seeded(7)).len();
-        for round in waves.elite_rounds.clone() {
-            assert_eq!(traits(round), 1, "rodada {round}");
+        let traits = |kind| fixed_wave_traits(kind, &balance, &mut GameRng::seeded(7)).len();
+        assert_eq!(traits(WaveKind::Elite), 1);
+        for kind in [
+            WaveKind::Normal,
+            WaveKind::Breather,
+            WaveKind::Boss,
+            WaveKind::Rematch,
+        ] {
+            assert_eq!(traits(kind), 0, "{kind:?}");
         }
-        assert_eq!(traits(1), 0);
-        assert_eq!(traits(waves.breather_rounds[0]), 0);
-        assert_eq!(traits(waves.boss_round), 0);
     }
 
     fn flash() -> HitFlash {

@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::cards::fusions::Fusion;
 use crate::meta::lineage::Lineage;
 use crate::meta::relics::RelicId;
+use crate::rounds::reign::VictoryWon;
 use crate::rounds::{RoundState, RunPhase};
 
 pub const PROFILE_VERSION: u32 = 1;
@@ -12,8 +13,9 @@ pub struct ProfilePlugin;
 impl Plugin for ProfilePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Profile>()
-            .add_systems(OnEnter(RunPhase::Victory), record_victory)
-            .add_systems(OnEnter(RunPhase::Defeat), record_defeat);
+            .add_systems(Update, record_victory.run_if(on_message::<VictoryWon>))
+            .add_systems(OnEnter(RunPhase::Retired), record_run_end)
+            .add_systems(OnEnter(RunPhase::Defeat), record_run_end);
     }
 }
 
@@ -32,9 +34,8 @@ pub struct Profile {
 }
 
 impl Profile {
-    pub fn record_run(&mut self, round: u32, won: bool) {
+    pub fn record_run_end(&mut self, round: u32) {
         self.runs_played += 1;
-        self.victories += u32::from(won);
         self.best_round = self.best_round.max(round);
     }
 
@@ -60,6 +61,13 @@ impl Profile {
 
     pub fn record_crest_victory(&mut self, crest: u32) {
         self.best_crest_won = Some(self.best_crest_won.map_or(crest, |best| best.max(crest)));
+    }
+}
+
+pub fn record_label(best_round: u32) -> String {
+    match best_round {
+        0 => "nenhum".to_string(),
+        round => format!("Dia {round}"),
     }
 }
 
@@ -212,12 +220,12 @@ fn lineage_list(lineages: &[Lineage]) -> String {
         .join(",")
 }
 
-fn record_victory(round: Res<RoundState>, mut profile: ResMut<Profile>) {
-    profile.record_run(round.round, true);
+fn record_victory(mut profile: ResMut<Profile>) {
+    profile.victories += 1;
 }
 
-fn record_defeat(round: Res<RoundState>, mut profile: ResMut<Profile>) {
-    profile.record_run(round.round, false);
+fn record_run_end(round: Res<RoundState>, mut profile: ResMut<Profile>) {
+    profile.record_run_end(round.round);
 }
 
 #[cfg(test)]
@@ -330,19 +338,20 @@ mod tests {
     #[test]
     fn recording_a_run_counts_it_and_keeps_the_best_round() {
         let mut profile = veteran();
-        profile.record_run(7, false);
+        profile.record_run_end(7);
         assert_eq!(profile.runs_played, 13);
         assert_eq!(profile.victories, 3);
         assert_eq!(profile.best_round, 15);
         let mut rookie = Profile::default();
-        rookie.record_run(4, false);
-        rookie.record_run(15, true);
+        rookie.record_run_end(4);
+        rookie.record_run_end(23);
+        assert_eq!(record_label(rookie.best_round), "Dia 23");
+        assert_eq!(record_label(0), "nenhum");
         assert_eq!(
             rookie,
             Profile {
                 runs_played: 2,
-                victories: 1,
-                best_round: 15,
+                best_round: 23,
                 ..Profile::default()
             }
         );
@@ -395,27 +404,5 @@ mod tests {
             RunPhase::Council
         );
         assert_eq!(sim.resource::<Profile>().runs_played, 1);
-    }
-
-    #[test]
-    fn victory_records_a_win_in_the_profile() {
-        let mut sim = Sim::new_run();
-        sim.step();
-        sim.world_mut().resource_mut::<RoundState>().round = 15;
-        sim.world_mut()
-            .resource_mut::<NextState<RunPhase>>()
-            .set(RunPhase::Victory);
-        sim.step();
-        assert_eq!(
-            sim.resource::<Profile>(),
-            Profile {
-                runs_played: 1,
-                victories: 1,
-                best_round: 15,
-                best_crest_won: Some(0),
-                unlocked_lineages: vec![Lineage::Bow, Lineage::Coin],
-                ..Profile::default()
-            }
-        );
     }
 }

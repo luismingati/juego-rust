@@ -1,4 +1,5 @@
 use crate::core::rng::GameRng;
+use crate::rounds::calendar::CalendarRound;
 use crate::rounds::traits::WaveTraits;
 use crate::units::role::Role;
 use crate::units::{Faction, UnitKind};
@@ -77,6 +78,7 @@ pub struct WaveBalance {
     pub breather_budget_multiplier: f32,
     pub pre_boss_budget_multiplier: f32,
     pub boss_round: u32,
+    pub boss_interval: u32,
     pub boss_escort_share: f32,
     pub boss_announce_round: u32,
     pub opening_red_rounds: u32,
@@ -91,6 +93,8 @@ pub struct WaveBalance {
     pub elite: EnemyModifiers,
     pub boss: EnemyModifiers,
     pub health_growth_per_round: f32,
+    pub reign_budget_growth: f32,
+    pub reign_health_growth: f32,
     pub red_mix: KindWeights,
     pub yellow_mix: KindWeights,
     pub purple_mix: KindWeights,
@@ -117,6 +121,7 @@ impl Default for WaveBalance {
             breather_budget_multiplier: 0.8,
             pre_boss_budget_multiplier: 0.9,
             boss_round: 15,
+            boss_interval: 5,
             boss_escort_share: 0.6,
             boss_announce_round: 13,
             opening_red_rounds: 2,
@@ -151,6 +156,8 @@ impl Default for WaveBalance {
                 scale: 1.6,
             },
             health_growth_per_round: 0.06,
+            reign_budget_growth: 1.12,
+            reign_health_growth: 1.08,
             red_mix: KindWeights {
                 warrior: 3.0,
                 archer: 1.0,
@@ -230,12 +237,23 @@ pub enum WaveKind {
     Elite,
     Breather,
     Boss,
+    Rematch,
+}
+
+impl WaveKind {
+    pub fn brings_a_boss(self) -> bool {
+        matches!(self, Self::Boss | Self::Rematch)
+    }
+
+    pub fn has_fixed_faction(self) -> bool {
+        matches!(self, Self::Elite | Self::Boss | Self::Rematch)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PreviewHighlight {
     Elite,
-    Boss,
+    Boss { arrives: u32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -286,9 +304,8 @@ impl EnemySpec {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct WavePlan {
-    pub round: u32,
+    pub calendar: CalendarRound,
     pub faction: Faction,
-    pub kind: WaveKind,
     pub enemies: Vec<EnemySpec>,
     pub total_points: f32,
     pub traits: WaveTraits,
@@ -308,44 +325,35 @@ impl WavePlan {
     }
 }
 
-pub fn wave_kind(round: u32, balance: &WaveBalance) -> WaveKind {
-    if round == balance.boss_round {
-        WaveKind::Boss
-    } else if balance.elite_rounds.contains(&round) {
-        WaveKind::Elite
-    } else if is_breather(round, balance) {
-        WaveKind::Breather
-    } else {
-        WaveKind::Normal
-    }
-}
-
-fn is_breather(round: u32, balance: &WaveBalance) -> bool {
-    balance.breather_rounds.contains(&round) || round + 1 == balance.boss_round
+fn reign_rounds(round: u32, balance: &WaveBalance) -> i32 {
+    round.saturating_sub(balance.boss_round) as i32
 }
 
 fn base_budget(round: u32, balance: &WaveBalance) -> f32 {
-    let round = round.max(1);
-    let growth_rounds = round.min(balance.early_growth_until_round) - 1;
-    let late_rounds = round.saturating_sub(balance.early_growth_until_round);
+    let curve_round = round.min(balance.boss_round).max(1);
+    let growth_rounds = curve_round.min(balance.early_growth_until_round) - 1;
+    let late_rounds = curve_round.saturating_sub(balance.early_growth_until_round);
     let base = balance.first_round_budget * balance.early_growth.powi(growth_rounds as i32)
         + balance.late_increment * late_rounds as f32;
-    base * balance.budget_multiplier
+    let reign = balance
+        .reign_budget_growth
+        .powi(reign_rounds(round, balance));
+    base * balance.budget_multiplier * reign
 }
 
-pub fn round_budget(round: u32, balance: &WaveBalance) -> f32 {
-    if round == balance.boss_round {
-        return round_budget(round - 1, balance) * balance.boss_escort_share;
-    }
-    let base = base_budget(round, balance);
-    if balance.elite_rounds.contains(&round) {
-        base * balance.elite_budget_multiplier
-    } else if balance.breather_rounds.contains(&round) {
-        base * balance.breather_budget_multiplier
-    } else if round + 1 == balance.boss_round {
-        base * balance.pre_boss_budget_multiplier
-    } else {
-        base
+pub fn round_budget(round: u32, kind: WaveKind, balance: &WaveBalance) -> f32 {
+    match kind {
+        WaveKind::Boss => {
+            base_budget(round.saturating_sub(1), balance)
+                * balance.pre_boss_budget_multiplier
+                * balance.boss_escort_share
+        }
+        WaveKind::Elite => base_budget(round, balance) * balance.elite_budget_multiplier,
+        WaveKind::Breather if round + 1 == balance.boss_round => {
+            base_budget(round, balance) * balance.pre_boss_budget_multiplier
+        }
+        WaveKind::Breather => base_budget(round, balance) * balance.breather_budget_multiplier,
+        WaveKind::Normal | WaveKind::Rematch => base_budget(round, balance),
     }
 }
 
@@ -372,10 +380,11 @@ pub fn enemy_points(spec: EnemySpec, balance: &WaveBalance) -> f32 {
     }
 }
 
-pub fn faction_for_round(round: u32, balance: &WaveBalance) -> Faction {
+pub fn faction_for_round(calendar: CalendarRound, balance: &WaveBalance) -> Faction {
     const ROTATION: [Faction; 3] = [Faction::Yellow, Faction::Red, Faction::Purple];
-    match wave_kind(round, balance) {
-        WaveKind::Elite | WaveKind::Boss => Faction::Black,
+    let round = calendar.round;
+    match calendar.kind {
+        kind if kind.has_fixed_faction() => Faction::Black,
         _ if round <= balance.opening_red_rounds => Faction::Red,
         _ => ROTATION[round as usize % ROTATION.len()],
     }
@@ -517,24 +526,23 @@ fn assign_roles(units: &mut [EnemySpec], shares: RoleShares, rng: &mut GameRng) 
     }
 }
 
-pub fn plan_wave(round: u32, balance: &WaveBalance, rng: &mut GameRng) -> WavePlan {
-    plan_wave_for(round, faction_for_round(round, balance), balance, rng)
+pub fn plan_wave(calendar: CalendarRound, balance: &WaveBalance, rng: &mut GameRng) -> WavePlan {
+    plan_wave_for(calendar, faction_for_round(calendar, balance), balance, rng)
 }
 
 pub fn plan_wave_for(
-    round: u32,
+    calendar: CalendarRound,
     faction: Faction,
     balance: &WaveBalance,
     rng: &mut GameRng,
 ) -> WavePlan {
-    let round = round.max(1);
-    let kind = wave_kind(round, balance);
+    let CalendarRound { round, kind, .. } = calendar;
     let mut units = Vec::new();
-    if kind == WaveKind::Boss {
+    if kind.brings_a_boss() {
         units.push(EnemySpec::boss(balance.boss_kind));
     }
     units.extend(buy_wave(
-        round_budget(round, balance),
+        round_budget(round, kind, balance),
         faction,
         round,
         balance,
@@ -544,9 +552,8 @@ pub fn plan_wave_for(
     let total_points = points_of(&units, balance);
     assign_roles(&mut units, balance.roles(faction), rng);
     WavePlan {
-        round,
+        calendar,
         faction,
-        kind,
         enemies: units,
         total_points,
         traits: WaveTraits::NONE,
@@ -554,7 +561,11 @@ pub fn plan_wave_for(
 }
 
 pub fn enemy_health_multiplier(round: u32, balance: &WaveBalance) -> f32 {
-    1.0 + balance.health_growth_per_round * round.saturating_sub(1) as f32
+    let curve_rounds = round.min(balance.boss_round).saturating_sub(1);
+    let reign = balance
+        .reign_health_growth
+        .powi(reign_rounds(round, balance));
+    (1.0 + balance.health_growth_per_round * curve_rounds as f32) * reign
 }
 
 pub fn enemy_modifiers(spec: EnemySpec, round: u32, balance: &WaveBalance) -> EnemyModifiers {
@@ -575,10 +586,21 @@ pub fn gold_for_kill(points: f32, balance: &WaveBalance) -> u32 {
     (points * balance.gold_per_point).round().max(1.0) as u32
 }
 
-pub fn preview_highlight(round: u32, balance: &WaveBalance) -> Option<PreviewHighlight> {
-    if (balance.boss_announce_round..=balance.boss_round).contains(&round) {
-        Some(PreviewHighlight::Boss)
-    } else if balance.elite_rounds.contains(&round) {
+pub fn preview_highlight(
+    calendar: CalendarRound,
+    balance: &WaveBalance,
+) -> Option<PreviewHighlight> {
+    let CalendarRound {
+        round,
+        kind,
+        boss_due,
+    } = calendar;
+    let notice = balance
+        .boss_round
+        .saturating_sub(balance.boss_announce_round);
+    if (boss_due.saturating_sub(notice)..=boss_due).contains(&round) {
+        Some(PreviewHighlight::Boss { arrives: boss_due })
+    } else if kind == WaveKind::Elite {
         Some(PreviewHighlight::Elite)
     } else {
         None
@@ -641,10 +663,10 @@ pub fn wave_preview(plan: &WavePlan, balance: &WaveBalance) -> WavePreview {
     }
     entries.sort_by_key(|entry| preview_order(&entry.spec));
     WavePreview {
-        round: plan.round,
+        round: plan.calendar.round,
         faction: plan.faction,
         entries,
-        highlight: preview_highlight(plan.round, balance),
+        highlight: preview_highlight(plan.calendar, balance),
         traits: plan.traits,
     }
 }
@@ -652,8 +674,48 @@ pub fn wave_preview(plan: &WavePlan, balance: &WaveBalance) -> WavePreview {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rounds::calendar::{BossHistory, calendar};
 
     const LAST_ROUND: u32 = 15;
+
+    fn first_act(round: u32, balance: &WaveBalance) -> CalendarRound {
+        calendar(round, &BossHistory::default(), balance)
+    }
+
+    fn wave_kind(round: u32, balance: &WaveBalance) -> WaveKind {
+        first_act(round, balance).kind
+    }
+
+    fn round_budget(round: u32, balance: &WaveBalance) -> f32 {
+        super::round_budget(round, wave_kind(round, balance), balance)
+    }
+
+    fn faction_for_round(round: u32, balance: &WaveBalance) -> Faction {
+        super::faction_for_round(first_act(round, balance), balance)
+    }
+
+    fn preview_highlight(round: u32, balance: &WaveBalance) -> Option<PreviewHighlight> {
+        super::preview_highlight(first_act(round, balance), balance)
+    }
+
+    fn plan_wave(round: u32, balance: &WaveBalance, rng: &mut GameRng) -> WavePlan {
+        super::plan_wave(first_act(round, balance), balance, rng)
+    }
+
+    fn plan_wave_for(
+        round: u32,
+        faction: Faction,
+        balance: &WaveBalance,
+        rng: &mut GameRng,
+    ) -> WavePlan {
+        super::plan_wave_for(first_act(round, balance), faction, balance, rng)
+    }
+
+    fn after_the_fall(fall: u32, round: u32) -> CalendarRound {
+        let mut bosses = BossHistory::default();
+        bosses.record_fall(fall);
+        calendar(round, &bosses, &balance())
+    }
 
     fn balance() -> WaveBalance {
         WaveBalance::default()
@@ -720,6 +782,65 @@ mod tests {
         let b = balance();
         assert_close(round_budget(15, &b), round_budget(14, &b) * 0.6);
         assert_eq!(wave_kind(15, &b), WaveKind::Boss);
+    }
+
+    #[test]
+    fn from_round_sixteen_budget_and_health_grow_by_a_constant_factor() {
+        let b = WaveBalance {
+            reign_budget_growth: 1.5,
+            reign_health_growth: 2.0,
+            ..balance()
+        };
+        let budget = |round| super::round_budget(round, WaveKind::Normal, &b);
+        assert_close(budget(15), 111.60868);
+        assert_close(budget(16), 111.60868 * 1.5);
+        assert_close(budget(17), 111.60868 * 2.25);
+        assert_close(enemy_health_multiplier(15, &b), 1.84);
+        assert_close(enemy_health_multiplier(16, &b), 3.68);
+        assert_close(enemy_health_multiplier(17, &b), 7.36);
+    }
+
+    #[test]
+    fn the_reign_curve_always_grows_between_breathers() {
+        let b = balance();
+        let budget = |round| super::round_budget(round, WaveKind::Normal, &b);
+        for round in 15..60 {
+            assert!(budget(round + 1) > budget(round), "round {round}");
+            assert!(enemy_health_multiplier(round + 1, &b) > enemy_health_multiplier(round, &b));
+        }
+        let boss = |round| super::round_budget(round, WaveKind::Boss, &b);
+        assert!(boss(20) > boss(15) && boss(25) > boss(20));
+    }
+
+    #[test]
+    fn a_reign_wave_lets_the_player_choose_and_has_no_elites() {
+        let b = balance();
+        for round in 16..20 {
+            let entry = after_the_fall(15, round);
+            assert!(!entry.kind.has_fixed_faction());
+            let wave = super::plan_wave(entry, &b, &mut GameRng::seeded(2));
+            assert_ne!(wave.faction, Faction::Black);
+            assert!(wave.units().all(|spec| !spec.elite && !spec.boss));
+        }
+        let boss = super::plan_wave(after_the_fall(15, 20), &b, &mut GameRng::seeded(2));
+        assert_eq!(boss.faction, Faction::Black);
+        assert_eq!(boss.units().filter(|spec| spec.boss).count(), 1);
+    }
+
+    #[test]
+    fn a_rematch_is_the_full_black_wave_of_the_round_plus_the_boss() {
+        let b = balance();
+        let alive = BossHistory {
+            alive: true,
+            ..BossHistory::default()
+        };
+        let entry = calendar(17, &alive, &b);
+        let wave = super::plan_wave(entry, &b, &mut GameRng::seeded(2));
+        assert_eq!(wave.faction, Faction::Black);
+        assert_eq!(wave.units().filter(|spec| spec.boss).count(), 1);
+        let budget = super::round_budget(17, WaveKind::Normal, &b);
+        let escort = wave.total_points - b.boss_points;
+        assert!(escort <= budget + 1e-3 && escort > budget - b.warrior.points);
     }
 
     #[test]
@@ -890,7 +1011,7 @@ mod tests {
     fn boss_round_has_boss_and_escort() {
         let b = balance();
         let wave = plan(15, 7);
-        assert_eq!(wave.kind, WaveKind::Boss);
+        assert_eq!(wave.calendar.kind, WaveKind::Boss);
         assert_eq!(wave.faction, Faction::Black);
         let bosses: Vec<&EnemySpec> = wave.units().filter(|s| s.boss).collect();
         assert_eq!(bosses.len(), 1);
@@ -944,7 +1065,16 @@ mod tests {
         assert_eq!(preview_highlight(10, &b), Some(PreviewHighlight::Elite));
         assert_eq!(preview_highlight(12, &b), None);
         for round in 13..=15 {
-            assert_eq!(preview_highlight(round, &b), Some(PreviewHighlight::Boss));
+            assert_eq!(
+                preview_highlight(round, &b),
+                Some(PreviewHighlight::Boss { arrives: 15 })
+            );
+        }
+        let reign = |round| super::preview_highlight(after_the_fall(15, round), &b);
+        assert_eq!(reign(16), None);
+        assert_eq!(reign(17), None);
+        for round in 18..=20 {
+            assert_eq!(reign(round), Some(PreviewHighlight::Boss { arrives: 20 }));
         }
         assert_eq!(preview_highlight(1, &b), None);
     }
