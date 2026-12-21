@@ -76,7 +76,7 @@ impl Default for CardPrices {
             gold_chest: 0,
             upgrade: 35,
             rare_upgrade: 50,
-            decree: 50,
+            decree: 35,
             legendary: 80,
         }
     }
