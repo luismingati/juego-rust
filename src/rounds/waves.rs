@@ -64,6 +64,14 @@ impl EnemyModifiers {
         damage: 1.0,
         scale: 1.0,
     };
+
+    pub fn empowered(self, empowerment: f32) -> Self {
+        Self {
+            health: self.health * empowerment,
+            damage: self.damage * empowerment,
+            ..self
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -106,6 +114,7 @@ pub struct WaveBalance {
     pub gold_per_point: f32,
     pub budget_multiplier: f32,
     pub unit_multiplier: f32,
+    pub enemy_cap: usize,
 }
 
 impl Default for WaveBalance {
@@ -198,6 +207,7 @@ impl Default for WaveBalance {
             gold_per_point: 1.0,
             budget_multiplier: 1.0,
             unit_multiplier: 1.0,
+            enemy_cap: 250,
         }
     }
 }
@@ -308,6 +318,7 @@ pub struct WavePlan {
     pub faction: Faction,
     pub enemies: Vec<EnemySpec>,
     pub total_points: f32,
+    pub empowerment: f32,
     pub traits: WaveTraits,
 }
 
@@ -487,6 +498,36 @@ fn add_extra_units(units: &mut Vec<EnemySpec>, unit_multiplier: f32, rng: &mut G
     }
 }
 
+fn highest_points(balance: &WaveBalance) -> f32 {
+    let regular = ENEMY_KINDS
+        .into_iter()
+        .map(|kind| balance.kind_stats(kind).points)
+        .fold(0.0, f32::max);
+    regular * balance.elite_points_multiplier.max(1.0)
+}
+
+fn budget_that_fills_the_cap(balance: &WaveBalance) -> f32 {
+    balance.enemy_cap as f32 * highest_points(balance)
+}
+
+pub fn fit_to_cap(units: Vec<EnemySpec>, cap: usize) -> Vec<EnemySpec> {
+    let (mut kept, escort): (Vec<_>, Vec<_>) = units.iter().partition(|spec| spec.boss);
+    let room = cap.saturating_sub(kept.len());
+    if escort.len() <= room {
+        return units;
+    }
+    kept.extend((0..room).map(|index| escort[index * escort.len() / room]));
+    kept
+}
+
+pub fn empowerment(total_points: f32, kept_points: f32) -> f32 {
+    if kept_points > 0.0 {
+        (total_points / kept_points).max(1.0)
+    } else {
+        1.0
+    }
+}
+
 fn takes_a_role(spec: &EnemySpec) -> bool {
     spec.kind != UnitKind::Monk
 }
@@ -541,21 +582,22 @@ pub fn plan_wave_for(
     if kind.brings_a_boss() {
         units.push(EnemySpec::boss(balance.boss_kind));
     }
-    units.extend(buy_wave(
-        round_budget(round, kind, balance),
-        faction,
-        round,
-        balance,
-        rng,
-    ));
+    let boss_points = points_of(&units, balance);
+    let budget = round_budget(round, kind, balance);
+    let spent = budget.min(budget_that_fills_the_cap(balance));
+    units.extend(buy_wave(spent, faction, round, balance, rng));
     add_extra_units(&mut units, balance.unit_multiplier, rng);
-    let total_points = points_of(&units, balance);
+    let escort_points = points_of(&units, balance) - boss_points;
+    let total_points = boss_points + escort_points * (budget / spent.max(f32::EPSILON));
+    let mut units = fit_to_cap(units, balance.enemy_cap);
+    let empowerment = empowerment(total_points, points_of(&units, balance));
     assign_roles(&mut units, balance.roles(faction), rng);
     WavePlan {
         calendar,
         faction,
         enemies: units,
         total_points,
+        empowerment,
         traits: WaveTraits::NONE,
     }
 }
@@ -627,6 +669,7 @@ pub struct WavePreview {
     pub faction: Faction,
     pub entries: Vec<PreviewEntry>,
     pub highlight: Option<PreviewHighlight>,
+    pub empowerment: f32,
     pub traits: WaveTraits,
 }
 
@@ -667,6 +710,7 @@ pub fn wave_preview(plan: &WavePlan, balance: &WaveBalance) -> WavePreview {
         faction: plan.faction,
         entries,
         highlight: preview_highlight(plan.calendar, balance),
+        empowerment: plan.empowerment,
         traits: plan.traits,
     }
 }
@@ -993,6 +1037,131 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn reign_wave(round: u32, kind: WaveKind, faction: Faction, balance: &WaveBalance) -> WavePlan {
+        let entry = CalendarRound {
+            round,
+            kind,
+            boss_due: round,
+        };
+        super::plan_wave_for(entry, faction, balance, &mut GameRng::seeded(round as u64))
+    }
+
+    const EVERY_WAVE: [(WaveKind, Faction); 5] = [
+        (WaveKind::Normal, Faction::Red),
+        (WaveKind::Normal, Faction::Yellow),
+        (WaveKind::Normal, Faction::Purple),
+        (WaveKind::Rematch, Faction::Black),
+        (WaveKind::Boss, Faction::Black),
+    ];
+
+    #[test]
+    fn no_wave_ever_has_more_than_250_enemies() {
+        for unit_multiplier in [1.0, 1.25] {
+            let b = WaveBalance {
+                unit_multiplier,
+                ..balance()
+            };
+            for round in (16..=80).chain([200, 600]) {
+                for (kind, faction) in EVERY_WAVE {
+                    let wave = reign_wave(round, kind, faction, &b);
+                    assert!(wave.unit_count() <= 250, "round {round}, {faction:?}");
+                    assert_eq!(
+                        wave.units().filter(|spec| spec.boss).count(),
+                        usize::from(kind.brings_a_boss())
+                    );
+                }
+            }
+        }
+        let late = reign_wave(80, WaveKind::Normal, Faction::Red, &balance());
+        assert_eq!(late.unit_count(), 250);
+    }
+
+    fn force(wave: &WavePlan, balance: &WaveBalance) -> f32 {
+        wave.units()
+            .map(|spec| enemy_points(*spec, balance) * wave.empowerment)
+            .sum()
+    }
+
+    #[test]
+    fn the_whole_budget_survives_the_cap_as_strength() {
+        let b = balance();
+        for round in 30..=80 {
+            for (kind, faction) in EVERY_WAVE {
+                let wave = reign_wave(round, kind, faction, &b);
+                let boss = if kind.brings_a_boss() {
+                    b.boss_points
+                } else {
+                    0.0
+                };
+                let budget = super::round_budget(round, kind, &b) + boss;
+                let missing = (budget - force(&wave, &b)) / budget;
+                assert!(
+                    missing.abs() < 0.01,
+                    "round {round}, {faction:?}: {missing}"
+                );
+                assert!((wave.total_points / force(&wave, &b) - 1.0).abs() < 1e-3);
+            }
+        }
+    }
+
+    #[test]
+    fn the_force_of_the_wave_keeps_growing_past_the_cap() {
+        let b = balance();
+        for (kind, faction) in EVERY_WAVE {
+            for round in 20..80 {
+                let now = force(&reign_wave(round, kind, faction, &b), &b);
+                let next = force(&reign_wave(round + 1, kind, faction, &b), &b);
+                assert!(
+                    next > now * 1.05,
+                    "round {round}, {faction:?}: {now} -> {next}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_extra_units_of_the_crest_become_strength_past_the_cap() {
+        let base = balance();
+        let more = WaveBalance {
+            unit_multiplier: 1.25,
+            ..balance()
+        };
+        let plain = reign_wave(60, WaveKind::Normal, Faction::Red, &base);
+        let crested = reign_wave(60, WaveKind::Normal, Faction::Red, &more);
+        assert_eq!(crested.unit_count(), 250);
+        let ratio = force(&crested, &more) / force(&plain, &base);
+        assert!((ratio - 1.25).abs() < 0.03, "{ratio}");
+    }
+
+    #[test]
+    fn below_the_cap_nothing_changes() {
+        let uncapped = WaveBalance {
+            enemy_cap: usize::MAX,
+            ..balance()
+        };
+        for round in 1..=26 {
+            for (kind, faction) in EVERY_WAVE {
+                let wave = reign_wave(round, kind, faction, &balance());
+                assert_eq!(wave.empowerment, 1.0, "round {round}, {faction:?}");
+                assert_eq!(wave, reign_wave(round, kind, faction, &uncapped));
+            }
+        }
+    }
+
+    #[test]
+    fn the_cap_keeps_the_share_of_elites() {
+        let b = balance();
+        let uncapped = WaveBalance {
+            enemy_cap: usize::MAX,
+            ..balance()
+        };
+        let share = |balance: &WaveBalance| {
+            let wave = reign_wave(40, WaveKind::Rematch, Faction::Black, balance);
+            wave.units().filter(|spec| spec.elite).count() as f32 / wave.unit_count() as f32
+        };
+        assert!((share(&b) - share(&uncapped)).abs() < 0.02);
     }
 
     #[test]

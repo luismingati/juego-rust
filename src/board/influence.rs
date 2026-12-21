@@ -970,7 +970,11 @@ mod tests {
                 let before = sim.resource::<Treasury>().gold;
                 kill(&mut sim, enemy);
                 let earned = sim.resource::<Treasury>().gold - before;
-                assert_eq!(earned, bounty(&spec, &balance.waves) + bonus, "{lot:?}");
+                assert_eq!(
+                    earned,
+                    bounty(&spec, None, &balance.waves) + bonus,
+                    "{lot:?}"
+                );
             }
         }
 
@@ -1003,11 +1007,11 @@ mod tests {
             let (second, second_spec) = enemies[1];
             assert_eq!(
                 gold_for_kill_by(&mut sim, first, proud),
-                2 * (2 * bounty(&first_spec, &balance.waves) + extra)
+                2 * (2 * bounty(&first_spec, None, &balance.waves) + extra)
             );
             assert_eq!(
                 gold_for_kill_by(&mut sim, second, plain),
-                2 * bounty(&second_spec, &balance.waves)
+                2 * bounty(&second_spec, None, &balance.waves)
             );
         }
 
@@ -1036,11 +1040,11 @@ mod tests {
             let (second, second_spec) = enemies[1];
             assert_eq!(
                 gold_for_kill_by(&mut sim, first, proud),
-                2 * (bounty(&first_spec, &balance.waves) + market)
+                2 * (bounty(&first_spec, None, &balance.waves) + market)
             );
             assert_eq!(
                 gold_for_kill_by(&mut sim, second, plain),
-                bounty(&second_spec, &balance.waves) + market
+                bounty(&second_spec, None, &balance.waves) + market
             );
         }
 
