@@ -26,7 +26,7 @@ impl Plugin for ShieldPlugin {
     }
 }
 
-fn queue_retributions(
+pub fn queue_retributions(
     balance: Res<Balance>,
     decrees: Res<Decrees>,
     mut broken: MessageReader<ShieldBroken>,

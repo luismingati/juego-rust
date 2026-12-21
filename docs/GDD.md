@@ -64,7 +64,7 @@ Rodada = Planejamento → Batalha → Espólio
 - Os 3 Decretos são diferentes entre si e podem repetir um que o jogador já tem: Decretos acumulam.
 - A escolha abre no Planejamento seguinte (rodadas 6 e 11), com as opções desvirando como a Mão, e a Batalha fica bloqueada até ela ser feita. O Decreto escolhido vale na hora.
 - As opções são sorteadas uma vez, ao vencer, e não mudam se a tela for reaberta.
-- Se houver também um Aprimoramento ou uma Especialização pendente, a tela mostra primeiro o Decreto, depois o Aprimoramento e por fim a Especialização.
+- Se houver também um Aprimoramento ou uma Especialização pendente, a tela mostra primeiro o Decreto, depois o Aprimoramento e por fim a Especialização. Uma escolha fora da vez é recusada.
 
 **Traço permanente e Decreto do chefe**
 - Derrotar um chefe e seguir reinando cobra um Traço e dá um Decreto. As opções são sorteadas ao entrar no Espólio do chefe e a escolha abre no Planejamento seguinte, bloqueado até tudo ser respondido, nesta ordem: Traço permanente, Decreto, Aprimoramento, Especialização. Encerrar na tela de Vitória não abre nenhuma.
@@ -155,7 +155,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - **IA na Batalha**: avançar para o leste e atacar o inimigo mais próximo dentro do raio de detecção. Arqueiros e monges ficam atrás da linha de frente.
 - **Escudo**: vida extra temporária de uma tropa.
   - Nasce da cura que sobra numa tropa de vida cheia quando o Decreto Égide está ativo, até metade da vida máxima por Égide.
-  - Absorve dano antes da vida, depois das reduções (Guarda real, Muralha de escudos, bloqueio dos Escudeiros). Vale para golpes e para a explosão da Onda Vingativa.
+  - Absorve dano antes da vida, depois das reduções (Guarda real, Muralha de escudos, bloqueio dos Escudeiros). Vale para golpes, para a explosão da flecha da Caçadora e para a da Onda Vingativa.
   - Some no fim da Batalha. A tropa que volta pelo Cemitério ou pela Legião volta sem Escudo.
   - A Fortaleza de ferro devolve dano também do golpe que o Escudo absorveu.
   - Conta como cura: a cura do monge (inclusive a Cura em área), a regeneração do Altar, o pulso da Catedral, a cura dos Mártires e do Relicário e o Poder Cura divina. Com a Égide, essas curas alcançam também tropas de vida cheia, com os feridos na frente.
@@ -264,7 +264,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - As rodadas 5 e 10 são de elite, as rodadas 6 e 11 são de respiro, e a 14 é um alívio antes do chefe.
 - No Reinado, a rodada seguinte à morte de um chefe é de respiro, o próximo chefe vem no primeiro múltiplo de 5 a pelo menos 3 rodadas da queda (caiu na 17, vem na 20; caiu na 18 ou 19, vem na 25), e não há elites.
 - A vida dos inimigos cresce por rodada. Da rodada 16 em diante, o orçamento cresce 8% por rodada, de forma composta, e a vida cresce cada vez mais rápido: 1,1 elevado a n × (1 + n ÷ 10), com n rodadas depois da 15 (×1,11 na 16, ×2 na 20, ×6,7 na 25, ×36 na 30). A Onda entra inteira de uma vez.
-- Nenhuma Onda passa de 250 inimigos, contando o Chefe e as unidades extras do Brasão. O que o orçamento compraria além disso vira vida e dano para todos, Chefe inclusive: com o dobro do orçamento, são 250 inimigos com o dobro de vida e de dano. Ouro por abate e Vazamento crescem na mesma proporção, e a composição se mantém. A prévia e a carta do Espólio mostram "Reforçados: +X% de vida e dano".
+- Nenhuma Onda passa de 250 inimigos, contando o Chefe e as unidades extras do Brasão. O que o orçamento compraria além disso vira vida e dano para todos, Chefe inclusive: com o dobro do orçamento, são 250 inimigos com o dobro de vida e de dano. Ouro por abate e Vazamento crescem na mesma proporção, e a composição se mantém. A prévia e a carta do Espólio mostram a **Força extra**: "Força extra: +X% de vida e dano".
 
 | Facção | Composição | Prêmio típico na escolha |
 |---|---|---|
@@ -279,7 +279,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 |---|---|---|---|---|
 | O Conquistador | Lanceiro | Vermelho, 1,6× | 18× e 2,2× | Com 50% da vida ou menos, fica furioso até o fim da Batalha: +50% de cadência e +30% de velocidade. Numa revanche já abaixo disso, começa furioso. |
 | O Guardião | Guerreiro | Azul-claro, 1,9× | 14× e 2,2× | Recebe metade do dano de qualquer fonte, inclusive Poderes e explosões, com ao menos 1 inimigo da escolta vivo a até 3 tiles. Sem escolta por perto, dano cheio. |
-| A Caçadora | Arqueiro | Verde, 1,8× | 110× e 10× | Mira arqueiros e monges, mesmo com outras tropas mais perto; sem Retaguarda, ataca as outras. Só vai ao castelo sem tropas de pé. A flecha causa o dano cheio também às tropas a até 1,25 tile do alvo. |
+| A Caçadora | Arqueiro | Verde, 1,8× | 110× e 10× | Mira arqueiros e monges, mesmo com outras tropas mais perto; sem Retaguarda, ataca as outras. Só vai ao castelo sem tropas de pé. A flecha causa o dano cheio também às tropas a até 1,25 tile do alvo. Escudo, bloqueio e reduções valem para todas elas. |
 | O Profeta | Monge | Dourado, 1,8× | 100× e não ataca | Cura como um monge. A cada 10 s depois do Grito, chama 8 inimigos comuns da rodada, até 6 vezes por Batalha. |
 
 Vida e dano multiplicam os da unidade comum, antes do crescimento por rodada.
@@ -326,7 +326,8 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - a Reserva à esquerda da Mão, num quadro com o nome e um ou dois espaços;
   - quando a Mão e a Reserva não cabem na largura da tela, as cartas encolhem juntas; a maior Mão tem 6 cartas (3, Corte, Cálice e Lendária) ao lado de 2 espaços;
   - arrastar ou clicar para posicionar, com a Área de influência destacada no Tabuleiro;
-  - botões "Trocar Mão (preço)" e "Batalhar".
+  - botões "Trocar Mão (preço)" e "Batalhar";
+  - Poderes numa grade 2×2 entre o Tabuleiro e a prévia da Onda, sem cobrir a prévia, a Mão nem o maior Tabuleiro.
 - **Batalha**: Poderes embaixo à direita e velocidade 1×/2×/4×.
 - **Espólio**:
   - ouro ganho, separado por fonte;

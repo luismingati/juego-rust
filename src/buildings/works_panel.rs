@@ -9,34 +9,28 @@ use crate::core::grid::{footprint_rect, tile_center};
 use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::ui::action_panel::{
-    ActionPanel, ActionPanelSet, ActionPressed, PanelAction, PanelContent, action_panel,
+    ActionPanel, ActionPanelSet, ActionPressed, OpenPanel, PanelAction, PanelCommand, PanelContent,
+    action_panel, close_stale_panel,
 };
-use crate::ui::construction_panel::OpenConstruction;
-use crate::ui::move_view::{Cursor, MoveGrab, PlanningHands, grab_and_drop};
-use crate::ui::pointer::{FallbackCursor, PauseInput, PointerOverUi, WorldInput, take_cancel};
+use crate::ui::move_view::{Cursor, PlanningHands, grab_and_drop};
+use crate::ui::pointer::{FallbackCursor, PointerOverUi, WorldInput};
 use crate::world::map::{CASTLE_TILE, Footprint, TILE};
 
 pub struct WorksPanelPlugin;
 
 impl Plugin for WorksPanelPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<OpenWorks>()
-            .add_observer(press_work)
+        app.add_observer(press_work)
             .add_systems(Startup, spawn_works_panel)
             .add_systems(
                 Update,
-                (
-                    close_with_cancel.before(PauseInput),
-                    open_on_castle.after(grab_and_drop),
-                )
-                    .chain()
-                    .before(WorldInput),
+                open_on_castle.after(grab_and_drop).before(WorldInput),
             )
             .add_systems(
                 Update,
-                (close_stale_works, fill_works_panel.before(ActionPanelSet))
-                    .chain()
-                    .after(WorldInput),
+                fill_works_panel
+                    .after(close_stale_panel)
+                    .before(ActionPanelSet),
             );
         if std::env::var("JUEGO_SCREENSHOT").is_ok()
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("works")
@@ -45,9 +39,6 @@ impl Plugin for WorksPanelPlugin {
         }
     }
 }
-
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct OpenWorks(pub bool);
 
 #[derive(Component)]
 struct WorksPanel;
@@ -80,6 +71,7 @@ fn work_action(
         _ => format!("{gain}\nCompradas: {bought}"),
     };
     PanelAction {
+        command: PanelCommand::Buy(work),
         label,
         detail,
         obstacle: validate_work(bought, gold, terms)
@@ -108,23 +100,13 @@ fn spawn_works_panel(mut commands: Commands) {
     commands.spawn((Name::new("WorksPanel"), WorksPanel, action_panel()));
 }
 
-fn close_with_cancel(
-    mut mouse: ResMut<ButtonInput<MouseButton>>,
-    mut keys: ResMut<ButtonInput<KeyCode>>,
-    mut open: ResMut<OpenWorks>,
-) {
-    if open.0 && take_cancel(&mut mouse, &mut keys) {
-        open.0 = false;
-    }
-}
-
 fn open_on_castle(
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     over_ui: Res<PointerOverUi>,
     hands: PlanningHands,
     cursor: Cursor,
     buildings: Query<(&Building, &Footprint)>,
-    mut open: ResMut<OpenWorks>,
+    mut open: ResMut<OpenPanel>,
 ) {
     if !hands.free() || over_ui.0 || !mouse.just_pressed(MouseButton::Left) {
         return;
@@ -134,25 +116,14 @@ fn open_on_castle(
             building.kind == BuildingKind::Castle && castle_click_area(footprint).contains(at)
         })
     });
-    open.set_if_neq(OpenWorks(on_castle));
     if on_castle {
+        *open = OpenPanel::Works;
         mouse.clear_just_pressed(MouseButton::Left);
     }
 }
 
-fn close_stale_works(
-    hands: PlanningHands,
-    construction: Res<OpenConstruction>,
-    grab: Res<MoveGrab>,
-    mut open: ResMut<OpenWorks>,
-) {
-    if open.0 && (!hands.free() || construction.0.is_some() || grab.from.is_some()) {
-        open.0 = false;
-    }
-}
-
 fn fill_works_panel(
-    open: Res<OpenWorks>,
+    open: Res<OpenPanel>,
     works: Res<Works>,
     treasury: Res<Treasury>,
     balance: Res<Balance>,
@@ -162,7 +133,7 @@ fn fill_works_panel(
 ) {
     let content = buildings
         .iter()
-        .find(|(building, _)| open.0 && building.kind == BuildingKind::Castle)
+        .find(|(building, _)| *open == OpenPanel::Works && building.kind == BuildingKind::Castle)
         .map(|(_, footprint)| {
             let anchor = footprint_rect(footprint).max;
             works_content(anchor, &works, treasury.gold, &balance, &loadout)
@@ -170,16 +141,9 @@ fn fill_works_panel(
     panel.set_if_neq(ActionPanel(content));
 }
 
-fn press_work(
-    pressed: On<ActionPressed>,
-    panels: Query<(), With<WorksPanel>>,
-    mut purchases: MessageWriter<BuyWork>,
-) {
-    if !panels.contains(pressed.panel) {
-        return;
-    }
-    if let Some(work) = Work::ALL.get(pressed.index) {
-        purchases.write(BuyWork(*work));
+fn press_work(pressed: On<ActionPressed>, mut purchases: MessageWriter<BuyWork>) {
+    if let PanelCommand::Buy(work) = pressed.0 {
+        purchases.write(BuyWork(work));
     }
 }
 

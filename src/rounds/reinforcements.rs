@@ -7,7 +7,7 @@ use crate::game::GameSet;
 use crate::rounds::bosses::Boss;
 use crate::rounds::traits::WaveTraits;
 use crate::rounds::waves::{EnemySpec, WaveBalance, composition_weights};
-use crate::rounds::{Empowered, WaveArrived, WaveEnemy, WaveSchedule, spawn_wave_enemies};
+use crate::rounds::{WaveArrived, WaveEnemy, WaveSchedule, spawn_wave_enemies};
 use crate::units::Faction;
 use crate::units::battle_cry::battle_unleashed;
 use crate::units::combat::Health;
@@ -139,10 +139,9 @@ fn call_reinforcements(
             enemy.round,
             &units,
         );
+        reinforcements.empower(&mut commands, schedule.empowerment());
         for (entity, _) in &reinforcements.enemies {
-            commands
-                .entity(*entity)
-                .insert((Reinforcement, Empowered(schedule.empowerment())));
+            commands.entity(*entity).insert(Reinforcement);
         }
         arrived.write(reinforcements);
     }

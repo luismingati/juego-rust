@@ -6,13 +6,13 @@ use crate::board::levels::tower_damage_factor;
 use crate::board::specializations::TowerRank;
 use crate::buildings::tower::{TowerGun, tower_center};
 use crate::buildings::{Building, BuildingKind, founding_castle_health};
-use crate::cards::decree_choice::PlanningOrders;
 use crate::cards::reserve::Reserve;
 use crate::core::balance::Balance;
-use crate::economy::{Treasury, compound_price};
+use crate::economy::{CompoundPrice, Treasury};
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::RunPhase;
+use crate::rounds::decisions::PlanningOrders;
 use crate::units::combat::{AttackCooldown, Health};
 use crate::world::map::Footprint;
 
@@ -92,16 +92,14 @@ impl Works {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorkTerms {
-    pub base_price: u32,
-    pub price_growth: f32,
+    pub price: CompoundPrice,
     pub limit: Option<u32>,
 }
 
 impl WorkTerms {
     pub const fn once(price: u32) -> Self {
         Self {
-            base_price: price,
-            price_growth: 1.0,
+            price: CompoundPrice::fixed(price),
             limit: Some(1),
         }
     }
@@ -121,14 +119,18 @@ impl Default for WorkBalance {
     fn default() -> Self {
         Self {
             walls: WorkTerms {
-                base_price: 80,
-                price_growth: 1.4,
+                price: CompoundPrice {
+                    base: 80,
+                    growth: 1.4,
+                },
                 limit: None,
             },
             walls_health_share: 0.25,
             keep: WorkTerms {
-                base_price: 120,
-                price_growth: 1.4,
+                price: CompoundPrice {
+                    base: 120,
+                    growth: 1.4,
+                },
                 limit: None,
             },
             second_reserve: WorkTerms::once(150),
@@ -165,7 +167,7 @@ impl WorkRefusal {
 }
 
 pub fn work_price(bought: u32, terms: WorkTerms) -> u32 {
-    compound_price(terms.base_price, terms.price_growth, bought)
+    terms.price.after(bought)
 }
 
 pub fn work_completed(bought: u32, terms: WorkTerms) -> bool {

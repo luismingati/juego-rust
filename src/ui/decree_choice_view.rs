@@ -1,9 +1,9 @@
 use bevy::prelude::*;
 
-use crate::board::refinements::PendingDecision;
 use crate::cards::decree_choice::{ChooseDecree, DecreeChoice, FallenRival};
 use crate::cards::decrees::Decree;
 use crate::rounds::RunPhase;
+use crate::rounds::decisions::PendingDecision;
 use crate::ui::choice_view::{
     ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
     PendingChoice, offer_choice,

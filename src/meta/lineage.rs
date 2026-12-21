@@ -4,6 +4,7 @@ use crate::board::influence::UpgradeBoost;
 use crate::board::{ConstructionKind, Squad};
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
+use crate::core::text::percent;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::RunPhase;
@@ -192,10 +193,6 @@ impl LineageUnlock {
             Self::WinCrest(crest) => format!("Vença no Brasão {}.", crest_numeral(crest)),
         }
     }
-}
-
-fn percent(fraction: f32) -> u32 {
-    (fraction * 100.0).round() as u32
 }
 
 pub fn crest_numeral(crest: u8) -> &'static str {

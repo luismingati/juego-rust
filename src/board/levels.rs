@@ -1,5 +1,4 @@
 use crate::board::legendaries::LegendaryBalance;
-use crate::cards::decree_choice::PlanningOrders;
 use bevy::prelude::*;
 
 use crate::board::raising::RaiseBalance;
@@ -8,6 +7,7 @@ use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
+use crate::rounds::decisions::{Decisions, PendingDecision, PlanningOrders};
 use crate::world::map::TILE;
 
 pub struct LevelsPlugin;
@@ -137,6 +137,17 @@ pub enum MoveRefusal {
     NothingToMove,
     SameLot,
     OutsideBoard,
+}
+
+impl MoveRefusal {
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::NotEnoughGold => "Ouro insuficiente",
+            Self::NothingToMove => "Não há construção neste Lote",
+            Self::SameLot => "A construção já está neste Lote",
+            Self::OutsideBoard => "Fora do Tabuleiro",
+        }
+    }
 }
 
 pub fn validate_move(
@@ -299,6 +310,7 @@ pub struct MoveConstruction {
 }
 
 fn choose_specializations(
+    decisions: Decisions,
     mut requests: MessageReader<ChooseSpecialization>,
     mut board: ResMut<Board>,
 ) {
@@ -307,6 +319,9 @@ fn choose_specializations(
         specialization,
     } in requests.read()
     {
+        if decisions.next(&board) != Some(PendingDecision::Specialization) {
+            continue;
+        }
         let chosen = board
             .construction(lot)
             .and_then(|current| specialize(current, specialization));
@@ -334,6 +349,7 @@ fn move_constructions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::refinements::{ChooseRefinement, pending_refinement};
     use crate::board::{STARTING_SIZE, raised};
     use crate::cards::CardId;
     use crate::cards::hand::{Hand, PlayCard};
@@ -513,6 +529,14 @@ mod tests {
         let (lot, construction) = pending_specialization(&board).unwrap();
         assert_eq!(lot, center);
         assert_eq!(construction.kind, ConstructionKind::Barracks);
+        let (_, _, offered) = pending_refinement(&board).unwrap();
+        send(
+            &mut sim,
+            ChooseRefinement {
+                lot,
+                refinement: offered[0],
+            },
+        );
         send(
             &mut sim,
             ChooseSpecialization {

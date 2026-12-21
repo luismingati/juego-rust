@@ -102,13 +102,13 @@ fn choose_trait(
 mod tests {
     use super::*;
     use crate::board::levels::{ChooseSpecialization, Specialization};
-    use crate::board::refinements::{PendingDecision, pending_decision};
     use crate::board::{Board, Construction, ConstructionKind, Lot};
     use crate::cards::decree_choice::{ChooseDecree, DecreeChoice, FallenRival};
     use crate::cards::decrees::Decrees;
     use crate::cards::hand::{Hand, RerollHand};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::rounds::decisions::{PendingDecision, pending_decision};
     use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
     use crate::rounds::reign::{EndReign, KeepReigning};
     use crate::rounds::waves::{WavePlan, wave_preview};
@@ -138,11 +138,7 @@ mod tests {
     }
 
     fn pending(sim: &Sim) -> Option<PendingDecision> {
-        pending_decision(
-            &sim.resource::<Board>(),
-            &sim.resource::<TraitChoice>(),
-            &sim.resource::<DecreeChoice>(),
-        )
+        pending_decision(sim.world())
     }
 
     fn bearers(sim: &mut Sim) -> Vec<(WaveEnemy, WaveTraits)> {

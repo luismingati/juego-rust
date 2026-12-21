@@ -15,15 +15,15 @@ use crate::game::GameSet;
 use crate::rounds::WaveEnemy;
 use crate::rounds::traits::WaveTraits;
 use crate::units::combat::{
-    AttackCooldown, CombatStep, DamageScale, Health, LastAttacker, Strike, Swing, are_enemies,
-    despawn_dead, in_range,
+    AttackCooldown, CombatStep, DamageScale, Defenses, Health, LastAttacker, Strike, Swing,
+    are_enemies, despawn_dead, in_range,
 };
-use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, guarded_damage, withstood};
+use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, withstood};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
 use crate::units::kills::{EnemyKilled, credit_kills};
 use crate::units::role::Role;
 use crate::units::runner::RunnerHunter;
-use crate::units::shield::Shield;
+use crate::units::shield::{Shield, ShieldBroken, queue_retributions};
 use crate::units::troops::{
     Healed, Projectile, TroopHealing, in_sweep, splash_victims, sweep_victims,
 };
@@ -62,7 +62,8 @@ impl Plugin for SpecializationsPlugin {
             )
                 .chain()
                 .in_set(GameSet::Combat)
-                .after(CombatStep::Apply),
+                .after(CombatStep::Apply)
+                .before(queue_retributions),
         )
         .add_systems(
             FixedUpdate,
@@ -425,25 +426,14 @@ fn extend_spears(
     strikes.write_batch(hits);
 }
 
-type Victims<'w, 's> = Query<
-    'w,
-    's,
-    (
-        Entity,
-        &'static Team,
-        &'static Transform,
-        &'static mut Health,
-        Option<&'static DamageGuard>,
-        Option<&'static ArrowGuard>,
-    ),
-    With<Unit>,
->;
+type Victims<'w, 's> =
+    Query<'w, 's, (Entity, &'static Team, &'static Transform, Defenses), With<Unit>>;
 
 fn living_enemies(victims: &Victims, team: Team, except: Entity) -> Vec<(Entity, Vec2)> {
     victims
         .iter()
-        .filter(|(entity, other, _, health, ..)| {
-            *entity != except && are_enemies(team, **other) && !health.is_dead()
+        .filter(|(entity, other, _, defenses)| {
+            *entity != except && are_enemies(team, **other) && !defenses.health.is_dead()
         })
         .map(|(entity, _, t, ..)| (entity, t.translation.truncate()))
         .collect()
@@ -455,11 +445,12 @@ fn wound(
     attackers: &Attackers,
     attacker: Entity,
     hits: &[(Entity, f32)],
+    broken: &mut MessageWriter<ShieldBroken>,
 ) {
     let source = attackers.source(attacker);
     for &(victim, damage) in hits {
-        if let Ok((_, _, _, mut health, guard, arrow_guard)) = victims.get_mut(victim) {
-            health.current -= guarded_damage(damage, source, guard, arrow_guard);
+        if let Ok((.., mut defenses)) = victims.get_mut(victim) {
+            defenses.suffer(victim, damage, source, broken);
             commands.entity(victim).insert(LastAttacker(attacker));
         }
     }
@@ -478,6 +469,7 @@ fn burn_around_hits(
     shooters: Query<(&Team, &SplashShots)>,
     attackers: Attackers,
     mut victims: Victims,
+    mut broken: MessageWriter<ShieldBroken>,
 ) {
     for strike in strikes.read() {
         let Ok((team, splash)) = shooters.get(strike.attacker) else {
@@ -497,6 +489,7 @@ fn burn_around_hits(
             &attackers,
             strike.attacker,
             &hits,
+            &mut broken,
         );
     }
 }
@@ -507,6 +500,7 @@ fn pierce_behind_hits(
     shooters: Query<(&Team, &Transform, &PiercingShots)>,
     attackers: Attackers,
     mut victims: Victims,
+    mut broken: MessageWriter<ShieldBroken>,
 ) {
     for strike in strikes.read() {
         let Ok((team, shooter, pierce)) = shooters.get(strike.attacker) else {
@@ -528,6 +522,7 @@ fn pierce_behind_hits(
             &attackers,
             strike.attacker,
             &hits,
+            &mut broken,
         );
     }
 }

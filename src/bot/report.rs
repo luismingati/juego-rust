@@ -461,10 +461,16 @@ fn render_bosses(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn name_without_article(boss: Boss) -> &'static str {
+    let name = boss.name();
+    name.split_once(' ').map_or(name, |(_, bare)| bare)
+}
+
 fn render_arrival_bands(text: &mut String, report: &PolicyReport) {
+    let bosses = Boss::ALL.map(name_without_article).join(", ");
     let _ = writeln!(
         text,
-        "\nQuedas por chegada em cada faixa de rodadas (Conquistador, Guardião, Caçadora, Profeta):"
+        "\nQuedas por chegada em cada faixa de rodadas ({bosses}):"
     );
     for band in &report.arrival_bands {
         let _ = write!(
@@ -912,6 +918,7 @@ mod tests {
         assert!(text.contains("Batalhas que chegaram à Exaustão: 0/5"));
         assert!(text.contains("Rodada de derrota sem Vitória"));
         assert!(text.contains("Rodada de queda no Reinado"));
+        assert!(text.contains("(Conquistador, Guardião, Caçadora, Profeta):"));
         assert!(Boss::ALL.iter().all(|boss| text.contains(boss.name())));
         assert!(Work::ALL.iter().all(|work| text.contains(work.name())));
         assert!(text.contains("Vida do castelo e ouro guardado ao Batalhar"));

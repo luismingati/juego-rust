@@ -3,11 +3,12 @@ use bevy::prelude::*;
 use crate::board::levels::awaits_specialization;
 use crate::board::refinements::RefinementSlot;
 use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL};
-use crate::cards::decree_choice::PlanningOrders;
 use crate::core::balance::Balance;
-use crate::economy::{Treasury, compound_price};
+use crate::core::text::percent;
+use crate::economy::{CompoundPrice, Treasury};
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
+use crate::rounds::decisions::PlanningOrders;
 
 pub struct RaisingPlugin;
 
@@ -29,16 +30,17 @@ pub struct RaiseConstruction {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RaiseBalance {
-    pub base_price: u32,
-    pub price_growth: f32,
+    pub price: CompoundPrice,
     pub growth: f32,
 }
 
 impl Default for RaiseBalance {
     fn default() -> Self {
         Self {
-            base_price: 100,
-            price_growth: 1.35,
+            price: CompoundPrice {
+                base: 100,
+                growth: 1.35,
+            },
             growth: 1.25,
         }
     }
@@ -71,7 +73,7 @@ impl RaiseRefusal {
 
 pub fn raise_price(level: u8, balance: &RaiseBalance) -> u32 {
     let paid_levels = u32::from(level.saturating_sub(MAX_CARD_LEVEL));
-    compound_price(balance.base_price, balance.price_growth, paid_levels)
+    balance.price.after(paid_levels)
 }
 
 pub fn raise_refusal(construction: Construction) -> Option<RaiseRefusal> {
@@ -110,8 +112,7 @@ pub fn validate_raise(
 }
 
 pub fn raise_gain(kind: ConstructionKind, balance: &Balance) -> String {
-    let growth = balance.constructions.raising.growth - 1.0;
-    let percent = (growth * 100.0).round() as i32;
+    let percent = percent(balance.constructions.raising.growth - 1.0);
     match kind {
         ConstructionKind::Barracks | ConstructionKind::Lancery | ConstructionKind::Archery => {
             format!("+{percent}% de vida e dano das tropas")

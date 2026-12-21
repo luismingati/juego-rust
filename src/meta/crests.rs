@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::core::text::percent;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::RunPhase;
@@ -114,10 +115,6 @@ pub fn roman(level: u32) -> &'static str {
         5 => "V",
         _ => "",
     }
-}
-
-fn percent(fraction: f32) -> u32 {
-    (fraction * 100.0).round() as u32
 }
 
 pub fn crest_rule_line(crest: u32, balance: &CrestBalance) -> String {

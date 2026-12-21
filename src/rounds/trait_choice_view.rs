@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 
-use crate::board::refinements::PendingDecision;
 use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
+use crate::rounds::decisions::PendingDecision;
 use crate::rounds::trait_choice::{ChooseTrait, TraitChoice};
 use crate::rounds::traits::TraitBalance;
 use crate::ui::choice_view::{

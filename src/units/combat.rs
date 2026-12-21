@@ -1,3 +1,4 @@
+use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
@@ -10,7 +11,9 @@ use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
 use crate::units::appearance::{Appearance, AttackPose};
-use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, guarded_damage};
+use crate::units::damage_guard::{
+    ArrowGuard, Attackers, DamageGuard, DamageSource, guarded_damage,
+};
 use crate::units::decree_effects::{DecreeDamage, decree_damage};
 use crate::units::exhaustion::UnitWithered;
 use crate::units::fx_budget::{DEATH_PRIORITY, ImpactFx, admit_impacts};
@@ -283,29 +286,44 @@ fn deliver_melee(mut swings: MessageReader<Swing>, mut strikes: MessageWriter<St
     strikes.write_batch(hits);
 }
 
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub struct Defenses {
+    pub health: &'static mut Health,
+    shield: Option<&'static mut Shield>,
+    guard: Option<&'static DamageGuard>,
+    arrow_guard: Option<&'static ArrowGuard>,
+    block: Option<&'static DamageBlock>,
+}
+
+impl DefensesItem<'_, '_> {
+    pub fn suffer(
+        &mut self,
+        victim: Entity,
+        damage: f32,
+        source: DamageSource,
+        broken: &mut MessageWriter<ShieldBroken>,
+    ) {
+        let guarded = guarded_damage(damage, source, self.guard, self.arrow_guard);
+        let received = unblocked(guarded, self.block);
+        self.health.current -= match &mut self.shield {
+            Some(shield) => shield_blow(victim, shield, received, broken),
+            None => received,
+        };
+    }
+}
+
 pub fn apply_strikes(
     mut commands: Commands,
     mut strikes: MessageReader<Strike>,
     attackers: Attackers,
-    mut healths: Query<(
-        &mut Health,
-        Option<&mut Shield>,
-        Option<&DamageGuard>,
-        Option<&ArrowGuard>,
-        Option<&DamageBlock>,
-    )>,
+    mut victims: Query<Defenses>,
     mut broken: MessageWriter<ShieldBroken>,
 ) {
     for strike in strikes.read() {
-        if let Ok((mut health, shield, guard, arrow_guard, block)) = healths.get_mut(strike.target)
-        {
+        if let Ok(mut victim) = victims.get_mut(strike.target) {
             let source = attackers.source(strike.attacker);
-            let guarded = guarded_damage(strike.damage, source, guard, arrow_guard);
-            let received = unblocked(guarded, block);
-            health.current -= match shield {
-                Some(mut shield) => shield_blow(strike.target, &mut shield, received, &mut broken),
-                None => received,
-            };
+            victim.suffer(strike.target, strike.damage, source, &mut broken);
             commands
                 .entity(strike.target)
                 .insert(LastAttacker(strike.attacker));

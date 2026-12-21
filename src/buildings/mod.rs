@@ -15,6 +15,7 @@ use crate::world::sprites::YSort;
 pub mod destruction;
 pub mod tower;
 pub mod works;
+pub mod works_panel;
 
 pub struct BuildingsPlugin;
 
@@ -35,7 +36,10 @@ pub struct BuildingsViewPlugin;
 impl Plugin for BuildingsViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Update, attach_building_sprites);
-        app.add_plugins(destruction::DestructionViewPlugin);
+        app.add_plugins((
+            destruction::DestructionViewPlugin,
+            works_panel::WorksPanelPlugin,
+        ));
     }
 }
 

@@ -1,11 +1,9 @@
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
-use crate::board::refinements::pending_decision;
 use crate::board::{Board, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
-use crate::cards::decree_choice::DecreeChoice;
 use crate::cards::decrees::Decrees;
 use crate::cards::powers::UsePower;
 use crate::core::balance::Balance;
@@ -19,11 +17,11 @@ use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
 use crate::rounds::calendar::{BossHistory, calendar};
+use crate::rounds::decisions::Decisions;
 use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::reign::VictoryWon;
 use crate::rounds::restart::RunSetup;
 use crate::rounds::speed::FinalBlow;
-use crate::rounds::trait_choice::TraitChoice;
 use crate::rounds::traits::{PermanentTraits, WaveTraits};
 use crate::rounds::waves::{
     EnemySpec, WaveBalance, WavePlan, enemy_faction, enemy_modifiers, enemy_points, plan_wave,
@@ -36,14 +34,17 @@ use crate::world::map::walkable_rect;
 pub mod battle_report;
 pub mod bosses;
 pub mod calendar;
+pub mod decisions;
 pub mod enemy_choice;
 pub mod enemy_looks;
+pub mod permanent_traits_view;
 pub mod reign;
 pub mod reinforcements;
 pub mod restart;
 pub mod run_stats;
 pub mod speed;
 pub mod trait_choice;
+pub mod trait_choice_view;
 pub mod traits;
 pub mod waves;
 
@@ -127,7 +128,11 @@ pub struct RoundsViewPlugin;
 
 impl Plugin for RoundsViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(traits::TraitsViewPlugin);
+        app.add_plugins((
+            traits::TraitsViewPlugin,
+            trait_choice_view::TraitChoiceViewPlugin,
+            permanent_traits_view::PermanentTraitsViewPlugin,
+        ));
     }
 }
 
@@ -274,6 +279,14 @@ pub struct LeaveSpoils;
 pub struct WaveArrived {
     pub faction: Faction,
     pub enemies: Vec<(Entity, Vec2)>,
+}
+
+impl WaveArrived {
+    pub fn empower(&self, commands: &mut Commands, empowerment: f32) {
+        for (enemy, _) in &self.enemies {
+            commands.entity(*enemy).insert(Empowered(empowerment));
+        }
+    }
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -459,22 +472,13 @@ pub fn begin_spoils(
     round.spoils_left = rounds.spoils_secs;
 }
 
-pub fn battle_blocked(
-    board: &Board,
-    trait_choice: &TraitChoice,
-    decree_choice: &DecreeChoice,
-) -> bool {
-    pending_decision(board, trait_choice, decree_choice).is_some()
-}
-
 fn start_battle(
     mut requests: MessageReader<StartBattle>,
     board: Res<Board>,
-    trait_choice: Res<TraitChoice>,
-    decree_choice: Res<DecreeChoice>,
+    decisions: Decisions,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
-    if requests.read().count() > 0 && !battle_blocked(&board, &trait_choice, &decree_choice) {
+    if requests.read().count() > 0 && decisions.next(&board).is_none() {
         next.set(RunPhase::Battle);
     }
 }
@@ -521,9 +525,7 @@ fn release_wave(
         round.round,
         &plan.enemies,
     );
-    for (enemy, _) in &wave.enemies {
-        commands.entity(*enemy).insert(Empowered(plan.empowerment));
-    }
+    wave.empower(&mut commands, plan.empowerment);
     arrived.write(wave);
 }
 

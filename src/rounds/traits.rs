@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::board::influence::UpgradeBoost;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
+use crate::core::text::percent;
 use crate::game::GameSet;
 use crate::rounds::waves::WaveKind;
 use crate::units::Team;
@@ -121,10 +122,6 @@ impl WaveTrait {
     }
 }
 
-fn percent(fraction: f32) -> u32 {
-    (fraction * 100.0).round() as u32
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TraitBalance {
     pub armored_reduction: f32,
@@ -150,6 +147,12 @@ impl Default for TraitBalance {
     }
 }
 
+fn fill_free_slot(slots: &mut [Option<WaveTrait>], wave_trait: WaveTrait) {
+    if let Some(free) = slots.iter_mut().find(|slot| slot.is_none()) {
+        *free = Some(wave_trait);
+    }
+}
+
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PermanentTraits([Option<WaveTrait>; MAX_PERMANENT_TRAITS]);
 
@@ -157,11 +160,8 @@ impl PermanentTraits {
     pub const NONE: Self = Self([None; MAX_PERMANENT_TRAITS]);
 
     pub fn add(&mut self, wave_trait: WaveTrait) {
-        if self.has(wave_trait) {
-            return;
-        }
-        if let Some(free) = self.0.iter_mut().find(|slot| slot.is_none()) {
-            *free = Some(wave_trait);
+        if !self.has(wave_trait) {
+            fill_free_slot(&mut self.0, wave_trait);
         }
     }
 
@@ -207,11 +207,8 @@ impl WaveTraits {
     }
 
     pub fn with(mut self, wave_trait: WaveTrait) -> Self {
-        if self.has(wave_trait) {
-            return self;
-        }
-        if let Some(free) = self.drawn.iter_mut().find(|slot| slot.is_none()) {
-            *free = Some(wave_trait);
+        if !self.has(wave_trait) {
+            fill_free_slot(&mut self.drawn, wave_trait);
         }
         self
     }

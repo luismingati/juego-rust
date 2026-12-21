@@ -4,9 +4,10 @@ use crate::board::influence::UpgradeBoost;
 use crate::board::specializations::SplashShots;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
+use crate::core::text::percent;
 use crate::game::GameSet;
 use crate::rounds::reinforcements::ReinforcementCall;
-use crate::rounds::waves::EnemyModifiers;
+use crate::rounds::waves::{EnemyModifiers, EnemySpec};
 use crate::rounds::{WaveEnemy, scale_wave_enemies};
 use crate::units::UnitKind;
 use crate::units::ai::{RearguardHunter, think};
@@ -93,10 +94,6 @@ impl Boss {
             ),
         }
     }
-}
-
-fn percent(fraction: f32) -> u32 {
-    (fraction * 100.0).round() as u32
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -218,6 +215,16 @@ fn arm_huntress(
     }
 }
 
+pub fn has_escort_near(
+    center: Vec2,
+    wave: impl IntoIterator<Item = (EnemySpec, Health, Vec2)>,
+    reach: f32,
+) -> bool {
+    wave.into_iter().any(|(spec, health, at)| {
+        !spec.is_boss() && !health.is_dead() && in_range(center, at, reach)
+    })
+}
+
 fn shelter_guardian(
     mut commands: Commands,
     balance: Res<Balance>,
@@ -228,16 +235,11 @@ fn shelter_guardian(
         if enemy.spec.boss != Some(Boss::Guardian) {
             continue;
         }
+        let nearby = wave
+            .iter()
+            .map(|(_, other, at, health, _)| (other.spec, *health, at.translation.truncate()));
         let center = transform.translation.truncate();
-        let escorted = wave.iter().any(|(_, other, at, health, _)| {
-            !other.spec.is_boss()
-                && !health.is_dead()
-                && in_range(
-                    center,
-                    at.translation.truncate(),
-                    bosses.guardian_escort_reach,
-                )
-        });
+        let escorted = has_escort_near(center, nearby, bosses.guardian_escort_reach);
         if escorted && !sheltered {
             commands
                 .entity(entity)
@@ -251,7 +253,9 @@ fn shelter_guardian(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::specializations::DamageBlock;
     use crate::cards::CardId;
+    use crate::cards::decrees::{Decree, Decrees};
     use crate::cards::effects::PlayerCards;
     use crate::cards::powers::UsePower;
     use crate::core::grid::tile_center;
@@ -259,11 +263,11 @@ mod tests {
     use crate::economy::Treasury;
     use crate::rounds::calendar::BossHistory;
     use crate::rounds::run_stats::RunStats;
-    use crate::rounds::waves::EnemySpec;
     use crate::rounds::{RoundState, RunPhase, StartBattle, WaveSchedule};
     use crate::units::battle_cry::BattleStage;
     use crate::units::combat::{DamageScale, Strike, Swing, Target};
     use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
+    use crate::units::shield::Shield;
     use crate::units::{Team, Unit};
     use bevy::ecs::message::Messages;
 
@@ -449,6 +453,62 @@ mod tests {
         assert_eq!(hurt[2], 0.0);
     }
 
+    fn volley_on(
+        neighbor: impl FnOnce(&mut Sim, Entity),
+        bystander: Option<i32>,
+    ) -> (Sim, Entity, Entity, Option<Entity>) {
+        let (mut sim, boss, troops) =
+            huntress_facing(&[(UnitKind::Archer, 4), (UnitKind::Warrior, 3)]);
+        for troop in &troops {
+            sim.world_mut().entity_mut(*troop).insert(DamageScale(0.0));
+            left_with(&mut sim, *troop, 1.0);
+        }
+        let bystander = bystander.map(|gap| {
+            let at = ARENA - IVec2::X * gap + IVec2::Y;
+            let regular = EnemySpec::regular(UnitKind::Monk);
+            spawn_wave_enemy(&mut sim, regular, at)
+        });
+        neighbor(&mut sim, troops[1]);
+        sim.world_mut().entity_mut(boss).insert(DamageScale(4.0));
+        assert!(sim.run_until(4.0, |sim| loss(sim, troops[0]) > 0.0));
+        sim.step();
+        (sim, troops[0], troops[1], bystander)
+    }
+
+    #[test]
+    fn the_blast_of_the_huntress_hits_the_shield_of_a_neighbor_before_its_health() {
+        let shielded = |sim: &mut Sim, troop: Entity| {
+            sim.edit::<Shield>(troop, |shield| shield.amount = 10_000.0);
+        };
+        let (sim, target, neighbor, _) = volley_on(shielded, None);
+        assert_eq!(loss(&sim, neighbor), 0.0);
+        let absorbed = sim.get::<Shield>(neighbor).absorbed;
+        assert_eq!(absorbed, loss(&sim, target));
+    }
+
+    #[test]
+    fn the_blast_of_the_huntress_is_blocked_by_a_shieldbearer_neighbor() {
+        let blocking = |sim: &mut Sim, troop: Entity| {
+            sim.world_mut().entity_mut(troop).insert(DamageBlock(0.4));
+        };
+        let (sim, target, neighbor, _) = volley_on(blocking, None);
+        let ratio = loss(&sim, neighbor) / loss(&sim, target);
+        assert!((ratio - 0.6).abs() < 1e-3, "{ratio}");
+    }
+
+    #[test]
+    fn a_shield_broken_by_the_blast_of_the_huntress_triggers_retribution() {
+        let fragile = |sim: &mut Sim, troop: Entity| {
+            sim.world_mut()
+                .insert_resource(Decrees::with(&[Decree::Retribution]));
+            sim.edit::<Shield>(troop, |shield| shield.amount = 5.0);
+        };
+        let (mut sim, target, neighbor, bystander) = volley_on(fragile, Some(3));
+        assert!((loss(&sim, target) - loss(&sim, neighbor) - 5.0).abs() < 0.1);
+        sim.step();
+        assert_eq!(loss(&sim, bystander.expect("inimigo vizinho")), 5.0);
+    }
+
     #[test]
     fn only_the_huntress_is_no_besieger() {
         for boss in Boss::ALL {
@@ -460,6 +520,27 @@ mod tests {
     fn loss(sim: &Sim, unit: Entity) -> f32 {
         let health = sim.get::<Health>(unit);
         health.max - health.current
+    }
+
+    #[test]
+    fn the_escort_counts_only_alive_near_and_when_it_is_not_a_boss() {
+        let warrior = EnemySpec::regular(UnitKind::Warrior);
+        let alive = Health::full(10.0);
+        let dead = Health {
+            current: 0.0,
+            max: 10.0,
+        };
+        let near = Vec2::new(3.0, 0.0);
+        let escorted = |spec, health, at| has_escort_near(Vec2::ZERO, [(spec, health, at)], 3.0);
+        assert!(escorted(warrior, alive, near));
+        assert!(!escorted(warrior, alive, Vec2::new(3.1, 0.0)));
+        assert!(!escorted(warrior, dead, near));
+        assert!(!escorted(
+            EnemySpec::boss(Boss::Guardian),
+            alive,
+            Vec2::ZERO
+        ));
+        assert!(!has_escort_near(Vec2::ZERO, [], 3.0));
     }
 
     fn guardian_with_escort_at(gap: i32) -> (Sim, Entity, Entity) {

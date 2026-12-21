@@ -35,6 +35,8 @@ struct EntryArrow {
 const ICON_SIZE: f32 = 32.0;
 const SMALL_ICON_SIZE: f32 = 26.0;
 const PANEL_WIDTH: f32 = 310.0;
+const PANEL_RIGHT: f32 = 10.0;
+pub const PREVIEW_SPAN: f32 = PANEL_RIGHT + PANEL_WIDTH;
 const PANEL_TOP: f32 = TOP_BAR_HEIGHT + 4.0;
 const ARROW_PATH: &str = "Archer/Arrow.png";
 const ARROW_SCALE: f32 = 1.3;
@@ -138,7 +140,7 @@ pub fn announced_boss(highlight: Option<PreviewHighlight>) -> Option<Boss> {
 
 pub fn empowerment_label(empowerment: f32) -> Option<String> {
     let extra = ((empowerment - 1.0) * 100.0 - PERCENT_SLACK).ceil();
-    (extra > 0.0).then(|| format!("Reforçados: +{extra:.0}% de vida e dano"))
+    (extra > 0.0).then(|| format!("Força extra: +{extra:.0}% de vida e dano"))
 }
 
 pub fn trait_label(wave_trait: WaveTrait) -> String {
@@ -251,7 +253,7 @@ fn spawn_preview_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
             display: Display::None,
             position_type: PositionType::Absolute,
             top: Val::Px(PANEL_TOP),
-            right: Val::Px(10.0),
+            right: Val::Px(PANEL_RIGHT),
             width: Val::Px(PANEL_WIDTH),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(2.0),
@@ -540,11 +542,11 @@ mod tests {
         assert_eq!(empowerment_label(1.0), None);
         assert_eq!(
             empowerment_label(1.5).as_deref(),
-            Some("Reforçados: +50% de vida e dano")
+            Some("Força extra: +50% de vida e dano")
         );
         assert_eq!(
             empowerment_label(1.002).as_deref(),
-            Some("Reforçados: +1% de vida e dano")
+            Some("Força extra: +1% de vida e dano")
         );
     }
 
