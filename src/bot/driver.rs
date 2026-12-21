@@ -303,11 +303,11 @@ impl BotRun {
 
     fn expected_boss(&self) -> Option<BossBattle> {
         let plan = self.sim.world().resource::<WaveSchedule>().plan.as_ref()?;
-        let day = plan.calendar;
-        let boss = day.boss.filter(|_| day.kind.brings_a_boss())?;
+        let calendar = plan.calendar;
+        let boss = calendar.boss.filter(|_| calendar.kind.brings_a_boss())?;
         Some(BossBattle {
             boss,
-            rematch: day.kind == WaveKind::Rematch,
+            rematch: calendar.kind == WaveKind::Rematch,
             fell: false,
         })
     }

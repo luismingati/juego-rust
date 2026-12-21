@@ -154,9 +154,9 @@ pub struct PolicyReport {
     pub capped: Vec<u64>,
     pub defeats_by_round: BTreeMap<u32, u32>,
     pub reign_ends_by_round: BTreeMap<u32, u32>,
-    pub final_day: Spread,
-    pub reign_final_day: Spread,
-    pub past_distant_day: u32,
+    pub final_round: Spread,
+    pub reign_final_round: Spread,
+    pub past_distant_round: u32,
     pub reign_gold: Spread,
     pub bosses: Vec<BossTally>,
     pub exhaustion: ExhaustionTally,
@@ -205,7 +205,7 @@ fn spread(mut values: Vec<u32>) -> Spread {
     }
 }
 
-const DISTANT_DAY: u32 = 50;
+const DISTANT_ROUND: u32 = 50;
 
 pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
     let reigns: Vec<&RunRecord> = runs.iter().filter(|run| run.victory.is_some()).collect();
@@ -218,11 +218,11 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
         capped: seeds_ending(runs, RunEnding::Capped),
         defeats_by_round: falls_by_round(fallen_early),
         reign_ends_by_round: falls_by_round(reigns.iter().copied()),
-        final_day: spread(runs.iter().map(|run| run.final_round).collect()),
-        reign_final_day: spread(reigns.iter().map(|run| run.final_round).collect()),
-        past_distant_day: reigns
+        final_round: spread(runs.iter().map(|run| run.final_round).collect()),
+        reign_final_round: spread(reigns.iter().map(|run| run.final_round).collect()),
+        past_distant_round: reigns
             .iter()
-            .filter(|run| run.final_round > DISTANT_DAY)
+            .filter(|run| run.final_round > DISTANT_ROUND)
             .count() as u32,
         reign_gold: spread(
             reigns
@@ -430,19 +430,19 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
         report.capped.len(),
         report.capped
     );
-    render_spread(text, "Dia final, todas as runs", report.final_day);
+    render_spread(text, "Rodada final, todas as runs", report.final_round);
     render_spread(
         text,
-        "Dia final, só as que venceram",
-        report.reign_final_day,
+        "Rodada final, só as que venceram",
+        report.reign_final_round,
     );
     let _ = writeln!(
         text,
-        "Passaram do dia {DISTANT_DAY}: {} ({:.1}% das que venceram)",
-        report.past_distant_day,
-        ratio(report.past_distant_day, report.victories) * 100.0
+        "Passaram da rodada {DISTANT_ROUND}: {} ({:.1}% das que venceram)",
+        report.past_distant_round,
+        ratio(report.past_distant_round, report.victories) * 100.0
     );
-    render_spread(text, "Ouro parado por dia no Reinado", report.reign_gold);
+    render_spread(text, "Ouro parado por rodada no Reinado", report.reign_gold);
     let _ = writeln!(
         text,
         "Batalhas que chegaram à Exaustão: {}/{} ({:.2}%), em {} runs",
@@ -606,40 +606,40 @@ mod tests {
         assert!((report.mean_card_rate() - (2.0 / 3.0 + 0.0 + 1.0) / 3.0).abs() < 1e-6);
     }
 
-    fn reign(victory: u32, ending: RunEnding, days: Vec<RoundRecord>) -> RunRecord {
+    fn reign(victory: u32, ending: RunEnding, rounds: Vec<RoundRecord>) -> RunRecord {
         RunRecord {
             victory: Some(victory),
-            ..run(ending, days)
+            ..run(ending, rounds)
         }
     }
 
-    fn facing(day: RoundRecord, boss: Boss, rematch: bool, fell: bool) -> RoundRecord {
+    fn facing(record: RoundRecord, boss: Boss, rematch: bool, fell: bool) -> RoundRecord {
         RoundRecord {
             boss: Some(BossBattle {
                 boss,
                 rematch,
                 fell,
             }),
-            ..day
+            ..record
         }
     }
 
     #[test]
-    fn the_final_day_is_apart_from_the_victory_and_shows_mean_median_and_largest() {
-        let day = |number| vec![round(number, 100.0, 0)];
-        let mut capped = reign(15, RunEnding::Capped, day(60));
+    fn the_final_round_is_apart_from_the_victory_and_shows_mean_median_and_largest() {
+        let ending_at = |number| vec![round(number, 100.0, 0)];
+        let mut capped = reign(15, RunEnding::Capped, ending_at(60));
         capped.seed = 8;
         let runs = [
-            run(RunEnding::Fallen, day(5)),
-            reign(15, RunEnding::Fallen, day(20)),
-            reign(16, RunEnding::Fallen, day(25)),
+            run(RunEnding::Fallen, ending_at(5)),
+            reign(15, RunEnding::Fallen, ending_at(20)),
+            reign(16, RunEnding::Fallen, ending_at(25)),
             capped,
         ];
         let report = aggregate(Policy::Greedy, &runs);
         assert_eq!(report.victories, 3);
         assert_eq!(report.capped, [8]);
         assert_eq!(
-            report.final_day,
+            report.final_round,
             Spread {
                 count: 4,
                 mean: 27.5,
@@ -648,7 +648,7 @@ mod tests {
             }
         );
         assert_eq!(
-            report.reign_final_day,
+            report.reign_final_round,
             Spread {
                 count: 3,
                 mean: 35.0,
@@ -656,19 +656,19 @@ mod tests {
                 largest: 60,
             }
         );
-        assert_eq!(report.past_distant_day, 1);
+        assert_eq!(report.past_distant_round, 1);
     }
 
     #[test]
     fn the_idle_gold_of_the_reign_starts_after_the_victory() {
-        let days = vec![
+        let rounds = vec![
             round(15, 100.0, 900),
             round(16, 100.0, 10),
             round(17, 100.0, 30),
         ];
         let runs = [
-            reign(15, RunEnding::Fallen, days.clone()),
-            run(RunEnding::Fallen, days),
+            reign(15, RunEnding::Fallen, rounds.clone()),
+            run(RunEnding::Fallen, rounds),
         ];
         let gold = aggregate(Policy::Greedy, &runs).reign_gold;
         assert_eq!((gold.count, gold.mean, gold.largest), (2, 20.0, 30));
@@ -782,9 +782,9 @@ mod tests {
         assert!(text.contains("Vitórias: 1/4 (25.0%)"));
         assert!(text.contains("Travadas: 1 (seeds [9])"));
         assert!(text.contains("Teto de segurança: 0 (seeds [])"));
-        assert!(text.contains("Dia final, todas as runs: média 1.5, mediana 1.5, maior 2"));
-        assert!(text.contains("Dia final, só as que venceram: média 2.0, mediana 2.0, maior 2"));
-        assert!(text.contains("Ouro parado por dia no Reinado: média 30.0"));
+        assert!(text.contains("Rodada final, todas as runs: média 1.5, mediana 1.5, maior 2"));
+        assert!(text.contains("Rodada final, só as que venceram: média 2.0, mediana 2.0, maior 2"));
+        assert!(text.contains("Ouro parado por rodada no Reinado: média 30.0"));
         assert!(text.contains("Batalhas que chegaram à Exaustão: 0/5"));
         assert!(text.contains("Rodada de derrota sem Vitória"));
         assert!(text.contains("Rodada de queda no Reinado"));
