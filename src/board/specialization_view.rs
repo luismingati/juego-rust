@@ -8,8 +8,10 @@ use crate::board::view::construction_image_path;
 use crate::board::{Board, Construction, ConstructionKind, Lot};
 use crate::rounds::RunPhase;
 use crate::ui::choice_view::{
-    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceReveal, ChoiceScreenSet, PendingChoice,
+    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
+    PendingChoice, offer_choice,
 };
+use crate::ui::hand_view::CardArt;
 
 pub struct SpecializationViewPlugin;
 
@@ -66,7 +68,7 @@ pub fn specialization_offer(phase: RunPhase, board: &Board) -> Option<ChoiceOffe
             .map(|specialization| ChoiceOption {
                 name: specialization.name().into(),
                 text: specialization.text().into(),
-                art: construction_image_path(construction.kind),
+                art: CardArt::image(construction_image_path(construction.kind)),
             })
             .collect(),
     })
@@ -93,7 +95,11 @@ fn offer_specialization(
     if !board.is_changed() && !phase.is_changed() {
         return;
     }
-    pending.set_if_neq(PendingChoice(specialization_offer(*phase.get(), &board)));
+    offer_choice(
+        &mut pending,
+        ChoiceOrigin::Specialization,
+        specialization_offer(*phase.get(), &board),
+    );
 }
 
 fn pick_specialization(
@@ -102,8 +108,11 @@ fn pick_specialization(
     mut picks: MessageReader<ChoiceMade>,
     mut choices: MessageWriter<ChooseSpecialization>,
 ) {
-    for pick in picks.read() {
-        if let Some(choice) = picked_specialization(*phase.get(), &board, pick.option) {
+    let options = picks
+        .read()
+        .filter_map(|pick| pick.option_of(ChoiceOrigin::Specialization));
+    for option in options {
+        if let Some(choice) = picked_specialization(*phase.get(), &board, option) {
             choices.write(choice);
         }
     }

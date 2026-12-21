@@ -1,4 +1,6 @@
 pub mod board;
+#[cfg(any(test, feature = "sim"))]
+pub mod bot;
 pub mod buildings;
 pub mod cards;
 pub mod core;

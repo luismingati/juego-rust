@@ -28,10 +28,16 @@ pub enum Decree {
     Martyrs,
     Vanguard,
     Usury,
+    Aegis,
+    Retribution,
+    Bloodthirst,
+    MercyBlow,
+    Mercenaries,
+    Pay,
 }
 
 impl Decree {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 14;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -41,6 +47,12 @@ impl Decree {
         Self::Martyrs,
         Self::Vanguard,
         Self::Usury,
+        Self::Aegis,
+        Self::Retribution,
+        Self::Bloodthirst,
+        Self::MercyBlow,
+        Self::Mercenaries,
+        Self::Pay,
     ];
 
     pub fn card(self) -> CardId {
@@ -53,6 +65,12 @@ impl Decree {
             Self::Martyrs => CardId::Martyrs,
             Self::Vanguard => CardId::Vanguard,
             Self::Usury => CardId::Usury,
+            Self::Aegis => CardId::Aegis,
+            Self::Retribution => CardId::Retribution,
+            Self::Bloodthirst => CardId::Bloodthirst,
+            Self::MercyBlow => CardId::MercyBlow,
+            Self::Mercenaries => CardId::Mercenaries,
+            Self::Pay => CardId::Pay,
         }
     }
 
@@ -112,8 +130,10 @@ pub struct DecreeBalance {
     pub martyr_heal: f32,
     pub martyr_radius: f32,
     pub vanguard_health_bonus: f32,
-    pub base_interest_cap: u32,
     pub usury_interest_cap_bonus: u32,
+    pub aegis_shield_cap: f32,
+    pub retribution_damage: f32,
+    pub retribution_radius: f32,
 }
 
 impl Default for DecreeBalance {
@@ -130,14 +150,16 @@ impl Default for DecreeBalance {
             martyr_heal: 45.0,
             martyr_radius: 2.5 * TILE,
             vanguard_health_bonus: 1.0,
-            base_interest_cap: 5,
             usury_interest_cap_bonus: 5,
+            aegis_shield_cap: 0.5,
+            retribution_damage: 1.0,
+            retribution_radius: 1.6 * TILE,
         }
     }
 }
 
-pub fn interest_cap(decrees: &Decrees, balance: &DecreeBalance) -> u32 {
-    balance.base_interest_cap + decrees.count(Decree::Usury) * balance.usury_interest_cap_bonus
+pub fn usury_interest_cap(decrees: &Decrees, balance: &DecreeBalance) -> u32 {
+    decrees.count(Decree::Usury) * balance.usury_interest_cap_bonus
 }
 
 pub fn recruited(squad: Squad, decrees: &Decrees, balance: &DecreeBalance) -> Squad {
@@ -175,6 +197,14 @@ pub fn explosion_damage(decrees: &Decrees, balance: &DecreeBalance) -> f32 {
 
 pub fn martyr_heal(decrees: &Decrees, balance: &DecreeBalance) -> f32 {
     decrees.count(Decree::Martyrs) as f32 * balance.martyr_heal
+}
+
+pub fn aegis_cap(decrees: &Decrees, balance: &DecreeBalance) -> f32 {
+    decrees.count(Decree::Aegis) as f32 * balance.aegis_shield_cap
+}
+
+pub fn retribution_damage(absorbed: f32, decrees: &Decrees, balance: &DecreeBalance) -> f32 {
+    absorbed * decrees.count(Decree::Retribution) as f32 * balance.retribution_damage
 }
 
 pub fn decree_dealable(card: CardId) -> bool {
@@ -236,11 +266,11 @@ mod tests {
     #[test]
     fn usury_raises_the_interest_cap() {
         let b = balance();
-        assert_eq!(interest_cap(&Decrees::default(), &b), 5);
-        assert_eq!(interest_cap(&Decrees::with(&[Decree::Usury]), &b), 10);
+        assert_eq!(usury_interest_cap(&Decrees::default(), &b), 0);
+        assert_eq!(usury_interest_cap(&Decrees::with(&[Decree::Usury]), &b), 5);
         assert_eq!(
-            interest_cap(&Decrees::with(&[Decree::Usury, Decree::Usury]), &b),
-            15
+            usury_interest_cap(&Decrees::with(&[Decree::Usury, Decree::Usury]), &b),
+            10
         );
     }
 
@@ -367,6 +397,7 @@ mod tests {
         let kingdom = Kingdom {
             board: &board,
             collection: &collection,
+            decrees: &Decrees::default(),
             castle_wounded: true,
         };
         let pool = dealable_cards(&kingdom);
@@ -382,8 +413,8 @@ mod tests {
             .insert_resource(Decrees::with(&[Decree::Usury]));
         let balance = sim.resource::<Balance>().decrees;
         assert_eq!(
-            interest_cap(&decrees(&sim), &balance),
-            balance.base_interest_cap + balance.usury_interest_cap_bonus
+            usury_interest_cap(&decrees(&sim), &balance),
+            balance.usury_interest_cap_bonus
         );
     }
 
@@ -418,6 +449,7 @@ mod tests {
                 &grid,
                 &balance,
                 Faction::Red,
+                crate::rounds::traits::WaveTraits::NONE,
                 1,
                 &[EnemySpec::regular(UnitKind::Warrior)],
             );

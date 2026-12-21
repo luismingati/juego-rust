@@ -1,14 +1,17 @@
 use bevy::prelude::*;
 
+use crate::cards::decree_choice::PlanningOrders;
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::{CardPlayed, Hand};
 use crate::cards::{CardCollection, CardId, EffectValues, card_price, validate_replacement};
-use crate::core::balance::Balance;
+use crate::core::balance::{Balance, CardBalance};
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::{PlanningStarted, RunPhase};
 use crate::units::combat::Health;
-use crate::units::troops::healed;
+use crate::units::kills::{Blow, KillClaim, kill_credit, slain};
+use crate::units::shield::Shield;
+use crate::units::troops::TroopHealing;
 use crate::units::{Team, Unit};
 
 pub struct PowersPlugin;
@@ -192,7 +195,9 @@ fn use_powers(
     mut requests: MessageReader<UsePower>,
     cards: Res<PlayerCards>,
     mut charges: ResMut<PowerCharges>,
+    healing: Res<TroopHealing>,
     mut units: PowerTargets,
+    mut shields: Query<&mut Shield>,
     mut used: MessageWriter<PowerUsed>,
 ) {
     for &UsePower { slot, target } in requests.read() {
@@ -209,9 +214,17 @@ fn use_powers(
         let center = target.unwrap_or_default();
         match card {
             CardId::ArrowRain | CardId::Explosion => {
-                damage_enemies_in_area(&mut units, center, values.secondary, values.amount);
+                damage_enemies_in_area(
+                    &mut commands,
+                    &mut units,
+                    center,
+                    values.secondary,
+                    values.amount,
+                );
             }
-            CardId::DivineHeal => heal_allies_in_area(&mut units, center, values),
+            CardId::DivineHeal => {
+                heal_allies_in_area(&mut units, center, values, &healing, &mut shields)
+            }
             CardId::WarCry => rally_troops(&mut commands, &units, values),
             CardId::Wildfire => {
                 commands.spawn((
@@ -232,7 +245,7 @@ fn use_powers(
 
 fn replace_powers(
     balance: Res<Balance>,
-    mut requests: MessageReader<ReplacePower>,
+    mut requests: PlanningOrders<ReplacePower>,
     mut hand: ResMut<Hand>,
     mut cards: ResMut<PlayerCards>,
     mut treasury: ResMut<Treasury>,
@@ -246,36 +259,64 @@ fn replace_powers(
         let Some(card) = hand.card(slot_in_hand) else {
             continue;
         };
-        let allowed = validate_replacement(
-            card,
-            discard,
-            treasury.gold,
-            &cards.collection,
-            &balance.cards,
-        );
-        if allowed.is_err() {
+        if !replace_power(card, discard, &mut cards, &mut treasury, &balance.cards) {
             continue;
         }
-        cards.collection.replace_power(discard, card);
-        treasury.gold -= card_price(card, &balance.cards);
         hand.slots[slot_in_hand] = None;
         played.write(CardPlayed { card, lot: None });
     }
 }
 
-fn damage_enemies_in_area(units: &mut PowerTargets, center: Vec2, radius: f32, damage: f32) {
-    for (_, team, transform, mut health) in units.iter_mut() {
+pub(crate) fn replace_power(
+    card: CardId,
+    discard: usize,
+    cards: &mut PlayerCards,
+    treasury: &mut Treasury,
+    balance: &CardBalance,
+) -> bool {
+    let allowed = validate_replacement(card, discard, treasury.gold, &cards.collection, balance);
+    if allowed.is_err() {
+        return false;
+    }
+    cards.collection.replace_power(discard, card);
+    treasury.gold -= card_price(card, balance);
+    true
+}
+
+fn damage_enemies_in_area(
+    commands: &mut Commands,
+    units: &mut PowerTargets,
+    center: Vec2,
+    radius: f32,
+    damage: f32,
+) {
+    for (entity, team, transform, mut health) in units.iter_mut() {
         if *team == Team::Enemy && in_area(center, radius, transform.translation.truncate()) {
+            let before = *health;
             health.current -= damage;
+            if slain(before, *health) {
+                commands
+                    .entity(entity)
+                    .insert(KillClaim::new(kill_credit(Blow::Power)));
+            }
         }
     }
 }
 
-fn heal_allies_in_area(units: &mut PowerTargets, center: Vec2, values: EffectValues) {
-    for (_, team, transform, mut health) in units.iter_mut() {
+fn heal_allies_in_area(
+    units: &mut PowerTargets,
+    center: Vec2,
+    values: EffectValues,
+    healing: &TroopHealing,
+    shields: &mut Query<&mut Shield>,
+) {
+    for (entity, team, transform, mut health) in units.iter_mut() {
         let inside = in_area(center, values.secondary, transform.translation.truncate());
-        if *team == Team::Player && inside && health.is_wounded() {
-            *health = healed(*health, values.amount);
+        let Ok(mut shield) = shields.get_mut(entity) else {
+            continue;
+        };
+        if *team == Team::Player && inside && healing.reaches(*health, *shield) {
+            healing.mend(&mut health, &mut shield, values.amount);
         }
     }
 }
@@ -314,6 +355,7 @@ fn burn_wildfires(
     for (entity, mut fire, transform) in &mut fires {
         let burn = fire.damage_per_sec * dt.min(fire.remaining);
         damage_enemies_in_area(
+            &mut commands,
             &mut units,
             transform.translation.truncate(),
             fire.radius,
@@ -738,5 +780,26 @@ mod tests {
         sim.run_until(30.0, |sim| phase(sim) == RunPhase::Planning);
         assert_eq!(phase(&sim), RunPhase::Planning);
         assert_eq!(remaining(&sim, 0), 1);
+    }
+
+    fn shield_from_divine_heal(decrees: &[crate::cards::decrees::Decree]) -> f32 {
+        let mut sim = sim_with_powers(&[CardId::DivineHeal]);
+        sim.world_mut()
+            .insert_resource(crate::cards::decrees::Decrees::with(decrees));
+        let ally = sim.spawn_player(UnitKind::Warrior, ENEMY_TILE);
+        sim.edit::<Health>(ally, |h| *h = Health::full(1000.0));
+        sim.step();
+        use_power(&mut sim, 0, Some(tile_center(ENEMY_TILE)));
+        sim.get::<crate::units::shield::Shield>(ally).amount
+    }
+
+    #[test]
+    fn with_the_aegis_divine_heal_shields_the_full_troops_in_the_area() {
+        let heal = CardId::DivineHeal.def().values.amount;
+        assert_eq!(shield_from_divine_heal(&[]), 0.0);
+        assert_eq!(
+            shield_from_divine_heal(&[crate::cards::decrees::Decree::Aegis]),
+            heal
+        );
     }
 }

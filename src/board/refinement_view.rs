@@ -10,8 +10,10 @@ use crate::board::{Board, Construction, ConstructionKind, Lot};
 use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
 use crate::ui::choice_view::{
-    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceReveal, ChoiceScreenSet, PendingChoice,
+    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
+    PendingChoice, offer_choice,
 };
+use crate::ui::hand_view::CardArt;
 
 pub struct RefinementViewPlugin;
 
@@ -63,7 +65,7 @@ pub fn refinement_offer(
             .map(|refinement| ChoiceOption {
                 name: refinement.name().into(),
                 text: refinement_text(*refinement, construction.kind, balance),
-                art: construction_image_path(construction.kind),
+                art: CardArt::image(construction_image_path(construction.kind)),
             })
             .collect(),
     })
@@ -88,9 +90,11 @@ fn offer_refinement(
     if !board.is_changed() && !phase.is_changed() {
         return;
     }
-    if let Some(offer) = refinement_offer(*phase.get(), &board, &balance.board.refinements) {
-        pending.set_if_neq(PendingChoice(Some(offer)));
-    }
+    offer_choice(
+        &mut pending,
+        ChoiceOrigin::Refinement,
+        refinement_offer(*phase.get(), &board, &balance.board.refinements),
+    );
 }
 
 fn pick_refinement(
@@ -99,8 +103,11 @@ fn pick_refinement(
     mut picks: MessageReader<ChoiceMade>,
     mut choices: MessageWriter<ChooseRefinement>,
 ) {
-    for pick in picks.read() {
-        if let Some(choice) = picked_refinement(*phase.get(), &board, pick.option) {
+    let options = picks
+        .read()
+        .filter_map(|pick| pick.option_of(ChoiceOrigin::Refinement));
+    for option in options {
+        if let Some(choice) = picked_refinement(*phase.get(), &board, option) {
             choices.write(choice);
         }
     }

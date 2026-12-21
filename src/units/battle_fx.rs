@@ -74,9 +74,9 @@ struct DamagePopup {
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
-struct HitFlash {
-    remaining: f32,
-    restore: Color,
+pub struct HitFlash {
+    pub remaining: f32,
+    pub restore: Color,
 }
 
 pub fn damage_taken(seen: f32, current: f32) -> f32 {

@@ -29,7 +29,8 @@ Rodada = Planejamento → Batalha → Espólio
 - Sai uma Mão de 3 cartas.
 - O jogador joga quantas o ouro permitir.
 - Trocar a Mão custa ouro, e o preço sobe a cada troca na mesma rodada.
-- O botão "Batalhar" descarta o que sobrou e começa a Batalha.
+- A Reserva guarda 1 carta fora da Mão. Guardar é grátis. A carta fica lá entre as rodadas e é jogada em qualquer Planejamento pelo preço normal, pago ao jogar.
+- O botão "Batalhar" descarta o que sobrou na Mão e começa a Batalha. A Reserva não é descartada.
 - A prévia da Onda (facção, composição, chefe ou elite) fica visível o tempo todo.
 
 **Batalha** (automática)
@@ -43,9 +44,21 @@ Rodada = Planejamento → Batalha → Espólio
 
 **Espólio** (jogo pausado)
 - Ouro da rodada: renda fixa, abates e Juros (+1 a cada 10 guardados, com teto).
+- O teto de Juros é 5 + o número da rodada (6 na rodada 1, 20 na 15). Usura, o Cofre real do Mercado, a Casa da Moeda e a Bolsa do Usurário somam ao teto, o Pacto do Avarento dobra os Juros e o teto, e o Tesouro do Rei tira o teto.
 - Relatório da Batalha: dano causado e abates por construção.
-- Escolha do inimigo: 2 facções para a próxima rodada, cada uma com composição e prêmio.
+- Escolha do inimigo: as três facções (Vermelha, Amarela e Roxa, nessa ordem) para a próxima rodada, cada uma com composição, Traços e prêmio.
+  - Para a rodada 2, as três vêm sem Traço. Da rodada 3 à 8, as opções têm 0, 1 e 1 Traços; da 9 em diante, 0, 1 e 2. Qual facção recebe cada quantidade é sorteado, e os Traços de opções diferentes são diferentes.
+  - O prêmio vem do número de Traços: sem Traço, ouro pequeno (10 + 2 por rodada); com 1 Traço, um entre ouro maior (20 + 2 por rodada), carta Rara garantida na próxima Mão e reparo de 40% do castelo; com 2 Traços, um entre Decreto aleatório grátis e "Expandir território" grátis.
+  - Um prêmio que não pode ser entregue não entra no sorteio (reparo com o castelo inteiro, expansão com o Tabuleiro 5×5).
+  - O ouro é pago no Espólio da Onda escolhida. A Rara, o reparo, o Decreto e a expansão chegam no começo do Planejamento seguinte, antes da Onda escolhida. Se na entrega o prêmio não puder mais ser dado, vira o ouro maior. A Rara nunca ocupa o lugar de uma Lendária na Mão.
 - Nas rodadas 5 e 10 (elite) e 15 (chefe), a facção é fixa e não há escolha.
+
+**Escolha pós-elite**
+- Vencer a Onda de elite das rodadas 5 e 10 (eliminar a Onda; sobreviver só com Vazamento não conta) dá 1 Decreto grátis, escolhido entre 3.
+- Os 3 Decretos são diferentes entre si e podem repetir um que o jogador já tem: Decretos acumulam.
+- A escolha abre no Planejamento seguinte (rodadas 6 e 11), com as opções desvirando como a Mão, e a Batalha fica bloqueada até ela ser feita. O Decreto escolhido vale na hora.
+- As opções são sorteadas uma vez, ao vencer, e não mudam se a tela for reaberta.
+- Se houver também um Aprimoramento ou uma Especialização pendente, a tela mostra primeiro o Decreto, depois o Aprimoramento e por fim a Especialização.
 
 Matar o chefe dá vitória imediata.
 
@@ -94,11 +107,19 @@ Matar o chefe dá vitória imediata.
 | Guerreiro | Linha de frente; muita vida |
 | Lanceiro | Dano alto; golpe em linha |
 | Arqueiro | Longo alcance; flecha teleguiada |
-| Monge | Cura o aliado ferido mais próximo |
+| Monge | Cura o aliado ferido mais próximo; com a Égide, na falta de feridos, cura o aliado de vida cheia mais próximo |
 
 - As tropas não persistem: quem morre volta na próxima Batalha. O investimento permanente é o Tabuleiro.
 - **Atributos**: vida, dano, alcance, cadência e velocidade.
 - **IA na Batalha**: avançar para o leste e atacar o inimigo mais próximo dentro do raio de detecção. Arqueiros e monges ficam atrás da linha de frente.
+- **Escudo**: vida extra temporária de uma tropa.
+  - Nasce da cura que sobra numa tropa de vida cheia quando o Decreto Égide está ativo, até metade da vida máxima por Égide.
+  - Absorve dano antes da vida, depois das reduções (Guarda real, Muralha de escudos, bloqueio dos Escudeiros). Vale para golpes e para a explosão da Onda Vingativa.
+  - Some no fim da Batalha. A tropa que volta pelo Cemitério ou pela Legião volta sem Escudo.
+  - A Fortaleza de ferro devolve dano também do golpe que o Escudo absorveu.
+  - Conta como cura: a cura do monge (inclusive a Cura em área), a regeneração do Altar, o pulso da Catedral, a cura dos Mártires e do Relicário e o Poder Cura divina. Com a Égide, essas curas alcançam também tropas de vida cheia, com os feridos na frente.
+  - O bloqueio dos Escudeiros é redução de dano, não cura: não gera Escudo e a Onda Profana não o corta.
+  - A barra de vida aparece em tropas feridas ou com Escudo, com o Escudo num trecho claro na ponta.
 - **Limites dos assets**:
   - não há animação de morte nem de dano recebido;
   - o monge não tem animação de ataque;
@@ -131,12 +152,33 @@ Matar o chefe dá vitória imediata.
 - Aparece ao passar o mouse num Lote ocupado, com um pequeno atraso, no Planejamento e na Batalha. O clique continua servindo para Mover.
 - **Melhoria**: destaca a Área de influência, contorna as construções afetadas e mostra nome, formato, efeito e quantas construções afeta.
 - **Construção**: mostra nome, Nível, Aprimoramento, Especialização e Lendária. Lista os efeitos recebidos somados por atributo, com a origem de cada um (Melhorias e Decretos que mudam o Esquadrão ou a construção), e destaca no Tabuleiro os Lotes de origem. Decretos de economia ficam de fora.
+  - O total de Tropas é o que o Esquadrão ganha de fato ao sair: Alojamento, Aprimoramento, Recrutamento, Soldo e a Trombeta de Guerra, já dentro do teto de tropas vivas.
+  - Os bônus do ouro guardado (Mercenários, Soldo e Cofre-forte) aparecem com o ouro do momento no Planejamento e com o ouro medido no começo durante a Batalha.
+  - Com a Sede de sangue, mostra a cadência por abate e, durante a Batalha, a cadência acumulada pelos abates daquela construção; com os Troféus, mostra por quanto os abates contam.
 
 **Sorteio da Mão**
 - A raridade é sorteada por carta, com um contador de azar escondido que garante raras de tempos em tempos.
-- Cartas que combinam com o Tabuleiro atual pesam mais.
+- Uma construção que já está no Tabuleiro e ainda pode subir de nível pesa o dobro.
+- Cada carta pode ter a marca de um Arquétipo: Morte, Abate, Cura ou Ouro. A marca não aparece para o jogador.
+  - Morte: Pacto de sangue, Morte explosiva, Mártires e Cemitério.
+  - Abate: Espólio de guerra, Tesouraria, Sede de sangue, Troféus e Golpe de misericórdia.
+  - Cura: Monastério, Altar, Cura divina, Égide, Santuário e Retribuição.
+  - Ouro: Mercado, Usura, Mercenários, Cofre-forte e Soldo.
+- O jogador tem um Arquétipo quando tem uma carta dele: construção ou Melhoria no Tabuleiro, Decreto ativo ou Poder num espaço.
+- Cartas de um Arquétipo que o jogador tem pesam o dobro. Os dois pesos se multiplicam: um Monastério no Tabuleiro faz a carta Monastério pesar 4 vezes.
+- O peso de Arquétipo vale também para o Decreto de prêmio do Espólio e para as 3 opções de Decreto depois da Onda de elite.
+- O peso muda só a chance entre cartas da mesma raridade; a chance de cada raridade não muda.
 - Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia.
 - As raridades sorteadas são Comum, Incomum e Rara. A Lendária fica fora do sorteio e do contador de azar e só sai por Fusão (ver [ADR 0001](adr/0001-lendaria-so-por-fusao.md)).
+
+**Reserva**
+- Um espaço à esquerda da Mão guarda 1 carta. Começa vazia em toda run.
+- Para guardar, o jogador seleciona uma carta da Mão e clica na Reserva, ou seleciona a Reserva e clica na carta. Uma carta que não pode ser jogada agora também pode ser selecionada para guardar.
+- Com a Reserva cheia, as duas cartas trocam de lugar: a antiga volta para o espaço da Mão.
+- Trocar a Mão e começar a Batalha não mexem na Reserva.
+- A carta da Reserva segue as mesmas regras de uma carta da Mão: mesmo preço, mesmos Lotes válidos e, se for o 5º Poder, a mesma tela de descarte. Clicar nela a seleciona; com ela selecionada, clicar num Lote válido a joga, e um segundo clique joga a carta que não pede Lote.
+- Sem jogada válida, a carta continua na Reserva, apagada.
+- Qualquer carta pode ser guardada, inclusive a Lendária.
 
 **Revelação**
 - A Mão entra com as cartas viradas, que desviram uma a uma.
@@ -146,7 +188,7 @@ Matar o chefe dá vitória imediata.
 
 **Fusões e Lendárias**
 - Uma Fusão é uma receita de Ingredientes que o jogador já tem. Pelo menos um Ingrediente fica no Tabuleiro.
-- Ao completar os Ingredientes, a próxima Mão traz a Lendária garantida como uma 4ª carta. Ela continua na Mão se o jogador trocar a Mão. Se a Batalha começar sem ela ser jogada, passa a ter chance alta de voltar em cada Mão seguinte.
+- Ao completar os Ingredientes, a próxima Mão traz a Lendária garantida como uma 4ª carta. Ela continua na Mão se o jogador trocar a Mão. Se a Batalha começar sem ela ser jogada, passa a ter chance alta de voltar em cada Mão seguinte. Guardada na Reserva, ela não é oferecida de novo enquanto estiver lá.
 - A Lendária é de um dos tipos existentes, custa mais que uma Rara e cabe no ouro típico da fase. Ao ser jogada sobre o Ingrediente do Tabuleiro, transforma esse Ingrediente: a construção mantém Nível e Especialização e soma o efeito Lendário. Com mais de um Ingrediente igual, o jogador escolhe o Lote entre os destacados. Decretos usados como Ingrediente continuam ativos.
 - Uma construção como Ingrediente pede nível 3 e, se tiver Especialização, qualquer uma delas.
 - Cada Lendária sai no máximo uma vez por run.
@@ -165,16 +207,21 @@ Matar o chefe dá vitória imediata.
 | Tipo | Cartas |
 |---|---|
 | Construções | Quartel, Lançaria, Arquearia, Monastério, Torre, Mercado, Alojamento, Expandir território |
-| Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro) |
-| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior) |
+| Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Santuário (Coluna: tropas com Escudo causam +25% de dano), Troféus (Linha: abates das construções contam em dobro, para os efeitos de abate e para o ouro), Cofre-forte (Cruz: o ouro guardado conta em dobro em Mercenários e Soldo) |
+| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3) |
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
 | Dádivas | Reparo do castelo, Baú de ouro |
+
+**Ouro guardado na Batalha**
+- O ouro guardado é medido uma vez, quando a Batalha começa, e nada é gasto. Ouro ganho durante a Batalha só conta na próxima.
+- Mercenários e Soldo têm teto; cópias repetidas multiplicam o bônus e o teto.
+- Com o Cofre-forte, o ouro guardado conta em dobro para as construções na Cruz (dois Cofres, em triplo); o teto não muda. Torres não recebem nada do ouro guardado.
 
 ## 7. Ondas
 
 - Cada inimigo vale pontos, e cada rodada tem um orçamento crescente.
 - As rodadas 5 e 10 são de elite, e as rodadas 6 e 11 são de respiro.
-- A vida dos inimigos cresce por rodada. Há um teto de inimigos vivos.
+- A vida dos inimigos cresce por rodada. A Onda entra inteira de uma vez.
 
 | Facção | Composição | Prêmio típico na escolha |
 |---|---|---|
@@ -185,25 +232,46 @@ Matar o chefe dá vitória imediata.
 
 - **Chefe** (rodada 15): lanceiro preto gigante com escolta grande. É anunciado a partir da rodada 13.
 - Cada abate paga ouro proporcional aos pontos do inimigo.
+- De quem é o abate: do Esquadrão da tropa que deu o golpe; da Torre que atirou; de ninguém, se veio de um Poder; do Esquadrão da tropa que explodiu, na Morte explosiva. O abate de um Golpe de misericórdia fica com quem fez o primeiro abate. O relatório da Batalha, a Tesouraria, as Flechas de caça, a Sede de sangue e os Troféus usam a mesma autoria.
+
+### Traços
+
+Uma Onda pode ter até 2 Traços diferentes: regras extras que valem para todos os seus inimigos, independentes da Facção e do Papel.
+
+| Traço | Regra |
+|---|---|
+| Blindada | Recebe metade do dano de arqueiros e de Torres, inclusive o dano em área de Flechas de fogo, Flechas perfurantes e Torre incendiária. Poderes não são reduzidos. |
+| Vingativa | O inimigo explode ao morrer e fere as tropas num raio pequeno, dentro do teto de reações em cadeia por quadro. |
+| Regenerante | O inimigo recupera 1% da vida máxima por segundo. |
+| Veloz | +25% de velocidade e de cadência. |
+| Profana | A cura recebida pelas tropas vale metade enquanto houver inimigo da Onda vivo, e o Escudo gerado por ela também. |
+| Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra e Aprimoramento do Mercado. |
+| Profana | A cura recebida pelas tropas vale metade enquanto houver inimigo da Onda vivo. |
+| Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra, Aprimoramento do Mercado e Troféus. |
+
+- As elites das rodadas 5 e 10 vêm com 1 Traço sorteado, mostrado no Espólio da rodada anterior. O chefe nunca tem Traço. Nas outras rodadas os Traços vêm da opção escolhida no Espólio: nenhuma até a rodada 2, até 1 da rodada 3 à 8 e até 2 da 9 em diante.
+- A prévia da Onda e a carta do Espólio mostram o ícone, o nome e a regra de cada Traço.
+- Os inimigos de uma Onda com Traço têm um tingimento próprio; com 2 Traços, as duas cores se misturam.
 
 ## 8. Interface
 
 Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 
 - **Topo**:
-  - ouro e Juros previstos;
+  - ouro, Juros previstos e teto da rodada (`120 (+6/6)`; com o Tesouro do Rei, `620 (+62, sem teto)`);
   - fita da rodada e da fase;
   - vida do castelo em forma de espada;
   - prévia da Onda.
 - **Planejamento**:
   - a Mão em cartas grandes embaixo, com preço;
+  - a Reserva à esquerda da Mão, num quadro com o nome;
   - arrastar ou clicar para posicionar, com a Área de influência destacada no Tabuleiro;
   - botões "Trocar Mão (preço)" e "Batalhar".
 - **Batalha**: Poderes embaixo à direita e velocidade 1×/2×/4×.
 - **Espólio**:
   - ouro ganho, separado por fonte;
   - relatório por construção, com dano e abates;
-  - duas facções para escolher.
+  - três facções para escolher, cada carta com composição, Traços e prêmio.
 - **Telas finais**: Vitória/Derrota com as estatísticas da run, Pausa.
 
 ## 9. Controles
@@ -211,6 +279,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 | Entrada | Ação |
 |---|---|
 | Clique / arrastar carta | Jogar carta no Lote |
+| Clique na Reserva com uma carta selecionada | Guardar a carta, ou trocar as duas de lugar |
 | Clique direito / Esc | Cancelar posicionamento |
 | 1–4 | Poderes na Batalha |
 | Espaço | Batalhar / alternar velocidade |

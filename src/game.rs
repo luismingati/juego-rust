@@ -8,7 +8,7 @@ use crate::core::rng::GameRng;
 use crate::debug::DebugPlugin;
 use crate::economy::EconomyPlugin;
 use crate::meta::{MetaPlugin, MetaViewPlugin};
-use crate::rounds::{RoundsPlugin, accepting_orders, world_running};
+use crate::rounds::{RoundsPlugin, RoundsViewPlugin, accepting_orders, world_running};
 use crate::ui::UiPlugin;
 use crate::units::{UnitsPlugin, UnitsViewPlugin};
 use crate::world::{WorldPlugin, WorldViewPlugin};
@@ -83,6 +83,7 @@ impl Plugin for GameViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             WorldViewPlugin,
+            RoundsViewPlugin,
             UnitsViewPlugin,
             BuildingsViewPlugin,
             BoardViewPlugin,

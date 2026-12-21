@@ -5,14 +5,17 @@ use crate::board::levels::ConstructionBalance;
 use crate::buildings::BuildingKind;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
+use crate::economy::hoard::HoardBalance;
 use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
 use crate::meta::relics::RelicBalance;
 use crate::rounds::RoundBalance;
 use crate::rounds::speed::SpeedBalance;
+use crate::rounds::traits::TraitBalance;
 use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
 use crate::units::decree_effects::BattleLimits;
+use crate::units::kills::KillBalance;
 use crate::world::map::TILE;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -100,7 +103,10 @@ impl CardPrices {
             | CardId::Altar
             | CardId::Wall
             | CardId::Workshop
-            | CardId::Lighthouse => self.upgrade,
+            | CardId::Lighthouse
+            | CardId::Sanctuary
+            | CardId::Trophies
+            | CardId::Vault => self.upgrade,
             CardId::BloodPact
             | CardId::ExplosiveDeath
             | CardId::Recruitment
@@ -108,7 +114,13 @@ impl CardPrices {
             | CardId::Fury
             | CardId::Martyrs
             | CardId::Vanguard
-            | CardId::Usury => self.decree,
+            | CardId::Usury
+            | CardId::Aegis
+            | CardId::Retribution
+            | CardId::Bloodthirst
+            | CardId::MercyBlow
+            | CardId::Mercenaries
+            | CardId::Pay => self.decree,
             CardId::MartyrLegion
             | CardId::EternalRain
             | CardId::IronFortress
@@ -121,11 +133,11 @@ impl CardPrices {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CardBalance {
     pub offer_rarity: RarityWeights,
-    pub elite_offer_rarity: RarityWeights,
     pub pity_start: f32,
     pub pity_step: f32,
     pub pity_cap: f32,
     pub synergy_weight: f32,
+    pub archetype_weight: f32,
     pub max_power_slots: usize,
     pub reroll_base_price: u32,
     pub reroll_price_step: u32,
@@ -141,15 +153,11 @@ impl Default for CardBalance {
                 uncommon: 30.0,
                 rare: 5.0,
             },
-            elite_offer_rarity: RarityWeights {
-                common: 50.0,
-                uncommon: 40.0,
-                rare: 10.0,
-            },
             pity_start: -5.0,
             pity_step: 1.0,
             pity_cap: 25.0,
             synergy_weight: 2.0,
+            archetype_weight: 2.0,
             max_power_slots: 4,
             reroll_base_price: 10,
             reroll_price_step: 10,
@@ -190,6 +198,7 @@ pub struct Balance {
     pub formation_spacing: f32,
     pub starting_gold: u32,
     pub waves: WaveBalance,
+    pub traits: TraitBalance,
     pub rounds: RoundBalance,
     pub board: BoardBalance,
     pub constructions: ConstructionBalance,
@@ -205,6 +214,8 @@ pub struct Balance {
     pub enemy_replan_secs: f32,
     pub decrees: DecreeBalance,
     pub limits: BattleLimits,
+    pub kills: KillBalance,
+    pub hoard: HoardBalance,
     pub speed: SpeedBalance,
     pub relics: RelicBalance,
     pub crests: CrestBalance,
@@ -259,6 +270,7 @@ impl Default for Balance {
             formation_spacing: 56.0,
             starting_gold: 60,
             waves: WaveBalance::default(),
+            traits: TraitBalance::default(),
             rounds: RoundBalance::default(),
             board: BoardBalance::default(),
             constructions: ConstructionBalance::default(),
@@ -296,13 +308,15 @@ impl Default for Balance {
             enemy_replan_secs: 0.5,
             decrees: DecreeBalance::default(),
             limits: BattleLimits::default(),
+            kills: KillBalance::default(),
+            hoard: HoardBalance::default(),
             speed: SpeedBalance::default(),
             relics: RelicBalance::default(),
             crests: CrestBalance::default(),
             lineages: LineageBalance::default(),
             retarget_margin: 1.5 * TILE,
             separation_rate: 12.0,
-            runner_alarm_radius: 8.0 * TILE,
+            runner_alarm_radius: 10.0 * TILE,
             queue_depth: 1.5 * TILE,
             central_line: 8.5 * TILE,
             formation_half_gap: 1.5 * TILE,

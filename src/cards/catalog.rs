@@ -2,6 +2,7 @@ use crate::board::ConstructionKind;
 use crate::board::influence::UpgradeKind;
 use crate::cards::{CardDef, CardId, CardKind, Construct, EffectValues, Rarity};
 
+use crate::cards::archetypes::Archetype;
 use crate::cards::fusions::Fusion;
 
 use Rarity::{Common, Legendary, Rare, Uncommon};
@@ -20,6 +21,7 @@ const fn building(
         name,
         text,
         values: EffectValues::NONE,
+        archetype: None,
     }
 }
 
@@ -37,6 +39,7 @@ const fn power(
         name,
         text,
         values,
+        archetype: None,
     }
 }
 
@@ -54,6 +57,7 @@ const fn boon(
         name,
         text,
         values: EffectValues::amount(amount),
+        archetype: None,
     }
 }
 
@@ -65,6 +69,7 @@ const fn upgrade(id: CardId, kind: UpgradeKind, rarity: Rarity, text: &'static s
         name: kind.name(),
         text,
         values: EffectValues::NONE,
+        archetype: None,
     }
 }
 
@@ -76,6 +81,7 @@ const fn decree(id: CardId, rarity: Rarity, name: &'static str, text: &'static s
         name,
         text,
         values: EffectValues::NONE,
+        archetype: None,
     }
 }
 
@@ -87,6 +93,7 @@ const fn legendary(id: CardId, fusion: Fusion, name: &'static str, text: &'stati
         name,
         text,
         values: EffectValues::NONE,
+        archetype: None,
     }
 }
 
@@ -118,7 +125,8 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Uncommon,
         "Monastério",
         "Esquadrão de monges que curam",
-    ),
+    )
+    .marked(Archetype::Healing),
     building(
         CardId::Tower,
         ConstructionKind::Tower,
@@ -132,7 +140,8 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Rare,
         "Mercado",
         "Mais ouro de renda no Espólio",
-    ),
+    )
+    .marked(Archetype::Gold),
     building(
         CardId::House,
         ConstructionKind::House,
@@ -147,6 +156,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         name: "Expandir território",
         text: "+1 coluna ou linha de Lotes, até 5×5",
         values: EffectValues::NONE,
+        archetype: None,
     },
     power(
         CardId::ArrowRain,
@@ -168,7 +178,8 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Cura divina",
         "Cura todas as unidades numa área",
         EffectValues::power(60.0, 128.0, 0.0, 1),
-    ),
+    )
+    .marked(Archetype::Healing),
     power(
         CardId::Wildfire,
         Uncommon,
@@ -214,7 +225,8 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         UpgradeKind::Altar,
         Uncommon,
         "Tropas nas Diagonais regeneram vida",
-    ),
+    )
+    .marked(Archetype::Healing),
     upgrade(
         CardId::Wall,
         UpgradeKind::Wall,
@@ -226,7 +238,8 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         UpgradeKind::Graveyard,
         Rare,
         "Tropas no Anel voltam uma vez por Batalha",
-    ),
+    )
+    .marked(Archetype::Death),
     upgrade(
         CardId::Workshop,
         UpgradeKind::Workshop,
@@ -244,19 +257,43 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         UpgradeKind::Treasury,
         Rare,
         "Abates das tropas no Anel dão +2 de ouro",
-    ),
+    )
+    .marked(Archetype::Kill),
+    upgrade(
+        CardId::Sanctuary,
+        UpgradeKind::Sanctuary,
+        Uncommon,
+        "Tropas na Coluna com Escudo causam +25% de dano",
+    )
+    .marked(Archetype::Healing),
+    upgrade(
+        CardId::Trophies,
+        UpgradeKind::Trophies,
+        Uncommon,
+        "Abates das construções na Linha contam em dobro",
+    )
+    .marked(Archetype::Kill),
+    upgrade(
+        CardId::Vault,
+        UpgradeKind::Vault,
+        Uncommon,
+        "Ouro guardado conta em dobro em Mercenários e Soldo na Cruz",
+    )
+    .marked(Archetype::Gold),
     decree(
         CardId::BloodPact,
         Uncommon,
         "Pacto de sangue",
         "Cada morte aliada dá +dano a todos até o fim da Batalha",
-    ),
+    )
+    .marked(Archetype::Death),
     decree(
         CardId::ExplosiveDeath,
         Rare,
         "Morte explosiva",
         "Aliados explodem ao morrer",
-    ),
+    )
+    .marked(Archetype::Death),
     decree(
         CardId::Recruitment,
         Uncommon,
@@ -268,7 +305,8 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Common,
         "Espólio de guerra",
         "Ouro por abate em dobro",
-    ),
+    )
+    .marked(Archetype::Kill),
     decree(
         CardId::Fury,
         Common,
@@ -280,14 +318,57 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Uncommon,
         "Mártires",
         "A morte de um monge cura em área",
-    ),
+    )
+    .marked(Archetype::Death),
     decree(
         CardId::Vanguard,
         Common,
         "Vanguarda",
         "A primeira tropa de cada Esquadrão tem vida em dobro",
     ),
-    decree(CardId::Usury, Uncommon, "Usura", "Teto de Juros maior"),
+    decree(CardId::Usury, Uncommon, "Usura", "Teto de Juros maior").marked(Archetype::Gold),
+    decree(
+        CardId::Aegis,
+        Uncommon,
+        "Égide",
+        "A cura que sobra vira Escudo, até metade da vida",
+    )
+    .marked(Archetype::Healing),
+    decree(
+        CardId::Retribution,
+        Rare,
+        "Retribuição",
+        "O Escudo que quebra causa em área o dano que absorveu",
+    )
+    .marked(Archetype::Healing),
+    decree(
+        CardId::Bloodthirst,
+        Uncommon,
+        "Sede de sangue",
+        "Cada abate dá +4% de cadência ao Esquadrão que matou até o fim da Batalha",
+    )
+    .marked(Archetype::Kill),
+    decree(
+        CardId::MercyBlow,
+        Rare,
+        "Golpe de misericórdia",
+        "O dano que sobra de um abate passa para o inimigo mais próximo",
+    )
+    .marked(Archetype::Kill),
+    decree(
+        CardId::Mercenaries,
+        Uncommon,
+        "Mercenários",
+        "+1% de dano das tropas a cada 10 de ouro guardado, até +50%",
+    )
+    .marked(Archetype::Gold),
+    decree(
+        CardId::Pay,
+        Rare,
+        "Soldo",
+        "+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3",
+    )
+    .marked(Archetype::Gold),
     legendary(
         CardId::MartyrLegion,
         Fusion::MartyrLegion,

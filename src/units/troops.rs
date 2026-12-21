@@ -11,6 +11,7 @@ use crate::units::combat::{
     attack_style, in_range,
 };
 use crate::units::fx_budget::{HEAL_PRIORITY, ImpactFx, admit_impacts};
+use crate::units::shield::{Shield, mended, takes_healing};
 use crate::units::side::Side;
 use crate::units::spatial::{Neighbor, SpatialGrid};
 use crate::units::{
@@ -24,6 +25,7 @@ pub struct TroopsPlugin;
 impl Plugin for TroopsPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Healed>()
+            .init_resource::<TroopHealing>()
             .add_systems(
                 FixedUpdate,
                 guide_monks
@@ -124,10 +126,41 @@ pub fn heal_factor(boost: Option<&UpgradeBoost>) -> f32 {
     boost.map_or(1.0, |boost| 1.0 + boost.heal)
 }
 
-pub fn healed(health: Health, amount: f32) -> Health {
-    Health {
-        current: (health.current + amount).min(health.max),
-        max: health.max,
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct TroopHealing {
+    pub factor: f32,
+    pub shield_cap: f32,
+}
+
+impl Default for TroopHealing {
+    fn default() -> Self {
+        Self {
+            factor: 1.0,
+            shield_cap: 0.0,
+        }
+    }
+}
+
+impl TroopHealing {
+    pub fn received(&self, amount: f32) -> f32 {
+        amount * self.factor
+    }
+
+    pub fn of(self, team: Team) -> Self {
+        match team {
+            Team::Player => self,
+            Team::Enemy => Self::default(),
+        }
+    }
+
+    pub fn reaches(&self, health: Health, shield: Shield) -> bool {
+        takes_healing(health, shield, self.shield_cap)
+    }
+
+    pub fn mend(&self, health: &mut Mut<Health>, shield: &mut Mut<Shield>, amount: f32) {
+        let (mended, shielded) = mended(**health, **shield, self.received(amount), self.shield_cap);
+        health.set_if_neq(mended);
+        shield.set_if_neq(shielded);
     }
 }
 
@@ -279,7 +312,8 @@ fn guide_monks(
     spatial: Res<SpatialGrid>,
     regions: Res<Regions>,
     monks: Query<MonkBrain>,
-    units: Query<(&UnitKind, &Health), With<Unit>>,
+    units: Query<(&UnitKind, &Health, &Shield), With<Unit>>,
+    healing: Res<TroopHealing>,
 ) {
     let range = balance.combat(UnitKind::Monk).range;
     for (entity, kind, team, transform, heal_target, move_target) in &monks {
@@ -290,14 +324,23 @@ fn guide_monks(
         let move_target = move_target.map(|m| m.0);
         let ally =
             |n: &Neighbor| n.team == *team && n.entity != entity && regions.connected(pos, n.pos);
+        let healing = healing.of(*team);
         let wounded = spatial.nearest(pos, |n| {
             ally(n)
                 && units
                     .get(n.entity)
-                    .is_ok_and(|(_, health)| health.is_wounded() && !health.is_dead())
+                    .is_ok_and(|(_, health, _)| health.is_wounded() && !health.is_dead())
+        });
+        let patient = wounded.or_else(|| {
+            spatial.nearest(pos, |n| {
+                ally(n)
+                    && units
+                        .get(n.entity)
+                        .is_ok_and(|(_, health, shield)| healing.reaches(*health, *shield))
+            })
         });
         let mut monk = commands.entity(entity);
-        if let Some(patient) = wounded {
+        if let Some(patient) = patient {
             if heal_target.is_none_or(|h| h.0 != patient.entity) {
                 monk.insert(HealTarget(patient.entity));
             }
@@ -311,7 +354,7 @@ fn guide_monks(
             ally(n)
                 && units
                     .get(n.entity)
-                    .is_ok_and(|(kind, _)| is_front_liner(*kind))
+                    .is_ok_and(|(kind, ..)| is_front_liner(*kind))
         });
         let Some(front) = front else {
             if heal_target.is_some() {
@@ -339,7 +382,8 @@ fn heal_allies(
         &mut Facing,
         Option<&UpgradeBoost>,
     )>,
-    mut patients: Query<(Entity, &Team, &Transform, &mut Health), With<Unit>>,
+    mut patients: Query<(&Team, &Transform, &mut Health, &mut Shield), With<Unit>>,
+    healing: Res<TroopHealing>,
     mut heals: MessageWriter<Healed>,
 ) {
     for (entity, team, transform, target, mut cooldown, mut facing, boost) in &mut monks {
@@ -347,20 +391,25 @@ fn heal_allies(
         if cooldown.0 > 0.0 || target.0 == entity {
             continue;
         }
-        let Ok((_, patient_team, patient_transform, mut health)) = patients.get_mut(target.0)
+        let Ok((patient_team, patient_transform, mut health, mut shield)) =
+            patients.get_mut(target.0)
         else {
             continue;
         };
+        let healing = healing.of(*team);
         let from = transform.translation.truncate();
         let to = patient_transform.translation.truncate();
         if patient_team != team
-            || !health.is_wounded()
-            || health.is_dead()
+            || !healing.reaches(*health, *shield)
             || !in_range(from, to, stats.range)
         {
             continue;
         }
-        *health = healed(*health, balance.monk_heal * heal_factor(boost));
+        healing.mend(
+            &mut health,
+            &mut shield,
+            balance.monk_heal * heal_factor(boost),
+        );
         cooldown.0 = stats.attack_interval;
         if (to.x - from.x).abs() > f32::EPSILON {
             facing.left = to.x < from.x;
@@ -553,16 +602,6 @@ mod tests {
             escort_spot(front, Team::Enemy, 100.0),
             Vec2::new(600.0, 40.0)
         );
-    }
-
-    #[test]
-    fn healing_never_exceeds_max_health() {
-        let health = Health {
-            current: 95.0,
-            max: 100.0,
-        };
-        assert_eq!(healed(health, 10.0).current, 100.0);
-        assert_eq!(healed(health, 3.0).current, 98.0);
     }
 
     fn wound(sim: &mut Sim, unit: Entity, current: f32) {

@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::window::{PresentMode, PrimaryWindow};
 
 use crate::core::grid::{Grid, tile_center, world_to_tile};
+use crate::rounds::traits::WaveTraits;
 use crate::rounds::waves::{EnemySpec, WaveKind, WavePlan};
 use crate::rounds::{RoundState, StartBattle, WaveSchedule};
 use crate::ui::kit::{CREAM, shadowed_text};
@@ -147,6 +148,7 @@ pub fn horde_wave(count: usize) -> WavePlan {
             .map(EnemySpec::regular)
             .collect(),
         total_points: 0.0,
+        traits: WaveTraits::NONE,
     }
 }
 

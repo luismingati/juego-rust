@@ -4,11 +4,13 @@ use bevy::prelude::*;
 use crate::board::refinements::level_up;
 use crate::board::{Board, Lot};
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::decree_choice::PlanningOrders;
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::fusions::{
     Fusion, FusionRecord, fusion_progress, legendary_offer, legendary_on_board,
 };
+use crate::cards::reserve::Reserve;
 use crate::cards::{
     CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, card_price, deal_hand,
     reroll_price, validate_play,
@@ -19,8 +21,7 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
-use crate::rounds::waves::{WaveBalance, WaveKind, wave_kind};
-use crate::rounds::{RoundState, RunPhase, begin_planning};
+use crate::rounds::{RunPhase, begin_planning};
 use crate::units::combat::Health;
 
 pub struct HandPlugin;
@@ -99,14 +100,6 @@ pub struct CardPlayed {
     pub lot: Option<Lot>,
 }
 
-pub fn after_elite(round: u32, waves: &WaveBalance) -> bool {
-    round > 1
-        && matches!(
-            wave_kind(round - 1, waves),
-            WaveKind::Elite | WaveKind::Boss
-        )
-}
-
 pub fn castle_wounded<'a>(buildings: impl IntoIterator<Item = (&'a Building, &'a Health)>) -> bool {
     buildings
         .into_iter()
@@ -116,13 +109,13 @@ pub fn castle_wounded<'a>(buildings: impl IntoIterator<Item = (&'a Building, &'a
 #[derive(SystemParam)]
 pub(crate) struct Dealer<'w, 's> {
     balance: Res<'w, Balance>,
-    round: Res<'w, RoundState>,
     board: Res<'w, Board>,
     loadout: Res<'w, RunLoadout>,
     rng: ResMut<'w, GameRng>,
     cards: ResMut<'w, PlayerCards>,
     decrees: Res<'w, Decrees>,
     fusions: ResMut<'w, FusionRecord>,
+    reserve: Res<'w, Reserve>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
 }
 
@@ -140,6 +133,7 @@ impl Dealer<'_, '_> {
             .complete
             .into_iter()
             .filter(|fusion| !legendary_on_board(*fusion, &self.board))
+            .filter(|fusion| self.reserve.card() != Some(fusion.card()))
             .collect();
         let chance = self.balance.cards.legendary_return_chance;
         let fusion = legendary_offer(&complete, &self.fusions, chance, &mut self.rng)?;
@@ -153,10 +147,10 @@ impl Dealer<'_, '_> {
         let kingdom = Kingdom {
             board: &self.board,
             collection,
+            decrees: &self.decrees,
             castle_wounded: wounded,
         };
         let deal = Deal {
-            after_elite: after_elite(self.round.round, &self.balance.waves),
             size: loadout_effects(&self.loadout, &self.balance).hand_size(HAND_SIZE),
         };
         deal_hand(&mut self.rng, &kingdom, pity, deal, &self.balance.cards)
@@ -175,8 +169,8 @@ fn discard_hand(mut hand: ResMut<Hand>) {
     hand.slots.clear();
 }
 
-fn reroll_hand(
-    mut requests: MessageReader<RerollHand>,
+pub(crate) fn reroll_hand(
+    mut requests: PlanningOrders<RerollHand>,
     mut dealer: Dealer,
     loadout: Res<RunLoadout>,
     mut hand: ResMut<Hand>,
@@ -199,19 +193,29 @@ fn reroll_hand(
 }
 
 #[derive(SystemParam)]
-struct Kingdoms<'w, 's> {
+pub(crate) struct Kingdoms<'w, 's> {
     board: ResMut<'w, Board>,
     cards: ResMut<'w, PlayerCards>,
+    decrees: Res<'w, Decrees>,
     treasury: ResMut<'w, Treasury>,
     rng: ResMut<'w, GameRng>,
     buildings: Query<'w, 's, (&'static Building, &'static mut Health)>,
 }
 
 impl Kingdoms<'_, '_> {
+    pub(crate) fn play(&mut self, card: CardId, lot: Option<Lot>, balance: &Balance) -> bool {
+        if self.check(card, lot, balance).is_err() {
+            return false;
+        }
+        self.apply(card, lot, balance);
+        true
+    }
+
     fn check(&self, card: CardId, lot: Option<Lot>, balance: &Balance) -> Result<(), Refusal> {
         let kingdom = Kingdom {
             board: &self.board,
             collection: &self.cards.collection,
+            decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
         };
         validate_play(card, lot, self.treasury.gold, &kingdom, &balance.cards)
@@ -259,7 +263,7 @@ impl Kingdoms<'_, '_> {
 
 fn play_cards(
     balance: Res<Balance>,
-    mut requests: MessageReader<PlayCard>,
+    mut requests: PlanningOrders<PlayCard>,
     mut hand: ResMut<Hand>,
     mut kingdoms: Kingdoms,
     mut played: MessageWriter<CardPlayed>,
@@ -268,10 +272,9 @@ fn play_cards(
         let Some(card) = hand.card(slot_in_hand) else {
             continue;
         };
-        if kingdoms.check(card, lot, &balance).is_err() {
+        if !kingdoms.play(card, lot, &balance) {
             continue;
         }
-        kingdoms.apply(card, lot, &balance);
         hand.slots[slot_in_hand] = None;
         played.write(CardPlayed { card, lot });
     }
@@ -281,6 +284,8 @@ fn play_cards(
 mod tests {
     use super::*;
     use crate::board::{Construction, ConstructionKind, MAX_SIZE, squads::SquadMember};
+    use crate::cards::Rarity;
+    use crate::cards::decrees::Decree;
     use crate::core::sim::Sim;
     use crate::rounds::StartBattle;
     use crate::units::{Team, UnitKind};
@@ -332,6 +337,32 @@ mod tests {
             .iter(sim.world())
             .filter(|(k, t, m)| **k == kind && **t == Team::Player && m.lot == lot)
             .count()
+    }
+
+    #[test]
+    fn the_hand_of_a_run_weighs_the_archetypes_of_the_active_decrees() {
+        let mut sim = planning_sim();
+        sim.world_mut()
+            .resource_mut::<Balance>()
+            .cards
+            .archetype_weight = 1e9;
+        sim.world_mut()
+            .insert_resource(Decrees::with(&[Decree::Martyrs]));
+        set_gold(&mut sim, 1_000_000);
+        let mut with_uncommons = 0;
+        for _ in 0..40 {
+            send(&mut sim, RerollHand);
+            let hand: Vec<CardId> = sim.resource::<Hand>().cards().collect();
+            if hand
+                .iter()
+                .any(|card| card.def().rarity == Rarity::Uncommon)
+            {
+                with_uncommons += 1;
+                let deadly = [CardId::BloodPact, CardId::Martyrs];
+                assert!(hand.iter().any(|card| deadly.contains(card)), "{hand:?}");
+            }
+        }
+        assert!(with_uncommons > 10);
     }
 
     #[test]
@@ -565,13 +596,5 @@ mod tests {
         send(&mut sim, crate::rounds::restart::RestartRun);
         sim.begin_run();
         assert_eq!(sim.resource::<Hand>().cards().count(), HAND_SIZE);
-    }
-
-    #[test]
-    fn after_elite_rounds_have_better_odds() {
-        let waves = WaveBalance::default();
-        assert!(!after_elite(1, &waves));
-        assert!(after_elite(6, &waves));
-        assert!(!after_elite(7, &waves));
     }
 }

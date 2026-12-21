@@ -4,9 +4,11 @@ use bevy::prelude::*;
 
 use crate::board::squads::SquadMember;
 use crate::board::{Board, BoardBuilding, Construction, ConstructionKind, Lot};
+use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::Team;
 use crate::units::combat::{CombatStep, Health, Strike, apply_strikes};
+use crate::units::kills::{EnemyKilled, credit_kills};
 
 pub struct BattleReportPlugin;
 
@@ -20,6 +22,13 @@ impl Plugin for BattleReportPlugin {
                     .chain()
                     .in_set(CombatStep::Apply)
                     .before(apply_strikes)
+                    .run_if(in_state(RunPhase::Battle)),
+            )
+            .add_systems(
+                FixedUpdate,
+                record_kills
+                    .in_set(GameSet::Cleanup)
+                    .after(credit_kills)
                     .run_if(in_state(RunPhase::Battle)),
             );
     }
@@ -56,9 +65,18 @@ impl BattleReport {
     }
 
     pub fn record(&mut self, lot: Lot, hit: Hit) {
-        let tally = self.tallies.entry(lot).or_default();
-        tally.damage += hit.damage;
-        tally.kills += u32::from(hit.killed);
+        self.record_damage(lot, hit.damage);
+        if hit.killed {
+            self.record_kill(lot);
+        }
+    }
+
+    pub fn record_damage(&mut self, lot: Lot, damage: f32) {
+        self.tallies.entry(lot).or_default().damage += damage;
+    }
+
+    pub fn record_kill(&mut self, lot: Lot) {
+        self.tallies.entry(lot).or_default().kills += 1;
     }
 
     pub fn register(&mut self, source: Entity, lot: Lot) {
@@ -139,8 +157,14 @@ fn record_strikes(
         let hit = landed_hit(*left, strike.damage);
         *left -= strike.damage;
         if let (Some(hit), Some(lot)) = (hit, report.source(strike.attacker)) {
-            report.record(lot, hit);
+            report.record_damage(lot, hit.damage);
         }
+    }
+}
+
+fn record_kills(mut kills: MessageReader<EnemyKilled>, mut report: ResMut<BattleReport>) {
+    for lot in kills.read().filter_map(|kill| kill.credit.lot()) {
+        report.record_kill(lot);
     }
 }
 
@@ -176,20 +200,9 @@ mod tests {
     fn tallies_add_damage_and_kills_per_lot() {
         let mut report = BattleReport::default();
         let lot = Lot::new(1, 1);
-        report.record(
-            lot,
-            Hit {
-                damage: 6.0,
-                killed: false,
-            },
-        );
-        report.record(
-            lot,
-            Hit {
-                damage: 4.0,
-                killed: true,
-            },
-        );
+        report.record_damage(lot, 6.0);
+        report.record_damage(lot, 4.0);
+        report.record_kill(lot);
         assert_eq!(
             report.tally(lot),
             LotTally {
@@ -206,13 +219,8 @@ mod tests {
         board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));
         board.place(Lot::new(2, 2), Construction::new(ConstructionKind::Market));
         let mut report = BattleReport::default();
-        report.record(
-            Lot::new(0, 0),
-            Hit {
-                damage: 50.0,
-                killed: true,
-            },
-        );
+        report.record_damage(Lot::new(0, 0), 50.0);
+        report.record_kill(Lot::new(0, 0));
         let lines = report_lines(&board, &report);
         let kinds: Vec<ConstructionKind> = lines.iter().map(|l| l.construction.kind).collect();
         assert_eq!(
@@ -267,5 +275,45 @@ mod tests {
             (dealt - wave_health).abs() < 1e-2,
             "dealt {dealt}, wave had {wave_health}"
         );
+    }
+
+    #[test]
+    fn the_report_counts_kills_by_the_same_credit_as_the_kill_effects() {
+        use crate::board::squads::SquadMember;
+        use crate::cards::decrees::{Decree, Decrees};
+        use crate::units::combat::LastAttacker;
+        use crate::units::kills::{Blow, KillClaim, kill_credit};
+
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut()
+            .insert_resource(Decrees::with(&[Decree::ExplosiveDeath]));
+        sim.world_mut().write_message(StartBattle);
+        sim.step();
+        sim.step();
+        let barracks = Board::starting().center();
+        let troop = sim
+            .world_mut()
+            .query_filtered::<Entity, With<SquadMember>>()
+            .iter(sim.world())
+            .next()
+            .unwrap();
+        let wave: Vec<Entity> = wave_health(&mut sim).into_iter().map(|(e, _)| e).collect();
+        assert!(wave.len() >= 3);
+        let slay = |sim: &mut Sim, enemy: Entity, claim: Option<Blow>| {
+            let mut victim = sim.world_mut().entity_mut(enemy);
+            victim.insert(LastAttacker(troop));
+            if let Some(blow) = claim {
+                victim.insert(KillClaim::new(kill_credit(blow)));
+            }
+            sim.edit::<Health>(enemy, |h| h.current = 0.0);
+            sim.step();
+        };
+        slay(&mut sim, wave[0], Some(Blow::Power));
+        assert_eq!(sim.resource::<BattleReport>().tally(barracks).kills, 0);
+        slay(&mut sim, wave[1], None);
+        assert_eq!(sim.resource::<BattleReport>().tally(barracks).kills, 1);
+        slay(&mut sim, wave[2], Some(Blow::Explosion(Some(barracks))));
+        assert_eq!(sim.resource::<BattleReport>().tally(barracks).kills, 2);
     }
 }

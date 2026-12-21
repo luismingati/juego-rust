@@ -1,3 +1,4 @@
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::board::Board;
@@ -6,9 +7,11 @@ use crate::cards::decrees::{Decrees, kill_gold};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::game::GameSet;
+use crate::rounds::traits::{WaveTrait, WaveTraits, has_trait};
 use crate::rounds::waves::{WaveBalance, enemy_points, gold_for_kill};
 use crate::rounds::{PlanningStarted, WaveEnemy};
-use crate::units::combat::{Health, despawn_dead};
+use crate::units::combat::despawn_dead;
+use crate::units::kills::{EnemyKilled, credit_kills};
 
 pub struct BountyPlugin;
 
@@ -19,7 +22,10 @@ impl Plugin for BountyPlugin {
             .add_systems(FixedUpdate, reset_round_gold.in_set(GameSet::Orders))
             .add_systems(
                 FixedUpdate,
-                pay_kill_gold.in_set(GameSet::Cleanup).before(despawn_dead),
+                pay_kill_gold
+                    .in_set(GameSet::Cleanup)
+                    .after(credit_kills)
+                    .before(despawn_dead),
             );
     }
 }
@@ -46,6 +52,14 @@ pub struct KillGoldEarned {
     pub position: Vec2,
 }
 
+pub fn kill_payout(amount: u32, kills: u32, traits: Option<&WaveTraits>) -> u32 {
+    if has_trait(traits, WaveTrait::Miserly) {
+        0
+    } else {
+        amount * kills
+    }
+}
+
 pub fn bounty(enemy: &WaveEnemy, balance: &WaveBalance) -> u32 {
     gold_for_kill(enemy_points(enemy.spec, balance), balance)
 }
@@ -59,29 +73,50 @@ fn reset_round_gold(
     }
 }
 
+#[derive(SystemParam)]
+pub struct KillGold<'w> {
+    treasury: ResMut<'w, Treasury>,
+    round_gold: ResMut<'w, RoundGold>,
+    earned: MessageWriter<'w, KillGoldEarned>,
+}
+
+impl KillGold<'_> {
+    pub fn pay(
+        &mut self,
+        kill: &EnemyKilled,
+        per_kill: u32,
+        traits: Option<&WaveTraits>,
+        lift: f32,
+    ) {
+        let amount = kill_payout(per_kill, kill.count, traits);
+        if amount == 0 {
+            return;
+        }
+        self.treasury.gold += amount;
+        self.round_gold.from_kills += amount;
+        self.earned.write(KillGoldEarned {
+            enemy: kill.enemy,
+            amount,
+            position: kill.position + Vec2::Y * lift,
+        });
+    }
+}
+
 fn pay_kill_gold(
     balance: Res<Balance>,
     decrees: Res<Decrees>,
     board: Res<Board>,
-    mut treasury: ResMut<Treasury>,
-    mut round_gold: ResMut<RoundGold>,
-    enemies: Query<(Entity, &WaveEnemy, &Health, &Transform)>,
-    mut earned: MessageWriter<KillGoldEarned>,
+    mut gold: KillGold,
+    mut kills: MessageReader<EnemyKilled>,
+    enemies: Query<(&WaveEnemy, Option<&WaveTraits>)>,
 ) {
     let market_bounty = refined_kill_gold(&board, &balance.board.refinements);
-    for (entity, enemy, health, transform) in &enemies {
-        if !health.is_dead() {
+    for kill in kills.read() {
+        let Ok((enemy, traits)) = enemies.get(kill.enemy) else {
             continue;
-        }
-        let amount =
-            kill_gold(bounty(enemy, &balance.waves), &decrees, &balance.decrees) + market_bounty;
-        treasury.gold += amount;
-        round_gold.from_kills += amount;
-        earned.write(KillGoldEarned {
-            enemy: entity,
-            amount,
-            position: transform.translation.truncate(),
-        });
+        };
+        let spoils = kill_gold(bounty(enemy, &balance.waves), &decrees, &balance.decrees);
+        gold.pay(kill, spoils + market_bounty, traits, 0.0);
     }
 }
 
@@ -91,13 +126,22 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::rounds::waves::EnemySpec;
     use crate::rounds::{StartBattle, spawn_wave_enemies};
+    use crate::units::combat::Health;
     use crate::units::{Faction, UnitKind};
 
     fn spawn_enemy(sim: &mut Sim, spec: EnemySpec) -> Entity {
         let balance = sim.resource::<Balance>();
         let grid = sim.resource::<crate::core::grid::Grid>();
         let mut commands = sim.world_mut().commands();
-        let spawned = spawn_wave_enemies(&mut commands, &grid, &balance, Faction::Red, 1, &[spec]);
+        let spawned = spawn_wave_enemies(
+            &mut commands,
+            &grid,
+            &balance,
+            Faction::Red,
+            crate::rounds::traits::WaveTraits::NONE,
+            1,
+            &[spec],
+        );
         sim.world_mut().flush();
         sim.step();
         spawned.enemies[0].0
@@ -131,6 +175,24 @@ mod tests {
             sim.resource::<RoundGold>().from_kills,
             warrior_gold + lancer_gold
         );
+    }
+
+    #[test]
+    fn a_miserly_kill_pays_nothing_and_any_other_pays_in_full() {
+        let miserly = WaveTraits::one(WaveTrait::Miserly);
+        let swift = WaveTraits::one(WaveTrait::Swift);
+        assert_eq!(kill_payout(7, 1, Some(&miserly)), 0);
+        assert_eq!(kill_payout(7, 1, Some(&swift.with(WaveTrait::Miserly))), 0);
+        assert_eq!(kill_payout(7, 1, Some(&swift)), 7);
+        assert_eq!(kill_payout(7, 1, None), 7);
+    }
+
+    #[test]
+    fn a_kill_that_counts_twice_pays_twice_unless_the_wave_is_miserly() {
+        let miserly = WaveTraits::one(WaveTrait::Miserly);
+        assert_eq!(kill_payout(7, 2, None), 14);
+        assert_eq!(kill_payout(7, 3, None), 21);
+        assert_eq!(kill_payout(7, 2, Some(&miserly)), 0);
     }
 
     #[test]
