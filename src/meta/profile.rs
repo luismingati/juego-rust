@@ -312,6 +312,21 @@ mod tests {
     }
 
     #[test]
+    fn the_new_fusions_are_saved_and_read_by_their_keys() {
+        let line = "discovered_fusions=horizon_spears,bastille,war_drums,citadel,holy_bulwark\n";
+        let discovered = [
+            Fusion::HorizonSpears,
+            Fusion::Bastille,
+            Fusion::Citadel,
+            Fusion::HolyBulwark,
+        ];
+        let profile = parse(line);
+        assert_eq!(profile.discovered_fusions, discovered);
+        assert!(serialize(&profile).contains(line.replace(",war_drums", "").trim_end()));
+        assert_eq!(parse(&serialize(&profile)), profile);
+    }
+
+    #[test]
     fn an_old_profile_without_discoveries_is_still_read() {
         let old = "version=1\nruns_played=4\nvictories=1\nbest_round=9\nrelics=mill\n";
         let profile = parse(old);

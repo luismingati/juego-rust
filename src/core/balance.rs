@@ -128,7 +128,11 @@ impl CardPrices {
             | CardId::EternalRain
             | CardId::IronFortress
             | CardId::Cathedral
-            | CardId::KingsTreasure => self.legendary,
+            | CardId::KingsTreasure
+            | CardId::HorizonSpears
+            | CardId::Bastille
+            | CardId::Citadel
+            | CardId::HolyBulwark => self.legendary,
         }
     }
 }

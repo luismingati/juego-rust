@@ -2,6 +2,9 @@ use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::prelude::*;
 use bevy::window::{PresentMode, PrimaryWindow};
 
+use crate::board::levels::Specialization;
+use crate::board::{Board, Construction, ConstructionKind, Lot};
+use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 use crate::core::grid::{Grid, tile_center, world_to_tile};
 use crate::rounds::calendar::CalendarRound;
@@ -26,6 +29,8 @@ const HORDE_MIX: [(UnitKind, usize); 4] = [
     (UnitKind::Monk, 1),
 ];
 const HORDE_MIX_EVERY: usize = 10;
+const HORDE_LANCERY: Lot = Lot::new(2, 0);
+const HORDE_TOWER: Lot = Lot::new(2, 1);
 const PLAYER_SPACING: f32 = 0.75 * TILE;
 const PLAYER_AREA_RIGHT: f32 = 2.0 * TILE;
 const FPS_FONT: f32 = 26.0;
@@ -121,6 +126,7 @@ fn run_horde_demo(
     plan: Res<ScreenshotPlan>,
     grid: Res<Grid>,
     balance: Res<Balance>,
+    mut board: ResMut<Board>,
     mut round: ResMut<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
     mut start_battle: MessageWriter<StartBattle>,
@@ -128,10 +134,35 @@ fn run_horde_demo(
     if plan.demo != Some(Demo::Horde) || plan.frame != COMBAT_DEMO_FRAME {
         return;
     }
+    raise_horde_legendaries(&mut board);
     muster_horde(&mut commands, &grid, HORDE_SIZE);
     round.round = HORDE_ROUND;
     schedule.plan = Some(horde_wave(HORDE_SIZE, &balance.waves));
     start_battle.write(StartBattle);
+}
+
+pub fn raise_horde_legendaries(board: &mut Board) {
+    let legendaries = [
+        (
+            HORDE_LANCERY,
+            Construction::specialized(ConstructionKind::Lancery, Specialization::LongSpears),
+            Fusion::HorizonSpears,
+        ),
+        (
+            HORDE_TOWER,
+            Construction::specialized(ConstructionKind::Tower, Specialization::RapidFire),
+            Fusion::Bastille,
+        ),
+    ];
+    for (lot, construction, fusion) in legendaries {
+        board.place(
+            lot,
+            Construction {
+                legendary: Some(fusion),
+                ..construction
+            },
+        );
+    }
 }
 
 pub fn muster_horde(commands: &mut Commands, grid: &Grid, count: usize) {
@@ -236,6 +267,9 @@ mod tests {
             muster_horde(&mut commands, &grid, HORDE_SIZE);
         });
         sim.world_mut().flush();
+        raise_horde_legendaries(&mut sim.world_mut().resource_mut::<Board>());
+        assert!(sim.resource::<Board>().has_legendary(Fusion::Bastille));
+        assert!(sim.resource::<Board>().has_legendary(Fusion::HorizonSpears));
         sim.world_mut().resource_mut::<RoundState>().round = HORDE_ROUND;
         let wave = horde_wave(HORDE_SIZE, &sim.resource::<Balance>().waves);
         assert_eq!(wave.unit_count(), 250);
