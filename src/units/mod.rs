@@ -19,6 +19,8 @@ pub mod battle_fx;
 pub mod combat;
 pub mod damage_guard;
 pub mod decree_effects;
+pub mod exhaustion;
+pub mod exhaustion_view;
 pub mod formation;
 pub mod fx_budget;
 pub mod kills;
@@ -48,6 +50,7 @@ impl Plugin for UnitsPlugin {
             decree_effects::DecreeEffectsPlugin,
             spatial::SpatialPlugin,
             battle_cry::BattleCryPlugin,
+            exhaustion::ExhaustionPlugin,
             shield::ShieldPlugin,
             kills::KillsPlugin,
         ));
@@ -68,6 +71,7 @@ impl Plugin for UnitsViewPlugin {
             troops::TroopsViewPlugin,
             decree_effects::DecreeEffectsViewPlugin,
             battle_cry_view::BattleCryViewPlugin,
+            exhaustion_view::ExhaustionViewPlugin,
         ));
     }
 }
