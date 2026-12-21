@@ -1,6 +1,6 @@
 # Spec v7: Loop de gameplay (Reserva, Traços, Arquétipos e bot de balanceamento)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -111,7 +111,7 @@ A rodada tem quase uma decisão só, "qual das 3 cartas eu compro", e pouca cois
   - O `Sim` hoje só existe em compilação de teste; ele passa a ficar acessível ao comando do bot. O comando vive em `examples/`, para o `cargo run` continuar abrindo o jogo.
   - Uma política é uma função pura: recebe o estado visível do Planejamento (Mão, Reserva, ouro, Tabuleiro, Decretos, prévia da Onda) e devolve a próxima jogada ou "Batalhar".
   - **Aleatória**: qualquer jogada válida, ao acaso.
-  - **Gulosa**: compra a carta mais cara que cabe no ouro e posiciona no Lote que afeta (ou é afetado por) mais construções.
+  - **Gulosa**: prefere construção de tropa (Quartel, Arquearia, Lançaria, Monastério) a qualquer outra carta; dentro de cada grupo, compra a mais cara que cabe no ouro. Posiciona no Lote que afeta (ou é afetado por) mais construções.
   - **Poupadora**: igual à gulosa, mas só gasta o que passar do ouro necessário para o teto de Juros da rodada.
   - Nas três: cada Poder é usado no Grito, no centro da massa inimiga; a Facção, o Aprimoramento, a Especialização e o Decreto pós-elite são escolhidos ao acaso.
   - Relatório em texto: vitória por política, histograma da rodada de derrota, vida média do castelo por rodada, ouro guardado ao apertar "Batalhar" por rodada e taxa de escolha por carta (vezes jogada ÷ vezes oferecida).
@@ -205,7 +205,7 @@ A rodada tem quase uma decisão só, "qual das 3 cartas eu compro", e pouca cois
   - com Égide, o monge cura uma tropa de vida cheia quando não há feridos, isso cria Escudo, e o golpe seguinte não tira vida; sem Égide, o monge continua ignorando quem está de vida cheia; o bloqueio dos Escudeiros não gera Escudo; com Retribuição, o Escudo que quebra fere o inimigo ao lado; a tropa que volta pelo Cemitério volta sem Escudo;
   - com Mercenários, as tropas causam mais dano com ouro guardado do que sem; com Soldo, o Esquadrão sai maior; com Cofre-forte, só as construções na área recebem o dobro.
 - **Camada secundária, funções puras**:
-  - políticas do bot em estados montados à mão (a gulosa compra a mais cara que cabe; a poupadora preserva o ouro do teto);
+  - políticas do bot em estados montados à mão (a gulosa prefere construção de tropa e, dentro do grupo, compra a mais cara que cabe; a poupadora preserva o ouro do teto);
   - sorteio das opções: três Facções, quantidades de Traço por rodada, Traços diferentes entre opções, mesma seed dá o mesmo resultado;
   - sorteio do prêmio por número de Traços, sem prêmios que não podem ser entregues;
   - peso de Arquétipo no sorteio (participação medida por amostragem, como nos testes atuais de raridade);
