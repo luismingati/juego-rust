@@ -1,7 +1,7 @@
 use crate::core::rng::GameRng;
 use crate::rounds::bosses::{Boss, BossBalance};
 use crate::rounds::calendar::CalendarRound;
-use crate::rounds::traits::WaveTraits;
+use crate::rounds::traits::{PermanentTraits, WaveTraits};
 use crate::units::role::Role;
 use crate::units::{Faction, UnitKind};
 
@@ -309,6 +309,11 @@ pub struct WavePlan {
 impl WavePlan {
     pub fn with_traits(self, traits: WaveTraits) -> Self {
         Self { traits, ..self }
+    }
+
+    pub fn with_permanent_traits(self, permanent: PermanentTraits) -> Self {
+        let traits = self.traits.with_permanent(permanent);
+        self.with_traits(traits)
     }
 
     pub fn units(&self) -> impl Iterator<Item = &EnemySpec> {

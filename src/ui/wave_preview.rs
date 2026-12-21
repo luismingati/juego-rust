@@ -132,7 +132,7 @@ pub fn spawn_trait_rows(
     name_ink: Color,
     rule_ink: Color,
 ) {
-    for wave_trait in traits.iter() {
+    for wave_trait in traits.drawn() {
         parent
             .spawn((
                 Node {
@@ -183,6 +183,36 @@ fn entry_icon_size(entries: usize) -> f32 {
     } else {
         ICON_SIZE
     }
+}
+
+fn spawn_permanent_icons(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    traits: WaveTraits,
+) {
+    if traits.only_permanent().next().is_none() {
+        return;
+    }
+    parent
+        .spawn(Node {
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(6.0),
+            margin: UiRect::top(Val::Px(4.0)),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn(text("Permanentes", 15.0, ALERT_INK));
+            for wave_trait in traits.only_permanent() {
+                row.spawn((
+                    ImageNode::new(asset_server.load(wave_trait.icon_path())),
+                    Node {
+                        width: Val::Px(TRAIT_ICON),
+                        height: Val::Px(TRAIT_ICON),
+                        ..default()
+                    },
+                ));
+            }
+        });
 }
 
 fn highlight_tint(highlight: PreviewHighlight) -> Tint {
@@ -304,6 +334,7 @@ fn fill_panel(
         ALERT_INK,
         MUTED_INK,
     );
+    spawn_permanent_icons(panel, asset_server, preview.traits);
 }
 
 fn spawn_boss_rule(

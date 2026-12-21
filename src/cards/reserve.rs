@@ -30,26 +30,58 @@ impl Plugin for ReservePlugin {
     }
 }
 
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Reserve(pub Option<CardId>);
+#[derive(Resource, Clone, Debug, PartialEq, Eq)]
+pub struct Reserve {
+    spaces: Vec<Option<CardId>>,
+}
+
+impl Default for Reserve {
+    fn default() -> Self {
+        Self::holding(&[None])
+    }
+}
 
 impl Reserve {
-    pub fn card(&self) -> Option<CardId> {
-        self.0
+    pub fn holding(spaces: &[Option<CardId>]) -> Self {
+        Self {
+            spaces: spaces.to_vec(),
+        }
+    }
+
+    pub fn spaces(&self) -> &[Option<CardId>] {
+        &self.spaces
+    }
+
+    pub fn card(&self, space: usize) -> Option<CardId> {
+        self.spaces.get(space).copied().flatten()
+    }
+
+    pub fn holds(&self, card: CardId) -> bool {
+        self.spaces.contains(&Some(card))
+    }
+
+    pub fn open_space(&mut self) {
+        self.spaces.push(None);
+    }
+
+    fn clear(&mut self, space: usize) {
+        if let Some(held) = self.spaces.get_mut(space) {
+            *held = None;
+        }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardSource {
     Hand(usize),
-    Reserve,
+    Reserve(usize),
 }
 
 impl CardSource {
     pub fn card(self, hand: &Hand, reserve: &Reserve) -> Option<CardId> {
         match self {
             CardSource::Hand(slot) => hand.card(slot),
-            CardSource::Reserve => reserve.card(),
+            CardSource::Reserve(space) => reserve.card(space),
         }
     }
 }
@@ -57,23 +89,26 @@ impl CardSource {
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StashCard {
     pub slot_in_hand: usize,
+    pub space: usize,
 }
 
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayReserved {
+    pub space: usize,
     pub lot: Option<Lot>,
 }
 
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReplacePowerWithReserved {
+    pub space: usize,
     pub discard: usize,
 }
 
-pub fn stash(hand: &mut Hand, reserve: &mut Reserve, slot_in_hand: usize) -> bool {
-    let Some(card) = hand.card(slot_in_hand) else {
+pub fn stash(hand: &mut Hand, reserve: &mut Reserve, slot_in_hand: usize, space: usize) -> bool {
+    let (Some(card), Some(held)) = (hand.card(slot_in_hand), reserve.spaces.get_mut(space)) else {
         return false;
     };
-    hand.slots[slot_in_hand] = reserve.0.replace(card);
+    hand.slots[slot_in_hand] = held.replace(card);
     true
 }
 
@@ -82,8 +117,12 @@ fn stash_cards(
     mut hand: ResMut<Hand>,
     mut reserve: ResMut<Reserve>,
 ) {
-    for &StashCard { slot_in_hand } in requests.read() {
-        stash(&mut hand, &mut reserve, slot_in_hand);
+    for &StashCard {
+        slot_in_hand,
+        space,
+    } in requests.read()
+    {
+        stash(&mut hand, &mut reserve, slot_in_hand, space);
     }
 }
 
@@ -94,14 +133,14 @@ fn play_reserved(
     mut kingdoms: Kingdoms,
     mut played: MessageWriter<CardPlayed>,
 ) {
-    for &PlayReserved { lot } in requests.read() {
-        let Some(card) = reserve.card() else {
+    for &PlayReserved { space, lot } in requests.read() {
+        let Some(card) = reserve.card(space) else {
             continue;
         };
         if !kingdoms.play(card, lot, &balance) {
             continue;
         }
-        reserve.0 = None;
+        reserve.clear(space);
         played.write(CardPlayed { card, lot });
     }
 }
@@ -114,14 +153,14 @@ fn replace_power_with_reserved(
     mut treasury: ResMut<Treasury>,
     mut played: MessageWriter<CardPlayed>,
 ) {
-    for &ReplacePowerWithReserved { discard } in requests.read() {
-        let Some(card) = reserve.card() else {
+    for &ReplacePowerWithReserved { space, discard } in requests.read() {
+        let Some(card) = reserve.card(space) else {
             continue;
         };
         if !replace_power(card, discard, &mut cards, &mut treasury, &balance.cards) {
             continue;
         }
-        reserve.0 = None;
+        reserve.clear(space);
         played.write(CardPlayed { card, lot: None });
     }
 }
@@ -138,18 +177,31 @@ mod tests {
     fn stashing_moves_the_card_out_of_the_hand_into_the_empty_reserve() {
         let mut hand = hand(&[CardId::Tower, CardId::Forge]);
         let mut reserve = Reserve::default();
-        assert!(stash(&mut hand, &mut reserve, 1));
-        assert_eq!(reserve.card(), Some(CardId::Forge));
+        assert!(stash(&mut hand, &mut reserve, 1, 0));
+        assert_eq!(reserve.card(0), Some(CardId::Forge));
         assert_eq!(hand.slots, vec![Some(CardId::Tower), None]);
     }
 
     #[test]
     fn stashing_into_a_full_reserve_swaps_the_two_cards() {
         let mut hand = hand(&[CardId::Tower, CardId::Forge]);
-        let mut reserve = Reserve(Some(CardId::Market));
-        assert!(stash(&mut hand, &mut reserve, 0));
-        assert_eq!(reserve.card(), Some(CardId::Tower));
+        let mut reserve = Reserve::holding(&[Some(CardId::Market)]);
+        assert!(stash(&mut hand, &mut reserve, 0, 0));
+        assert_eq!(reserve.card(0), Some(CardId::Tower));
         assert_eq!(hand.slots, vec![Some(CardId::Market), Some(CardId::Forge)]);
+    }
+
+    #[test]
+    fn each_space_keeps_its_own_card_and_a_missing_space_keeps_none() {
+        let mut hand = hand(&[CardId::Tower, CardId::Forge]);
+        let mut reserve = Reserve::holding(&[Some(CardId::Market), None]);
+        assert!(stash(&mut hand, &mut reserve, 0, 1));
+        assert!(!stash(&mut hand, &mut reserve, 1, 2));
+        assert_eq!(
+            reserve.spaces(),
+            [Some(CardId::Market), Some(CardId::Tower)]
+        );
+        assert_eq!(hand.slots, vec![None, Some(CardId::Forge)]);
     }
 
     #[test]
@@ -159,16 +211,17 @@ mod tests {
             ..default()
         };
         let before = hand.clone();
-        let mut reserve = Reserve(Some(CardId::Market));
-        assert!(!stash(&mut hand, &mut reserve, 0));
-        assert!(!stash(&mut hand, &mut reserve, 7));
-        assert_eq!(reserve.card(), Some(CardId::Market));
+        let mut reserve = Reserve::holding(&[Some(CardId::Market)]);
+        assert!(!stash(&mut hand, &mut reserve, 0, 0));
+        assert!(!stash(&mut hand, &mut reserve, 7, 0));
+        assert_eq!(reserve.card(0), Some(CardId::Market));
         assert_eq!(hand, before);
     }
 
     mod run {
         use super::*;
         use crate::board::{Board, Construction, ConstructionKind, Lot};
+        use crate::buildings::works::{BuyWork, Work};
         use crate::cards::decrees::{Decree, Decrees};
         use crate::cards::effects::PlayerCards;
         use crate::cards::fusions::{Fusion, FusionRecord};
@@ -213,11 +266,21 @@ mod tests {
         }
 
         pub fn stash_slot(sim: &mut Sim, slot_in_hand: usize) {
-            send(sim, StashCard { slot_in_hand });
+            stash_in(sim, slot_in_hand, 0);
+        }
+
+        fn stash_in(sim: &mut Sim, slot_in_hand: usize, space: usize) {
+            send(
+                sim,
+                StashCard {
+                    slot_in_hand,
+                    space,
+                },
+            );
         }
 
         pub fn reserved(sim: &Sim) -> Option<CardId> {
-            sim.resource::<Reserve>().card()
+            sim.resource::<Reserve>().card(0)
         }
 
         pub fn next_planning(sim: &mut Sim) {
@@ -305,6 +368,63 @@ mod tests {
             assert_eq!(reserved(&sim), None);
         }
 
+        fn spaces(sim: &Sim) -> Vec<Option<CardId>> {
+            sim.resource::<Reserve>().spaces().to_vec()
+        }
+
+        #[test]
+        fn the_second_reserve_opens_another_space_and_the_player_picks_where_to_stash() {
+            let mut sim = planning();
+            give_hand(&mut sim, &[CardId::Tower, CardId::Forge, CardId::Market]);
+            stash_in(&mut sim, 0, 1);
+            assert_eq!(spaces(&sim), [None]);
+            send(&mut sim, BuyWork(Work::SecondReserve));
+            assert_eq!(spaces(&sim), [None, None]);
+            stash_in(&mut sim, 0, 1);
+            stash_in(&mut sim, 1, 0);
+            assert_eq!(spaces(&sim), [Some(CardId::Forge), Some(CardId::Tower)]);
+            next_planning(&mut sim);
+            assert_eq!(spaces(&sim), [Some(CardId::Forge), Some(CardId::Tower)]);
+            give_hand(&mut sim, &[CardId::Market]);
+            stash_in(&mut sim, 0, 1);
+            assert_eq!(spaces(&sim), [Some(CardId::Forge), Some(CardId::Market)]);
+            assert_eq!(sim.resource::<Hand>().slots, [Some(CardId::Tower)]);
+        }
+
+        #[test]
+        fn the_second_reserve_keeps_what_was_already_stashed_and_closes_on_a_new_run() {
+            let mut sim = planning();
+            give_hand(&mut sim, &[CardId::Tower]);
+            stash_slot(&mut sim, 0);
+            send(&mut sim, BuyWork(Work::SecondReserve));
+            assert_eq!(spaces(&sim), [Some(CardId::Tower), None]);
+            send(&mut sim, RestartRun);
+            sim.begin_run();
+            assert_eq!(spaces(&sim), [None]);
+        }
+
+        #[test]
+        fn playing_from_the_second_space_leaves_the_first_alone() {
+            let mut sim = planning();
+            send(&mut sim, BuyWork(Work::SecondReserve));
+            give_hand(&mut sim, &[CardId::BloodPact, CardId::Tower]);
+            stash_in(&mut sim, 0, 0);
+            stash_in(&mut sim, 1, 1);
+            let lot = Lot::new(0, 0);
+            send(
+                &mut sim,
+                PlayReserved {
+                    space: 1,
+                    lot: Some(lot),
+                },
+            );
+            assert_eq!(spaces(&sim), [Some(CardId::BloodPact), None]);
+            assert_eq!(
+                sim.resource::<Board>().construction(lot),
+                Some(Construction::new(ConstructionKind::Tower))
+            );
+        }
+
         fn reserve(sim: &mut Sim, card: CardId) {
             give_hand(sim, &[card]);
             stash_slot(sim, 0);
@@ -323,7 +443,13 @@ mod tests {
             let lot = Lot::new(0, 0);
             let before = gold(&sim);
             let hand = sim.resource::<Hand>();
-            send(&mut sim, PlayReserved { lot: Some(lot) });
+            send(
+                &mut sim,
+                PlayReserved {
+                    space: 0,
+                    lot: Some(lot),
+                },
+            );
             assert_eq!(gold(&sim), before - price(&sim, CardId::Tower));
             assert_eq!(reserved(&sim), None);
             assert_eq!(
@@ -337,7 +463,13 @@ mod tests {
         fn a_decree_played_from_the_reserve_is_enacted() {
             let mut sim = planning();
             reserve(&mut sim, CardId::BloodPact);
-            send(&mut sim, PlayReserved { lot: None });
+            send(
+                &mut sim,
+                PlayReserved {
+                    space: 0,
+                    lot: None,
+                },
+            );
             assert_eq!(reserved(&sim), None);
             assert!(sim.resource::<Decrees>().has(Decree::BloodPact));
         }
@@ -352,6 +484,7 @@ mod tests {
             send(
                 &mut sim,
                 PlayReserved {
+                    space: 0,
                     lot: Some(Lot::new(0, 0)),
                 },
             );
@@ -365,8 +498,20 @@ mod tests {
             let mut sim = planning();
             reserve(&mut sim, CardId::Tower);
             let center = sim.resource::<Board>().center();
-            send(&mut sim, PlayReserved { lot: Some(center) });
-            send(&mut sim, PlayReserved { lot: None });
+            send(
+                &mut sim,
+                PlayReserved {
+                    space: 0,
+                    lot: Some(center),
+                },
+            );
+            send(
+                &mut sim,
+                PlayReserved {
+                    space: 0,
+                    lot: None,
+                },
+            );
             assert_eq!(reserved(&sim), Some(CardId::Tower));
         }
 
@@ -392,10 +537,22 @@ mod tests {
                 );
             }
             reserve(&mut sim, CardId::Explosion);
-            send(&mut sim, PlayReserved { lot: None });
+            send(
+                &mut sim,
+                PlayReserved {
+                    space: 0,
+                    lot: None,
+                },
+            );
             assert_eq!(reserved(&sim), Some(CardId::Explosion));
             let before = gold(&sim);
-            send(&mut sim, ReplacePowerWithReserved { discard: 1 });
+            send(
+                &mut sim,
+                ReplacePowerWithReserved {
+                    space: 0,
+                    discard: 1,
+                },
+            );
             assert_eq!(reserved(&sim), None);
             assert_eq!(gold(&sim), before - price(&sim, CardId::Explosion));
             let collection = sim.resource::<PlayerCards>().collection;
@@ -448,6 +605,7 @@ mod tests {
             send(
                 &mut sim,
                 PlayReserved {
+                    space: 0,
                     lot: Some(GRAVEYARD_LOT),
                 },
             );
@@ -461,6 +619,19 @@ mod tests {
                     .status(Fusion::MartyrLegion)
                     .played
             );
+        }
+
+        #[test]
+        fn a_legendary_in_the_second_space_is_not_offered_again() {
+            let mut sim = planning_with_the_legion_reserved();
+            send(&mut sim, BuyWork(Work::SecondReserve));
+            stash_slot(&mut sim, 0);
+            stash_in(&mut sim, 0, 1);
+            assert_eq!(spaces(&sim)[1], Some(CardId::MartyrLegion));
+            send(&mut sim, RerollHand);
+            assert_eq!(sim.resource::<Hand>().legendary(), None);
+            next_planning(&mut sim);
+            assert_eq!(sim.resource::<Hand>().legendary(), None);
         }
 
         #[test]

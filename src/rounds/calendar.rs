@@ -30,6 +30,10 @@ impl BossHistory {
         }
     }
 
+    pub fn just_fell(&self, round: u32) -> bool {
+        self.last_fall == Some(round)
+    }
+
     pub fn record_fall(&mut self, round: u32) {
         self.previous = self.current.take().or(self.previous);
         self.survivor = None;

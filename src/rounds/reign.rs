@@ -72,12 +72,14 @@ mod tests {
     use super::*;
     use crate::board::Board;
     use crate::buildings::{Building, BuildingKind};
+    use crate::cards::decree_choice::ChooseDecree;
     use crate::core::sim::Sim;
     use crate::economy::bounty::RoundGold;
     use crate::meta::profile::Profile;
     use crate::meta::tribute::{ChooseRelic, Tribute};
     use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
     use crate::rounds::restart::RestartRun;
+    use crate::rounds::trait_choice::ChooseTrait;
     use crate::rounds::waves::{WaveKind, WavePlan};
     use crate::rounds::{LeaveSpoils, RoundState, StartBattle, WaveEnemy, WaveSchedule};
     use crate::units::Faction;
@@ -139,6 +141,8 @@ mod tests {
         send(&mut sim, KeepReigning);
         send(&mut sim, ChooseFaction { option: 0 });
         assert!(sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning));
+        send(&mut sim, ChooseTrait { option: 0 });
+        send(&mut sim, ChooseDecree { option: 0 });
         sim
     }
 

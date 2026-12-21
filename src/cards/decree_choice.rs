@@ -10,8 +10,9 @@ use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::rounds::calendar::{BossHistory, calendar};
 use crate::rounds::restart::RunSetup;
+use crate::rounds::trait_choice::TraitChoice;
 use crate::rounds::waves::{WaveBalance, WaveKind};
-use crate::rounds::{BattleEnded, BattleOutcome, RunPhase};
+use crate::rounds::{BattleEnded, BattleOutcome, RoundState, RunPhase};
 
 pub struct DecreeChoicePlugin;
 
@@ -57,8 +58,16 @@ pub fn decree_options(
     })
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FallenRival {
+    #[default]
+    Elite,
+    Boss,
+}
+
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DecreeChoice {
+    pub rival: FallenRival,
     pub options: Option<[Decree; DECREE_OPTIONS]>,
 }
 
@@ -66,7 +75,12 @@ impl DecreeChoice {
     pub fn offering(options: [Decree; DECREE_OPTIONS]) -> Self {
         Self {
             options: Some(options),
+            ..default()
         }
+    }
+
+    pub fn earned_from(self, rival: FallenRival) -> Self {
+        Self { rival, ..self }
     }
 
     pub fn pending(&self) -> bool {
@@ -92,46 +106,58 @@ fn clear_decree_choice(mut choice: ResMut<DecreeChoice>) {
     *choice = DecreeChoice::default();
 }
 
-fn offer_decree_choice(
+#[allow(clippy::too_many_arguments)]
+pub fn offer_decree_choice(
     balance: Res<Balance>,
     board: Res<Board>,
     decrees: Res<Decrees>,
     cards: Res<PlayerCards>,
     bosses: Res<BossHistory>,
+    round: Res<RoundState>,
     mut ended: MessageReader<BattleEnded>,
     mut rng: ResMut<GameRng>,
     mut choice: ResMut<DecreeChoice>,
 ) {
-    let won = ended
+    let elite_fell = ended
         .read()
         .any(|ended| elite_won(*ended, &bosses, &balance.waves));
-    if won && !choice.pending() {
+    let rival = if bosses.just_fell(round.round) {
+        FallenRival::Boss
+    } else if elite_fell {
+        FallenRival::Elite
+    } else {
+        return;
+    };
+    if !choice.pending() {
         let owned = owned_archetypes(&board, &decrees, &cards.collection);
-        *choice = DecreeChoice::offering(decree_options(owned, &balance.cards, &mut rng));
+        *choice = DecreeChoice::offering(decree_options(owned, &balance.cards, &mut rng))
+            .earned_from(rival);
     }
 }
 
 #[derive(SystemParam)]
 pub struct PlanningOrders<'w, 's, M: Message> {
     requests: MessageReader<'w, 's, M>,
-    choice: Res<'w, DecreeChoice>,
+    trait_choice: Res<'w, TraitChoice>,
+    decree_choice: Res<'w, DecreeChoice>,
 }
 
 impl<M: Message> PlanningOrders<'_, '_, M> {
     pub fn read(&mut self) -> impl Iterator<Item = &M> {
-        let refused = self.choice.pending();
+        let refused = self.trait_choice.pending() || self.decree_choice.pending();
         self.requests.read().filter(move |_| !refused)
     }
 }
 
 fn choose_decrees(
     phase: Res<State<RunPhase>>,
+    trait_choice: Res<TraitChoice>,
     mut requests: MessageReader<ChooseDecree>,
     mut choice: ResMut<DecreeChoice>,
     mut decrees: ResMut<Decrees>,
 ) {
-    let planning = *phase.get() == RunPhase::Planning;
-    for request in requests.read().filter(|_| planning) {
+    let accepted = *phase.get() == RunPhase::Planning && !trait_choice.pending();
+    for request in requests.read().filter(|_| accepted) {
         if let Some(decree) = choice.option(request.option) {
             decrees.enact(decree);
             *choice = DecreeChoice::default();
@@ -152,7 +178,7 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::enemy_choice::ChooseFaction;
-    use crate::rounds::{LeaveSpoils, RoundState, RunPhase, StartBattle, WaveSchedule};
+    use crate::rounds::{LeaveSpoils, StartBattle, WaveSchedule};
     use crate::units::combat::Health;
     use crate::units::{Team, Unit};
 
@@ -208,6 +234,14 @@ mod tests {
         sim.resource::<DecreeChoice>().options
     }
 
+    fn pending(sim: &Sim) -> Option<PendingDecision> {
+        pending_decision(
+            &sim.resource::<Board>(),
+            &sim.resource::<TraitChoice>(),
+            &sim.resource::<DecreeChoice>(),
+        )
+    }
+
     fn choose(sim: &mut Sim, option: usize) {
         sim.world_mut().write_message(ChooseDecree { option });
         sim.step();
@@ -218,10 +252,7 @@ mod tests {
     fn winning_round_five_leaves_a_decree_choice_pending_and_blocks_the_battle() {
         let mut sim = after_winning(5);
         let options = offered(&sim).expect("escolha pendente");
-        assert_eq!(
-            pending_decision(&sim.resource::<Board>(), &sim.resource::<DecreeChoice>()),
-            Some(PendingDecision::Decree)
-        );
+        assert_eq!(pending(&sim), Some(PendingDecision::Decree));
         order_battle(&mut sim);
         assert_eq!(phase(&sim), RunPhase::Planning);
         assert_eq!(offered(&sim), Some(options));
@@ -267,8 +298,6 @@ mod tests {
         let mut sim = after_winning(5);
         let options = offered(&sim);
         let lot = Lot::new(0, 0);
-        let pending =
-            |sim: &Sim| pending_decision(&sim.resource::<Board>(), &sim.resource::<DecreeChoice>());
         sim.world_mut()
             .resource_mut::<Board>()
             .place(lot, Construction::at_level(ConstructionKind::Archery, 3));
@@ -350,7 +379,7 @@ mod tests {
 
     fn deal(sim: &mut Sim, hand: &[CardId], reserve: Option<CardId>) {
         *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(hand.to_vec());
-        *sim.world_mut().resource_mut::<Reserve>() = Reserve(reserve);
+        *sim.world_mut().resource_mut::<Reserve>() = Reserve::holding(&[reserve]);
     }
 
     type Order = (Option<CardId>, Box<dyn Fn(&mut Sim)>);
@@ -380,16 +409,32 @@ mod tests {
             (None, Box::new(|sim| order(sim, RerollHand))),
             (
                 None,
-                Box::new(|sim| order(sim, StashCard { slot_in_hand: 0 })),
+                Box::new(|sim| {
+                    order(
+                        sim,
+                        StashCard {
+                            slot_in_hand: 0,
+                            space: 0,
+                        },
+                    )
+                }),
             ),
             (
                 Some(CardId::Tower),
-                Box::new(move |sim| order(sim, PlayReserved { lot })),
+                Box::new(move |sim| order(sim, PlayReserved { space: 0, lot })),
             ),
             (None, Box::new(move |sim| order(sim, replace))),
             (
                 Some(CardId::Explosion),
-                Box::new(|sim| order(sim, ReplacePowerWithReserved { discard: 1 })),
+                Box::new(|sim| {
+                    order(
+                        sim,
+                        ReplacePowerWithReserved {
+                            space: 0,
+                            discard: 1,
+                        },
+                    )
+                }),
             ),
             (None, Box::new(move |sim| order(sim, moving))),
         ]

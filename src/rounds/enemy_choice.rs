@@ -13,7 +13,9 @@ use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::rounds::calendar::{BossHistory, CalendarRound, calendar};
-use crate::rounds::traits::{TraitBalance, WaveTraits, draw_traits, fixed_wave_traits};
+use crate::rounds::traits::{
+    PermanentTraits, TraitBalance, WaveTraits, draw_traits, fixed_wave_traits,
+};
 use crate::rounds::waves::{WaveBalance, WavePlan, faction_for_round, plan_wave_for};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, leave_spoils};
 use crate::units::Faction;
@@ -202,6 +204,7 @@ pub fn faction_options(
     calendar: CalendarRound,
     rounds: &RoundBalance,
     limits: RewardLimits,
+    permanent: PermanentTraits,
     rng: &mut GameRng,
 ) -> Vec<FactionOption> {
     if calendar.kind.has_fixed_faction() {
@@ -209,7 +212,7 @@ pub fn faction_options(
     }
     let round = calendar.round;
     let counts = shuffled(option_trait_counts(round, rounds), rng);
-    let mut taken = WaveTraits::NONE;
+    let mut taken = WaveTraits::NONE.with_permanent(permanent);
     CHOOSABLE_FACTIONS
         .into_iter()
         .zip(counts)
@@ -272,6 +275,7 @@ pub fn offer_factions(
     balance: Res<Balance>,
     round: Res<RoundState>,
     mut bosses: ResMut<BossHistory>,
+    permanent: Res<PermanentTraits>,
     board: Res<Board>,
     buildings: Query<(&Building, &Health)>,
     mut rng: ResMut<GameRng>,
@@ -283,7 +287,7 @@ pub fn offer_factions(
         castle_wounded: castle_wounded(buildings.iter()),
         can_expand: board.can_expand(),
     };
-    choice.options = faction_options(next, &balance.rounds, limits, &mut rng);
+    choice.options = faction_options(next, &balance.rounds, limits, *permanent, &mut rng);
     if !choice.awaiting() {
         choice.chosen = Some(fixed_option(
             next,
@@ -398,6 +402,7 @@ mod tests {
             first_act(round),
             &rounds(),
             open(),
+            PermanentTraits::NONE,
             &mut GameRng::seeded(seed),
         )
     }
@@ -468,6 +473,22 @@ mod tests {
                 unique.sort_by_key(|wave_trait| *wave_trait as u8);
                 unique.dedup();
                 assert_eq!(unique.len(), all.len(), "seed {seed} rodada {round}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_spoils_never_offer_a_permanent_trait() {
+        let mut permanent = PermanentTraits::NONE;
+        for wave_trait in [WaveTrait::Swift, WaveTrait::Profane, WaveTrait::Miserly] {
+            permanent.add(wave_trait);
+        }
+        for seed in 0..200 {
+            let rng = &mut GameRng::seeded(seed);
+            let offered = faction_options(first_act(9), &rounds(), open(), permanent, rng);
+            assert_eq!(sorted(trait_counts_of(&offered)), [0, 1, 2]);
+            for option in offered {
+                assert!(option.traits.iter().all(|own| !permanent.has(own)));
             }
         }
     }
@@ -546,7 +567,13 @@ mod tests {
             &[FactionReward::FreeDecree]
         ));
         for seed in 0..50 {
-            let offered = faction_options(first_act(9), &b, full_board, &mut GameRng::seeded(seed));
+            let offered = faction_options(
+                first_act(9),
+                &b,
+                full_board,
+                PermanentTraits::NONE,
+                &mut GameRng::seeded(seed),
+            );
             assert!(
                 offered
                     .iter()

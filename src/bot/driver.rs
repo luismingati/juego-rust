@@ -122,7 +122,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
         round,
         gold: world.resource::<Treasury>().gold,
         hand: hand.slots.clone(),
-        reserve: world.resource::<Reserve>().card(),
+        reserve: world.resource::<Reserve>().spaces().to_vec(),
         reroll_price: hand.reroll_price(balance, loadout),
         board: board.clone(),
         decrees: decrees.clone(),
@@ -247,10 +247,15 @@ impl BotRun {
                         discard,
                     },
                 ),
-                Move::Stash { slot } => self.send(StashCard { slot_in_hand: slot }),
-                Move::PlayReserved { lot } => self.play_reserved(PlayReserved { lot }),
-                Move::ReplacePowerWithReserved { discard } => {
-                    self.play_reserved(ReplacePowerWithReserved { discard })
+                Move::Stash { slot, space } => self.send(StashCard {
+                    slot_in_hand: slot,
+                    space,
+                }),
+                Move::PlayReserved { space, lot } => {
+                    self.play_reserved(space, PlayReserved { space, lot })
+                }
+                Move::ReplacePowerWithReserved { space, discard } => {
+                    self.play_reserved(space, ReplacePowerWithReserved { space, discard })
                 }
             }
         }
@@ -274,12 +279,12 @@ impl BotRun {
         }
     }
 
-    fn play_reserved<M: Message>(&mut self, message: M) {
-        let Some(card) = self.sim.resource::<Reserve>().card() else {
+    fn play_reserved<M: Message>(&mut self, space: usize, message: M) {
+        let Some(card) = self.sim.resource::<Reserve>().card(space) else {
             return;
         };
         self.send(message);
-        if self.sim.resource::<Reserve>().card().is_none() {
+        if self.sim.resource::<Reserve>().card(space).is_none() {
             self.record.played.push(card);
         }
     }
@@ -488,14 +493,14 @@ mod tests {
         *run.sim.world_mut().resource_mut::<Hand>() = Hand::dealt(vec![CardId::Tower]);
         run.advance();
         assert_eq!(phase(&run.sim), RunPhase::Battle);
-        assert_eq!(run.sim.resource::<Reserve>().card(), Some(CardId::Tower));
-        assert_eq!(observe(&mut run.sim).reserve, Some(CardId::Tower));
+        assert_eq!(run.sim.resource::<Reserve>().card(0), Some(CardId::Tower));
+        assert_eq!(observe(&mut run.sim).reserve, [Some(CardId::Tower)]);
         assert!(!run.record.played.contains(&CardId::Tower));
         advance_to(&mut run, RunPhase::Planning);
         run.sim.world_mut().resource_mut::<Treasury>().gold = 1_000;
         *run.sim.world_mut().resource_mut::<Hand>() = Hand::default();
         run.advance();
-        assert_eq!(run.sim.resource::<Reserve>().card(), None);
+        assert_eq!(run.sim.resource::<Reserve>().card(0), None);
         assert!(run.record.played.contains(&CardId::Tower));
     }
 

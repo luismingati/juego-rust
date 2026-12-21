@@ -481,7 +481,7 @@ mod tests {
         }
         sim.edit::<Health>(boss, |health| health.current = 0.0);
         sim.step();
-        let troop = sim.spawn_player(UnitKind::Warrior, ARENA - IVec2::X);
+        let troop = sim.spawn_player(UnitKind::Warrior, ARENA);
         sim.world_mut().entity_mut(troop).insert(DamageScale(1e6));
         sim.edit::<Health>(troop, |health| *health = Health::full(HUGE));
         let gold = sim.resource::<Treasury>().gold;
