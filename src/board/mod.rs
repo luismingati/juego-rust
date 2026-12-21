@@ -510,7 +510,7 @@ pub fn set_starting_board(mut board: ResMut<Board>, loadout: Res<RunLoadout>) {
     *board = Board::starting_with(loadout.lineage.starting_construction());
 }
 
-fn sync_board_buildings(
+pub fn sync_board_buildings(
     mut commands: Commands,
     board: Res<Board>,
     existing: Query<Entity, With<BoardBuilding>>,

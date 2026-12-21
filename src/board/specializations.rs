@@ -6,7 +6,7 @@ use crate::board::levels::{
 };
 use crate::board::refinements::Refinement;
 use crate::board::squads::SquadMember;
-use crate::board::{Board, BoardBuilding};
+use crate::board::{Board, BoardBuilding, sync_board_buildings};
 use crate::buildings::tower::TowerGun;
 use crate::cards::decrees::{DecreeBalance, Decrees, martyr_heal};
 use crate::core::balance::Balance;
@@ -35,7 +35,11 @@ impl Plugin for SpecializationsPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             FixedUpdate,
-            (equip_squad_members, equip_board_towers).before(GameSet::Ai),
+            (
+                equip_squad_members,
+                equip_board_towers.after(sync_board_buildings),
+            )
+                .before(GameSet::Ai),
         )
         .add_systems(FixedUpdate, refresh_troop_damage.in_set(GameSet::Ai))
         .add_systems(
@@ -1284,5 +1288,24 @@ mod tests {
         assert_eq!(shield, 0.0);
         assert_eq!(with_aegis, plain);
         assert_eq!(profaned, plain);
+    }
+
+    #[test]
+    fn a_specialized_tower_rebuilt_in_consecutive_steps_is_equipped() {
+        let mut sim = Sim::at_council_on_one_thread();
+        sim.begin_run();
+        for level in 3..9 {
+            let tower = Construction {
+                level,
+                ..Construction::specialized(ConstructionKind::Tower, Specialization::RapidFire)
+            };
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .place(Lot::new(0, 0), tower);
+            sim.step();
+        }
+        sim.step();
+        assert_eq!(sim.count::<TowerRank>(), 1);
+        assert_eq!(sim.count::<RapidFire>(), 1);
     }
 }

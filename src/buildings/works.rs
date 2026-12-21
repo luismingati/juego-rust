@@ -66,6 +66,13 @@ pub struct Works {
 }
 
 impl Works {
+    #[cfg(test)]
+    pub fn owning(bought: &[(Work, u32)]) -> Self {
+        Self {
+            bought: bought.iter().copied().collect(),
+        }
+    }
+
     pub fn count(&self, work: Work) -> u32 {
         self.bought.get(&work).copied().unwrap_or(0)
     }

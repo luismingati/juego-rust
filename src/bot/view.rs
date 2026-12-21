@@ -1,4 +1,5 @@
 use crate::board::Board;
+use crate::buildings::works::Works;
 use crate::cards::decrees::Decrees;
 use crate::cards::{CardCollection, CardId, Kingdom};
 use crate::rounds::waves::WavePreview;
@@ -17,6 +18,7 @@ pub struct PlanningView {
     pub castle: Health,
     pub wave: Option<WavePreview>,
     pub interest_goal: u32,
+    pub works: Works,
 }
 
 impl PlanningView {
