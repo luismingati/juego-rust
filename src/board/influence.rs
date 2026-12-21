@@ -311,6 +311,7 @@ pub struct UpgradeBoost {
     pub vaults: u32,
     pub multipliers: Multipliers,
     pub boundless_shield: bool,
+    pub war_drums: bool,
 }
 
 impl UpgradeBoost {
@@ -343,6 +344,10 @@ impl UpgradeBoost {
                 boundless_shield: true,
                 ..self.with(UpgradeKind::Sanctuary, balance)
             },
+            (UpgradeKind::Banner, Some(Fusion::WarDrums)) => Self {
+                war_drums: true,
+                ..self.with(UpgradeKind::Banner, balance)
+            },
             (kind, _) => self.with(kind, balance),
         }
     }
@@ -363,6 +368,7 @@ impl UpgradeBoost {
             vaults: self.vaults + other.vaults,
             multipliers: self.multipliers.times(other.multipliers),
             boundless_shield: self.boundless_shield || other.boundless_shield,
+            war_drums: self.war_drums || other.war_drums,
         }
     }
 
@@ -1041,6 +1047,39 @@ mod tests {
     }
 
     #[test]
+    fn the_war_drums_keep_the_banner_speed_and_mark_the_row() {
+        let balance = UpgradeBalance::default();
+        let mut board = Board::new(SMALL);
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Banner);
+        assert!(!upgrade_boost(&board, Lot::new(1, 0), &balance).war_drums);
+        board.transform(Lot::new(0, 0), Fusion::WarDrums);
+        let row = upgrade_boost(&board, Lot::new(1, 0), &balance);
+        assert!(row.war_drums);
+        assert!((row.speed - balance.banner_speed).abs() < 1e-6);
+        assert!(!upgrade_boost(&board, Lot::new(1, 1), &balance).war_drums);
+    }
+
+    #[test]
+    fn a_mirror_copies_the_war_drums() {
+        let balance = UpgradeBalance::default();
+        let mut board = mirror_row(&[Some(UpgradeKind::Banner), Some(UpgradeKind::Mirror)]);
+        let mirror = Lot::new(1, 2);
+        let copied = |board: &Board| {
+            let placed = effective_upgrade(board, mirror).expect("o Espelho copia o Estandarte");
+            UpgradeBoost::default().with_placed(placed, &balance)
+        };
+        assert!(!copied(&board).war_drums);
+        board.transform(Lot::new(0, 2), Fusion::WarDrums);
+        assert!(copied(&board).war_drums);
+        assert_eq!(board.legendary(mirror), None);
+        let row = upgrade_boost(&board, Lot::new(3, 2), &balance);
+        assert!(row.war_drums);
+        assert!((row.speed - 2.0 * balance.banner_speed).abs() < 1e-6);
+        assert!(upgrade_boost(&board, Lot::new(0, 2), &balance).war_drums);
+        assert!(!upgrade_boost(&board, Lot::new(3, 1), &balance).war_drums);
+    }
+
+    #[test]
     fn an_idle_mirror_affects_nothing() {
         let balance = UpgradeBalance::default();
         let board = mirror_row(&[None, Some(UpgradeKind::Mirror)]);
@@ -1192,6 +1231,7 @@ mod tests {
             vaults: 1,
             multipliers: Multipliers { damage: 1.5 },
             boundless_shield: true,
+            war_drums: true,
         };
         let amplified = boost.amplified(2.0);
         assert_eq!(

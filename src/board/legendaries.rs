@@ -1,13 +1,17 @@
 use bevy::prelude::*;
 
+use crate::board::influence::UpgradeBoost;
 use crate::board::refinements::houses_affecting;
 use crate::board::specializations::LongSpear;
 use crate::board::squads::SquadMember;
 use crate::board::{Board, BoardBuilding, Lot, Squad, sync_board_buildings};
 use crate::buildings::tower::{Barrage, TowerGun};
+use crate::cards::CardId;
 use crate::cards::fusions::Fusion;
+use crate::cards::powers::WarCryBuff;
 use crate::core::balance::Balance;
 use crate::game::GameSet;
+use crate::units::battle_cry::battle_unleashed;
 use crate::units::combat::{
     AttackStyle, CombatStep, Health, LastAttacker, Strike, Swing, are_enemies, attack_style,
     in_range,
@@ -27,6 +31,10 @@ impl Plugin for LegendariesPlugin {
                 equip_legendary_towers.after(sync_board_buildings),
             )
                 .before(GameSet::Ai),
+        )
+        .add_systems(
+            FixedUpdate,
+            beat_war_drums.run_if(battle_unleashed).before(GameSet::Ai),
         )
         .add_systems(
             FixedUpdate,
@@ -146,7 +154,24 @@ pub fn equip_legendary(troop: &mut EntityCommands, fusion: Fusion, balance: &Leg
         | Fusion::Cathedral
         | Fusion::KingsTreasure
         | Fusion::Citadel
-        | Fusion::HolyBulwark => {}
+        | Fusion::HolyBulwark
+        | Fusion::WarDrums => {}
+    }
+}
+
+pub fn hears_the_drums(boost: &UpgradeBoost, buff: Option<&WarCryBuff>) -> bool {
+    boost.war_drums && buff.is_none_or(|buff| buff.wears_off())
+}
+
+fn beat_war_drums(
+    mut commands: Commands,
+    troops: Query<(Entity, &UpgradeBoost, Option<&WarCryBuff>), With<Unit>>,
+) {
+    let values = CardId::WarCry.def().values;
+    for (entity, boost, buff) in &troops {
+        if hears_the_drums(boost, buff) {
+            commands.entity(entity).insert(WarCryBuff::lasting(values));
+        }
     }
 }
 
@@ -324,6 +349,21 @@ mod tests {
             volley_targets(main, Vec2::ZERO, 300.0, 2, []),
             vec![main, main]
         );
+    }
+
+    #[test]
+    fn the_drums_reach_the_marked_troop_without_a_lasting_war_cry() {
+        let values = CardId::WarCry.def().values;
+        let drummed = UpgradeBoost {
+            war_drums: true,
+            ..UpgradeBoost::default()
+        };
+        let cast = WarCryBuff::from_values(values);
+        let lasting = WarCryBuff::lasting(values);
+        assert!(hears_the_drums(&drummed, None));
+        assert!(hears_the_drums(&drummed, Some(&cast)));
+        assert!(!hears_the_drums(&drummed, Some(&lasting)));
+        assert!(!hears_the_drums(&UpgradeBoost::default(), None));
     }
 
     #[test]

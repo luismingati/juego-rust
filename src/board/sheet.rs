@@ -113,6 +113,7 @@ pub enum SheetAttribute {
     HoardDamage,
     Health,
     Speed,
+    LastingWarCry,
     Cadence,
     Range,
     Regen,
@@ -150,6 +151,7 @@ impl SheetAttribute {
             Self::Damage => "Dano",
             Self::Health => "Vida",
             Self::Speed => "Velocidade",
+            Self::LastingWarCry => "Grito de guerra",
             Self::Cadence => "Cadência",
             Self::Range => "Alcance",
             Self::Regen => "Regeneração",
@@ -190,6 +192,7 @@ impl SheetAttribute {
             | Self::CadencePerKill
             | Self::KillCadence
             | Self::HoardDamage => percent(total),
+            Self::LastingWarCry => "a Batalha inteira".to_string(),
             Self::ShieldCap if total.is_infinite() => "sem limite".to_string(),
             Self::ShieldCap => format!("até {}% da vida", (total * 100.0).round() as i32),
             Self::ShieldBlast => format!("{}% do absorvido", (total * 100.0).round() as i32),
@@ -375,10 +378,10 @@ fn add_upgrades(list: &mut EffectList, board: &Board, lot: Lot, kind: Constructi
         };
         let name = origin_name(board, origin, upgrade);
         list.add(attribute, name, Some(origin));
-        if effective_upgrade(board, origin).and_then(|placed| placed.legendary)
-            == Some(Fusion::HolyBulwark)
-        {
-            list.add(SheetAttribute::ShieldCap, name, Some(origin));
+        match effective_upgrade(board, origin).and_then(|placed| placed.legendary) {
+            Some(Fusion::HolyBulwark) => list.add(SheetAttribute::ShieldCap, name, Some(origin)),
+            Some(Fusion::WarDrums) => list.add(SheetAttribute::LastingWarCry, name, Some(origin)),
+            _ => {}
         }
     }
 }
@@ -759,6 +762,10 @@ pub fn placed_upgrade_effect(placed: PlacedUpgrade, balance: &UpgradeBalance) ->
         (UpgradeKind::Sanctuary, Some(Fusion::HolyBulwark)) => format!(
             "{}, Escudo sem limite",
             upgrade_effect(UpgradeKind::Sanctuary, balance)
+        ),
+        (UpgradeKind::Banner, Some(Fusion::WarDrums)) => format!(
+            "{}, Grito de guerra a Batalha inteira",
+            upgrade_effect(UpgradeKind::Banner, balance)
         ),
         (kind, _) => upgrade_effect(kind, balance),
     }
@@ -1782,6 +1789,50 @@ mod tests {
         assert_eq!(
             sheet.effect_lines(),
             vec!["Tropas +7 Cidadela, Recrutamento"]
+        );
+    }
+
+    #[test]
+    fn the_war_drums_show_the_lasting_war_cry_on_the_row_and_through_a_mirror() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Banner);
+        board.place(
+            Lot::new(2, 0),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.place(
+            Lot::new(2, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.transform(Lot::new(0, 0), Fusion::WarDrums);
+        let balance = Balance::default();
+        let decrees = Decrees::default();
+        let lines = |board: &Board, lot: Lot| {
+            lot_sheet(board, &decrees, lot, &balance, &RunLoadout::default(), 0)
+                .expect("sheet")
+                .lines()
+        };
+        assert_eq!(
+            lines(&board, Lot::new(0, 0)),
+            vec![
+                "Tambores de guerra · Linha · +20% de velocidade, Grito de guerra a Batalha inteira",
+                "afetando 1 construção"
+            ]
+        );
+        let war_cry = |board: &Board, lot: Lot| {
+            lines(board, lot)
+                .into_iter()
+                .find(|line| line.starts_with("Grito de guerra"))
+        };
+        assert_eq!(
+            war_cry(&board, Lot::new(2, 0)).as_deref(),
+            Some("Grito de guerra a Batalha inteira Tambores de guerra")
+        );
+        assert_eq!(war_cry(&board, Lot::new(2, 1)), None);
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Mirror);
+        assert_eq!(
+            war_cry(&board, Lot::new(2, 0)).as_deref(),
+            Some("Grito de guerra a Batalha inteira Tambores de guerra, Espelho")
         );
     }
 

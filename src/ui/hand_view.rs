@@ -883,7 +883,7 @@ impl HandState<'_, '_> {
     }
 
     fn face(&self, card: CardId, selected: bool, pose: CardPose) -> CardFace {
-        let progress = fusion_progress(&self.board, &self.decrees);
+        let progress = fusion_progress(&self.board, &self.decrees, &self.cards.collection);
         let discovered = &self.profile.discovered_fusions;
         CardFace {
             card,
@@ -1449,7 +1449,7 @@ fn run_legendary_demo(
 }
 
 const FUSION_HINT_DEMO_HAND: [CardId; 3] =
-    [CardId::ExplosiveDeath, CardId::Lighthouse, CardId::Barracks];
+    [CardId::ExplosiveDeath, CardId::Lighthouse, CardId::WarCry];
 
 fn run_fusion_hint_demo(
     mut frame: Local<u32>,
@@ -1467,6 +1467,7 @@ fn run_fusion_hint_demo(
         Lot::new(0, 0),
         crate::board::influence::UpgradeKind::Graveyard,
     );
+    board.place_upgrade(Lot::new(2, 0), crate::board::influence::UpgradeKind::Banner);
     profile.discover(Fusion::EternalRain);
     *hand = Hand::dealt(FUSION_HINT_DEMO_HAND.to_vec());
     *reveal = HandReveal::settled(&hand);
