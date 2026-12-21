@@ -106,6 +106,14 @@ pub fn report_row(line: &ReportLine) -> [String; 3] {
     ]
 }
 
+pub fn enemy_title(next_round: u32, awaiting: bool) -> String {
+    if awaiting {
+        format!("Escolha o inimigo do dia {next_round}")
+    } else {
+        format!("Dia {next_round}: inimigo fixo")
+    }
+}
+
 pub fn reward_label(reward: FactionReward, balance: &RoundBalance) -> Option<String> {
     match reward {
         FactionReward::Gold(amount) => Some(format!("Prêmio: +{amount} ouro no Espólio")),
@@ -259,12 +267,11 @@ fn show_spoils(
                             spawn_gold_column(columns, &lines, leak.as_deref());
                             spawn_report_column(columns, &rows);
                         });
-                    let title = if awaiting {
-                        format!("Escolha o inimigo da rodada {next_round}")
-                    } else {
-                        format!("Rodada {next_round}: inimigo fixo")
-                    };
-                    panel.spawn(text(title, TITLE_SIZE, ALERT_INK));
+                    panel.spawn(text(
+                        enemy_title(next_round, awaiting),
+                        TITLE_SIZE,
+                        ALERT_INK,
+                    ));
                     panel
                         .spawn(Node {
                             column_gap: Val::Px(24.0),
@@ -302,7 +309,7 @@ fn spawn_gold_column(
             ..default()
         })
         .with_children(|column| {
-            column.spawn(text("OURO DA RODADA", TITLE_SIZE, ALERT_INK));
+            column.spawn(text("OURO DO DIA", TITLE_SIZE, ALERT_INK));
             for (label, value) in lines {
                 column
                     .spawn(Node {
@@ -625,6 +632,12 @@ mod tests {
                 "4".to_string()
             ]
         );
+    }
+
+    #[test]
+    fn enemy_title_names_the_next_day() {
+        assert_eq!(enemy_title(4, true), "Escolha o inimigo do dia 4");
+        assert_eq!(enemy_title(5, false), "Dia 5: inimigo fixo");
     }
 
     #[test]

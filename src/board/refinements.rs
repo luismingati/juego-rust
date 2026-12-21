@@ -95,7 +95,7 @@ pub fn refinement_text(
         Refinement::Cadence => format!("+{}% de cadência", percent(balance.cadence)),
         Refinement::Reach => format!("+{}% de alcance", percent(balance.reach_for(kind))),
         Refinement::Healing => format!("+{}% de cura", percent(balance.healing)),
-        Refinement::Income => format!("+{} de ouro por rodada", balance.market_income),
+        Refinement::Income => format!("+{} de ouro por dia", balance.market_income),
         Refinement::InterestCap => format!("+{} no teto de Juros", balance.interest_cap),
         Refinement::KillGold => format!("+{} de ouro por abate", balance.kill_gold),
         Refinement::Bunks => format!("+{} tropa a mais nos vizinhos", balance.house_troops),
@@ -550,6 +550,14 @@ mod tests {
                 &balance
             ),
             "+1 monge no Esquadrão"
+        );
+        let income = RefinementBalance {
+            market_income: 6,
+            ..RefinementBalance::default()
+        };
+        assert_eq!(
+            refinement_text(Refinement::Income, ConstructionKind::Market, &income),
+            "+6 de ouro por dia"
         );
     }
 

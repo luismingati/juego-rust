@@ -186,7 +186,7 @@ impl LineageUnlock {
     pub fn describe(self) -> String {
         match self {
             Self::Always => "Liberada desde o início.".to_string(),
-            Self::ReachRound(round) => format!("Chegue à rodada {round}."),
+            Self::ReachRound(round) => format!("Chegue ao dia {round}."),
             Self::Victories(1) => "Vença uma run.".to_string(),
             Self::Victories(count) => format!("Vença {count} runs."),
             Self::WinCrest(crest) => format!("Vença no Brasão {}.", crest_numeral(crest)),
@@ -364,7 +364,7 @@ mod tests {
             assert_eq!(Lineage::from_key(lineage.key()), Some(lineage));
         }
         assert_eq!(Lineage::from_key("bogus"), None);
-        assert_eq!(Lineage::Bow.unlock().describe(), "Chegue à rodada 8.");
+        assert_eq!(Lineage::Bow.unlock().describe(), "Chegue ao dia 8.");
         assert_eq!(Lineage::Coin.unlock().describe(), "Vença uma run.");
         assert_eq!(Lineage::Faith.unlock().describe(), "Vença no Brasão II.");
         let rules = LineageBalance::default();

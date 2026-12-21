@@ -96,7 +96,7 @@ pub fn short_name(card: CardId) -> &'static str {
     }
 }
 
-pub const RECHARGE_LABEL: &str = "recarrega próx. rodada";
+pub const RECHARGE_LABEL: &str = "recarrega próx. dia";
 
 pub fn uses_label(remaining: u32, per_round: u32) -> String {
     if remaining == 0 {
@@ -825,7 +825,7 @@ mod tests {
     fn uses_label_shows_recharge_when_spent() {
         assert_eq!(uses_label(2, 2), "2/2");
         assert_eq!(uses_label(1, 3), "1/3");
-        assert_eq!(uses_label(0, 2), RECHARGE_LABEL);
+        assert_eq!(uses_label(0, 2), "recarrega próx. dia");
     }
 
     #[test]

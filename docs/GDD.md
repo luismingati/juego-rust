@@ -262,9 +262,10 @@ Uma Onda pode ter até 2 Traços diferentes: regras extras que valem para todos 
 
 Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 
+- **Rodada na tela**: o jogador vê a rodada como "Dia" em todo texto ("Dia 12", "Dias sobrevividos", "Maior dia"). Código, relatório do bot e este documento continuam com Rodada.
 - **Topo**:
   - ouro, Juros previstos e teto da rodada (`120 (+6/6)`; com o Tesouro do Rei, `620 (+62, sem teto)`);
-  - fita da rodada e da fase;
+  - fita com o dia e a fase ("Dia 12 · Planejamento"), sem a meta da rodada 15, que aparece no anúncio do chefe;
   - vida do castelo em forma de espada;
   - prévia da Onda.
 - **Planejamento**:
