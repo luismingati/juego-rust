@@ -43,7 +43,7 @@ fn shout_battle_cry(
     for banner in &banners {
         commands.entity(banner).despawn();
     }
-    shake.add(CRY_TRAUMA);
+    shake.jolt(CRY_TRAUMA);
     commands
         .spawn((
             Name::new("BattleCry"),

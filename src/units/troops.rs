@@ -9,8 +9,8 @@ use crate::units::ai::{is_front_liner, think};
 use crate::units::appearance::{Appearance, AttackPose};
 use crate::units::battle_cry::battle_unleashed;
 use crate::units::combat::{
-    AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Strike, Swing, are_enemies,
-    attack_style, in_range,
+    AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Strike, Swing, Target,
+    are_enemies, attack_style, in_range, strike_point,
 };
 use crate::units::flight::Fleeing;
 use crate::units::fx_budget::{HEAL_PRIORITY, ImpactFx, admit_impacts};
@@ -21,7 +21,8 @@ use crate::units::{
     Facing, Faction, MoveTarget, Team, Unit, UnitKind, needs_repath, stand_still, step_towards,
     walk_into_range,
 };
-use crate::world::sprites::{Sheet, YSort};
+use crate::world::map::Footprint;
+use crate::world::sprites::Sheet;
 
 pub struct TroopsPlugin;
 
@@ -38,7 +39,13 @@ impl Plugin for TroopsPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                (deliver_sweeps, fly_projectiles, fire_arrows, heal_allies)
+                (
+                    deliver_sweeps,
+                    release_arrows,
+                    fly_projectiles,
+                    fire_arrows,
+                    heal_allies,
+                )
                     .chain()
                     .in_set(CombatStep::Deliver),
             );
@@ -49,10 +56,7 @@ pub struct TroopsViewPlugin;
 
 impl Plugin for TroopsViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            Update,
-            (attach_arrow_sprites, orient_arrows, show_heals).chain(),
-        );
+        app.add_systems(Update, show_heals);
     }
 }
 
@@ -64,6 +68,21 @@ pub struct Projectile {
     pub speed: f32,
     pub faction: Faction,
     pub heading: Vec2,
+}
+
+pub const ARCHER_DRAW_SECS: f32 = 0.3;
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Nocked {
+    pub remaining: f32,
+}
+
+impl Default for Nocked {
+    fn default() -> Self {
+        Self {
+            remaining: ARCHER_DRAW_SECS,
+        }
+    }
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -244,15 +263,79 @@ fn fire_arrows(
                 faction,
                 heading: (swing.to - swing.from).normalize_or(Vec2::X),
             },
+            Nocked::default(),
             Transform::from_translation(swing.from.extend(0.0)),
         ));
     }
 }
 
+type Marksman<'a> = (
+    &'a UnitKind,
+    &'a Team,
+    &'a Transform,
+    &'a Health,
+    Option<&'a Target>,
+    Option<&'a UpgradeBoost>,
+);
+
+type Mark<'a> = (&'a Team, &'a Transform, &'a Health, Option<&'a Footprint>);
+
+fn release_arrows(
+    mut commands: Commands,
+    time: Res<Time>,
+    balance: Res<Balance>,
+    mut arrows: Query<(Entity, &mut Nocked, &mut Projectile, &mut Transform)>,
+    shooters: Query<Marksman, Without<Projectile>>,
+    marks: Query<Mark, Without<Projectile>>,
+) {
+    for (entity, mut nocked, mut arrow, mut transform) in &mut arrows {
+        let shooter = shooters
+            .get(arrow.shooter)
+            .ok()
+            .filter(|(_, _, _, health, ..)| !health.is_dead());
+        let Some((kind, team, at, _, target, boost)) = shooter else {
+            commands.entity(entity).despawn();
+            continue;
+        };
+        nocked.remaining -= time.delta_secs();
+        if nocked.remaining > 0.0 {
+            continue;
+        }
+        let from = at.translation.truncate();
+        let range = boosted(*balance.combat(*kind), boost).range;
+        let alive = |mark: Entity| marks.get(mark).is_ok_and(|(_, _, h, _)| !h.is_dead());
+        let reachable = |mark: Entity| {
+            marks.get(mark).is_ok_and(|(other, t, _, footprint)| {
+                let to = strike_point(from, t.translation.truncate(), footprint);
+                are_enemies(*team, *other) && in_range(from, to, range)
+            })
+        };
+        if !alive(arrow.target)
+            && let Some(next) = target
+                .map(|target| target.0)
+                .filter(|next| alive(*next) && reachable(*next))
+        {
+            arrow.target = next;
+        }
+        if let Ok((_, mark, ..)) = marks.get(arrow.target) {
+            arrow.heading = (mark.translation.truncate() - from).normalize_or(arrow.heading);
+        }
+        transform.translation = from.extend(transform.translation.z);
+        commands.entity(entity).remove::<Nocked>();
+    }
+}
+
+type Flying<'a> = (
+    Entity,
+    &'a mut Projectile,
+    &'a mut Transform,
+    Option<&'a Splash>,
+);
+
 fn fly_projectiles(
     mut commands: Commands,
     time: Res<Time>,
-    mut projectiles: Query<(Entity, &mut Projectile, &mut Transform, Option<&Splash>)>,
+    mut projectiles: Query<Flying, Without<Nocked>>,
     targets: Query<(&Transform, &Health), Without<Projectile>>,
     teams: Query<&Team>,
     spatial: Res<SpatialGrid>,
@@ -435,54 +518,14 @@ fn heal_allies(
     }
 }
 
-const ARROW_FILE: &str = "Archer/Arrow.png";
-const ARROW_HEIGHT: f32 = 44.0;
 const HEAL_EFFECT_FILE: &str = "Monk/Heal_Effect.png";
 const HEAL_EFFECT_FRAME: u32 = 192;
 const HEAL_EFFECT_FRAMES: usize = 11;
 const HEAL_EFFECT_FPS: f32 = 14.0;
 const HEAL_EFFECT_OFFSET: Vec3 = Vec3::new(0.0, 36.0, 0.02);
 
-#[derive(Component)]
-struct ArrowSprite(Entity);
-
-fn faction_file(faction: Faction, file: &str) -> String {
+pub fn faction_file(faction: Faction, file: &str) -> String {
     format!("tiny_swords/Units/{} Units/{file}", faction.folder())
-}
-
-fn attach_arrow_sprites(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-    arrows: Query<(Entity, &Projectile), Added<Projectile>>,
-) {
-    for (entity, projectile) in &arrows {
-        let sprite = commands
-            .spawn((
-                Sprite::from_image(asset_server.load(faction_file(projectile.faction, ARROW_FILE))),
-                Transform::from_xyz(0.0, ARROW_HEIGHT, 0.0)
-                    .with_rotation(heading_rotation(projectile.heading)),
-                ChildOf(entity),
-            ))
-            .id();
-        commands
-            .entity(entity)
-            .insert((ArrowSprite(sprite), Visibility::default(), YSort));
-    }
-}
-
-pub fn heading_rotation(heading: Vec2) -> Quat {
-    Quat::from_rotation_z(heading.to_angle())
-}
-
-fn orient_arrows(
-    arrows: Query<(&Projectile, &ArrowSprite), Changed<Projectile>>,
-    mut sprites: Query<&mut Transform>,
-) {
-    for (projectile, sprite) in &arrows {
-        if let Ok(mut transform) = sprites.get_mut(sprite.0) {
-            transform.rotation = heading_rotation(projectile.heading);
-        }
-    }
 }
 
 fn show_heals(
@@ -670,6 +713,53 @@ mod tests {
         assert!(sim.pos(archer).distance(tile_center(IVec2::new(4, 10))) < 1.0);
     }
 
+    fn arrow_in_flight(sim: &mut Sim) -> bool {
+        sim.world_mut()
+            .query_filtered::<(), (With<Projectile>, Without<Nocked>)>()
+            .iter(sim.world_mut())
+            .next()
+            .is_some()
+    }
+
+    fn drawing_archer() -> (Sim, Entity, Entity) {
+        let mut sim = Sim::with_balance(|b| {
+            b.archer_combat.attack_interval = 100.0;
+            b.archer.speed = 0.0;
+        });
+        let archer = sim.spawn_player(UnitKind::Archer, IVec2::new(4, 10));
+        let enemy = sim.spawn_enemy(UnitKind::Monk, IVec2::new(8, 10));
+        assert!(sim.run_until(2.0, |sim| sim.count::<Projectile>() > 0));
+        (sim, archer, enemy)
+    }
+
+    #[test]
+    fn the_arrow_only_leaves_the_bow_after_the_draw() {
+        let (mut sim, _, enemy) = drawing_archer();
+        sim.run_secs(ARCHER_DRAW_SECS * 0.8);
+        assert!(!arrow_in_flight(&mut sim));
+        assert!(full(&sim, enemy));
+        assert!(sim.run_until(ARCHER_DRAW_SECS * 0.4, arrow_in_flight));
+        assert!(sim.run_until(2.0, |sim| !full(sim, enemy)));
+    }
+
+    #[test]
+    fn an_archer_killed_while_drawing_never_shoots() {
+        let (mut sim, archer, enemy) = drawing_archer();
+        wound(&mut sim, archer, 0.0);
+        sim.run_secs(0.1);
+        assert_eq!(sim.count::<Projectile>(), 0);
+        sim.run_secs(2.0);
+        assert!(full(&sim, enemy));
+    }
+
+    #[test]
+    fn an_archer_aims_at_its_next_target_when_the_first_dies_during_the_draw() {
+        let (mut sim, _, first) = drawing_archer();
+        let next = sim.spawn_enemy(UnitKind::Monk, IVec2::new(8, 11));
+        wound(&mut sim, first, 0.0);
+        assert!(sim.run_until(3.0, |sim| !full(sim, next)));
+    }
+
     #[test]
     fn arrow_hits_moving_target_and_vanishes_if_target_dies() {
         let mut sim = Sim::with_balance(|b| b.archer_combat.attack_interval = 100.0);
@@ -686,7 +776,7 @@ mod tests {
         let mut sim = Sim::with_balance(|b| b.archer_combat.attack_interval = 100.0);
         sim.spawn_player(UnitKind::Archer, IVec2::new(4, 10));
         let doomed = sim.spawn_enemy(UnitKind::Monk, IVec2::new(9, 10));
-        let fired = sim.run_until(2.0, |sim| sim.count::<Projectile>() > 0);
+        let fired = sim.run_until(2.0, arrow_in_flight);
         assert!(fired);
         wound(&mut sim, doomed, 0.0);
         sim.run_secs(0.1);

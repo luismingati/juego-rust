@@ -3,20 +3,27 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
+use crate::units::troops::ARCHER_DRAW_SECS;
 use crate::units::{Facing, Faction, Path, Unit, UnitKind};
 use crate::world::sprites::{FrameAnimation, Sheet, YSort};
 
 const ANIMATION_FPS: f32 = 10.0;
+const ARCHER_RELEASE_FRAME: usize = 5;
 const FACTION_SLOT: &str = "{faction}";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SheetFile {
     pub path: &'static str,
     pub frames: usize,
+    pub fps: f32,
 }
 
 const fn sheet(path: &'static str, frames: usize) -> SheetFile {
-    SheetFile { path, frames }
+    SheetFile {
+        path,
+        frames,
+        fps: ANIMATION_FPS,
+    }
 }
 
 impl SheetFile {
@@ -25,7 +32,7 @@ impl SheetFile {
     }
 
     pub fn seconds(&self) -> f32 {
-        self.frames as f32 / ANIMATION_FPS
+        self.frames as f32 / self.fps
     }
 }
 
@@ -157,10 +164,11 @@ pub static ARCHER_SHEETS: SheetSet = SheetSet {
     ),
     run: ARCHER_RUN,
     guard: ARCHER_RUN,
-    attack: AttackFiles::Single(sheet(
-        "tiny_swords/Units/{faction} Units/Archer/Archer_Shoot.png",
-        8,
-    )),
+    attack: AttackFiles::Single(SheetFile {
+        path: "tiny_swords/Units/{faction} Units/Archer/Archer_Shoot.png",
+        frames: 8,
+        fps: ARCHER_RELEASE_FRAME as f32 / ARCHER_DRAW_SECS,
+    }),
 };
 
 const MONK_RUN: SheetFile = sheet("tiny_swords/Units/{faction} Units/Monk/Run.png", 4);
@@ -365,7 +373,7 @@ fn sync_unit_animation(
         *sprite = sheet.sprite(0);
         sprite.flip_x = flip_x;
         sprite.color = appearance.look.tint;
-        *animation = sheet.animation(ANIMATION_FPS);
+        *animation = sheet.animation(appearance.look.sheets.file(wanted).fps);
     }
 }
 
@@ -385,6 +393,14 @@ mod tests {
         assert_eq!(idle_or_run(true, Some(&pose)), pose.anim);
         assert_eq!(idle_or_run(true, None), UnitAnim::Run);
         assert_eq!(idle_or_run(false, None), UnitAnim::Idle);
+    }
+
+    #[test]
+    fn the_archer_lets_go_on_the_frame_the_arrow_leaves() {
+        let shoot = ARCHER_SHEETS.file(UnitAnim::Attack(AimDir::Right));
+        let frame = ARCHER_DRAW_SECS * shoot.fps;
+        assert!((frame - ARCHER_RELEASE_FRAME as f32).abs() < 1e-3);
+        assert!(ARCHER_RELEASE_FRAME < shoot.frames);
     }
 
     #[test]

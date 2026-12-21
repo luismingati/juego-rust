@@ -58,7 +58,7 @@ const EXPLOSION_SHAKE: f32 = 0.3;
 const POWER_EXPLOSION_SHAKE: f32 = 0.6;
 const WILDFIRE_SHAKE: f32 = 0.35;
 const BOSS_BLOW_SHAKE: f32 = 0.4;
-const FINAL_BLOW_SHAKE: f32 = 0.9;
+const FINAL_BLOW_SHAKE: f32 = 0.7;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct SeenHealth(pub f32);
@@ -331,7 +331,7 @@ fn shake_on_explosions(
         .filter(|DeathTriggerFired(trigger)| matches!(trigger, DeathTrigger::Explosion { .. }))
         .count();
     if blasts > 0 {
-        shake.add(EXPLOSION_SHAKE);
+        shake.jolt(EXPLOSION_SHAKE);
     }
 }
 
@@ -347,7 +347,7 @@ fn shake_on_powers(mut used: MessageReader<PowerUsed>, mut shake: ResMut<CameraS
     for PowerUsed { card, .. } in used.read() {
         let amount = power_shake(*card);
         if amount > 0.0 {
-            shake.add(amount);
+            shake.jolt(amount);
         }
     }
 }
@@ -363,13 +363,13 @@ fn shake_on_boss_blows(
             .is_ok_and(|enemy| enemy.spec.is_boss())
     });
     if boss_swung {
-        shake.add(BOSS_BLOW_SHAKE);
+        shake.jolt(BOSS_BLOW_SHAKE);
     }
 }
 
 fn shake_on_final_blow(final_blow: Option<Res<FinalBlow>>, mut shake: ResMut<CameraShake>) {
     if final_blow.is_some_and(|blow| blow.is_added()) {
-        shake.add(FINAL_BLOW_SHAKE);
+        shake.jolt(FINAL_BLOW_SHAKE);
     }
 }
 

@@ -694,10 +694,13 @@ fn spawn_empty_reserve(parent: &mut ChildSpawnerCommands, button: HandButton, se
             },
             BorderColor::all(border),
         ))
-        .with_child((
-            centered_text(RESERVE_HINT, 13.0, MUTED_CREAM),
-            Pickable::IGNORE,
-        ));
+        .with_children(|slot| {
+            slot.spawn((
+                centered_text(RESERVE_HINT, 13.0, MUTED_CREAM),
+                Pickable::IGNORE,
+            ));
+            slot.spawn(hover_skirt());
+        });
 }
 
 fn spawn_card(
@@ -810,6 +813,7 @@ fn spawn_card(
         if let Some(index) = revealed {
             spawn_card_back(body, asset_server, index, face.pose);
         }
+        body.spawn(hover_skirt());
     });
 }
 
@@ -1046,7 +1050,7 @@ fn shake_on_legendary(
 ) {
     let now = time.elapsed_secs();
     if reveal.bursts_between(*last, now) {
-        shake.add(LEGENDARY_SHAKE);
+        shake.jolt(LEGENDARY_SHAKE);
     }
     *last = now;
 }
@@ -1080,21 +1084,51 @@ fn refresh_hand_bar(
     }
 }
 
-fn lift_cards(selection: Res<HandSelection>, mut cards: Query<(&HandButton, &Hovered, &mut Node)>) {
-    for (action, hovered, mut node) in &mut cards {
+#[derive(Component)]
+struct HoverSkirt;
+
+fn hover_skirt() -> impl Bundle {
+    (
+        HoverSkirt,
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::ZERO,
+            right: Val::ZERO,
+            top: Val::Percent(100.0),
+            height: Val::ZERO,
+            ..default()
+        },
+    )
+}
+
+pub fn card_lift(selected: bool, hovered: bool) -> f32 {
+    match (selected, hovered) {
+        (true, _) => SELECTED_LIFT,
+        (false, true) => HOVER_LIFT,
+        (false, false) => 0.0,
+    }
+}
+
+fn lift_cards(
+    selection: Res<HandSelection>,
+    mut cards: Query<(&HandButton, &Hovered, &Children, &mut Node), Without<HoverSkirt>>,
+    mut skirts: Query<&mut Node, With<HoverSkirt>>,
+) {
+    for (action, hovered, children, mut node) in &mut cards {
         let Some(source) = action.source() else {
             continue;
         };
-        let lift = if selection.0 == Some(source) {
-            SELECTED_LIFT
-        } else if hovered.get() {
-            HOVER_LIFT
-        } else {
-            0.0
-        };
+        let lift = card_lift(selection.0 == Some(source), hovered.get());
         let wanted = Val::Px(-lift);
         if node.top != wanted {
             node.top = wanted;
+        }
+        for child in children {
+            if let Ok(mut skirt) = skirts.get_mut(*child)
+                && skirt.height != Val::Px(lift)
+            {
+                skirt.height = Val::Px(lift);
+            }
         }
     }
 }
@@ -1501,6 +1535,34 @@ mod tests {
         assert!(scale > 0.7 && scale < 1.0, "{scale}");
         assert!(CARDS_RIGHT + full * scale + BUTTONS_LEFT + BUTTON_SIZE.x < 1280.0);
         assert_eq!(row_scale(full, 1920.0), 1.0);
+    }
+
+    #[test]
+    fn a_lifted_card_keeps_its_resting_footprint_under_the_pointer() {
+        let mut app = App::new();
+        app.init_resource::<HandSelection>()
+            .add_systems(Update, lift_cards);
+        let card = app
+            .world_mut()
+            .spawn((HandButton::Card(0), Hovered(true), Node::default()))
+            .id();
+        let skirt = app.world_mut().spawn((hover_skirt(), ChildOf(card))).id();
+        let layout = |app: &App| {
+            let node = |entity| app.world().get::<Node>(entity).unwrap();
+            (node(card).top, node(skirt).height)
+        };
+        app.update();
+        assert_eq!(layout(&app), (Val::Px(-HOVER_LIFT), Val::Px(HOVER_LIFT)));
+        app.insert_resource(HandSelection(Some(CardSource::Hand(0))));
+        app.update();
+        assert_eq!(
+            layout(&app),
+            (Val::Px(-SELECTED_LIFT), Val::Px(SELECTED_LIFT))
+        );
+        app.insert_resource(HandSelection(None));
+        app.world_mut().entity_mut(card).insert(Hovered(false));
+        app.update();
+        assert_eq!(layout(&app), (Val::Px(0.0), Val::Px(0.0)));
     }
 
     #[test]

@@ -11,6 +11,7 @@ use crate::world::map::TILE;
 
 pub mod ai;
 pub mod appearance;
+pub mod arrow_view;
 pub mod battle_cry;
 pub mod battle_cry_view;
 pub mod battle_fx;
@@ -65,6 +66,7 @@ impl Plugin for UnitsViewPlugin {
             combat::CombatViewPlugin,
             battle_fx::BattleFxPlugin,
             troops::TroopsViewPlugin,
+            arrow_view::ArrowViewPlugin,
             decree_effects::DecreeEffectsViewPlugin,
             battle_cry_view::BattleCryViewPlugin,
             exhaustion_view::ExhaustionViewPlugin,
@@ -96,6 +98,14 @@ pub enum Faction {
 }
 
 impl Faction {
+    pub const ALL: [Self; 5] = [
+        Self::Blue,
+        Self::Red,
+        Self::Yellow,
+        Self::Purple,
+        Self::Black,
+    ];
+
     pub fn folder(self) -> &'static str {
         match self {
             Faction::Blue => "Blue",

@@ -10,8 +10,8 @@ pub struct CameraShake {
 }
 
 impl CameraShake {
-    pub fn add(&mut self, amount: f32) {
-        self.trauma = added_trauma(self.trauma, amount);
+    pub fn jolt(&mut self, amount: f32) {
+        self.trauma = jolted_trauma(self.trauma, amount);
     }
 
     pub fn trauma(&self) -> f32 {
@@ -19,12 +19,12 @@ impl CameraShake {
     }
 }
 
-const MAX_OFFSET: f32 = 9.0;
+const MAX_OFFSET: f32 = 5.0;
 const DECAY_PER_SEC: f32 = 1.6;
-const SHAKE_FREQUENCIES: Vec2 = Vec2::new(53.0, 71.0);
+const SHAKE_FREQUENCIES: Vec2 = Vec2::new(37.0, 47.0);
 
-pub fn added_trauma(trauma: f32, amount: f32) -> f32 {
-    (trauma + amount.max(0.0)).min(1.0)
+pub fn jolted_trauma(trauma: f32, amount: f32) -> f32 {
+    trauma.max(amount).min(1.0)
 }
 
 pub fn decayed_trauma(trauma: f32, dt: f32) -> f32 {
@@ -76,10 +76,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn trauma_stacks_up_to_one_and_fades() {
-        assert_eq!(added_trauma(0.0, 0.4), 0.4);
-        assert_eq!(added_trauma(0.8, 0.9), 1.0);
-        assert_eq!(added_trauma(0.3, -1.0), 0.3);
+    fn repeated_jolts_never_stack_past_the_strongest_one() {
+        let mut shake = CameraShake::default();
+        for _ in 0..50 {
+            shake.jolt(0.3);
+        }
+        assert_eq!(shake.trauma(), 0.3);
+        shake.jolt(0.6);
+        shake.jolt(0.3);
+        assert_eq!(shake.trauma(), 0.6);
+        assert_eq!(jolted_trauma(0.3, -1.0), 0.3);
+        assert_eq!(jolted_trauma(0.3, 4.0), 1.0);
+    }
+
+    #[test]
+    fn trauma_fades() {
         assert!(decayed_trauma(0.5, 0.1) < 0.5);
         assert_eq!(decayed_trauma(0.1, 1.0), 0.0);
     }

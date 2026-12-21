@@ -33,47 +33,48 @@ pub struct SpecializationsPlugin;
 
 impl Plugin for SpecializationsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            FixedUpdate,
-            (
-                equip_squad_members,
-                equip_board_towers.after(sync_board_buildings),
+        app.add_message::<Pierced>()
+            .add_systems(
+                FixedUpdate,
+                (
+                    equip_squad_members,
+                    equip_board_towers.after(sync_board_buildings),
+                )
+                    .before(GameSet::Ai),
             )
-                .before(GameSet::Ai),
-        )
-        .add_systems(FixedUpdate, refresh_troop_damage.in_set(GameSet::Ai))
-        .add_systems(
-            FixedUpdate,
-            (
-                scale_tower_arrows,
-                hasten_towers,
-                extend_spears,
-                spend_charges,
+            .add_systems(FixedUpdate, refresh_troop_damage.in_set(GameSet::Ai))
+            .add_systems(
+                FixedUpdate,
+                (
+                    scale_tower_arrows,
+                    hasten_towers,
+                    extend_spears,
+                    spend_charges,
+                )
+                    .in_set(CombatStep::Deliver),
             )
-                .in_set(CombatStep::Deliver),
-        )
-        .add_systems(
-            FixedUpdate,
-            (
-                burn_around_hits,
-                pierce_behind_hits,
-                spread_heals,
-                bane_hits,
+            .add_systems(
+                FixedUpdate,
+                (
+                    burn_around_hits,
+                    pierce_behind_hits,
+                    spread_heals,
+                    bane_hits,
+                )
+                    .chain()
+                    .in_set(GameSet::Combat)
+                    .after(CombatStep::Apply)
+                    .before(queue_retributions),
             )
-                .chain()
-                .in_set(GameSet::Combat)
-                .after(CombatStep::Apply)
-                .before(queue_retributions),
-        )
-        .add_systems(
-            FixedUpdate,
-            (
-                pay_kill_bonus.after(credit_kills),
-                queue_reliquary_heals.after(revive_fallen_troops),
-            )
-                .in_set(GameSet::Cleanup)
-                .before(despawn_dead),
-        );
+            .add_systems(
+                FixedUpdate,
+                (
+                    pay_kill_bonus.after(credit_kills),
+                    queue_reliquary_heals.after(revive_fallen_troops),
+                )
+                    .in_set(GameSet::Cleanup)
+                    .before(despawn_dead),
+            );
     }
 }
 
@@ -88,6 +89,14 @@ pub struct PiercingShots {
     pub reach: f32,
     pub half_width: f32,
     pub fraction: f32,
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct Pierced {
+    pub shooter: Entity,
+    pub at: Vec2,
+    pub heading: Vec2,
+    pub reach: f32,
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -501,6 +510,7 @@ fn pierce_behind_hits(
     attackers: Attackers,
     mut victims: Victims,
     mut broken: MessageWriter<ShieldBroken>,
+    mut pierced: MessageWriter<Pierced>,
 ) {
     for strike in strikes.read() {
         let Ok((team, shooter, pierce)) = shooters.get(strike.attacker) else {
@@ -510,6 +520,12 @@ fn pierce_behind_hits(
             continue;
         };
         let heading = (hit - shooter.translation.truncate()).normalize_or(Vec2::X);
+        pierced.write(Pierced {
+            shooter: strike.attacker,
+            at: hit,
+            heading,
+            reach: pierce.reach,
+        });
         let behind = living_enemies(&victims, *team, strike.target);
         let hits: Vec<(Entity, f32)> =
             sweep_victims(hit, hit + heading, pierce.reach, pierce.half_width, behind)

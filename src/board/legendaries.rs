@@ -10,7 +10,7 @@ use crate::units::combat::{
     in_range,
 };
 use crate::units::damage_guard::{DamageGuard, withstood};
-use crate::units::troops::Projectile;
+use crate::units::troops::{Nocked, Projectile};
 use crate::units::{Faction, Team, Unit};
 
 pub struct LegendariesPlugin;
@@ -148,6 +148,7 @@ fn rain_volleys(
                     faction: faction.copied().unwrap_or(Faction::Blue),
                     heading: (aim - swing.from).normalize_or(Vec2::X),
                 },
+                Nocked::default(),
                 Transform::from_translation(swing.from.extend(0.0)),
             ));
         }
