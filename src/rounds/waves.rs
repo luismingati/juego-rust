@@ -67,7 +67,6 @@ impl EnemyModifiers {
         Self {
             health: self.health * empowerment,
             damage: self.damage * empowerment,
-            ..self
         }
     }
 }
