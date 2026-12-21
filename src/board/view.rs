@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use bevy::sprite::{Anchor, Text2dShadow};
 
+use crate::board::doctrines::has_apex;
 use crate::board::levels::Specialization;
 use crate::board::{
     Board, BoardBuilding, Construction, ConstructionKind, LOT_SIZE, Lot, lot_center,
@@ -203,9 +204,18 @@ pub fn badge_layout(label: &str) -> BadgeLayout {
     }
 }
 
-fn badge_ribbon(asset_server: &AssetServer, width: f32, specialized: bool) -> Sprite {
+pub fn ribbon_tint(construction: Construction) -> &'static str {
+    if has_apex(construction) {
+        "red"
+    } else if construction.specialization.is_some() || construction.legendary.is_some() {
+        "purple"
+    } else {
+        "yellow"
+    }
+}
+
+fn badge_ribbon(asset_server: &AssetServer, width: f32, tint: &str) -> Sprite {
     let [left, top, right, bottom] = RIBBON_CAPS;
-    let tint = if specialized { "purple" } else { "yellow" };
     Sprite {
         image: asset_server.load(format!("ui/ribbon_{tint}.png")),
         custom_size: Some(Vec2::new(width, BADGE_HEIGHT)),
@@ -305,14 +315,12 @@ fn attach_board_building_sprites(
         let mut entity = commands.entity(entity);
         entity.insert((sprite, anchor, YSort));
         if let Some(label) = board_badge(building.construction) {
-            let construction = building.construction;
-            let specialized =
-                construction.specialization.is_some() || construction.legendary.is_some();
+            let tint = ribbon_tint(building.construction);
             let layout = badge_layout(&label);
             entity.with_children(|badge| {
                 badge
                     .spawn((
-                        badge_ribbon(&asset_server, layout.width, specialized),
+                        badge_ribbon(&asset_server, layout.width, tint),
                         Transform::from_translation(BADGE_OFFSET),
                     ))
                     .with_child((
@@ -381,6 +389,25 @@ fn run_legendary_board_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::doctrines::Doctrine;
+
+    #[test]
+    fn the_ribbon_changes_with_the_specialization_and_again_at_the_apex() {
+        let common = Construction::at_level(ConstructionKind::Archery, 4);
+        let specialized = Construction {
+            specialization: Some(Specialization::FireArrows),
+            doctrine: Some(Doctrine::Ember),
+            level: 7,
+            ..common
+        };
+        let apex = Construction {
+            level: 8,
+            ..specialized
+        };
+        assert_eq!(ribbon_tint(common), "yellow");
+        assert_eq!(ribbon_tint(specialized), "purple");
+        assert_eq!(ribbon_tint(apex), "red");
+    }
 
     #[test]
     fn valid_lots_light_up_and_the_hovered_one_stands_out() {

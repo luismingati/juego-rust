@@ -43,6 +43,7 @@ pub fn decree_offer(phase: RunPhase, choice: &DecreeChoice) -> Option<ChoiceOffe
                 name: decree.name().into(),
                 text: decree.card().def().text.into(),
                 art: decree_art(*decree),
+                notes: Vec::new(),
             })
             .collect(),
     })

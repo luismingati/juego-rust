@@ -9,6 +9,7 @@ use crate::rounds::waves::WaveKind;
 use crate::units::Team;
 use crate::units::appearance::{Appearance, overlaid, sync_facing};
 use crate::units::battle_fx::HitFlash;
+use crate::units::burning::Burning;
 use crate::units::combat::{Health, despawn_dead};
 use crate::units::damage_guard::ArrowGuard;
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
@@ -310,6 +311,12 @@ pub fn troop_healing(profaned: bool, balance: &TraitBalance) -> TroopHealing {
     }
 }
 
+pub fn resting_tint(base: Color, traits: Option<&WaveTraits>) -> Color {
+    traits
+        .and_then(WaveTraits::tint)
+        .map_or(base, |tint| overlaid(base, tint))
+}
+
 pub fn tint_to_apply(current: Color, base: Color, traits: &WaveTraits) -> Option<Color> {
     traits
         .tint()
@@ -378,9 +385,9 @@ fn queue_vengeful_blasts(
     }
 }
 
-fn tint_trait_bearers(
-    mut bearers: Query<(&WaveTraits, &Appearance, &mut Sprite), Without<HitFlash>>,
-) {
+type Unscathed = (Without<HitFlash>, Without<Burning>);
+
+pub fn tint_trait_bearers(mut bearers: Query<(&WaveTraits, &Appearance, &mut Sprite), Unscathed>) {
     for (traits, appearance, mut sprite) in &mut bearers {
         if let Some(tint) = tint_to_apply(sprite.color, appearance.look.tint, traits) {
             sprite.color = tint;

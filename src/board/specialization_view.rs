@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::doctrines::doctrine_options;
 use crate::board::levels::{
     ChooseSpecialization, Specialization, pending_specialization, specialization_options,
 };
@@ -9,7 +10,7 @@ use crate::board::{Board, Construction, ConstructionKind, Lot};
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PendingDecision;
 use crate::ui::choice_view::{
-    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
+    ChoiceMade, ChoiceNote, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
     PendingChoice, offer_choice,
 };
 use crate::ui::hand_view::CardArt;
@@ -70,9 +71,21 @@ pub fn specialization_offer(phase: RunPhase, board: &Board) -> Option<ChoiceOffe
                 name: specialization.name().into(),
                 text: specialization.text().into(),
                 art: CardArt::image(construction_image_path(construction.kind)),
+                notes: doctrine_notes(*specialization),
             })
             .collect(),
     })
+}
+
+fn doctrine_notes(specialization: Specialization) -> Vec<ChoiceNote> {
+    doctrine_options(specialization)
+        .into_iter()
+        .flatten()
+        .map(|doctrine| ChoiceNote {
+            title: format!("Doutrina: {}", doctrine.name()),
+            text: doctrine.text().into(),
+        })
+        .collect()
 }
 
 pub fn picked_specialization(

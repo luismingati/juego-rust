@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::doctrines::{Doctrine, has_apex};
 use crate::board::influence::{
     AreaShape, UpgradeBalance, UpgradeKind, effective_upgrade, kill_count, upgrade_boost,
     upgrade_sources,
@@ -283,6 +284,8 @@ pub struct BuildingSheet {
     pub kind: ConstructionKind,
     pub level: u8,
     pub specialization: Option<Specialization>,
+    pub doctrine: Option<Doctrine>,
+    pub apex: bool,
     pub refinement: Option<&'static str>,
     pub legendary: Option<&'static str>,
     pub effects: Vec<ReceivedEffect>,
@@ -299,8 +302,16 @@ impl BuildingSheet {
             .map(str::to_string)
             .chain(std::iter::once(level))
             .chain(self.refinement.map(str::to_string))
-            .chain(self.specialization.map(|choice| choice.name().to_string()));
+            .chain(self.specialization.map(|choice| choice.name().to_string()))
+            .chain(self.doctrine.map(|choice| choice.name().to_string()))
+            .chain(self.apex_line());
         parts.collect::<Vec<_>>().join(" · ")
+    }
+
+    fn apex_line(&self) -> Option<String> {
+        self.doctrine
+            .filter(|_| self.apex)
+            .map(|choice| format!("Ápice: {}", choice.apex_text()))
     }
 
     pub fn effect_lines(&self) -> Vec<String> {
@@ -664,6 +675,8 @@ pub fn battle_building_sheet(
         kind: construction.kind,
         level: construction.level,
         specialization: construction.specialization,
+        doctrine: construction.doctrine,
+        apex: has_apex(construction),
         refinement: construction.refinement.chosen().map(Refinement::name),
         legendary: construction.legendary.map(Fusion::name),
         sources: origin_lots(&effects),
@@ -1026,6 +1039,34 @@ mod tests {
         .expect("archery sheet");
         assert_eq!(sheet.title(), "Arquearia · Nível 3 · Flechas de fogo");
         assert!(sheet.effects.is_empty());
+    }
+
+    #[test]
+    fn the_doctrine_shows_up_in_the_title_and_the_apex_from_level_8() {
+        let title = |level| {
+            let mut board = Board::new(UVec2::new(3, 3));
+            let archery = Construction {
+                specialization: Some(Specialization::FireArrows),
+                doctrine: Some(Doctrine::Ember),
+                ..Construction::at_level(ConstructionKind::Archery, level)
+            };
+            board.place(Lot::new(0, 0), archery);
+            building_sheet(
+                &board,
+                &Decrees::default(),
+                Lot::new(0, 0),
+                &Balance::default(),
+                &RunLoadout::default(),
+                0,
+            )
+            .expect("archery sheet")
+            .title()
+        };
+        let plain = title(7);
+        assert_eq!(plain, "Arquearia · Nível 7 · Flechas de fogo · Brasa");
+        let apex = title(8);
+        assert!(apex.starts_with("Arquearia · Nível 8 · Flechas de fogo · Brasa · Ápice: "));
+        assert!(apex.ends_with(Doctrine::Ember.apex_text()));
     }
 
     #[test]

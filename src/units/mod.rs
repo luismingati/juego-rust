@@ -15,6 +15,7 @@ pub mod arrow_view;
 pub mod battle_cry;
 pub mod battle_cry_view;
 pub mod battle_fx;
+pub mod burning;
 pub mod combat;
 pub mod damage;
 pub mod damage_guard;
@@ -47,6 +48,7 @@ impl Plugin for UnitsPlugin {
         app.add_plugins((
             combat::CombatPlugin,
             damage::DamagePlugin,
+            burning::BurningPlugin,
             ai::AiPlugin,
             troops::TroopsPlugin,
             decree_effects::DecreeEffectsPlugin,
@@ -67,6 +69,7 @@ impl Plugin for UnitsViewPlugin {
             appearance::AppearanceViewPlugin,
             combat::CombatViewPlugin,
             battle_fx::BattleFxPlugin,
+            burning::BurningViewPlugin,
             troops::TroopsViewPlugin,
             arrow_view::ArrowViewPlugin,
             decree_effects::DecreeEffectsViewPlugin,

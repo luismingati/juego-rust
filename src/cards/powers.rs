@@ -8,6 +8,7 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::decisions::PlanningOrders;
 use crate::rounds::{PlanningStarted, RunPhase};
+use crate::units::burning::Burning;
 use crate::units::damage::{Defenses, Hit, HitLedger};
 use crate::units::kills::{Blow, KillClaim, kill_credit, slain};
 use crate::units::troops::TroopHealing;
@@ -222,6 +223,7 @@ fn use_powers(
                     center,
                     values.secondary,
                     values.amount,
+                    None,
                 );
             }
             CardId::DivineHeal => heal_allies_in_area(&mut units, center, values, &healing),
@@ -290,9 +292,13 @@ fn damage_enemies_in_area(
     center: Vec2,
     radius: f32,
     damage: f32,
+    flames: Option<Burning>,
 ) {
     for (entity, team, transform, mut defenses) in units.iter_mut() {
         if *team == Team::Enemy && in_area(center, radius, transform.translation.truncate()) {
+            if let Some(burning) = flames {
+                commands.entity(entity).insert(burning);
+            }
             let before = *defenses.health;
             defenses.suffer(entity, Hit::power(damage), ledger);
             if slain(before, *defenses.health) {
@@ -347,6 +353,7 @@ fn tick_war_cry(
 
 fn burn_wildfires(
     mut commands: Commands,
+    balance: Res<Balance>,
     time: Res<Time>,
     mut fires: Query<(Entity, &mut Wildfire, &Transform)>,
     mut units: PowerTargets,
@@ -362,6 +369,7 @@ fn burn_wildfires(
             transform.translation.truncate(),
             fire.radius,
             burn,
+            Some(balance.burning.mark()),
         );
         fire.remaining = remaining_after(fire.remaining, dt);
         if fire.remaining <= 0.0 {
@@ -816,5 +824,29 @@ mod tests {
             shield_from_divine_heal(&[crate::cards::decrees::Decree::Aegis]),
             heal
         );
+    }
+
+    #[test]
+    fn the_wildfire_leaves_enemies_and_the_boss_in_flames_but_not_the_explosion() {
+        use crate::rounds::WaveEnemy;
+        use crate::rounds::bosses::Boss;
+        use crate::rounds::waves::EnemySpec;
+        for (power, ablaze) in [(CardId::Wildfire, true), (CardId::Explosion, false)] {
+            let mut sim = sim_with_powers(&[power]);
+            let enemy = sim.spawn_enemy(UnitKind::Warrior, ENEMY_TILE);
+            sim.edit::<Health>(enemy, |health| *health = Health::full(10_000.0));
+            let spec = EnemySpec::boss(Boss::Conqueror);
+            sim.world_mut()
+                .entity_mut(enemy)
+                .insert(WaveEnemy { spec, round: 1 });
+            let ally = sim.spawn_player(UnitKind::Warrior, ENEMY_TILE + IVec2::Y);
+            sim.world_mut().write_message(UsePower {
+                slot: 0,
+                target: Some(tile_center(ENEMY_TILE)),
+            });
+            sim.run_secs(0.2);
+            assert_eq!(sim.has::<Burning>(enemy), ablaze, "{power:?}");
+            assert!(!sim.has::<Burning>(ally));
+        }
     }
 }

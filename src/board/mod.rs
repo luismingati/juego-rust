@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::cathedral::CathedralBalance;
+use crate::board::doctrines::{Doctrine, DoctrineBalance};
 use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind};
 use crate::board::levels::Specialization;
 use crate::board::refinements::{
@@ -16,11 +17,18 @@ use crate::units::UnitKind;
 use crate::units::combat::AttackCooldown;
 use crate::world::map::{TILE, tile_to_world};
 
+pub mod archery_doctrines;
 pub mod cathedral;
 pub mod construction_panel;
+#[cfg(test)]
+pub mod doctrine_drill;
+pub mod doctrine_view;
+pub mod doctrines;
+pub mod exposure;
 pub mod influence;
 pub mod legendaries;
 pub mod levels;
+pub mod path_tree;
 pub mod raising;
 pub mod refinement_view;
 pub mod refinements;
@@ -50,6 +58,9 @@ impl Plugin for BoardPlugin {
             raising::RaisingPlugin,
             refinements::RefinementsPlugin,
             specializations::SpecializationsPlugin,
+            doctrines::DoctrinesPlugin,
+            exposure::ExposurePlugin,
+            archery_doctrines::ArcheryDoctrinesPlugin,
             legendaries::LegendariesPlugin,
             cathedral::CathedralPlugin,
         ));
@@ -68,6 +79,7 @@ impl Plugin for BoardViewPlugin {
             sheet_view::SheetViewPlugin,
             specialization_view::SpecializationViewPlugin,
             refinement_view::RefinementViewPlugin,
+            doctrine_view::DoctrineViewPlugin,
         ));
     }
 }
@@ -143,6 +155,7 @@ pub struct Construction {
     pub kind: ConstructionKind,
     pub level: u8,
     pub specialization: Option<Specialization>,
+    pub doctrine: Option<Doctrine>,
     pub legendary: Option<Fusion>,
     pub refinement: RefinementSlot,
 }
@@ -157,6 +170,7 @@ impl Construction {
             kind,
             level,
             specialization: None,
+            doctrine: None,
             legendary: None,
             refinement: RefinementSlot::Unoffered,
         }
@@ -167,6 +181,7 @@ impl Construction {
             kind,
             level: MAX_CARD_LEVEL,
             specialization: Some(specialization),
+            doctrine: None,
             legendary: None,
             refinement: RefinementSlot::Unoffered,
         }
@@ -458,6 +473,7 @@ pub struct BoardBalance {
     pub market_income: u32,
     pub upgrades: UpgradeBalance,
     pub refinements: RefinementBalance,
+    pub doctrines: DoctrineBalance,
     pub cathedral: CathedralBalance,
 }
 
@@ -470,6 +486,7 @@ impl Default for BoardBalance {
             market_income: 15,
             upgrades: UpgradeBalance::default(),
             refinements: RefinementBalance::default(),
+            doctrines: DoctrineBalance::default(),
             cathedral: CathedralBalance::default(),
         }
     }

@@ -2,6 +2,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::board::Board;
+use crate::board::doctrines::pending_doctrine;
 use crate::board::levels::pending_specialization;
 use crate::board::refinements::pending_refinement;
 use crate::cards::decree_choice::DecreeChoice;
@@ -13,6 +14,7 @@ pub enum PendingDecision {
     Decree,
     Refinement,
     Specialization,
+    Doctrine,
 }
 
 impl PendingDecision {
@@ -22,6 +24,7 @@ impl PendingDecision {
             Self::Decree => "Escolha o Decreto antes de batalhar",
             Self::Refinement => "Escolha o Aprimoramento antes de batalhar",
             Self::Specialization => "Escolha a Especialização antes de batalhar",
+            Self::Doctrine => "Escolha a Doutrina antes de batalhar",
         }
     }
 }
@@ -44,6 +47,8 @@ fn building_decision(board: &Board) -> Option<PendingDecision> {
         Some(PendingDecision::Refinement)
     } else if pending_specialization(board).is_some() {
         Some(PendingDecision::Specialization)
+    } else if pending_doctrine(board).is_some() {
+        Some(PendingDecision::Doctrine)
     } else {
         None
     }
@@ -89,6 +94,8 @@ pub fn pending_decision(world: &World) -> Option<PendingDecision> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::doctrines::{Doctrine, adopt};
+    use crate::board::levels::{Specialization, specialize};
     use crate::board::refinements::{Refinement, RefinementSlot, refine};
     use crate::board::{Construction, ConstructionKind, Lot};
 
@@ -108,5 +115,21 @@ mod tests {
             building_decision(&board),
             Some(PendingDecision::Specialization)
         );
+    }
+
+    #[test]
+    fn a_level_5_construction_specialized_waits_for_its_doctrine() {
+        let mut board = Board::starting();
+        let lot = Lot::new(0, 0);
+        let ripe = specialize(
+            Construction::at_level(ConstructionKind::Archery, 5),
+            Specialization::FireArrows,
+        )
+        .expect("an archery that specializes");
+        board.place(lot, ripe);
+        assert_eq!(building_decision(&board), Some(PendingDecision::Doctrine));
+        assert!(PendingDecision::Doctrine.hint().contains("Doutrina"));
+        board.place(lot, adopt(ripe, Doctrine::Ember).expect("a doctrine"));
+        assert_eq!(building_decision(&board), None);
     }
 }

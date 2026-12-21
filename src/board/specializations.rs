@@ -1,5 +1,7 @@
 use bevy::prelude::*;
 
+use crate::board::archery_doctrines::{HeavyTip, Ricochet, finish_the_weak, tip_damage};
+use crate::board::doctrines::equip_doctrine;
 use crate::board::influence::revive_fallen_troops;
 use crate::board::levels::{
     Specialization, SpecializationBalance, TroopRank, rank_healing, tower_damage_factor, troop_rank,
@@ -20,8 +22,8 @@ use crate::units::combat::{
 };
 use crate::units::damage::{Defenses, Hit, HitLedger};
 use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard};
-use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
-use crate::units::kills::{EnemyKilled, credit_kills};
+use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue, RicochetArrow};
+use crate::units::kills::{Blow, EnemyKilled, credit_kills, kill_credit};
 use crate::units::role::Role;
 use crate::units::runner::RunnerHunter;
 use crate::units::shield::{Shield, queue_retributions};
@@ -61,6 +63,7 @@ impl Plugin for SpecializationsPlugin {
                     pierce_behind_hits,
                     spread_heals,
                     bane_hits,
+                    finish_the_weak,
                 )
                     .chain()
                     .in_set(GameSet::Combat)
@@ -319,6 +322,7 @@ fn equip_squad_members(
         if let Some(specialization) = construction.specialization {
             equip_specialization(&mut troop, specialization, &balance);
         }
+        equip_doctrine(&mut troop, construction, &balance);
         if construction.refinement.chosen() == Some(Refinement::ShieldWall) {
             troop.insert(ArrowGuard(
                 balance.board.refinements.shield_wall_arrow_reduction,
@@ -342,6 +346,7 @@ fn equip_board_towers(
         if let Some(specialization) = construction.specialization {
             equip_specialization(&mut tower, specialization, &balance);
         }
+        equip_doctrine(&mut tower, construction, &balance);
     }
 }
 
@@ -465,6 +470,10 @@ fn wound(
     }
 }
 
+pub fn living_health_share(health: Health) -> Option<f32> {
+    (!health.is_dead()).then(|| health.fraction())
+}
+
 fn target_pos(victims: &Victims, target: Entity) -> Option<Vec2> {
     victims
         .get(target)
@@ -474,6 +483,7 @@ fn target_pos(victims: &Victims, target: Entity) -> Option<Vec2> {
 
 fn burn_around_hits(
     mut commands: Commands,
+    balance: Res<Balance>,
     mut strikes: MessageReader<Strike>,
     shooters: Query<(&Team, &SplashShots)>,
     attackers: Attackers,
@@ -492,6 +502,13 @@ fn burn_around_hits(
             .into_iter()
             .map(|victim| (victim, strike.damage * splash.fraction))
             .collect();
+        for victim in hits
+            .iter()
+            .map(|(victim, _)| *victim)
+            .chain([strike.target])
+        {
+            commands.entity(victim).insert(balance.burning.mark());
+        }
         wound(
             &mut commands,
             &mut victims,
@@ -503,17 +520,46 @@ fn burn_around_hits(
     }
 }
 
+type PiercingShooter<'a> = (
+    &'a Team,
+    &'a Transform,
+    &'a PiercingShots,
+    Option<&'a HeavyTip>,
+    Option<&'a Ricochet>,
+    Option<&'a SquadMember>,
+);
+
+fn along_the_shot(
+    hit: Vec2,
+    heading: Vec2,
+    pierce: &PiercingShots,
+    behind: Vec<(Entity, Vec2)>,
+) -> Vec<(Entity, Vec2)> {
+    let mut crossed: Vec<(Entity, Vec2)> = behind
+        .into_iter()
+        .filter(|(_, pos)| in_sweep(hit, hit + heading, pierce.reach, pierce.half_width, *pos))
+        .collect();
+    crossed.sort_by(|a, b| {
+        let along = |pos: Vec2| (pos - hit).dot(heading);
+        along(a.1).total_cmp(&along(b.1)).then(a.0.cmp(&b.0))
+    });
+    crossed
+}
+
 fn pierce_behind_hits(
     mut commands: Commands,
+    balance: Res<Balance>,
     mut strikes: MessageReader<Strike>,
-    shooters: Query<(&Team, &Transform, &PiercingShots)>,
+    shooters: Query<PiercingShooter>,
     attackers: Attackers,
     mut victims: Victims,
     mut ledger: HitLedger,
     mut pierced: MessageWriter<Pierced>,
+    mut queue: ResMut<DeathTriggerQueue>,
 ) {
     for strike in strikes.read() {
-        let Ok((team, shooter, pierce)) = shooters.get(strike.attacker) else {
+        let Ok((team, shooter, pierce, tip, ricochet, member)) = shooters.get(strike.attacker)
+        else {
             continue;
         };
         let Some(hit) = target_pos(&victims, strike.target) else {
@@ -527,11 +573,14 @@ fn pierce_behind_hits(
             reach: pierce.reach,
         });
         let behind = living_enemies(&victims, *team, strike.target);
-        let hits: Vec<(Entity, f32)> =
-            sweep_victims(hit, hit + heading, pierce.reach, pierce.half_width, behind)
-                .into_iter()
-                .map(|victim| (victim, strike.damage * pierce.fraction))
-                .collect();
+        let crossed = along_the_shot(hit, heading, pierce, behind);
+        let through = strike.damage * pierce.fraction;
+        let hits: Vec<(Entity, f32)> = (1..)
+            .zip(&crossed)
+            .map(|(crossed_before, (victim, _))| {
+                (*victim, tip_damage(through, crossed_before, tip))
+            })
+            .collect();
         wound(
             &mut commands,
             &mut victims,
@@ -540,6 +589,19 @@ fn pierce_behind_hits(
             &hits,
             &mut ledger,
         );
+        if let Some(ricochet) = ricochet {
+            let (last, at) = crossed.last().copied().unwrap_or((strike.target, hit));
+            let arrow = RicochetArrow {
+                shooter: strike.attacker,
+                last,
+                damage: through,
+                reach: ricochet.reach,
+                bounces: ricochet.bounces,
+                credit: kill_credit(Blow::Troop(member.map(|member| member.lot))),
+                source: attackers.source(strike.attacker),
+            };
+            queue.push(DeathTrigger::Ricochet { at, arrow }, &balance.limits);
+        }
     }
 }
 

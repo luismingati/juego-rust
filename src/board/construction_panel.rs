@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::levels::{MoveRefusal, Specialization};
+use crate::board::path_tree::path_tree;
 use crate::board::raising::{
     RaiseConstruction, raise_gain, raise_price, raise_refusal, validate_raise,
 };
@@ -87,6 +88,7 @@ pub fn construction_actions(
             construction.kind.name(),
             construction.level
         ),
+        tree: path_tree(construction),
         anchor: lot_center(board.size(), lot) + Vec2::new(LOT_SIZE, LOT_SIZE) / 2.0,
         actions: vec![
             move_action(lot, balance.constructions.move_price, gold),

@@ -147,6 +147,17 @@ pub struct Defenses {
 }
 
 impl DefensesItem<'_, '_> {
+    pub fn finish(&mut self, victim: Entity, origin: DamageOrigin, ledger: &mut HitLedger) {
+        let amount = self.health.current.max(0.0);
+        self.health.current = 0.0;
+        ledger.dealt.write(DamageDealt {
+            target: victim,
+            team: self.team.copied(),
+            origin,
+            amount,
+        });
+    }
+
     pub fn suffer(&mut self, victim: Entity, hit: Hit, ledger: &mut HitLedger) -> f32 {
         let received = hit.past_armor(Armor {
             vulnerability: self.vulnerability,

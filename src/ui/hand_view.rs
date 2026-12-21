@@ -1694,6 +1694,10 @@ mod tests {
             hand_hint(Some(PendingDecision::Specialization)),
             "Escolha a Especialização antes de batalhar"
         );
+        assert_eq!(
+            hand_hint(Some(PendingDecision::Doctrine)),
+            "Escolha a Doutrina antes de batalhar"
+        );
     }
 
     #[test]

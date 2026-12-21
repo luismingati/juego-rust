@@ -4,6 +4,7 @@ use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
 use crate::board::Board;
+use crate::board::doctrines::{ChooseDoctrine, pending_doctrine};
 use crate::board::levels::{ChooseSpecialization, pending_specialization, specialization_options};
 use crate::board::raising::RaiseConstruction;
 use crate::board::refinements::{ChooseRefinement, pending_refinement};
@@ -386,6 +387,13 @@ impl BotRun {
                         lot,
                         specialization,
                     });
+                }
+            }
+            PendingDecision::Doctrine => {
+                let pending = pending_doctrine(self.sim.world().resource::<Board>());
+                if let Some((lot, _, offered)) = pending {
+                    let doctrine = offered[self.rng.below(offered.len())];
+                    self.send(ChooseDoctrine { lot, doctrine });
                 }
             }
         }

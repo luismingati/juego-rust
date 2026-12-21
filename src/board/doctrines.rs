@@ -1,0 +1,398 @@
+use bevy::prelude::*;
+
+use crate::board::archery_doctrines::{ArcheryDoctrineBalance, equip_archery_doctrine};
+use crate::board::levels::Specialization;
+use crate::board::{Board, Construction, Lot};
+use crate::core::balance::Balance;
+use crate::game::GameSet;
+use crate::rounds::RunPhase;
+use crate::rounds::decisions::{Decisions, PendingDecision};
+
+pub struct DoctrinesPlugin;
+
+impl Plugin for DoctrinesPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<ChooseDoctrine>()
+            .add_message::<ApexReached>()
+            .add_systems(
+                FixedUpdate,
+                choose_doctrines
+                    .in_set(GameSet::Orders)
+                    .run_if(in_state(RunPhase::Planning)),
+            );
+    }
+}
+
+pub const DOCTRINE_LEVEL: u8 = 5;
+pub const APEX_LEVEL: u8 = 8;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Doctrine {
+    Ember,
+    Furnace,
+    Ricochet,
+    HeavyTip,
+    PrizeHunt,
+    CleanKill,
+}
+
+impl Doctrine {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ember => "Brasa",
+            Self::Furnace => "Fornalha",
+            Self::Ricochet => "Ricochete",
+            Self::HeavyTip => "Ponta pesada",
+            Self::PrizeHunt => "Cabeça a prêmio",
+            Self::CleanKill => "Abate limpo",
+        }
+    }
+
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Ember => "Quem morre em chamas queima 1 inimigo próximo com o fogo da flecha",
+            Self::Furnace => "Inimigos em chamas recebem +25% de dano de todas as fontes",
+            Self::Ricochet => "Depois do último alvo, a flecha volta para o inimigo mais próximo",
+            Self::HeavyTip => "Cada inimigo atravessado soma 20% ao dano da flecha no seguinte",
+            Self::PrizeHunt => "O primeiro abate de cada arqueiro na Batalha rende ouro em triplo",
+            Self::CleanKill => "O inimigo atingido que fica com menos de 15% de vida morre na hora",
+        }
+    }
+
+    pub fn apex_text(self) -> &'static str {
+        match self {
+            Self::Ember => "Queima 3 inimigos próximos",
+            Self::Furnace => "+50% de dano",
+            Self::Ricochet => "Ricocheteia 3 vezes",
+            Self::HeavyTip => "40% a cada inimigo",
+            Self::PrizeHunt => "Os 3 primeiros abates",
+            Self::CleanKill => "Menos de 30% de vida",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Milestone<T> {
+    pub base: T,
+    pub apex: T,
+}
+
+impl<T: Copy> Milestone<T> {
+    pub const fn new(base: T, apex: T) -> Self {
+        Self { base, apex }
+    }
+
+    pub fn at(&self, apex: bool) -> T {
+        if apex { self.apex } else { self.base }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DoctrineBalance {
+    pub archery: ArcheryDoctrineBalance,
+}
+
+pub fn doctrine_options(specialization: Specialization) -> Option<[Doctrine; 2]> {
+    match specialization {
+        Specialization::FireArrows => Some([Doctrine::Ember, Doctrine::Furnace]),
+        Specialization::PiercingArrows => Some([Doctrine::Ricochet, Doctrine::HeavyTip]),
+        Specialization::HuntingArrows => Some([Doctrine::PrizeHunt, Doctrine::CleanKill]),
+        _ => None,
+    }
+}
+
+pub fn offered_doctrines(construction: Construction) -> Option<[Doctrine; 2]> {
+    construction.specialization.and_then(doctrine_options)
+}
+
+pub fn awaits_doctrine(construction: Construction) -> bool {
+    construction.level >= DOCTRINE_LEVEL
+        && construction.doctrine.is_none()
+        && offered_doctrines(construction).is_some()
+}
+
+pub fn pending_doctrine(board: &Board) -> Option<(Lot, Construction, [Doctrine; 2])> {
+    board
+        .constructions()
+        .filter(|(_, construction)| awaits_doctrine(*construction))
+        .find_map(|(lot, construction)| Some((lot, construction, offered_doctrines(construction)?)))
+}
+
+pub fn adopt(construction: Construction, choice: Doctrine) -> Option<Construction> {
+    let offered = offered_doctrines(construction)?;
+    (awaits_doctrine(construction) && offered.contains(&choice)).then_some(Construction {
+        doctrine: Some(choice),
+        ..construction
+    })
+}
+
+pub fn has_apex(construction: Construction) -> bool {
+    construction.doctrine.is_some() && construction.level >= APEX_LEVEL
+}
+
+pub fn followers(board: &Board, doctrine: Doctrine) -> impl Iterator<Item = (Lot, bool)> + '_ {
+    board
+        .constructions()
+        .filter(move |(_, construction)| construction.doctrine == Some(doctrine))
+        .map(|(lot, construction)| (lot, has_apex(construction)))
+}
+
+pub fn equip_doctrine(bearer: &mut EntityCommands, construction: Construction, balance: &Balance) {
+    if let Some(doctrine) = construction.doctrine {
+        let apex = has_apex(construction);
+        equip_archery_doctrine(bearer, doctrine, apex, balance);
+    }
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChooseDoctrine {
+    pub lot: Lot,
+    pub doctrine: Doctrine,
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ApexReached {
+    pub lot: Lot,
+    pub doctrine: Doctrine,
+}
+
+pub fn apex_reached(lot: Lot, before: Construction, after: Construction) -> Option<ApexReached> {
+    let doctrine = after.doctrine?;
+    (!has_apex(before) && has_apex(after)).then_some(ApexReached { lot, doctrine })
+}
+
+fn choose_doctrines(
+    decisions: Decisions,
+    mut requests: MessageReader<ChooseDoctrine>,
+    mut board: ResMut<Board>,
+    mut reached: MessageWriter<ApexReached>,
+) {
+    for &ChooseDoctrine { lot, doctrine } in requests.read() {
+        if decisions.next(&board) != Some(PendingDecision::Doctrine) {
+            continue;
+        }
+        let Some(current) = board.construction(lot) else {
+            continue;
+        };
+        if let Some(chosen) = adopt(current, doctrine) {
+            board.place(lot, chosen);
+            reached.write_batch(apex_reached(lot, current, chosen));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::doctrine_drill::{LOT, following, undecided};
+    use crate::board::levels::{ChooseSpecialization, MoveConstruction, troop_rank};
+    use crate::board::raising::{RaiseConstruction, RaiseRefusal, raise_price, raise_refusal};
+    use crate::board::{ConstructionKind, MAX_CARD_LEVEL};
+    use crate::cards::fusions::Fusion;
+    use crate::core::sim::Sim;
+    use crate::economy::Treasury;
+    use crate::rounds::StartBattle;
+    use crate::rounds::decisions::pending_decision;
+    use bevy::ecs::message::Messages;
+
+    fn fire_archery(level: u8) -> Construction {
+        Construction {
+            level,
+            ..Construction::specialized(ConstructionKind::Archery, Specialization::FireArrows)
+        }
+    }
+
+    fn planning_with(construction: Construction, gold: u32) -> Sim {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(LOT, construction);
+        sim.world_mut().resource_mut::<Treasury>().gold = gold;
+        sim.step();
+        sim
+    }
+
+    fn send<M: Message>(sim: &mut Sim, message: M) {
+        sim.world_mut().write_message(message);
+        sim.step();
+        sim.step();
+    }
+
+    fn standing(sim: &Sim) -> Construction {
+        sim.resource::<Board>().construction(LOT).unwrap()
+    }
+
+    fn choose(sim: &mut Sim, doctrine: Doctrine) {
+        send(sim, ChooseDoctrine { lot: LOT, doctrine });
+    }
+
+    #[test]
+    fn each_doctrine_belongs_to_one_specialization_and_says_what_it_does() {
+        let mut seen = Vec::new();
+        for kind in ConstructionKind::ALL {
+            let specializations = crate::board::levels::specialization_options(kind);
+            for option in specializations.into_iter().flatten() {
+                for doctrine in doctrine_options(option).into_iter().flatten() {
+                    assert!(!seen.contains(&doctrine), "{doctrine:?}");
+                    assert!(!doctrine.name().is_empty());
+                    assert!(!doctrine.text().is_empty() && !doctrine.apex_text().is_empty());
+                    seen.push(doctrine);
+                }
+            }
+        }
+        assert!(!seen.is_empty());
+    }
+
+    #[test]
+    fn only_the_fifth_level_of_a_specialized_building_awaits_a_doctrine() {
+        assert!(!awaits_doctrine(fire_archery(4)));
+        assert!(awaits_doctrine(fire_archery(5)));
+        assert!(awaits_doctrine(fire_archery(9)));
+        assert!(!awaits_doctrine(following(Doctrine::Ember, false)));
+        for kind in [ConstructionKind::Market, ConstructionKind::House] {
+            assert!(!awaits_doctrine(Construction::at_level(kind, 9)));
+        }
+    }
+
+    #[test]
+    fn a_doctrine_of_another_specialization_is_refused() {
+        let ripe = fire_archery(5);
+        assert_eq!(adopt(ripe, Doctrine::Ricochet), None);
+        let ember = adopt(ripe, Doctrine::Ember).unwrap();
+        assert_eq!(ember, following(Doctrine::Ember, false));
+        assert_eq!(adopt(ember, Doctrine::Furnace), None);
+    }
+
+    #[test]
+    fn the_apex_needs_the_doctrine_and_the_eighth_level() {
+        assert!(!has_apex(fire_archery(8)));
+        assert!(!has_apex(following(Doctrine::Ember, false)));
+        let apex = following(Doctrine::Ember, true);
+        assert!(has_apex(apex));
+        let seventh = Construction { level: 7, ..apex };
+        let reached = ApexReached {
+            lot: LOT,
+            doctrine: Doctrine::Ember,
+        };
+        assert_eq!(apex_reached(LOT, seventh, apex), Some(reached));
+        assert_eq!(apex_reached(LOT, apex, apex), None);
+    }
+
+    #[test]
+    fn paying_the_fifth_level_opens_the_choice_and_holds_the_battle() {
+        let balance = Balance::default().constructions;
+        let price = raise_price(4, &balance.raising);
+        let mut sim = planning_with(fire_archery(4), price);
+        send(&mut sim, RaiseConstruction { lot: LOT });
+        assert_eq!(sim.resource::<Treasury>().gold, 0);
+        assert_eq!(standing(&sim).level, 5);
+        assert_eq!(
+            pending_decision(sim.world()),
+            Some(PendingDecision::Doctrine)
+        );
+        let growth = troop_rank(5, &balance).damage / troop_rank(4, &balance).damage;
+        assert!((growth - 1.25).abs() < 1e-4);
+        let phase = |sim: &Sim| *sim.world().resource::<State<RunPhase>>().get();
+        send(&mut sim, StartBattle);
+        assert_eq!(phase(&sim), RunPhase::Planning);
+        choose(&mut sim, Doctrine::Ember);
+        assert_eq!(standing(&sim).doctrine, Some(Doctrine::Ember));
+        assert_eq!(pending_decision(sim.world()), None);
+        send(&mut sim, StartBattle);
+        assert_eq!(phase(&sim), RunPhase::Battle);
+    }
+
+    #[test]
+    fn the_doctrine_waits_its_turn_behind_the_specialization() {
+        let mut sim = planning_with(fire_archery(5), 0);
+        let tower = Lot::new(0, 0);
+        sim.world_mut().resource_mut::<Board>().place(
+            tower,
+            Construction::at_level(ConstructionKind::Tower, MAX_CARD_LEVEL),
+        );
+        sim.step();
+        assert_eq!(
+            pending_decision(sim.world()),
+            Some(PendingDecision::Specialization)
+        );
+        choose(&mut sim, Doctrine::Ember);
+        assert_eq!(standing(&sim).doctrine, None);
+        send(
+            &mut sim,
+            ChooseSpecialization {
+                lot: tower,
+                specialization: Specialization::RapidFire,
+            },
+        );
+        choose(&mut sim, Doctrine::Ember);
+        assert_eq!(standing(&sim).doctrine, Some(Doctrine::Ember));
+    }
+
+    #[test]
+    fn a_building_that_awaits_its_doctrine_does_not_rise() {
+        let mut sim = planning_with(fire_archery(5), 10_000);
+        assert_eq!(
+            raise_refusal(fire_archery(5)),
+            Some(RaiseRefusal::AwaitsDoctrine)
+        );
+        send(&mut sim, RaiseConstruction { lot: LOT });
+        assert_eq!(standing(&sim).level, 5);
+        assert_eq!(sim.resource::<Treasury>().gold, 10_000);
+    }
+
+    #[test]
+    fn the_eighth_level_brings_the_apex_without_any_choice() {
+        let seventh = Construction {
+            level: 7,
+            ..following(Doctrine::Furnace, false)
+        };
+        let mut sim = planning_with(seventh, 10_000);
+        let mut cursor = sim
+            .world()
+            .resource::<Messages<ApexReached>>()
+            .get_cursor_current();
+        sim.world_mut()
+            .write_message(RaiseConstruction { lot: LOT });
+        sim.step();
+        assert!(has_apex(standing(&sim)));
+        assert_eq!(pending_decision(sim.world()), None);
+        let messages = sim.world().resource::<Messages<ApexReached>>();
+        let reached: Vec<ApexReached> = cursor.read(messages).copied().collect();
+        assert_eq!(
+            reached,
+            vec![ApexReached {
+                lot: LOT,
+                doctrine: Doctrine::Furnace,
+            }]
+        );
+    }
+
+    #[test]
+    fn moving_a_building_keeps_its_doctrine() {
+        let ember = following(Doctrine::Ember, false);
+        let mut sim = planning_with(ember, 100);
+        let to = Lot::new(0, 0);
+        send(&mut sim, MoveConstruction { from: LOT, to });
+        assert_eq!(sim.resource::<Board>().construction(to), Some(ember));
+    }
+
+    #[test]
+    fn a_legendary_building_chooses_too_and_stays_legendary() {
+        let rain = Construction {
+            legendary: Some(Fusion::EternalRain),
+            ..fire_archery(5)
+        };
+        let mut sim = planning_with(rain, 0);
+        choose(&mut sim, Doctrine::Furnace);
+        assert_eq!(
+            standing(&sim),
+            Construction {
+                doctrine: Some(Doctrine::Furnace),
+                ..rain
+            }
+        );
+        let undecided = undecided(standing(&sim));
+        assert_eq!(undecided, rain);
+    }
+}

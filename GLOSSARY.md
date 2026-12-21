@@ -55,7 +55,7 @@ Estrutura posicionada num Lote; as de tropa geram um Esquadrão a cada Batalha, 
 _Evitar_: prédio, edifício, estrutura
 
 **Nível**:
-O grau de uma construção, sem limite; o nível 2 traz um Aprimoramento, o nível 3 uma Especialização e os seguintes só atributos.
+O grau de uma construção, sem limite; o nível 2 traz um Aprimoramento, o 3 uma Especialização, o 5 uma Doutrina e o 8 o Ápice dela; os outros só atributos.
 _Evitar_: tier, rank, estrela
 
 **Aprimoramento**:
@@ -65,6 +65,14 @@ _Evitar_: perk, upgrade, Melhoria
 **Especialização**:
 A escolha, entre três opções, que uma construção ganha ao chegar ao nível 3 e que muda o comportamento dela.
 _Evitar_: evolução, classe, ramo
+
+**Doutrina**:
+A escolha, entre duas opções próprias da Especialização, que uma construção ganha ao chegar ao nível 5.
+_Evitar_: ramo, talento, evolução, perk
+
+**Ápice**:
+O remate sem escolha que uma construção ganha no nível 8 e que amplifica a Doutrina dela.
+_Evitar_: ultimate, forma final, capstone
 
 **Ficha**:
 O painel que aparece ao passar o mouse num Lote ocupado: mostra o que há nele e, numa construção, os efeitos que ela recebe somados por atributo e com a origem de cada um.
@@ -139,6 +147,10 @@ _Evitar_: preparação, posicionamento, setup
 **Grito**:
 O sinal que encerra a Formação e libera a luta.
 _Evitar_: largada, início, "ao ataque" (é só o texto mostrado)
+
+**Em chamas**:
+A marca temporária que o dano de fogo deixa num inimigo; não causa dano sozinha e serve de gatilho para as Doutrinas de fogo.
+_Evitar_: queimadura, queimando, veneno
 
 **Exaustão**:
 O estado que toma conta da Batalha longa demais: a cura para e todos, menos o Chefe, perdem vida cada vez mais rápido.
@@ -261,18 +273,6 @@ _Evitar_: coleção, enciclopédia, bestiário
 ## Planejado para a v9 e a v10
 
 Termos já decididos e ainda não implementados; as regras estão nas seções 11 e 12 do GDD.
-
-**Doutrina**:
-A escolha, entre duas opções próprias da Especialização, que uma construção ganha ao chegar ao nível 5.
-_Evitar_: ramo, talento, evolução, perk
-
-**Em chamas**:
-A marca temporária que o dano de fogo deixa num inimigo; não causa dano sozinha e serve de gatilho para as Doutrinas de fogo.
-_Evitar_: queimadura, queimando, veneno
-
-**Ápice**:
-O remate sem escolha que uma construção ganha no nível 8 e que amplifica a Doutrina dela.
-_Evitar_: ultimate, forma final, capstone
 
 **Façanha**:
 Um recorde de feito guardado no Perfil: maior golpe, maior cadeia ou mais ouro num Espólio.

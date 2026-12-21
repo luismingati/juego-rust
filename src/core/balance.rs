@@ -16,6 +16,7 @@ use crate::rounds::speed::SpeedBalance;
 use crate::rounds::traits::TraitBalance;
 use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
+use crate::units::burning::BurningBalance;
 use crate::units::decree_effects::BattleLimits;
 use crate::units::exhaustion::ExhaustionBalance;
 use crate::units::kills::KillBalance;
@@ -220,6 +221,7 @@ pub struct Balance {
     pub rounds: RoundBalance,
     pub board: BoardBalance,
     pub constructions: ConstructionBalance,
+    pub burning: BurningBalance,
     pub cards: CardBalance,
     pub works: WorkBalance,
     pub castle: BuildingStats,
@@ -295,6 +297,7 @@ impl Default for Balance {
             rounds: RoundBalance::default(),
             board: BoardBalance::default(),
             constructions: ConstructionBalance::default(),
+            burning: BurningBalance::default(),
             cards: CardBalance::default(),
             works: WorkBalance::default(),
             castle: BuildingStats {

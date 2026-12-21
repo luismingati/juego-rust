@@ -126,10 +126,10 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Do nível 4 em diante, o nível é pago com ouro no painel da construção, sem carta: 100 para o nível 4 e ×1,35 a cada nível seguinte (100, 135, 180, 245, 330...), por construção. O nível só para no 255, onde o painel mostra "Já está no nível máximo".
   - Cada nível pago multiplica por 1,25 a vida e o dano das tropas ou o dano da Torre. No Monastério, também a cura dos monges, incluindo a Cura em área e o Relicário. No Mercado, soma a mesma renda dos níveis anteriores.
   - O número de tropas para de crescer no nível 3, e o Alojamento não passa dele.
-  - Uma construção com Aprimoramento ou Especialização pendente não sobe até a escolha ser feita. Uma construção Lendária sobe e mantém o efeito.
+  - Uma construção com Aprimoramento, Especialização ou Doutrina pendente não sobe até a escolha ser feita. Uma construção Lendária sobe e mantém o efeito.
 - No nível 2, o jogador escolhe 1 entre 2 Aprimoramentos, sorteados de um conjunto de 3 da construção. São bônus pequenos de atributo, sem mudar o comportamento. Todas as construções têm Aprimoramento.
 - No nível 3, o jogador escolhe 1 entre 3 Especializações que mudam o comportamento da construção. A terceira opção de cada uma é uma ponte com outra mecânica do jogo. Mercado e Alojamento não têm Especialização.
-- As duas escolhas usam a mesma tela, e o Planejamento só continua depois da escolha.
+- As escolhas usam a mesma tela, e o Planejamento só continua depois da escolha.
 
 | Construção | Aprimoramentos (nível 2) | Especializações (nível 3) |
 |---|---|---|
@@ -140,6 +140,35 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Torre | +20% dano · +20% cadência · +20% alcance | Torre incendiária · Torre rápida · Torre de vigia (dano dobrado em Sitiantes) |
 | Mercado | +renda · +2 no teto de Juros · +1 ouro por abate | — |
 | Alojamento | +1 tropa a mais · área em Anel no lugar da Cruz · vizinhos +10% vida | — |
+
+### Doutrina e Ápice
+
+- As construções com Especialização têm dois níveis-marco pagos com ouro. Mercado e Alojamento ficam de fora.
+- **Nível 5, Doutrina**: o jogador escolhe 1 entre as 2 Doutrinas da Especialização daquela construção.
+- **Nível 8, Ápice**: a construção ganha o remate da Doutrina escolhida, sem escolha. O Ápice só amplifica a Doutrina; não traz comportamento novo. Um aviso sobe da construção e a fita dela no Tabuleiro fica vermelha.
+- Os níveis 5 e 8 custam o preço normal do nível e dão também o ×1,25 de sempre.
+- A Doutrina usa a mesma tela da Especialização e é a última da fila de escolhas do Planejamento. A construção com Doutrina pendente não sobe de nível até a escolha.
+- A tela de Especialização mostra, embaixo de cada opção, as duas Doutrinas dela. O painel da construção desenha a árvore inteira, com o caminho percorrido aceso, o nível de cada marco e a próxima escolha.
+- A construção Lendária também escolhe Doutrina e soma tudo.
+- A Ficha mostra a Doutrina e o Ápice junto do Aprimoramento e da Especialização.
+- **Em chamas**: marca de alguns segundos que o dano de fogo (Flechas de fogo, Torre incendiária e o Poder Incêndio) deixa no inimigo, com um tom próprio. Não causa dano sozinha, e por isso não muda as cartas antigas; as Doutrinas de fogo leem a marca. O Chefe também fica em chamas.
+
+| Construção | Especialização | Doutrina | Efeito | Ápice |
+|---|---|---|---|---|
+| Arquearia | Flechas de fogo | Brasa | O inimigo que morre em chamas causa o dano de fogo da flecha em 1 inimigo próximo, que fica em chamas | Em 3 |
+| | | Fornalha | Inimigos em chamas recebem +25% de dano de todas as fontes | +50% |
+| | Flechas perfurantes | Ricochete | Depois do último alvo, a flecha volta para o inimigo mais próximo | Ricocheteia 3 vezes |
+| | | Ponta pesada | Cada inimigo atravessado aumenta em 20% o dano da flecha no seguinte | 40% |
+| | Flechas de caça | Cabeça a prêmio | O primeiro abate de cada arqueiro na Batalha rende ouro em triplo | Os 3 primeiros |
+| | | Abate limpo | O inimigo atingido com menos de 15% de vida morre na hora | 30% |
+
+- **Brasa**: vale para qualquer morte em chamas, também a causada por outra construção, por um Poder ou por outra brasa. Cada Arquearia com Brasa solta a sua, com o fogo da flecha dela, e o abate é dela. A morte por Exaustão não solta brasa.
+- **Fornalha**: vale enquanto a Arquearia estiver no Tabuleiro, para quem queima por qualquer fogo. Duas Fornalhas somam os bônus.
+- **Ricochete**: sai do último inimigo atravessado, procura o mais próximo dele a até 4 tiles e causa o mesmo dano da flecha que atravessa.
+- **Ponta pesada**: o aumento é composto e conta o alvo como o primeiro atravessado.
+- **Cabeça a prêmio**: triplica todo o ouro do abate, incluindo o das Flechas de caça. Um Reforço, que não rende ouro, não gasta o prêmio.
+- **Abate limpo**: a conta é depois do dano do golpe, e ignora o Escudo. O Chefe é imune.
+- As brasas e os ricochetes entram na mesma fila de reações da Morte explosiva e respeitam o teto dela por quadro.
 
 ## 5. Unidades
 
@@ -210,7 +239,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Aparece ao passar o mouse num Lote ocupado, com um pequeno atraso, no Planejamento e na Batalha. O clique abre o painel da construção, e a Ficha some enquanto ele está aberto.
 - **Melhoria**: destaca a Área de influência, contorna as construções afetadas e mostra nome, formato, efeito e quantas construções afeta.
   - A do Espelho mostra o nome da copiada, o formato, o efeito e as construções afetadas a partir do Lote dele: "Espelho · Forja · Cruz · +25% de dano". Na Ficha da construção, a origem da cópia aparece como "Espelho".
-- **Construção**: mostra nome, Nível, Aprimoramento, Especialização e Lendária. Lista os efeitos recebidos somados por atributo, com a origem de cada um (Melhorias e Decretos que mudam o Esquadrão ou a construção), e destaca no Tabuleiro os Lotes de origem. Decretos de economia ficam de fora.
+- **Construção**: mostra nome, Nível, Aprimoramento, Especialização, Doutrina, Ápice e Lendária. Lista os efeitos recebidos somados por atributo, com a origem de cada um (Melhorias e Decretos que mudam o Esquadrão ou a construção), e destaca no Tabuleiro os Lotes de origem. Decretos de economia ficam de fora.
   - Os multiplicadores vêm depois dos bônus somados, em linhas próprias e com outra cor: "Multiplicador de dano ×2,25 Arsenal ×2" e, quando a construção recebe algum bônus em porcentagem de Melhoria, "Multiplicador das Melhorias ×1,5 Grande obra". A linha do bônus somado já mostra o valor com a Grande obra.
   - O total de Tropas é o que o Esquadrão ganha de fato ao sair: Alojamento, Aprimoramento, Recrutamento, Soldo e a Trombeta de Guerra, já dentro do teto de tropas vivas.
   - Os bônus do ouro guardado (Mercenários, Soldo e Cofre-forte) aparecem com o ouro do momento no Planejamento e com o ouro medido no começo durante a Batalha.
@@ -405,26 +434,12 @@ Conselho → Run → Tributo → Conselho
 
 Decidido e ainda não implementado. As regras estão fechadas; as tabelas de conteúdo são propostas para revisão, e os números vão para o `Balance`. Ondas, Chefes, Traços, Relíquias, Brasões e Tributo não mudam. O conteúdo entra com números de primeira estimativa e o último ticket recalibra só o que é novo com o bot, contra `.scratch/v8/relatorio-final.txt`.
 
-### Doutrina e Ápice
+### Doutrinas das outras construções
 
-- As cinco construções com Especialização ganham dois níveis-marco pagos com ouro. Mercado e Alojamento ficam de fora.
-- **Nível 5, Doutrina**: o jogador escolhe 1 entre as 2 Doutrinas da Especialização daquela construção.
-- **Nível 8, Ápice**: a construção ganha o remate da Doutrina escolhida, sem escolha. O Ápice só amplifica a Doutrina; não traz comportamento novo.
-- Os níveis 5 e 8 custam o preço normal do nível e dão também o ×1,25 de sempre.
-- A Doutrina usa a mesma tela da Especialização e é a última da fila de escolhas do Planejamento. A construção com Doutrina pendente não sobe de nível até a escolha.
-- A tela de Especialização mostra, embaixo de cada opção, as duas Doutrinas dela. O painel da construção desenha a árvore inteira, com o caminho percorrido aceso.
-- A construção Lendária também escolhe Doutrina e soma tudo.
-- A Ficha mostra a Doutrina e o Ápice junto do Aprimoramento e da Especialização.
-- **Em chamas**: marca de alguns segundos que o dano de fogo (Flechas de fogo, Torre incendiária e o Poder Incêndio) deixa no inimigo, com um tom próprio. Não causa dano sozinha, e por isso não muda as cartas antigas; as Doutrinas de fogo leem a marca. O Chefe também fica em chamas.
+As regras de Doutrina e Ápice e as Doutrinas da Arquearia já estão no jogo (ver seção 4). Faltam as das outras construções:
 
 | Construção | Especialização | Doutrina | Efeito | Ápice |
 |---|---|---|---|---|
-| Arquearia | Flechas de fogo | Brasa | O inimigo que morre em chamas causa o dano de fogo da flecha em 1 inimigo próximo, que fica em chamas | Em 3 |
-| | | Fornalha | Inimigos em chamas recebem +25% de dano de todas as fontes | +50% |
-| | Flechas perfurantes | Ricochete | Depois do último alvo, a flecha volta para o inimigo mais próximo | Ricocheteia 3 vezes |
-| | | Ponta pesada | Cada inimigo atravessado aumenta em 20% o dano da flecha no seguinte | 40% |
-| | Flechas de caça | Cabeça a prêmio | O primeiro abate de cada arqueiro na Batalha rende ouro em triplo | Os 3 primeiros |
-| | | Abate limpo | O inimigo atingido com menos de 15% de vida morre na hora | 30% |
 | Quartel | Escudeiros | Parede | O guerreiro com outro guerreiro ao lado bloqueia o dobro | O triplo |
 | | | Contragolpe | Cada bloqueio devolve ao atacante o dano bloqueado | Devolve o dobro |
 | | Berserkers | Sede | Os guerreiros recuperam 10% do dano que causam | 25% |
