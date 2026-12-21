@@ -67,6 +67,7 @@ pub enum CardId {
     Trophies,
     Vault,
     Arsenal,
+    Mirror,
     BloodPact,
     ExplosiveDeath,
     Recruitment,
@@ -90,7 +91,7 @@ pub enum CardId {
 }
 
 impl CardId {
-    pub const COUNT: usize = 47;
+    pub const COUNT: usize = 48;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -406,6 +407,7 @@ pub enum Refusal {
     CastleUnhurt,
     NotYetPlayable,
     NothingToUpgrade,
+    NothingToMirror,
     NeedsIngredient,
 }
 
@@ -423,6 +425,7 @@ impl Refusal {
             Self::CastleUnhurt => "Castelo com vida cheia",
             Self::NotYetPlayable => "Ainda não disponível",
             Self::NothingToUpgrade => "Nenhuma tropa para melhorar",
+            Self::NothingToMirror => "Nenhuma Melhoria para copiar",
             Self::NeedsIngredient => "Jogue sobre o Ingrediente",
         }
     }
@@ -450,6 +453,7 @@ pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal
             Err(Refusal::CastleUnhurt)
         }
         CardKind::Boon => Ok(()),
+        CardKind::Upgrade(UpgradeKind::Mirror) => mirror_playable(kingdom.board),
         CardKind::Upgrade(_) => upgrade_playable(kingdom.board),
         CardKind::Decree if decrees::decree_dealable(card) => Ok(()),
         CardKind::Decree => Err(Refusal::NotYetPlayable),
@@ -467,6 +471,17 @@ pub fn upgrade_playable(board: &Board) -> Result<(), Refusal> {
         Err(Refusal::NothingToUpgrade)
     } else {
         Ok(())
+    }
+}
+
+pub fn mirror_playable(board: &Board) -> Result<(), Refusal> {
+    upgrade_playable(board)?;
+    match board
+        .upgrades()
+        .any(|(_, kind)| kind != UpgradeKind::Mirror)
+    {
+        true => Ok(()),
+        false => Err(Refusal::NothingToMirror),
     }
 }
 
@@ -740,7 +755,7 @@ mod tests {
         assert_eq!(count(CardType::Construction), 12);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 2);
-        assert_eq!(count(CardType::Upgrade), 13);
+        assert_eq!(count(CardType::Upgrade), 14);
         assert_eq!(count(CardType::Decree), 15);
         let legendaries = catalog()
             .iter()
@@ -804,6 +819,31 @@ mod tests {
         let dealable = dealable_cards(&kingdom(&board, &CardCollection::default()));
         assert!(dealable.contains(&CardId::Arsenal));
         assert!(dealable.contains(&CardId::GreatWork));
+    }
+
+    #[test]
+    fn the_mirror_is_rare_and_only_dealt_with_an_upgrade_to_copy_on_the_board() {
+        let b = balance();
+        assert_eq!(CardId::Mirror.def().rarity, Rarity::Rare);
+        assert_eq!(CardId::Mirror.upgrade(), Some(UpgradeKind::Mirror));
+        assert_eq!(card_price(CardId::Mirror, &b), 60);
+        let collection = CardCollection::default();
+        let mut board = Board::starting();
+        let dealt =
+            |board: &Board| dealable_cards(&kingdom(board, &collection)).contains(&CardId::Mirror);
+        assert!(!dealt(&board));
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Mirror);
+        assert!(!dealt(&board));
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Forge);
+        assert!(dealt(&board));
+        assert_eq!(
+            playable_somewhere(CardId::Mirror, &kingdom(&Board::starting(), &collection)),
+            Err(Refusal::NothingToMirror)
+        );
+        assert_eq!(
+            lot_refusal(CardId::Mirror, Some(Lot::new(2, 2)), &Board::starting()),
+            None
+        );
     }
 
     #[test]

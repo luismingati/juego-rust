@@ -286,6 +286,12 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Rare,
         "Multiplica por 1,5 o dano das construções na Cruz",
     ),
+    upgrade(
+        CardId::Mirror,
+        UpgradeKind::Mirror,
+        Rare,
+        "Repete a Melhoria do Lote à esquerda, a partir daqui",
+    ),
     decree(
         CardId::BloodPact,
         Uncommon,
