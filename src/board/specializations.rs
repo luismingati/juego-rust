@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::board::influence::revive_fallen_troops;
 use crate::board::levels::{
-    Specialization, SpecializationBalance, TroopRank, tower_damage_factor, troop_rank,
+    Specialization, SpecializationBalance, TroopRank, rank_healing, tower_damage_factor, troop_rank,
 };
 use crate::board::refinements::Refinement;
 use crate::board::squads::SquadMember;
@@ -531,21 +531,22 @@ fn pierce_behind_hits(
 fn spread_heals(
     balance: Res<Balance>,
     mut heals: MessageReader<Healed>,
-    healers: Query<(&Team, &AreaHeal)>,
+    healers: Query<(&Team, &AreaHeal, Option<&TroopRank>)>,
     healing: Res<TroopHealing>,
     mut patients: Query<(Entity, &Team, &Transform, &mut Health, &mut Shield), With<Unit>>,
 ) {
     for heal in heals.read() {
-        let Ok((team, area)) = healers.get(heal.healer) else {
+        let Ok((team, area, rank)) = healers.get(heal.healer) else {
             continue;
         };
         let healing = healing.of(*team);
+        let amount = balance.monk_heal * area.fraction * rank_healing(rank);
         for (entity, other, transform, mut health, mut shield) in &mut patients {
             let near = in_range(heal.to, transform.translation.truncate(), area.radius);
             if entity == heal.target || other != team || !near || health.is_dead() {
                 continue;
             }
-            healing.mend(&mut health, &mut shield, balance.monk_heal * area.fraction);
+            healing.mend(&mut health, &mut shield, amount);
         }
     }
 }
@@ -588,14 +589,18 @@ fn queue_reliquary_heals(
     balance: Res<Balance>,
     decrees: Res<Decrees>,
     mut queue: ResMut<DeathTriggerQueue>,
-    monks: Query<(&Health, &Transform, &Reliquary)>,
+    monks: Query<(&Health, &Transform, &Reliquary, Option<&TroopRank>)>,
 ) {
-    for (health, transform, reliquary) in &monks {
+    for (health, transform, reliquary, rank) in &monks {
         if !health.is_dead() {
             continue;
         }
         let at = transform.translation.truncate();
-        let trigger = reliquary_trigger(at, *reliquary, &decrees, &balance.decrees);
+        let ranked = Reliquary {
+            heal: reliquary.heal * rank_healing(rank),
+            ..*reliquary
+        };
+        let trigger = reliquary_trigger(at, ranked, &decrees, &balance.decrees);
         queue.push(trigger, &balance.limits);
     }
 }
@@ -626,10 +631,7 @@ mod tests {
 
     fn enlist(sim: &mut Sim, unit: Entity, specialization: Option<Specialization>) {
         let balance = sim.resource::<Balance>();
-        let rank = TroopRank {
-            health: 1.0,
-            damage: 1.0,
-        };
+        let rank = TroopRank::default();
         let mut commands = sim.world_mut().commands();
         let mut troop = commands.entity(unit);
         troop.insert((rank, DamageScale(rank.damage)));
@@ -1185,7 +1187,7 @@ mod tests {
         );
     }
 
-    const MAX: u8 = crate::board::MAX_LEVEL;
+    const MAX: u8 = crate::board::MAX_CARD_LEVEL;
 
     fn shield_of(sim: &Sim, unit: Entity) -> f32 {
         sim.get::<crate::units::shield::Shield>(unit).amount
@@ -1223,6 +1225,33 @@ mod tests {
         sim.edit::<Health>(monk, |h| h.current = 0.0);
         sim.run_secs(0.2);
         assert!(shield_of(&sim, ally) > 0.0);
+    }
+
+    fn healed_by_a_monk_at(level: u8, specialization: Option<Specialization>) -> f32 {
+        let mut sim = still_sim();
+        let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(10, 10));
+        enlist(&mut sim, monk, specialization);
+        let rank = troop_rank(level, &sim.resource::<Balance>().constructions);
+        sim.edit::<TroopRank>(monk, |r| *r = rank);
+        let patient = sim.spawn_player(UnitKind::Warrior, IVec2::new(11, 10));
+        sim.edit::<Health>(patient, |h| {
+            *h = Health::full(1000.0);
+            h.current = 100.0;
+        });
+        if specialization == Some(Specialization::Reliquary) {
+            sim.edit::<Health>(monk, |h| h.current = 0.0);
+        }
+        assert!(sim.run_until(2.0, |sim| sim.get::<Health>(patient).current > 100.0));
+        sim.get::<Health>(patient).current - 100.0
+    }
+
+    #[test]
+    fn a_paid_level_strengthens_the_monks_heal_and_the_reliquary() {
+        for specialization in [None, Some(Specialization::Reliquary)] {
+            let third = healed_by_a_monk_at(3, specialization);
+            let fourth = healed_by_a_monk_at(4, specialization);
+            assert!((fourth / third - 1.25).abs() < 1e-3, "{specialization:?}");
+        }
     }
 
     fn blocked_blows(decrees: &[Decree], profane: bool) -> (f32, f32) {

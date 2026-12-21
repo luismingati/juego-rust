@@ -111,12 +111,32 @@ const BADGE_MIN_FONT: f32 = 14.0;
 const LEGENDARY_TINT: Color = Color::srgb(0.86, 0.66, 1.0);
 const RIBBON_CAPS: [f32; 4] = [98.0, 0.0, 97.0, 0.0];
 
-pub fn level_label(level: u8) -> Option<&'static str> {
-    match level {
-        2 => Some("II"),
-        3 => Some("III"),
-        _ => None,
+const NUMERALS: [(u8, &str); 9] = [
+    (100, "C"),
+    (90, "XC"),
+    (50, "L"),
+    (40, "XL"),
+    (10, "X"),
+    (9, "IX"),
+    (5, "V"),
+    (4, "IV"),
+    (1, "I"),
+];
+
+fn roman(number: u8) -> String {
+    let mut left = number;
+    let mut numeral = String::new();
+    for (value, symbol) in NUMERALS {
+        while left >= value {
+            numeral.push_str(symbol);
+            left -= value;
+        }
     }
+    numeral
+}
+
+pub fn level_label(level: u8) -> Option<String> {
+    (level > 1).then(|| roman(level))
 }
 
 pub fn specialization_tag(specialization: Specialization) -> &'static str {
@@ -142,11 +162,11 @@ pub fn specialization_tag(specialization: Specialization) -> &'static str {
 pub fn board_badge(construction: Construction) -> Option<String> {
     let level = level_label(construction.level)?;
     if let Some(fusion) = construction.legendary {
-        return Some(fusion.name().to_string());
+        return Some(format!("{} {level}", fusion.name()));
     }
     Some(match construction.specialization {
         Some(specialization) => format!("{level} · {}", specialization_tag(specialization)),
-        None => level.to_string(),
+        None => level,
     })
 }
 
@@ -406,8 +426,16 @@ mod tests {
     #[test]
     fn only_upgraded_buildings_show_their_level() {
         assert_eq!(level_label(1), None);
-        assert_eq!(level_label(2), Some("II"));
-        assert_eq!(level_label(3), Some("III"));
+        for (level, label) in [
+            (2, "II"),
+            (3, "III"),
+            (4, "IV"),
+            (9, "IX"),
+            (14, "XIV"),
+            (48, "XLVIII"),
+        ] {
+            assert_eq!(level_label(level).as_deref(), Some(label));
+        }
     }
 
     #[test]
@@ -444,13 +472,16 @@ mod tests {
             legendary: Some(Fusion::EternalRain),
             ..fire
         };
-        assert_eq!(board_badge(rain).as_deref(), Some("Chuva eterna"));
+        assert_eq!(board_badge(rain).as_deref(), Some("Chuva eterna III"));
         assert_ne!(building_tint(rain), Color::WHITE);
         let fortress = Construction {
             legendary: Some(Fusion::IronFortress),
-            ..Construction::at_level(ConstructionKind::Barracks, 3)
+            ..Construction::at_level(ConstructionKind::Barracks, 5)
         };
-        assert_eq!(board_badge(fortress).as_deref(), Some("Fortaleza de ferro"));
+        assert_eq!(
+            board_badge(fortress).as_deref(),
+            Some("Fortaleza de ferro V")
+        );
     }
 
     #[test]

@@ -2,7 +2,7 @@ use bevy::prelude::{App, Plugin};
 
 use crate::board::influence::UpgradeKind;
 use crate::board::levels::{can_level_up, has_upgradable};
-use crate::board::{Board, ConstructionKind, Lot, LotContent, MAX_LEVEL};
+use crate::board::{Board, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
 use crate::cards::archetypes::{Archetype, Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::catalog::CATALOG;
 use crate::cards::decrees::Decrees;
@@ -414,7 +414,7 @@ impl Refusal {
             Self::NeedsLot => "Escolha um Lote",
             Self::OutsideBoard => "Fora do Tabuleiro",
             Self::LotOccupied => "Lote ocupado",
-            Self::MaxLevel => "Nível máximo",
+            Self::MaxLevel => "Nível máximo por carta",
             Self::NoFreeLot => "Nenhum Lote livre",
             Self::BoardAtMaxSize => "Tabuleiro no tamanho máximo",
             Self::PowerSlotsFull => "Espaços de Poder cheios",
@@ -498,7 +498,7 @@ fn occupied_refusal(card: CardId, content: Option<LotContent>) -> Option<Refusal
     match current {
         None => None,
         Some(existing) if can_level_up(Some(existing), kind) => None,
-        Some(existing) if existing.kind == kind && existing.level >= MAX_LEVEL => {
+        Some(existing) if existing.kind == kind && existing.level >= MAX_CARD_LEVEL => {
             Some(Refusal::MaxLevel)
         }
         Some(_) => Some(Refusal::LotOccupied),
@@ -949,7 +949,7 @@ mod tests {
         assert_eq!(play(CardId::Archery, &board), Err(Refusal::LotOccupied));
         board.place(
             center,
-            Construction::at_level(ConstructionKind::Barracks, MAX_LEVEL),
+            Construction::at_level(ConstructionKind::Barracks, MAX_CARD_LEVEL),
         );
         assert_eq!(play(CardId::Barracks, &board), Err(Refusal::MaxLevel));
     }
@@ -974,7 +974,7 @@ mod tests {
         for lot in lots {
             board.place(
                 lot,
-                Construction::at_level(ConstructionKind::Barracks, MAX_LEVEL),
+                Construction::at_level(ConstructionKind::Barracks, MAX_CARD_LEVEL),
             );
         }
         assert_eq!(
@@ -1142,7 +1142,7 @@ mod tests {
         for lot in lots {
             biggest.place(
                 lot,
-                Construction::at_level(ConstructionKind::Barracks, MAX_LEVEL),
+                Construction::at_level(ConstructionKind::Barracks, MAX_CARD_LEVEL),
             );
         }
         let hands = many_hands(&biggest, &balance());
@@ -1165,7 +1165,7 @@ mod tests {
         let mut maxed = Board::starting();
         maxed.place(
             maxed.center(),
-            Construction::at_level(ConstructionKind::Barracks, MAX_LEVEL),
+            Construction::at_level(ConstructionKind::Barracks, MAX_CARD_LEVEL),
         );
         assert_eq!(synergy_weight(CardId::Barracks, &maxed, &b), 1.0);
         let boosted = appearances(&many_hands(&Board::starting(), &b), CardId::Barracks);
