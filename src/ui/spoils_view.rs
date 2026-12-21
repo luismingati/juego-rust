@@ -430,7 +430,11 @@ fn spawn_faction_card(
             ))
             .with_children(|row| {
                 row.spawn((
-                    unit_icon(asset_server, layouts, entry.spec, preview.faction),
+                    unit_icon(
+                        asset_server,
+                        layouts,
+                        &balance.looks.appearance(entry.spec, preview.faction),
+                    ),
                     Node {
                         width: Val::Px(ENEMY_ICON),
                         height: Val::Px(ENEMY_ICON),
