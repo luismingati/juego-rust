@@ -11,6 +11,7 @@ use crate::economy::Treasury;
 use crate::economy::hoard::{Hoard, hoard_in_effect};
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::RunPhase;
+use crate::ui::construction_panel::OpenConstruction;
 use crate::ui::hand_view::HandSelection;
 use crate::ui::kit::{INK, MUTED_INK, hint_plate, set_display, set_text, text};
 use crate::ui::move_view::MoveGrab;
@@ -70,8 +71,8 @@ pub fn sheet_lot(hover: SheetHover, now: f32) -> Option<Lot> {
     hover.lot.filter(|_| now - hover.since >= SHEET_DELAY_SECS)
 }
 
-pub fn sheet_allowed(phase: RunPhase, selecting: bool, moving: bool, over_ui: bool) -> bool {
-    matches!(phase, RunPhase::Planning | RunPhase::Battle) && !selecting && !moving && !over_ui
+pub fn sheet_allowed(phase: RunPhase, selecting: bool, ordering: bool, over_ui: bool) -> bool {
+    matches!(phase, RunPhase::Planning | RunPhase::Battle) && !selecting && !ordering && !over_ui
 }
 
 #[derive(SystemParam)]
@@ -95,6 +96,7 @@ struct SheetGate<'w> {
     phase: Res<'w, State<RunPhase>>,
     selection: Res<'w, HandSelection>,
     grab: Res<'w, MoveGrab>,
+    open_construction: Res<'w, OpenConstruction>,
     over_ui: Res<'w, PointerOverUi>,
 }
 
@@ -103,7 +105,7 @@ impl SheetGate<'_> {
         sheet_allowed(
             *self.phase.get(),
             self.selection.0.is_some(),
-            self.grab.from.is_some(),
+            self.grab.from.is_some() || self.open_construction.0.is_some(),
             self.over_ui.0,
         )
     }

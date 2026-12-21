@@ -2,7 +2,8 @@ use crate::board::legendaries::LegendaryBalance;
 use crate::cards::decree_choice::PlanningOrders;
 use bevy::prelude::*;
 
-use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_LEVEL};
+use crate::board::raising::RaiseBalance;
+use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::game::GameSet;
@@ -101,7 +102,7 @@ pub fn specialization_options(kind: ConstructionKind) -> Option<[Specialization;
 }
 
 pub fn can_level_up(current: Option<Construction>, kind: ConstructionKind) -> bool {
-    current.is_some_and(|c| c.kind == kind && c.level < MAX_LEVEL)
+    current.is_some_and(|c| c.kind == kind && c.level < MAX_CARD_LEVEL)
 }
 
 pub fn has_upgradable(board: &Board, kind: ConstructionKind) -> bool {
@@ -111,7 +112,7 @@ pub fn has_upgradable(board: &Board, kind: ConstructionKind) -> bool {
 }
 
 pub fn awaits_specialization(construction: Construction) -> bool {
-    construction.level >= MAX_LEVEL
+    construction.level >= MAX_CARD_LEVEL
         && construction.specialization.is_none()
         && specialization_options(construction.kind).is_some()
 }
@@ -164,21 +165,43 @@ pub fn validate_move(
 pub struct TroopRank {
     pub health: f32,
     pub damage: f32,
+    pub healing: f32,
 }
 
-fn by_level(values: &[f32; MAX_LEVEL as usize], level: u8) -> f32 {
-    values[(level.clamp(1, MAX_LEVEL) - 1) as usize]
+impl Default for TroopRank {
+    fn default() -> Self {
+        Self {
+            health: 1.0,
+            damage: 1.0,
+            healing: 1.0,
+        }
+    }
+}
+
+pub fn rank_healing(rank: Option<&TroopRank>) -> f32 {
+    rank.map_or(1.0, |rank| rank.healing)
+}
+
+fn by_level(values: &[f32; MAX_CARD_LEVEL as usize], level: u8) -> f32 {
+    values[(level.clamp(1, MAX_CARD_LEVEL) - 1) as usize]
+}
+
+fn raised_growth(level: u8, balance: &ConstructionBalance) -> f32 {
+    let paid_levels = level.saturating_sub(MAX_CARD_LEVEL);
+    balance.raising.growth.powi(i32::from(paid_levels))
 }
 
 pub fn troop_rank(level: u8, balance: &ConstructionBalance) -> TroopRank {
+    let growth = raised_growth(level, balance);
     TroopRank {
-        health: by_level(&balance.health_by_level, level),
-        damage: by_level(&balance.damage_by_level, level),
+        health: by_level(&balance.health_by_level, level) * growth,
+        damage: by_level(&balance.damage_by_level, level) * growth,
+        healing: growth,
     }
 }
 
 pub fn tower_damage_factor(level: u8, balance: &ConstructionBalance) -> f32 {
-    by_level(&balance.tower_damage_by_level, level)
+    by_level(&balance.tower_damage_by_level, level) * raised_growth(level, balance)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -240,10 +263,11 @@ impl Default for SpecializationBalance {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConstructionBalance {
-    pub health_by_level: [f32; MAX_LEVEL as usize],
-    pub damage_by_level: [f32; MAX_LEVEL as usize],
-    pub tower_damage_by_level: [f32; MAX_LEVEL as usize],
+    pub health_by_level: [f32; MAX_CARD_LEVEL as usize],
+    pub damage_by_level: [f32; MAX_CARD_LEVEL as usize],
+    pub tower_damage_by_level: [f32; MAX_CARD_LEVEL as usize],
     pub move_price: u32,
+    pub raising: RaiseBalance,
     pub specializations: SpecializationBalance,
     pub legendaries: LegendaryBalance,
 }
@@ -255,6 +279,7 @@ impl Default for ConstructionBalance {
             damage_by_level: [1.0, 1.15, 1.3],
             tower_damage_by_level: [1.0, 1.4, 1.8],
             move_price: 15,
+            raising: RaiseBalance::default(),
             specializations: SpecializationBalance::default(),
             legendaries: LegendaryBalance::default(),
         }
@@ -319,15 +344,18 @@ mod tests {
     }
 
     #[test]
-    fn only_the_same_building_levels_up_and_level_three_is_the_cap() {
+    fn only_the_same_building_levels_up_and_level_three_is_the_cap_for_cards() {
         let archery = Construction::new(ConstructionKind::Archery);
         assert!(can_level_up(Some(archery), ConstructionKind::Archery));
         assert!(!can_level_up(Some(archery), ConstructionKind::Barracks));
         assert!(!can_level_up(None, ConstructionKind::Archery));
         let top = raised(Some(raised(Some(archery), archery.kind)), archery.kind);
-        assert_eq!(top.level, MAX_LEVEL);
+        assert_eq!(top.level, MAX_CARD_LEVEL);
         assert!(!can_level_up(Some(top), ConstructionKind::Archery));
-        assert_eq!(raised(Some(top), archery.kind).level, MAX_LEVEL);
+        assert_eq!(raised(Some(top), archery.kind).level, MAX_CARD_LEVEL);
+        let paid = Construction::at_level(archery.kind, 7);
+        assert!(!can_level_up(Some(paid), archery.kind));
+        assert_eq!(raised(Some(paid), archery.kind), paid);
     }
 
     #[test]
@@ -339,19 +367,24 @@ mod tests {
     #[test]
     fn each_level_gives_more_health_and_damage() {
         let b = balance();
-        let ranks: Vec<TroopRank> = (1..=MAX_LEVEL).map(|l| troop_rank(l, &b)).collect();
-        assert_eq!(
-            ranks[0],
-            TroopRank {
-                health: 1.0,
-                damage: 1.0
-            }
-        );
+        let ranks: Vec<TroopRank> = (1..=MAX_CARD_LEVEL).map(|l| troop_rank(l, &b)).collect();
+        assert_eq!(ranks[0], TroopRank::default());
         assert!(ranks.windows(2).all(|w| w[1].health > w[0].health));
         assert!(ranks.windows(2).all(|w| w[1].damage > w[0].damage));
         assert!(tower_damage_factor(3, &b) > tower_damage_factor(2, &b));
         assert!(tower_damage_factor(2, &b) > tower_damage_factor(1, &b));
-        assert_eq!(troop_rank(9, &b), ranks[2]);
+    }
+
+    #[test]
+    fn each_paid_level_multiplies_the_third_by_a_quarter_more() {
+        let b = balance();
+        let close = |a: f32, b: f32| (a - b).abs() < 1e-3;
+        let fourth = troop_rank(4, &b);
+        assert!(close(fourth.health, 1.625) && close(fourth.damage, 1.625));
+        assert!(close(fourth.healing, 1.25));
+        assert_eq!(troop_rank(3, &b).healing, 1.0);
+        assert!(close(troop_rank(5, &b).damage, 2.03125));
+        assert!(close(tower_damage_factor(4, &b), 2.25));
     }
 
     #[test]
@@ -464,7 +497,7 @@ mod tests {
     fn third_barracks_card_reaches_level_three_and_opens_the_choice() {
         let mut sim = planning_sim();
         let center = sim.resource::<Board>().center();
-        for expected in 2..=MAX_LEVEL {
+        for expected in 2..=MAX_CARD_LEVEL {
             *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(vec![CardId::Barracks]);
             send(
                 &mut sim,

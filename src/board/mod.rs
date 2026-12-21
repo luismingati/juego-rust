@@ -20,6 +20,7 @@ pub mod cathedral;
 pub mod influence;
 pub mod legendaries;
 pub mod levels;
+pub mod raising;
 pub mod refinement_view;
 pub mod refinements;
 pub mod sheet;
@@ -45,6 +46,7 @@ impl Plugin for BoardPlugin {
             squads::SquadsPlugin,
             influence::InfluencePlugin,
             levels::LevelsPlugin,
+            raising::RaisingPlugin,
             refinements::RefinementsPlugin,
             specializations::SpecializationsPlugin,
             legendaries::LegendariesPlugin,
@@ -69,7 +71,7 @@ impl Plugin for BoardViewPlugin {
 }
 
 pub const LOT_SIZE: f32 = 2.5 * TILE;
-pub const MAX_LEVEL: u8 = 3;
+pub const MAX_CARD_LEVEL: u8 = 3;
 pub const STARTING_SIZE: UVec2 = UVec2::new(3, 3);
 pub const MAX_SIZE: UVec2 = UVec2::new(5, 5);
 const BOARD_WEST_TILE: f32 = 7.5;
@@ -161,7 +163,7 @@ impl Construction {
     pub const fn specialized(kind: ConstructionKind, specialization: Specialization) -> Self {
         Self {
             kind,
-            level: MAX_LEVEL,
+            level: MAX_CARD_LEVEL,
             specialization: Some(specialization),
             legendary: None,
             refinement: RefinementSlot::Unoffered,
@@ -402,7 +404,7 @@ pub fn market_income(board: &Board, balance: &BoardBalance) -> u32 {
 pub fn raised(current: Option<Construction>, kind: ConstructionKind) -> Construction {
     match current {
         Some(existing) if existing.kind == kind => Construction {
-            level: (existing.level + 1).min(MAX_LEVEL),
+            level: existing.level.max((existing.level + 1).min(MAX_CARD_LEVEL)),
             ..existing
         },
         _ => Construction::new(kind),
@@ -445,8 +447,8 @@ pub fn squad_origin(size: UVec2, lot: Lot) -> Vec2 {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoardBalance {
-    pub squad_sizes: [u32; MAX_LEVEL as usize],
-    pub healer_squad_sizes: [u32; MAX_LEVEL as usize],
+    pub squad_sizes: [u32; MAX_CARD_LEVEL as usize],
+    pub healer_squad_sizes: [u32; MAX_CARD_LEVEL as usize],
     pub house_bonus: u32,
     pub market_income: u32,
     pub upgrades: UpgradeBalance,
@@ -474,7 +476,7 @@ impl BoardBalance {
             UnitKind::Monk => &self.healer_squad_sizes,
             _ => &self.squad_sizes,
         };
-        let index = (level.clamp(1, MAX_LEVEL) - 1) as usize;
+        let index = (level.clamp(1, MAX_CARD_LEVEL) - 1) as usize;
         sizes[index]
     }
 }
@@ -623,7 +625,7 @@ mod tests {
         let mut board = Board::new(size());
         let lot = Lot::new(0, 0);
         let mut sizes = Vec::new();
-        for level in 1..=MAX_LEVEL {
+        for level in 1..=MAX_CARD_LEVEL {
             board.place(
                 lot,
                 Construction::at_level(ConstructionKind::Barracks, level),
@@ -756,7 +758,7 @@ mod tests {
         let second = raised(Some(first), barracks);
         assert_eq!(second.level, 2);
         let third = raised(Some(second), barracks);
-        assert_eq!(raised(Some(third), barracks).level, MAX_LEVEL);
+        assert_eq!(raised(Some(third), barracks).level, MAX_CARD_LEVEL);
         let swapped = raised(Some(third), ConstructionKind::Tower);
         assert_eq!(swapped, Construction::new(ConstructionKind::Tower));
     }
