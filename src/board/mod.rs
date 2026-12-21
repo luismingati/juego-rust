@@ -17,6 +17,7 @@ use crate::units::combat::AttackCooldown;
 use crate::world::map::{TILE, tile_to_world};
 
 pub mod cathedral;
+pub mod construction_panel;
 pub mod influence;
 pub mod legendaries;
 pub mod levels;
@@ -63,6 +64,7 @@ impl Plugin for BoardViewPlugin {
             view::BoardSpritesPlugin,
             influence::InfluenceViewPlugin,
             cathedral::CathedralViewPlugin,
+            construction_panel::ConstructionPanelPlugin,
             sheet_view::SheetViewPlugin,
             specialization_view::SpecializationViewPlugin,
             refinement_view::RefinementViewPlugin,

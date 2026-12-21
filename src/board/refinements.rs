@@ -1,13 +1,12 @@
 use bevy::prelude::*;
 
 use crate::board::influence::{AreaShape, UpgradeBoost, area_lots, upgrade_boost};
-use crate::board::levels::pending_specialization;
 use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot, raised};
-use crate::cards::decree_choice::DecreeChoice;
 use crate::core::rng::GameRng;
+use crate::core::text::percent;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
-use crate::rounds::trait_choice::TraitChoice;
+use crate::rounds::decisions::{Decisions, PendingDecision};
 
 pub struct RefinementsPlugin;
 
@@ -81,7 +80,6 @@ pub fn refinement_text(
     kind: ConstructionKind,
     balance: &RefinementBalance,
 ) -> String {
-    let percent = |fraction: f32| (fraction * 100.0).round() as i32;
     match refinement {
         Refinement::ExtraTroop if kind == ConstructionKind::Monastery => {
             format!("+{} monge no Esquadrão", balance.extra_troops)
@@ -332,43 +330,6 @@ pub fn construction_boost(board: &Board, lot: Lot, balance: &BoardBalance) -> Up
     })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PendingDecision {
-    Trait,
-    Decree,
-    Refinement,
-    Specialization,
-}
-
-impl PendingDecision {
-    pub fn hint(self) -> &'static str {
-        match self {
-            Self::Trait => "Escolha o Traço antes de batalhar",
-            Self::Decree => "Escolha o Decreto antes de batalhar",
-            Self::Refinement => "Escolha o Aprimoramento antes de batalhar",
-            Self::Specialization => "Escolha a Especialização antes de batalhar",
-        }
-    }
-}
-
-pub fn pending_decision(
-    board: &Board,
-    trait_choice: &TraitChoice,
-    decree_choice: &DecreeChoice,
-) -> Option<PendingDecision> {
-    if trait_choice.pending() {
-        Some(PendingDecision::Trait)
-    } else if decree_choice.pending() {
-        Some(PendingDecision::Decree)
-    } else if pending_refinement(board).is_some() {
-        Some(PendingDecision::Refinement)
-    } else if pending_specialization(board).is_some() {
-        Some(PendingDecision::Specialization)
-    } else {
-        None
-    }
-}
-
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChooseRefinement {
     pub lot: Lot,
@@ -376,14 +337,12 @@ pub struct ChooseRefinement {
 }
 
 fn choose_refinements(
-    trait_choice: Res<TraitChoice>,
-    decree_choice: Res<DecreeChoice>,
+    decisions: Decisions,
     mut requests: MessageReader<ChooseRefinement>,
     mut board: ResMut<Board>,
 ) {
     for &ChooseRefinement { lot, refinement } in requests.read() {
-        let next = pending_decision(&board, &trait_choice, &decree_choice);
-        if next != Some(PendingDecision::Refinement) {
+        if decisions.next(&board) != Some(PendingDecision::Refinement) {
             continue;
         }
         let chosen = board
@@ -433,6 +392,13 @@ mod tests {
         );
     }
 
+    fn chosen(kind: ConstructionKind, refinement: Refinement) -> Construction {
+        Construction {
+            refinement: RefinementSlot::Chosen(refinement),
+            ..Construction::at_level(kind, 2)
+        }
+    }
+
     fn archery_offer() -> [Refinement; 2] {
         [Refinement::Cadence, Refinement::Reach]
     }
@@ -476,30 +442,6 @@ mod tests {
         assert_eq!(refine(chosen, Refinement::Cadence), None);
         board.place(lot, chosen);
         assert_eq!(pending_refinement(&board), None);
-    }
-
-    #[test]
-    fn the_refinement_comes_before_the_specialization() {
-        let mut board = Board::new(STARTING_SIZE);
-        let pending = |board: &Board| {
-            pending_decision(board, &TraitChoice::default(), &DecreeChoice::default())
-        };
-        assert_eq!(pending(&board), None);
-        let top = Construction {
-            refinement: RefinementSlot::Offered(archery_offer()),
-            ..Construction::at_level(ConstructionKind::Archery, 3)
-        };
-        board.place(Lot::new(1, 1), top);
-        assert_eq!(pending(&board), Some(PendingDecision::Refinement));
-        board.place(Lot::new(1, 1), refine(top, Refinement::Reach).unwrap());
-        assert_eq!(pending(&board), Some(PendingDecision::Specialization));
-    }
-
-    fn chosen(kind: ConstructionKind, refinement: Refinement) -> Construction {
-        Construction {
-            refinement: RefinementSlot::Chosen(refinement),
-            ..Construction::at_level(kind, 2)
-        }
     }
 
     #[test]

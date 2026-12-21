@@ -5,7 +5,6 @@ use crate::board::refinements::level_up;
 use crate::board::{Board, Lot};
 use crate::buildings::works::Works;
 use crate::buildings::{Building, BuildingKind};
-use crate::cards::decree_choice::PlanningOrders;
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::fusions::{
@@ -22,6 +21,7 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
+use crate::rounds::decisions::PlanningOrders;
 use crate::rounds::{RunPhase, begin_planning};
 use crate::units::combat::Health;
 

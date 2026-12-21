@@ -25,7 +25,7 @@ use crate::rounds::bosses::Boss;
 use crate::rounds::calendar::{BossHistory, calendar};
 use crate::rounds::reinforcements::Summoner;
 use crate::rounds::run_stats::{RunStats, TopDamage};
-use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits};
+use crate::rounds::traits::WaveTraits;
 use crate::rounds::waves::{EnemySpec, WaveBalance, WavePlan, plan_wave};
 use crate::rounds::{
     PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_wave_enemies,
@@ -37,6 +37,7 @@ use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
 use crate::world::camera::MainCamera;
 use crate::world::map::{TILE, tile_to_world};
 
+mod boss_preview;
 mod exhaustion;
 mod horde;
 
@@ -125,7 +126,7 @@ impl Plugin for DebugPlugin {
                 (
                     run_tower_demo,
                     run_wave_demo,
-                    run_boss_preview_demo,
+                    boss_preview::run_boss_preview_demo,
                     run_empowered_demo,
                     run_end_demo,
                     run_boss_demo,
@@ -173,18 +174,6 @@ struct EndDemo {
     boss_fall: Option<u32>,
 }
 
-const REMATCH_DEMO_ROUND: u32 = 16;
-const BOSS_NOTICE_DEMO_ROUND: u32 = 12;
-const CROWDED_REMATCH_DEMO_ROUND: u32 = 46;
-const CROWDED_NOTICE_DEMO_ROUND: u32 = 43;
-const CROWDED_DEMO_LAST_FALL: u32 = 41;
-const CROWDED_DEMO_PERMANENT: [WaveTrait; 3] =
-    [WaveTrait::Miserly, WaveTrait::Swift, WaveTrait::Profane];
-const CROWDED_DEMO_DRAWN: [WaveTrait; 2] = [WaveTrait::Armored, WaveTrait::Vengeful];
-const REMATCH_DEMO_HEALTH: Health = Health {
-    current: 1748.0,
-    max: 4600.0,
-};
 const VICTORY_DEMO: EndDemo = EndDemo {
     phase: RunPhase::Victory,
     round: 15,
@@ -632,52 +621,6 @@ fn run_wave_demo(
         }
         _ => {}
     }
-}
-
-fn run_boss_preview_demo(
-    plan: Res<ScreenshotPlan>,
-    balance: Res<Balance>,
-    mut bosses: ResMut<BossHistory>,
-    mut round: ResMut<RoundState>,
-    mut schedule: ResMut<WaveSchedule>,
-    mut permanent: ResMut<PermanentTraits>,
-    mut rng: ResMut<GameRng>,
-) {
-    if plan.frame != COMBAT_DEMO_FRAME {
-        return;
-    }
-    let mut drawn = WaveTraits::NONE;
-    match plan.demo {
-        Some(Demo::CrowdedRematch) => {
-            bosses.current = Some(Boss::Prophet);
-            bosses.survivor = Some(REMATCH_DEMO_HEALTH);
-            round.round = CROWDED_REMATCH_DEMO_ROUND;
-        }
-        Some(Demo::CrowdedNotice) => {
-            bosses.record_fall(CROWDED_DEMO_LAST_FALL);
-            bosses.current = Some(Boss::Prophet);
-            round.round = CROWDED_NOTICE_DEMO_ROUND;
-            drawn = CROWDED_DEMO_DRAWN.into_iter().fold(drawn, WaveTraits::with);
-        }
-        Some(Demo::Rematch) => {
-            bosses.current = Some(Boss::Conqueror);
-            bosses.survivor = Some(REMATCH_DEMO_HEALTH);
-            round.round = REMATCH_DEMO_ROUND;
-        }
-        Some(Demo::BossNotice) => {
-            bosses.current = Some(Boss::Guardian);
-            round.round = BOSS_NOTICE_DEMO_ROUND;
-        }
-        _ => return,
-    }
-    if matches!(plan.demo, Some(Demo::CrowdedRematch | Demo::CrowdedNotice)) {
-        for wave_trait in CROWDED_DEMO_PERMANENT {
-            permanent.add(wave_trait);
-        }
-    }
-    let entry = calendar(round.round, &bosses, &balance.waves);
-    let wave = plan_wave(entry, &balance.waves, &mut rng).with_traits(drawn);
-    schedule.plan = Some(wave.with_permanent_traits(*permanent));
 }
 
 fn run_end_demo(

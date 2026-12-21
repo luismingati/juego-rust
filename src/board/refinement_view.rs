@@ -1,14 +1,15 @@
 use bevy::prelude::*;
 
 use crate::board::refinements::{
-    ChooseRefinement, PendingDecision, Refinement, RefinementBalance, RefinementSlot,
-    pending_refinement, refinement_text,
+    ChooseRefinement, Refinement, RefinementBalance, RefinementSlot, pending_refinement,
+    refinement_text,
 };
 use crate::board::specialization_view::SpecializationOfferSet;
 use crate::board::view::construction_image_path;
 use crate::board::{Board, Construction, ConstructionKind, Lot};
 use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
+use crate::rounds::decisions::PendingDecision;
 use crate::ui::choice_view::{
     ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
     PendingChoice, offer_choice,

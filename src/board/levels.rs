@@ -1,6 +1,4 @@
 use crate::board::legendaries::LegendaryBalance;
-use crate::board::refinements::{PendingDecision, pending_decision};
-use crate::cards::decree_choice::{DecreeChoice, PlanningOrders};
 use bevy::prelude::*;
 
 use crate::board::raising::RaiseBalance;
@@ -9,7 +7,7 @@ use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
-use crate::rounds::trait_choice::TraitChoice;
+use crate::rounds::decisions::{Decisions, PendingDecision, PlanningOrders};
 use crate::world::map::TILE;
 
 pub struct LevelsPlugin;
@@ -139,6 +137,17 @@ pub enum MoveRefusal {
     NothingToMove,
     SameLot,
     OutsideBoard,
+}
+
+impl MoveRefusal {
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::NotEnoughGold => "Ouro insuficiente",
+            Self::NothingToMove => "Não há construção neste Lote",
+            Self::SameLot => "A construção já está neste Lote",
+            Self::OutsideBoard => "Fora do Tabuleiro",
+        }
+    }
 }
 
 pub fn validate_move(
@@ -301,8 +310,7 @@ pub struct MoveConstruction {
 }
 
 fn choose_specializations(
-    trait_choice: Res<TraitChoice>,
-    decree_choice: Res<DecreeChoice>,
+    decisions: Decisions,
     mut requests: MessageReader<ChooseSpecialization>,
     mut board: ResMut<Board>,
 ) {
@@ -311,8 +319,7 @@ fn choose_specializations(
         specialization,
     } in requests.read()
     {
-        let next = pending_decision(&board, &trait_choice, &decree_choice);
-        if next != Some(PendingDecision::Specialization) {
+        if decisions.next(&board) != Some(PendingDecision::Specialization) {
             continue;
         }
         let chosen = board

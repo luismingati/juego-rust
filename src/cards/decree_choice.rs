@@ -1,4 +1,3 @@
-use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::board::Board;
@@ -135,20 +134,6 @@ pub fn offer_decree_choice(
     }
 }
 
-#[derive(SystemParam)]
-pub struct PlanningOrders<'w, 's, M: Message> {
-    requests: MessageReader<'w, 's, M>,
-    trait_choice: Res<'w, TraitChoice>,
-    decree_choice: Res<'w, DecreeChoice>,
-}
-
-impl<M: Message> PlanningOrders<'_, '_, M> {
-    pub fn read(&mut self) -> impl Iterator<Item = &M> {
-        let refused = self.trait_choice.pending() || self.decree_choice.pending();
-        self.requests.read().filter(move |_| !refused)
-    }
-}
-
 fn choose_decrees(
     phase: Res<State<RunPhase>>,
     trait_choice: Res<TraitChoice>,
@@ -169,9 +154,7 @@ fn choose_decrees(
 mod tests {
     use super::*;
     use crate::board::levels::{ChooseSpecialization, MoveConstruction, Specialization};
-    use crate::board::refinements::{
-        ChooseRefinement, PendingDecision, Refinement, RefinementSlot, pending_decision,
-    };
+    use crate::board::refinements::{ChooseRefinement, Refinement, RefinementSlot};
     use crate::board::{Construction, ConstructionKind, Lot};
     use crate::cards::archetypes::Archetype;
     use crate::cards::hand::{Hand, PlayCard, RerollHand};
@@ -180,6 +163,7 @@ mod tests {
     use crate::cards::{CardCollection, CardId};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::rounds::decisions::{PendingDecision, pending_decision};
     use crate::rounds::enemy_choice::ChooseFaction;
     use crate::rounds::trait_choice::ChooseTrait;
     use crate::rounds::traits::WaveTrait;
@@ -240,11 +224,7 @@ mod tests {
     }
 
     fn pending(sim: &Sim) -> Option<PendingDecision> {
-        pending_decision(
-            &sim.resource::<Board>(),
-            &sim.resource::<TraitChoice>(),
-            &sim.resource::<DecreeChoice>(),
-        )
+        pending_decision(sim.world())
     }
 
     fn choose(sim: &mut Sim, option: usize) {

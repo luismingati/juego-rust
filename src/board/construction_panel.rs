@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 
-use crate::board::levels::Specialization;
+use crate::board::levels::{MoveRefusal, Specialization};
 use crate::board::raising::{
-    RaiseConstruction, RaiseRefusal, raise_gain, raise_price, raise_refusal, validate_raise,
+    RaiseConstruction, raise_gain, raise_price, raise_refusal, validate_raise,
 };
 use crate::board::view::{ChooseLotHighlights, LotHighlights, PaintLotHighlights};
 use crate::board::{Board, Construction, ConstructionKind, LOT_SIZE, Lot, lot_center};
@@ -10,33 +10,27 @@ use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::ui::action_panel::{
-    ActionPanel, ActionPanelSet, ActionPressed, PanelAction, PanelContent, action_panel,
+    ActionPanel, ActionPanelSet, ActionPressed, OpenPanel, PanelAction, PanelCommand, PanelContent,
+    action_panel, close_stale_panel,
 };
-use crate::ui::move_view::{MoveGrab, PlanningHands};
-use crate::ui::pointer::{PauseInput, WorldInput, take_cancel};
+use crate::ui::move_view::MoveGrab;
 
 pub struct ConstructionPanelPlugin;
 
 impl Plugin for ConstructionPanelPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<OpenConstruction>()
-            .add_observer(press_construction_action)
+        app.add_observer(press_construction_action)
             .add_systems(Startup, spawn_construction_panel)
             .add_systems(
                 Update,
-                close_with_cancel.before(WorldInput).before(PauseInput),
-            )
-            .add_systems(
-                Update,
                 (
-                    close_stale_panel,
                     highlight_open_lot
                         .after(ChooseLotHighlights)
                         .before(PaintLotHighlights),
                     fill_construction_panel.before(ActionPanelSet),
                 )
                     .chain()
-                    .after(WorldInput),
+                    .after(close_stale_panel),
             );
         if std::env::var("JUEGO_SCREENSHOT").is_ok()
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("levels")
@@ -46,20 +40,15 @@ impl Plugin for ConstructionPanelPlugin {
     }
 }
 
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct OpenConstruction(pub Option<Lot>);
-
 #[derive(Component)]
 struct ConstructionPanel;
 
-const MOVE_ACTION: usize = 0;
-const RAISE_ACTION: usize = 1;
-
-fn move_action(price: u32, gold: u32) -> PanelAction {
+fn move_action(lot: Lot, price: u32, gold: u32) -> PanelAction {
     PanelAction {
+        command: PanelCommand::Move(lot),
         label: format!("Mover ({price})"),
         detail: "Troca de Lote, ou de lugar com outro".to_string(),
-        obstacle: (gold < price).then(|| RaiseRefusal::NotEnoughGold.text().to_string()),
+        obstacle: (gold < price).then(|| MoveRefusal::NotEnoughGold.text().to_string()),
     }
 }
 
@@ -71,11 +60,13 @@ fn raise_action(board: &Board, lot: Lot, gold: u32, balance: &Balance) -> Option
         .map(|refusal| refusal.text().to_string());
     Some(match raise_refusal(construction) {
         Some(_) => PanelAction {
+            command: PanelCommand::Raise(lot),
             label: "Subir nível".to_string(),
             detail: String::new(),
             obstacle,
         },
         None => PanelAction {
+            command: PanelCommand::Raise(lot),
             label: format!("Subir nível ({})", raise_price(construction.level, raising)),
             detail: raise_gain(construction.kind, balance),
             obstacle,
@@ -98,7 +89,7 @@ pub fn construction_actions(
         ),
         anchor: lot_center(board.size(), lot) + Vec2::new(LOT_SIZE, LOT_SIZE) / 2.0,
         actions: vec![
-            move_action(balance.constructions.move_price, gold),
+            move_action(lot, balance.constructions.move_price, gold),
             raise_action(board, lot, gold, balance)?,
         ],
     })
@@ -112,30 +103,8 @@ fn spawn_construction_panel(mut commands: Commands) {
     ));
 }
 
-fn close_with_cancel(
-    mut mouse: ResMut<ButtonInput<MouseButton>>,
-    mut keys: ResMut<ButtonInput<KeyCode>>,
-    mut open: ResMut<OpenConstruction>,
-) {
-    if open.0.is_none() {
-        return;
-    }
-    if take_cancel(&mut mouse, &mut keys) {
-        open.0 = None;
-    }
-}
-
-fn close_stale_panel(hands: PlanningHands, mut open: ResMut<OpenConstruction>) {
-    let Some(lot) = open.0 else {
-        return;
-    };
-    if !hands.free() || hands.board.construction(lot).is_none() {
-        open.0 = None;
-    }
-}
-
-fn highlight_open_lot(open: Res<OpenConstruction>, mut highlights: ResMut<LotHighlights>) {
-    let Some(lot) = open.0 else {
+fn highlight_open_lot(open: Res<OpenPanel>, mut highlights: ResMut<LotHighlights>) {
+    let Some(lot) = open.construction() else {
         return;
     };
     let wanted = LotHighlights {
@@ -149,40 +118,36 @@ fn highlight_open_lot(open: Res<OpenConstruction>, mut highlights: ResMut<LotHig
 }
 
 fn fill_construction_panel(
-    open: Res<OpenConstruction>,
+    open: Res<OpenPanel>,
     board: Res<Board>,
     treasury: Res<Treasury>,
     balance: Res<Balance>,
     mut panel: Single<&mut ActionPanel, With<ConstructionPanel>>,
 ) {
     let content = open
-        .0
+        .construction()
         .and_then(|lot| construction_actions(&board, lot, treasury.gold, &balance));
     panel.set_if_neq(ActionPanel(content));
 }
 
 fn press_construction_action(
     pressed: On<ActionPressed>,
-    panels: Query<(), With<ConstructionPanel>>,
-    mut open: ResMut<OpenConstruction>,
+    mut open: ResMut<OpenPanel>,
     mut grab: ResMut<MoveGrab>,
     mut raises: MessageWriter<RaiseConstruction>,
 ) {
-    let Some(lot) = open.0.filter(|_| panels.contains(pressed.panel)) else {
-        return;
-    };
-    match pressed.index {
-        MOVE_ACTION => {
-            open.0 = None;
+    match pressed.0 {
+        PanelCommand::Move(lot) => {
+            *open = OpenPanel::Closed;
             *grab = MoveGrab {
                 from: Some(lot),
                 dragging: false,
             };
         }
-        RAISE_ACTION => {
+        PanelCommand::Raise(lot) => {
             raises.write(RaiseConstruction { lot });
         }
-        _ => {}
+        PanelCommand::Buy(_) => {}
     }
 }
 
@@ -193,7 +158,7 @@ fn run_levels_demo(
     mut frame: Local<u32>,
     mut board: ResMut<Board>,
     mut treasury: ResMut<Treasury>,
-    mut open: ResMut<OpenConstruction>,
+    mut open: ResMut<OpenPanel>,
 ) {
     *frame += 1;
     if *frame != DEMO_FRAME {
@@ -219,12 +184,16 @@ fn run_levels_demo(
         Construction::at_level(ConstructionKind::House, 3),
     );
     treasury.gold = DEMO_GOLD;
-    open.0 = Some(Lot::new(1, 1));
+    *open = OpenPanel::Construction(Lot::new(1, 1));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::raising::RaiseRefusal;
+
+    const MOVE_ACTION: usize = 0;
+    const RAISE_ACTION: usize = 1;
 
     const LOT: Lot = Lot::new(1, 1);
 

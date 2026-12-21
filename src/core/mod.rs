@@ -8,6 +8,7 @@ pub mod grid;
 pub mod rng;
 #[cfg(any(test, feature = "sim"))]
 pub mod sim;
+pub mod text;
 
 pub struct CorePlugin;
 

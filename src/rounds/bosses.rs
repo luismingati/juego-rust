@@ -4,9 +4,10 @@ use crate::board::influence::UpgradeBoost;
 use crate::board::specializations::SplashShots;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
+use crate::core::text::percent;
 use crate::game::GameSet;
 use crate::rounds::reinforcements::ReinforcementCall;
-use crate::rounds::waves::EnemyModifiers;
+use crate::rounds::waves::{EnemyModifiers, EnemySpec};
 use crate::rounds::{WaveEnemy, scale_wave_enemies};
 use crate::units::UnitKind;
 use crate::units::ai::{RearguardHunter, think};
@@ -93,10 +94,6 @@ impl Boss {
             ),
         }
     }
-}
-
-fn percent(fraction: f32) -> u32 {
-    (fraction * 100.0).round() as u32
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -218,6 +215,16 @@ fn arm_huntress(
     }
 }
 
+pub fn has_escort_near(
+    center: Vec2,
+    wave: impl IntoIterator<Item = (EnemySpec, Health, Vec2)>,
+    reach: f32,
+) -> bool {
+    wave.into_iter().any(|(spec, health, at)| {
+        !spec.is_boss() && !health.is_dead() && in_range(center, at, reach)
+    })
+}
+
 fn shelter_guardian(
     mut commands: Commands,
     balance: Res<Balance>,
@@ -228,16 +235,11 @@ fn shelter_guardian(
         if enemy.spec.boss != Some(Boss::Guardian) {
             continue;
         }
+        let nearby = wave
+            .iter()
+            .map(|(_, other, at, health, _)| (other.spec, *health, at.translation.truncate()));
         let center = transform.translation.truncate();
-        let escorted = wave.iter().any(|(_, other, at, health, _)| {
-            !other.spec.is_boss()
-                && !health.is_dead()
-                && in_range(
-                    center,
-                    at.translation.truncate(),
-                    bosses.guardian_escort_reach,
-                )
-        });
+        let escorted = has_escort_near(center, nearby, bosses.guardian_escort_reach);
         if escorted && !sheltered {
             commands
                 .entity(entity)
@@ -261,7 +263,6 @@ mod tests {
     use crate::economy::Treasury;
     use crate::rounds::calendar::BossHistory;
     use crate::rounds::run_stats::RunStats;
-    use crate::rounds::waves::EnemySpec;
     use crate::rounds::{RoundState, RunPhase, StartBattle, WaveSchedule};
     use crate::units::battle_cry::BattleStage;
     use crate::units::combat::{DamageScale, Strike, Swing, Target};
@@ -519,6 +520,27 @@ mod tests {
     fn loss(sim: &Sim, unit: Entity) -> f32 {
         let health = sim.get::<Health>(unit);
         health.max - health.current
+    }
+
+    #[test]
+    fn the_escort_counts_only_alive_near_and_when_it_is_not_a_boss() {
+        let warrior = EnemySpec::regular(UnitKind::Warrior);
+        let alive = Health::full(10.0);
+        let dead = Health {
+            current: 0.0,
+            max: 10.0,
+        };
+        let near = Vec2::new(3.0, 0.0);
+        let escorted = |spec, health, at| has_escort_near(Vec2::ZERO, [(spec, health, at)], 3.0);
+        assert!(escorted(warrior, alive, near));
+        assert!(!escorted(warrior, alive, Vec2::new(3.1, 0.0)));
+        assert!(!escorted(warrior, dead, near));
+        assert!(!escorted(
+            EnemySpec::boss(Boss::Guardian),
+            alive,
+            Vec2::ZERO
+        ));
+        assert!(!has_escort_near(Vec2::ZERO, [], 3.0));
     }
 
     fn guardian_with_escort_at(gap: i32) -> (Sim, Entity, Entity) {

@@ -6,11 +6,10 @@ use bevy::window::PrimaryWindow;
 
 use crate::board::influence::{AreaShape, UpgradeKind, area_lots};
 use crate::board::levels::can_level_up;
-use crate::board::refinements::{PendingDecision, house_shape, pending_decision};
+use crate::board::refinements::house_shape;
 use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_path};
 use crate::board::{Board, ConstructionKind, Lot, lot_at};
 use crate::buildings::Building;
-use crate::cards::decree_choice::DecreeChoice;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
@@ -26,7 +25,7 @@ use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
-use crate::rounds::trait_choice::TraitChoice;
+use crate::rounds::decisions::{Decisions, PendingDecision};
 use crate::rounds::{PauseState, RunPhase, StartBattle};
 use crate::ui::decrees_view::decree_art;
 use crate::ui::hand_reveal::{
@@ -1059,8 +1058,7 @@ fn refresh_hand_bar(
     loadout: Res<RunLoadout>,
     hand: Res<Hand>,
     board: Res<Board>,
-    trait_choice: Res<TraitChoice>,
-    decree_choice: Res<DecreeChoice>,
+    decisions: Decisions,
     treasury: Res<Treasury>,
     mut bar: Single<&mut Node, With<HandBar>>,
     mut label: Single<&mut Text, (With<RerollLabel>, Without<HandHint>)>,
@@ -1070,7 +1068,7 @@ fn refresh_hand_bar(
     set_display(&mut bar, *phase.get() == RunPhase::Planning);
     let price = hand.reroll_price(&balance, &loadout);
     set_text(&mut label, reroll_label(price));
-    let pending = pending_decision(&board, &trait_choice, &decree_choice);
+    let pending = decisions.next(&board);
     let blocked = pending.is_some();
     set_text(&mut hint, hand_hint(pending));
     for (action, mut kit) in &mut buttons {

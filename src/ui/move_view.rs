@@ -7,12 +7,11 @@ use crate::board::view::{
     BOARD_SPRITE_SCALE, ChooseLotHighlights, LotHighlights, PaintLotHighlights, construction_sprite,
 };
 use crate::board::{Board, ConstructionKind, Lot, lot_at};
-use crate::cards::decree_choice::DecreeChoice;
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
-use crate::rounds::trait_choice::TraitChoice;
-use crate::rounds::{RunPhase, battle_blocked};
-use crate::ui::construction_panel::OpenConstruction;
+use crate::rounds::RunPhase;
+use crate::rounds::decisions::Decisions;
+use crate::ui::action_panel::OpenPanel;
 use crate::ui::hand_view::HandSelection;
 use crate::ui::kit::{ALERT_INK, INK, hint_plate, set_display, set_text, text};
 use crate::ui::pointer::{
@@ -224,8 +223,7 @@ fn cancel_move(
 pub struct PlanningHands<'w> {
     phase: Res<'w, State<RunPhase>>,
     selection: Res<'w, HandSelection>,
-    trait_choice: Res<'w, TraitChoice>,
-    decree_choice: Res<'w, DecreeChoice>,
+    decisions: Decisions<'w>,
     pub board: Res<'w, Board>,
 }
 
@@ -233,7 +231,7 @@ impl PlanningHands<'_> {
     pub fn free(&self) -> bool {
         *self.phase.get() == RunPhase::Planning
             && self.selection.0.is_none()
-            && !battle_blocked(&self.board, &self.trait_choice, &self.decree_choice)
+            && self.decisions.next(&self.board).is_none()
     }
 }
 
@@ -243,7 +241,7 @@ pub fn grab_and_drop(
     hands: PlanningHands,
     cursor: Cursor,
     mut grab: ResMut<MoveGrab>,
-    mut open: ResMut<OpenConstruction>,
+    mut open: ResMut<OpenPanel>,
     mut moves: MessageWriter<MoveConstruction>,
 ) {
     if !hands.free() {
@@ -251,7 +249,7 @@ pub fn grab_and_drop(
     }
     let lot = cursor.lot(&hands.board);
     let step = if mouse.just_pressed(MouseButton::Left) && !over_ui.0 {
-        open.0 = None;
+        *open = OpenPanel::Closed;
         let step = press_step(*grab, lot, &hands.board);
         if step != MoveStep::Keep {
             mouse.clear_just_pressed(MouseButton::Left);
@@ -283,7 +281,7 @@ pub fn grab_and_drop(
         MoveStep::Release => *grab = MoveGrab::default(),
         MoveStep::Open(lot) => {
             *grab = MoveGrab::default();
-            open.0 = Some(lot);
+            *open = OpenPanel::Construction(lot);
         }
         MoveStep::Keep => {}
     }

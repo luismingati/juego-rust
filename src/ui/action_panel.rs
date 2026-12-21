@@ -2,31 +2,69 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
+use crate::board::Lot;
+use crate::buildings::works::Work;
 use crate::ui::kit::{
     ALERT_INK, INK, KitButton, MUTED_INK, Skin, Tone, bold_text, kit_button, set_display,
     skin_image_scaled, text,
 };
-use crate::ui::pointer::BlocksWorldPointer;
+use crate::ui::move_view::PlanningHands;
+use crate::ui::pointer::{BlocksWorldPointer, PauseInput, WorldInput, take_cancel};
 use crate::world::camera::MainCamera;
 
 pub struct ActionPanelPlugin;
 
 impl Plugin for ActionPanelPlugin {
     fn build(&self, app: &mut App) {
-        app.add_observer(press_action).add_systems(
-            Update,
-            (rebuild_panels, place_panels)
-                .chain()
-                .in_set(ActionPanelSet),
-        );
+        app.init_resource::<OpenPanel>()
+            .add_observer(press_action)
+            .add_systems(
+                Update,
+                (
+                    close_with_cancel.before(WorldInput).before(PauseInput),
+                    close_stale_panel.after(WorldInput).before(ActionPanelSet),
+                    (rebuild_panels, place_panels)
+                        .chain()
+                        .in_set(ActionPanelSet),
+                ),
+            );
     }
 }
 
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ActionPanelSet;
 
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OpenPanel {
+    #[default]
+    Closed,
+    Construction(Lot),
+    Works,
+}
+
+impl OpenPanel {
+    pub fn is_open(self) -> bool {
+        self != Self::Closed
+    }
+
+    pub fn construction(self) -> Option<Lot> {
+        match self {
+            Self::Construction(lot) => Some(lot),
+            Self::Closed | Self::Works => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanelCommand {
+    Move(Lot),
+    Raise(Lot),
+    Buy(Work),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PanelAction {
+    pub command: PanelCommand,
     pub label: String,
     pub detail: String,
     pub obstacle: Option<String>,
@@ -48,18 +86,11 @@ pub struct PanelContent {
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ActionPanel(pub Option<PanelContent>);
 
-#[derive(EntityEvent, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ActionPressed {
-    #[event_target]
-    pub panel: Entity,
-    pub index: usize,
-}
+#[derive(Event, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActionPressed(pub PanelCommand);
 
 #[derive(Component, Clone, Copy, Debug)]
-struct ActionButton {
-    panel: Entity,
-    index: usize,
-}
+struct ActionButton(PanelCommand);
 
 const PANEL_WIDTH: f32 = 330.0;
 const PANEL_MARGIN: f32 = 8.0;
@@ -93,6 +124,25 @@ pub fn panel_position(anchor: Vec2, size: Vec2, viewport: Vec2) -> Vec2 {
     anchor.clamp(margin, farthest)
 }
 
+fn close_with_cancel(
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    mut open: ResMut<OpenPanel>,
+) {
+    if open.is_open() && take_cancel(&mut mouse, &mut keys) {
+        *open = OpenPanel::Closed;
+    }
+}
+
+pub fn close_stale_panel(hands: PlanningHands, mut open: ResMut<OpenPanel>) {
+    let vacant = open
+        .construction()
+        .is_some_and(|lot| hands.board.construction(lot).is_none());
+    if open.is_open() && (vacant || !hands.free()) {
+        *open = OpenPanel::Closed;
+    }
+}
+
 fn rebuild_panels(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -112,26 +162,17 @@ fn rebuild_panels(
         ))
         .with_children(|root| {
             root.spawn(text(content.title.clone(), TITLE_SIZE, INK));
-            for (index, action) in content.actions.iter().enumerate() {
-                let button = ActionButton {
-                    panel: entity,
-                    index,
-                };
-                spawn_action(root, &asset_server, button, action);
+            for action in &content.actions {
+                spawn_action(root, &asset_server, action);
             }
         });
     }
 }
 
-fn spawn_action(
-    root: &mut ChildSpawnerCommands,
-    asset_server: &AssetServer,
-    button: ActionButton,
-    action: &PanelAction,
-) {
+fn spawn_action(root: &mut ChildSpawnerCommands, asset_server: &AssetServer, action: &PanelAction) {
     root.spawn((
         kit_button(asset_server, Tone::Blue),
-        button,
+        ActionButton(action.command),
         Node {
             justify_content: JustifyContent::Center,
             padding: UiRect::new(Val::Px(14.0), Val::Px(14.0), Val::Px(7.0), Val::Px(11.0)),
@@ -189,10 +230,7 @@ fn press_action(
         return;
     };
     if look.enabled {
-        commands.trigger(ActionPressed {
-            panel: button.panel,
-            index: button.index,
-        });
+        commands.trigger(ActionPressed(button.0));
     }
 }
 
@@ -213,8 +251,31 @@ mod tests {
     }
 
     #[test]
+    fn cancelling_closes_whichever_panel_is_open_and_uses_up_the_input() {
+        for panel in [OpenPanel::Works, OpenPanel::Construction(Lot::new(0, 0))] {
+            let mut app = App::new();
+            app.insert_resource(panel)
+                .init_resource::<ButtonInput<MouseButton>>()
+                .init_resource::<ButtonInput<KeyCode>>()
+                .add_systems(Update, close_with_cancel);
+            let press_escape = |app: &mut App| {
+                let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+                keys.reset_all();
+                keys.press(KeyCode::Escape);
+                app.update();
+                let keys = app.world().resource::<ButtonInput<KeyCode>>();
+                keys.just_pressed(KeyCode::Escape)
+            };
+            assert!(!press_escape(&mut app));
+            assert_eq!(*app.world().resource::<OpenPanel>(), OpenPanel::Closed);
+            assert!(press_escape(&mut app), "sem painel, o Esc segue adiante");
+        }
+    }
+
+    #[test]
     fn an_obstacle_disables_the_action() {
         let free = PanelAction {
+            command: PanelCommand::Move(Lot::new(0, 0)),
             label: "Mover (15)".to_string(),
             detail: String::new(),
             obstacle: None,

@@ -3,10 +3,11 @@ use bevy::prelude::*;
 use crate::board::levels::{
     ChooseSpecialization, Specialization, pending_specialization, specialization_options,
 };
-use crate::board::refinements::{PendingDecision, pending_refinement};
+use crate::board::refinements::pending_refinement;
 use crate::board::view::construction_image_path;
 use crate::board::{Board, Construction, ConstructionKind, Lot};
 use crate::rounds::RunPhase;
+use crate::rounds::decisions::PendingDecision;
 use crate::ui::choice_view::{
     ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
     PendingChoice, offer_choice,

@@ -27,10 +27,25 @@ pub struct Treasury {
     pub gold: u32,
 }
 
-pub fn compound_price(base: u32, growth: f32, bought: u32) -> u32 {
-    let exact = f64::from(base) * f64::from(growth).powf(f64::from(bought));
-    let step = f64::from(PRICE_STEP);
-    ((exact / step).round() * step) as u32
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CompoundPrice {
+    pub base: u32,
+    pub growth: f32,
+}
+
+impl CompoundPrice {
+    pub const fn fixed(price: u32) -> Self {
+        Self {
+            base: price,
+            growth: 1.0,
+        }
+    }
+
+    pub fn after(self, bought: u32) -> u32 {
+        let exact = f64::from(self.base) * f64::from(self.growth).powf(f64::from(bought));
+        let step = f64::from(PRICE_STEP);
+        ((exact / step).round() * step) as u32
+    }
 }
 
 impl Treasury {
@@ -98,10 +113,14 @@ mod tests {
 
     #[test]
     fn prices_compound_in_round_numbers_and_saturate() {
-        let prices = [0, 1, 2, 3, 6].map(|bought| compound_price(100, 1.5, bought));
+        let price = CompoundPrice {
+            base: 100,
+            growth: 1.5,
+        };
+        let prices = [0, 1, 2, 3, 6].map(|bought| price.after(bought));
         assert_eq!(prices, [100, 150, 225, 340, 1_140]);
-        assert_eq!(compound_price(150, 1.0, 9), 150);
-        assert_eq!(compound_price(100, 1.5, 252), u32::MAX);
+        assert_eq!(CompoundPrice::fixed(150).after(9), 150);
+        assert_eq!(price.after(252), u32::MAX);
     }
 
     #[test]

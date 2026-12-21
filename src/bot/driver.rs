@@ -14,12 +14,14 @@ use crate::bot::view::PlanningView;
 use crate::buildings::works::{BuyWork, Works};
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::CardId;
-use crate::cards::decree_choice::{ChooseDecree, DECREE_OPTIONS, DecreeChoice};
+use crate::cards::decree_choice::{ChooseDecree, DECREE_OPTIONS};
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::{Hand, PlayCard, RerollHand};
 use crate::cards::powers::{PowerCharges, ReplacePower};
-use crate::cards::reserve::{PlayReserved, ReplacePowerWithReserved, Reserve, StashCard};
+use crate::cards::reserve::{
+    CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
+};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::core::sim::{STEPS_PER_SEC, Sim};
@@ -27,10 +29,11 @@ use crate::economy::Treasury;
 use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::calendar::BossHistory;
+use crate::rounds::decisions::{PendingDecision, pending_decision};
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
 use crate::rounds::reign::KeepReigning;
 use crate::rounds::speed::{BattleSpeed, CycleBattleSpeed};
-use crate::rounds::trait_choice::{ChooseTrait, TRAIT_OPTIONS, TraitChoice};
+use crate::rounds::trait_choice::{ChooseTrait, TRAIT_OPTIONS};
 use crate::rounds::waves::{WaveKind, wave_preview};
 use crate::rounds::{LeaveSpoils, RoundState, RunPhase, StartBattle, WaveEnemy, WaveSchedule};
 use crate::units::battle_cry::BattleStage;
@@ -259,30 +262,30 @@ impl BotRun {
                     self.purchase(Purchase::Level, RaiseConstruction { lot });
                 }
                 Move::Buy(work) => self.purchase(Purchase::Work(work), BuyWork(work)),
-                Move::Play { slot, lot } => self.play(
-                    slot,
-                    PlayCard {
-                        slot_in_hand: slot,
-                        lot,
-                    },
-                ),
-                Move::ReplacePower { slot, discard } => self.play(
-                    slot,
-                    ReplacePower {
-                        slot_in_hand: slot,
-                        discard,
-                    },
-                ),
+                Move::Play { source, lot } => match source {
+                    CardSource::Hand(slot_in_hand) => {
+                        self.play(source, PlayCard { slot_in_hand, lot });
+                    }
+                    CardSource::Reserve(space) => {
+                        self.play(source, PlayReserved { space, lot });
+                    }
+                },
+                Move::ReplacePower { source, discard } => match source {
+                    CardSource::Hand(slot_in_hand) => self.play(
+                        source,
+                        ReplacePower {
+                            slot_in_hand,
+                            discard,
+                        },
+                    ),
+                    CardSource::Reserve(space) => {
+                        self.play(source, ReplacePowerWithReserved { space, discard });
+                    }
+                },
                 Move::Stash { slot, space } => self.send(StashCard {
                     slot_in_hand: slot,
                     space,
                 }),
-                Move::PlayReserved { space, lot } => {
-                    self.play_reserved(space, PlayReserved { space, lot })
-                }
-                Move::ReplacePowerWithReserved { space, discard } => {
-                    self.play_reserved(space, ReplacePowerWithReserved { space, discard })
-                }
             }
         }
         self.settle_choices();
@@ -320,22 +323,17 @@ impl BotRun {
         }
     }
 
-    fn play<M: Message>(&mut self, slot: usize, message: M) {
-        let Some(card) = self.hand().card(slot) else {
-            return;
-        };
-        self.send(message);
-        if self.hand().card(slot).is_none() {
-            self.record.played.push(card);
-        }
+    fn card_at(&self, source: CardSource) -> Option<CardId> {
+        let world = self.sim.world();
+        source.card(world.resource::<Hand>(), world.resource::<Reserve>())
     }
 
-    fn play_reserved<M: Message>(&mut self, space: usize, message: M) {
-        let Some(card) = self.sim.resource::<Reserve>().card(space) else {
+    fn play<M: Message>(&mut self, source: CardSource, message: M) {
+        let Some(card) = self.card_at(source) else {
             return;
         };
         self.send(message);
-        if self.sim.resource::<Reserve>().card(space).is_none() {
+        if self.card_at(source).is_none() {
             self.record.played.push(card);
         }
     }
@@ -353,27 +351,42 @@ impl BotRun {
 
     fn settle_choices(&mut self) {
         for _ in 0..MAX_CHOICES_PER_ROUND {
-            let board = self.sim.resource::<Board>();
-            if self.sim.resource::<TraitChoice>().pending() {
+            let Some(decision) = pending_decision(self.sim.world()) else {
+                return;
+            };
+            self.settle(decision);
+        }
+    }
+
+    fn settle(&mut self, decision: PendingDecision) {
+        match decision {
+            PendingDecision::Trait => {
                 let option = self.rng.below(TRAIT_OPTIONS);
                 self.send(ChooseTrait { option });
-            } else if self.sim.resource::<DecreeChoice>().pending() {
+            }
+            PendingDecision::Decree => {
                 let option = self.rng.below(DECREE_OPTIONS);
                 self.send(ChooseDecree { option });
-            } else if let Some((lot, _, offered)) = pending_refinement(&board) {
-                let refinement = offered[self.rng.below(offered.len())];
-                self.send(ChooseRefinement { lot, refinement });
-            } else if let Some((lot, construction)) = pending_specialization(&board) {
-                let Some(options) = specialization_options(construction.kind) else {
-                    return;
-                };
-                let specialization = options[self.rng.below(options.len())];
-                self.send(ChooseSpecialization {
-                    lot,
-                    specialization,
+            }
+            PendingDecision::Refinement => {
+                let pending = pending_refinement(self.sim.world().resource::<Board>());
+                if let Some((lot, _, offered)) = pending {
+                    let refinement = offered[self.rng.below(offered.len())];
+                    self.send(ChooseRefinement { lot, refinement });
+                }
+            }
+            PendingDecision::Specialization => {
+                let pending = pending_specialization(self.sim.world().resource::<Board>());
+                let choice = pending.and_then(|(lot, construction)| {
+                    Some((lot, specialization_options(construction.kind)?))
                 });
-            } else {
-                return;
+                if let Some((lot, options)) = choice {
+                    let specialization = options[self.rng.below(options.len())];
+                    self.send(ChooseSpecialization {
+                        lot,
+                        specialization,
+                    });
+                }
             }
         }
     }
@@ -445,8 +458,10 @@ impl BotRun {
 mod tests {
     use super::*;
     use crate::buildings::works::Work;
+    use crate::cards::decree_choice::DecreeChoice;
     use crate::cards::decrees::Decree;
     use crate::cards::{CardId, card_price};
+    use crate::rounds::trait_choice::TraitChoice;
     use crate::rounds::traits::{PermanentTraits, WaveTrait};
     use crate::world::map::TILE;
 
