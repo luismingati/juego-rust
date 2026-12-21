@@ -50,7 +50,7 @@ As derrotas sem Vitória ficam quase todas entre as rodadas 5 e 15, com 24% dela
 | Profeta, vida | 28× | 100× | Quase não derrubava. |
 | Reforços do Profeta | 6 a cada 12 s, 5 vezes | 8 a cada 10 s, 6 vezes | Morria antes de chamar. |
 
-Os preços compostos passam por `compound_price` (`src/economy/mod.rs`), que arredonda para múltiplos de 5 e satura.
+Os preços compostos passam por `CompoundPrice` (`src/economy/mod.rs`), que arredonda para múltiplos de 5 e satura.
 
 ### Curva do Reinado
 
@@ -95,3 +95,24 @@ Cai a cada Brasão sem zerar. Nenhuma run passou da 50, travou ou bateu no teto.
 - `SpatialGrid` com o hash rápido do Bevy no lugar do SipHash: de 388 s para 277 s de CPU em 80 runs da gulosa (−29%).
 - `close_pairs` descarta o par repetido antes da busca binária: 240 s (−38% no total). O relatório saiu idêntico, byte a byte, nos dois passos.
 - Mil runs da gulosa levam uns 5 minutos com 8 threads.
+
+### Revisão da v8
+
+Regras que mudaram, sem mexer em nenhum número:
+
+- **Explosão da flecha da Caçadora**: o dano nas tropas vizinhas agora segue o mesmo caminho do alvo principal. Passa pelo bloqueio e pelas reduções, gasta o Escudo antes da vida e a quebra do Escudo dispara a Retribuição. Antes ia direto na vida.
+- **Escolhas pendentes**: Aprimoramento e Especialização são recusados enquanto houver uma escolha anterior na ordem Traço, Decreto, Aprimoramento, Especialização.
+
+Conferência com mil runs da gulosa, Brasão 0, seeds 1 a 1000 (`.scratch/v8/relatorio-revisao.txt`):
+
+| Meta | Antes | Depois da revisão | Fechou? |
+| --- | --- | --- | --- |
+| Vitória da gulosa entre 40% e 60% | 47,4% | 47,9% | sim |
+| Mediana de queda de quem vence entre 20 e 30 | 25 (média 26,6) | 25 (média 26,2) | sim |
+| Menos de 1% de quem vence passa da 50 | 0% (maior 49) | 0% (maior 49) | sim |
+| Nenhuma run no teto de segurança nem travada | 0 e 0 | 0 e 0 | sim |
+| Nenhum Chefe derruba mais que o dobro de outro, na mesma faixa | 16,4% / 11,3% / 9,7% / 10,5%: 1,7× | 15,5% / 15,9% / 9,5% / 11,1%: 1,68× | sim, com pouca folga |
+| Níveis e Obras comprados às vezes | Nível 55,8%, Muralhas 37,0%, Torreão 45,4%, Segunda Reserva 36,2%, Corte 25,9% | 55,9%, 37,8%, 46,0%, 35,6%, 26,0% | sim |
+| Ouro não sobra no Reinado | mediana 9, média 2.186 | mediana 8, média 1.167,5 | sim |
+
+A ordem dos Chefes é Conquistador, Guardião, Caçadora e Profeta. A Caçadora ficou dentro da faixa, então os números dela não mudaram. A aleatória, também com mil runs, vence 3,3% (antes 3,2%; meta abaixo de 5%), sem run travada nem no teto.

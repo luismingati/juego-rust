@@ -264,7 +264,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - As rodadas 5 e 10 são de elite, as rodadas 6 e 11 são de respiro, e a 14 é um alívio antes do chefe.
 - No Reinado, a rodada seguinte à morte de um chefe é de respiro, o próximo chefe vem no primeiro múltiplo de 5 a pelo menos 3 rodadas da queda (caiu na 17, vem na 20; caiu na 18 ou 19, vem na 25), e não há elites.
 - A vida dos inimigos cresce por rodada. Da rodada 16 em diante, o orçamento cresce 8% por rodada, de forma composta, e a vida cresce cada vez mais rápido: 1,1 elevado a n × (1 + n ÷ 10), com n rodadas depois da 15 (×1,11 na 16, ×2 na 20, ×6,7 na 25, ×36 na 30). A Onda entra inteira de uma vez.
-- Nenhuma Onda passa de 250 inimigos, contando o Chefe e as unidades extras do Brasão. O que o orçamento compraria além disso vira vida e dano para todos, Chefe inclusive: com o dobro do orçamento, são 250 inimigos com o dobro de vida e de dano. Ouro por abate e Vazamento crescem na mesma proporção, e a composição se mantém. A prévia e a carta do Espólio mostram "Reforçados: +X% de vida e dano".
+- Nenhuma Onda passa de 250 inimigos, contando o Chefe e as unidades extras do Brasão. O que o orçamento compraria além disso vira vida e dano para todos, Chefe inclusive: com o dobro do orçamento, são 250 inimigos com o dobro de vida e de dano. Ouro por abate e Vazamento crescem na mesma proporção, e a composição se mantém. A prévia e a carta do Espólio mostram a **Força extra**: "Força extra: +X% de vida e dano".
 
 | Facção | Composição | Prêmio típico na escolha |
 |---|---|---|
@@ -326,7 +326,8 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - a Reserva à esquerda da Mão, num quadro com o nome e um ou dois espaços;
   - quando a Mão e a Reserva não cabem na largura da tela, as cartas encolhem juntas; a maior Mão tem 6 cartas (3, Corte, Cálice e Lendária) ao lado de 2 espaços;
   - arrastar ou clicar para posicionar, com a Área de influência destacada no Tabuleiro;
-  - botões "Trocar Mão (preço)" e "Batalhar".
+  - botões "Trocar Mão (preço)" e "Batalhar";
+  - Poderes numa grade 2×2 entre o Tabuleiro e a prévia da Onda, sem cobrir a prévia, a Mão nem o maior Tabuleiro.
 - **Batalha**: Poderes embaixo à direita e velocidade 1×/2×/4×.
 - **Espólio**:
   - ouro ganho, separado por fonte;

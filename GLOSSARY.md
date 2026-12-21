@@ -92,6 +92,18 @@ _Evitar_: horda, leva
 Um inimigo único com regra própria que lidera a Onda das rodadas 15, 20, 25 e assim por diante; se sobreviver à Batalha, volta na rodada seguinte com a vida que sobrou.
 _Evitar_: boss, elite, rei
 
+**Revanche**:
+A nova Batalha contra o Chefe que sobreviveu, na rodada seguinte e com a vida que sobrou; repete até ele ou o castelo cair.
+_Evitar_: segunda chance, retorno, repetição
+
+**Reforços**:
+Os inimigos que o Profeta chama durante a Batalha; são só isso, nunca a força a mais de uma Onda.
+_Evitar_: invocação, leva, reforçados
+
+**Força extra**:
+A vida e o dano a mais que todos os inimigos de uma Onda recebem quando o orçamento dela passa do limite de 250 inimigos.
+_Evitar_: reforço, reforçados, fortalecimento
+
 **Papel**:
 A conduta de um inimigo na Batalha, independente do seu tipo: comum (enfrenta as tropas), Corredor (ignora as tropas e vai ao castelo) ou Sitiante (prioriza torres e construções); a Facção define a proporção de cada Papel.
 _Evitar_: classe, comportamento, tipo

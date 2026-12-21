@@ -21,7 +21,7 @@
 - Em campo, cada inimigo da Onda leva o componente `Empowered`. Quem criar inimigos no meio da Batalha (reforços do Profeta, 06) insere `Empowered(schedule.empowerment())` para eles terem a força do dia, e conta os vivos contra `enemy_cap`.
 - O ouro por abate é arredondado por inimigo, como já era, então perto do teto a soma pode variar uns 10% em torno do proporcional. Bônus fixos por abate (Tesouraria, Mercado) não crescem com o fator.
 - Com a curva provisória do Reinado, o teto só é atingido depois da rodada 26 em todas as Facções testadas.
-- Prévia e carta do Espólio mostram "Reforçados: +X% de vida e dano". Demo nova: `empowered`.
+- Prévia e carta do Espólio mostram "Reforçados: +X% de vida e dano" (na revisão da v8 virou "Força extra: +X% de vida e dano", para não se confundir com os Reforços do Profeta). Demo nova: `empowered`.
 - A demo `horde` passou a ter 500 tropas contra 250 inimigos com fator 2 (a força de 500).
 
 ### Desempenho (release, `JUEGO_DEMO=horde JUEGO_OFFSCREEN=1`, execuções alternadas)
