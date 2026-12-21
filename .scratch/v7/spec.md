@@ -1,6 +1,6 @@
 # Spec v7: Loop de gameplay (Reserva, Traços, Arquétipos e bot de balanceamento)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
