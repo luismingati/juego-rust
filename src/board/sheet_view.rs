@@ -185,6 +185,7 @@ struct SheetPlate;
 struct SheetLine(usize);
 
 const PANEL_TOP: f32 = 140.0;
+const PANEL_Z: i32 = 1;
 const TITLE_SIZE: f32 = 20.0;
 const DETAIL_SIZE: f32 = 16.0;
 
@@ -219,6 +220,7 @@ fn spawn_sheet_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
                 justify_content: JustifyContent::Center,
                 ..default()
             },
+            GlobalZIndex(PANEL_Z),
             Pickable::IGNORE,
         ))
         .with_children(|panel| {

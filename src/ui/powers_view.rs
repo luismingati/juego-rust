@@ -19,6 +19,7 @@ use crate::ui::kit::{
     slot_image, text,
 };
 use crate::ui::pointer::{FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world};
+use crate::ui::wave_preview::PREVIEW_SPAN;
 use crate::units::combat::EffectLifetime;
 use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
 use crate::world::camera::MainCamera;
@@ -139,8 +140,12 @@ const AIM_BORDER_COLOR: Color = Color::srgb(1.0, 0.85, 0.35);
 const SPENT_COLOR: Color = Color::srgba(0.06, 0.04, 0.03, 0.85);
 const KEY_TEXT_COLOR: Color = Color::srgb(1.0, 0.85, 0.4);
 const PANEL_BOTTOM: f32 = 26.0;
-const PLANNING_PANEL_BOTTOM: f32 = HAND_HEIGHT + 12.0;
 const PANEL_RIGHT: f32 = 28.0;
+const PANEL_SIDE_PADDING: f32 = 14.0;
+const SLOT_GAP: f32 = 6.0;
+const PLANNING_PANEL_BOTTOM: f32 = HAND_HEIGHT + 26.0;
+const PLANNING_PANEL_RIGHT: f32 = PREVIEW_SPAN + 12.0;
+const PLANNING_PANEL_WIDTH: f32 = 2.0 * (SLOT_SIZE + PANEL_SIDE_PADDING) + SLOT_GAP;
 const NAME_SIZE: f32 = 11.0;
 const SMALL_SIZE: f32 = 12.0;
 
@@ -211,7 +216,12 @@ fn spawn_power_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::FlexStart,
                 row_gap: Val::Px(4.0),
-                padding: UiRect::new(Val::Px(14.0), Val::Px(14.0), Val::Px(8.0), Val::Px(12.0)),
+                padding: UiRect::new(
+                    Val::Px(PANEL_SIDE_PADDING),
+                    Val::Px(PANEL_SIDE_PADDING),
+                    Val::Px(8.0),
+                    Val::Px(12.0),
+                ),
                 ..default()
             },
             skin_image_scaled(&asset_server, Skin::Wood, PANEL_CORNER_SCALE),
@@ -221,7 +231,9 @@ fn spawn_power_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
     let row = commands
         .spawn((
             Node {
-                column_gap: Val::Px(6.0),
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: Val::Px(SLOT_GAP),
+                row_gap: Val::Px(SLOT_GAP),
                 ..default()
             },
             ChildOf(root),
@@ -477,18 +489,40 @@ fn refresh_power_panel(
     }
 }
 
-pub fn panel_bottom(phase: RunPhase) -> f32 {
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PanelPlace {
+    bottom: Val,
+    right: Val,
+    width: Val,
+}
+
+fn panel_place(phase: RunPhase) -> PanelPlace {
     if phase == RunPhase::Planning {
-        PLANNING_PANEL_BOTTOM
+        PanelPlace {
+            bottom: Val::Px(PLANNING_PANEL_BOTTOM),
+            right: Val::Px(PLANNING_PANEL_RIGHT),
+            width: Val::Px(PLANNING_PANEL_WIDTH),
+        }
     } else {
-        PANEL_BOTTOM
+        PanelPlace {
+            bottom: Val::Px(PANEL_BOTTOM),
+            right: Val::Px(PANEL_RIGHT),
+            width: Val::Auto,
+        }
     }
 }
 
 fn place_power_panel(phase: Res<State<RunPhase>>, mut panel: Single<&mut Node, With<PowerPanel>>) {
-    let wanted = Val::Px(panel_bottom(*phase.get()));
-    if panel.bottom != wanted {
-        panel.bottom = wanted;
+    let wanted = panel_place(*phase.get());
+    let current = PanelPlace {
+        bottom: panel.bottom,
+        right: panel.right,
+        width: panel.width,
+    };
+    if current != wanted {
+        panel.bottom = wanted.bottom;
+        panel.right = wanted.right;
+        panel.width = wanted.width;
     }
 }
 
@@ -797,9 +831,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn power_panel_rises_above_the_hand_while_planning() {
-        assert!(panel_bottom(RunPhase::Planning) > HAND_HEIGHT);
-        assert_eq!(panel_bottom(RunPhase::Battle), PANEL_BOTTOM);
+    fn while_planning_the_power_panel_clears_the_hand_the_preview_and_the_largest_board() {
+        const SCREEN_WIDTH: f32 = 1280.0;
+        const LARGEST_BOARD_EAST: f32 = 730.0;
+        let place = panel_place(RunPhase::Planning);
+        let (Val::Px(bottom), Val::Px(right), Val::Px(width)) =
+            (place.bottom, place.right, place.width)
+        else {
+            panic!("o painel tem lugar fixo no Planejamento");
+        };
+        assert!(bottom > HAND_HEIGHT);
+        assert!(right > PREVIEW_SPAN);
+        assert!(SCREEN_WIDTH - right - width > LARGEST_BOARD_EAST);
+        assert_eq!(panel_place(RunPhase::Battle).bottom, Val::Px(PANEL_BOTTOM));
     }
 
     #[test]
