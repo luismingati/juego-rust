@@ -201,8 +201,8 @@ impl RelicId {
                 balance.castle_health.round() as u32
             ),
             Self::ScoutMap => match balance.free_rerolls {
-                1 => "A 1ª troca de Mão de cada rodada é grátis.".to_string(),
-                n => format!("As {n} primeiras trocas de Mão de cada rodada são grátis."),
+                1 => "A 1ª troca de Mão de cada dia é grátis.".to_string(),
+                n => format!("As {n} primeiras trocas de Mão de cada dia são grátis."),
             },
             Self::OldBanner => format!(
                 "Suas tropas têm +{}% de vida.",
@@ -214,7 +214,7 @@ impl RelicId {
                 n => format!("Começa a run com {n} Decretos aleatórios."),
             },
             Self::FertileLands => "O Tabuleiro começa com uma coluna a mais (4×3).".to_string(),
-            Self::Reliquary => format!("Cada Poder tem +{} uso por rodada.", balance.power_uses),
+            Self::Reliquary => format!("Cada Poder tem +{} uso por dia.", balance.power_uses),
             Self::UsurerPurse => format!("O teto de Juros sobe +{} de ouro.", balance.interest_cap),
             Self::MiserPact => format!(
                 "Juros ×{} no Espólio, mas sem renda fixa.",
@@ -694,6 +694,31 @@ mod tests {
             .map(|(entity, _)| entity)
             .unwrap();
         sim.get::<Health>(castle)
+    }
+
+    #[test]
+    fn relic_descriptions_speak_of_days() {
+        let balance = RelicBalance {
+            free_rerolls: 1,
+            power_uses: 1,
+            ..RelicBalance::default()
+        };
+        assert_eq!(
+            RelicId::ScoutMap.description(&balance),
+            "A 1ª troca de Mão de cada dia é grátis."
+        );
+        assert_eq!(
+            RelicId::Reliquary.description(&balance),
+            "Cada Poder tem +1 uso por dia."
+        );
+        let two_rerolls = RelicBalance {
+            free_rerolls: 2,
+            ..balance
+        };
+        assert_eq!(
+            RelicId::ScoutMap.description(&two_rerolls),
+            "As 2 primeiras trocas de Mão de cada dia são grátis."
+        );
     }
 
     #[test]

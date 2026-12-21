@@ -3,7 +3,6 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use crate::buildings::{Building, BuildingKind};
-use crate::core::balance::Balance;
 use crate::rounds::restart::RestartRun;
 use crate::rounds::speed::CycleBattleSpeed;
 use crate::rounds::{
@@ -91,12 +90,8 @@ const SPLASH_FRAMES: usize = 9;
 const SPLASH_FPS: f32 = 14.0;
 const SPLASH_Z_OFFSET: f32 = -0.01;
 
-pub fn round_label(round: u32, final_round: u32) -> String {
-    format!("Rodada {round}/{final_round}")
-}
-
-pub fn planning_label(round: u32, final_round: u32) -> String {
-    format!("{} · Planejamento", round_label(round, final_round))
+pub fn planning_label(round: u32) -> String {
+    format!("Dia {round} · Planejamento")
 }
 
 pub fn castle_label(health: Health) -> String {
@@ -114,7 +109,7 @@ pub fn sword_insets(height: f32) -> (f32, f32) {
 
 pub fn battle_label(round: u32, enemies: usize) -> String {
     let noun = if enemies == 1 { "inimigo" } else { "inimigos" };
-    format!("Rodada {round} · Batalha · {enemies} {noun}")
+    format!("Dia {round} · Batalha · {enemies} {noun}")
 }
 
 fn spawn_round_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
@@ -401,7 +396,6 @@ fn refresh_round_hud(
     phase: Res<State<RunPhase>>,
     round: Res<RoundState>,
     schedule: Res<WaveSchedule>,
-    balance: Res<Balance>,
     enemies: Query<&Team, With<Unit>>,
     mut shown: Query<(&PhaseShown, &mut Node)>,
     mut texts: HudTexts,
@@ -414,7 +408,7 @@ fn refresh_round_hud(
     let remaining = alive + schedule.pending_units();
     for (mut text, is_round) in &mut texts {
         let wanted = if is_round {
-            planning_label(round.round, balance.rounds.final_round)
+            planning_label(round.round)
         } else {
             battle_label(round.round, remaining)
         };
@@ -557,9 +551,9 @@ mod tests {
 
     #[test]
     fn labels_follow_the_gdd_wording() {
-        assert_eq!(round_label(3, 15), "Rodada 3/15");
-        assert_eq!(planning_label(3, 15), "Rodada 3/15 · Planejamento");
-        assert_eq!(battle_label(4, 12), "Rodada 4 · Batalha · 12 inimigos");
-        assert_eq!(battle_label(4, 1), "Rodada 4 · Batalha · 1 inimigo");
+        assert_eq!(planning_label(3), "Dia 3 · Planejamento");
+        assert_eq!(planning_label(16), "Dia 16 · Planejamento");
+        assert_eq!(battle_label(4, 12), "Dia 4 · Batalha · 12 inimigos");
+        assert_eq!(battle_label(4, 1), "Dia 4 · Batalha · 1 inimigo");
     }
 }
