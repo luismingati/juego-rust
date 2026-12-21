@@ -81,12 +81,12 @@ pub fn close_pairs(
     let mut pairs: Vec<(usize, usize)> = found
         .iter()
         .enumerate()
-        .flat_map(|(i, (_, body))| {
+        .flat_map(|(i, (entity, body))| {
             spatial
                 .candidates(body.pos, reach)
                 .into_iter()
+                .filter(|n| n.entity > *entity)
                 .filter_map(|n| found.binary_search_by_key(&n.entity, |(e, _)| *e).ok())
-                .filter(move |&j| j > i)
                 .map(move |j| (i, j))
         })
         .filter(|&(i, j)| found[i].1.pos.distance_squared(found[j].1.pos) < reach * reach)
