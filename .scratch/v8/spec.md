@@ -120,7 +120,7 @@ A run termina quando começa a ficar boa.
 - **Sequência ao derrotar o Chefe**
   - Primeira vez: golpe final → tela de Vitória → se continuar, Espólio com ouro e escolha de Facção → escolha do Traço permanente → escolha do Decreto → Planejamento.
   - Nas seguintes, igual, sem a tela de Vitória.
-  - As duas escolhas usam a tela de escolha genérica com revelação e bloqueiam o Planejamento pelo mesmo caminho da escolha pós-elite. Aprimoramento e Especialização pendentes vêm depois.
+  - As duas escolhas usam a tela de escolha genérica com revelação e bloqueiam o Planejamento pelo mesmo caminho da escolha pós-elite. Aprimoramento e Especialização pendentes vêm depois. Uma escolha fora da vez é recusada: a ordem é Traço, Decreto, Aprimoramento, Especialização.
 - **Calendário**
   - Uma função pura diz o que é cada rodada, a partir da rodada, do Chefe vivo e da rodada em que o último caiu.
   - Até a 14, nada muda: elites em 5 e 10, respiros em 6 e 11, alívio na 14.
@@ -141,7 +141,7 @@ A run termina quando começa a ficar boa.
   - **O Guardião**: recebe metade do dano com ao menos 1 inimigo da escolta a até 3 tiles. Usa o caminho de redução de dano que já existe. Poderes também são reduzidos.
   - **A Caçadora**: prioriza arqueiros e monges do jogador, e a flecha causa dano em área pequena.
   - **O Profeta**: cura como um monge e, a cada 12 s, chama 6 inimigos comuns da rodada pela entrada, até 5 vezes por Batalha. Os reforços contam no teto de inimigos vivos.
-  - Fuga: ao cair o Chefe, a Onda restante sai da luta, não ataca, não paga ouro e não conta como abate. A câmera lenta do golpe final já existe e passa a valer para todos.
+  - Fuga: ao cair o Chefe, a Onda restante sai da luta, não ataca, não paga ouro e não conta como abate. A câmera lenta do golpe final já existe e passa a valer para todos. O castelo não cai durante ela: o golpe final decide a Batalha, mesmo com o castelo prestes a cair.
 - **Traço permanente**
   - Lista da run com até 3 Traços, zerada no início da run. A escolha oferece 2 Traços que ainda não são permanentes. Com 3, a escolha não aparece mais.
   - A Onda usa a união dos permanentes com os da opção do Espólio, então pode ter até 5. O Espólio sorteia só entre os que não são permanentes.

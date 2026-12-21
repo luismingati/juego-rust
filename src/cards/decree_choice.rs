@@ -168,8 +168,11 @@ fn choose_decrees(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::levels::MoveConstruction;
-    use crate::board::refinements::{PendingDecision, pending_decision};
+    use crate::board::levels::{ChooseSpecialization, MoveConstruction, Specialization};
+    use crate::board::refinements::{
+        ChooseRefinement, PendingDecision, Refinement, RefinementSlot, pending_decision,
+    };
+    use crate::board::{Construction, ConstructionKind, Lot};
     use crate::cards::archetypes::Archetype;
     use crate::cards::hand::{Hand, PlayCard, RerollHand};
     use crate::cards::powers::ReplacePower;
@@ -178,6 +181,8 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::enemy_choice::ChooseFaction;
+    use crate::rounds::trait_choice::ChooseTrait;
+    use crate::rounds::traits::WaveTrait;
     use crate::rounds::{LeaveSpoils, StartBattle, WaveSchedule};
     use crate::units::combat::Health;
     use crate::units::{Team, Unit};
@@ -293,8 +298,6 @@ mod tests {
 
     #[test]
     fn a_building_reaching_level_three_waits_behind_the_decree_choice() {
-        use crate::board::levels::{ChooseSpecialization, Specialization};
-        use crate::board::{Construction, ConstructionKind, Lot};
         let mut sim = after_winning(5);
         let options = offered(&sim);
         let lot = Lot::new(0, 0);
@@ -320,26 +323,87 @@ mod tests {
         assert_eq!(phase(&sim), RunPhase::Battle);
     }
 
-    #[test]
-    fn the_specialization_can_be_answered_while_the_decree_choice_waits() {
-        use crate::board::levels::{ChooseSpecialization, Specialization};
-        use crate::board::{Construction, ConstructionKind, Lot};
-        let mut sim = after_winning(5);
-        let options = offered(&sim);
-        let lot = Lot::new(0, 0);
+    fn choose_the_building_decisions(sim: &mut Sim) {
+        order(
+            sim,
+            ChooseRefinement {
+                lot: UPGRADED,
+                refinement: Refinement::Reach,
+            },
+        );
+        order(
+            sim,
+            ChooseSpecialization {
+                lot: UPGRADED,
+                specialization: Specialization::FireArrows,
+            },
+        );
+    }
+
+    const UPGRADED: Lot = Lot::new(0, 0);
+
+    fn with_both_building_decisions(sim: &mut Sim) {
+        let offered = Construction {
+            refinement: RefinementSlot::Offered([Refinement::Cadence, Refinement::Reach]),
+            ..Construction::at_level(ConstructionKind::Archery, 3)
+        };
         sim.world_mut()
             .resource_mut::<Board>()
-            .place(lot, Construction::at_level(ConstructionKind::Archery, 3));
-        sim.world_mut().write_message(ChooseSpecialization {
-            lot,
-            specialization: Specialization::FireArrows,
-        });
+            .place(UPGRADED, offered);
         sim.step();
+    }
+
+    fn upgraded(sim: &Sim) -> Construction {
+        let board = sim.resource::<Board>();
+        board.construction(UPGRADED).expect("a Arquearia")
+    }
+
+    #[test]
+    fn the_building_decisions_are_refused_while_the_decree_choice_waits() {
+        let mut sim = after_winning(5);
+        with_both_building_decisions(&mut sim);
+        let before = upgraded(&sim);
+        choose_the_building_decisions(&mut sim);
+        assert_eq!(upgraded(&sim), before);
+        choose(&mut sim, 0);
+        assert_eq!(upgraded(&sim), before);
+        choose_the_building_decisions(&mut sim);
+        assert_eq!(pending(&sim), None);
+    }
+
+    #[test]
+    fn the_building_decisions_are_refused_while_the_trait_choice_waits() {
+        let mut sim = Sim::new_run();
         sim.step();
-        assert_eq!(offered(&sim), options);
-        assert_eq!(sim.resource::<Decrees>(), Decrees::default());
-        order_battle(&mut sim);
-        assert_eq!(phase(&sim), RunPhase::Planning);
+        sim.world_mut().insert_resource(TraitChoice::offering([
+            WaveTrait::Armored,
+            WaveTrait::Vengeful,
+        ]));
+        with_both_building_decisions(&mut sim);
+        let before = upgraded(&sim);
+        choose_the_building_decisions(&mut sim);
+        assert_eq!(upgraded(&sim), before);
+        order(&mut sim, ChooseTrait { option: 0 });
+        choose_the_building_decisions(&mut sim);
+        assert_eq!(pending(&sim), None);
+    }
+
+    #[test]
+    fn the_specialization_is_refused_while_the_refinement_waits() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        with_both_building_decisions(&mut sim);
+        let before = upgraded(&sim);
+        order(
+            &mut sim,
+            ChooseSpecialization {
+                lot: UPGRADED,
+                specialization: Specialization::FireArrows,
+            },
+        );
+        assert_eq!(upgraded(&sim), before);
+        choose_the_building_decisions(&mut sim);
+        assert_eq!(pending(&sim), None);
     }
 
     type Kingdom = (Hand, Reserve, Board, CardCollection, u32);
@@ -641,7 +705,6 @@ mod tests {
 
     #[test]
     fn the_choice_after_the_elite_follows_the_archetypes_of_the_kingdom() {
-        use crate::board::Lot;
         use crate::board::influence::UpgradeKind;
         let mut sim = Sim::new_run();
         sim.step();

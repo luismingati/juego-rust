@@ -1,5 +1,6 @@
 use crate::board::legendaries::LegendaryBalance;
-use crate::cards::decree_choice::PlanningOrders;
+use crate::board::refinements::{PendingDecision, pending_decision};
+use crate::cards::decree_choice::{DecreeChoice, PlanningOrders};
 use bevy::prelude::*;
 
 use crate::board::raising::RaiseBalance;
@@ -8,6 +9,7 @@ use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
+use crate::rounds::trait_choice::TraitChoice;
 use crate::world::map::TILE;
 
 pub struct LevelsPlugin;
@@ -299,6 +301,8 @@ pub struct MoveConstruction {
 }
 
 fn choose_specializations(
+    trait_choice: Res<TraitChoice>,
+    decree_choice: Res<DecreeChoice>,
     mut requests: MessageReader<ChooseSpecialization>,
     mut board: ResMut<Board>,
 ) {
@@ -307,6 +311,10 @@ fn choose_specializations(
         specialization,
     } in requests.read()
     {
+        let next = pending_decision(&board, &trait_choice, &decree_choice);
+        if next != Some(PendingDecision::Specialization) {
+            continue;
+        }
         let chosen = board
             .construction(lot)
             .and_then(|current| specialize(current, specialization));
@@ -334,6 +342,7 @@ fn move_constructions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::refinements::{ChooseRefinement, pending_refinement};
     use crate::board::{STARTING_SIZE, raised};
     use crate::cards::CardId;
     use crate::cards::hand::{Hand, PlayCard};
@@ -513,6 +522,14 @@ mod tests {
         let (lot, construction) = pending_specialization(&board).unwrap();
         assert_eq!(lot, center);
         assert_eq!(construction.kind, ConstructionKind::Barracks);
+        let (_, _, offered) = pending_refinement(&board).unwrap();
+        send(
+            &mut sim,
+            ChooseRefinement {
+                lot,
+                refinement: offered[0],
+            },
+        );
         send(
             &mut sim,
             ChooseSpecialization {

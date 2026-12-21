@@ -251,7 +251,9 @@ fn shelter_guardian(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::specializations::DamageBlock;
     use crate::cards::CardId;
+    use crate::cards::decrees::{Decree, Decrees};
     use crate::cards::effects::PlayerCards;
     use crate::cards::powers::UsePower;
     use crate::core::grid::tile_center;
@@ -264,6 +266,7 @@ mod tests {
     use crate::units::battle_cry::BattleStage;
     use crate::units::combat::{DamageScale, Strike, Swing, Target};
     use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
+    use crate::units::shield::Shield;
     use crate::units::{Team, Unit};
     use bevy::ecs::message::Messages;
 
@@ -447,6 +450,62 @@ mod tests {
         assert!(hurt[0] > 0.0);
         assert_eq!(hurt[0], hurt[1]);
         assert_eq!(hurt[2], 0.0);
+    }
+
+    fn volley_on(
+        neighbor: impl FnOnce(&mut Sim, Entity),
+        bystander: Option<i32>,
+    ) -> (Sim, Entity, Entity, Option<Entity>) {
+        let (mut sim, boss, troops) =
+            huntress_facing(&[(UnitKind::Archer, 4), (UnitKind::Warrior, 3)]);
+        for troop in &troops {
+            sim.world_mut().entity_mut(*troop).insert(DamageScale(0.0));
+            left_with(&mut sim, *troop, 1.0);
+        }
+        let bystander = bystander.map(|gap| {
+            let at = ARENA - IVec2::X * gap + IVec2::Y;
+            let regular = EnemySpec::regular(UnitKind::Monk);
+            spawn_wave_enemy(&mut sim, regular, at)
+        });
+        neighbor(&mut sim, troops[1]);
+        sim.world_mut().entity_mut(boss).insert(DamageScale(4.0));
+        assert!(sim.run_until(4.0, |sim| loss(sim, troops[0]) > 0.0));
+        sim.step();
+        (sim, troops[0], troops[1], bystander)
+    }
+
+    #[test]
+    fn the_blast_of_the_huntress_hits_the_shield_of_a_neighbor_before_its_health() {
+        let shielded = |sim: &mut Sim, troop: Entity| {
+            sim.edit::<Shield>(troop, |shield| shield.amount = 10_000.0);
+        };
+        let (sim, target, neighbor, _) = volley_on(shielded, None);
+        assert_eq!(loss(&sim, neighbor), 0.0);
+        let absorbed = sim.get::<Shield>(neighbor).absorbed;
+        assert_eq!(absorbed, loss(&sim, target));
+    }
+
+    #[test]
+    fn the_blast_of_the_huntress_is_blocked_by_a_shieldbearer_neighbor() {
+        let blocking = |sim: &mut Sim, troop: Entity| {
+            sim.world_mut().entity_mut(troop).insert(DamageBlock(0.4));
+        };
+        let (sim, target, neighbor, _) = volley_on(blocking, None);
+        let ratio = loss(&sim, neighbor) / loss(&sim, target);
+        assert!((ratio - 0.6).abs() < 1e-3, "{ratio}");
+    }
+
+    #[test]
+    fn a_shield_broken_by_the_blast_of_the_huntress_triggers_retribution() {
+        let fragile = |sim: &mut Sim, troop: Entity| {
+            sim.world_mut()
+                .insert_resource(Decrees::with(&[Decree::Retribution]));
+            sim.edit::<Shield>(troop, |shield| shield.amount = 5.0);
+        };
+        let (mut sim, target, neighbor, bystander) = volley_on(fragile, Some(3));
+        assert!((loss(&sim, target) - loss(&sim, neighbor) - 5.0).abs() < 0.1);
+        sim.step();
+        assert_eq!(loss(&sim, bystander.expect("inimigo vizinho")), 5.0);
     }
 
     #[test]

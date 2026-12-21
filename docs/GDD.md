@@ -64,7 +64,7 @@ Rodada = Planejamento → Batalha → Espólio
 - Os 3 Decretos são diferentes entre si e podem repetir um que o jogador já tem: Decretos acumulam.
 - A escolha abre no Planejamento seguinte (rodadas 6 e 11), com as opções desvirando como a Mão, e a Batalha fica bloqueada até ela ser feita. O Decreto escolhido vale na hora.
 - As opções são sorteadas uma vez, ao vencer, e não mudam se a tela for reaberta.
-- Se houver também um Aprimoramento ou uma Especialização pendente, a tela mostra primeiro o Decreto, depois o Aprimoramento e por fim a Especialização.
+- Se houver também um Aprimoramento ou uma Especialização pendente, a tela mostra primeiro o Decreto, depois o Aprimoramento e por fim a Especialização. Uma escolha fora da vez é recusada.
 
 **Traço permanente e Decreto do chefe**
 - Derrotar um chefe e seguir reinando cobra um Traço e dá um Decreto. As opções são sorteadas ao entrar no Espólio do chefe e a escolha abre no Planejamento seguinte, bloqueado até tudo ser respondido, nesta ordem: Traço permanente, Decreto, Aprimoramento, Especialização. Encerrar na tela de Vitória não abre nenhuma.
@@ -155,7 +155,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - **IA na Batalha**: avançar para o leste e atacar o inimigo mais próximo dentro do raio de detecção. Arqueiros e monges ficam atrás da linha de frente.
 - **Escudo**: vida extra temporária de uma tropa.
   - Nasce da cura que sobra numa tropa de vida cheia quando o Decreto Égide está ativo, até metade da vida máxima por Égide.
-  - Absorve dano antes da vida, depois das reduções (Guarda real, Muralha de escudos, bloqueio dos Escudeiros). Vale para golpes e para a explosão da Onda Vingativa.
+  - Absorve dano antes da vida, depois das reduções (Guarda real, Muralha de escudos, bloqueio dos Escudeiros). Vale para golpes, para a explosão da flecha da Caçadora e para a da Onda Vingativa.
   - Some no fim da Batalha. A tropa que volta pelo Cemitério ou pela Legião volta sem Escudo.
   - A Fortaleza de ferro devolve dano também do golpe que o Escudo absorveu.
   - Conta como cura: a cura do monge (inclusive a Cura em área), a regeneração do Altar, o pulso da Catedral, a cura dos Mártires e do Relicário e o Poder Cura divina. Com a Égide, essas curas alcançam também tropas de vida cheia, com os feridos na frente.
@@ -279,7 +279,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 |---|---|---|---|---|
 | O Conquistador | Lanceiro | Vermelho, 1,6× | 18× e 2,2× | Com 50% da vida ou menos, fica furioso até o fim da Batalha: +50% de cadência e +30% de velocidade. Numa revanche já abaixo disso, começa furioso. |
 | O Guardião | Guerreiro | Azul-claro, 1,9× | 14× e 2,2× | Recebe metade do dano de qualquer fonte, inclusive Poderes e explosões, com ao menos 1 inimigo da escolta vivo a até 3 tiles. Sem escolta por perto, dano cheio. |
-| A Caçadora | Arqueiro | Verde, 1,8× | 110× e 10× | Mira arqueiros e monges, mesmo com outras tropas mais perto; sem Retaguarda, ataca as outras. Só vai ao castelo sem tropas de pé. A flecha causa o dano cheio também às tropas a até 1,25 tile do alvo. |
+| A Caçadora | Arqueiro | Verde, 1,8× | 110× e 10× | Mira arqueiros e monges, mesmo com outras tropas mais perto; sem Retaguarda, ataca as outras. Só vai ao castelo sem tropas de pé. A flecha causa o dano cheio também às tropas a até 1,25 tile do alvo. Escudo, bloqueio e reduções valem para todas elas. |
 | O Profeta | Monge | Dourado, 1,8× | 100× e não ataca | Cura como um monge. A cada 10 s depois do Grito, chama 8 inimigos comuns da rodada, até 6 vezes por Batalha. |
 
 Vida e dano multiplicam os da unidade comum, antes do crescimento por rodada.

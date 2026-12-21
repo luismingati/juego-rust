@@ -375,8 +375,17 @@ pub struct ChooseRefinement {
     pub refinement: Refinement,
 }
 
-fn choose_refinements(mut requests: MessageReader<ChooseRefinement>, mut board: ResMut<Board>) {
+fn choose_refinements(
+    trait_choice: Res<TraitChoice>,
+    decree_choice: Res<DecreeChoice>,
+    mut requests: MessageReader<ChooseRefinement>,
+    mut board: ResMut<Board>,
+) {
     for &ChooseRefinement { lot, refinement } in requests.read() {
+        let next = pending_decision(&board, &trait_choice, &decree_choice);
+        if next != Some(PendingDecision::Refinement) {
+            continue;
+        }
         let chosen = board
             .construction(lot)
             .and_then(|current| refine(current, refinement));
