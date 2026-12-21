@@ -68,6 +68,7 @@ impl Plugin for HandViewPlugin {
                     animate_reveal,
                     shake_on_legendary,
                     refresh_hand_bar,
+                    fit_row,
                     lift_cards,
                     highlight_lots.in_set(ChooseLotHighlights),
                 )
@@ -98,6 +99,11 @@ impl Plugin for HandViewPlugin {
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("reserve")
         {
             app.add_systems(Update, run_reserve_demo.before(track_reveal));
+        }
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("full-hand")
+        {
+            app.add_systems(Update, run_full_hand_demo.before(track_reveal));
         }
     }
 }
@@ -232,7 +238,7 @@ pub enum CardClick {
     Select,
     Play,
     Deselect,
-    Stash(usize),
+    Stash { slot_in_hand: usize, space: usize },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -248,9 +254,16 @@ pub fn card_click(
 ) -> CardClick {
     let plays_at_once = card.is_some_and(|card| card.playable && !card.needs_lot);
     match (clicked, selection) {
-        (CardSource::Reserve, Some(CardSource::Hand(slot)))
-        | (CardSource::Hand(slot), Some(CardSource::Reserve)) => CardClick::Stash(slot),
-        (CardSource::Reserve, Some(CardSource::Reserve)) if plays_at_once => CardClick::Play,
+        (CardSource::Reserve(space), Some(CardSource::Hand(slot_in_hand)))
+        | (CardSource::Hand(slot_in_hand), Some(CardSource::Reserve(space))) => CardClick::Stash {
+            slot_in_hand,
+            space,
+        },
+        (CardSource::Reserve(space), Some(CardSource::Reserve(chosen)))
+            if plays_at_once && space == chosen =>
+        {
+            CardClick::Play
+        }
         (CardSource::Hand(_), _) if plays_at_once => CardClick::Play,
         _ if selection == Some(clicked) => CardClick::Deselect,
         _ => CardClick::Select,
@@ -318,7 +331,7 @@ pub fn hovered_area(card: CardId, hovered: Option<Lot>, valid: &[Lot], board: &B
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 enum HandButton {
     Card(usize),
-    Reserve,
+    Reserve(usize),
     Reroll,
     Battle,
 }
@@ -327,7 +340,7 @@ impl HandButton {
     fn source(self) -> Option<CardSource> {
         match self {
             HandButton::Card(slot) => Some(CardSource::Hand(slot)),
-            HandButton::Reserve => Some(CardSource::Reserve),
+            HandButton::Reserve(space) => Some(CardSource::Reserve(space)),
             HandButton::Reroll | HandButton::Battle => None,
         }
     }
@@ -377,6 +390,8 @@ const RESERVE_SLOT_COLOR: Color = Color::srgba(0.98, 0.93, 0.82, 0.45);
 const RESERVE_PADDING: f32 = 8.0;
 const RESERVE_GAP: f32 = 12.0;
 const RESERVE_LABEL_SIZE: f32 = 15.0;
+const HINT_MAX_WIDTH: f32 = 204.0;
+const CARDS_LEFT: f32 = BUTTONS_LEFT + HINT_MAX_WIDTH + 6.0;
 const HINT_SIZE: f32 = 13.0;
 const LEVEL_UP_COLOR: Color = Color::srgb(0.55, 0.88, 1.0);
 const FUSION_NOTE_COLOR: Color = Color::srgb(0.84, 0.66, 1.0);
@@ -442,8 +457,15 @@ fn spawn_hand_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
             spawn_action_button(column, &asset_server, HandButton::Reroll, Tone::Blue);
             spawn_action_button(column, &asset_server, HandButton::Battle, Tone::Red);
             column
-                .spawn(hint_plate(&asset_server))
-                .with_child((HandHint, text(CANCEL_HINT, HINT_SIZE, INK)));
+                .spawn(Node {
+                    max_width: Val::Px(HINT_MAX_WIDTH),
+                    ..default()
+                })
+                .with_children(|limit| {
+                    limit
+                        .spawn(hint_plate(&asset_server))
+                        .with_child((HandHint, text(CANCEL_HINT, HINT_SIZE, INK)));
+                });
         });
 }
 
@@ -604,8 +626,8 @@ fn spawn_empty_slot(parent: &mut ChildSpawnerCommands) {
 fn spawn_reserve(
     parent: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
-    face: Option<CardFace>,
-    selected: bool,
+    faces: Vec<Option<CardFace>>,
+    selected: Option<usize>,
     now: f32,
 ) {
     parent
@@ -632,14 +654,24 @@ fn spawn_reserve(
                 text(RESERVE_LABEL, RESERVE_LABEL_SIZE, CREAM),
                 Pickable::IGNORE,
             ));
-            match face {
-                Some(face) => spawn_card(frame, asset_server, HandButton::Reserve, face, now),
-                None => spawn_empty_reserve(frame, selected),
-            }
+            frame
+                .spawn(Node {
+                    column_gap: Val::Px(CARD_GAP),
+                    ..default()
+                })
+                .with_children(|spaces| {
+                    for (space, face) in faces.into_iter().enumerate() {
+                        let button = HandButton::Reserve(space);
+                        match face {
+                            Some(face) => spawn_card(spaces, asset_server, button, face, now),
+                            None => spawn_empty_reserve(spaces, button, selected == Some(space)),
+                        }
+                    }
+                });
         });
 }
 
-fn spawn_empty_reserve(parent: &mut ChildSpawnerCommands, selected: bool) {
+fn spawn_empty_reserve(parent: &mut ChildSpawnerCommands, button: HandButton, selected: bool) {
     let border = if selected {
         SELECTED_BORDER
     } else {
@@ -649,7 +681,7 @@ fn spawn_empty_reserve(parent: &mut ChildSpawnerCommands, selected: bool) {
         .spawn((
             Button,
             Hovered::default(),
-            HandButton::Reserve,
+            button,
             Node {
                 width: Val::Px(CARD_SIZE.x),
                 height: Val::Px(CARD_SIZE.y),
@@ -870,11 +902,16 @@ impl HandState<'_, '_> {
             .collect()
     }
 
-    fn reserve_face(&self, selection: HandSelection) -> Option<CardFace> {
-        let selected = selection.0 == Some(CardSource::Reserve);
+    fn reserve_faces(&self, selection: HandSelection) -> Vec<Option<CardFace>> {
         self.reserve
-            .card()
-            .map(|card| self.face(card, selected, CardPose::SETTLED))
+            .spaces()
+            .iter()
+            .enumerate()
+            .map(|(space, held)| {
+                let selected = selection.0 == Some(CardSource::Reserve(space));
+                held.map(|card| self.face(card, selected, CardPose::SETTLED))
+            })
+            .collect()
     }
 }
 
@@ -891,12 +928,15 @@ fn rebuild_hand(
     let row = *row;
     commands.entity(row).despawn_children();
     let faces = state.faces(*selection);
-    let reserve_face = state.reserve_face(*selection);
-    let reserve_selected = selection.0 == Some(CardSource::Reserve);
+    let reserve_faces = state.reserve_faces(*selection);
+    let reserve_selected = match selection.0 {
+        Some(CardSource::Reserve(space)) => Some(space),
+        _ => None,
+    };
     let now = state.now();
     let server = asset_server.clone();
     commands.entity(row).with_children(|parent| {
-        spawn_reserve(parent, &server, reserve_face, reserve_selected, now);
+        spawn_reserve(parent, &server, reserve_faces, reserve_selected, now);
         for (index, face) in faces.into_iter().enumerate() {
             match face {
                 Some(face) => spawn_card(parent, &server, HandButton::Card(index), face, now),
@@ -904,6 +944,37 @@ fn rebuild_hand(
             }
         }
     });
+}
+
+pub fn row_width(cards: usize, spaces: usize) -> f32 {
+    let reserve = spaces as f32 * (CARD_SIZE.x + CARD_GAP) - CARD_GAP + 2.0 * RESERVE_PADDING;
+    reserve + RESERVE_GAP + cards as f32 * (CARD_SIZE.x + CARD_GAP)
+}
+
+pub fn row_scale(row: f32, screen: f32) -> f32 {
+    ((screen - CARDS_LEFT - CARDS_RIGHT) / row).clamp(0.1, 1.0)
+}
+
+fn shrunk_to_the_corner(scale: f32) -> UiTransform {
+    let shift = 50.0 * (1.0 - scale);
+    UiTransform {
+        translation: Val2::percent(shift, shift),
+        scale: Vec2::splat(scale),
+        ..default()
+    }
+}
+
+fn fit_row(
+    hand: Res<Hand>,
+    reserve: Res<Reserve>,
+    camera: Single<&Camera, With<MainCamera>>,
+    mut row: Single<&mut UiTransform, With<CardRow>>,
+) {
+    let Some(screen) = camera.logical_viewport_size() else {
+        return;
+    };
+    let width = row_width(hand.slots.len(), reserve.spaces().len());
+    row.set_if_neq(shrunk_to_the_corner(row_scale(width, screen.x)));
 }
 
 fn track_reveal(
@@ -1004,7 +1075,7 @@ fn refresh_hand_bar(
         match action {
             HandButton::Reroll => set_button_enabled(&mut kit, treasury.gold >= price),
             HandButton::Battle => set_button_enabled(&mut kit, !blocked),
-            HandButton::Card(_) | HandButton::Reserve => {}
+            HandButton::Card(_) | HandButton::Reserve(_) => {}
         }
     }
 }
@@ -1142,8 +1213,8 @@ impl Orders<'_> {
             CardSource::Hand(slot_in_hand) => {
                 self.plays.write(PlayCard { slot_in_hand, lot });
             }
-            CardSource::Reserve => {
-                self.reserved.write(PlayReserved { lot });
+            CardSource::Reserve(space) => {
+                self.reserved.write(PlayReserved { space, lot });
             }
         }
     }
@@ -1201,9 +1272,9 @@ fn press_hand_button(
                 );
             }
         }
-        HandButton::Reserve => {
+        HandButton::Reserve(space) => {
             press_card(
-                CardSource::Reserve,
+                CardSource::Reserve(space),
                 &state,
                 &mut selection,
                 &mut discard,
@@ -1233,8 +1304,14 @@ fn press_card(
     match click {
         CardClick::Select => selection.0 = Some(source),
         CardClick::Deselect => {}
-        CardClick::Stash(slot_in_hand) => {
-            orders.stashes.write(StashCard { slot_in_hand });
+        CardClick::Stash {
+            slot_in_hand,
+            space,
+        } => {
+            orders.stashes.write(StashCard {
+                slot_in_hand,
+                space,
+            });
         }
         CardClick::Play => {
             let needs_discard = state.card(source).is_some_and(|card| {
@@ -1377,9 +1454,36 @@ fn run_reserve_demo(
     }
     *hand = Hand::dealt(RESERVE_DEMO_HAND.to_vec());
     *reveal = HandReveal::settled(&hand);
-    reserve.0 = Some(RESERVE_DEMO_CARD);
+    *reserve = Reserve::holding(&[Some(RESERVE_DEMO_CARD)]);
     treasury.gold = DEMO_GOLD;
     selection.0 = Some(CardSource::Hand(1));
+}
+
+const FULL_HAND_DEMO: [CardId; 6] = [
+    CardId::Archery,
+    CardId::Tower,
+    CardId::Monastery,
+    CardId::WarCry,
+    CardId::Banner,
+    CardId::MartyrLegion,
+];
+const FULL_RESERVE_DEMO: [Option<CardId>; 2] = [Some(CardId::Forge), Some(CardId::Explosion)];
+
+fn run_full_hand_demo(
+    mut frame: Local<u32>,
+    mut hand: ResMut<Hand>,
+    mut reserve: ResMut<Reserve>,
+    mut treasury: ResMut<Treasury>,
+    mut reveal: ResMut<HandReveal>,
+) {
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    *hand = Hand::dealt(FULL_HAND_DEMO.to_vec());
+    *reveal = HandReveal::settled(&hand);
+    *reserve = Reserve::holding(&FULL_RESERVE_DEMO);
+    treasury.gold = DEMO_GOLD;
 }
 
 #[cfg(test)]
@@ -1387,6 +1491,17 @@ mod tests {
     use super::*;
     use crate::cards::catalog;
     use std::path::Path;
+
+    #[test]
+    fn the_row_shrinks_only_when_it_would_cover_the_buttons() {
+        assert_eq!(row_scale(row_width(3, 1), 1280.0), 1.0);
+        assert_eq!(row_scale(row_width(3, 2), 1280.0), 1.0);
+        let full = row_width(6, 2);
+        let scale = row_scale(full, 1280.0);
+        assert!(scale > 0.7 && scale < 1.0, "{scale}");
+        assert!(CARDS_RIGHT + full * scale + BUTTONS_LEFT + BUTTON_SIZE.x < 1280.0);
+        assert_eq!(row_scale(full, 1920.0), 1.0);
+    }
 
     #[test]
     fn hovering_a_face_down_card_peeks_at_nothing() {
@@ -1539,7 +1654,7 @@ mod tests {
         assert!(!stale_selection(Some(CardSource::Hand(0)), &hand));
         assert!(stale_selection(Some(CardSource::Hand(1)), &hand));
         assert!(stale_selection(Some(CardSource::Hand(4)), &hand));
-        assert!(!stale_selection(Some(CardSource::Reserve), &hand));
+        assert!(!stale_selection(Some(CardSource::Reserve(0)), &hand));
         assert!(!stale_selection(None, &hand));
     }
 
@@ -1566,30 +1681,38 @@ mod tests {
         let selected = Some(CardSource::Hand(2));
         for held in [None, TOWER, CHEST, UNPAID] {
             assert_eq!(
-                card_click(CardSource::Reserve, held, selected),
-                CardClick::Stash(2)
+                card_click(CardSource::Reserve(1), held, selected),
+                CardClick::Stash {
+                    slot_in_hand: 2,
+                    space: 1
+                }
             );
         }
     }
 
     #[test]
     fn clicking_a_hand_card_with_the_reserve_selected_stashes_it() {
-        let reserve = Some(CardSource::Reserve);
+        let reserve = Some(CardSource::Reserve(1));
         for clicked in [TOWER, CHEST, UNPAID] {
             assert_eq!(
                 card_click(CardSource::Hand(1), clicked, reserve),
-                CardClick::Stash(1)
+                CardClick::Stash {
+                    slot_in_hand: 1,
+                    space: 1
+                }
             );
         }
     }
 
     #[test]
     fn clicking_the_reserve_selects_it_and_a_second_click_plays_or_lets_go() {
-        let reserve = CardSource::Reserve;
+        let reserve = CardSource::Reserve(0);
         for held in [None, TOWER, CHEST, UNPAID] {
             assert_eq!(card_click(reserve, held, None), CardClick::Select);
         }
         assert_eq!(card_click(reserve, CHEST, Some(reserve)), CardClick::Play);
+        let other = Some(CardSource::Reserve(1));
+        assert_eq!(card_click(reserve, CHEST, other), CardClick::Select);
         for held in [None, TOWER, UNPAID] {
             assert_eq!(
                 card_click(reserve, held, Some(reserve)),
