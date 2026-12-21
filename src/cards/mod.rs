@@ -92,10 +92,11 @@ pub enum CardId {
     Bastille,
     Citadel,
     HolyBulwark,
+    WarDrums,
 }
 
 impl CardId {
-    pub const COUNT: usize = 52;
+    pub const COUNT: usize = 53;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -173,6 +174,7 @@ impl CardKind {
                 Ingredient::Construction(_) => CardType::Construction,
                 Ingredient::Upgrade(_) => CardType::Upgrade,
                 Ingredient::Decree(_) => CardType::Decree,
+                Ingredient::Power(_) => CardType::Power,
             },
         }
     }
@@ -759,7 +761,7 @@ mod tests {
         assert_eq!(count(CardType::Construction), 15);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 2);
-        assert_eq!(count(CardType::Upgrade), 15);
+        assert_eq!(count(CardType::Upgrade), 16);
         assert_eq!(count(CardType::Decree), 15);
         let legendaries = catalog()
             .iter()

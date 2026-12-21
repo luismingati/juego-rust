@@ -5,7 +5,7 @@ use crate::board::levels::specialization_options;
 use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::hand::{CardPlayed, Hand};
-use crate::cards::{CardDef, CardId, catalog};
+use crate::cards::{CardCollection, CardDef, CardId, catalog};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::meta::profile::Profile;
@@ -36,6 +36,7 @@ pub enum Fusion {
     Bastille,
     Citadel,
     HolyBulwark,
+    WarDrums,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -43,6 +44,7 @@ pub enum Ingredient {
     Construction(ConstructionKind),
     Upgrade(UpgradeKind),
     Decree(Decree),
+    Power(CardId),
 }
 
 impl Ingredient {
@@ -51,6 +53,7 @@ impl Ingredient {
             Self::Construction(kind) => kind.name(),
             Self::Upgrade(kind) => kind.name(),
             Self::Decree(decree) => decree.name(),
+            Self::Power(card) => card.def().name,
         }
     }
 
@@ -59,6 +62,7 @@ impl Ingredient {
             Self::Construction(kind) => def.id.building() == Some(kind),
             Self::Upgrade(kind) => def.id.upgrade() == Some(kind),
             Self::Decree(decree) => def.id == decree.card(),
+            Self::Power(card) => def.id == card,
         };
         catalog()
             .iter()
@@ -160,10 +164,19 @@ pub static RECIPES: [Recipe; Fusion::COUNT] = [
         ],
         transformed: Ingredient::Upgrade(UpgradeKind::Sanctuary),
     },
+    Recipe {
+        fusion: Fusion::WarDrums,
+        legendary: CardId::WarDrums,
+        ingredients: &[
+            Ingredient::Upgrade(UpgradeKind::Banner),
+            Ingredient::Power(CardId::WarCry),
+        ],
+        transformed: Ingredient::Upgrade(UpgradeKind::Banner),
+    },
 ];
 
 impl Fusion {
-    pub const COUNT: usize = 9;
+    pub const COUNT: usize = 10;
     pub const ALL: [Fusion; Self::COUNT] = [
         Self::MartyrLegion,
         Self::EternalRain,
@@ -174,6 +187,7 @@ impl Fusion {
         Self::Bastille,
         Self::Citadel,
         Self::HolyBulwark,
+        Self::WarDrums,
     ];
 
     pub fn recipe(self) -> &'static Recipe {
@@ -203,6 +217,7 @@ impl Fusion {
             Self::Bastille => "bastille",
             Self::Citadel => "citadel",
             Self::HolyBulwark => "holy_bulwark",
+            Self::WarDrums => "war_drums",
         }
     }
 
@@ -227,22 +242,33 @@ fn lot_holds(content: Option<LotContent>, ingredient: Ingredient) -> bool {
     }
 }
 
-pub fn ingredient_present(ingredient: Ingredient, board: &Board, decrees: &Decrees) -> bool {
+pub fn ingredient_present(
+    ingredient: Ingredient,
+    board: &Board,
+    decrees: &Decrees,
+    powers: &CardCollection,
+) -> bool {
     match ingredient {
         Ingredient::Decree(decree) => decrees.has(decree),
+        Ingredient::Power(card) => powers.power_slot_of(card).is_some(),
         _ => board
             .lots()
             .any(|lot| lot_holds(board.content(lot), ingredient)),
     }
 }
 
-pub fn missing_ingredients(fusion: Fusion, board: &Board, decrees: &Decrees) -> Vec<Ingredient> {
+pub fn missing_ingredients(
+    fusion: Fusion,
+    board: &Board,
+    decrees: &Decrees,
+    powers: &CardCollection,
+) -> Vec<Ingredient> {
     fusion
         .recipe()
         .ingredients
         .iter()
         .copied()
-        .filter(|ingredient| !ingredient_present(*ingredient, board, decrees))
+        .filter(|ingredient| !ingredient_present(*ingredient, board, decrees, powers))
         .collect()
 }
 
@@ -252,10 +278,14 @@ pub struct FusionProgress {
     pub one_away: Vec<(Fusion, Ingredient)>,
 }
 
-pub fn fusion_progress(board: &Board, decrees: &Decrees) -> FusionProgress {
+pub fn fusion_progress(
+    board: &Board,
+    decrees: &Decrees,
+    powers: &CardCollection,
+) -> FusionProgress {
     let mut progress = FusionProgress::default();
     for fusion in Fusion::ALL {
-        match missing_ingredients(fusion, board, decrees).as_slice() {
+        match missing_ingredients(fusion, board, decrees, powers).as_slice() {
             [] => progress.complete.push(fusion),
             [missing] => progress.one_away.push((fusion, *missing)),
             _ => {}
@@ -392,9 +422,99 @@ mod tests {
         Decrees::with(&[Decree::ExplosiveDeath])
     }
 
+    fn holding(powers: &[CardId]) -> CardCollection {
+        let mut collection = CardCollection::default();
+        for power in powers {
+            collection.take_power(*power, 4);
+        }
+        collection
+    }
+
     #[test]
-    fn the_table_holds_the_nine_recipes_each_with_its_own_legendary() {
-        assert_eq!(Fusion::ALL.len(), 9);
+    fn a_power_is_an_ingredient_only_while_it_holds_a_power_slot() {
+        let war_cry = Ingredient::Power(CardId::WarCry);
+        let board = Board::starting();
+        let decrees = Decrees::default();
+        assert_eq!(war_cry.card(), CardId::WarCry);
+        assert_eq!(war_cry.name(), "Grito de guerra");
+        assert!(!ingredient_present(
+            war_cry,
+            &board,
+            &decrees,
+            &holding(&[])
+        ));
+        assert!(!ingredient_present(
+            war_cry,
+            &board,
+            &decrees,
+            &holding(&[CardId::ArrowRain])
+        ));
+        assert!(ingredient_present(
+            war_cry,
+            &board,
+            &decrees,
+            &holding(&[CardId::ArrowRain, CardId::WarCry])
+        ));
+    }
+
+    #[test]
+    fn the_war_drums_miss_the_power_or_the_banner_until_both_are_held() {
+        let drums = Fusion::WarDrums;
+        let decrees = Decrees::default();
+        let mut bannered = Board::starting();
+        bannered.place_upgrade(Lot::new(0, 0), UpgradeKind::Banner);
+        let banner = Ingredient::Upgrade(UpgradeKind::Banner);
+        let war_cry = Ingredient::Power(CardId::WarCry);
+        assert_eq!(
+            missing_ingredients(drums, &Board::starting(), &decrees, &holding(&[])),
+            vec![banner, war_cry]
+        );
+        assert_eq!(
+            missing_ingredients(drums, &bannered, &decrees, &holding(&[])),
+            vec![war_cry]
+        );
+        assert_eq!(
+            missing_ingredients(
+                drums,
+                &Board::starting(),
+                &decrees,
+                &holding(&[CardId::WarCry])
+            ),
+            vec![banner]
+        );
+        let waiting = fusion_progress(&bannered, &decrees, &holding(&[CardId::Wildfire]));
+        assert!(waiting.one_away.contains(&(drums, war_cry)));
+        assert!(!waiting.complete.contains(&drums));
+        let complete = fusion_progress(&bannered, &decrees, &holding(&[CardId::WarCry]));
+        assert!(complete.complete.contains(&drums));
+        assert_eq!(transformable_lots(drums, &bannered), vec![Lot::new(0, 0)]);
+    }
+
+    #[test]
+    fn a_power_card_hints_at_its_fusion_like_the_other_ingredients() {
+        let mut bannered = Board::starting();
+        bannered.place_upgrade(Lot::new(0, 0), UpgradeKind::Banner);
+        let progress = fusion_progress(&bannered, &Decrees::default(), &holding(&[]));
+        let record = FusionRecord::default();
+        assert_eq!(
+            fusion_hint(CardId::WarCry, &progress, &[], &record),
+            Some(FusionHint::Glow)
+        );
+        assert_eq!(fusion_hint(CardId::Wildfire, &progress, &[], &record), None);
+        assert_eq!(
+            fusion_hint(
+                CardId::WarCry,
+                &FusionProgress::default(),
+                &[Fusion::WarDrums],
+                &record
+            ),
+            Some(FusionHint::CombinesWith(Fusion::WarDrums))
+        );
+    }
+
+    #[test]
+    fn the_table_holds_the_ten_recipes_each_with_its_own_legendary() {
+        assert_eq!(Fusion::ALL.len(), 10);
         for fusion in Fusion::ALL {
             let recipe = fusion.recipe();
             assert_eq!(recipe.fusion, fusion);
@@ -479,9 +599,13 @@ mod tests {
 
     #[test]
     fn a_graveyard_with_explosive_death_completes_the_martyr_legion() {
-        let progress = fusion_progress(&legion_board(), &explosive());
+        let progress = fusion_progress(&legion_board(), &explosive(), &CardCollection::default());
         assert_eq!(progress.complete, vec![Fusion::MartyrLegion]);
-        let without_decree = fusion_progress(&legion_board(), &Decrees::default());
+        let without_decree = fusion_progress(
+            &legion_board(),
+            &Decrees::default(),
+            &CardCollection::default(),
+        );
         assert!(without_decree.complete.is_empty());
         assert!(without_decree.one_away.contains(&(
             Fusion::MartyrLegion,
@@ -495,7 +619,7 @@ mod tests {
             let mut board = Board::new(UVec2::new(3, 3));
             board.place_upgrade(Lot::new(0, 0), UpgradeKind::Lighthouse);
             board.place(Lot::new(1, 1), construction);
-            fusion_progress(&board, &Decrees::default())
+            fusion_progress(&board, &Decrees::default(), &CardCollection::default())
         };
         let archery = ConstructionKind::Archery;
         let rain = Fusion::EternalRain;
@@ -523,11 +647,11 @@ mod tests {
         );
         let usury = Decrees::with(&[Decree::Usury]);
         assert!(
-            fusion_progress(&board, &usury)
+            fusion_progress(&board, &usury, &CardCollection::default())
                 .complete
                 .contains(&Fusion::KingsTreasure)
         );
-        let progress = fusion_progress(&board, &Decrees::default());
+        let progress = fusion_progress(&board, &Decrees::default(), &CardCollection::default());
         assert!(
             progress
                 .one_away
@@ -537,7 +661,11 @@ mod tests {
 
     #[test]
     fn fusions_two_ingredients_away_are_neither_complete_nor_one_away() {
-        let progress = fusion_progress(&Board::new(UVec2::new(3, 3)), &Decrees::default());
+        let progress = fusion_progress(
+            &Board::new(UVec2::new(3, 3)),
+            &Decrees::default(),
+            &CardCollection::default(),
+        );
         assert!(progress.complete.is_empty());
         assert!(
             progress
@@ -568,9 +696,14 @@ mod tests {
         assert!(!ingredient_present(
             Ingredient::Upgrade(UpgradeKind::Graveyard),
             &board,
-            &explosive()
+            &explosive(),
+            &CardCollection::default()
         ));
-        assert!(fusion_progress(&board, &explosive()).complete.is_empty());
+        assert!(
+            fusion_progress(&board, &explosive(), &CardCollection::default())
+                .complete
+                .is_empty()
+        );
         assert!(transformable_lots(Fusion::MartyrLegion, &board).is_empty());
     }
 
@@ -651,7 +784,11 @@ mod tests {
     }
 
     fn legion_one_away() -> FusionProgress {
-        fusion_progress(&legion_board(), &Decrees::default())
+        fusion_progress(
+            &legion_board(),
+            &Decrees::default(),
+            &CardCollection::default(),
+        )
     }
 
     #[test]
@@ -667,7 +804,11 @@ mod tests {
 
     #[test]
     fn nothing_glows_when_two_ingredients_are_missing() {
-        let progress = fusion_progress(&Board::new(UVec2::new(3, 3)), &Decrees::default());
+        let progress = fusion_progress(
+            &Board::new(UVec2::new(3, 3)),
+            &Decrees::default(),
+            &CardCollection::default(),
+        );
         let record = FusionRecord::default();
         for card in [
             CardId::ExplosiveDeath,
@@ -719,7 +860,7 @@ mod tests {
             Lot::new(0, 0),
             Construction::specialized(ConstructionKind::Lancery, Specialization::Charge),
         );
-        let progress = fusion_progress(&board, &Decrees::default());
+        let progress = fusion_progress(&board, &Decrees::default(), &CardCollection::default());
         let record = FusionRecord::default();
         assert_eq!(
             fusion_hint(CardId::Banner, &progress, &[], &record),
@@ -753,7 +894,9 @@ mod tests {
         use crate::board::influence::UpgradeBoost;
         use crate::board::squads::SquadMember;
         use crate::cards::HAND_SIZE;
+        use crate::cards::effects::PlayerCards;
         use crate::cards::hand::{Hand, PlayCard, RerollHand};
+        use crate::cards::powers::{ReplacePower, WarCryBuff};
         use crate::core::sim::Sim;
         use crate::economy::Treasury;
         use crate::game::Scenario;
@@ -988,6 +1131,16 @@ mod tests {
                     Ingredient::Decree(decree) => {
                         sim.world_mut().resource_mut::<Decrees>().enact(decree);
                     }
+                    Ingredient::Power(card) => {
+                        let slots = sim
+                            .resource::<crate::core::balance::Balance>()
+                            .cards
+                            .max_power_slots;
+                        sim.world_mut()
+                            .resource_mut::<PlayerCards>()
+                            .collection
+                            .take_power(card, slots);
+                    }
                 }
             }
             sim.step();
@@ -1002,11 +1155,12 @@ mod tests {
                 .collect()
         }
 
-        const NEW_FUSIONS: [Fusion; 4] = [
+        const NEW_FUSIONS: [Fusion; 5] = [
             Fusion::HorizonSpears,
             Fusion::Bastille,
             Fusion::Citadel,
             Fusion::HolyBulwark,
+            Fusion::WarDrums,
         ];
 
         #[test]
@@ -1057,7 +1211,7 @@ mod tests {
             let board = sim.resource::<Board>();
             let decrees = sim.resource::<Decrees>();
             assert!(
-                fusion_progress(&board, &decrees)
+                fusion_progress(&board, &decrees, &CardCollection::default())
                     .complete
                     .contains(&Fusion::HorizonSpears)
             );
@@ -1187,6 +1341,208 @@ mod tests {
             assert!(!inside.is_empty() && !outside.is_empty());
             assert!(inside.into_iter().all(|free| free));
             assert!(outside.into_iter().all(|free| !free));
+        }
+
+        const ROW_LOT: Lot = Lot::new(1, 0);
+
+        fn power_slots(sim: &Sim) -> Vec<(CardId, u32)> {
+            sim.resource::<PlayerCards>()
+                .collection
+                .powers()
+                .iter()
+                .map(|slot| (slot.card, slot.uses_per_round))
+                .collect()
+        }
+
+        fn drummed(sim: &mut Sim, lot: Lot) -> Vec<bool> {
+            squad_of(sim, lot)
+                .into_iter()
+                .filter(|troop| sim.is_alive(*troop))
+                .map(|troop| sim.has::<WarCryBuff>(troop))
+                .collect()
+        }
+
+        fn fortify_everyone(sim: &mut Sim) {
+            let units: Vec<Entity> = sim
+                .world_mut()
+                .query_filtered::<Entity, With<Health>>()
+                .iter(sim.world())
+                .collect();
+            for unit in units {
+                sim.edit::<Health>(unit, |health| {
+                    health.max = 1_000_000.0;
+                    health.current = 1_000_000.0;
+                });
+            }
+        }
+
+        #[test]
+        fn a_banner_and_the_war_cry_in_a_power_slot_bring_the_war_drums() {
+            let mut sim = planning(0.0);
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .place_upgrade(INGREDIENT_LOT, UpgradeKind::Banner);
+            next_planning(&mut sim);
+            assert_eq!(hand(&sim).legendary(), None);
+            give_hand(&mut sim, &[CardId::WarCry, CardId::WarCry]);
+            play(&mut sim, 0, None);
+            play(&mut sim, 1, None);
+            let slots = power_slots(&sim);
+            assert_eq!(slots, [(CardId::WarCry, 2)]);
+            assert_eq!(hand(&sim).legendary(), None);
+            next_planning(&mut sim);
+            sim.step();
+            assert_eq!(hand(&sim).card(HAND_SIZE), Some(CardId::WarDrums));
+            assert!(sim.resource::<Profile>().discovered(Fusion::WarDrums));
+            let board = sim.resource::<Board>();
+            assert_eq!(
+                crate::ui::hand_view::valid_lots(CardId::WarDrums, &board),
+                vec![INGREDIENT_LOT]
+            );
+            play(&mut sim, HAND_SIZE, Some(INGREDIENT_LOT));
+            assert_eq!(
+                sim.resource::<Board>().legendary(INGREDIENT_LOT),
+                Some(Fusion::WarDrums)
+            );
+            assert_eq!(power_slots(&sim), slots);
+            assert!(
+                sim.resource::<FusionRecord>()
+                    .status(Fusion::WarDrums)
+                    .played
+            );
+            next_planning(&mut sim);
+            assert_eq!(hand(&sim).legendary(), None);
+            assert_eq!(power_slots(&sim), slots);
+        }
+
+        #[test]
+        fn the_offered_war_drums_stay_in_the_hand_after_the_power_is_discarded() {
+            let mut sim = planning(0.0);
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .place_upgrade(INGREDIENT_LOT, UpgradeKind::Banner);
+            let slots = sim
+                .resource::<crate::core::balance::Balance>()
+                .cards
+                .max_power_slots;
+            {
+                let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
+                for power in [
+                    CardId::WarCry,
+                    CardId::ArrowRain,
+                    CardId::DivineHeal,
+                    CardId::Wildfire,
+                ] {
+                    cards.collection.take_power(power, slots);
+                }
+            }
+            next_planning(&mut sim);
+            assert_eq!(hand(&sim).card(HAND_SIZE), Some(CardId::WarDrums));
+            sim.world_mut().resource_mut::<Hand>().slots[0] = Some(CardId::Explosion);
+            send(
+                &mut sim,
+                ReplacePower {
+                    slot_in_hand: 0,
+                    discard: 0,
+                },
+            );
+            assert_eq!(power_slots(&sim)[0].0, CardId::Explosion);
+            assert_eq!(hand(&sim).legendary(), Some(CardId::WarDrums));
+            send(&mut sim, RerollHand);
+            assert_eq!(hand(&sim).legendary(), Some(CardId::WarDrums));
+            play(&mut sim, HAND_SIZE, Some(INGREDIENT_LOT));
+            assert_eq!(
+                sim.resource::<Board>().legendary(INGREDIENT_LOT),
+                Some(Fusion::WarDrums)
+            );
+        }
+
+        #[test]
+        fn the_war_drums_are_not_offered_again_once_the_power_is_gone() {
+            let mut sim = planning(1.0);
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .place_upgrade(INGREDIENT_LOT, UpgradeKind::Banner);
+            let slots = sim
+                .resource::<crate::core::balance::Balance>()
+                .cards
+                .max_power_slots;
+            sim.world_mut()
+                .resource_mut::<PlayerCards>()
+                .collection
+                .take_power(CardId::WarCry, slots);
+            next_planning(&mut sim);
+            assert_eq!(hand(&sim).legendary(), Some(CardId::WarDrums));
+            sim.world_mut()
+                .resource_mut::<PlayerCards>()
+                .collection
+                .replace_power(0, CardId::Explosion);
+            next_planning(&mut sim);
+            assert_eq!(hand(&sim).legendary(), None);
+        }
+
+        #[test]
+        fn the_row_of_the_war_drums_fights_under_the_war_cry_from_the_cry_to_the_end() {
+            use crate::units::battle_cry::{BattleStage, HoldBattleCry};
+            let mut sim = transformed(Fusion::WarDrums);
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .place(ROW_LOT, Construction::new(ConstructionKind::Barracks));
+            sim.world_mut().insert_resource(HoldBattleCry);
+            start_battle(&mut sim);
+            sim.run_secs(1.0);
+            let center = sim.resource::<Board>().center();
+            let waiting = drummed(&mut sim, ROW_LOT);
+            assert!(!waiting.is_empty());
+            assert!(waiting.into_iter().all(|buffed| !buffed));
+            sim.world_mut().remove_resource::<HoldBattleCry>();
+            fortify_everyone(&mut sim);
+            assert!(sim.run_until(12.0, |sim| { !sim.resource::<BattleStage>().is_forming() }));
+            sim.step();
+            sim.step();
+            for _ in 0..13 {
+                fortify_everyone(&mut sim);
+                sim.run_secs(1.0);
+                assert_eq!(phase(&sim), RunPhase::Battle);
+                let inside = drummed(&mut sim, ROW_LOT);
+                let outside = drummed(&mut sim, center);
+                assert!(!inside.is_empty() && !outside.is_empty());
+                assert!(inside.into_iter().all(|buffed| buffed));
+                assert!(outside.into_iter().all(|buffed| !buffed));
+            }
+        }
+
+        #[test]
+        fn casting_the_war_cry_does_not_cut_the_drums_short() {
+            use crate::cards::powers::UsePower;
+            let mut sim = transformed(Fusion::WarDrums);
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .place(ROW_LOT, Construction::new(ConstructionKind::Barracks));
+            start_battle(&mut sim);
+            let center = sim.resource::<Board>().center();
+            assert!(sim.run_until(12.0, |sim| {
+                drummed(sim, ROW_LOT).into_iter().any(|buffed| buffed)
+            }));
+            fortify_everyone(&mut sim);
+            send(
+                &mut sim,
+                UsePower {
+                    slot: 0,
+                    target: None,
+                },
+            );
+            assert!(drummed(&mut sim, center).into_iter().all(|buffed| buffed));
+            for _ in 0..12 {
+                fortify_everyone(&mut sim);
+                sim.run_secs(1.0);
+            }
+            assert_eq!(phase(&sim), RunPhase::Battle);
+            let inside = drummed(&mut sim, ROW_LOT);
+            let outside = drummed(&mut sim, center);
+            assert!(!inside.is_empty() && !outside.is_empty());
+            assert!(inside.into_iter().all(|buffed| buffed));
+            assert!(outside.into_iter().all(|buffed| !buffed));
         }
 
         #[test]

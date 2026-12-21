@@ -133,6 +133,17 @@ impl WarCryBuff {
             speed_factor: 1.0 + values.secondary,
         }
     }
+
+    pub fn lasting(values: EffectValues) -> Self {
+        Self {
+            remaining: f32::INFINITY,
+            ..Self::from_values(values)
+        }
+    }
+
+    pub fn wears_off(self) -> bool {
+        self.remaining.is_finite()
+    }
 }
 
 pub fn damage_factor(buff: Option<&WarCryBuff>) -> f32 {
@@ -469,6 +480,18 @@ mod tests {
         assert!((damage_factor(Some(&buff)) - 1.3).abs() < 1e-6);
         assert!((speed_factor(Some(&buff)) - 1.3).abs() < 1e-6);
         assert_eq!(buff.remaining, 10.0);
+    }
+
+    #[test]
+    fn a_lasting_war_cry_has_the_same_factors_and_never_wears_off() {
+        let values = CardId::WarCry.def().values;
+        let cast = WarCryBuff::from_values(values);
+        let lasting = WarCryBuff::lasting(values);
+        assert_eq!(lasting.damage_factor, cast.damage_factor);
+        assert_eq!(lasting.speed_factor, cast.speed_factor);
+        assert!(cast.wears_off());
+        assert!(!lasting.wears_off());
+        assert!(remaining_after(lasting.remaining, 1_000.0) > 0.0);
     }
 
     #[test]

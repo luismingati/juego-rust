@@ -441,4 +441,10 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Baluarte sagrado",
         "O Escudo das tropas na Coluna do Santuário não tem limite",
     ),
+    legendary(
+        CardId::WarDrums,
+        Fusion::WarDrums,
+        "Tambores de guerra",
+        "As tropas na Linha do Estandarte lutam a Batalha inteira sob o Grito de guerra",
+    ),
 ];

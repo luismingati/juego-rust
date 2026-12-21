@@ -317,12 +317,13 @@ mod tests {
         let discovered = [
             Fusion::HorizonSpears,
             Fusion::Bastille,
+            Fusion::WarDrums,
             Fusion::Citadel,
             Fusion::HolyBulwark,
         ];
         let profile = parse(line);
         assert_eq!(profile.discovered_fusions, discovered);
-        assert!(serialize(&profile).contains(line.replace(",war_drums", "").trim_end()));
+        assert!(serialize(&profile).contains(line.trim_end()));
         assert_eq!(parse(&serialize(&profile)), profile);
     }
 

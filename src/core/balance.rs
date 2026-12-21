@@ -141,7 +141,8 @@ impl CardPrices {
             | CardId::HorizonSpears
             | CardId::Bastille
             | CardId::Citadel
-            | CardId::HolyBulwark => self.legendary,
+            | CardId::HolyBulwark
+            | CardId::WarDrums => self.legendary,
         }
     }
 }
