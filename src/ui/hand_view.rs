@@ -26,6 +26,7 @@ use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
+use crate::rounds::trait_choice::TraitChoice;
 use crate::rounds::{PauseState, RunPhase, StartBattle};
 use crate::ui::decrees_view::decree_art;
 use crate::ui::hand_reveal::{
@@ -987,6 +988,7 @@ fn refresh_hand_bar(
     loadout: Res<RunLoadout>,
     hand: Res<Hand>,
     board: Res<Board>,
+    trait_choice: Res<TraitChoice>,
     decree_choice: Res<DecreeChoice>,
     treasury: Res<Treasury>,
     mut bar: Single<&mut Node, With<HandBar>>,
@@ -997,7 +999,7 @@ fn refresh_hand_bar(
     set_display(&mut bar, *phase.get() == RunPhase::Planning);
     let price = hand.reroll_price(&balance, &loadout);
     set_text(&mut label, reroll_label(price));
-    let pending = pending_decision(&board, &decree_choice);
+    let pending = pending_decision(&board, &trait_choice, &decree_choice);
     let blocked = pending.is_some();
     set_text(&mut hint, hand_hint(pending));
     for (action, mut kit) in &mut buttons {
@@ -1498,6 +1500,10 @@ mod tests {
     #[test]
     fn hint_asks_for_the_pending_choice_when_battle_is_blocked() {
         assert_eq!(hand_hint(None), CANCEL_HINT);
+        assert_eq!(
+            hand_hint(Some(PendingDecision::Trait)),
+            "Escolha o Traço antes de batalhar"
+        );
         assert_eq!(
             hand_hint(Some(PendingDecision::Decree)),
             "Escolha o Decreto antes de batalhar"
