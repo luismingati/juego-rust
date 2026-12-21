@@ -34,10 +34,11 @@ pub enum Decree {
     MercyBlow,
     Mercenaries,
     Pay,
+    GreatWork,
 }
 
 impl Decree {
-    pub const COUNT: usize = 14;
+    pub const COUNT: usize = 15;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -53,6 +54,7 @@ impl Decree {
         Self::MercyBlow,
         Self::Mercenaries,
         Self::Pay,
+        Self::GreatWork,
     ];
 
     pub fn card(self) -> CardId {
@@ -71,6 +73,7 @@ impl Decree {
             Self::MercyBlow => CardId::MercyBlow,
             Self::Mercenaries => CardId::Mercenaries,
             Self::Pay => CardId::Pay,
+            Self::GreatWork => CardId::GreatWork,
         }
     }
 
@@ -134,6 +137,7 @@ pub struct DecreeBalance {
     pub aegis_shield_cap: f32,
     pub retribution_damage: f32,
     pub retribution_radius: f32,
+    pub great_work_factor: f32,
 }
 
 impl Default for DecreeBalance {
@@ -154,6 +158,7 @@ impl Default for DecreeBalance {
             aegis_shield_cap: 0.5,
             retribution_damage: 1.0,
             retribution_radius: 1.6 * TILE,
+            great_work_factor: 1.5,
         }
     }
 }
@@ -207,6 +212,12 @@ pub fn retribution_damage(absorbed: f32, decrees: &Decrees, balance: &DecreeBala
     absorbed * decrees.count(Decree::Retribution) as f32 * balance.retribution_damage
 }
 
+pub fn great_work_factor(decrees: &Decrees, balance: &DecreeBalance) -> f32 {
+    balance
+        .great_work_factor
+        .powi(decrees.count(Decree::GreatWork) as i32)
+}
+
 pub fn decree_dealable(card: CardId) -> bool {
     Decree::of_card(card).is_some()
 }
@@ -249,6 +260,17 @@ mod tests {
             assert_eq!(Decree::of_card(decree.card()), Some(decree));
         }
         assert_eq!(Decree::of_card(CardId::Barracks), None);
+    }
+
+    #[test]
+    fn copies_of_the_great_work_multiply_each_other() {
+        let factor = |copies: usize| {
+            great_work_factor(&Decrees::with(&vec![Decree::GreatWork; copies]), &balance())
+        };
+        assert_eq!(factor(0), 1.0);
+        assert_eq!(factor(1), 1.5);
+        assert_eq!(factor(2), 2.25);
+        assert!((factor(6) - 11.390625).abs() < 1e-4);
     }
 
     #[test]

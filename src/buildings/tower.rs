@@ -26,6 +26,9 @@ pub struct TowerGun {
     pub center: Vec2,
 }
 
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Barrage;
+
 const MUZZLE_HEIGHT: f32 = 1.5 * TILE;
 
 pub fn target_priority(role: Role) -> u8 {
@@ -51,6 +54,18 @@ pub fn tower_target(
             )
         })
         .map(|(entity, pos, _)| (entity, pos))
+}
+
+pub fn barrage_targets(
+    from: Vec2,
+    range: f32,
+    candidates: impl IntoIterator<Item = (Entity, Vec2, Role)>,
+) -> Vec<(Entity, Vec2)> {
+    candidates
+        .into_iter()
+        .filter(|(_, pos, _)| in_range(from, *pos, range))
+        .map(|(entity, pos, _)| (entity, pos))
+        .collect()
 }
 
 pub fn tower_center(footprint: &Footprint) -> Vec2 {
@@ -82,11 +97,12 @@ fn fire_towers(
         &TowerGun,
         &mut AttackCooldown,
         Option<&UpgradeBoost>,
+        Has<Barrage>,
     )>,
     spatial: Res<SpatialGrid>,
     units: Query<(Entity, &Team, &Transform, &Health, Option<&Role>), With<Unit>>,
 ) {
-    for (tower, team, gun, mut cooldown, boost) in &mut towers {
+    for (tower, team, gun, mut cooldown, boost, barrage) in &mut towers {
         let stats = boosted_tower(balance.tower_attack, boost);
         if cooldown.0 > 0.0 || stats.damage <= 0.0 {
             continue;
@@ -104,23 +120,29 @@ fn fire_towers(
                     role.copied().unwrap_or_default(),
                 )
             });
-        let Some((target, target_pos)) = tower_target(center, stats.range, enemies) else {
-            continue;
+        let targets = match barrage {
+            true => barrage_targets(center, stats.range, enemies),
+            false => Vec::from_iter(tower_target(center, stats.range, enemies)),
         };
+        if targets.is_empty() {
+            continue;
+        }
         cooldown.0 = stats.attack_interval;
         let muzzle = center + Vec2::Y * MUZZLE_HEIGHT;
-        commands.spawn((
-            Name::new("TowerArrow"),
-            Projectile {
-                shooter: tower,
-                target,
-                damage: stats.damage,
-                speed: balance.arrow_speed,
-                faction: Faction::Blue,
-                heading: (target_pos - muzzle).normalize_or(Vec2::X),
-            },
-            Transform::from_translation(muzzle.extend(0.0)),
-        ));
+        for (target, target_pos) in targets {
+            commands.spawn((
+                Name::new("TowerArrow"),
+                Projectile {
+                    shooter: tower,
+                    target,
+                    damage: stats.damage,
+                    speed: balance.arrow_speed,
+                    faction: Faction::Blue,
+                    heading: (target_pos - muzzle).normalize_or(Vec2::X),
+                },
+                Transform::from_translation(muzzle.extend(0.0)),
+            ));
+        }
     }
 }
 
@@ -195,6 +217,19 @@ mod tests {
             tower_target(Vec2::ZERO, 60.0, candidates).map(|t| t.0),
             Some(entity(2))
         );
+    }
+
+    #[test]
+    fn a_barrage_marks_every_enemy_in_range_at_once() {
+        let entity = |n: u32| Entity::from_raw_u32(n).unwrap();
+        let near = (entity(1), Vec2::new(50.0, 0.0), Role::Common);
+        let runner = (entity(2), Vec2::new(0.0, 90.0), Role::Runner);
+        let far = (entity(3), Vec2::new(500.0, 0.0), Role::Common);
+        assert_eq!(
+            barrage_targets(Vec2::ZERO, 100.0, [near, far, runner]),
+            vec![(near.0, near.1), (runner.0, runner.1)]
+        );
+        assert!(barrage_targets(Vec2::ZERO, 100.0, [far]).is_empty());
     }
 
     #[test]

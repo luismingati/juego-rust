@@ -649,7 +649,7 @@ mod tests {
         let bare = Shield::default();
         let shielded = Shield {
             amount: 20.0,
-            absorbed: 0.0,
+            ..Shield::default()
         };
         assert_eq!(bar_change(&full, &bare, false), BarChange::Keep);
         assert_eq!(bar_change(&hurt, &bare, false), BarChange::Show);
@@ -663,7 +663,7 @@ mod tests {
     fn the_shield_is_a_stretch_at_the_tip_of_the_health_bar() {
         let shielded = Shield {
             amount: 20.0,
-            absorbed: 0.0,
+            ..Shield::default()
         };
         let hurt = Health {
             current: 60.0,

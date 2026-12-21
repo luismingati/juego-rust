@@ -299,6 +299,9 @@ impl Board {
         let Some(i) = self.index(lot) else {
             return false;
         };
+        if self.legendary(lot).is_some() {
+            return false;
+        }
         match &mut self.lots[i] {
             Some(LotContent::Upgrade(placed)) => placed.legendary = Some(fusion),
             Some(LotContent::Construction(construction)) => construction.legendary = Some(fusion),

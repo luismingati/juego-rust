@@ -1,7 +1,10 @@
 use bevy::prelude::*;
 
-use crate::board::Board;
+use crate::board::refinements::houses_affecting;
+use crate::board::specializations::LongSpear;
 use crate::board::squads::SquadMember;
+use crate::board::{Board, BoardBuilding, Lot, Squad, sync_board_buildings};
+use crate::buildings::tower::{Barrage, TowerGun};
 use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 use crate::game::GameSet;
@@ -10,21 +13,31 @@ use crate::units::combat::{
     in_range,
 };
 use crate::units::damage::{DamageOrigin, Defenses, Hit, HitLedger};
-use crate::units::troops::{Nocked, Projectile};
+use crate::units::troops::{Nocked, Projectile, in_sweep, sweep_victims};
 use crate::units::{Faction, Team, Unit};
 
 pub struct LegendariesPlugin;
 
 impl Plugin for LegendariesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(FixedUpdate, equip_legendary_members.before(GameSet::Ai))
-            .add_systems(FixedUpdate, rain_volleys.in_set(CombatStep::Deliver))
-            .add_systems(
-                FixedUpdate,
-                reflect_hits
-                    .in_set(GameSet::Combat)
-                    .after(CombatStep::Apply),
-            );
+        app.add_systems(
+            FixedUpdate,
+            (
+                equip_legendary_members,
+                equip_legendary_towers.after(sync_board_buildings),
+            )
+                .before(GameSet::Ai),
+        )
+        .add_systems(
+            FixedUpdate,
+            (rain_volleys, pierce_the_horizon).in_set(CombatStep::Deliver),
+        )
+        .add_systems(
+            FixedUpdate,
+            reflect_hits
+                .in_set(GameSet::Combat)
+                .after(CombatStep::Apply),
+        );
     }
 }
 
@@ -33,6 +46,7 @@ pub struct LegendaryBalance {
     pub rain_arrows: usize,
     pub rain_damage: f32,
     pub fortress_reflect: f32,
+    pub citadel_squads: u32,
 }
 
 impl Default for LegendaryBalance {
@@ -41,6 +55,7 @@ impl Default for LegendaryBalance {
             rain_arrows: 3,
             rain_damage: 0.8,
             fortress_reflect: 0.4,
+            citadel_squads: 2,
         }
     }
 }
@@ -53,6 +68,34 @@ pub struct Volley {
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct Thorns(pub f32);
+
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HorizonSpear;
+
+pub fn horizon_victims(
+    from: Vec2,
+    to: Vec2,
+    swept: f32,
+    half_width: f32,
+    enemies: impl IntoIterator<Item = (Entity, Vec2)>,
+) -> Vec<Entity> {
+    let beyond = enemies
+        .into_iter()
+        .filter(|(_, pos)| !in_sweep(from, to, swept, half_width, *pos));
+    sweep_victims(from, to, f32::INFINITY, half_width, beyond)
+}
+
+pub fn citadel_squad(squad: Squad, board: &Board, lot: Lot, balance: &LegendaryBalance) -> Squad {
+    let in_citadel =
+        houses_affecting(board, lot).any(|(_, house)| house.legendary == Some(Fusion::Citadel));
+    match in_citadel {
+        true => Squad {
+            size: squad.size * balance.citadel_squads,
+            ..squad
+        },
+        false => squad,
+    }
+}
 
 pub fn volley_targets(
     main: Entity,
@@ -93,7 +136,17 @@ pub fn equip_legendary(troop: &mut EntityCommands, fusion: Fusion, balance: &Leg
         Fusion::IronFortress => {
             troop.insert(Thorns(balance.fortress_reflect));
         }
-        Fusion::MartyrLegion | Fusion::Cathedral | Fusion::KingsTreasure => {}
+        Fusion::HorizonSpears => {
+            troop.insert(HorizonSpear);
+        }
+        Fusion::Bastille => {
+            troop.insert(Barrage);
+        }
+        Fusion::MartyrLegion
+        | Fusion::Cathedral
+        | Fusion::KingsTreasure
+        | Fusion::Citadel
+        | Fusion::HolyBulwark => {}
     }
 }
 
@@ -112,6 +165,53 @@ fn equip_legendary_members(
             equip_legendary(&mut troop, fusion, &balance.constructions.legendaries);
         }
     }
+}
+
+fn equip_legendary_towers(
+    mut commands: Commands,
+    balance: Res<Balance>,
+    towers: Query<(Entity, &BoardBuilding), (Added<BoardBuilding>, With<TowerGun>)>,
+) {
+    for (entity, building) in &towers {
+        if let Some(fusion) = building.construction.legendary {
+            let mut tower = commands.entity(entity);
+            equip_legendary(&mut tower, fusion, &balance.constructions.legendaries);
+        }
+    }
+}
+
+fn pierce_the_horizon(
+    balance: Res<Balance>,
+    mut swings: MessageReader<Swing>,
+    spears: Query<(&Team, Option<&LongSpear>), With<HorizonSpear>>,
+    targets: Query<(Entity, &Team, &Transform, &Health), With<Unit>>,
+    mut strikes: MessageWriter<Strike>,
+) {
+    let mut hits = Vec::new();
+    for swing in swings.read() {
+        if attack_style(swing.kind) != AttackStyle::Sweep {
+            continue;
+        }
+        let Ok((team, long_spear)) = spears.get(swing.attacker) else {
+            continue;
+        };
+        let reach = balance.combat(swing.kind).range;
+        let swept = long_spear.map_or(reach, |spear| spear.reach.max(reach));
+        let enemies = targets
+            .iter()
+            .filter(|(entity, other, _, health)| {
+                *entity != swing.target && are_enemies(*team, **other) && !health.is_dead()
+            })
+            .map(|(entity, _, transform, _)| (entity, transform.translation.truncate()));
+        let half_width = balance.lancer_sweep_half_width;
+        let victims = horizon_victims(swing.from, swing.to, swept, half_width, enemies);
+        hits.extend(victims.into_iter().map(|victim| Strike {
+            attacker: swing.attacker,
+            target: victim,
+            damage: swing.damage,
+        }));
+    }
+    strikes.write_batch(hits);
 }
 
 fn rain_volleys(
@@ -234,7 +334,7 @@ mod tests {
 
     fn still_sim() -> Sim {
         Sim::with_balance(|b| {
-            for kind in [UnitKind::Warrior, UnitKind::Archer] {
+            for kind in [UnitKind::Warrior, UnitKind::Archer, UnitKind::Lancer] {
                 b.unit_mut(kind).speed = 0.0;
             }
         })
@@ -358,6 +458,145 @@ mod tests {
             gold_for_a_hunted_enemy_striking(Some(Fusion::IronFortress)),
             plain
         );
+    }
+
+    #[test]
+    fn the_horizon_takes_the_line_past_the_usual_sweep_and_only_ahead() {
+        let swept = (entity(1), Vec2::new(40.0, 0.0));
+        let ahead = (entity(2), Vec2::new(900.0, 10.0));
+        let farther = (entity(3), Vec2::new(5000.0, -10.0));
+        let behind = (entity(4), Vec2::new(-300.0, 0.0));
+        let aside = (entity(5), Vec2::new(900.0, 200.0));
+        assert_eq!(
+            horizon_victims(
+                Vec2::ZERO,
+                Vec2::new(30.0, 0.0),
+                64.0,
+                20.0,
+                [swept, ahead, farther, behind, aside]
+            ),
+            vec![entity(2), entity(3)]
+        );
+    }
+
+    fn line_wounds(fusion: Option<Fusion>, specialization: Option<Specialization>) -> [f32; 4] {
+        let mut sim = still_sim();
+        let lancer = sim.spawn_player(UnitKind::Lancer, IVec2::new(10, 10));
+        enlist(&mut sim, lancer, fusion);
+        if let Some(specialization) = specialization {
+            let balance = sim.resource::<Balance>();
+            let mut commands = sim.world_mut().commands();
+            let mut troop = commands.entity(lancer);
+            crate::board::specializations::equip_specialization(
+                &mut troop,
+                specialization,
+                &balance,
+            );
+            sim.world_mut().flush();
+        }
+        let tiles = [
+            IVec2::new(11, 10),
+            IVec2::new(13, 10),
+            IVec2::new(24, 10),
+            IVec2::new(24, 13),
+        ];
+        let enemies = tiles.map(|tile| {
+            let enemy = sim.spawn_enemy(UnitKind::Warrior, tile);
+            sim.edit::<Health>(enemy, |h| *h = Health::full(10_000.0));
+            enemy
+        });
+        let lost = |sim: &Sim, enemy| 10_000.0 - sim.get::<Health>(enemy).current;
+        assert!(sim.run_until(5.0, |sim| lost(sim, enemies[0]) > 0.0));
+        enemies.map(|enemy| lost(&sim, enemy))
+    }
+
+    #[test]
+    fn a_lancer_of_the_horizon_strikes_the_whole_line_in_the_direction_of_the_blow() {
+        let [blow, second, far, aside] = line_wounds(None, None);
+        assert!(blow > 0.0);
+        assert_eq!([second, far, aside], [0.0, 0.0, 0.0]);
+        let [pierced, second, far, aside] = line_wounds(Some(Fusion::HorizonSpears), None);
+        assert_eq!(pierced, blow);
+        assert_eq!([second, far, aside], [blow, blow, 0.0]);
+    }
+
+    #[test]
+    fn the_horizon_and_the_long_spears_never_strike_the_same_enemy_twice() {
+        let long = Some(Specialization::LongSpears);
+        let [blow, second, far, _] = line_wounds(None, long);
+        assert_eq!([second, far], [blow, 0.0]);
+        let [pierced, second, far, aside] = line_wounds(Some(Fusion::HorizonSpears), long);
+        assert_eq!([pierced, second, far, aside], [blow, blow, blow, 0.0]);
+    }
+
+    fn first_tower_volley(legendary: Option<Fusion>) -> usize {
+        let mut sim = Sim::with_balance(|b| {
+            b.detection_radius = 0.0;
+            b.unit_mut(UnitKind::Warrior).speed = 0.0;
+        });
+        let lot = Lot::new(2, 1);
+        let tower = Construction {
+            legendary,
+            ..Construction::specialized(ConstructionKind::Tower, Specialization::Watchtower)
+        };
+        sim.world_mut().resource_mut::<Board>().place(lot, tower);
+        sim.step();
+        let size = sim.resource::<Board>().size();
+        let base = crate::core::grid::world_to_tile(crate::board::lot_center(size, lot));
+        for offset in [IVec2::new(4, 0), IVec2::new(4, 2), IVec2::new(3, -2)] {
+            sim.spawn_enemy(UnitKind::Warrior, base + offset);
+        }
+        sim.spawn_enemy(UnitKind::Warrior, base + IVec2::new(30, 0));
+        assert!(sim.run_until(3.0, |sim| sim.count::<Projectile>() > 0));
+        sim.count::<Projectile>()
+    }
+
+    #[test]
+    fn the_bastille_shoots_every_enemy_in_range_at_once() {
+        assert_eq!(first_tower_volley(None), 1);
+        assert_eq!(first_tower_volley(Some(Fusion::Bastille)), 3);
+    }
+
+    #[test]
+    fn the_citadel_doubles_the_squads_in_its_area_after_the_other_troop_bonuses() {
+        use crate::board::squads::{fielded_squads, mustered_squad};
+        use crate::cards::decrees::{Decree, Decrees};
+        use crate::meta::loadout::RunLoadout;
+        let inside = Lot::new(1, 1);
+        let outside = Lot::new(0, 2);
+        let house = Lot::new(1, 0);
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place(inside, Construction::new(ConstructionKind::Lancery));
+        board.place(outside, Construction::new(ConstructionKind::Barracks));
+        board.place(house, Construction::at_level(ConstructionKind::House, 3));
+        let decrees = Decrees::with(&[Decree::Recruitment]);
+        let loadout = RunLoadout::default();
+        let mut balance = Balance::default();
+        let size = |board: &Board, lot: Lot, balance: &Balance| {
+            mustered_squad(board, lot, &decrees, &loadout, 0, balance).map(|squad| squad.size)
+        };
+        assert_eq!(size(&board, inside, &balance), Some(7));
+        assert_eq!(size(&board, outside, &balance), Some(4));
+        assert!(board.transform(house, Fusion::Citadel));
+        assert_eq!(size(&board, inside, &balance), Some(14));
+        assert_eq!(size(&board, outside, &balance), Some(4));
+        assert_eq!(size(&board, house, &balance), None);
+        balance.limits.max_allied_troops = 10;
+        let fielded: u32 = fielded_squads(&board, &decrees, &loadout, 0, &balance)
+            .into_iter()
+            .map(|(_, squad)| squad.size)
+            .sum();
+        assert_eq!(fielded, 10);
+    }
+
+    #[test]
+    fn a_lot_takes_a_single_legendary() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        let lot = Lot::new(0, 0);
+        board.place(lot, ripe(ConstructionKind::Lancery, Specialization::Charge));
+        assert!(board.transform(lot, Fusion::HorizonSpears));
+        assert!(!board.transform(lot, Fusion::EternalRain));
+        assert_eq!(board.legendary(lot), Some(Fusion::HorizonSpears));
     }
 
     fn planning() -> Sim {
