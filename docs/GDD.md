@@ -41,6 +41,12 @@ Rodada = Planejamento → Batalha → Espólio
   - **Onda eliminada**: vitória da rodada.
   - **Tropas eliminadas** com inimigos vivos: o castelo sofre **Vazamento**, proporcional ao valor dos inimigos restantes, e a rodada acaba.
 - O castelo em zero encerra a run.
+- **Exaustão**: garante que toda Batalha termina. Começa 90 s de tempo de jogo depois do Grito, em qualquer rodada, acompanha a velocidade da Batalha e mostra um aviso na tela.
+  - A cura e a geração de Escudo param nos dois lados.
+  - A cada segundo, tropas e inimigos perdem uma fração da vida máxima: 1% no primeiro segundo e +0,5 ponto a cada segundo seguinte. Quem está de vida cheia cai em menos de 20 s. A perda ignora o Escudo e as reduções de dano.
+  - O Chefe não perde vida.
+  - Quem morre de Exaustão não conta como abate de ninguém, não paga ouro, não dispara explosões nem outros efeitos de morte e não volta pelo Cemitério nem pela Legião.
+  - Se os dois lados caem ao mesmo tempo, a Onda conta como eliminada: vitória da rodada, sem Vazamento.
 
 **Espólio** (jogo pausado)
 - Ouro da rodada: renda fixa, abates e Juros (+1 a cada 10 guardados, com teto).

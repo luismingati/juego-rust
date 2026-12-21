@@ -16,6 +16,7 @@ use crate::rounds::traits::TraitBalance;
 use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
 use crate::units::decree_effects::BattleLimits;
+use crate::units::exhaustion::ExhaustionBalance;
 use crate::units::kills::KillBalance;
 use crate::world::map::TILE;
 
@@ -217,6 +218,7 @@ pub struct Balance {
     pub decrees: DecreeBalance,
     pub limits: BattleLimits,
     pub kills: KillBalance,
+    pub exhaustion: ExhaustionBalance,
     pub hoard: HoardBalance,
     pub speed: SpeedBalance,
     pub relics: RelicBalance,
@@ -312,6 +314,7 @@ impl Default for Balance {
             decrees: DecreeBalance::default(),
             limits: BattleLimits::default(),
             kills: KillBalance::default(),
+            exhaustion: ExhaustionBalance::default(),
             hoard: HoardBalance::default(),
             speed: SpeedBalance::default(),
             relics: RelicBalance::default(),

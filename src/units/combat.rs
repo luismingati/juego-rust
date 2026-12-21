@@ -11,6 +11,7 @@ use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
 use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, guarded_damage};
 use crate::units::decree_effects::{DecreeDamage, decree_damage};
+use crate::units::exhaustion::UnitWithered;
 use crate::units::fx_budget::{DEATH_PRIORITY, ImpactFx, admit_impacts};
 use crate::units::shield::{Shield, ShieldBroken, shield_blow};
 use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
@@ -401,11 +402,16 @@ fn finish_attack_pose(
 fn spawn_death_dust(
     mut commands: Commands,
     mut deaths: MessageReader<UnitDied>,
+    mut withered: MessageReader<UnitWithered>,
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     effects: Query<(Entity, &ImpactFx)>,
 ) {
-    let positions: Vec<Vec2> = deaths.read().map(|death| death.position).collect();
+    let positions: Vec<Vec2> = deaths
+        .read()
+        .map(|death| death.position)
+        .chain(withered.read().map(|unit| unit.position))
+        .collect();
     if positions.is_empty() {
         return;
     }
