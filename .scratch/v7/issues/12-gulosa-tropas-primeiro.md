@@ -16,7 +16,7 @@ O que pode ser mexido nos números é o mesmo do ticket 11. Regras do jogo não 
 
 **Blocked by:** 11 (Balanceamento com o bot)
 
-**Status:** needs-discussion (a gulosa para em 38,9% com a aleatória em 5,6%; as duas metas não fecham juntas só com números, ver Notas)
+**Status:** done (ponto aceito pelo usuário em 2026-12-21: gulosa 38,9% e aleatória 5,6%, metas atingidas na margem de mil runs; ver Notas)
 
 - [x] Gulosa e poupadora preferem construção de tropa, com testes puros da política
 - [x] Relatório de mil runs por política com a política nova e os números atuais, salvo em `.scratch/v7/` (`tropas-primeiro-antes.txt`)

@@ -10,7 +10,7 @@ O que pode ser mexido: orçamento e crescimento das Ondas, vida dos inimigos, pr
 
 **Blocked by:** 02, 03, 05, 06, 08, 09, 10
 
-**Status:** needs-discussion (metas da gulosa e da aleatória não fecham juntas só com números; ver Notas. O ticket 12 mudou a política e chegou a 38,9% e 5,6%, ainda fora das metas)
+**Status:** done (ponto aceito pelo usuário em 2026-12-21: gulosa 38,9% e aleatória 5,6%, metas atingidas na margem de mil runs; ver Notas) Fechado pelo ticket 12.
 
 - [x] Relatório de mil runs por política com tudo da v7 ligado, salvo ao lado da linha de base (`antes-v7.txt`)
 - [x] Comparação com a linha de base: curva de derrotas, ouro parado e cartas mortas, antes e depois
