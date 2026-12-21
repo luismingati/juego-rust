@@ -1,5 +1,4 @@
-use std::collections::HashMap;
-
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::game::GameSet;
@@ -47,7 +46,7 @@ impl SpatialGrid {
         Self {
             cell_size,
             entries: Vec::new(),
-            cells: HashMap::new(),
+            cells: HashMap::default(),
             occupied: None,
         }
     }

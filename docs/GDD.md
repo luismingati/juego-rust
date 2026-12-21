@@ -100,10 +100,12 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 
 | Obra | Efeito | Preço |
 |---|---|---|
-| Muralhas reforçadas | +25% da vida máxima com que o castelo começou a run (já com Brasão e Relíquias) e cura do mesmo valor | 80, +40 a cada compra |
-| Torreão | O castelo atira como uma Torre de nível 1; cada compra seguinte vale um nível de Torre | 120, +60 a cada compra |
+| Muralhas reforçadas | +25% da vida máxima com que o castelo começou a run (já com Brasão e Relíquias) e cura do mesmo valor | 80, ×1,4 a cada compra (80, 110, 155, 220...) |
+| Torreão | O castelo atira como uma Torre de nível 1; cada compra seguinte vale um nível de Torre | 120, ×1,4 a cada compra (120, 170, 235, 330...) |
 | Segunda Reserva | A Reserva passa a ter 2 espaços | 150, uma vez |
 | Corte ampliada | +1 carta por Mão, a partir da próxima distribuição ou troca; soma com o Cálice Dourado | 250, uma vez |
+
+Os preços que crescem são compostos e arredondados para múltiplos de 5.
 
 - O Torreão usa o alcance e a cadência da Torre, medidos do centro do castelo, e a mesma prioridade de alvos. Só atira depois do Grito e não recebe Melhorias. A Blindada reduz o dano dele como o de uma Torre.
 - Os abates do Torreão são do Castelo. Golpe de misericórdia encadeia a partir deles; efeitos por construção, como Sede de sangue e Troféus, não valem.
@@ -121,7 +123,7 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 | Alojamento | +1 tropa nos Esquadrões das construções vizinhas (Cruz) |
 
 - Jogar a carta de uma construção em cima da mesma construção sobe o Nível, até o 3. Cada um desses níveis dá mais tropas e atributos.
-- Do nível 4 em diante, sem limite, o nível é pago com ouro no painel da construção, sem carta: 100 para o nível 4 e +50 a cada nível seguinte, por construção.
+- Do nível 4 em diante, o nível é pago com ouro no painel da construção, sem carta: 100 para o nível 4 e ×1,35 a cada nível seguinte (100, 135, 180, 245, 330...), por construção. O nível só para no 255, onde o painel mostra "Já está no nível máximo".
   - Cada nível pago multiplica por 1,25 a vida e o dano das tropas ou o dano da Torre. No Monastério, também a cura dos monges, incluindo a Cura em área e o Relicário. No Mercado, soma a mesma renda dos níveis anteriores.
   - O número de tropas para de crescer no nível 3, e o Alojamento não passa dele.
   - Uma construção com Aprimoramento ou Especialização pendente não sobe até a escolha ser feita. Uma construção Lendária sobe e mantém o efeito.
@@ -261,7 +263,7 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 - Cada inimigo vale pontos, e cada rodada tem um orçamento crescente.
 - As rodadas 5 e 10 são de elite, as rodadas 6 e 11 são de respiro, e a 14 é um alívio antes do chefe.
 - No Reinado, a rodada seguinte à morte de um chefe é de respiro, o próximo chefe vem no primeiro múltiplo de 5 a pelo menos 3 rodadas da queda (caiu na 17, vem na 20; caiu na 18 ou 19, vem na 25), e não há elites.
-- A vida dos inimigos cresce por rodada. Da rodada 16 em diante, o orçamento cresce 12% e a vida 8% por rodada, de forma composta. A Onda entra inteira de uma vez.
+- A vida dos inimigos cresce por rodada. Da rodada 16 em diante, o orçamento cresce 8% por rodada, de forma composta, e a vida cresce cada vez mais rápido: 1,1 elevado a n × (1 + n ÷ 10), com n rodadas depois da 15 (×1,11 na 16, ×2 na 20, ×6,7 na 25, ×36 na 30). A Onda entra inteira de uma vez.
 - Nenhuma Onda passa de 250 inimigos, contando o Chefe e as unidades extras do Brasão. O que o orçamento compraria além disso vira vida e dano para todos, Chefe inclusive: com o dobro do orçamento, são 250 inimigos com o dobro de vida e de dano. Ouro por abate e Vazamento crescem na mesma proporção, e a composição se mantém. A prévia e a carta do Espólio mostram "Reforçados: +X% de vida e dano".
 
 | Facção | Composição | Prêmio típico na escolha |
@@ -275,10 +277,10 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 
 | Chefe | Unidade | Aparência | Vida e dano | Regra |
 |---|---|---|---|---|
-| O Conquistador | Lanceiro | Vermelho, 1,6× | 25× e 3× | Com 50% da vida ou menos, fica furioso até o fim da Batalha: +50% de cadência e +30% de velocidade. Numa revanche já abaixo disso, começa furioso. |
-| O Guardião | Guerreiro | Azul-claro, 1,9× | 20× e 4× | Recebe metade do dano de qualquer fonte, inclusive Poderes e explosões, com ao menos 1 inimigo da escolta vivo a até 3 tiles. Sem escolta por perto, dano cheio. |
-| A Caçadora | Arqueiro | Verde, 1,8× | 35× e 4× | Mira arqueiros e monges, mesmo com outras tropas mais perto; sem Retaguarda, ataca as outras. Só vai ao castelo sem tropas de pé. A flecha causa o dano cheio também às tropas a até 1,25 tile do alvo. |
-| O Profeta | Monge | Dourado, 1,8× | 28× e não ataca | Cura como um monge. A cada 12 s depois do Grito, chama 6 inimigos comuns da rodada, até 5 vezes por Batalha. |
+| O Conquistador | Lanceiro | Vermelho, 1,6× | 18× e 2,2× | Com 50% da vida ou menos, fica furioso até o fim da Batalha: +50% de cadência e +30% de velocidade. Numa revanche já abaixo disso, começa furioso. |
+| O Guardião | Guerreiro | Azul-claro, 1,9× | 14× e 2,2× | Recebe metade do dano de qualquer fonte, inclusive Poderes e explosões, com ao menos 1 inimigo da escolta vivo a até 3 tiles. Sem escolta por perto, dano cheio. |
+| A Caçadora | Arqueiro | Verde, 1,8× | 110× e 10× | Mira arqueiros e monges, mesmo com outras tropas mais perto; sem Retaguarda, ataca as outras. Só vai ao castelo sem tropas de pé. A flecha causa o dano cheio também às tropas a até 1,25 tile do alvo. |
+| O Profeta | Monge | Dourado, 1,8× | 100× e não ataca | Cura como um monge. A cada 10 s depois do Grito, chama 8 inimigos comuns da rodada, até 6 vezes por Batalha. |
 
 Vida e dano multiplicam os da unidade comum, antes do crescimento por rodada.
 

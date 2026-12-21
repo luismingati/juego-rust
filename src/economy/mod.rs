@@ -20,9 +20,23 @@ impl Plugin for EconomyPlugin {
     }
 }
 
+const PRICE_STEP: u32 = 5;
+
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Treasury {
     pub gold: u32,
+}
+
+pub fn compound_price(base: u32, growth: f32, bought: u32) -> u32 {
+    let exact = f64::from(base) * f64::from(growth).powf(f64::from(bought));
+    let step = f64::from(PRICE_STEP);
+    ((exact / step).round() * step) as u32
+}
+
+impl Treasury {
+    pub fn earn(&mut self, amount: u32) {
+        self.gold = self.gold.saturating_add(amount);
+    }
 }
 
 pub fn fill_starting_gold(
@@ -36,7 +50,16 @@ pub fn fill_starting_gold(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cards::CardId;
+    use crate::cards::hand::{Hand, PlayCard};
     use crate::core::sim::Sim;
+    use crate::economy::bounty::{RoundGold, kill_payout};
+    use crate::rounds::run_stats::{RunStats, spoils_gold};
+    use crate::rounds::{RunPhase, StartBattle};
+
+    fn phase(sim: &Sim) -> RunPhase {
+        *sim.world().resource::<State<RunPhase>>().get()
+    }
 
     #[test]
     fn new_run_starts_with_the_starting_gold() {
@@ -44,5 +67,52 @@ mod tests {
         sim.step();
         let balance = sim.resource::<Balance>();
         assert_eq!(sim.resource::<Treasury>().gold, balance.starting_gold);
+    }
+
+    #[test]
+    fn a_chest_in_a_full_treasury_keeps_it_full() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut().resource_mut::<Treasury>().gold = u32::MAX - 1;
+        sim.world_mut().resource_mut::<Hand>().slots[0] = Some(CardId::GoldChest);
+        sim.world_mut().write_message(PlayCard {
+            slot_in_hand: 0,
+            lot: None,
+        });
+        sim.step();
+        assert_eq!(sim.resource::<Hand>().card(0), None);
+        assert_eq!(sim.resource::<Treasury>().gold, u32::MAX);
+    }
+
+    #[test]
+    fn a_whole_round_with_a_full_treasury_never_overflows() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut().resource_mut::<Treasury>().gold = u32::MAX - 1;
+        sim.world_mut().resource_mut::<RunStats>().gold_earned = u32::MAX - 1;
+        sim.world_mut().write_message(StartBattle);
+        assert!(sim.run_until(120.0, |sim| phase(sim) == RunPhase::Spoils));
+        assert_eq!(sim.resource::<Treasury>().gold, u32::MAX);
+        assert_eq!(sim.resource::<RunStats>().gold_earned, u32::MAX);
+    }
+
+    #[test]
+    fn prices_compound_in_round_numbers_and_saturate() {
+        let prices = [0, 1, 2, 3, 6].map(|bought| compound_price(100, 1.5, bought));
+        assert_eq!(prices, [100, 150, 225, 340, 1_140]);
+        assert_eq!(compound_price(150, 1.0, 9), 150);
+        assert_eq!(compound_price(100, 1.5, 252), u32::MAX);
+    }
+
+    #[test]
+    fn huge_bounties_saturate() {
+        assert_eq!(kill_payout(u32::MAX / 2, 3, None), u32::MAX);
+        let gold = RoundGold {
+            from_kills: u32::MAX,
+            income: 40,
+            ..default()
+        };
+        assert_eq!(gold.total(), u32::MAX);
+        assert_eq!(spoils_gold(&gold), 40);
     }
 }

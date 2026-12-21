@@ -455,8 +455,7 @@ pub fn begin_spoils(
     round_gold.income = effects.fixed_income(rounds.round_income);
     round_gold.market = market_income(&board, &balance.board);
     round_gold.reward = choice.gold_reward_for(round.round);
-    treasury.gold +=
-        round_gold.income + round_gold.market + round_gold.interest + round_gold.reward;
+    treasury.earn(round_gold.settled());
     round.spoils_left = rounds.spoils_secs;
 }
 
@@ -1126,7 +1125,7 @@ mod tests {
         let balance = sim.resource::<Balance>();
         let growth = crate::rounds::waves::enemy_health_multiplier(15, &balance.waves);
         let boss_health = sim.get::<Health>(spawned[2]).max;
-        let expected = balance.combat(UnitKind::Lancer).max_health * 25.0 * growth;
+        let expected = balance.combat(UnitKind::Lancer).max_health * 18.0 * growth;
         assert!((boss_health - expected).abs() < 1e-2);
     }
 

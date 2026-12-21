@@ -132,6 +132,30 @@ impl BossTally {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ArrivalTally {
+    pub arrivals: u32,
+    pub runs_ended: u32,
+}
+
+impl ArrivalTally {
+    fn rate(self) -> f32 {
+        ratio(self.runs_ended, self.arrivals)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArrivalBand {
+    pub first_round: u32,
+    pub bosses: [ArrivalTally; Boss::ALL.len()],
+}
+
+impl ArrivalBand {
+    fn arrivals(&self) -> u32 {
+        self.bosses.iter().map(|tally| tally.arrivals).sum()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ExhaustionTally {
     pub battles: u32,
     pub exhausted: u32,
@@ -159,6 +183,7 @@ pub struct PolicyReport {
     pub past_distant_round: u32,
     pub reign_gold: Spread,
     pub bosses: Vec<BossTally>,
+    pub arrival_bands: Vec<ArrivalBand>,
     pub exhaustion: ExhaustionTally,
     pub purchases: Vec<PurchaseTally>,
     pub rounds: Vec<RoundAverage>,
@@ -206,6 +231,7 @@ fn spread(mut values: Vec<u32>) -> Spread {
 }
 
 const DISTANT_ROUND: u32 = 50;
+const ARRIVAL_BAND_ROUNDS: u32 = 5;
 
 pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
     let reigns: Vec<&RunRecord> = runs.iter().filter(|run| run.victory.is_some()).collect();
@@ -232,6 +258,7 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
                 .collect(),
         ),
         bosses: Boss::ALL.map(|boss| boss_tally(boss, runs)).to_vec(),
+        arrival_bands: arrival_bands(runs),
         exhaustion: exhaustion_tally(runs),
         purchases: Purchase::all()
             .map(|purchase| purchase_tally(purchase, runs))
@@ -276,6 +303,45 @@ fn boss_tally(boss: Boss, runs: &[RunRecord]) -> BossTally {
         runs_ended_before_victory: ended(false),
         runs_ended_in_reign: ended(true),
     }
+}
+
+fn arrival_bands(runs: &[RunRecord]) -> Vec<ArrivalBand> {
+    let mut bands: BTreeMap<u32, ArrivalBand> = BTreeMap::new();
+    for run in runs {
+        let arrivals = run.rounds.iter().filter_map(|record| {
+            let battle = record.boss.filter(|battle| !battle.rematch)?;
+            Some((record.round, battle.boss))
+        });
+        let last_arrival = arrivals.clone().next_back();
+        for arrival in arrivals {
+            let (round, boss) = arrival;
+            let first_round = round - round % ARRIVAL_BAND_ROUNDS;
+            let band = bands.entry(first_round).or_insert_with(|| ArrivalBand {
+                first_round,
+                bosses: Default::default(),
+            });
+            let tally = &mut band.bosses[boss as usize];
+            tally.arrivals += 1;
+            if Some(arrival) == last_arrival && run.fell_to() == Some(boss) {
+                tally.runs_ended += 1;
+            }
+        }
+    }
+    bands.into_values().collect()
+}
+
+fn fair_rates(bands: &[ArrivalBand]) -> [f32; Boss::ALL.len()] {
+    let shared: Vec<&ArrivalBand> = bands
+        .iter()
+        .filter(|band| band.bosses.iter().all(|tally| tally.arrivals > 0))
+        .collect();
+    let weight: u32 = shared.iter().map(|band| band.arrivals()).sum();
+    std::array::from_fn(|boss| {
+        shared
+            .iter()
+            .map(|band| band.bosses[boss].rate() * ratio(band.arrivals(), weight))
+            .sum()
+    })
 }
 
 fn exhaustion_tally(runs: &[RunRecord]) -> ExhaustionTally {
@@ -395,6 +461,31 @@ fn render_bosses(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn render_arrival_bands(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nQuedas por chegada em cada faixa de rodadas (Conquistador, Guardião, Caçadora, Profeta):"
+    );
+    for band in &report.arrival_bands {
+        let _ = write!(
+            text,
+            "  {:>3} a {:<3}",
+            band.first_round,
+            band.first_round + ARRIVAL_BAND_ROUNDS - 1
+        );
+        for tally in band.bosses {
+            let share = format!("{}/{}", tally.runs_ended, tally.arrivals);
+            let _ = write!(text, " {share:>8} {:>5.1}%", tally.rate() * 100.0);
+        }
+        let _ = writeln!(text);
+    }
+    let _ = write!(text, "  mesma faixa");
+    for rate in fair_rates(&report.arrival_bands) {
+        let _ = write!(text, " {:>14.2}%", rate * 100.0);
+    }
+    let _ = writeln!(text);
+}
+
 fn render_purchases(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(text, "\nCompras (total, runs que compraram, % das runs):");
     for tally in &report.purchases {
@@ -462,6 +553,7 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
         &report.reign_ends_by_round,
     );
     render_bosses(text, report);
+    render_arrival_bands(text, report);
     render_purchases(text, report);
     let _ = writeln!(
         text,
@@ -541,6 +633,38 @@ mod tests {
         let mut stuck = run(RunEnding::Stalled, Vec::new());
         stuck.seed = 9;
         vec![winner, loser, late, stuck]
+    }
+
+    #[test]
+    fn bosses_are_compared_by_arrivals_in_the_same_band() {
+        let mut runs: Vec<RunRecord> = Boss::ALL
+            .into_iter()
+            .map(|boss| {
+                run(
+                    RunEnding::Fallen,
+                    vec![facing(round(15, 9.0, 0), boss, false, false)],
+                )
+            })
+            .collect();
+        runs.push(run(
+            RunEnding::Fallen,
+            vec![
+                facing(round(15, 9.0, 0), Boss::Conqueror, false, false),
+                round(16, 100.0, 0),
+                facing(round(20, 9.0, 0), Boss::Prophet, false, false),
+                facing(round(21, 9.0, 0), Boss::Prophet, true, false),
+            ],
+        ));
+        let bands = aggregate(Policy::Greedy, &runs).arrival_bands;
+        let counts = |band: usize| {
+            bands[band]
+                .bosses
+                .map(|tally| (tally.runs_ended, tally.arrivals))
+        };
+        assert_eq!((bands[0].first_round, bands[1].first_round), (15, 20));
+        assert_eq!(counts(0), [(1, 2), (1, 1), (1, 1), (1, 1)]);
+        assert_eq!(counts(1), [(0, 0), (0, 0), (0, 0), (1, 1)]);
+        assert_eq!(fair_rates(&bands), [0.5, 1.0, 1.0, 1.0]);
     }
 
     #[test]

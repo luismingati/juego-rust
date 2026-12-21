@@ -82,7 +82,7 @@ pub fn highest_level(board: &Board) -> u8 {
 }
 
 pub fn spoils_gold(gold: &RoundGold) -> u32 {
-    gold.total() - gold.from_kills
+    gold.settled()
 }
 
 pub fn format_play_time(secs: f32) -> String {
@@ -103,14 +103,14 @@ fn count_kills(mut deaths: MessageReader<UnitDied>, mut stats: ResMut<RunStats>)
 }
 
 fn count_kill_gold(mut earned: MessageReader<KillGoldEarned>, mut stats: ResMut<RunStats>) {
-    let gold = earned.read().map(|e| e.amount).sum::<u32>();
+    let gold = earned.read().map(|e| e.amount).fold(0, u32::saturating_add);
     if gold > 0 {
-        stats.gold_earned += gold;
+        stats.gold_earned = stats.gold_earned.saturating_add(gold);
     }
 }
 
 fn count_spoils_gold(gold: Res<RoundGold>, mut stats: ResMut<RunStats>) {
-    stats.gold_earned += spoils_gold(&gold);
+    stats.gold_earned = stats.gold_earned.saturating_add(spoils_gold(&gold));
 }
 
 fn track_highest_level(board: Res<Board>, mut stats: ResMut<RunStats>) {
