@@ -11,6 +11,7 @@ use crate::cards::decree_choice::DecreeChoice;
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::rounds::{RunPhase, battle_blocked};
+use crate::ui::construction_panel::OpenConstruction;
 use crate::ui::hand_view::HandSelection;
 use crate::ui::kit::{ALERT_INK, INK, hint_plate, set_display, set_text, text};
 use crate::ui::pointer::{FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world};
@@ -54,11 +55,19 @@ pub struct MoveGrab {
     pub dragging: bool,
 }
 
+impl MoveGrab {
+    fn carried_from(self, cursor: Option<Lot>) -> Option<Lot> {
+        self.from
+            .filter(|from| !self.dragging || cursor != Some(*from))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MoveStep {
     Grab(Lot),
     Move { from: Lot, to: Lot },
     Release,
+    Open(Lot),
     Keep,
 }
 
@@ -74,6 +83,7 @@ pub fn press_step(grab: MoveGrab, pressed_on: Option<Lot>, board: &Board) -> Mov
 pub fn release_step(grab: MoveGrab, released_on: Option<Lot>) -> MoveStep {
     match (grab.from, released_on) {
         (Some(from), Some(to)) if grab.dragging && to != from => MoveStep::Move { from, to },
+        (Some(from), Some(_)) if grab.dragging => MoveStep::Open(from),
         _ => MoveStep::Keep,
     }
 }
@@ -133,7 +143,7 @@ fn follow_with_ghost(
     mut ghosts: Query<(Entity, &MoveGhost, &mut Transform)>,
 ) {
     let wanted = grab
-        .from
+        .carried_from(cursor.lot(&board))
         .and_then(|lot| board.construction(lot))
         .zip(cursor.world());
     let mut kept = false;
@@ -185,21 +195,11 @@ fn spawn_move_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
         });
 }
 
-fn drop_stale_grab(
-    phase: Res<State<RunPhase>>,
-    selection: Res<HandSelection>,
-    board: Res<Board>,
-    decree_choice: Res<DecreeChoice>,
-    mut grab: ResMut<MoveGrab>,
-) {
+fn drop_stale_grab(hands: PlanningHands, mut grab: ResMut<MoveGrab>) {
     let Some(from) = grab.from else {
         return;
     };
-    let stale = *phase.get() != RunPhase::Planning
-        || selection.0.is_some()
-        || board.construction(from).is_none()
-        || battle_blocked(&board, &decree_choice);
-    if stale {
+    if !hands.free() || hands.board.construction(from).is_none() {
         *grab = MoveGrab::default();
     }
 }
@@ -217,33 +217,38 @@ fn cancel_move(
     }
 }
 
-fn can_grab(
-    phase: RunPhase,
-    selection: HandSelection,
-    board: &Board,
-    decree_choice: &DecreeChoice,
-) -> bool {
-    phase == RunPhase::Planning && selection.0.is_none() && !battle_blocked(board, decree_choice)
+#[derive(SystemParam)]
+pub struct PlanningHands<'w> {
+    phase: Res<'w, State<RunPhase>>,
+    selection: Res<'w, HandSelection>,
+    decree_choice: Res<'w, DecreeChoice>,
+    pub board: Res<'w, Board>,
 }
 
-#[allow(clippy::too_many_arguments)]
+impl PlanningHands<'_> {
+    pub fn free(&self) -> bool {
+        *self.phase.get() == RunPhase::Planning
+            && self.selection.0.is_none()
+            && !battle_blocked(&self.board, &self.decree_choice)
+    }
+}
+
 fn grab_and_drop(
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     over_ui: Res<PointerOverUi>,
-    phase: Res<State<RunPhase>>,
-    selection: Res<HandSelection>,
-    board: Res<Board>,
-    decree_choice: Res<DecreeChoice>,
+    hands: PlanningHands,
     cursor: Cursor,
     mut grab: ResMut<MoveGrab>,
+    mut open: ResMut<OpenConstruction>,
     mut moves: MessageWriter<MoveConstruction>,
 ) {
-    if !can_grab(*phase.get(), *selection, &board, &decree_choice) {
+    if !hands.free() {
         return;
     }
-    let lot = cursor.lot(&board);
+    let lot = cursor.lot(&hands.board);
     let step = if mouse.just_pressed(MouseButton::Left) && !over_ui.0 {
-        let step = press_step(*grab, lot, &board);
+        open.0 = None;
+        let step = press_step(*grab, lot, &hands.board);
         if step != MoveStep::Keep {
             mouse.clear_just_pressed(MouseButton::Left);
         }
@@ -272,6 +277,10 @@ fn grab_and_drop(
             *grab = MoveGrab::default();
         }
         MoveStep::Release => *grab = MoveGrab::default(),
+        MoveStep::Open(lot) => {
+            *grab = MoveGrab::default();
+            open.0 = Some(lot);
+        }
         MoveStep::Keep => {}
     }
 }
@@ -284,7 +293,7 @@ fn highlight_move_targets(
     cursor: Cursor,
     mut highlights: ResMut<LotHighlights>,
 ) {
-    let Some(from) = grab.from else {
+    let Some(from) = grab.carried_from(cursor.lot(&board)) else {
         return;
     };
     let price = balance.constructions.move_price;
@@ -309,10 +318,13 @@ fn show_move_hint(
     board: Res<Board>,
     balance: Res<Balance>,
     treasury: Res<Treasury>,
+    cursor: Cursor,
     mut hint: Single<&mut Node, With<MoveHint>>,
     mut label: Single<(&mut Text, &mut TextColor), With<MoveHintText>>,
 ) {
-    let grabbed = grab.from.and_then(|lot| board.construction(lot));
+    let grabbed = grab
+        .carried_from(cursor.lot(&board))
+        .and_then(|lot| board.construction(lot));
     set_display(&mut hint, grabbed.is_some());
     let Some(construction) = grabbed else {
         return;
@@ -389,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn dropping_a_drag_on_another_lot_moves_and_on_itself_keeps_it_selected() {
+    fn dropping_a_drag_on_another_lot_moves_and_on_itself_opens_the_panel() {
         let center = Lot::new(1, 1);
         let corner = Lot::new(0, 0);
         assert_eq!(
@@ -401,12 +413,23 @@ mod tests {
         );
         assert_eq!(
             release_step(held(center, true), Some(center)),
-            MoveStep::Keep
+            MoveStep::Open(center)
         );
+        assert_eq!(release_step(held(center, true), None), MoveStep::Keep);
         assert_eq!(
             release_step(held(center, false), Some(corner)),
             MoveStep::Keep
         );
+    }
+
+    #[test]
+    fn a_plain_click_carries_nothing_until_the_cursor_leaves_the_lot() {
+        let center = Lot::new(1, 1);
+        let pressed = held(center, true);
+        assert_eq!(pressed.carried_from(Some(center)), None);
+        assert_eq!(pressed.carried_from(Some(Lot::new(0, 0))), Some(center));
+        assert_eq!(pressed.carried_from(None), Some(center));
+        assert_eq!(held(center, false).carried_from(Some(center)), Some(center));
     }
 
     #[test]
