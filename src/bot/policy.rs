@@ -140,18 +140,28 @@ fn random_move(view: &PlanningView, cards: &CardBalance, rng: &mut GameRng) -> M
 }
 
 fn greedy_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Move {
-    let mut best: Option<(u32, Vec<Move>)> = None;
+    let mut best: Option<((bool, u32), Vec<Move>)> = None;
     for source in sources(view) {
+        let Some(card) = source_card(source, view) else {
+            continue;
+        };
         let moves = source_moves(view, source, budget, cards);
-        let price = source_card(source, view).map_or(0, |card| card_price(card, cards));
-        let dearer = best.as_ref().is_none_or(|(top, _)| price > *top);
-        if !moves.is_empty() && dearer {
-            best = Some((price, moves));
+        let rank = (trains_troops(card), card_price(card, cards));
+        let better = best.as_ref().is_none_or(|(top, _)| rank > *top);
+        if !moves.is_empty() && better {
+            best = Some((rank, moves));
         }
     }
     best.map(|(_, moves)| best_placed(view, &moves))
         .or_else(|| stash_move(view, budget, cards))
         .unwrap_or(Move::Battle)
+}
+
+fn trains_troops(card: CardId) -> bool {
+    matches!(
+        card_def(card).kind,
+        CardKind::Construction(Construct::Building(kind)) if kind.troop().is_some()
+    )
 }
 
 fn stash_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Option<Move> {
@@ -279,7 +289,7 @@ mod tests {
     #[test]
     fn greedy_buys_the_most_expensive_card_that_fits_the_gold() {
         let prices = cards();
-        let hand = [CardId::House, CardId::Tower, CardId::Barracks];
+        let hand = [CardId::House, CardId::Tower, CardId::CastleRepair];
         let rich = view(1_000, &hand);
         let Move::Play { slot, lot: Some(_) } = decide(Policy::Greedy, &rich) else {
             panic!("a gulosa deveria jogar uma carta");
@@ -291,6 +301,70 @@ mod tests {
             panic!("a gulosa deveria jogar a carta que cabe");
         };
         assert_ne!(poor.card(slot), Some(CardId::Tower));
+    }
+
+    #[test]
+    fn greedy_prefers_a_troop_construction_to_a_more_expensive_card() {
+        let prices = cards();
+        assert!(card_price(CardId::Tower, &prices) > card_price(CardId::Barracks, &prices));
+        let state = view(1_000, &[CardId::Tower, CardId::Barracks, CardId::GoldChest]);
+        let Move::Play { slot, lot: Some(_) } = decide(Policy::Greedy, &state) else {
+            panic!("a gulosa deveria construir");
+        };
+        assert_eq!(state.card(slot), Some(CardId::Barracks));
+    }
+
+    fn played(policy: Policy, state: &PlanningView) -> Option<CardId> {
+        match decide(policy, state) {
+            Move::Play { slot, .. } => state.card(slot),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn greedy_buys_the_most_expensive_troop_construction_that_fits_the_gold() {
+        let prices = cards();
+        let monastery = card_price(CardId::Monastery, &prices);
+        assert!(monastery > card_price(CardId::Barracks, &prices));
+        let hand = [CardId::Barracks, CardId::Monastery, CardId::Tower];
+        assert_eq!(
+            played(Policy::Greedy, &view(monastery, &hand)),
+            Some(CardId::Monastery)
+        );
+        assert_eq!(
+            played(Policy::Greedy, &view(monastery - 1, &hand)),
+            Some(CardId::Barracks)
+        );
+    }
+
+    #[test]
+    fn greedy_buys_other_cards_when_no_troop_construction_fits_the_gold() {
+        let prices = cards();
+        let tower = card_price(CardId::Tower, &prices);
+        assert!(card_price(CardId::Monastery, &prices) > tower);
+        let short = view(tower, &[CardId::Monastery, CardId::Tower]);
+        assert_eq!(played(Policy::Greedy, &short), Some(CardId::Tower));
+        let none = view(1_000, &[CardId::Tower, CardId::GoldChest]);
+        assert_eq!(played(Policy::Greedy, &none), Some(CardId::Tower));
+    }
+
+    #[test]
+    fn saver_prefers_a_troop_construction_within_what_it_may_spend() {
+        let prices = cards();
+        let tower = card_price(CardId::Tower, &prices);
+        assert!(tower > card_price(CardId::Barracks, &prices));
+        assert!(card_price(CardId::Monastery, &prices) > tower);
+        let goal = 50;
+        let hand = [CardId::Tower, CardId::Barracks, CardId::Monastery];
+        assert_eq!(
+            played(Policy::Saver, &view(goal + tower, &hand)),
+            Some(CardId::Barracks)
+        );
+        let no_troop_fits = [CardId::Tower, CardId::Monastery];
+        assert_eq!(
+            played(Policy::Saver, &view(goal + tower, &no_troop_fits)),
+            Some(CardId::Tower)
+        );
     }
 
     #[test]
