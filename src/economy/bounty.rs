@@ -7,6 +7,7 @@ use crate::cards::decrees::{Decrees, kill_gold};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::game::GameSet;
+use crate::rounds::reinforcements::Reinforcement;
 use crate::rounds::traits::{WaveTrait, WaveTraits, has_trait};
 use crate::rounds::waves::{WaveBalance, enemy_points, gold_for_kill};
 use crate::rounds::{Empowered, PlanningStarted, WaveEnemy, empowerment_of};
@@ -75,13 +76,14 @@ fn reset_round_gold(
 }
 
 #[derive(SystemParam)]
-pub struct KillGold<'w> {
+pub struct KillGold<'w, 's> {
     treasury: ResMut<'w, Treasury>,
     round_gold: ResMut<'w, RoundGold>,
     earned: MessageWriter<'w, KillGoldEarned>,
+    reinforcements: Query<'w, 's, (), With<Reinforcement>>,
 }
 
-impl KillGold<'_> {
+impl KillGold<'_, '_> {
     pub fn pay(
         &mut self,
         kill: &EnemyKilled,
@@ -90,7 +92,7 @@ impl KillGold<'_> {
         lift: f32,
     ) {
         let amount = kill_payout(per_kill, kill.count, traits);
-        if amount == 0 {
+        if amount == 0 || self.reinforcements.contains(kill.enemy) {
             return;
         }
         self.treasury.gold += amount;

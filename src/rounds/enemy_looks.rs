@@ -2,7 +2,9 @@ use bevy::prelude::*;
 
 use crate::rounds::bosses::Boss;
 use crate::rounds::waves::{EnemySpec, enemy_faction};
-use crate::units::appearance::{Appearance, LANCER_SHEETS, Look, WARRIOR_SHEETS};
+use crate::units::appearance::{
+    ARCHER_SHEETS, Appearance, LANCER_SHEETS, Look, MONK_SHEETS, WARRIOR_SHEETS,
+};
 use crate::units::{Faction, UnitKind};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -13,6 +15,8 @@ pub struct EnemyLooks {
     pub monk: Look,
     pub conqueror: Look,
     pub guardian: Look,
+    pub huntress: Look,
+    pub prophet: Look,
 }
 
 impl Default for EnemyLooks {
@@ -32,6 +36,16 @@ impl Default for EnemyLooks {
                 tint: Color::srgb(0.45, 0.85, 1.0),
                 scale: 1.9,
             },
+            huntress: Look {
+                sheets: &ARCHER_SHEETS,
+                tint: Color::srgb(0.5, 1.0, 0.4),
+                scale: 1.8,
+            },
+            prophet: Look {
+                sheets: &MONK_SHEETS,
+                tint: Color::srgb(1.0, 0.8, 0.25),
+                scale: 1.8,
+            },
         }
     }
 }
@@ -41,6 +55,8 @@ impl EnemyLooks {
         match spec.boss {
             Some(Boss::Conqueror) => return self.conqueror,
             Some(Boss::Guardian) => return self.guardian,
+            Some(Boss::Huntress) => return self.huntress,
+            Some(Boss::Prophet) => return self.prophet,
             None => {}
         }
         match spec.kind {
@@ -65,7 +81,6 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::rounds::traits::WaveTraits;
     use crate::rounds::{RoundState, StartBattle, WaveEnemy};
-    use crate::units::appearance::MONK_SHEETS;
     use crate::units::combat::Health;
 
     const DISGUISE: Look = Look {
@@ -82,6 +97,8 @@ mod tests {
             monk: DISGUISE,
             conqueror: DISGUISE,
             guardian: DISGUISE,
+            huntress: DISGUISE,
+            prophet: DISGUISE,
         }
     }
 

@@ -1231,7 +1231,8 @@ mod tests {
         for boss in Boss::ALL {
             let mods = enemy_modifiers(EnemySpec::boss(boss), 15, &b);
             assert!(mods.health > b.elite.health * 2.0);
-            assert!(mods.damage > b.elite.damage);
+            let fights = boss.kind() != UnitKind::Monk;
+            assert!(mods.damage > b.elite.damage || !fights);
         }
     }
 
