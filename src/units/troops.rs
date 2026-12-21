@@ -5,6 +5,7 @@ use crate::core::balance::Balance;
 use crate::core::grid::Regions;
 use crate::game::GameSet;
 use crate::units::ai::{is_front_liner, think};
+use crate::units::appearance::{Appearance, AttackPose};
 use crate::units::battle_cry::battle_unleashed;
 use crate::units::combat::{
     AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Strike, Swing, are_enemies,
@@ -15,8 +16,8 @@ use crate::units::shield::{Shield, mended, takes_healing};
 use crate::units::side::Side;
 use crate::units::spatial::{Neighbor, SpatialGrid};
 use crate::units::{
-    AttackPose, Facing, Faction, MoveTarget, Team, Unit, UnitKind, needs_repath, stand_still,
-    step_towards, walk_into_range,
+    Facing, Faction, MoveTarget, Team, Unit, UnitKind, needs_repath, stand_still, step_towards,
+    walk_into_range,
 };
 use crate::world::sprites::{Sheet, YSort};
 
@@ -478,15 +479,15 @@ fn show_heals(
     mut heals: MessageReader<Healed>,
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
-    factions: Query<&Faction>,
+    healers: Query<(&Faction, &Appearance)>,
     effects: Query<(Entity, &ImpactFx)>,
 ) {
     let mut glowing = Vec::new();
     for heal in heals.read() {
-        commands
-            .entity(heal.healer)
-            .try_insert(AttackPose::new(UnitKind::Monk, heal.to - heal.from));
-        if let Ok(faction) = factions.get(heal.healer) {
+        if let Ok((faction, appearance)) = healers.get(heal.healer) {
+            commands
+                .entity(heal.healer)
+                .try_insert(AttackPose::new(appearance.look.sheets, heal.to - heal.from));
             glowing.push((heal.target, *faction));
         }
     }

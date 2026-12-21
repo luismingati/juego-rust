@@ -31,6 +31,7 @@ use crate::world::map::walkable_rect;
 
 pub mod battle_report;
 pub mod enemy_choice;
+pub mod enemy_looks;
 pub mod restart;
 pub mod run_stats;
 pub mod speed;
@@ -340,6 +341,7 @@ pub fn spawn_wave_enemies(
         .map(|(spec, offset)| {
             let pos = (center + offset).clamp(bounds.min, bounds.max);
             let modifiers = enemy_modifiers(*spec, round, &balance.waves);
+            let appearance = balance.looks.appearance(*spec, faction);
             let faction = enemy_faction(*spec, faction);
             let enemy = spawn_unit(commands, spec.kind, Team::Enemy, faction, pos);
             commands.entity(enemy).insert((
@@ -348,8 +350,7 @@ pub fn spawn_wave_enemies(
                 traits,
                 UnscaledHealth,
                 DamageScale(modifiers.damage),
-                Transform::from_translation(pos.extend(0.0))
-                    .with_scale(Vec3::splat(modifiers.scale)),
+                appearance,
             ));
             (enemy, pos)
         })
@@ -608,6 +609,7 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::rounds::enemy_choice::ChooseFaction;
     use crate::units::UnitKind;
+    use crate::units::appearance::Appearance;
     use crate::world::map::TILE;
 
     fn rounds() -> RoundBalance {
@@ -986,9 +988,9 @@ mod tests {
         assert_eq!(sim.get::<Faction>(spawned[0]), Faction::Red);
         assert_eq!(sim.get::<Faction>(spawned[1]), Faction::Black);
         assert_eq!(sim.get::<Faction>(spawned[2]), Faction::Black);
-        let boss = sim.get::<Transform>(spawned[2]).scale;
-        assert!((boss.x - 1.6).abs() < 1e-6);
-        assert_eq!(sim.get::<Transform>(spawned[0]).scale, Vec3::ONE);
+        assert_eq!(sim.get::<Appearance>(spawned[1]).colors, Faction::Black);
+        assert_eq!(sim.get::<Appearance>(spawned[2]).look.scale, 1.6);
+        assert_eq!(sim.get::<Appearance>(spawned[0]).look.scale, 1.0);
         let balance = sim.resource::<Balance>();
         let growth = crate::rounds::waves::enemy_health_multiplier(15, &balance.waves);
         let boss_health = sim.get::<Health>(spawned[2]).max;
@@ -1072,7 +1074,7 @@ mod tests {
         let boss = bosses[0];
         assert_eq!(sim.get::<UnitKind>(boss), UnitKind::Lancer);
         assert_eq!(sim.get::<Faction>(boss), Faction::Black);
-        assert!((sim.get::<Transform>(boss).scale.x - 1.6).abs() < 1e-6);
+        assert_eq!(sim.get::<Appearance>(boss).look.scale, 1.6);
         assert_eq!(
             sim.get::<crate::units::role::Role>(boss),
             crate::units::role::Role::Besieger

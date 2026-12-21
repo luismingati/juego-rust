@@ -54,14 +54,12 @@ impl RoleShares {
 pub struct EnemyModifiers {
     pub health: f32,
     pub damage: f32,
-    pub scale: f32,
 }
 
 impl EnemyModifiers {
     pub const NEUTRAL: Self = Self {
         health: 1.0,
         damage: 1.0,
-        scale: 1.0,
     };
 }
 
@@ -143,12 +141,10 @@ impl Default for WaveBalance {
             elite: EnemyModifiers {
                 health: 4.0,
                 damage: 2.0,
-                scale: 1.0,
             },
             boss: EnemyModifiers {
                 health: 25.0,
                 damage: 3.0,
-                scale: 1.6,
             },
             health_growth_per_round: 0.06,
             red_mix: KindWeights {
@@ -904,10 +900,9 @@ mod tests {
     }
 
     #[test]
-    fn boss_is_bigger_and_much_stronger() {
+    fn boss_is_much_stronger() {
         let b = balance();
         let mods = enemy_modifiers(EnemySpec::boss(UnitKind::Lancer), 15, &b);
-        assert_close(mods.scale, 1.6);
         assert!(mods.health > b.elite.health * 2.0);
         assert!(mods.damage > b.elite.damage);
     }

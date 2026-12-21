@@ -4,10 +4,20 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] O tipo de um inimigo e a aparência dele são dados separados
-- [ ] Trocar a aparência de um inimigo não exige mexer em regra de combate, IA ou Onda, e um teste mostra isso
-- [ ] Tingimento de Traço e clarão de golpe continuam funcionando por cima da aparência
-- [ ] Capturas das demos `battle`, `boss` e `traits` iguais às de antes
-- [ ] A prévia da Onda usa a mesma aparência
+- [x] O tipo de um inimigo e a aparência dele são dados separados
+- [x] Trocar a aparência de um inimigo não exige mexer em regra de combate, IA ou Onda, e um teste mostra isso
+- [x] Tingimento de Traço e clarão de golpe continuam funcionando por cima da aparência
+- [x] Capturas das demos `battle`, `boss` e `traits` iguais às de antes
+- [x] A prévia da Onda usa a mesma aparência
+
+## Notas da implementação
+
+- `src/units/appearance.rs`: `SheetSet` (folhas, tamanho do quadro e âncora), `Look` (folhas, tingimento e escala) e o componente `Appearance` (`Look` + cores da Facção). A view de unidades lê só `Appearance`; tropas do jogador também têm uma. `{faction}` no caminho da folha é trocado pela pasta da Facção, e arte própria simplesmente não usa o marcador.
+- `src/rounds/enemy_looks.rs`: `EnemyLooks`, em `Balance.looks`, é o catálogo que liga cada inimigo à aparência. A Onda, a prévia e as opções do Espólio usam `EnemyLooks::appearance`.
+- A escala saiu de `EnemyModifiers` (regra) e foi para o `Look` do chefe. Quem a aplica no `Transform` é a view, então no `Sim` a escala do `Transform` fica 1.
+- O tingimento do Traço multiplica o da aparência, e o clarão devolve a cor que estava antes.
+- Flecha e efeito de cura continuam saindo da Facção: são efeitos, não a aparência do inimigo.
+- Teste de separação: a mesma Batalha (rodadas 10 e 15) com o catálogo trocado termina igual, segundo a segundo.
+- Capturas: `traits` tem o painel idêntico pixel a pixel. `battle` e `boss` já variam entre duas execuções da versão anterior (relógio e sorteio), então foram comparadas a olho: mesmas folhas, cores e tamanhos.

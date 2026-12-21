@@ -22,7 +22,7 @@ use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
 use crate::rounds::battle_report::{BattleReport, Hit};
 use crate::rounds::run_stats::{RunStats, TopDamage};
-use crate::rounds::waves::{EnemySpec, enemy_modifiers, plan_wave};
+use crate::rounds::waves::{EnemySpec, plan_wave};
 use crate::rounds::{
     PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_wave_enemies,
 };
@@ -581,12 +581,10 @@ fn run_boss_demo(
         round,
         &units,
     );
-    for ((enemy, pos), spec) in spawned.enemies.into_iter().zip(&units) {
-        let scale = enemy_modifiers(*spec, round, &balance.waves).scale;
-        commands.entity(enemy).insert(
-            Transform::from_translation((pos + BOSS_DEMO_SHIFT).extend(0.0))
-                .with_scale(Vec3::splat(scale)),
-        );
+    for (enemy, pos) in spawned.enemies {
+        commands.entity(enemy).insert(Transform::from_translation(
+            (pos + BOSS_DEMO_SHIFT).extend(0.0),
+        ));
     }
 }
 

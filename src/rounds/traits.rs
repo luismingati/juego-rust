@@ -5,12 +5,13 @@ use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::rounds::waves::{WaveBalance, WaveKind, wave_kind};
+use crate::units::Team;
+use crate::units::appearance::{Appearance, overlaid, sync_facing};
 use crate::units::battle_fx::HitFlash;
 use crate::units::combat::{Health, despawn_dead};
 use crate::units::damage_guard::ArrowGuard;
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
 use crate::units::troops::TroopHealing;
-use crate::units::{Team, sync_facing};
 use crate::world::map::TILE;
 
 pub struct TraitsPlugin;
@@ -264,8 +265,11 @@ pub fn troop_healing(profaned: bool, balance: &TraitBalance) -> TroopHealing {
     }
 }
 
-pub fn tint_to_apply(current: Color, traits: &WaveTraits) -> Option<Color> {
-    traits.tint().filter(|tint| *tint != current)
+pub fn tint_to_apply(current: Color, base: Color, traits: &WaveTraits) -> Option<Color> {
+    traits
+        .tint()
+        .map(|tint| overlaid(base, tint))
+        .filter(|tint| *tint != current)
 }
 
 fn equip_trait_bearers(
@@ -325,9 +329,11 @@ fn queue_vengeful_blasts(
     }
 }
 
-fn tint_trait_bearers(mut bearers: Query<(&WaveTraits, &mut Sprite), Without<HitFlash>>) {
-    for (traits, mut sprite) in &mut bearers {
-        if let Some(tint) = tint_to_apply(sprite.color, traits) {
+fn tint_trait_bearers(
+    mut bearers: Query<(&WaveTraits, &Appearance, &mut Sprite), Without<HitFlash>>,
+) {
+    for (traits, appearance, mut sprite) in &mut bearers {
+        if let Some(tint) = tint_to_apply(sprite.color, appearance.look.tint, traits) {
             sprite.color = tint;
         }
     }
@@ -345,6 +351,7 @@ mod tests {
     use crate::economy::bounty::RoundGold;
     use crate::rounds::spawn_wave_enemies;
     use crate::rounds::waves::EnemySpec;
+    use crate::units::appearance::Look;
     use crate::units::combat::{DamageScale, Health, LastAttacker};
     use crate::units::decree_effects::DeathTriggerStats;
     use crate::units::{Faction, UnitKind};
@@ -798,6 +805,32 @@ mod tests {
         assert_eq!(traits(waves.boss_round), 0);
     }
 
+    fn worn(tint: Color) -> Appearance {
+        Appearance {
+            look: Look {
+                tint,
+                ..Look::of_unit(UnitKind::Warrior)
+            },
+            colors: Faction::Red,
+        }
+    }
+
+    #[test]
+    fn the_trait_tint_goes_over_the_tint_of_the_appearance() {
+        let mut app = App::new();
+        app.add_systems(Update, tint_trait_bearers);
+        let traits = WaveTraits::one(WaveTrait::Vengeful);
+        let bearer = app
+            .world_mut()
+            .spawn((traits, worn(Color::srgb(0.5, 0.5, 1.0)), Sprite::default()))
+            .id();
+        app.update();
+        let shown = app.world().get::<Sprite>(bearer).unwrap().color.to_srgba();
+        assert!((shown.red - 0.5).abs() < 1e-6);
+        assert!((shown.green - 0.29).abs() < 1e-6);
+        assert!((shown.blue - 0.35).abs() < 1e-6);
+    }
+
     fn flash() -> HitFlash {
         HitFlash {
             remaining: 0.1,
@@ -811,10 +844,14 @@ mod tests {
         app.add_systems(Update, tint_trait_bearers);
         let traits = WaveTraits::one(WaveTrait::Armored);
         let tint = WaveTrait::Armored.tint();
-        let bearer = app.world_mut().spawn((traits, Sprite::default())).id();
+        let plain = worn(Color::WHITE);
+        let bearer = app
+            .world_mut()
+            .spawn((traits, plain, Sprite::default()))
+            .id();
         let common = app
             .world_mut()
-            .spawn((WaveTraits::NONE, Sprite::default()))
+            .spawn((WaveTraits::NONE, plain, Sprite::default()))
             .id();
         let color = |app: &App, entity: Entity| app.world().get::<Sprite>(entity).unwrap().color;
         app.update();
@@ -843,7 +880,10 @@ mod tests {
         let blended = both.tint().unwrap();
         assert_ne!(blended, WaveTrait::Armored.tint());
         assert_ne!(blended, WaveTrait::Vengeful.tint());
-        assert_eq!(tint_to_apply(blended, &both), None);
-        assert_eq!(tint_to_apply(Color::WHITE, &both), Some(blended));
+        assert_eq!(tint_to_apply(blended, Color::WHITE, &both), None);
+        assert_eq!(
+            tint_to_apply(Color::WHITE, Color::WHITE, &both),
+            Some(blended)
+        );
     }
 }

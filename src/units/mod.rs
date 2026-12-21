@@ -1,18 +1,16 @@
-use std::collections::HashMap;
-
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 
 use crate::board::influence::{UpgradeBoost, upgrade_speed_factor};
 use crate::cards::powers::{WarCryBuff, speed_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::{Grid, tile_center, world_to_tile};
 use crate::game::GameSet;
+use crate::units::appearance::{Appearance, Look};
 use crate::units::combat::in_range;
 use crate::world::map::TILE;
-use crate::world::sprites::{FrameAnimation, Sheet, YSort};
 
 pub mod ai;
+pub mod appearance;
 pub mod battle_cry;
 pub mod battle_cry_view;
 pub mod battle_fx;
@@ -58,11 +56,8 @@ pub struct UnitsViewPlugin;
 
 impl Plugin for UnitsViewPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<UnitSprites>().add_systems(
-            Update,
-            (attach_unit_sprites, sync_unit_animation, sync_facing).chain(),
-        );
         app.add_plugins((
+            appearance::AppearanceViewPlugin,
             combat::CombatViewPlugin,
             battle_fx::BattleFxPlugin,
             troops::TroopsViewPlugin,
@@ -204,6 +199,10 @@ pub fn spawn_unit(
             kind,
             team,
             faction,
+            Appearance {
+                look: Look::of_unit(kind),
+                colors: faction,
+            },
             Facing::default(),
             Transform::from_translation(pos.extend(0.0)),
         ))
@@ -332,245 +331,10 @@ fn follow_paths(
     }
 }
 
-const UNIT_FRAME: u32 = 192;
-const LANCER_FRAME: u32 = 320;
-const UNIT_ANCHOR: Anchor = Anchor(Vec2::new(0.0, -0.167));
-const LANCER_ANCHOR: Anchor = Anchor(Vec2::new(0.0, -0.09));
-const MONK_ANCHOR: Anchor = Anchor(Vec2::new(0.0, -0.15));
-
-pub fn unit_frame(kind: UnitKind) -> u32 {
-    match kind {
-        UnitKind::Lancer => LANCER_FRAME,
-        _ => UNIT_FRAME,
-    }
-}
-
-pub fn unit_anchor(kind: UnitKind) -> Anchor {
-    match kind {
-        UnitKind::Lancer => LANCER_ANCHOR,
-        UnitKind::Monk => MONK_ANCHOR,
-        _ => UNIT_ANCHOR,
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum AimDir {
-    Up,
-    UpRight,
-    #[default]
-    Right,
-    DownRight,
-    Down,
-}
-
-pub fn aim_dir(offset: Vec2) -> AimDir {
-    if offset == Vec2::ZERO {
-        return AimDir::Right;
-    }
-    let degrees = offset.y.atan2(offset.x.abs()).to_degrees();
-    match degrees {
-        d if d > 67.5 => AimDir::Up,
-        d if d > 22.5 => AimDir::UpRight,
-        d if d >= -22.5 => AimDir::Right,
-        d if d >= -67.5 => AimDir::DownRight,
-        _ => AimDir::Down,
-    }
-}
-
-pub fn attack_anim(kind: UnitKind, offset: Vec2) -> UnitAnim {
-    match kind {
-        UnitKind::Lancer => UnitAnim::Attack(aim_dir(offset)),
-        _ => UnitAnim::Attack(AimDir::Right),
-    }
-}
-const ANIMATION_FPS: f32 = 10.0;
-
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum UnitAnim {
-    Idle,
-    Run,
-    Attack(AimDir),
-    Guard,
-}
-
-#[derive(Component, Clone, Debug)]
-pub struct AttackPose {
-    pub timer: Timer,
-    pub anim: UnitAnim,
-}
-
-impl AttackPose {
-    pub fn new(kind: UnitKind, offset: Vec2) -> Self {
-        let anim = attack_anim(kind, offset);
-        Self {
-            timer: Timer::from_seconds(unit_anim_duration(kind, anim), TimerMode::Once),
-            anim,
-        }
-    }
-}
-
-pub fn unit_anim_duration(kind: UnitKind, anim: UnitAnim) -> f32 {
-    unit_anim_file(kind, anim).1 as f32 / ANIMATION_FPS
-}
-
-pub fn unit_anim_file(kind: UnitKind, anim: UnitAnim) -> (&'static str, usize) {
-    match (kind, anim) {
-        (UnitKind::Warrior, UnitAnim::Idle) => ("Warrior/Warrior_Idle.png", 8),
-        (UnitKind::Warrior, UnitAnim::Run) => ("Warrior/Warrior_Run.png", 6),
-        (UnitKind::Warrior, UnitAnim::Attack(_)) => ("Warrior/Warrior_Attack1.png", 4),
-        (UnitKind::Warrior, UnitAnim::Guard) => ("Warrior/Warrior_Guard.png", 6),
-        (UnitKind::Lancer, UnitAnim::Idle) => ("Lancer/Lancer_Idle.png", 12),
-        (UnitKind::Lancer, UnitAnim::Attack(AimDir::Up)) => ("Lancer/Lancer_Up_Attack.png", 3),
-        (UnitKind::Lancer, UnitAnim::Attack(AimDir::UpRight)) => {
-            ("Lancer/Lancer_UpRight_Attack.png", 3)
-        }
-        (UnitKind::Lancer, UnitAnim::Attack(AimDir::Right)) => {
-            ("Lancer/Lancer_Right_Attack.png", 3)
-        }
-        (UnitKind::Lancer, UnitAnim::Attack(AimDir::DownRight)) => {
-            ("Lancer/Lancer_DownRight_Attack.png", 3)
-        }
-        (UnitKind::Lancer, UnitAnim::Attack(AimDir::Down)) => ("Lancer/Lancer_Down_Attack.png", 3),
-        (UnitKind::Lancer, _) => ("Lancer/Lancer_Run.png", 6),
-        (UnitKind::Archer, UnitAnim::Idle) => ("Archer/Archer_Idle.png", 6),
-        (UnitKind::Archer, UnitAnim::Attack(_)) => ("Archer/Archer_Shoot.png", 8),
-        (UnitKind::Archer, _) => ("Archer/Archer_Run.png", 4),
-        (UnitKind::Monk, UnitAnim::Idle) => ("Monk/Idle.png", 6),
-        (UnitKind::Monk, UnitAnim::Attack(_)) => ("Monk/Heal.png", 11),
-        (UnitKind::Monk, _) => ("Monk/Run.png", 4),
-    }
-}
-
-#[derive(Resource, Default)]
-pub struct UnitSprites {
-    sheets: HashMap<(Faction, UnitKind, UnitAnim), Sheet>,
-}
-
-impl UnitSprites {
-    pub fn get(
-        &mut self,
-        asset_server: &AssetServer,
-        layouts: &mut Assets<TextureAtlasLayout>,
-        faction: Faction,
-        kind: UnitKind,
-        anim: UnitAnim,
-    ) -> Sheet {
-        self.sheets
-            .entry((faction, kind, anim))
-            .or_insert_with(|| {
-                let (file, frames) = unit_anim_file(kind, anim);
-                Sheet::load(
-                    asset_server,
-                    layouts,
-                    &format!("tiny_swords/Units/{} Units/{file}", faction.folder()),
-                    UVec2::splat(unit_frame(kind)),
-                    frames,
-                )
-            })
-            .clone()
-    }
-}
-
-fn attach_unit_sprites(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
-    mut sprites: ResMut<UnitSprites>,
-    query: Query<(Entity, &UnitKind, &Faction), Added<Unit>>,
-) {
-    for (entity, kind, faction) in &query {
-        let sheet = sprites.get(&asset_server, &mut layouts, *faction, *kind, UnitAnim::Idle);
-        commands.entity(entity).insert((
-            UnitAnim::Idle,
-            sheet.sprite(entity.index_u32() as usize),
-            sheet.animation(ANIMATION_FPS),
-            unit_anchor(*kind),
-            YSort,
-        ));
-    }
-}
-
-fn sync_unit_animation(
-    asset_server: Res<AssetServer>,
-    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
-    mut sprites: ResMut<UnitSprites>,
-    mut query: Query<
-        (
-            &UnitKind,
-            &Faction,
-            &mut UnitAnim,
-            &mut Sprite,
-            &mut FrameAnimation,
-            Has<Path>,
-            Option<&AttackPose>,
-        ),
-        With<Unit>,
-    >,
-) {
-    for (kind, faction, mut current, mut sprite, mut animation, moving, pose) in &mut query {
-        let wanted = idle_or_run(moving, pose);
-        if *current == wanted {
-            continue;
-        }
-        *current = wanted;
-        let sheet = sprites.get(&asset_server, &mut layouts, *faction, *kind, wanted);
-        let flip_x = sprite.flip_x;
-        *sprite = sheet.sprite(0);
-        sprite.flip_x = flip_x;
-        *animation = sheet.animation(ANIMATION_FPS);
-    }
-}
-
-pub fn idle_or_run(moving: bool, pose: Option<&AttackPose>) -> UnitAnim {
-    match pose {
-        Some(pose) => pose.anim,
-        None if moving => UnitAnim::Run,
-        None => UnitAnim::Idle,
-    }
-}
-
-pub fn sync_facing(mut query: Query<(&Facing, &mut Sprite), Changed<Facing>>) {
-    for (facing, mut sprite) in &mut query {
-        sprite.flip_x = facing.left;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::core::sim::Sim;
-
-    #[test]
-    fn attack_pose_wins_over_moving_or_standing() {
-        let pose = AttackPose::new(UnitKind::Warrior, Vec2::X);
-        assert_eq!(idle_or_run(true, Some(&pose)), pose.anim);
-        assert_eq!(idle_or_run(true, None), UnitAnim::Run);
-        assert_eq!(idle_or_run(false, None), UnitAnim::Idle);
-    }
-
-    #[test]
-    fn aim_picks_nearest_of_five_directions_mirrored_on_x() {
-        assert_eq!(aim_dir(Vec2::new(10.0, 0.0)), AimDir::Right);
-        assert_eq!(aim_dir(Vec2::new(-10.0, 1.0)), AimDir::Right);
-        assert_eq!(aim_dir(Vec2::new(0.0, 10.0)), AimDir::Up);
-        assert_eq!(aim_dir(Vec2::new(0.0, -10.0)), AimDir::Down);
-        assert_eq!(aim_dir(Vec2::new(10.0, 9.0)), AimDir::UpRight);
-        assert_eq!(aim_dir(Vec2::new(-10.0, -9.0)), AimDir::DownRight);
-        assert_eq!(aim_dir(Vec2::new(10.0, 30.0)), AimDir::Up);
-    }
-
-    #[test]
-    fn only_the_lancer_aims_its_attack_animation() {
-        let up = Vec2::new(0.0, 10.0);
-        assert_eq!(
-            attack_anim(UnitKind::Lancer, up),
-            UnitAnim::Attack(AimDir::Up)
-        );
-        assert_eq!(
-            attack_anim(UnitKind::Warrior, up),
-            UnitAnim::Attack(AimDir::Right)
-        );
-    }
 
     #[test]
     fn repath_only_when_the_goal_moved_enough() {
