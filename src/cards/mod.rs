@@ -66,6 +66,7 @@ pub enum CardId {
     Sanctuary,
     Trophies,
     Vault,
+    Arsenal,
     BloodPact,
     ExplosiveDeath,
     Recruitment,
@@ -80,6 +81,7 @@ pub enum CardId {
     MercyBlow,
     Mercenaries,
     Pay,
+    GreatWork,
     MartyrLegion,
     EternalRain,
     IronFortress,
@@ -88,7 +90,7 @@ pub enum CardId {
 }
 
 impl CardId {
-    pub const COUNT: usize = 45;
+    pub const COUNT: usize = 47;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -738,8 +740,8 @@ mod tests {
         assert_eq!(count(CardType::Construction), 12);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 2);
-        assert_eq!(count(CardType::Upgrade), 12);
-        assert_eq!(count(CardType::Decree), 14);
+        assert_eq!(count(CardType::Upgrade), 13);
+        assert_eq!(count(CardType::Decree), 15);
         let legendaries = catalog()
             .iter()
             .filter(|d| d.rarity == Rarity::Legendary)
@@ -785,6 +787,23 @@ mod tests {
         assert!(cheapest_build > 0);
         assert!(starting >= priciest_build);
         assert!(starting / cheapest_build <= 2);
+    }
+
+    #[test]
+    fn the_cards_that_multiply_are_rare_and_cost_more_than_the_other_rares() {
+        let b = balance();
+        for card in [CardId::Arsenal, CardId::GreatWork] {
+            assert_eq!(card.def().rarity, Rarity::Rare);
+            assert_eq!(card_price(card, &b), 60);
+            assert!(card_price(card, &b) > card_price(CardId::Graveyard, &b));
+            assert!(card_price(card, &b) > card_price(CardId::Pay, &b));
+        }
+        assert_eq!(CardId::Arsenal.upgrade(), Some(UpgradeKind::Arsenal));
+        assert_eq!(CardId::GreatWork.def().card_type(), CardType::Decree);
+        let board = Board::starting();
+        let dealable = dealable_cards(&kingdom(&board, &CardCollection::default()));
+        assert!(dealable.contains(&CardId::Arsenal));
+        assert!(dealable.contains(&CardId::GreatWork));
     }
 
     #[test]
