@@ -1,17 +1,18 @@
 use bevy::prelude::*;
 
 use crate::board::influence::{
-    AreaShape, UpgradeBalance, UpgradeKind, area_lots, kill_count, upgrade_boost, upgrade_sources,
+    AreaShape, UpgradeBalance, UpgradeKind, effective_upgrade, kill_count, upgrade_boost,
+    upgrade_sources,
 };
 use crate::board::levels::Specialization;
 use crate::board::refinements::{
-    Refinement, RefinementBalance, construction_boost, house_area, houses_affecting,
+    Refinement, RefinementBalance, amplified_construction_boost, house_area, houses_affecting,
 };
 use crate::board::squads::fielded_squads;
 use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
 use crate::cards::decrees::{
-    Decree, DecreeBalance, Decrees, aegis_cap, blood_pact_factor, explosion_damage, martyr_heal,
-    retribution_damage,
+    Decree, DecreeBalance, Decrees, aegis_cap, blood_pact_factor, explosion_damage,
+    great_work_factor, martyr_heal, retribution_damage,
 };
 use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
@@ -40,6 +41,19 @@ impl LotSheet {
                 std::iter::once(sheet.title()).chain(effects).collect()
             }
         }
+    }
+
+    pub fn layers(&self) -> Vec<SheetLayer> {
+        let effects = match self {
+            Self::Upgrade(_) => vec![SheetLayer::Sum],
+            Self::Building(sheet) if sheet.effects.is_empty() => vec![SheetLayer::Sum],
+            Self::Building(sheet) => sheet
+                .effects
+                .iter()
+                .map(|effect| effect.attribute.layer())
+                .collect(),
+        };
+        std::iter::once(SheetLayer::Title).chain(effects).collect()
     }
 
     pub fn area(&self) -> &[Lot] {
@@ -86,6 +100,13 @@ pub fn battle_lot_sheet(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SheetLayer {
+    Title,
+    Sum,
+    Multiplier,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SheetAttribute {
     Troops,
     Damage,
@@ -111,9 +132,18 @@ pub enum SheetAttribute {
     CadencePerKill,
     KillCadence,
     HoardWeight,
+    DamageMultiplier,
+    UpgradeMultiplier,
 }
 
 impl SheetAttribute {
+    pub fn layer(self) -> SheetLayer {
+        match self {
+            Self::DamageMultiplier | Self::UpgradeMultiplier => SheetLayer::Multiplier,
+            _ => SheetLayer::Sum,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Troops => "Tropas",
@@ -140,6 +170,8 @@ impl SheetAttribute {
             Self::KillCadence => "Cadência acumulada",
             Self::HoardDamage => "Dano do ouro guardado",
             Self::HoardWeight => "Ouro guardado",
+            Self::DamageMultiplier => "Multiplicador de dano",
+            Self::UpgradeMultiplier => "Multiplicador das Melhorias",
         }
     }
 
@@ -162,6 +194,7 @@ impl SheetAttribute {
             Self::ShieldCap => format!("até {}% da vida", (total * 100.0).round() as i32),
             Self::ShieldBlast => format!("{}% do absorvido", (total * 100.0).round() as i32),
             Self::KillCount | Self::HoardWeight => format!("×{}", total.round() as i32),
+            Self::DamageMultiplier | Self::UpgradeMultiplier => times(total),
             Self::Regen => format!("+{}/s", total.round() as i32),
             Self::ArrowDamage => format!("-{}%", (total * 100.0).round() as i32),
             Self::DeathBlast | Self::DeathHeal => format!("{}", total.round() as i32),
@@ -172,8 +205,9 @@ impl SheetAttribute {
     }
 }
 
-fn upgrade_attribute(kind: UpgradeKind) -> SheetAttribute {
-    match kind {
+fn upgrade_attribute(kind: UpgradeKind) -> Option<SheetAttribute> {
+    Some(match kind {
+        UpgradeKind::Mirror => return None,
         UpgradeKind::Forge => SheetAttribute::Damage,
         UpgradeKind::Banner => SheetAttribute::Speed,
         UpgradeKind::Altar => SheetAttribute::Regen,
@@ -185,7 +219,8 @@ fn upgrade_attribute(kind: UpgradeKind) -> SheetAttribute {
         UpgradeKind::Sanctuary => SheetAttribute::ShieldedDamage,
         UpgradeKind::Trophies => SheetAttribute::KillCount,
         UpgradeKind::Vault => SheetAttribute::HoardWeight,
-    }
+        UpgradeKind::Arsenal => SheetAttribute::DamageMultiplier,
+    })
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -334,13 +369,48 @@ fn add_housing(list: &mut EffectList, board: &Board, lot: Lot) {
 
 fn add_upgrades(list: &mut EffectList, board: &Board, lot: Lot, kind: ConstructionKind) {
     for (origin, upgrade) in upgrade_sources(board, lot) {
-        if benefits_from(kind, upgrade) {
-            let name = board.legendary(origin).map_or(upgrade.name(), Fusion::name);
-            list.add(upgrade_attribute(upgrade), name, Some(origin));
-            if board.legendary(origin) == Some(Fusion::HolyBulwark) {
-                list.add(SheetAttribute::ShieldCap, name, Some(origin));
-            }
+        let (true, Some(attribute)) = (benefits_from(kind, upgrade), upgrade_attribute(upgrade))
+        else {
+            continue;
+        };
+        let name = origin_name(board, origin, upgrade);
+        list.add(attribute, name, Some(origin));
+        if effective_upgrade(board, origin).and_then(|placed| placed.legendary)
+            == Some(Fusion::HolyBulwark)
+        {
+            list.add(SheetAttribute::ShieldCap, name, Some(origin));
         }
+    }
+}
+
+fn origin_name(board: &Board, origin: Lot, effective: UpgradeKind) -> &'static str {
+    match board.upgrade(origin) {
+        Some(UpgradeKind::Mirror) => UpgradeKind::Mirror.name(),
+        _ => board
+            .legendary(origin)
+            .map_or(effective.name(), Fusion::name),
+    }
+}
+
+fn add_great_work(
+    list: &mut EffectList,
+    board: &Board,
+    decrees: &Decrees,
+    lot: Lot,
+    kind: ConstructionKind,
+) {
+    let amplifies = upgrade_sources(board, lot)
+        .into_iter()
+        .any(|(_, upgrade)| upgrade.is_percentage() && benefits_from(kind, upgrade));
+    if !amplifies {
+        return;
+    }
+    for _ in 0..decrees.count(Decree::GreatWork) {
+        list.add(
+            SheetAttribute::UpgradeMultiplier,
+            Decree::GreatWork.name(),
+            None,
+        );
     }
 }
 
@@ -476,7 +546,8 @@ fn fill_totals(
     loadout: &RunLoadout,
     gold: u32,
 ) {
-    let boost = construction_boost(board, lot, &balance.board);
+    let works = great_work_factor(decrees, &balance.decrees);
+    let boost = amplified_construction_boost(board, lot, &balance.board, works);
     let troops = extra_troops(board, decrees, lot, balance, loadout, gold);
     let totals = [
         (SheetAttribute::Troops, troops as f32),
@@ -503,6 +574,8 @@ fn fill_totals(
         ),
         (SheetAttribute::Healing, boost.heal),
         (SheetAttribute::ShieldedDamage, boost.shield_damage),
+        (SheetAttribute::DamageMultiplier, boost.multipliers.damage),
+        (SheetAttribute::UpgradeMultiplier, works),
     ];
     for (attribute, total) in totals {
         list.set_total(attribute, total);
@@ -580,6 +653,7 @@ pub fn battle_building_sheet(
         add_bloodthirst(&mut list, decrees, kills, &balance.kills);
     }
     add_upgrades(&mut list, board, lot, construction.kind);
+    add_great_work(&mut list, board, decrees, lot, construction.kind);
     add_refinement(&mut list, construction.refinement.chosen());
     fill_totals(&mut list, board, decrees, lot, balance, loadout, gold);
     let effects = list.finish();
@@ -598,17 +672,30 @@ pub fn battle_building_sheet(
 #[derive(Clone, Debug, PartialEq)]
 pub struct UpgradeSheet {
     pub kind: UpgradeKind,
-    pub legendary: Option<Fusion>,
-    pub shape: AreaShape,
+    pub effective: Option<PlacedUpgrade>,
     pub effect: String,
     pub area: Vec<Lot>,
     pub affected: Vec<Lot>,
 }
 
+pub const IDLE_MIRROR: &str = "sem Melhoria à esquerda para copiar";
+
 impl UpgradeSheet {
+    pub fn shape(&self) -> Option<AreaShape> {
+        self.effective.and_then(|placed| placed.kind.shape())
+    }
+
     pub fn title(&self) -> String {
-        let name = self.legendary.map_or(self.kind.name(), Fusion::name);
-        format!("{} · {} · {}", name, self.shape.label(), self.effect)
+        let mirror = (self.kind == UpgradeKind::Mirror).then_some(self.kind.name());
+        let effective = self
+            .effective
+            .map(|placed| placed.legendary.map_or(placed.kind.name(), Fusion::name));
+        let shape = self.shape().map(AreaShape::label);
+        let parts: Vec<&str> = [mirror, effective, shape, Some(self.effect.as_str())]
+            .into_iter()
+            .flatten()
+            .collect();
+        parts.join(" · ")
     }
 
     pub fn reach(&self) -> String {
@@ -622,6 +709,16 @@ impl UpgradeSheet {
 
 fn percent(fraction: f32) -> String {
     format!("+{}%", (fraction * 100.0).round() as i32)
+}
+
+pub fn times(factor: f32) -> String {
+    let hundredths = (factor * 100.0).round() as i64;
+    let whole = hundredths / 100;
+    match hundredths % 100 {
+        0 => format!("×{whole}"),
+        cents if cents % 10 == 0 => format!("×{whole},{}", cents / 10),
+        cents => format!("×{whole},{cents:02}"),
+    }
 }
 
 pub fn upgrade_effect(kind: UpgradeKind, balance: &UpgradeBalance) -> String {
@@ -642,6 +739,8 @@ pub fn upgrade_effect(kind: UpgradeKind, balance: &UpgradeBalance) -> String {
             count => format!("abates contam {count} vezes"),
         },
         UpgradeKind::Vault => "ouro guardado conta em dobro".to_string(),
+        UpgradeKind::Arsenal => format!("{} de dano", times(balance.arsenal_damage)),
+        UpgradeKind::Mirror => "repete a Melhoria à esquerda".to_string(),
     }
 }
 
@@ -673,29 +772,32 @@ pub fn benefits_from(construction: ConstructionKind, upgrade: UpgradeKind) -> bo
                 | UpgradeKind::Workshop
                 | UpgradeKind::Lighthouse
                 | UpgradeKind::Trophies
+                | UpgradeKind::Arsenal
         ),
         kind => kind.troop().is_some(),
     }
 }
 
 pub fn upgrade_sheet(board: &Board, lot: Lot, balance: &UpgradeBalance) -> Option<UpgradeSheet> {
-    let placed = board.placed_upgrade(lot)?;
-    let kind = placed.kind;
-    let area = area_lots(kind.shape(), lot, board.size());
+    let kind = board.upgrade(lot)?;
+    let effective = effective_upgrade(board, lot);
+    let area = effective.map_or_else(Vec::new, |placed| placed.kind.area(lot, board.size()));
     let affected = area
         .iter()
         .copied()
         .filter(|lot| {
-            board
-                .construction(*lot)
-                .is_some_and(|construction| benefits_from(construction.kind, kind))
+            board.construction(*lot).is_some_and(|construction| {
+                effective.is_some_and(|placed| benefits_from(construction.kind, placed.kind))
+            })
         })
         .collect();
     Some(UpgradeSheet {
         kind,
-        legendary: placed.legendary,
-        shape: kind.shape(),
-        effect: placed_upgrade_effect(placed, balance),
+        effective,
+        effect: effective.map_or_else(
+            || IDLE_MIRROR.to_string(),
+            |placed| placed_upgrade_effect(placed, balance),
+        ),
         area,
         affected,
     })
@@ -741,6 +843,162 @@ mod tests {
         let mut sources = sheet.source_lots();
         sources.sort();
         assert_eq!(sources, vec![Lot::new(0, 1), Lot::new(2, 1)]);
+    }
+
+    fn barracks_with_a_forge_and_two_arsenals() -> Board {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place(
+            Lot::new(1, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Forge);
+        board.place_upgrade(Lot::new(0, 1), UpgradeKind::Arsenal);
+        board.place_upgrade(Lot::new(2, 1), UpgradeKind::Arsenal);
+        board
+    }
+
+    fn sheet_under(board: &Board, decrees: &[Decree], lot: Lot) -> BuildingSheet {
+        building_sheet(
+            board,
+            &decreed(decrees),
+            lot,
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("sheet")
+    }
+
+    #[test]
+    fn the_sheet_lists_the_multipliers_apart_from_the_summed_bonuses() {
+        let board = barracks_with_a_forge_and_two_arsenals();
+        let sheet = sheet_under(&board, &[], Lot::new(1, 1));
+        assert_eq!(
+            sheet.effect_lines(),
+            vec!["Dano +25% Forja", "Multiplicador de dano ×2,25 Arsenal ×2"]
+        );
+        assert_eq!(
+            sheet.source_lots(),
+            vec![Lot::new(0, 1), Lot::new(1, 0), Lot::new(2, 1)]
+        );
+    }
+
+    #[test]
+    fn every_line_of_the_sheet_knows_its_layer_and_multipliers_come_last() {
+        let board = barracks_with_a_forge_and_two_arsenals();
+        let works = [Decree::GreatWork, Decree::Fury];
+        let sheet = LotSheet::Building(sheet_under(&board, &works, Lot::new(1, 1)));
+        assert_eq!(sheet.lines().len(), sheet.layers().len());
+        assert_eq!(
+            sheet.layers(),
+            vec![
+                SheetLayer::Title,
+                SheetLayer::Sum,
+                SheetLayer::Sum,
+                SheetLayer::Multiplier,
+                SheetLayer::Multiplier,
+            ]
+        );
+        let bare = LotSheet::Building(sheet_under(&Board::starting(), &[], Lot::new(1, 1)));
+        assert_eq!(bare.layers(), vec![SheetLayer::Title, SheetLayer::Sum]);
+        let arsenal = lot_sheet(
+            &board,
+            &Decrees::default(),
+            Lot::new(0, 1),
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("arsenal sheet");
+        assert_eq!(arsenal.layers(), vec![SheetLayer::Title, SheetLayer::Sum]);
+    }
+
+    #[test]
+    fn the_sheet_shows_the_great_work_as_a_multiplier_of_the_upgrades() {
+        let board = barracks_with_a_forge_and_two_arsenals();
+        let works = [Decree::GreatWork, Decree::GreatWork];
+        let sheet = sheet_under(&board, &works, Lot::new(1, 1));
+        assert_eq!(
+            sheet.effect_lines(),
+            vec![
+                "Dano +56% Forja",
+                "Multiplicador de dano ×2,25 Arsenal ×2",
+                "Multiplicador das Melhorias ×2,25 Grande obra ×2",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_great_work_stays_off_the_sheet_without_a_percentage_upgrade() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place(
+            Lot::new(1, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.place_upgrade(Lot::new(0, 1), UpgradeKind::Arsenal);
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+        board.place_upgrade(Lot::new(2, 2), UpgradeKind::Altar);
+        let sheet = sheet_under(&board, &[Decree::GreatWork], Lot::new(1, 1));
+        assert_eq!(
+            sheet.effect_lines(),
+            vec![
+                "Regeneração +3/s Altar",
+                "Retornos +1 Cemitério",
+                "Multiplicador de dano ×1,5 Arsenal",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_damage_of_the_sheet_matches_what_the_squad_takes_to_battle() {
+        let board = barracks_with_a_forge_and_two_arsenals();
+        let decrees = decreed(&[Decree::GreatWork]);
+        let balance = Balance::default();
+        let loadout = RunLoadout::default();
+        let lot = Lot::new(1, 1);
+        let sheet = sheet_under(&board, &[Decree::GreatWork], lot);
+        let squad =
+            crate::board::squads::mustered_squad(&board, lot, &decrees, &loadout, 0, &balance)
+                .expect("squad");
+        assert!((sheet.total(SheetAttribute::Damage) - squad.boost.damage).abs() < 1e-6);
+        assert!((squad.boost.damage - 0.375).abs() < 1e-6);
+        assert_eq!(
+            sheet.total(SheetAttribute::DamageMultiplier),
+            squad.boost.multipliers.damage
+        );
+    }
+
+    #[test]
+    fn multipliers_are_written_with_a_comma_and_no_trailing_zeros() {
+        assert_eq!(times(1.5), "×1,5");
+        assert_eq!(times(2.25), "×2,25");
+        assert_eq!(times(3.0), "×3");
+        assert_eq!(times(3.375), "×3,38");
+        assert_eq!(times(1.05), "×1,05");
+        assert_eq!(times(57.665), "×57,67");
+    }
+
+    #[test]
+    fn arsenal_sheet_states_its_shape_effect_and_reach() {
+        let mut board = barracks_with_a_forge_and_two_arsenals();
+        board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));
+        board.place(Lot::new(0, 2), Construction::new(ConstructionKind::Market));
+        let sheet = lot_sheet(
+            &board,
+            &Decrees::default(),
+            Lot::new(0, 1),
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("arsenal sheet");
+        assert_eq!(
+            sheet.lines(),
+            vec!["Arsenal · Cruz · ×1,5 de dano", "afetando 2 construções"]
+        );
+        let mut marked = sheet.marked().to_vec();
+        marked.sort();
+        assert_eq!(marked, vec![Lot::new(0, 0), Lot::new(1, 1)]);
     }
 
     #[test]
@@ -1293,6 +1551,162 @@ mod tests {
         board
     }
 
+    fn sheet_lines(board: &Board, decrees: &Decrees, lot: Lot) -> Vec<String> {
+        lot_sheet(
+            board,
+            decrees,
+            lot,
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("sheet")
+        .lines()
+    }
+
+    fn forge_mirror_and_barracks() -> Board {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place_upgrade(Lot::new(0, 1), UpgradeKind::Forge);
+        board.place_upgrade(Lot::new(1, 1), UpgradeKind::Mirror);
+        board.place(
+            Lot::new(2, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.place(Lot::new(1, 0), Construction::new(ConstructionKind::Tower));
+        board.place(Lot::new(1, 2), Construction::new(ConstructionKind::Market));
+        board
+    }
+
+    #[test]
+    fn the_mirror_sheet_names_the_copy_its_shape_effect_and_reach() {
+        let board = forge_mirror_and_barracks();
+        let sheet = lot_sheet(
+            &board,
+            &Decrees::default(),
+            Lot::new(1, 1),
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("mirror sheet");
+        assert_eq!(
+            sheet.lines(),
+            vec![
+                "Espelho · Forja · Cruz · +25% de dano",
+                "afetando 2 construções"
+            ]
+        );
+        let mut area = sheet.area().to_vec();
+        area.sort();
+        assert_eq!(
+            area,
+            vec![
+                Lot::new(0, 1),
+                Lot::new(1, 0),
+                Lot::new(1, 2),
+                Lot::new(2, 1)
+            ]
+        );
+        let mut marked = sheet.marked().to_vec();
+        marked.sort();
+        assert_eq!(marked, vec![Lot::new(1, 0), Lot::new(2, 1)]);
+    }
+
+    #[test]
+    fn an_idle_mirror_says_why_it_does_nothing() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Mirror);
+        board.place_upgrade(Lot::new(2, 2), UpgradeKind::Mirror);
+        board.place(
+            Lot::new(1, 2),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        for lot in [Lot::new(0, 0), Lot::new(2, 2)] {
+            let sheet = lot_sheet(
+                &board,
+                &Decrees::default(),
+                lot,
+                &Balance::default(),
+                &RunLoadout::default(),
+                0,
+            )
+            .expect("mirror sheet");
+            assert_eq!(
+                sheet.lines(),
+                vec![
+                    "Espelho · sem Melhoria à esquerda para copiar",
+                    "sem construções afetadas"
+                ]
+            );
+            assert!(sheet.area().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_mirror_of_the_martyr_legion_states_the_legendary_effect() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+        board.transform(Lot::new(0, 0), Fusion::MartyrLegion);
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Mirror);
+        board.place(
+            Lot::new(1, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        assert_eq!(
+            sheet_lines(&board, &Decrees::default(), Lot::new(1, 0)),
+            vec![
+                "Espelho · Legião dos Mártires · Anel · tropas voltam 3 vezes",
+                "afetando 1 construção"
+            ]
+        );
+        assert_eq!(
+            sheet_lines(&board, &Decrees::default(), Lot::new(1, 1))[1],
+            "Retornos +6 Legião dos Mártires, Espelho"
+        );
+    }
+
+    #[test]
+    fn the_building_sheet_names_the_mirror_as_the_origin_of_the_copy() {
+        let board = forge_mirror_and_barracks();
+        let lines = sheet_lines(&board, &Decrees::default(), Lot::new(2, 1));
+        assert_eq!(lines[1..], ["Dano +25% Espelho"]);
+        let sheet = lot_sheet(
+            &board,
+            &Decrees::default(),
+            Lot::new(2, 1),
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("barracks");
+        assert_eq!(sheet.marked(), [Lot::new(1, 1)]);
+        let mut row = Board::new(UVec2::new(5, 5));
+        row.place_upgrade(Lot::new(0, 2), UpgradeKind::Banner);
+        row.place_upgrade(Lot::new(1, 2), UpgradeKind::Mirror);
+        row.place_upgrade(Lot::new(2, 2), UpgradeKind::Mirror);
+        row.place(
+            Lot::new(4, 2),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        assert_eq!(
+            sheet_lines(&row, &Decrees::default(), Lot::new(4, 2))[1..],
+            ["Velocidade +60% Estandarte, Espelho ×2"]
+        );
+    }
+
+    #[test]
+    fn the_great_work_amplifies_a_mirrored_forge_and_shows_on_the_sheet() {
+        let board = forge_mirror_and_barracks();
+        let lines = sheet_lines(&board, &decreed(&[Decree::GreatWork]), Lot::new(2, 1));
+        assert_eq!(
+            lines[1..],
+            [
+                "Dano +38% Espelho",
+                "Multiplicador das Melhorias ×1,5 Grande obra"
+            ]
+        );
+    }
+
     #[test]
     fn forge_sheet_lists_its_cross_and_the_buildings_inside_it() {
         let sheet = upgrade_sheet(
@@ -1302,7 +1716,7 @@ mod tests {
         )
         .expect("forge sheet");
         assert_eq!(sheet.kind, UpgradeKind::Forge);
-        assert_eq!(sheet.shape, AreaShape::Cross);
+        assert_eq!(sheet.shape(), Some(AreaShape::Cross));
         assert_eq!(sheet.effect, "+25% de dano");
         let mut area = sheet.area.clone();
         area.sort();
@@ -1538,6 +1952,8 @@ mod tests {
                 "+25% de dano com Escudo",
                 "abates contam em dobro",
                 "ouro guardado conta em dobro",
+                "×1,5 de dano",
+                "repete a Melhoria à esquerda",
             ]
         );
     }
@@ -1554,7 +1970,8 @@ mod tests {
                 UpgradeKind::Forge,
                 UpgradeKind::Workshop,
                 UpgradeKind::Lighthouse,
-                UpgradeKind::Trophies
+                UpgradeKind::Trophies,
+                UpgradeKind::Arsenal,
             ]
         );
         assert!(!benefits_from(ConstructionKind::House, UpgradeKind::Forge));

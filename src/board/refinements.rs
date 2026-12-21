@@ -315,7 +315,16 @@ pub fn housing_health(board: &Board, lot: Lot, balance: &RefinementBalance) -> f
 }
 
 pub fn construction_boost(board: &Board, lot: Lot, balance: &BoardBalance) -> UpgradeBoost {
-    let upgrades = upgrade_boost(board, lot, &balance.upgrades);
+    amplified_construction_boost(board, lot, balance, 1.0)
+}
+
+pub fn amplified_construction_boost(
+    board: &Board,
+    lot: Lot,
+    balance: &BoardBalance,
+    upgrade_factor: f32,
+) -> UpgradeBoost {
+    let upgrades = upgrade_boost(board, lot, &balance.upgrades).amplified(upgrade_factor);
     board.construction(lot).map_or(upgrades, |construction| {
         let housing = match construction.kind.troop() {
             Some(_) => UpgradeBoost {
@@ -625,6 +634,25 @@ mod tests {
             chosen(ConstructionKind::House, Refinement::Infirmary),
         );
         assert_eq!(construction_boost(&board, tower, &balance).health, 0.0);
+    }
+
+    #[test]
+    fn amplifying_reaches_the_upgrades_and_spares_the_refinement() {
+        use crate::board::BoardBalance;
+        use crate::board::influence::UpgradeKind;
+        let balance = BoardBalance::default();
+        let mut board = Board::new(STARTING_SIZE);
+        let lot = Lot::new(1, 1);
+        board.place(lot, chosen(ConstructionKind::Barracks, Refinement::Damage));
+        board.place_upgrade(Lot::new(0, 1), UpgradeKind::Forge);
+        board.place_upgrade(Lot::new(2, 1), UpgradeKind::Arsenal);
+        let refined = balance.refinements.damage;
+        let plain = construction_boost(&board, lot, &balance);
+        assert!((plain.damage - (0.25 + refined)).abs() < 1e-6);
+        let amplified = amplified_construction_boost(&board, lot, &balance, 1.5);
+        assert!((amplified.damage - (0.375 + refined)).abs() < 1e-6);
+        assert_eq!(amplified.multipliers, plain.multipliers);
+        assert_eq!(amplified.multipliers.damage, 1.5);
     }
 
     mod in_the_run {

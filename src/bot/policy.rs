@@ -1,4 +1,6 @@
-use crate::board::influence::{AreaShape, area_lots, placed_upgrades_affecting};
+use crate::board::influence::{
+    AreaShape, UpgradeKind, area_lots, placed_upgrades_affecting, played_upgrade,
+};
 use crate::board::raising::{raise_refusal, validate_raise};
 use crate::board::refinements::{house_shape, houses_affecting};
 use crate::board::sheet::benefits_from;
@@ -277,11 +279,7 @@ fn move_reach(view: &PlanningView, step: Move) -> usize {
 
 pub fn lot_reach(card: CardId, lot: Lot, board: &Board) -> usize {
     match card_def(card).kind {
-        CardKind::Upgrade(upgrade) => area_lots(upgrade.shape(), lot, board.size())
-            .into_iter()
-            .filter_map(|reached| board.construction(reached))
-            .filter(|construction| benefits_from(construction.kind, upgrade))
-            .count(),
+        CardKind::Upgrade(upgrade) => upgrade_reach(upgrade, lot, board),
         CardKind::Construction(Construct::Building(ConstructionKind::House)) => {
             let shape = board
                 .construction(lot)
@@ -295,6 +293,18 @@ pub fn lot_reach(card: CardId, lot: Lot, board: &Board) -> usize {
         CardKind::Construction(Construct::Building(kind)) => construction_reach(kind, lot, board),
         _ => 0,
     }
+}
+
+fn upgrade_reach(upgrade: UpgradeKind, lot: Lot, board: &Board) -> usize {
+    let Some(played) = played_upgrade(board, lot, upgrade) else {
+        return 0;
+    };
+    played
+        .area(lot, board.size())
+        .into_iter()
+        .filter_map(|reached| board.construction(reached))
+        .filter(|construction| benefits_from(construction.kind, played))
+        .count()
 }
 
 fn construction_reach(kind: ConstructionKind, lot: Lot, board: &Board) -> usize {
@@ -312,7 +322,6 @@ fn construction_reach(kind: ConstructionKind, lot: Lot, board: &Board) -> usize 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::influence::UpgradeKind;
     use crate::board::levels::Specialization;
     use crate::board::{Board, Construction, ConstructionKind};
     use crate::buildings::works::Works;
@@ -584,6 +593,15 @@ mod tests {
                 lot: Some(Lot::new(0, 2))
             }
         );
+    }
+
+    #[test]
+    fn a_mirror_reaches_what_its_copy_would_reach_from_the_lot() {
+        let mut board = Board::starting();
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Forge);
+        assert_eq!(lot_reach(CardId::Mirror, Lot::new(1, 0), &board), 1);
+        assert_eq!(lot_reach(CardId::Mirror, Lot::new(0, 1), &board), 0);
+        assert_eq!(lot_reach(CardId::Mirror, Lot::new(2, 2), &board), 0);
     }
 
     #[test]

@@ -189,10 +189,29 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Ao posicionar uma carta, o Tabuleiro destaca a área.
 - Efeitos iguais se somam.
 
+**Ordem da conta**
+- Os atributos de uma construção são calculados em duas camadas. Primeiro a soma: todos os bônus do mesmo atributo se somam (Melhorias, Aprimoramento, Alojamento, Casa). Depois os multiplicadores, que multiplicam o resultado da soma e multiplicam entre si. Um Quartel com Forja e dois Arsenais bate `dano × (1 + 0,25) × 1,5 × 1,5`.
+- Multiplicadores não têm teto de valor (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)); o que segura essas cartas é o preço e a Raridade Rara.
+- **Arsenal** é o multiplicador de dano: vale para as tropas e para a Torre na Cruz.
+- **Grande obra** multiplica por 1,5 a parte da soma que vem de Melhorias, só nos bônus em porcentagem (Forja, Estandarte, Muralha, Oficina, Farol e Santuário). Não mexe em bônus de Aprimoramento, Alojamento ou Casa, em valores que não são porcentagem (regeneração do Altar, retornos do Cemitério, ouro da Tesouraria, Troféus, Cofre-forte) nem em multiplicadores. Cópias do Decreto multiplicam entre si: duas valem ×2,25.
+- Os fatores que já existiam fora dessa conta (nível, Grito de guerra, Fúria, Pacto de sangue, Mercenários, Santuário) continuam multiplicando o golpe depois dela.
+
+**Cópia**
+- O **Espelho** é uma Melhoria sem efeito nem formato próprios: repete a Melhoria do Lote imediatamente à esquerda, com o formato da copiada contado a partir do Lote do Espelho. Uma Forja com um Espelho à direita vale por duas Forjas, uma em cada Lote.
+- Sem Melhoria à esquerda (borda do Tabuleiro, Lote vazio ou construção), o Espelho não faz nada: aparece apagado no Tabuleiro e a Ficha diz "sem Melhoria à esquerda para copiar".
+- Espelho copia Espelho: a fila Forja, Espelho, Espelho aplica a Forja três vezes. A fila se quebra no primeiro Lote que não tem Melhoria.
+- A cópia é inteira: vale para multiplicadores (um Espelho ao lado do Arsenal é outro ×1,5), para a Grande obra, que amplia a cópia como amplia a original, e para Melhoria Lendária (um Espelho ao lado da Legião dos Mártires dá os 3 retornos na própria área).
+- O efeito é sempre o do Tabuleiro do momento: muda quando uma Melhoria é jogada ou transformada à esquerda e quando uma construção movida troca de Lote com a Melhoria copiada ou com o próprio Espelho.
+- O Espelho não é Ingrediente de Fusão, não recebe a carta Lendária da Melhoria copiada e não conta como carta de Arquétipo dela.
+- Ao posicionar o Espelho, o Tabuleiro destaca a área que a cópia teria naquele Lote; num Lote sem Melhoria à esquerda, nada é destacado.
+- No Tabuleiro, o Espelho que copia mostra no canto o ícone da Melhoria copiada.
+
 **Ficha**
 - Aparece ao passar o mouse num Lote ocupado, com um pequeno atraso, no Planejamento e na Batalha. O clique abre o painel da construção, e a Ficha some enquanto ele está aberto.
 - **Melhoria**: destaca a Área de influência, contorna as construções afetadas e mostra nome, formato, efeito e quantas construções afeta.
+  - A do Espelho mostra o nome da copiada, o formato, o efeito e as construções afetadas a partir do Lote dele: "Espelho · Forja · Cruz · +25% de dano". Na Ficha da construção, a origem da cópia aparece como "Espelho".
 - **Construção**: mostra nome, Nível, Aprimoramento, Especialização e Lendária. Lista os efeitos recebidos somados por atributo, com a origem de cada um (Melhorias e Decretos que mudam o Esquadrão ou a construção), e destaca no Tabuleiro os Lotes de origem. Decretos de economia ficam de fora.
+  - Os multiplicadores vêm depois dos bônus somados, em linhas próprias e com outra cor: "Multiplicador de dano ×2,25 Arsenal ×2" e, quando a construção recebe algum bônus em porcentagem de Melhoria, "Multiplicador das Melhorias ×1,5 Grande obra". A linha do bônus somado já mostra o valor com a Grande obra.
   - O total de Tropas é o que o Esquadrão ganha de fato ao sair: Alojamento, Aprimoramento, Recrutamento, Soldo e a Trombeta de Guerra, já dentro do teto de tropas vivas.
   - Os bônus do ouro guardado (Mercenários, Soldo e Cofre-forte) aparecem com o ouro do momento no Planejamento e com o ouro medido no começo durante a Batalha.
   - Com a Sede de sangue, mostra a cadência por abate e, durante a Batalha, a cadência acumulada pelos abates daquela construção; com os Troféus, mostra por quanto os abates contam.
@@ -209,7 +228,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Cartas de um Arquétipo que o jogador tem pesam o dobro. Os dois pesos se multiplicam: um Monastério no Tabuleiro faz a carta Monastério pesar 4 vezes.
 - O peso de Arquétipo vale também para o Decreto de prêmio do Espólio e para as 3 opções de Decreto depois da Onda de elite.
 - O peso muda só a chance entre cartas da mesma raridade; a chance de cada raridade não muda.
-- Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia.
+- Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia. O Espelho só é sorteado com outra Melhoria, que não seja Espelho, no Tabuleiro; sem nenhuma, a carta guardada na Reserva fica apagada com "Nenhuma Melhoria para copiar".
 - As raridades sorteadas são Comum, Incomum e Rara. A Lendária fica fora do sorteio e do contador de azar e só sai por Fusão (ver [ADR 0001](adr/0001-lendaria-so-por-fusao.md)).
 
 **Reserva**
@@ -258,8 +277,8 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Tipo | Cartas |
 |---|---|
 | Construções | Quartel, Lançaria, Arquearia, Monastério, Torre, Mercado, Alojamento, Expandir território |
-| Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Santuário (Coluna: tropas com Escudo causam +25% de dano), Troféus (Linha: abates das construções contam em dobro, para os efeitos de abate e para o ouro), Cofre-forte (Cruz: o ouro guardado conta em dobro em Mercenários e Soldo) |
-| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3) |
+| Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Santuário (Coluna: tropas com Escudo causam +25% de dano), Troféus (Linha: abates das construções contam em dobro, para os efeitos de abate e para o ouro), Cofre-forte (Cruz: o ouro guardado conta em dobro em Mercenários e Soldo), Arsenal (Rara, Cruz: ×1,5 no dano, depois dos bônus somados), Espelho (Rara: repete a Melhoria do Lote à esquerda, a partir do próprio Lote) |
+| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3), Grande obra (Rara: os bônus em porcentagem das Melhorias valem ×1,5) |
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
 | Dádivas | Reparo do castelo, Baú de ouro |
 
@@ -442,15 +461,11 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 ### Cartas que multiplicam, copiam e crescem
 
 - Todas são Raras e nenhuma tem teto de valor (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
-- **Ordem da conta**: os bônus somados são calculados primeiro; os multiplicadores entram depois e multiplicam entre si.
-- **Cópia**: o Espelho copia a Melhoria do Lote imediatamente à esquerda, com o formato da copiada a partir da posição do Espelho, e se atualiza quando algo é movido. Sem Melhoria à esquerda, não faz nada. Espelho copiando Espelho e Espelho copiando Melhoria Lendária são permitidos.
+- **Ordem da conta**, as duas cartas que multiplicam, Arsenal e Grande obra, e o Espelho já estão no jogo (ver seção 6).
 - **Crescimento**: o valor acumulado fica guardado na carta, vale a run inteira, aparece na Ficha e se perde se o Lote for demolido. O de um Decreto nunca se perde.
 
 | Família | Carta | Efeito |
 |---|---|---|
-| Multiplica | Arsenal (Melhoria, Cruz) | ×1,5 no dano das construções na área |
-| Multiplica | Grande obra (Decreto) | Os bônus de todas as Melhorias valem ×1,5 |
-| Copia | Espelho (Melhoria) | Repete a Melhoria do Lote à esquerda |
 | Copia | Cópia régia (Dádiva) | Dá uma cópia de um Decreto ativo, à escolha |
 | Cresce | Crônica de guerra (Decreto) | +1% de dano das tropas, para sempre, a cada Onda eliminada sem Vazamento |
 | Cresce | Arena (Melhoria, Cruz) | A cada 10 abates das construções na área, +1% de dano para elas, para sempre |

@@ -548,6 +548,33 @@ mod tests {
     }
 
     #[test]
+    fn a_mirror_copying_a_graveyard_is_no_ingredient_and_takes_no_legendary() {
+        let mut board = legion_board();
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Mirror);
+        assert_eq!(
+            transformable_lots(Fusion::MartyrLegion, &board),
+            vec![Lot::new(0, 0)]
+        );
+        board.place(
+            Lot::new(0, 0),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.place_upgrade(Lot::new(0, 2), UpgradeKind::Graveyard);
+        board.place_upgrade(Lot::new(1, 2), UpgradeKind::Mirror);
+        board.place(
+            Lot::new(0, 2),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        assert!(!ingredient_present(
+            Ingredient::Upgrade(UpgradeKind::Graveyard),
+            &board,
+            &explosive()
+        ));
+        assert!(fusion_progress(&board, &explosive()).complete.is_empty());
+        assert!(transformable_lots(Fusion::MartyrLegion, &board).is_empty());
+    }
+
+    #[test]
     fn only_untransformed_graveyards_take_the_martyr_legion() {
         let mut board = legion_board();
         board.place_upgrade(Lot::new(2, 2), UpgradeKind::Forge);

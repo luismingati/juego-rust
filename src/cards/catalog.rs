@@ -280,6 +280,18 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Ouro guardado conta em dobro em Mercenários e Soldo na Cruz",
     )
     .marked(Archetype::Gold),
+    upgrade(
+        CardId::Arsenal,
+        UpgradeKind::Arsenal,
+        Rare,
+        "Multiplica por 1,5 o dano das construções na Cruz",
+    ),
+    upgrade(
+        CardId::Mirror,
+        UpgradeKind::Mirror,
+        Rare,
+        "Repete a Melhoria do Lote à esquerda, a partir daqui",
+    ),
     decree(
         CardId::BloodPact,
         Uncommon,
@@ -369,6 +381,12 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3",
     )
     .marked(Archetype::Gold),
+    decree(
+        CardId::GreatWork,
+        Rare,
+        "Grande obra",
+        "Os bônus em % das Melhorias valem 1,5 vez mais",
+    ),
     legendary(
         CardId::MartyrLegion,
         Fusion::MartyrLegion,
