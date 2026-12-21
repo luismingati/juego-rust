@@ -496,12 +496,14 @@ fn scale_wave_enemy_health(
     mut commands: Commands,
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
+    bosses: Res<BossHistory>,
     mut enemies: Query<(Entity, &WaveEnemy, &mut Health), With<UnscaledHealth>>,
 ) {
     let crest_health = loadout.crest_rules(&balance).enemy_health;
     for (entity, enemy, mut health) in &mut enemies {
         let modifiers = enemy_modifiers(enemy.spec, enemy.round, &balance.waves);
-        *health = Health::full(health.max * modifiers.health * crest_health);
+        let fresh = Health::full(health.max * modifiers.health * crest_health);
+        *health = bosses.survivor.filter(|_| enemy.spec.boss).unwrap_or(fresh);
         commands.entity(entity).remove::<UnscaledHealth>();
     }
 }
@@ -528,6 +530,15 @@ impl Battlefield<'_, '_> {
             .iter()
             .filter(move |(_, other, health, _)| **other == team && !health.is_dead())
             .map(|(entity, _, _, enemy)| (entity, enemy))
+    }
+
+    fn boss_health(&self) -> Option<Health> {
+        self.units
+            .iter()
+            .find(|(_, _, health, enemy)| {
+                !health.is_dead() && enemy.is_some_and(|enemy| enemy.spec.boss)
+            })
+            .map(|(_, _, health, _)| *health)
     }
 
     fn hit_castle(&mut self, damage: f32) -> bool {
@@ -568,7 +579,7 @@ fn conclude_battle(
             .filter_map(|(_, spec)| *spec)
             .chain(schedule.pending_specs())
             .collect();
-        bosses.alive = remaining.iter().any(|spec| spec.boss);
+        bosses.survivor = field.boss_health().or(bosses.survivor);
         leak = leak_damage(remaining, &balance.waves, balance.rounds.leak_per_point);
         castle_fell = field.hit_castle(leak);
         schedule.cancel_pending();

@@ -207,6 +207,7 @@ mod tests {
         sim.world_mut()
             .insert_resource(DecreeChoice::offering(Decree::ALL[..3].try_into().unwrap()));
         sim.world_mut().resource_mut::<BossHistory>().record_fall(6);
+        sim.world_mut().resource_mut::<BossHistory>().survivor = Some(Health::full(700.0));
         sim.world_mut().resource_mut::<RunStats>().enemies_killed = 12;
     }
 

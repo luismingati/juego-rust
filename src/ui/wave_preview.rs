@@ -99,6 +99,9 @@ pub fn highlight_label(highlight: Option<PreviewHighlight>, round: u32) -> Optio
         PreviewHighlight::Boss { arrives } if round >= arrives => {
             Some("O chefe vem nesta onda!".to_string())
         }
+        PreviewHighlight::BossReturns { percent } => {
+            Some(format!("O chefe volta com {percent}% da vida!"))
+        }
         PreviewHighlight::Boss { arrives } => Some(format!("O chefe chega no dia {arrives}!")),
     }
 }
@@ -163,7 +166,7 @@ pub fn spawn_trait_rows(
 fn highlight_tint(highlight: PreviewHighlight) -> Tint {
     match highlight {
         PreviewHighlight::Elite => Tint::Black,
-        PreviewHighlight::Boss { .. } => Tint::Red,
+        PreviewHighlight::Boss { .. } | PreviewHighlight::BossReturns { .. } => Tint::Red,
     }
 }
 
@@ -435,6 +438,10 @@ mod tests {
         assert_eq!(
             highlight_label(Some(PreviewHighlight::Boss { arrives: 15 }), 15).unwrap(),
             "O chefe vem nesta onda!"
+        );
+        assert_eq!(
+            highlight_label(Some(PreviewHighlight::BossReturns { percent: 38 }), 16).unwrap(),
+            "O chefe volta com 38% da vida!"
         );
     }
 
