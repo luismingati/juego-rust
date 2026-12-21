@@ -25,7 +25,8 @@ impl BossHistory {
 
     pub fn announce(&mut self, round: u32, balance: &WaveBalance, rng: &mut GameRng) {
         let due = boss_due(round, self, balance);
-        if self.current.is_none() && round + balance.boss_notice_rounds >= due {
+        let notice = round..=round + balance.boss_notice_rounds;
+        if self.current.is_none() && notice.contains(&due) {
             self.current = Some(draw_boss(self.previous, rng));
         }
     }

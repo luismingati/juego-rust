@@ -69,6 +69,7 @@ impl Plugin for DebugPlugin {
             Ok("rematch") => Some(Demo::Rematch),
             Ok("reign-pause") => Some(Demo::ReignPause),
             Ok("horde") => Some(Demo::Horde),
+            Ok("empowered") => Some(Demo::Empowered),
             _ => None,
         };
         if std::env::var("JUEGO_DEMO").as_deref() == Ok("tribute") {
@@ -118,6 +119,7 @@ impl Plugin for DebugPlugin {
                     run_tower_demo,
                     run_wave_demo,
                     run_boss_preview_demo,
+                    run_empowered_demo,
                     run_end_demo,
                     run_boss_demo,
                     run_battle_demo,
@@ -152,6 +154,7 @@ enum Demo {
     Shield,
     Exhaustion,
     Horde,
+    Empowered,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -258,6 +261,7 @@ const SPOILS_DEMO_KILL_GOLD: u32 = 14;
 const SPOILS_DEMO_LEAK: f32 = 120.0;
 const SPOILS_DEMO_SAVED_GOLD: u32 = 37;
 const BATTLE_DEMO_ROUND: u32 = 4;
+const EMPOWERED_DEMO_ROUND: u32 = 38;
 const BATTLE_DEMO_BOARD: [(Lot, ConstructionKind, u8); 6] = [
     (Lot::new(1, 1), ConstructionKind::Barracks, 2),
     (Lot::new(1, 2), ConstructionKind::Lancery, 1),
@@ -571,6 +575,20 @@ fn run_tower_demo(
     );
     let enemies = tile_to_world(DEMO_TOWER_ENEMIES.0, DEMO_TOWER_ENEMIES.1);
     spawn_squad(&mut commands, UnitKind::Warrior, Team::Enemy, enemies);
+}
+
+fn run_empowered_demo(
+    plan: Res<ScreenshotPlan>,
+    balance: Res<Balance>,
+    mut round: ResMut<RoundState>,
+    mut schedule: ResMut<WaveSchedule>,
+    mut rng: ResMut<GameRng>,
+) {
+    if plan.demo != Some(Demo::Empowered) || plan.frame != COMBAT_DEMO_FRAME {
+        return;
+    }
+    round.round = EMPOWERED_DEMO_ROUND;
+    schedule.plan = Some(demo_wave(EMPOWERED_DEMO_ROUND, &balance.waves, &mut rng));
 }
 
 fn run_wave_demo(

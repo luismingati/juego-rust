@@ -9,7 +9,7 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::traits::{WaveTrait, WaveTraits, has_trait};
 use crate::rounds::waves::{WaveBalance, enemy_points, gold_for_kill};
-use crate::rounds::{PlanningStarted, WaveEnemy};
+use crate::rounds::{Empowered, PlanningStarted, WaveEnemy, empowerment_of};
 use crate::units::combat::despawn_dead;
 use crate::units::kills::{EnemyKilled, credit_kills};
 
@@ -60,8 +60,9 @@ pub fn kill_payout(amount: u32, kills: u32, traits: Option<&WaveTraits>) -> u32 
     }
 }
 
-pub fn bounty(enemy: &WaveEnemy, balance: &WaveBalance) -> u32 {
-    gold_for_kill(enemy_points(enemy.spec, balance), balance)
+pub fn bounty(enemy: &WaveEnemy, empowered: Option<&Empowered>, balance: &WaveBalance) -> u32 {
+    let points = enemy_points(enemy.spec, balance) * empowerment_of(empowered);
+    gold_for_kill(points, balance)
 }
 
 fn reset_round_gold(
@@ -108,14 +109,18 @@ fn pay_kill_gold(
     board: Res<Board>,
     mut gold: KillGold,
     mut kills: MessageReader<EnemyKilled>,
-    enemies: Query<(&WaveEnemy, Option<&WaveTraits>)>,
+    enemies: Query<(&WaveEnemy, Option<&Empowered>, Option<&WaveTraits>)>,
 ) {
     let market_bounty = refined_kill_gold(&board, &balance.board.refinements);
     for kill in kills.read() {
-        let Ok((enemy, traits)) = enemies.get(kill.enemy) else {
+        let Ok((enemy, empowered, traits)) = enemies.get(kill.enemy) else {
             continue;
         };
-        let spoils = kill_gold(bounty(enemy, &balance.waves), &decrees, &balance.decrees);
+        let spoils = kill_gold(
+            bounty(enemy, empowered, &balance.waves),
+            &decrees,
+            &balance.decrees,
+        );
         gold.pay(kill, spoils + market_bounty, traits, 0.0);
     }
 }

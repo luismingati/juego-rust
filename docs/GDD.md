@@ -262,6 +262,7 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 - As rodadas 5 e 10 são de elite, as rodadas 6 e 11 são de respiro, e a 14 é um alívio antes do chefe.
 - No Reinado, a rodada seguinte à morte de um chefe é de respiro, o próximo chefe vem no primeiro múltiplo de 5 a pelo menos 3 rodadas da queda (caiu na 17, vem na 20; caiu na 18 ou 19, vem na 25), e não há elites.
 - A vida dos inimigos cresce por rodada. Da rodada 16 em diante, o orçamento cresce 12% e a vida 8% por rodada, de forma composta. A Onda entra inteira de uma vez.
+- Nenhuma Onda passa de 250 inimigos, contando o Chefe e as unidades extras do Brasão. O que o orçamento compraria além disso vira vida e dano para todos, Chefe inclusive: com o dobro do orçamento, são 250 inimigos com o dobro de vida e de dano. Ouro por abate e Vazamento crescem na mesma proporção, e a composição se mantém. A prévia e a carta do Espólio mostram "Reforçados: +X% de vida e dano".
 
 | Facção | Composição | Prêmio típico na escolha |
 |---|---|---|

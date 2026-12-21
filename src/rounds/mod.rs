@@ -83,7 +83,7 @@ impl Plugin for RoundsPlugin {
                     .in_set(GameSet::Economy)
                     .run_if(in_state(RunPhase::Battle)),
             )
-            .add_systems(FixedUpdate, scale_wave_enemy_health.in_set(GameSet::Ai))
+            .add_systems(FixedUpdate, scale_wave_enemies.in_set(GameSet::Ai))
             .add_systems(
                 FixedUpdate,
                 (
@@ -230,6 +230,10 @@ impl WaveSchedule {
         self.pending_specs().count()
     }
 
+    pub fn empowerment(&self) -> f32 {
+        self.plan.as_ref().map_or(1.0, |plan| plan.empowerment)
+    }
+
     pub fn cancel_pending(&mut self) {
         self.released = true;
     }
@@ -278,6 +282,13 @@ pub struct WaveEnemy {
 
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct UnscaledHealth;
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Empowered(pub f32);
+
+pub fn empowerment_of(empowered: Option<&Empowered>) -> f32 {
+    empowered.map_or(1.0, |empowered| empowered.0)
+}
 
 pub const ENTRY_TILE: IVec2 = IVec2::new(36, 10);
 
@@ -500,7 +511,7 @@ fn release_wave(
     let Some(plan) = &schedule.plan else {
         return;
     };
-    arrived.write(spawn_wave_enemies(
+    let wave = spawn_wave_enemies(
         &mut commands,
         &grid,
         &balance,
@@ -508,19 +519,34 @@ fn release_wave(
         plan.traits,
         round.round,
         &plan.enemies,
-    ));
+    );
+    for (enemy, _) in &wave.enemies {
+        commands.entity(*enemy).insert(Empowered(plan.empowerment));
+    }
+    arrived.write(wave);
 }
 
-pub fn scale_wave_enemy_health(
+pub fn scale_wave_enemies(
     mut commands: Commands,
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     bosses: Res<BossHistory>,
-    mut enemies: Query<(Entity, &WaveEnemy, &mut Health), With<UnscaledHealth>>,
+    mut enemies: Query<
+        (
+            Entity,
+            &WaveEnemy,
+            Option<&Empowered>,
+            &mut Health,
+            &mut DamageScale,
+        ),
+        With<UnscaledHealth>,
+    >,
 ) {
     let crest_health = loadout.crest_rules(&balance).enemy_health;
-    for (entity, enemy, mut health) in &mut enemies {
-        let modifiers = enemy_modifiers(enemy.spec, enemy.round, &balance.waves);
+    for (entity, enemy, empowered, mut health, mut damage) in &mut enemies {
+        let modifiers = enemy_modifiers(enemy.spec, enemy.round, &balance.waves)
+            .empowered(empowerment_of(empowered));
+        damage.0 = modifiers.damage;
         let fresh = Health::full(health.max * modifiers.health * crest_health);
         *health = bosses
             .survivor
@@ -602,7 +628,8 @@ fn conclude_battle(
             .chain(schedule.pending_specs())
             .collect();
         bosses.survivor = field.boss_health().or(bosses.survivor);
-        leak = leak_damage(remaining, &balance.waves, balance.rounds.leak_per_point);
+        leak = leak_damage(remaining, &balance.waves, balance.rounds.leak_per_point)
+            * schedule.empowerment();
         castle_fell = field.hit_castle(leak);
         schedule.cancel_pending();
         for (enemy, _) in enemies {
@@ -959,6 +986,57 @@ mod tests {
         sim.world_mut().write_message(ChooseFaction { option: 0 });
         sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning);
         assert_eq!(round(&sim).round, 2);
+    }
+
+    fn capped_battle() -> (Sim, WavePlan) {
+        let mut sim = Sim::with_balance(|b| {
+            b.waves.first_round_budget = 1000.0;
+            b.castle.max_health = 1e6;
+        });
+        sim.spawn_castle();
+        sim.start_rounds();
+        let plan = sim.resource::<WaveSchedule>().plan.unwrap();
+        (sim, plan)
+    }
+
+    #[test]
+    fn a_wave_past_the_cap_fights_with_250_stronger_enemies() {
+        let (mut sim, plan) = capped_battle();
+        sim.hold_the_line();
+        battle(&mut sim);
+        sim.step();
+        sim.step();
+        let wave = enemies(&mut sim);
+        assert_eq!(wave.len(), 250);
+        assert!((plan.empowerment - 2.0).abs() < 1e-3);
+        let warrior = sim.resource::<Balance>().warrior_combat.max_health;
+        for enemy in wave {
+            assert!((sim.get::<Health>(enemy).max - warrior * 2.0).abs() < 1e-2);
+            assert!((sim.get::<DamageScale>(enemy).0 - 2.0).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn a_wave_past_the_cap_leaks_its_whole_force() {
+        let (mut sim, _) = capped_battle();
+        battle(&mut sim);
+        sim.step();
+        let per_point = sim.resource::<Balance>().rounds.leak_per_point;
+        assert!((round(&sim).last_leak - 1000.0 * per_point).abs() < 1.0);
+    }
+
+    #[test]
+    fn an_enemy_past_the_cap_pays_for_the_force_it_carries() {
+        let (mut sim, _) = capped_battle();
+        sim.hold_the_line();
+        battle(&mut sim);
+        sim.step();
+        let wave = enemies(&mut sim);
+        for enemy in &wave[..10] {
+            sim.edit::<Health>(*enemy, |h| h.current = 0.0);
+        }
+        sim.step();
+        assert_eq!(sim.resource::<RoundGold>().from_kills, 10 * 4);
     }
 
     #[test]

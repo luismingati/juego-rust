@@ -5,7 +5,7 @@ use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::rounds::waves::EnemyModifiers;
-use crate::rounds::{WaveEnemy, scale_wave_enemy_health};
+use crate::rounds::{WaveEnemy, scale_wave_enemies};
 use crate::units::UnitKind;
 use crate::units::combat::{Health, in_range};
 use crate::units::damage_guard::DamageGuard;
@@ -20,7 +20,7 @@ impl Plugin for BossesPlugin {
             FixedUpdate,
             (enrage_conqueror, shelter_guardian)
                 .in_set(GameSet::Ai)
-                .after(scale_wave_enemy_health),
+                .after(scale_wave_enemies),
         );
     }
 }
