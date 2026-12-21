@@ -265,13 +265,13 @@ mod tests {
     }
 
     #[test]
-    fn the_prophet_calls_six_enemies_through_the_entry_every_twelve_seconds() {
+    fn the_prophet_calls_eight_enemies_through_the_entry_every_ten_seconds() {
         let (mut sim, _) = standoff(|_| {});
-        sim.run_secs(11.5);
+        sim.run_secs(9.5);
         assert!(reinforcements(&mut sim).is_empty());
         sim.run_secs(1.0);
         let first = reinforcements(&mut sim);
-        assert_eq!(first.len(), 6);
+        assert_eq!(first.len(), 8);
         let entry = entry_position(sim.grid());
         let fresh = sim.resource::<Balance>();
         for enemy in &first {
@@ -282,10 +282,10 @@ mod tests {
             let common = fresh.combat(spec.kind).max_health;
             assert_eq!(sim.get::<Health>(*enemy).max, 2.0 * common);
         }
-        sim.run_secs(12.0);
-        assert_eq!(reinforcements(&mut sim).len(), 12);
-        sim.run_secs(48.0);
-        assert_eq!(reinforcements(&mut sim).len(), 30);
+        sim.run_secs(10.0);
+        assert_eq!(reinforcements(&mut sim).len(), 16);
+        sim.run_secs(50.0);
+        assert_eq!(reinforcements(&mut sim).len(), 48);
     }
 
     #[test]
@@ -322,7 +322,7 @@ mod tests {
         let (mut sim, _) = standoff(|_| {});
         sim.world_mut()
             .insert_resource(Decrees::with(&[Decree::WarSpoils]));
-        sim.run_secs(12.5);
+        sim.run_secs(10.5);
         let hunter = sim.world_mut().spawn(KillBonus(7)).id();
         let gold = sim.resource::<Treasury>().gold;
         let stats = |sim: &Sim| {
@@ -338,7 +338,7 @@ mod tests {
         }
         sim.run_secs(0.2);
         assert!(reinforcements(&mut sim).is_empty());
-        assert_eq!(stats(&sim), kills + 6);
+        assert_eq!(stats(&sim), kills + 8);
         assert_eq!(sim.resource::<Treasury>().gold, gold);
     }
 

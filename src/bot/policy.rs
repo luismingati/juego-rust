@@ -709,10 +709,10 @@ mod tests {
     #[test]
     fn without_a_card_greedy_raises_walls_keeps_completes_works_and_rerolls_in_that_order() {
         assert_eq!(
-            decide(Policy::Greedy, &developed(150)),
+            decide(Policy::Greedy, &developed(135)),
             Move::Raise { lot: STRONGER }
         );
-        let mut state = developed(149);
+        let mut state = developed(134);
         assert_eq!(decide(Policy::Greedy, &state), Move::Buy(Work::Walls));
         state.castle.current = 0.5 * state.castle.max;
         assert_eq!(decide(Policy::Greedy, &state), Move::Buy(Work::Keep));
@@ -760,11 +760,11 @@ mod tests {
     fn saver_buys_levels_and_works_only_with_what_exceeds_the_interest_cap() {
         let goal = developed(0).interest_goal;
         assert_eq!(
-            decide(Policy::Saver, &developed(goal + 150)),
+            decide(Policy::Saver, &developed(goal + 135)),
             Move::Raise { lot: STRONGER }
         );
         assert_eq!(
-            decide(Policy::Saver, &developed(goal + 149)),
+            decide(Policy::Saver, &developed(goal + 134)),
             Move::Buy(Work::Walls)
         );
         assert_eq!(decide(Policy::Saver, &developed(goal + 5)), Move::Reroll);

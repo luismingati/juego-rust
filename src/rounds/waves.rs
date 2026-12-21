@@ -101,6 +101,7 @@ pub struct WaveBalance {
     pub health_growth_per_round: f32,
     pub reign_budget_growth: f32,
     pub reign_health_growth: f32,
+    pub reign_health_acceleration: f32,
     pub red_mix: KindWeights,
     pub yellow_mix: KindWeights,
     pub purple_mix: KindWeights,
@@ -158,8 +159,9 @@ impl Default for WaveBalance {
             },
             bosses: BossBalance::default(),
             health_growth_per_round: 0.06,
-            reign_budget_growth: 1.12,
-            reign_health_growth: 1.08,
+            reign_budget_growth: 1.08,
+            reign_health_growth: 1.1,
+            reign_health_acceleration: 0.1,
             red_mix: KindWeights {
                 warrior: 3.0,
                 archer: 1.0,
@@ -606,9 +608,9 @@ pub fn plan_wave_for(
 
 pub fn enemy_health_multiplier(round: u32, balance: &WaveBalance) -> f32 {
     let curve_rounds = round.min(balance.boss_round).saturating_sub(1);
-    let reign = balance
-        .reign_health_growth
-        .powi(reign_rounds(round, balance));
+    let reign_rounds = reign_rounds(round, balance) as f32;
+    let steps = reign_rounds * (1.0 + reign_rounds * balance.reign_health_acceleration);
+    let reign = balance.reign_health_growth.powf(steps);
     (1.0 + balance.health_growth_per_round * curve_rounds as f32) * reign
 }
 
@@ -828,10 +830,11 @@ mod tests {
     }
 
     #[test]
-    fn from_round_sixteen_budget_and_health_grow_by_a_constant_factor() {
+    fn from_round_sixteen_the_budget_compounds_and_the_health_accelerates() {
         let b = WaveBalance {
             reign_budget_growth: 1.5,
             reign_health_growth: 2.0,
+            reign_health_acceleration: 0.5,
             ..balance()
         };
         let budget = |round| super::round_budget(round, WaveKind::Normal, &b);
@@ -839,8 +842,8 @@ mod tests {
         assert_close(budget(16), 116.10403 * 1.5);
         assert_close(budget(17), 116.10403 * 2.25);
         assert_close(enemy_health_multiplier(15, &b), 1.84);
-        assert_close(enemy_health_multiplier(16, &b), 3.68);
-        assert_close(enemy_health_multiplier(17, &b), 7.36);
+        assert_close(enemy_health_multiplier(16, &b), 1.84 * 2.828427);
+        assert_close(enemy_health_multiplier(17, &b), 1.84 * 16.0);
     }
 
     #[test]

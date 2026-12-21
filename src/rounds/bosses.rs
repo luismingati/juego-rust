@@ -120,32 +120,32 @@ impl Default for BossBalance {
     fn default() -> Self {
         Self {
             conqueror: EnemyModifiers {
-                health: 25.0,
-                damage: 3.0,
+                health: 18.0,
+                damage: 2.2,
             },
             fury_below: 0.5,
             fury_cadence: 0.5,
             fury_speed: 0.3,
             guardian: EnemyModifiers {
-                health: 20.0,
-                damage: 4.0,
+                health: 14.0,
+                damage: 2.2,
             },
             guardian_guard: 0.5,
             guardian_escort_reach: 3.0 * TILE,
             huntress: EnemyModifiers {
-                health: 35.0,
-                damage: 4.0,
+                health: 110.0,
+                damage: 10.0,
             },
             huntress_blast_radius: 1.25 * TILE,
             huntress_blast_share: 1.0,
             prophet: EnemyModifiers {
-                health: 28.0,
+                health: 100.0,
                 damage: 1.0,
             },
             prophet_call: ReinforcementCall {
-                enemies: 6,
-                interval_secs: 12.0,
-                limit: 5,
+                enemies: 8,
+                interval_secs: 10.0,
+                limit: 6,
             },
             escort_flight_boost: 3.0,
         }
@@ -300,7 +300,7 @@ mod tests {
         );
         assert_eq!(
             Boss::Prophet.rule(&balance),
-            "Cura os aliados e chama 6 reforços a cada 12 s, até 5 vezes"
+            "Cura os aliados e chama 8 reforços a cada 10 s, até 6 vezes"
         );
     }
 

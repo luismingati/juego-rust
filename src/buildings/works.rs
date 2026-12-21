@@ -9,7 +9,7 @@ use crate::buildings::{Building, BuildingKind, founding_castle_health};
 use crate::cards::decree_choice::PlanningOrders;
 use crate::cards::reserve::Reserve;
 use crate::core::balance::Balance;
-use crate::economy::Treasury;
+use crate::economy::{Treasury, compound_price};
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::RunPhase;
@@ -90,10 +90,10 @@ impl Works {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorkTerms {
     pub base_price: u32,
-    pub price_step: u32,
+    pub price_growth: f32,
     pub limit: Option<u32>,
 }
 
@@ -101,7 +101,7 @@ impl WorkTerms {
     pub const fn once(price: u32) -> Self {
         Self {
             base_price: price,
-            price_step: 0,
+            price_growth: 1.0,
             limit: Some(1),
         }
     }
@@ -122,13 +122,13 @@ impl Default for WorkBalance {
         Self {
             walls: WorkTerms {
                 base_price: 80,
-                price_step: 40,
+                price_growth: 1.4,
                 limit: None,
             },
             walls_health_share: 0.25,
             keep: WorkTerms {
                 base_price: 120,
-                price_step: 60,
+                price_growth: 1.4,
                 limit: None,
             },
             second_reserve: WorkTerms::once(150),
@@ -165,7 +165,7 @@ impl WorkRefusal {
 }
 
 pub fn work_price(bought: u32, terms: WorkTerms) -> u32 {
-    terms.base_price + bought * terms.price_step
+    compound_price(terms.base_price, terms.price_growth, bought)
 }
 
 pub fn work_completed(bought: u32, terms: WorkTerms) -> bool {
@@ -329,13 +329,13 @@ mod tests {
 
     #[test]
     fn walls_raise_the_castle_and_heal_the_same_amount() {
-        let mut sim = planning(200);
+        let mut sim = planning(190);
         let castle = castle(&sim);
         sim.edit::<Health>(castle, |h| h.current = 700.0);
         buy(&mut sim, Work::Walls);
         let once = castle_health(&sim);
         assert_eq!((once.current, once.max), (1200.0, 2500.0));
-        assert_eq!(gold(&sim), 120);
+        assert_eq!(gold(&sim), 110);
         buy(&mut sim, Work::Walls);
         let twice = castle_health(&sim);
         assert_eq!((twice.current, twice.max), (1700.0, 3000.0));
@@ -443,8 +443,8 @@ mod tests {
     fn each_purchase_costs_more() {
         let balance = WorkBalance::default();
         let prices = |work| [0, 1, 4].map(|bought| work_price(bought, balance.terms(work)));
-        assert_eq!(prices(Work::Walls), [80, 120, 240]);
-        assert_eq!(prices(Work::Keep), [120, 180, 360]);
+        assert_eq!(prices(Work::Walls), [80, 110, 305]);
+        assert_eq!(prices(Work::Keep), [120, 170, 460]);
     }
 
     #[test]

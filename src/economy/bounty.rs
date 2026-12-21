@@ -42,7 +42,13 @@ pub struct RoundGold {
 
 impl RoundGold {
     pub fn total(&self) -> u32 {
-        self.income + self.market + self.from_kills + self.interest + self.reward
+        self.settled().saturating_add(self.from_kills)
+    }
+
+    pub fn settled(&self) -> u32 {
+        [self.income, self.market, self.interest, self.reward]
+            .into_iter()
+            .fold(0, u32::saturating_add)
     }
 }
 
@@ -57,7 +63,7 @@ pub fn kill_payout(amount: u32, kills: u32, traits: Option<&WaveTraits>) -> u32 
     if has_trait(traits, WaveTrait::Miserly) {
         0
     } else {
-        amount * kills
+        amount.saturating_mul(kills)
     }
 }
 
@@ -95,8 +101,8 @@ impl KillGold<'_, '_> {
         if amount == 0 || self.reinforcements.contains(kill.enemy) {
             return;
         }
-        self.treasury.gold += amount;
-        self.round_gold.from_kills += amount;
+        self.treasury.earn(amount);
+        self.round_gold.from_kills = self.round_gold.from_kills.saturating_add(amount);
         self.earned.write(KillGoldEarned {
             enemy: kill.enemy,
             amount,
@@ -123,7 +129,7 @@ fn pay_kill_gold(
             &decrees,
             &balance.decrees,
         );
-        gold.pay(kill, spoils + market_bounty, traits, 0.0);
+        gold.pay(kill, spoils.saturating_add(market_bounty), traits, 0.0);
     }
 }
 

@@ -5,7 +5,7 @@ use crate::board::refinements::RefinementSlot;
 use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL};
 use crate::cards::decree_choice::PlanningOrders;
 use crate::core::balance::Balance;
-use crate::economy::Treasury;
+use crate::economy::{Treasury, compound_price};
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 
@@ -30,7 +30,7 @@ pub struct RaiseConstruction {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RaiseBalance {
     pub base_price: u32,
-    pub price_step: u32,
+    pub price_growth: f32,
     pub growth: f32,
 }
 
@@ -38,7 +38,7 @@ impl Default for RaiseBalance {
     fn default() -> Self {
         Self {
             base_price: 100,
-            price_step: 50,
+            price_growth: 1.35,
             growth: 1.25,
         }
     }
@@ -51,6 +51,7 @@ pub enum RaiseRefusal {
     AwaitsSpecialization,
     NeedsCard,
     HouseCapped,
+    Topped,
     NotEnoughGold,
 }
 
@@ -62,6 +63,7 @@ impl RaiseRefusal {
             Self::AwaitsSpecialization => "Escolha antes a Especialização",
             Self::NeedsCard => "Até o nível 3, sobe com a carta da construção",
             Self::HouseCapped => "O Alojamento não passa do nível 3",
+            Self::Topped => "Já está no nível máximo",
             Self::NotEnoughGold => "Ouro insuficiente",
         }
     }
@@ -69,7 +71,7 @@ impl RaiseRefusal {
 
 pub fn raise_price(level: u8, balance: &RaiseBalance) -> u32 {
     let paid_levels = u32::from(level.saturating_sub(MAX_CARD_LEVEL));
-    balance.base_price + paid_levels * balance.price_step
+    compound_price(balance.base_price, balance.price_growth, paid_levels)
 }
 
 pub fn raise_refusal(construction: Construction) -> Option<RaiseRefusal> {
@@ -81,6 +83,8 @@ pub fn raise_refusal(construction: Construction) -> Option<RaiseRefusal> {
         Some(RaiseRefusal::NeedsCard)
     } else if construction.kind == ConstructionKind::House {
         Some(RaiseRefusal::HouseCapped)
+    } else if construction.level == u8::MAX {
+        Some(RaiseRefusal::Topped)
     } else {
         None
     }
@@ -136,7 +140,7 @@ fn raise_constructions(
         board.place(
             lot,
             Construction {
-                level: construction.level.saturating_add(1),
+                level: construction.level + 1,
                 ..construction
             },
         );
@@ -202,9 +206,9 @@ mod tests {
         raise(&mut sim);
         assert_eq!(raised_to(&sim), (4, 160));
         raise(&mut sim);
-        assert_eq!(raised_to(&sim), (5, 10));
+        assert_eq!(raised_to(&sim), (5, 25));
         raise(&mut sim);
-        assert_eq!(raised_to(&sim), (5, 10));
+        assert_eq!(raised_to(&sim), (5, 25));
     }
 
     #[test]
@@ -270,14 +274,26 @@ mod tests {
     }
 
     #[test]
-    fn the_fourth_level_costs_a_hundred_and_each_next_fifty_more() {
+    fn the_fourth_level_costs_a_hundred_and_each_next_a_third_more() {
         let prices = [3, 4, 5, 10].map(|level| raise_price(level, &RaiseBalance::default()));
-        assert_eq!(prices, [100, 150, 200, 450]);
+        assert_eq!(prices, [100, 135, 180, 815]);
         let board = Board::new(UVec2::new(3, 3));
         assert_eq!(
             validate_raise(&board, CENTER, 1_000, &RaiseBalance::default()),
             Err(RaiseRefusal::NothingToRaise)
         );
+    }
+
+    #[test]
+    fn the_highest_level_there_is_refuses_to_charge() {
+        let topped = Construction {
+            level: u8::MAX,
+            ..berserkers()
+        };
+        let mut sim = planning_with(topped, u32::MAX);
+        raise(&mut sim);
+        assert_eq!(raised_to(&sim), (u8::MAX, u32::MAX));
+        assert_eq!(raise_refusal(topped), Some(RaiseRefusal::Topped));
     }
 
     #[test]

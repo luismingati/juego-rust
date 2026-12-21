@@ -67,7 +67,7 @@ pub fn round_interest(
     let cap = interest_cap(round, decrees, board, loadout, balance);
     let multiplier = loadout_effects(loadout, balance).interest_multiplier;
     InterestForecast {
-        amount: interest(gold, balance.rounds.interest_step, cap) * multiplier,
+        amount: interest(gold, balance.rounds.interest_step, cap).saturating_mul(multiplier),
         ceiling: match cap {
             InterestCap::Limit(limit) => InterestCap::Limit(limit * multiplier),
             InterestCap::NoLimit => InterestCap::NoLimit,

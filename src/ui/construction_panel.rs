@@ -252,7 +252,7 @@ mod tests {
             },
             100,
         );
-        assert_eq!(fourth[RAISE_ACTION].label, "Subir nível (150)");
+        assert_eq!(fourth[RAISE_ACTION].label, "Subir nível (135)");
         assert_eq!(
             fourth[RAISE_ACTION].obstacle.as_deref(),
             Some("Ouro insuficiente")

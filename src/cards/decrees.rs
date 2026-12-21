@@ -170,7 +170,7 @@ pub fn recruited(squad: Squad, decrees: &Decrees, balance: &DecreeBalance) -> Sq
 }
 
 pub fn kill_gold(base: u32, decrees: &Decrees, balance: &DecreeBalance) -> u32 {
-    base * (1 + decrees.count(Decree::WarSpoils) * balance.war_spoils_extra_factor)
+    base.saturating_mul(1 + decrees.count(Decree::WarSpoils) * balance.war_spoils_extra_factor)
 }
 
 pub fn fury_factor(health: Health, decrees: &Decrees, balance: &DecreeBalance) -> f32 {

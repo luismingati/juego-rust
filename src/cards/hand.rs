@@ -253,7 +253,7 @@ impl Kingdoms<'_, '_> {
     fn grant_boon(&mut self, card: CardId) {
         let amount = card.def().values.amount;
         if card == CardId::GoldChest {
-            self.treasury.gold += amount as u32;
+            self.treasury.earn(amount as u32);
             return;
         }
         for (building, mut health) in &mut self.buildings {
