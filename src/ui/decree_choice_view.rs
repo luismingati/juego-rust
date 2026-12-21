@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::refinements::PendingDecision;
-use crate::cards::decree_choice::{ChooseDecree, DecreeChoice};
+use crate::cards::decree_choice::{ChooseDecree, DecreeChoice, FallenRival};
 use crate::cards::decrees::Decree;
 use crate::rounds::RunPhase;
 use crate::ui::choice_view::{
@@ -23,13 +23,18 @@ impl Plugin for DecreeChoiceViewPlugin {
     }
 }
 
-pub const DECREE_CHOICE_TITLE: &str = "Vitória sobre a elite: escolha um Decreto";
+pub fn decree_choice_title(rival: FallenRival) -> &'static str {
+    match rival {
+        FallenRival::Elite => "Vitória sobre a elite: escolha um Decreto",
+        FallenRival::Boss => "Vitória sobre o chefe: escolha um Decreto",
+    }
+}
 
 pub fn decree_offer(phase: RunPhase, choice: &DecreeChoice) -> Option<ChoiceOffer> {
     let options = choice.options.filter(|_| phase == RunPhase::Planning)?;
     Some(ChoiceOffer {
         ribbon: "Decreto".into(),
-        title: DECREE_CHOICE_TITLE.into(),
+        title: decree_choice_title(choice.rival).into(),
         badge: "Grátis".into(),
         hint: PendingDecision::Decree.hint().into(),
         options: options
@@ -130,6 +135,19 @@ mod tests {
             ]
         );
         assert_eq!(offer.options[1].art, decree_art(Decree::Usury));
+    }
+
+    #[test]
+    fn the_title_names_who_fell() {
+        let title = |choice: DecreeChoice| decree_offer(RunPhase::Planning, &choice).unwrap().title;
+        assert_eq!(
+            title(pending()),
+            "Vitória sobre a elite: escolha um Decreto"
+        );
+        assert_eq!(
+            title(pending().earned_from(FallenRival::Boss)),
+            "Vitória sobre o chefe: escolha um Decreto"
+        );
     }
 
     #[test]

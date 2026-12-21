@@ -100,6 +100,9 @@ pub fn highlight_label(highlight: Option<PreviewHighlight>, round: u32) -> Optio
         PreviewHighlight::Boss { arrives } if round >= arrives => {
             Some("O chefe vem nesta onda!".to_string())
         }
+        PreviewHighlight::BossReturns { percent } => {
+            Some(format!("O chefe volta com {percent}% da vida!"))
+        }
         PreviewHighlight::Boss { arrives } => Some(format!("O chefe chega no dia {arrives}!")),
     }
 }
@@ -121,7 +124,7 @@ pub fn spawn_trait_rows(
     name_ink: Color,
     rule_ink: Color,
 ) {
-    for wave_trait in traits.iter() {
+    for wave_trait in traits.drawn() {
         parent
             .spawn((
                 Node {
@@ -166,10 +169,40 @@ pub fn spawn_trait_rows(
     }
 }
 
+fn spawn_permanent_icons(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    traits: WaveTraits,
+) {
+    if traits.only_permanent().next().is_none() {
+        return;
+    }
+    parent
+        .spawn(Node {
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(6.0),
+            margin: UiRect::top(Val::Px(4.0)),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn(text("Permanentes", 15.0, ALERT_INK));
+            for wave_trait in traits.only_permanent() {
+                row.spawn((
+                    ImageNode::new(asset_server.load(wave_trait.icon_path())),
+                    Node {
+                        width: Val::Px(TRAIT_ICON),
+                        height: Val::Px(TRAIT_ICON),
+                        ..default()
+                    },
+                ));
+            }
+        });
+}
+
 fn highlight_tint(highlight: PreviewHighlight) -> Tint {
     match highlight {
         PreviewHighlight::Elite => Tint::Black,
-        PreviewHighlight::Boss { .. } => Tint::Red,
+        PreviewHighlight::Boss { .. } | PreviewHighlight::BossReturns { .. } => Tint::Red,
     }
 }
 
@@ -284,6 +317,7 @@ fn fill_panel(
         ALERT_INK,
         MUTED_INK,
     );
+    spawn_permanent_icons(panel, asset_server, preview.traits);
 }
 
 fn entry_arrow(
@@ -457,6 +491,10 @@ mod tests {
         assert_eq!(
             highlight_label(Some(PreviewHighlight::Boss { arrives: 15 }), 15).unwrap(),
             "O chefe vem nesta onda!"
+        );
+        assert_eq!(
+            highlight_label(Some(PreviewHighlight::BossReturns { percent: 38 }), 16).unwrap(),
+            "O chefe volta com 38% da vida!"
         );
     }
 

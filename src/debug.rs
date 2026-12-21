@@ -63,6 +63,7 @@ impl Plugin for DebugPlugin {
             Ok("council") => Some(Demo::Council),
             Ok("tribute") => Some(Demo::End(DEFEAT_DEMO)),
             Ok("reign-end") => Some(Demo::End(REIGN_END_DEMO)),
+            Ok("rematch") => Some(Demo::Rematch),
             Ok("reign-pause") => Some(Demo::ReignPause),
             Ok("horde") => Some(Demo::Horde),
             Ok("empowered") => Some(Demo::Empowered),
@@ -115,6 +116,7 @@ impl Plugin for DebugPlugin {
                     run_tower_demo,
                     run_wave_demo,
                     run_empowered_demo,
+                    run_rematch_demo,
                     run_end_demo,
                     run_boss_demo,
                     run_battle_demo,
@@ -139,6 +141,7 @@ enum Demo {
     Spoils,
     End(EndDemo),
     Boss,
+    Rematch,
     Pause,
     ReignPause,
     Chain,
@@ -157,6 +160,11 @@ struct EndDemo {
     boss_fall: Option<u32>,
 }
 
+const REMATCH_DEMO_ROUND: u32 = 16;
+const REMATCH_DEMO_HEALTH: Health = Health {
+    current: 1748.0,
+    max: 4600.0,
+};
 const VICTORY_DEMO: EndDemo = EndDemo {
     phase: RunPhase::Victory,
     round: 15,
@@ -595,6 +603,23 @@ fn run_wave_demo(
         }
         _ => {}
     }
+}
+
+fn run_rematch_demo(
+    plan: Res<ScreenshotPlan>,
+    balance: Res<Balance>,
+    mut bosses: ResMut<BossHistory>,
+    mut round: ResMut<RoundState>,
+    mut schedule: ResMut<WaveSchedule>,
+    mut rng: ResMut<GameRng>,
+) {
+    if plan.demo != Some(Demo::Rematch) || plan.frame != COMBAT_DEMO_FRAME {
+        return;
+    }
+    bosses.survivor = Some(REMATCH_DEMO_HEALTH);
+    round.round = REMATCH_DEMO_ROUND;
+    let entry = calendar(REMATCH_DEMO_ROUND, &bosses, &balance.waves);
+    schedule.plan = Some(plan_wave(entry, &balance.waves, &mut rng));
 }
 
 fn run_end_demo(

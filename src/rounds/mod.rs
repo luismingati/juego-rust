@@ -23,7 +23,8 @@ use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::reign::VictoryWon;
 use crate::rounds::restart::RunSetup;
 use crate::rounds::speed::FinalBlow;
-use crate::rounds::traits::WaveTraits;
+use crate::rounds::trait_choice::TraitChoice;
+use crate::rounds::traits::{PermanentTraits, WaveTraits};
 use crate::rounds::waves::{
     EnemySpec, WaveBalance, WavePlan, enemy_faction, enemy_modifiers, enemy_points, plan_wave,
 };
@@ -39,6 +40,7 @@ pub mod reign;
 pub mod restart;
 pub mod run_stats;
 pub mod speed;
+pub mod trait_choice;
 pub mod traits;
 pub mod waves;
 
@@ -111,6 +113,7 @@ impl Plugin for RoundsPlugin {
             enemy_choice::EnemyChoicePlugin,
             speed::SpeedPlugin,
             traits::TraitsPlugin,
+            trait_choice::TraitChoicePlugin,
         ));
     }
 }
@@ -364,6 +367,7 @@ pub fn spawn_wave_enemies(
             let modifiers = enemy_modifiers(*spec, round, &balance.waves);
             let appearance = balance.looks.appearance(*spec, faction);
             let faction = enemy_faction(*spec, faction);
+            let traits = if spec.boss { WaveTraits::NONE } else { traits };
             let enemy = spawn_unit(commands, spec.kind, Team::Enemy, faction, pos);
             commands.entity(enemy).insert((
                 spec.role,
@@ -383,12 +387,14 @@ fn begin_run(mut next: ResMut<NextState<RunPhase>>) {
     next.set(RunPhase::Planning);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn begin_planning(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     round: Res<RoundState>,
     bosses: Res<BossHistory>,
     choice: Res<EnemyChoice>,
+    permanent: Res<PermanentTraits>,
     mut schedule: ResMut<WaveSchedule>,
     mut rng: ResMut<GameRng>,
     mut started: MessageWriter<PlanningStarted>,
@@ -399,7 +405,7 @@ pub fn begin_planning(
         None => plan_wave(calendar(round.round, &bosses, &waves), &waves, &mut rng),
     };
     *schedule = WaveSchedule {
-        plan: Some(plan),
+        plan: Some(plan.with_permanent_traits(*permanent)),
         released: false,
     };
     started.write(PlanningStarted { round: round.round });
@@ -444,17 +450,22 @@ pub fn begin_spoils(
     round.spoils_left = rounds.spoils_secs;
 }
 
-pub fn battle_blocked(board: &Board, decree_choice: &DecreeChoice) -> bool {
-    pending_decision(board, decree_choice).is_some()
+pub fn battle_blocked(
+    board: &Board,
+    trait_choice: &TraitChoice,
+    decree_choice: &DecreeChoice,
+) -> bool {
+    pending_decision(board, trait_choice, decree_choice).is_some()
 }
 
 fn start_battle(
     mut requests: MessageReader<StartBattle>,
     board: Res<Board>,
+    trait_choice: Res<TraitChoice>,
     decree_choice: Res<DecreeChoice>,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
-    if requests.read().count() > 0 && !battle_blocked(&board, &decree_choice) {
+    if requests.read().count() > 0 && !battle_blocked(&board, &trait_choice, &decree_choice) {
         next.set(RunPhase::Battle);
     }
 }
@@ -511,6 +522,7 @@ fn scale_wave_enemies(
     mut commands: Commands,
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
+    bosses: Res<BossHistory>,
     mut enemies: Query<
         (
             Entity,
@@ -527,7 +539,8 @@ fn scale_wave_enemies(
         let modifiers = enemy_modifiers(enemy.spec, enemy.round, &balance.waves)
             .empowered(empowerment_of(empowered));
         damage.0 = modifiers.damage;
-        *health = Health::full(health.max * modifiers.health * crest_health);
+        let fresh = Health::full(health.max * modifiers.health * crest_health);
+        *health = bosses.survivor.filter(|_| enemy.spec.boss).unwrap_or(fresh);
         commands.entity(entity).remove::<UnscaledHealth>();
     }
 }
@@ -554,6 +567,15 @@ impl Battlefield<'_, '_> {
             .iter()
             .filter(move |(_, other, health, _)| **other == team && !health.is_dead())
             .map(|(entity, _, _, enemy)| (entity, enemy))
+    }
+
+    fn boss_health(&self) -> Option<Health> {
+        self.units
+            .iter()
+            .find(|(_, _, health, enemy)| {
+                !health.is_dead() && enemy.is_some_and(|enemy| enemy.spec.boss)
+            })
+            .map(|(_, _, health, _)| *health)
     }
 
     fn hit_castle(&mut self, damage: f32) -> bool {
@@ -594,7 +616,7 @@ fn conclude_battle(
             .filter_map(|(_, spec)| *spec)
             .chain(schedule.pending_specs())
             .collect();
-        bosses.alive = remaining.iter().any(|spec| spec.boss);
+        bosses.survivor = field.boss_health().or(bosses.survivor);
         leak = leak_damage(remaining, &balance.waves, balance.rounds.leak_per_point)
             * schedule.empowerment();
         castle_fell = field.hit_castle(leak);

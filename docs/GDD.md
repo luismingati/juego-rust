@@ -57,7 +57,7 @@ Rodada = Planejamento → Batalha → Espólio
   - O prêmio vem do número de Traços: sem Traço, ouro pequeno (10 + 2 por rodada); com 1 Traço, um entre ouro maior (20 + 2 por rodada), carta Rara garantida na próxima Mão e reparo de 40% do castelo; com 2 Traços, um entre Decreto aleatório grátis e "Expandir território" grátis.
   - Um prêmio que não pode ser entregue não entra no sorteio (reparo com o castelo inteiro, expansão com o Tabuleiro 5×5).
   - O ouro é pago no Espólio da Onda escolhida. A Rara, o reparo, o Decreto e a expansão chegam no começo do Planejamento seguinte, antes da Onda escolhida. Se na entrega o prêmio não puder mais ser dado, vira o ouro maior. A Rara nunca ocupa o lugar de uma Lendária na Mão.
-- Nas rodadas 5 e 10 (elite) e nas de chefe (15 e, no Reinado, a cada 5), a facção é fixa e não há escolha.
+- Nas rodadas 5 e 10 (elite), nas de chefe (15 e, no Reinado, a cada 5) e nas de revanche, a facção é fixa e não há escolha.
 
 **Escolha pós-elite**
 - Vencer a Onda de elite das rodadas 5 e 10 (eliminar a Onda; sobreviver só com Vazamento não conta) dá 1 Decreto grátis, escolhido entre 3.
@@ -66,13 +66,21 @@ Rodada = Planejamento → Batalha → Espólio
 - As opções são sorteadas uma vez, ao vencer, e não mudam se a tela for reaberta.
 - Se houver também um Aprimoramento ou uma Especialização pendente, a tela mostra primeiro o Decreto, depois o Aprimoramento e por fim a Especialização.
 
+**Traço permanente e Decreto do chefe**
+- Derrotar um chefe e seguir reinando cobra um Traço e dá um Decreto. As opções são sorteadas ao entrar no Espólio do chefe e a escolha abre no Planejamento seguinte, bloqueado até tudo ser respondido, nesta ordem: Traço permanente, Decreto, Aprimoramento, Especialização. Encerrar na tela de Vitória não abre nenhuma.
+- O Traço permanente é 1 entre 2 diferentes que ainda não são permanentes, e já vale para a Onda daquele Planejamento. A run guarda até 3; com 3, só o Decreto aparece.
+- O Decreto segue as regras da escolha pós-elite.
+
 **Vitória e Reinado**
 - Matar um chefe encerra a Batalha na hora, com o golpe final em câmera lenta. Durante a câmera lenta o castelo não cai, e a escolta que sobrou sai do campo sem pagar ouro.
 - No primeiro chefe, a Vitória, o Brasão e os marcos são gravados no golpe, e a tela de Vitória oferece "Encerrar" ou "Continuar reinando". Nos seguintes, a run vai direto ao Espólio.
 - Encerrar termina a run e entrega o Tributo. Continuar abre o Espólio do dia do chefe, com o ouro e a escolha de Facção da rodada 16.
 - O Reinado dura até o castelo cair ou até "Encerrar reinado", na Pausa, que só aparece depois da Vitória.
 - O fim da run grava uma vez a run jogada e o recorde (o maior dia alcançado) e entrega um único Tributo. Fechar o jogo no Reinado mantém a Vitória e perde o recorde e o Tributo.
-- Se as tropas caem e o castelo aguenta, o chefe volta na rodada seguinte, junto da Onda dela. Vencer uma Onda sem derrotar o chefe nunca dá a Vitória.
+- **Revanche**: se as tropas caem e o castelo aguenta, o chefe volta na rodada seguinte com a vida exata que sobrou, até ele ou o castelo cair. Vem junto da Onda normal da rodada, da Facção Preta, sem escolha no Espólio.
+  - A vida máxima do chefe continua a da primeira Batalha: só a Onda cresce com a rodada. A prévia mostra "O chefe volta com 38% da vida!".
+  - Vencer uma Onda sem derrotar o chefe nunca dá a Vitória; ela sai na rodada em que ele cair, 16 ou depois.
+  - Enquanto ele viver, nenhum outro chefe aparece. A rodada seguinte à queda é de respiro, menos quando ele cai na véspera de um múltiplo de 5: aí já é a vez do próximo chefe.
 
 **Pausa**: Esc pausa a qualquer momento.
 
@@ -267,7 +275,7 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 
 ### Traços
 
-Uma Onda pode ter até 2 Traços diferentes: regras extras que valem para todos os seus inimigos, independentes da Facção e do Papel.
+Uma Onda pode ter até 5 Traços diferentes, 2 da opção do Espólio e 3 permanentes: regras extras que valem para todos os seus inimigos, menos o chefe, independentes da Facção e do Papel.
 
 | Traço | Regra |
 |---|---|
@@ -281,8 +289,9 @@ Uma Onda pode ter até 2 Traços diferentes: regras extras que valem para todos 
 | Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra, Aprimoramento do Mercado e Troféus. |
 
 - As elites das rodadas 5 e 10 vêm com 1 Traço sorteado, mostrado no Espólio da rodada anterior. O chefe nunca tem Traço. Nas outras rodadas os Traços vêm da opção escolhida no Espólio: nenhuma até a rodada 2, até 1 da rodada 3 à 8 e até 2 da 9 em diante.
-- A prévia da Onda e a carta do Espólio mostram o ícone, o nome e a regra de cada Traço.
-- Os inimigos de uma Onda com Traço têm um tingimento próprio; com 2 Traços, as duas cores se misturam.
+- O Espólio nunca sorteia um Traço permanente. A opção sem Traço mostra "Só os permanentes" quando há algum, e o prêmio conta só os Traços da opção. Se o Traço escolhido como permanente já estiver na Onda seguinte, ele não se repete.
+- A prévia da Onda e a carta do Espólio mostram o ícone, o nome e a regra de cada Traço da opção. Na prévia, os permanentes aparecem só como ícones; o nome e a regra ficam no topo da tela, ao passar o mouse.
+- Os inimigos de uma Onda com Traço têm um tingimento próprio; com 2 Traços, as duas cores se misturam. Os permanentes não mudam o tingimento.
 
 ## 8. Interface
 
@@ -293,6 +302,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - ouro, Juros previstos e teto da rodada (`120 (+6/6)`; com o Tesouro do Rei, `620 (+62, sem teto)`);
   - fita com o dia e a fase ("Dia 12 · Planejamento"), sem a meta da rodada 15, que aparece no anúncio do chefe;
   - vida do castelo em forma de espada;
+  - ícones dos Traços permanentes, com nome e regra ao passar o mouse;
   - prévia da Onda.
 - **Planejamento**:
   - a Mão em cartas grandes embaixo, com preço;

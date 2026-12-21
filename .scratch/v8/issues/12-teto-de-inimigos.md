@@ -17,7 +17,7 @@
 
 - Teto em `WaveBalance::enemy_cap` (250), aplicado em `plan_wave_for`, com o Chefe e as unidades extras do Brasão dentro da conta. A Onda é comprada como antes e só então cortada em passos iguais, o que mantém a proporção de elites e tipos. A compra para num orçamento que já enche o teto, para um dia muito alto não criar listas enormes.
 - `WavePlan::empowerment` é a força total dividida pela força que coube (1,0 abaixo do teto). Vida e dano são ambos multiplicados por ele: 250 inimigos com fator 2 somam a mesma vida e o mesmo dano de 500. `WavePlan::total_points` é a força total, com o excesso.
-- O fator vale para todos, Chefe inclusive ("para todos", na spec).
+- O fator vale para todos, Chefe inclusive ("para todos", na spec). O Chefe que volta ferido (04) mantém a vida absoluta que sobrou; nele o fator muda só o dano.
 - Em campo, cada inimigo da Onda leva o componente `Empowered`. Quem criar inimigos no meio da Batalha (reforços do Profeta, 06) insere `Empowered(schedule.empowerment())` para eles terem a força do dia, e conta os vivos contra `enemy_cap`.
 - O ouro por abate é arredondado por inimigo, como já era, então perto do teto a soma pode variar uns 10% em torno do proporcional. Bônus fixos por abate (Tesouraria, Mercado) não crescem com o fator.
 - Com a curva provisória do Reinado, o teto só é atingido depois da rodada 26 em todas as Facções testadas.

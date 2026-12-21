@@ -17,6 +17,8 @@ use crate::rounds::battle_report::BattleReport;
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::run_stats::{RunDamage, RunStats};
+use crate::rounds::trait_choice::TraitChoice;
+use crate::rounds::traits::PermanentTraits;
 use crate::rounds::{PauseState, RoundState, RunPhase, WaveSchedule};
 use crate::units::Unit;
 use crate::units::troops::Projectile;
@@ -91,6 +93,8 @@ fn reset_run_resources(world: &mut World) {
     reset::<Reserve>(world);
     reset::<RoundGold>(world);
     reset::<EnemyChoice>(world);
+    reset::<PermanentTraits>(world);
+    reset::<TraitChoice>(world);
     reset::<BattleReport>(world);
     world
         .run_system_cached(fill_starting_gold)
@@ -112,6 +116,7 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::StartBattle;
+    use crate::rounds::traits::WaveTrait;
     use crate::units::combat::Health;
     use crate::units::{Team, UnitKind};
 
@@ -206,7 +211,15 @@ mod tests {
         sim.world_mut().resource_mut::<RoundState>().round = 7;
         sim.world_mut()
             .insert_resource(DecreeChoice::offering(Decree::ALL[..3].try_into().unwrap()));
+        sim.world_mut().insert_resource(TraitChoice::offering([
+            WaveTrait::Swift,
+            WaveTrait::Profane,
+        ]));
+        sim.world_mut()
+            .resource_mut::<PermanentTraits>()
+            .add(WaveTrait::Armored);
         sim.world_mut().resource_mut::<BossHistory>().record_fall(6);
+        sim.world_mut().resource_mut::<BossHistory>().survivor = Some(Health::full(700.0));
         sim.world_mut().resource_mut::<RunStats>().enemies_killed = 12;
     }
 
@@ -227,6 +240,8 @@ mod tests {
         assert_eq!(snapshot(&mut sim), initial);
         assert_eq!(sim.resource::<RunStats>().enemies_killed, 0);
         assert_eq!(sim.resource::<BossHistory>(), BossHistory::default());
+        assert!(sim.resource::<PermanentTraits>().is_empty());
+        assert!(!sim.resource::<TraitChoice>().pending());
         assert_eq!(sim.resource::<Board>(), Board::starting());
         let plan = sim.resource::<WaveSchedule>().plan.unwrap();
         assert_eq!(plan.calendar.round, 1);

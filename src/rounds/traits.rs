@@ -39,6 +39,7 @@ impl Plugin for TraitsViewPlugin {
 }
 
 pub const MAX_WAVE_TRAITS: usize = 2;
+pub const MAX_PERMANENT_TRAITS: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WaveTrait {
@@ -149,11 +150,57 @@ impl Default for TraitBalance {
     }
 }
 
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PermanentTraits([Option<WaveTrait>; MAX_PERMANENT_TRAITS]);
+
+impl PermanentTraits {
+    pub const NONE: Self = Self([None; MAX_PERMANENT_TRAITS]);
+
+    pub fn add(&mut self, wave_trait: WaveTrait) {
+        if self.has(wave_trait) {
+            return;
+        }
+        if let Some(free) = self.0.iter_mut().find(|slot| slot.is_none()) {
+            *free = Some(wave_trait);
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = WaveTrait> + '_ {
+        self.0.iter().flatten().copied()
+    }
+
+    pub fn has(&self, wave_trait: WaveTrait) -> bool {
+        self.iter().any(|own| own == wave_trait)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.iter().next().is_none()
+    }
+
+    pub fn is_full(&self) -> bool {
+        self.0.iter().all(Option::is_some)
+    }
+}
+
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct WaveTraits([Option<WaveTrait>; MAX_WAVE_TRAITS]);
+pub struct WaveTraits {
+    drawn: [Option<WaveTrait>; MAX_WAVE_TRAITS],
+    permanent: PermanentTraits,
+}
 
 impl WaveTraits {
-    pub const NONE: Self = Self([None; MAX_WAVE_TRAITS]);
+    pub const NONE: Self = Self {
+        drawn: [None; MAX_WAVE_TRAITS],
+        permanent: PermanentTraits::NONE,
+    };
+
+    pub fn with_permanent(self, permanent: PermanentTraits) -> Self {
+        Self { permanent, ..self }
+    }
+
+    pub fn drawn(&self) -> impl Iterator<Item = WaveTrait> + '_ {
+        self.drawn.iter().flatten().copied()
+    }
 
     pub fn one(wave_trait: WaveTrait) -> Self {
         Self::NONE.with(wave_trait)
@@ -163,14 +210,20 @@ impl WaveTraits {
         if self.has(wave_trait) {
             return self;
         }
-        if let Some(free) = self.0.iter_mut().find(|slot| slot.is_none()) {
+        if let Some(free) = self.drawn.iter_mut().find(|slot| slot.is_none()) {
             *free = Some(wave_trait);
         }
         self
     }
 
     pub fn iter(&self) -> impl Iterator<Item = WaveTrait> + '_ {
-        self.0.iter().flatten().copied()
+        self.drawn().chain(self.only_permanent())
+    }
+
+    pub fn only_permanent(&self) -> impl Iterator<Item = WaveTrait> + '_ {
+        self.permanent
+            .iter()
+            .filter(|wave_trait| self.drawn().all(|own| own != *wave_trait))
     }
 
     pub fn has(&self, wave_trait: WaveTrait) -> bool {
@@ -186,7 +239,7 @@ impl WaveTraits {
     }
 
     pub fn tint(&self) -> Option<Color> {
-        let mut tints = self.iter().map(|wave_trait| wave_trait.tint());
+        let mut tints = self.drawn().map(|wave_trait| wave_trait.tint());
         let first = tints.next()?;
         Some(tints.fold(first, |mixed, tint| mixed.mix(&tint, 0.5)))
     }
@@ -737,6 +790,50 @@ mod tests {
         assert_eq!(both.with(WaveTrait::Profane), both);
         assert!(both.has(WaveTrait::Swift));
         assert!(!both.has(WaveTrait::Profane));
+    }
+
+    fn permanent(traits: &[WaveTrait]) -> PermanentTraits {
+        let mut permanent = PermanentTraits::NONE;
+        for wave_trait in traits {
+            permanent.add(*wave_trait);
+        }
+        permanent
+    }
+
+    #[test]
+    fn a_wave_joins_up_to_five_traits_without_repeating() {
+        use WaveTrait::{Armored, Miserly, Profane, Regenerating, Swift};
+        let drawn = WaveTraits::one(Armored).with(Swift);
+        let five = drawn.with_permanent(permanent(&[Profane, Miserly, Regenerating]));
+        assert_eq!(
+            five.iter().collect::<Vec<_>>(),
+            [Armored, Swift, Profane, Miserly, Regenerating]
+        );
+        let repeated = drawn.with_permanent(permanent(&[Swift, Miserly]));
+        assert_eq!(
+            repeated.iter().collect::<Vec<_>>(),
+            [Armored, Swift, Miserly]
+        );
+        assert_eq!(repeated.only_permanent().collect::<Vec<_>>(), [Miserly]);
+    }
+
+    #[test]
+    fn a_run_keeps_up_to_three_different_permanent_traits() {
+        use WaveTrait::{Armored, Profane, Swift, Vengeful};
+        let two = permanent(&[Armored, Armored, Swift]);
+        assert_eq!(two.iter().collect::<Vec<_>>(), [Armored, Swift]);
+        assert!(!two.is_full());
+        let full = permanent(&[Armored, Swift, Profane, Vengeful]);
+        assert!(full.is_full());
+        assert!(!full.has(Vengeful));
+    }
+
+    #[test]
+    fn the_tint_only_mixes_the_drawn_traits() {
+        let ever = permanent(&[WaveTrait::Vengeful]);
+        let armored = WaveTraits::one(WaveTrait::Armored);
+        assert_eq!(armored.with_permanent(ever).tint(), armored.tint());
+        assert_eq!(WaveTraits::NONE.with_permanent(ever).tint(), None);
     }
 
     #[test]
