@@ -1,6 +1,6 @@
 # Spec v8: Reinado (continuar depois da Vitória, Chefes, níveis sem limite e Obras)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
