@@ -3,6 +3,8 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use crate::buildings::{Building, BuildingKind};
+use crate::rounds::calendar::BossHistory;
+use crate::rounds::reign::EndReign;
 use crate::rounds::restart::RestartRun;
 use crate::rounds::speed::CycleBattleSpeed;
 use crate::rounds::{
@@ -44,6 +46,7 @@ impl Plugin for RoundViewPlugin {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 enum RoundButton {
     Resume,
+    EndReign,
     Restart,
     Quit,
 }
@@ -257,7 +260,7 @@ fn spawn_pause_overlay(mut commands: Commands, asset_server: Res<AssetServer>) {
                 .spawn((
                     Node {
                         width: Val::Px(PAUSE_PANEL_SIZE.x),
-                        height: Val::Px(PAUSE_PANEL_SIZE.y),
+                        min_height: Val::Px(PAUSE_PANEL_SIZE.y),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
                         row_gap: Val::Px(12.0),
@@ -296,6 +299,13 @@ fn spawn_pause_overlay(mut commands: Commands, asset_server: Res<AssetServer>) {
                     spawn_kit_button(
                         panel,
                         &asset_server,
+                        RoundButton::EndReign,
+                        Tone::Red,
+                        "Encerrar reinado",
+                    );
+                    spawn_kit_button(
+                        panel,
+                        &asset_server,
                         RoundButton::Restart,
                         Tone::Blue,
                         "Reiniciar",
@@ -315,10 +325,7 @@ fn toggle_pause(
     if !keys.just_pressed(KeyCode::Escape) {
         return;
     }
-    if matches!(
-        phase.get(),
-        RunPhase::Council | RunPhase::Victory | RunPhase::Defeat
-    ) {
+    if !phase.get().pausable() {
         return;
     }
     next.set(match pause.get() {
@@ -355,6 +362,7 @@ fn press_round_button(
     activate: On<Activate>,
     buttons: Query<&RoundButton>,
     mut pause: ResMut<NextState<PauseState>>,
+    mut end_reign: MessageWriter<EndReign>,
     mut restart: MessageWriter<RestartRun>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -363,6 +371,9 @@ fn press_round_button(
     };
     match button {
         RoundButton::Resume => pause.set(PauseState::Running),
+        RoundButton::EndReign => {
+            end_reign.write(EndReign);
+        }
         RoundButton::Restart => {
             restart.write(RestartRun);
         }
@@ -478,11 +489,17 @@ fn refresh_castle_bar(
 fn refresh_overlays(
     phase: Res<State<RunPhase>>,
     pause: Res<State<PauseState>>,
+    bosses: Res<BossHistory>,
     mut overlay: Single<&mut Node, With<PauseOverlay>>,
+    mut buttons: Query<(&RoundButton, &mut Node), Without<PauseOverlay>>,
 ) {
-    let ended = matches!(phase.get(), RunPhase::Victory | RunPhase::Defeat);
-    let paused = *pause.get() == PauseState::Paused && !ended;
+    let paused = *pause.get() == PauseState::Paused && phase.get().pausable();
     set_display(&mut overlay, paused);
+    for (button, mut node) in &mut buttons {
+        if *button == RoundButton::EndReign {
+            set_display(&mut node, bosses.won());
+        }
+    }
 }
 
 fn paint_round_buttons(

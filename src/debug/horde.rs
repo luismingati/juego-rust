@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::window::{PresentMode, PrimaryWindow};
 
 use crate::core::grid::{Grid, tile_center, world_to_tile};
+use crate::rounds::calendar::CalendarRound;
 use crate::rounds::traits::WaveTraits;
 use crate::rounds::waves::{EnemySpec, WaveKind, WavePlan};
 use crate::rounds::{RoundState, StartBattle, WaveSchedule};
@@ -140,9 +141,13 @@ pub fn muster_horde(commands: &mut Commands, grid: &Grid, count: usize) {
 
 pub fn horde_wave(count: usize) -> WavePlan {
     WavePlan {
-        round: HORDE_ROUND,
+        calendar: CalendarRound {
+            round: HORDE_ROUND,
+            kind: WaveKind::Normal,
+            boss_due: 0,
+            survivor: None,
+        },
         faction: Faction::Red,
-        kind: WaveKind::Normal,
         enemies: horde_kinds(count)
             .into_iter()
             .map(EnemySpec::regular)

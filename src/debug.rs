@@ -21,8 +21,9 @@ use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
 use crate::rounds::battle_report::{BattleReport, Hit};
+use crate::rounds::calendar::{BossHistory, calendar};
 use crate::rounds::run_stats::{RunStats, TopDamage};
-use crate::rounds::waves::{EnemySpec, enemy_modifiers, plan_wave};
+use crate::rounds::waves::{EnemySpec, WaveBalance, WavePlan, plan_wave};
 use crate::rounds::{
     PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_wave_enemies,
 };
@@ -54,13 +55,16 @@ impl Plugin for DebugPlugin {
             Ok("shield") => Some(Demo::Shield),
             Ok("exhaustion") => Some(Demo::Exhaustion),
             Ok("spoils") => Some(Demo::Spoils),
-            Ok("victory") => Some(Demo::End(RunPhase::Victory)),
-            Ok("defeat") => Some(Demo::End(RunPhase::Defeat)),
+            Ok("victory") => Some(Demo::End(VICTORY_DEMO)),
+            Ok("defeat") => Some(Demo::End(DEFEAT_DEMO)),
             Ok("boss") => Some(Demo::Boss),
             Ok("pause") => Some(Demo::Pause),
             Ok("chain") => Some(Demo::Chain),
             Ok("council") => Some(Demo::Council),
-            Ok("tribute") => Some(Demo::End(RunPhase::Defeat)),
+            Ok("tribute") => Some(Demo::End(DEFEAT_DEMO)),
+            Ok("reign-end") => Some(Demo::End(REIGN_END_DEMO)),
+            Ok("rematch") => Some(Demo::Rematch),
+            Ok("reign-pause") => Some(Demo::ReignPause),
             Ok("horde") => Some(Demo::Horde),
             _ => None,
         };
@@ -107,16 +111,20 @@ impl Plugin for DebugPlugin {
             Update,
             (
                 run_screenshot_plan,
-                run_tower_demo,
-                run_wave_demo,
-                run_end_demo,
-                run_boss_demo,
-                run_battle_demo,
-                time_battle_capture,
-                exhaustion::run_exhaustion_demo,
-                run_spoils_demo,
-                run_chain_demo,
-            ),
+                (
+                    run_tower_demo,
+                    run_wave_demo,
+                    run_rematch_demo,
+                    run_end_demo,
+                    run_boss_demo,
+                    run_battle_demo,
+                    time_battle_capture,
+                    exhaustion::run_exhaustion_demo,
+                    run_spoils_demo,
+                    run_chain_demo,
+                ),
+            )
+                .chain(),
         );
     }
 }
@@ -129,9 +137,11 @@ enum Demo {
     Wave,
     Battle,
     Spoils,
-    End(RunPhase),
+    End(EndDemo),
     Boss,
+    Rematch,
     Pause,
+    ReignPause,
     Chain,
     Council,
     Charge,
@@ -139,6 +149,34 @@ enum Demo {
     Exhaustion,
     Horde,
 }
+
+#[derive(Clone, Copy, PartialEq)]
+struct EndDemo {
+    phase: RunPhase,
+    round: u32,
+    boss_fall: Option<u32>,
+}
+
+const REMATCH_DEMO_ROUND: u32 = 16;
+const REMATCH_DEMO_HEALTH: Health = Health {
+    current: 1748.0,
+    max: 4600.0,
+};
+const VICTORY_DEMO: EndDemo = EndDemo {
+    phase: RunPhase::Victory,
+    round: 15,
+    boss_fall: Some(15),
+};
+const DEFEAT_DEMO: EndDemo = EndDemo {
+    phase: RunPhase::Defeat,
+    round: 9,
+    boss_fall: None,
+};
+const REIGN_END_DEMO: EndDemo = EndDemo {
+    phase: RunPhase::Defeat,
+    round: 23,
+    boss_fall: Some(15),
+};
 
 fn council_demo_profile() -> Profile {
     Profile {
@@ -237,7 +275,6 @@ const SHIELD_DEMO_UPGRADES: [(Lot, UpgradeKind); 3] = [
 ];
 const SHIELD_DEMO_DECREES: [Decree; 2] = [Decree::Aegis, Decree::Retribution];
 const OFFSCREEN_SIZE: UVec2 = UVec2::new(1280, 720);
-const END_DEMO_DEFEAT_ROUND: u32 = 9;
 const END_DEMO_CREST: u32 = 2;
 const END_DEMO_STATS: RunStats = RunStats {
     enemies_killed: 312,
@@ -357,6 +394,10 @@ const CHAIN_BLAST_EVERY: u32 = 7;
 const CHAIN_BLASTS: u32 = 8;
 const CHAIN_CAPTURE_FRAME: u32 = CHAIN_FIRST_BLAST_FRAME + CHAIN_BLAST_EVERY * CHAIN_BLASTS;
 
+fn demo_wave(round: u32, waves: &WaveBalance, rng: &mut GameRng) -> WavePlan {
+    plan_wave(calendar(round, &BossHistory::default(), waves), waves, rng)
+}
+
 fn run_chain_demo(
     plan: Res<ScreenshotPlan>,
     balance: Res<Balance>,
@@ -381,7 +422,7 @@ fn run_chain_demo(
         );
         *decrees = Decrees::with(&CHAIN_DEMO_DECREES);
         round.round = CHAIN_DEMO_ROUND;
-        schedule.plan = Some(plan_wave(CHAIN_DEMO_ROUND, &balance.waves, &mut rng));
+        schedule.plan = Some(demo_wave(CHAIN_DEMO_ROUND, &balance.waves, &mut rng));
         start_battle.write(StartBattle);
     }
     let since = plan.frame.saturating_sub(CHAIN_FIRST_BLAST_FRAME);
@@ -486,7 +527,7 @@ fn run_battle_demo(
         }
     }
     round.round = BATTLE_DEMO_ROUND;
-    schedule.plan = Some(plan_wave(BATTLE_DEMO_ROUND, &balance.waves, &mut rng));
+    schedule.plan = Some(demo_wave(BATTLE_DEMO_ROUND, &balance.waves, &mut rng));
     start_battle.write(StartBattle);
 }
 
@@ -527,6 +568,7 @@ fn run_tower_demo(
 fn run_wave_demo(
     plan: Res<ScreenshotPlan>,
     mut start_battle: MessageWriter<StartBattle>,
+    mut bosses: ResMut<BossHistory>,
     mut pause: ResMut<NextState<PauseState>>,
 ) {
     if plan.frame != COMBAT_DEMO_FRAME {
@@ -537,20 +579,41 @@ fn run_wave_demo(
             start_battle.write(StartBattle);
         }
         Some(Demo::Pause) => pause.set(PauseState::Paused),
+        Some(Demo::ReignPause) => {
+            bosses.record_fall(VICTORY_DEMO.round);
+            pause.set(PauseState::Paused);
+        }
         _ => {}
     }
 }
 
-fn run_end_demo(
+fn run_rematch_demo(
     plan: Res<ScreenshotPlan>,
     balance: Res<Balance>,
+    mut bosses: ResMut<BossHistory>,
+    mut round: ResMut<RoundState>,
+    mut schedule: ResMut<WaveSchedule>,
+    mut rng: ResMut<GameRng>,
+) {
+    if plan.demo != Some(Demo::Rematch) || plan.frame != COMBAT_DEMO_FRAME {
+        return;
+    }
+    bosses.survivor = Some(REMATCH_DEMO_HEALTH);
+    round.round = REMATCH_DEMO_ROUND;
+    let entry = calendar(REMATCH_DEMO_ROUND, &bosses, &balance.waves);
+    schedule.plan = Some(plan_wave(entry, &balance.waves, &mut rng));
+}
+
+fn run_end_demo(
+    plan: Res<ScreenshotPlan>,
+    mut bosses: ResMut<BossHistory>,
     mut stats: ResMut<RunStats>,
     mut decrees: ResMut<Decrees>,
     mut round: ResMut<RoundState>,
     mut loadout: ResMut<RunLoadout>,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
-    let Some(Demo::End(phase)) = plan.demo else {
+    let Some(Demo::End(end)) = plan.demo else {
         return;
     };
     if plan.frame != COMBAT_DEMO_FRAME {
@@ -559,11 +622,15 @@ fn run_end_demo(
     *stats = END_DEMO_STATS;
     *decrees = Decrees::with(&END_DEMO_DECREES);
     loadout.crest = END_DEMO_CREST;
-    round.round = match phase {
-        RunPhase::Victory => balance.rounds.final_round,
-        _ => END_DEMO_DEFEAT_ROUND,
+    if let Some(fall) = end.boss_fall {
+        bosses.record_fall(fall);
+    }
+    round.round = end.round;
+    round.survived = match end.phase {
+        RunPhase::Defeat => end.round - 1,
+        _ => end.round,
     };
-    next.set(phase);
+    next.set(end.phase);
 }
 
 fn run_boss_demo(
@@ -578,7 +645,7 @@ fn run_boss_demo(
     let boss = std::iter::once(EnemySpec::boss(balance.waves.boss_kind));
     let escort = BOSS_DEMO_ESCORT.into_iter().map(EnemySpec::elite);
     let units: Vec<EnemySpec> = boss.chain(escort).collect();
-    let round = balance.rounds.final_round;
+    let round = balance.waves.boss_round;
     let spawned = spawn_wave_enemies(
         &mut commands,
         &grid,
@@ -588,12 +655,10 @@ fn run_boss_demo(
         round,
         &units,
     );
-    for ((enemy, pos), spec) in spawned.enemies.into_iter().zip(&units) {
-        let scale = enemy_modifiers(*spec, round, &balance.waves).scale;
-        commands.entity(enemy).insert(
-            Transform::from_translation((pos + BOSS_DEMO_SHIFT).extend(0.0))
-                .with_scale(Vec3::splat(scale)),
-        );
+    for (enemy, pos) in spawned.enemies {
+        commands.entity(enemy).insert(Transform::from_translation(
+            (pos + BOSS_DEMO_SHIFT).extend(0.0),
+        ));
     }
 }
 

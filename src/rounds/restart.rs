@@ -14,6 +14,7 @@ use crate::economy::bounty::RoundGold;
 use crate::economy::fill_starting_gold;
 use crate::game::Scenario;
 use crate::rounds::battle_report::BattleReport;
+use crate::rounds::calendar::BossHistory;
 use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::run_stats::{RunDamage, RunStats};
 use crate::rounds::{PauseState, RoundState, RunPhase, WaveSchedule};
@@ -83,6 +84,7 @@ fn reset_run_resources(world: &mut World) {
     reset::<RunStats>(world);
     reset::<RunDamage>(world);
     reset::<RoundState>(world);
+    reset::<BossHistory>(world);
     reset::<WaveSchedule>(world);
     reset::<PowerCharges>(world);
     reset::<Hand>(world);
@@ -204,6 +206,8 @@ mod tests {
         sim.world_mut().resource_mut::<RoundState>().round = 7;
         sim.world_mut()
             .insert_resource(DecreeChoice::offering(Decree::ALL[..3].try_into().unwrap()));
+        sim.world_mut().resource_mut::<BossHistory>().record_fall(6);
+        sim.world_mut().resource_mut::<BossHistory>().survivor = Some(Health::full(700.0));
         sim.world_mut().resource_mut::<RunStats>().enemies_killed = 12;
     }
 
@@ -223,9 +227,10 @@ mod tests {
 
         assert_eq!(snapshot(&mut sim), initial);
         assert_eq!(sim.resource::<RunStats>().enemies_killed, 0);
+        assert_eq!(sim.resource::<BossHistory>(), BossHistory::default());
         assert_eq!(sim.resource::<Board>(), Board::starting());
         let plan = sim.resource::<WaveSchedule>().plan.unwrap();
-        assert_eq!(plan.round, 1);
+        assert_eq!(plan.calendar.round, 1);
     }
 
     #[test]

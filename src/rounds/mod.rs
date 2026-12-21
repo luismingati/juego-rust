@@ -18,7 +18,9 @@ use crate::economy::interest::round_interest;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
+use crate::rounds::calendar::{BossHistory, calendar};
 use crate::rounds::enemy_choice::EnemyChoice;
+use crate::rounds::reign::VictoryWon;
 use crate::rounds::restart::RunSetup;
 use crate::rounds::speed::FinalBlow;
 use crate::rounds::traits::WaveTraits;
@@ -30,7 +32,10 @@ use crate::units::{Faction, Team, Unit, spawn_unit};
 use crate::world::map::walkable_rect;
 
 pub mod battle_report;
+pub mod calendar;
 pub mod enemy_choice;
+pub mod enemy_looks;
+pub mod reign;
 pub mod restart;
 pub mod run_stats;
 pub mod speed;
@@ -44,6 +49,7 @@ impl Plugin for RoundsPlugin {
         app.init_state::<RunPhase>()
             .init_state::<PauseState>()
             .init_resource::<RoundState>()
+            .init_resource::<BossHistory>()
             .init_resource::<WaveSchedule>()
             .add_message::<PlanningStarted>()
             .add_message::<BattleStarted>()
@@ -77,12 +83,13 @@ impl Plugin for RoundsPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    conclude_battle.run_if(in_state(RunPhase::Battle)),
-                    detect_boss_defeat,
+                    detect_boss_defeat.run_if(not(resource_exists::<FinalBlow>)),
+                    conclude_battle
+                        .run_if(in_state(RunPhase::Battle))
+                        .run_if(not(resource_exists::<FinalBlow>)),
                     detect_defeat,
                 )
                     .chain()
-                    .run_if(not(resource_exists::<FinalBlow>))
                     .in_set(GameSet::Cleanup)
                     .before(despawn_dead)
                     .run_if(run_active),
@@ -98,6 +105,7 @@ impl Plugin for RoundsPlugin {
             );
         app.add_plugins((
             run_stats::RunStatsPlugin,
+            reign::ReignPlugin,
             restart::RestartPlugin,
             battle_report::BattleReportPlugin,
             enemy_choice::EnemyChoicePlugin,
@@ -124,7 +132,17 @@ pub enum RunPhase {
     Battle,
     Spoils,
     Victory,
+    Retired,
     Defeat,
+}
+
+impl RunPhase {
+    pub fn pausable(self) -> bool {
+        !matches!(
+            self,
+            Self::Council | Self::Victory | Self::Retired | Self::Defeat
+        )
+    }
 }
 
 #[derive(States, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -136,7 +154,6 @@ pub enum PauseState {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RoundBalance {
-    pub final_round: u32,
     pub round_income: u32,
     pub spoils_secs: f32,
     pub leak_per_point: f32,
@@ -154,7 +171,6 @@ pub struct RoundBalance {
 impl Default for RoundBalance {
     fn default() -> Self {
         Self {
-            final_round: 15,
             round_income: 40,
             spoils_secs: 6.0,
             leak_per_point: 15.0,
@@ -174,6 +190,7 @@ impl Default for RoundBalance {
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct RoundState {
     pub round: u32,
+    pub survived: u32,
     pub spoils_left: f32,
     pub last_leak: f32,
 }
@@ -182,6 +199,7 @@ impl Default for RoundState {
     fn default() -> Self {
         Self {
             round: 1,
+            survived: 0,
             spoils_left: 0.0,
             last_leak: 0.0,
         }
@@ -283,13 +301,6 @@ pub fn battle_outcome(
     }
 }
 
-pub fn phase_after_battle(outcome: BattleOutcome, round: u32, balance: &RoundBalance) -> RunPhase {
-    match outcome {
-        BattleOutcome::WaveDefeated if round >= balance.final_round => RunPhase::Victory,
-        _ => RunPhase::Spoils,
-    }
-}
-
 pub fn spoils_finished(secs_left: f32, continue_requested: bool) -> bool {
     continue_requested || secs_left <= 0.0
 }
@@ -340,6 +351,7 @@ pub fn spawn_wave_enemies(
         .map(|(spec, offset)| {
             let pos = (center + offset).clamp(bounds.min, bounds.max);
             let modifiers = enemy_modifiers(*spec, round, &balance.waves);
+            let appearance = balance.looks.appearance(*spec, faction);
             let faction = enemy_faction(*spec, faction);
             let enemy = spawn_unit(commands, spec.kind, Team::Enemy, faction, pos);
             commands.entity(enemy).insert((
@@ -348,8 +360,7 @@ pub fn spawn_wave_enemies(
                 traits,
                 UnscaledHealth,
                 DamageScale(modifiers.damage),
-                Transform::from_translation(pos.extend(0.0))
-                    .with_scale(Vec3::splat(modifiers.scale)),
+                appearance,
             ));
             (enemy, pos)
         })
@@ -365,6 +376,7 @@ pub fn begin_planning(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     round: Res<RoundState>,
+    bosses: Res<BossHistory>,
     choice: Res<EnemyChoice>,
     mut schedule: ResMut<WaveSchedule>,
     mut rng: ResMut<GameRng>,
@@ -373,7 +385,7 @@ pub fn begin_planning(
     let waves = loadout.crest_rules(&balance).waves(&balance.waves);
     let plan = match choice.chosen_for(round.round) {
         Some(option) => option.plan(&waves),
-        None => plan_wave(round.round, &waves, &mut rng),
+        None => plan_wave(calendar(round.round, &bosses, &waves), &waves, &mut rng),
     };
     *schedule = WaveSchedule {
         plan: Some(plan),
@@ -484,12 +496,14 @@ fn scale_wave_enemy_health(
     mut commands: Commands,
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
+    bosses: Res<BossHistory>,
     mut enemies: Query<(Entity, &WaveEnemy, &mut Health), With<UnscaledHealth>>,
 ) {
     let crest_health = loadout.crest_rules(&balance).enemy_health;
     for (entity, enemy, mut health) in &mut enemies {
         let modifiers = enemy_modifiers(enemy.spec, enemy.round, &balance.waves);
-        *health = Health::full(health.max * modifiers.health * crest_health);
+        let fresh = Health::full(health.max * modifiers.health * crest_health);
+        *health = bosses.survivor.filter(|_| enemy.spec.boss).unwrap_or(fresh);
         commands.entity(entity).remove::<UnscaledHealth>();
     }
 }
@@ -518,6 +532,15 @@ impl Battlefield<'_, '_> {
             .map(|(entity, _, _, enemy)| (entity, enemy))
     }
 
+    fn boss_health(&self) -> Option<Health> {
+        self.units
+            .iter()
+            .find(|(_, _, health, enemy)| {
+                !health.is_dead() && enemy.is_some_and(|enemy| enemy.spec.boss)
+            })
+            .map(|(_, _, health, _)| *health)
+    }
+
     fn hit_castle(&mut self, damage: f32) -> bool {
         let mut fallen = false;
         for (building, mut health) in &mut self.buildings {
@@ -534,6 +557,7 @@ fn conclude_battle(
     mut commands: Commands,
     balance: Res<Balance>,
     mut round: ResMut<RoundState>,
+    mut bosses: ResMut<BossHistory>,
     mut schedule: ResMut<WaveSchedule>,
     mut field: Battlefield,
     mut next: ResMut<NextState<RunPhase>>,
@@ -550,10 +574,12 @@ fn conclude_battle(
     let mut leak = 0.0;
     let mut castle_fell = false;
     if outcome == BattleOutcome::TroopsDefeated {
-        let remaining = enemies
+        let remaining: Vec<EnemySpec> = enemies
             .iter()
             .filter_map(|(_, spec)| *spec)
-            .chain(schedule.pending_specs());
+            .chain(schedule.pending_specs())
+            .collect();
+        bosses.survivor = field.boss_health().or(bosses.survivor);
         leak = leak_damage(remaining, &balance.waves, balance.rounds.leak_per_point);
         castle_fell = field.hit_castle(leak);
         schedule.cancel_pending();
@@ -570,7 +596,8 @@ fn conclude_battle(
     next.set(if castle_fell {
         RunPhase::Defeat
     } else {
-        phase_after_battle(outcome, round.round, &balance.rounds)
+        round.survived = round.round;
+        RunPhase::Spoils
     });
 }
 
@@ -578,22 +605,33 @@ fn detect_boss_defeat(
     mut commands: Commands,
     balance: Res<Balance>,
     enemies: Query<(&WaveEnemy, &Health)>,
+    mut round: ResMut<RoundState>,
+    mut bosses: ResMut<BossHistory>,
+    mut victory: MessageWriter<VictoryWon>,
 ) {
     let boss_fell = enemies
         .iter()
         .any(|(enemy, health)| enemy.spec.boss && health.is_dead());
-    if boss_fell {
-        commands.insert_resource(FinalBlow {
-            remaining: balance.speed.final_blow_game_secs(),
-        });
+    if !boss_fell {
+        return;
     }
+    if !bosses.won() {
+        victory.write(VictoryWon);
+    }
+    bosses.record_fall(round.round);
+    round.survived = round.round;
+    commands.insert_resource(FinalBlow {
+        remaining: balance.speed.final_blow_game_secs(),
+    });
 }
 
-fn detect_defeat(
+pub fn detect_defeat(
+    mut commands: Commands,
     mut fallen: MessageReader<CastleDestroyed>,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
     if fallen.read().count() > 0 {
+        commands.remove_resource::<FinalBlow>();
         next.set(RunPhase::Defeat);
     }
 }
@@ -608,11 +646,8 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::rounds::enemy_choice::ChooseFaction;
     use crate::units::UnitKind;
+    use crate::units::appearance::Appearance;
     use crate::world::map::TILE;
-
-    fn rounds() -> RoundBalance {
-        RoundBalance::default()
-    }
 
     #[test]
     fn leak_is_the_points_left_times_the_factor() {
@@ -638,23 +673,6 @@ mod tests {
         assert_eq!(battle_outcome(0, 0, 0), Some(BattleOutcome::WaveDefeated));
         assert_eq!(battle_outcome(0, 2, 0), Some(BattleOutcome::TroopsDefeated));
         assert_eq!(battle_outcome(5, 0, 0), Some(BattleOutcome::TroopsDefeated));
-    }
-
-    #[test]
-    fn only_clearing_the_final_round_wins() {
-        let b = rounds();
-        assert_eq!(
-            phase_after_battle(BattleOutcome::WaveDefeated, 15, &b),
-            RunPhase::Victory
-        );
-        assert_eq!(
-            phase_after_battle(BattleOutcome::WaveDefeated, 3, &b),
-            RunPhase::Spoils
-        );
-        assert_eq!(
-            phase_after_battle(BattleOutcome::TroopsDefeated, 15, &b),
-            RunPhase::Spoils
-        );
     }
 
     #[test]
@@ -852,7 +870,10 @@ mod tests {
         sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning);
         assert_eq!(phase(&sim), RunPhase::Planning);
         assert_eq!(round(&sim).round, 2);
-        assert_eq!(sim.resource::<WaveSchedule>().plan.unwrap().round, 2);
+        assert_eq!(
+            sim.resource::<WaveSchedule>().plan.unwrap().calendar.round,
+            2
+        );
     }
 
     #[test]
@@ -927,12 +948,11 @@ mod tests {
     }
 
     #[test]
-    fn clearing_the_final_round_is_victory() {
-        let mut sim = rounds_sim_with(|b| b.rounds.final_round = 1);
+    fn clearing_the_boss_wave_at_once_is_victory() {
+        let mut sim = rounds_sim_with(|b| b.waves.boss_round = 1);
         sim.hold_the_line();
         battle(&mut sim);
         clear_round(&mut sim);
-        sim.step();
         assert_eq!(phase(&sim), RunPhase::Victory);
     }
 
@@ -986,9 +1006,9 @@ mod tests {
         assert_eq!(sim.get::<Faction>(spawned[0]), Faction::Red);
         assert_eq!(sim.get::<Faction>(spawned[1]), Faction::Black);
         assert_eq!(sim.get::<Faction>(spawned[2]), Faction::Black);
-        let boss = sim.get::<Transform>(spawned[2]).scale;
-        assert!((boss.x - 1.6).abs() < 1e-6);
-        assert_eq!(sim.get::<Transform>(spawned[0]).scale, Vec3::ONE);
+        assert_eq!(sim.get::<Appearance>(spawned[1]).colors, Faction::Black);
+        assert_eq!(sim.get::<Appearance>(spawned[2]).look.scale, 1.6);
+        assert_eq!(sim.get::<Appearance>(spawned[0]).look.scale, 1.0);
         let balance = sim.resource::<Balance>();
         let growth = crate::rounds::waves::enemy_health_multiplier(15, &balance.waves);
         let boss_health = sim.get::<Health>(spawned[2]).max;
@@ -1072,7 +1092,7 @@ mod tests {
         let boss = bosses[0];
         assert_eq!(sim.get::<UnitKind>(boss), UnitKind::Lancer);
         assert_eq!(sim.get::<Faction>(boss), Faction::Black);
-        assert!((sim.get::<Transform>(boss).scale.x - 1.6).abs() < 1e-6);
+        assert_eq!(sim.get::<Appearance>(boss).look.scale, 1.6);
         assert_eq!(
             sim.get::<crate::units::role::Role>(boss),
             crate::units::role::Role::Besieger
@@ -1084,8 +1104,11 @@ mod tests {
             .filter(|(_, enemy)| !enemy.spec.boss)
             .map(|(_, enemy)| enemy_points(enemy.spec, &balance))
             .sum();
-        let escort_budget =
-            crate::rounds::waves::round_budget(14, &balance) * balance.boss_escort_share;
+        let escort_budget = crate::rounds::waves::round_budget(
+            14,
+            crate::rounds::waves::WaveKind::Breather,
+            &balance,
+        ) * balance.boss_escort_share;
         assert!(wave.len() > 10, "escort of {} units", wave.len() - 1);
         assert!(escort_points <= escort_budget + 1e-3);
         assert!(
@@ -1124,7 +1147,7 @@ mod tests {
             (real_secs - 1.0).abs() < 0.1,
             "slow motion for {real_secs} s"
         );
-        assert!(!enemies(&mut sim).is_empty(), "escort still on the field");
+        assert!(enemies(&mut sim).is_empty());
         sim.run_secs(2.0);
         assert_eq!(phase(&sim), RunPhase::Victory);
     }

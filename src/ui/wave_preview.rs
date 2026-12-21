@@ -3,14 +3,12 @@ use bevy::prelude::*;
 use crate::core::balance::Balance;
 use crate::core::grid::tile_center;
 use crate::rounds::traits::{TraitBalance, WaveTrait, WaveTraits};
-use crate::rounds::waves::{
-    EnemySpec, PreviewEntry, PreviewHighlight, WaveBalance, WavePreview, enemy_faction,
-    wave_preview,
-};
+use crate::rounds::waves::{PreviewEntry, PreviewHighlight, WavePreview, wave_preview};
 use crate::rounds::{ENTRY_TILE, RunPhase, WaveSchedule};
 use crate::ui::hud::TOP_BAR_HEIGHT;
 use crate::ui::kit::{ALERT_INK, INK, MUTED_INK, Skin, Tint, bold_text, skin_image, text};
-use crate::units::{Faction, UnitAnim, UnitKind, unit_anim_file, unit_frame};
+use crate::units::appearance::Appearance;
+use crate::units::{Faction, UnitKind};
 use crate::world::map::TILE;
 use crate::world::sprites::y_sort_z;
 
@@ -93,19 +91,18 @@ pub fn faction_label(faction: Faction) -> String {
     format!("Facção {}", faction_name(faction))
 }
 
-pub fn highlight_label(
-    highlight: Option<PreviewHighlight>,
-    round: u32,
-    balance: &WaveBalance,
-) -> Option<String> {
+pub fn highlight_label(highlight: Option<PreviewHighlight>, round: u32) -> Option<String> {
     match highlight? {
         PreviewHighlight::Elite => {
             Some("Dia de elite: inimigos pretos com mais vida e dano".to_string())
         }
-        PreviewHighlight::Boss if round >= balance.boss_round => {
+        PreviewHighlight::Boss { arrives } if round >= arrives => {
             Some("O chefe vem nesta onda!".to_string())
         }
-        PreviewHighlight::Boss => Some(format!("O chefe chega no dia {}!", balance.boss_round)),
+        PreviewHighlight::BossReturns { percent } => {
+            Some(format!("O chefe volta com {percent}% da vida!"))
+        }
+        PreviewHighlight::Boss { arrives } => Some(format!("O chefe chega no dia {arrives}!")),
     }
 }
 
@@ -169,7 +166,7 @@ pub fn spawn_trait_rows(
 fn highlight_tint(highlight: PreviewHighlight) -> Tint {
     match highlight {
         PreviewHighlight::Elite => Tint::Black,
-        PreviewHighlight::Boss => Tint::Red,
+        PreviewHighlight::Boss { .. } | PreviewHighlight::BossReturns { .. } => Tint::Red,
     }
 }
 
@@ -196,33 +193,29 @@ fn spawn_preview_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
 pub fn unit_icon(
     asset_server: &AssetServer,
     layouts: &mut Assets<TextureAtlasLayout>,
-    spec: EnemySpec,
-    faction: Faction,
+    appearance: &Appearance,
 ) -> ImageNode {
-    let (file, frames) = unit_anim_file(spec.kind, UnitAnim::Idle);
-    let frame = unit_frame(spec.kind);
-    let path = format!(
-        "tiny_swords/Units/{} Units/{file}",
-        enemy_faction(spec, faction).folder()
-    );
+    let sheets = appearance.look.sheets;
+    let frame = sheets.frame;
     let crop = (frame as f32 * ICON_CROP) as u32;
     let min = UVec2::splat((frame - crop) / 2);
-    let mut layout = TextureAtlasLayout::new_empty(UVec2::new(frame * frames as u32, frame));
+    let mut layout =
+        TextureAtlasLayout::new_empty(UVec2::new(frame * sheets.idle.frames as u32, frame));
     layout.add_texture(URect::from_corners(min, min + UVec2::splat(crop)));
     ImageNode::from_atlas_image(
-        asset_server.load(path),
+        asset_server.load(sheets.idle.path_for(appearance.colors)),
         TextureAtlas {
             layout: layouts.add(layout),
             index: 0,
         },
     )
+    .with_color(appearance.look.tint)
 }
 
 fn fill_panel(
     panel: &mut ChildSpawnerCommands,
     preview: &WavePreview,
-    balance: &WaveBalance,
-    traits: &TraitBalance,
+    balance: &Balance,
     asset_server: &AssetServer,
     layouts: &mut Assets<TextureAtlasLayout>,
 ) {
@@ -238,7 +231,7 @@ fn fill_panel(
     ));
     if let (Some(highlight), Some(label)) = (
         preview.highlight,
-        highlight_label(preview.highlight, preview.round, balance),
+        highlight_label(preview.highlight, preview.round),
     ) {
         panel
             .spawn((
@@ -263,7 +256,11 @@ fn fill_panel(
             })
             .with_children(|row| {
                 row.spawn((
-                    unit_icon(asset_server, layouts, entry.spec, preview.faction),
+                    unit_icon(
+                        asset_server,
+                        layouts,
+                        &balance.looks.appearance(entry.spec, preview.faction),
+                    ),
                     Node {
                         width: Val::Px(ICON_SIZE),
                         height: Val::Px(ICON_SIZE),
@@ -277,7 +274,7 @@ fn fill_panel(
         panel,
         asset_server,
         preview.traits,
-        traits,
+        &balance.traits,
         ALERT_INK,
         MUTED_INK,
     );
@@ -326,14 +323,7 @@ fn rebuild_preview(
     }
     if let Some(preview) = &preview {
         commands.entity(*panel).with_children(|panel| {
-            fill_panel(
-                panel,
-                preview,
-                &balance.waves,
-                &balance.traits,
-                &asset_server,
-                &mut layouts,
-            );
+            fill_panel(panel, preview, &balance, &asset_server, &mut layouts);
         });
         commands.spawn(entry_arrow(&asset_server, preview.faction));
     }
@@ -376,6 +366,8 @@ mod tests {
     use super::*;
     use crate::core::rng::GameRng;
     use crate::core::sim::Sim;
+    use crate::rounds::calendar::{BossHistory, calendar};
+    use crate::rounds::waves::{EnemySpec, WaveBalance, enemy_faction};
     use crate::rounds::{RoundState, StartBattle, WaveEnemy};
     use std::collections::HashMap;
 
@@ -414,7 +406,11 @@ mod tests {
     fn the_preview_carries_the_traits_of_the_plan() {
         let balance = WaveBalance::default();
         let traits = WaveTraits::one(WaveTrait::Swift).with(WaveTrait::Profane);
-        let plan = crate::rounds::waves::plan_wave(3, &balance, &mut GameRng::seeded(1));
+        let plan = crate::rounds::waves::plan_wave(
+            calendar(3, &BossHistory::default(), &balance),
+            &balance,
+            &mut GameRng::seeded(1),
+        );
         assert!(wave_preview(&plan, &balance).traits.is_empty());
         let preview = wave_preview(&plan.with_traits(traits), &balance);
         assert_eq!(preview.traits, traits);
@@ -430,19 +426,22 @@ mod tests {
 
     #[test]
     fn highlight_announces_elite_and_boss() {
-        let b = WaveBalance::default();
-        assert_eq!(highlight_label(None, 3, &b), None);
+        assert_eq!(highlight_label(None, 3), None);
         assert_eq!(
-            highlight_label(Some(PreviewHighlight::Elite), 5, &b).unwrap(),
+            highlight_label(Some(PreviewHighlight::Elite), 5).unwrap(),
             "Dia de elite: inimigos pretos com mais vida e dano"
         );
         assert_eq!(
-            highlight_label(Some(PreviewHighlight::Boss), 13, &b).unwrap(),
-            "O chefe chega no dia 15!"
+            highlight_label(Some(PreviewHighlight::Boss { arrives: 20 }), 18).unwrap(),
+            "O chefe chega no dia 20!"
         );
         assert_eq!(
-            highlight_label(Some(PreviewHighlight::Boss), 15, &b).unwrap(),
+            highlight_label(Some(PreviewHighlight::Boss { arrives: 15 }), 15).unwrap(),
             "O chefe vem nesta onda!"
+        );
+        assert_eq!(
+            highlight_label(Some(PreviewHighlight::BossReturns { percent: 38 }), 16).unwrap(),
+            "O chefe volta com 38% da vida!"
         );
     }
 
@@ -476,11 +475,13 @@ mod tests {
         sim.run_until(60.0, |sim| {
             let fresh: Vec<_> = sim
                 .world_mut()
-                .query::<(Entity, &WaveEnemy, &Faction)>()
+                .query::<(Entity, &WaveEnemy, &Faction, &Appearance)>()
                 .iter(sim.world())
-                .map(|(e, w, f)| (e, *w, *f))
+                .map(|(e, w, f, a)| (e, *w, *f, *a))
                 .collect();
-            for (entity, enemy, faction) in fresh {
+            for (entity, enemy, faction, worn) in fresh {
+                let shown = balance.looks.appearance(enemy.spec, preview.faction);
+                assert_eq!(worn, shown);
                 seen.entry(entity).or_insert((
                     enemy.spec.kind,
                     enemy.spec.elite,

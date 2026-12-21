@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::RunPhase;
+use crate::rounds::reign::VictoryWon;
 use crate::rounds::waves::WaveBalance;
 
 pub const MAX_CREST: u32 = 5;
@@ -14,7 +15,10 @@ impl Plugin for CrestsPlugin {
         app.add_message::<ChooseCrest>()
             .add_systems(OnEnter(RunPhase::Council), restore_last_crest)
             .add_systems(Update, choose_crest.run_if(in_state(RunPhase::Council)))
-            .add_systems(OnEnter(RunPhase::Victory), record_crest_victory);
+            .add_systems(
+                Update,
+                record_crest_victory.run_if(on_message::<VictoryWon>),
+            );
     }
 }
 
@@ -192,7 +196,7 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::restart::RestartRun;
-    use crate::rounds::waves::round_budget;
+    use crate::rounds::waves::{WaveKind, round_budget};
     use crate::rounds::{RoundState, StartBattle, WaveEnemy, WaveSchedule};
     use crate::units::combat::Health;
 
@@ -277,7 +281,10 @@ mod tests {
         let rules = crest_rules(3, &CrestBalance::default());
         let waves = rules.waves(&base);
         assert_close(waves.unit_multiplier, 1.25);
-        assert_close(round_budget(1, &waves), round_budget(1, &base));
+        assert_close(
+            round_budget(1, WaveKind::Normal, &waves),
+            round_budget(1, WaveKind::Normal, &base),
+        );
         assert_eq!(
             crest_rule_line(3, &CrestBalance::default()),
             "+25% de unidades na Onda"
@@ -367,7 +374,10 @@ mod tests {
     fn crest_four_raises_the_wave_budget() {
         let base = WaveBalance::default();
         let raised = crest_rules(4, &CrestBalance::default()).waves(&base);
-        assert_close(round_budget(1, &raised), round_budget(1, &base) * 1.2);
+        assert_close(
+            round_budget(1, WaveKind::Normal, &raised),
+            round_budget(1, WaveKind::Normal, &base) * 1.2,
+        );
         let plain = first_plan(&run_at_crest(3)).total_points;
         let crested = first_plan(&run_at_crest(4)).total_points;
         assert!(crested > plain, "{plain} -> {crested}");
@@ -421,9 +431,7 @@ mod tests {
     #[test]
     fn winning_records_the_crest_of_the_run() {
         let mut sim = run_at_crest(0);
-        sim.world_mut()
-            .resource_mut::<NextState<RunPhase>>()
-            .set(RunPhase::Victory);
+        sim.world_mut().write_message(VictoryWon);
         sim.step();
         assert_eq!(sim.resource::<Profile>().best_crest_won, Some(0));
         assert_eq!(highest_unlocked_crest(&sim.resource::<Profile>()), 1);

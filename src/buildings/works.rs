@@ -413,7 +413,8 @@ mod tests {
             sim.world_mut().write_message(RestartRun);
             sim.step();
             sim.begin_run();
-            assert_eq!(dealt(&sim), plain);
+            assert!(sim.resource::<RunLoadout>().relics.is_empty());
+            assert_eq!(dealt(&sim), 3);
         }
     }
 
