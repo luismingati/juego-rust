@@ -379,7 +379,9 @@ Conselho → Run → Tributo → Conselho
 ```
 
 - **Perfil**: salvo em disco; guarda Relíquias conquistadas, Casas liberadas, Fusões descobertas, maior Brasão vencido, recorde (maior dia alcançado) e contadores de marcos.
-- **Conselho**: antes de cada run, o jogador escolhe a Casa, o Brasão (até o maior liberado) e as Relíquias que cabem nos Espaços.
+- **Conselho**: antes de cada run, o jogador escolhe a Casa, o Brasão (até o maior liberado) e as Relíquias que cabem nos Espaços. A tela tem duas abas, Reino e Crônicas, e "Começar" fica visível nas duas. O Conselho abre sempre na aba Reino: a aba escolhida não é guardada no Perfil.
+- **Crônicas**: a segunda aba do Conselho. Mostra o Códice.
+- **Códice**: um espaço para cada Fusão do jogo, na ordem do catálogo, com a contagem de descobertas sobre o total. A Fusão descoberta mostra a carta, os Ingredientes e o efeito. A não descoberta mostra uma silhueta com "?", sem nome, Ingrediente nem pista. O Códice só lê o catálogo de Fusões e o Perfil; as Fusões descobertas antes de ele existir já aparecem.
 - **Tributo**: uma vez por run, no fim de verdade (derrota, ou ao encerrar depois da Vitória), o jogador escolhe 1 entre 3 Relíquias que ainda não tem. O desempenho (rodadas vencidas, inclusive as do Reinado, vitória e Brasão) aumenta a chance de opções raras e lendárias.
 - **Relíquias**: comuns, raras e lendárias. A maioria muda o começo ou o ritmo da run; algumas são trocas (ganha algo, perde algo). Repetidas não saem.
 - **Espaços de Relíquia**: 1 no início; +1 na primeira vitória; +1 na primeira vitória no Brasão III.
@@ -440,7 +442,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - As Fusões passam de 5 para 12. As regras da seção 6 continuam valendo, inclusive a de que pelo menos um Ingrediente fica no Tabuleiro; por isso a Fusão de dois Decretos pede também uma Melhoria.
 - Cada Lote aceita uma só transformação Lendária. Uma segunda Fusão com o mesmo tipo de construção pede outra construção.
 - Uma Doutrina pode ser Ingrediente. A dica da Fusão a mostra como os outros Ingredientes.
-- **Códice**: fica na aba Crônicas do Conselho, com 12 espaços. A Fusão descoberta mostra a carta, os Ingredientes e o efeito. A não descoberta mostra uma silhueta com "?", sem pista.
+- **Códice**: já está no jogo, na aba Crônicas do Conselho (ver seção 10). Com as Fusões novas, passa a ter 12 espaços.
 
 | Lendária | Ingredientes | Efeito |
 |---|---|---|

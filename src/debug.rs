@@ -10,12 +10,13 @@ use crate::board::refinements::level_up;
 use crate::board::{Board, Construction, ConstructionKind, Lot, lot_at};
 use crate::buildings::{BuildingKind, spawn_building};
 use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 use crate::core::grid::Grid;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
-use crate::meta::council::SkipCouncilAtStart;
+use crate::meta::council::{ChooseCouncilTab, CouncilTab, SkipCouncilAtStart};
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
@@ -69,6 +70,7 @@ impl Plugin for DebugPlugin {
             Ok("pause") => Some(Demo::Pause),
             Ok("chain") => Some(Demo::Chain),
             Ok("council") => Some(Demo::Council),
+            Ok("chronicles") => Some(Demo::Chronicles),
             Ok("tribute") => Some(Demo::End(DEFEAT_DEMO)),
             Ok("reign-end") => Some(Demo::End(REIGN_END_DEMO)),
             Ok("rematch") => Some(Demo::Rematch),
@@ -84,6 +86,8 @@ impl Plugin for DebugPlugin {
         }
         if demo == Some(Demo::Council) {
             app.insert_resource(council_demo_profile());
+        } else if demo == Some(Demo::Chronicles) {
+            app.insert_resource(chronicles_demo_profile());
         } else {
             app.insert_resource(SkipCouncilAtStart);
         }
@@ -135,6 +139,7 @@ impl Plugin for DebugPlugin {
                     exhaustion::run_exhaustion_demo,
                     run_spoils_demo,
                     run_chain_demo,
+                    run_chronicles_demo,
                 ),
             )
                 .chain(),
@@ -160,6 +165,7 @@ enum Demo {
     ReignPause,
     Chain,
     Council,
+    Chronicles,
     Charge,
     Shield,
     Exhaustion,
@@ -208,6 +214,19 @@ fn council_demo_profile() -> Profile {
         last_crest: 2,
         last_lineage: Lineage::Bow,
         ..Profile::default()
+    }
+}
+
+fn chronicles_demo_profile() -> Profile {
+    Profile {
+        discovered_fusions: vec![Fusion::EternalRain, Fusion::MartyrLegion, Fusion::Cathedral],
+        ..council_demo_profile()
+    }
+}
+
+fn run_chronicles_demo(plan: Res<ScreenshotPlan>, mut choose: MessageWriter<ChooseCouncilTab>) {
+    if plan.demo == Some(Demo::Chronicles) && plan.frame == COMBAT_DEMO_FRAME {
+        choose.write(ChooseCouncilTab(CouncilTab::Chronicles));
     }
 }
 
