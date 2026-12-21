@@ -5,7 +5,7 @@ use crate::buildings::works::{
 };
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
-use crate::core::grid::footprint_rect;
+use crate::core::grid::{footprint_rect, tile_center};
 use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::ui::action_panel::{
@@ -13,8 +13,8 @@ use crate::ui::action_panel::{
 };
 use crate::ui::construction_panel::OpenConstruction;
 use crate::ui::move_view::{Cursor, MoveGrab, PlanningHands, grab_and_drop};
-use crate::ui::pointer::{PauseInput, PointerOverUi, WorldInput, take_cancel};
-use crate::world::map::{Footprint, TILE};
+use crate::ui::pointer::{FallbackCursor, PauseInput, PointerOverUi, WorldInput, take_cancel};
+use crate::world::map::{CASTLE_TILE, Footprint, TILE};
 
 pub struct WorksPanelPlugin;
 
@@ -41,7 +41,7 @@ impl Plugin for WorksPanelPlugin {
         if std::env::var("JUEGO_SCREENSHOT").is_ok()
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("works")
         {
-            app.add_systems(Update, run_works_demo);
+            app.add_systems(Update, run_works_demo.before(grab_and_drop));
         }
     }
 }
@@ -186,7 +186,8 @@ fn run_works_demo(
     mut frame: Local<u32>,
     mut treasury: ResMut<Treasury>,
     mut purchases: MessageWriter<BuyWork>,
-    mut open: ResMut<OpenWorks>,
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
+    mut fallback: ResMut<FallbackCursor>,
 ) {
     *frame += 1;
     if *frame != DEMO_FRAME {
@@ -195,7 +196,8 @@ fn run_works_demo(
     treasury.gold = DEMO_GOLD;
     purchases.write(BuyWork(Work::Walls));
     purchases.write(BuyWork(Work::Keep));
-    open.0 = true;
+    fallback.0 = Some(tile_center(CASTLE_TILE));
+    mouse.press(MouseButton::Left);
 }
 
 #[cfg(test)]

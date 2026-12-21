@@ -352,7 +352,7 @@ mod tests {
         );
         assert_eq!(
             striking_blow(None, None, Some(reported.into())),
-            Blow::Troop(Some(reported.into()))
+            Blow::Troop(Some(reported))
         );
         assert_eq!(striking_blow(None, None, None), Blow::Troop(None));
         let castle = striking_blow(None, None, Some(ReportSource::Castle));
