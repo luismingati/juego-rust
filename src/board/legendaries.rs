@@ -238,10 +238,7 @@ mod tests {
 
     fn enlist(sim: &mut Sim, unit: Entity, fusion: Option<Fusion>) {
         let balance = sim.resource::<Balance>();
-        let rank = TroopRank {
-            health: 1.0,
-            damage: 1.0,
-        };
+        let rank = TroopRank::default();
         let mut commands = sim.world_mut().commands();
         let mut troop = commands.entity(unit);
         troop.insert((rank, DamageScale(rank.damage)));

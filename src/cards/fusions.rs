@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::board::influence::UpgradeKind;
 use crate::board::levels::specialization_options;
-use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_LEVEL};
+use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::hand::{CardPlayed, Hand};
 use crate::cards::{CardDef, CardId, catalog};
@@ -165,7 +165,7 @@ impl Fusion {
 pub fn ripe_ingredient(construction: Construction) -> bool {
     let specialized = specialization_options(construction.kind).is_none()
         || construction.specialization.is_some();
-    construction.level >= MAX_LEVEL && specialized
+    construction.level >= MAX_CARD_LEVEL && specialized
 }
 
 fn lot_holds(content: Option<LotContent>, ingredient: Ingredient) -> bool {
@@ -391,7 +391,7 @@ mod tests {
             two.one_away
                 .contains(&(rain, Ingredient::Construction(archery)))
         );
-        let unchosen = lighthouse(Construction::at_level(archery, MAX_LEVEL));
+        let unchosen = lighthouse(Construction::at_level(archery, MAX_CARD_LEVEL));
         assert!(!unchosen.complete.contains(&rain));
         for specialization in [Specialization::FireArrows, Specialization::PiercingArrows] {
             let chosen = lighthouse(Construction::specialized(archery, specialization));
@@ -405,7 +405,7 @@ mod tests {
         board.place_upgrade(Lot::new(0, 0), UpgradeKind::Treasury);
         board.place(
             Lot::new(1, 1),
-            Construction::at_level(ConstructionKind::Market, MAX_LEVEL),
+            Construction::at_level(ConstructionKind::Market, MAX_CARD_LEVEL),
         );
         let usury = Decrees::with(&[Decree::Usury]);
         assert!(
