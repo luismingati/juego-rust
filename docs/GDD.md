@@ -57,7 +57,7 @@ Rodada = Planejamento → Batalha → Espólio
   - O prêmio vem do número de Traços: sem Traço, ouro pequeno (10 + 2 por rodada); com 1 Traço, um entre ouro maior (20 + 2 por rodada), carta Rara garantida na próxima Mão e reparo de 40% do castelo; com 2 Traços, um entre Decreto aleatório grátis e "Expandir território" grátis.
   - Um prêmio que não pode ser entregue não entra no sorteio (reparo com o castelo inteiro, expansão com o Tabuleiro 5×5).
   - O ouro é pago no Espólio da Onda escolhida. A Rara, o reparo, o Decreto e a expansão chegam no começo do Planejamento seguinte, antes da Onda escolhida. Se na entrega o prêmio não puder mais ser dado, vira o ouro maior. A Rara nunca ocupa o lugar de uma Lendária na Mão.
-- Nas rodadas 5 e 10 (elite) e nas de chefe (15 e, no Reinado, a cada 5), a facção é fixa e não há escolha.
+- Nas rodadas 5 e 10 (elite), nas de chefe (15 e, no Reinado, a cada 5) e nas de revanche, a facção é fixa e não há escolha.
 
 **Escolha pós-elite**
 - Vencer a Onda de elite das rodadas 5 e 10 (eliminar a Onda; sobreviver só com Vazamento não conta) dá 1 Decreto grátis, escolhido entre 3.
@@ -72,7 +72,10 @@ Rodada = Planejamento → Batalha → Espólio
 - Encerrar termina a run e entrega o Tributo. Continuar abre o Espólio do dia do chefe, com o ouro e a escolha de Facção da rodada 16.
 - O Reinado dura até o castelo cair ou até "Encerrar reinado", na Pausa, que só aparece depois da Vitória.
 - O fim da run grava uma vez a run jogada e o recorde (o maior dia alcançado) e entrega um único Tributo. Fechar o jogo no Reinado mantém a Vitória e perde o recorde e o Tributo.
-- Se as tropas caem e o castelo aguenta, o chefe volta na rodada seguinte, junto da Onda dela. Vencer uma Onda sem derrotar o chefe nunca dá a Vitória.
+- **Revanche**: se as tropas caem e o castelo aguenta, o chefe volta na rodada seguinte com a vida exata que sobrou, até ele ou o castelo cair. Vem junto da Onda normal da rodada, da Facção Preta, sem escolha no Espólio.
+  - A vida máxima do chefe continua a da primeira Batalha: só a Onda cresce com a rodada. A prévia mostra "O chefe volta com 38% da vida!".
+  - Vencer uma Onda sem derrotar o chefe nunca dá a Vitória; ela sai na rodada em que ele cair, 16 ou depois.
+  - Enquanto ele viver, nenhum outro chefe aparece. A rodada seguinte à queda é de respiro, menos quando ele cai na véspera de um múltiplo de 5: aí já é a vez do próximo chefe.
 
 **Pausa**: Esc pausa a qualquer momento.
 
