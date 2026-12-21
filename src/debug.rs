@@ -23,7 +23,9 @@ use crate::meta::relics::RelicId;
 use crate::rounds::battle_report::{BattleReport, Hit};
 use crate::rounds::bosses::Boss;
 use crate::rounds::calendar::{BossHistory, calendar};
+use crate::rounds::reinforcements::Summoner;
 use crate::rounds::run_stats::{RunStats, TopDamage};
+use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits};
 use crate::rounds::waves::{EnemySpec, WaveBalance, WavePlan, plan_wave};
 use crate::rounds::{
     PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_wave_enemies,
@@ -60,6 +62,8 @@ impl Plugin for DebugPlugin {
             Ok("defeat") => Some(Demo::End(DEFEAT_DEMO)),
             Ok("conqueror") => Some(Demo::Boss(Boss::Conqueror)),
             Ok("guardian") => Some(Demo::Boss(Boss::Guardian)),
+            Ok("huntress") => Some(Demo::Boss(Boss::Huntress)),
+            Ok("prophet") => Some(Demo::Boss(Boss::Prophet)),
             Ok("boss-notice") => Some(Demo::BossNotice),
             Ok("pause") => Some(Demo::Pause),
             Ok("chain") => Some(Demo::Chain),
@@ -67,6 +71,8 @@ impl Plugin for DebugPlugin {
             Ok("tribute") => Some(Demo::End(DEFEAT_DEMO)),
             Ok("reign-end") => Some(Demo::End(REIGN_END_DEMO)),
             Ok("rematch") => Some(Demo::Rematch),
+            Ok("crowded-rematch") => Some(Demo::CrowdedRematch),
+            Ok("crowded-notice") => Some(Demo::CrowdedNotice),
             Ok("reign-pause") => Some(Demo::ReignPause),
             Ok("horde") => Some(Demo::Horde),
             Ok("empowered") => Some(Demo::Empowered),
@@ -89,6 +95,7 @@ impl Plugin for DebugPlugin {
                     Demo::Battle | Demo::Charge | Demo::Shield | Demo::Exhaustion | Demo::Horde,
                 ) => u32::MAX - horde::HORDE_EXIT_DELAY,
                 Some(Demo::Chain) => CHAIN_CAPTURE_FRAME,
+                Some(Demo::Boss(Boss::Huntress)) => HUNTRESS_CAPTURE_FRAME,
                 _ => DEFAULT_CAPTURE_FRAME,
             });
         let zoom = std::env::var("JUEGO_ZOOM")
@@ -146,6 +153,8 @@ enum Demo {
     Boss(Boss),
     BossNotice,
     Rematch,
+    CrowdedRematch,
+    CrowdedNotice,
     Pause,
     ReignPause,
     Chain,
@@ -166,6 +175,12 @@ struct EndDemo {
 
 const REMATCH_DEMO_ROUND: u32 = 16;
 const BOSS_NOTICE_DEMO_ROUND: u32 = 12;
+const CROWDED_REMATCH_DEMO_ROUND: u32 = 46;
+const CROWDED_NOTICE_DEMO_ROUND: u32 = 43;
+const CROWDED_DEMO_LAST_FALL: u32 = 41;
+const CROWDED_DEMO_PERMANENT: [WaveTrait; 3] =
+    [WaveTrait::Miserly, WaveTrait::Swift, WaveTrait::Profane];
+const CROWDED_DEMO_DRAWN: [WaveTrait; 2] = [WaveTrait::Armored, WaveTrait::Vengeful];
 const REMATCH_DEMO_HEALTH: Health = Health {
     current: 1748.0,
     max: 4600.0,
@@ -254,6 +269,7 @@ const COMBAT_DEMO_TILE: (f32, f32) = (23.5, 9.0);
 const DEMO_TOWER_TILE: IVec2 = IVec2::new(22, 8);
 const DEMO_TOWER_ENEMIES: (f32, f32) = (27.5, 9.5);
 const WAVE_CAPTURE_FRAME: u32 = 420;
+const HUNTRESS_CAPTURE_FRAME: u32 = 70;
 const BATTLE_CAPTURE_SECS: f32 = 11.0;
 const CHARGE_CAPTURE_SECS: f32 = 7.0;
 const SHIELD_CAPTURE_SECS: f32 = 10.0;
@@ -310,6 +326,11 @@ const BOSS_DEMO_ESCORT: [UnitKind; 5] = [
 ];
 const BOSS_DEMO_SHIFT: Vec2 = Vec2::new(-13.0 * TILE, 0.0);
 const BOSS_DEMO_TROOPS_TILE: (f32, f32) = (20.0, 10.0);
+const BOSS_DEMO_REAR_OFFSET: Vec2 = Vec2::new(-2.5 * TILE, 0.0);
+const PROPHET_DEMO_CALL: Summoner = Summoner {
+    until_next: 0.5,
+    calls_left: 1,
+};
 
 fn spawn_squad(commands: &mut Commands, kind: UnitKind, team: Team, center: Vec2) {
     let faction = match team {
@@ -619,12 +640,25 @@ fn run_boss_preview_demo(
     mut bosses: ResMut<BossHistory>,
     mut round: ResMut<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
+    mut permanent: ResMut<PermanentTraits>,
     mut rng: ResMut<GameRng>,
 ) {
     if plan.frame != COMBAT_DEMO_FRAME {
         return;
     }
+    let mut drawn = WaveTraits::NONE;
     match plan.demo {
+        Some(Demo::CrowdedRematch) => {
+            bosses.current = Some(Boss::Prophet);
+            bosses.survivor = Some(REMATCH_DEMO_HEALTH);
+            round.round = CROWDED_REMATCH_DEMO_ROUND;
+        }
+        Some(Demo::CrowdedNotice) => {
+            bosses.record_fall(CROWDED_DEMO_LAST_FALL);
+            bosses.current = Some(Boss::Prophet);
+            round.round = CROWDED_NOTICE_DEMO_ROUND;
+            drawn = CROWDED_DEMO_DRAWN.into_iter().fold(drawn, WaveTraits::with);
+        }
         Some(Demo::Rematch) => {
             bosses.current = Some(Boss::Conqueror);
             bosses.survivor = Some(REMATCH_DEMO_HEALTH);
@@ -636,8 +670,14 @@ fn run_boss_preview_demo(
         }
         _ => return,
     }
+    if matches!(plan.demo, Some(Demo::CrowdedRematch | Demo::CrowdedNotice)) {
+        for wave_trait in CROWDED_DEMO_PERMANENT {
+            permanent.add(wave_trait);
+        }
+    }
     let entry = calendar(round.round, &bosses, &balance.waves);
-    schedule.plan = Some(plan_wave(entry, &balance.waves, &mut rng));
+    let wave = plan_wave(entry, &balance.waves, &mut rng).with_traits(drawn);
+    schedule.plan = Some(wave.with_permanent_traits(*permanent));
 }
 
 fn run_end_demo(
@@ -681,21 +721,30 @@ fn run_boss_demo(
     if plan.frame != COMBAT_DEMO_FRAME {
         return;
     }
-    let boss = std::iter::once(EnemySpec::boss(boss));
+    let lead = std::iter::once(EnemySpec::boss(boss));
     let escort = BOSS_DEMO_ESCORT.into_iter().map(EnemySpec::elite);
-    let units: Vec<EnemySpec> = boss.chain(escort).collect();
+    let units: Vec<EnemySpec> = lead.chain(escort).collect();
     let troops = tile_to_world(BOSS_DEMO_TROOPS_TILE.0, BOSS_DEMO_TROOPS_TILE.1);
     spawn_squad(&mut commands, UnitKind::Warrior, Team::Player, troops);
+    if boss == Boss::Huntress {
+        let rear = troops + BOSS_DEMO_REAR_OFFSET;
+        spawn_squad(&mut commands, UnitKind::Archer, Team::Player, rear);
+    }
     let round = balance.waves.boss_round;
     let spawned = spawn_wave_enemies(
         &mut commands,
         &grid,
         &balance,
         Faction::Black,
-        crate::rounds::traits::WaveTraits::NONE,
+        WaveTraits::NONE,
         round,
         &units,
     );
+    if boss == Boss::Prophet
+        && let Some((prophet, _)) = spawned.enemies.first()
+    {
+        commands.entity(*prophet).insert(PROPHET_DEMO_CALL);
+    }
     for (enemy, pos) in spawned.enemies {
         commands.entity(enemy).insert(Transform::from_translation(
             (pos + BOSS_DEMO_SHIFT).extend(0.0),
