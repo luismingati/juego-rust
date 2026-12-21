@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::board::{Board, BoardBuilding};
 use crate::buildings::Building;
+use crate::buildings::works::Works;
 use crate::cards::effects::init_player_cards;
 use crate::cards::hand::Hand;
 use crate::cards::powers::{PowerCharges, Wildfire};
@@ -78,6 +79,7 @@ fn reset<R: Resource + Default>(world: &mut World) {
 fn reset_run_resources(world: &mut World) {
     reset::<Grid>(world);
     reset::<Board>(world);
+    reset::<Works>(world);
     reset::<RunStats>(world);
     reset::<RunDamage>(world);
     reset::<RoundState>(world);

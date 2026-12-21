@@ -1,13 +1,9 @@
 use bevy::prelude::*;
 
-use crate::buildings::{Building, BuildingKind, spawn_starting_castle};
-use crate::core::balance::Balance;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::RunPhase;
-use crate::rounds::restart::RunSetup;
 use crate::rounds::waves::WaveBalance;
-use crate::units::combat::Health;
 
 pub const MAX_CREST: u32 = 5;
 
@@ -18,8 +14,7 @@ impl Plugin for CrestsPlugin {
         app.add_message::<ChooseCrest>()
             .add_systems(OnEnter(RunPhase::Council), restore_last_crest)
             .add_systems(Update, choose_crest.run_if(in_state(RunPhase::Council)))
-            .add_systems(OnEnter(RunPhase::Victory), record_crest_victory)
-            .add_systems(RunSetup, weaken_castle.after(spawn_starting_castle));
+            .add_systems(OnEnter(RunPhase::Victory), record_crest_victory);
     }
 }
 
@@ -188,31 +183,18 @@ fn record_crest_victory(loadout: Res<RunLoadout>, mut profile: ResMut<Profile>) 
     profile.record_crest_victory(loadout.crest);
 }
 
-fn weaken_castle(
-    balance: Res<Balance>,
-    loadout: Res<RunLoadout>,
-    mut buildings: Query<(&Building, &mut Health)>,
-) {
-    let rules = loadout.crest_rules(&balance);
-    if rules.castle_health == 1.0 {
-        return;
-    }
-    for (building, mut health) in &mut buildings {
-        if building.kind == BuildingKind::Castle {
-            *health = Health::full(health.max * rules.castle_health);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::buildings::{Building, BuildingKind};
     use crate::cards::hand::{Hand, RerollHand};
+    use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::restart::RestartRun;
     use crate::rounds::waves::round_budget;
     use crate::rounds::{RoundState, StartBattle, WaveEnemy, WaveSchedule};
+    use crate::units::combat::Health;
 
     fn assert_close(actual: f32, expected: f32) {
         assert!((actual - expected).abs() < 1e-3, "{actual} != {expected}");

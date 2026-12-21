@@ -14,7 +14,9 @@ use crate::rounds::{RunPhase, battle_blocked};
 use crate::ui::construction_panel::OpenConstruction;
 use crate::ui::hand_view::HandSelection;
 use crate::ui::kit::{ALERT_INK, INK, hint_plate, set_display, set_text, text};
-use crate::ui::pointer::{FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world};
+use crate::ui::pointer::{
+    FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world, take_cancel,
+};
 use crate::world::camera::MainCamera;
 
 pub struct MoveViewPlugin;
@@ -111,14 +113,14 @@ struct MoveHint;
 const HINT_TOP: f32 = 140.0;
 
 #[derive(SystemParam)]
-struct Cursor<'w, 's> {
+pub struct Cursor<'w, 's> {
     window: Single<'w, 's, &'static Window, With<PrimaryWindow>>,
     camera: Single<'w, 's, (&'static Camera, &'static GlobalTransform), With<MainCamera>>,
     fallback: Res<'w, FallbackCursor>,
 }
 
 impl Cursor<'_, '_> {
-    fn world(&self) -> Option<Vec2> {
+    pub fn world(&self) -> Option<Vec2> {
         let (camera, transform) = *self.camera;
         cursor_world(&self.window, camera, transform).or(self.fallback.0)
     }
@@ -212,7 +214,7 @@ fn cancel_move(
     if grab.from.is_none() {
         return;
     }
-    if keys.clear_just_pressed(KeyCode::Escape) | mouse.clear_just_pressed(MouseButton::Right) {
+    if take_cancel(&mut mouse, &mut keys) {
         *grab = MoveGrab::default();
     }
 }
@@ -233,7 +235,7 @@ impl PlanningHands<'_> {
     }
 }
 
-fn grab_and_drop(
+pub fn grab_and_drop(
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     over_ui: Res<PointerOverUi>,
     hands: PlanningHands,
