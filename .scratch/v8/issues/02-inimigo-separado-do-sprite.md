@@ -20,4 +20,5 @@
 - O tingimento do Traço multiplica o da aparência, e o clarão devolve a cor que estava antes.
 - Flecha e efeito de cura continuam saindo da Facção: são efeitos, não a aparência do inimigo.
 - Teste de separação: a mesma Batalha (rodadas 10 e 15) com o catálogo trocado termina igual, segundo a segundo.
-- Capturas: `traits` tem o painel idêntico pixel a pixel. `battle` e `boss` já variam entre duas execuções da versão anterior (relógio e sorteio), então foram comparadas a olho: mesmas folhas, cores e tamanhos.
+- Capturas, com 3 execuções de cada versão num target próprio: `traits` sai idêntica pixel a pixel nas execuções que caem no mesmo quadro. `battle` e `boss` já variam entre execuções da mesma versão (relógio e sorteio), então foram comparadas a olho: mesmas folhas, cores e tamanhos.
+- A demo `battle` às vezes não termina com `JUEGO_OFFSCREEN=1`, também na versão anterior; não foi investigado aqui.
