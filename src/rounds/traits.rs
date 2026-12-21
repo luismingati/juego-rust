@@ -296,8 +296,12 @@ fn profane_troop_healing(
 fn regenerate_bearers(
     time: Res<Time>,
     balance: Res<Balance>,
+    healing: Res<TroopHealing>,
     mut bearers: Query<(&WaveTraits, &mut Health)>,
 ) {
+    if healing.halted {
+        return;
+    }
     let per_sec = balance.traits.regenerating_per_sec;
     let dt = time.delta_secs();
     for (traits, mut health) in &mut bearers {

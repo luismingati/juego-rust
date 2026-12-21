@@ -149,11 +149,16 @@ fn enemy_positions(sim: &mut Sim) -> Vec<Vec2> {
 
 impl BotRun {
     pub fn start(config: RunConfig) -> Self {
+        Self::start_with(config, |_| {})
+    }
+
+    fn start_with(config: RunConfig, edit: impl FnOnce(&mut Balance)) -> Self {
         let mut sim = Sim::at_council_on_one_thread();
         sim.step();
         sim.world_mut()
             .insert_resource(GameRng::seeded(config.seed));
         sim.world_mut().resource_mut::<RunLoadout>().crest = config.crest;
+        edit(&mut sim.world_mut().resource_mut::<Balance>());
         sim.begin_run();
         Self {
             sim,
@@ -362,6 +367,7 @@ mod tests {
     use super::*;
     use crate::cards::CardId;
     use crate::cards::decrees::Decree;
+    use crate::world::map::TILE;
 
     fn config(policy: Policy, seed: u64) -> RunConfig {
         RunConfig {
@@ -534,5 +540,35 @@ mod tests {
             .map(|seed| play_run(config(Policy::Saver, *seed)))
             .collect();
         assert_eq!(together, alone);
+    }
+
+    fn numbers_before_the_v7_balancing(balance: &mut Balance) {
+        balance.runner_alarm_radius = 8.0 * TILE;
+        balance.traits.regenerating_per_sec = 0.03;
+        balance.waves.first_round_budget = 10.0;
+        balance.waves.early_growth = 1.30;
+    }
+
+    fn played_out(mut run: BotRun) -> RunRecord {
+        while !run.finished() {
+            run.advance();
+        }
+        run.finish()
+    }
+
+    #[test]
+    fn the_seeds_that_used_to_stall_now_finish() {
+        let mut runs: Vec<BotRun> = [304, 339, 403]
+            .map(|seed| config(Policy::Random, seed))
+            .map(|config| BotRun::start_with(config, numbers_before_the_v7_balancing))
+            .into();
+        runs.push(BotRun::start(config(Policy::Saver, 713)));
+        let stalled: Vec<u64> = runs
+            .into_iter()
+            .map(played_out)
+            .filter(|record| record.outcome == RunOutcome::Stalled)
+            .map(|record| record.seed)
+            .collect();
+        assert!(stalled.is_empty(), "travadas: {stalled:?}");
     }
 }
