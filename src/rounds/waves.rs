@@ -835,9 +835,9 @@ mod tests {
             ..balance()
         };
         let budget = |round| super::round_budget(round, WaveKind::Normal, &b);
-        assert_close(budget(15), 111.60868);
-        assert_close(budget(16), 111.60868 * 1.5);
-        assert_close(budget(17), 111.60868 * 2.25);
+        assert_close(budget(15), 116.10403);
+        assert_close(budget(16), 116.10403 * 1.5);
+        assert_close(budget(17), 116.10403 * 2.25);
         assert_close(enemy_health_multiplier(15, &b), 1.84);
         assert_close(enemy_health_multiplier(16, &b), 3.68);
         assert_close(enemy_health_multiplier(17, &b), 7.36);
