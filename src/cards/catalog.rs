@@ -447,4 +447,16 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Tambores de guerra",
         "As tropas na Linha do Estandarte lutam a Batalha inteira sob o Grito de guerra",
     ),
+    legendary(
+        CardId::Inferno,
+        Fusion::Inferno,
+        "Inferno",
+        "O fogo da Arquearia não apaga; cada flecha a mais aumenta em 10% o dano que o alvo recebe",
+    ),
+    legendary(
+        CardId::StormEye,
+        Fusion::StormEye,
+        "Olho da tormenta",
+        "O Aquecimento da Torre não se perde ao trocar de alvo",
+    ),
 ];

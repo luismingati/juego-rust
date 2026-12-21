@@ -4,6 +4,7 @@ use crate::board::archery_doctrines::{HeavyTip, Ricochet, finish_the_weak, tip_d
 use crate::board::doctrines::equip_doctrine;
 use crate::board::influence::revive_fallen_troops;
 use crate::board::lancery_doctrines::{Phalanx, Trail};
+use crate::board::legendaries::Inferno;
 use crate::board::levels::{
     Specialization, SpecializationBalance, TroopRank, rank_healing, tower_damage_factor, troop_rank,
 };
@@ -18,6 +19,7 @@ use crate::economy::bounty::KillGold;
 use crate::game::GameSet;
 use crate::rounds::WaveEnemy;
 use crate::rounds::traits::WaveTraits;
+use crate::units::burning::{Burning, kindle};
 use crate::units::combat::{
     AttackCooldown, CombatStep, DamageScale, Health, LastAttacker, Strike, Swing, are_enemies,
     despawn_dead, in_range,
@@ -514,13 +516,13 @@ fn burn_around_hits(
     mut commands: Commands,
     balance: Res<Balance>,
     mut strikes: MessageReader<Strike>,
-    shooters: Query<(&Team, &SplashShots)>,
+    shooters: Query<(&Team, &SplashShots, Has<Inferno>)>,
     attackers: Attackers,
     mut victims: Victims,
     mut ledger: HitLedger,
 ) {
     for strike in strikes.read() {
-        let Ok((team, splash)) = shooters.get(strike.attacker) else {
+        let Ok((team, splash, endless)) = shooters.get(strike.attacker) else {
             continue;
         };
         let Some(center) = target_pos(&victims, strike.target) else {
@@ -531,12 +533,16 @@ fn burn_around_hits(
             .into_iter()
             .map(|victim| (victim, strike.damage * splash.fraction))
             .collect();
+        let mark = match endless {
+            true => Burning::ENDLESS,
+            false => balance.burning.mark(),
+        };
         for victim in hits
             .iter()
             .map(|(victim, _)| *victim)
             .chain([strike.target])
         {
-            commands.entity(victim).insert(balance.burning.mark());
+            kindle(&mut commands.entity(victim), mark);
         }
         wound(
             &mut commands,

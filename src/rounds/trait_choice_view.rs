@@ -37,6 +37,7 @@ pub fn trait_offer(
         options: options
             .iter()
             .map(|wave_trait| ChoiceOption {
+                hint: None,
                 name: trait_label(*wave_trait),
                 text: wave_trait.rule(balance),
                 art: CardArt::image(wave_trait.icon_path()),

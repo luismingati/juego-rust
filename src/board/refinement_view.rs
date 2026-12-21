@@ -64,6 +64,7 @@ pub fn refinement_offer(
         options: options
             .iter()
             .map(|refinement| ChoiceOption {
+                hint: None,
                 name: refinement.name().into(),
                 text: refinement_text(*refinement, construction.kind, balance),
                 art: CardArt::image(construction_image_path(construction.kind)),

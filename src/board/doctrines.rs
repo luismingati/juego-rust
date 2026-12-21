@@ -3,10 +3,10 @@ use bevy::prelude::*;
 use crate::board::archery_doctrines::{ArcheryDoctrineBalance, equip_archery_doctrine};
 use crate::board::barracks_doctrines::{BarracksDoctrineBalance, equip_barracks_doctrine};
 use crate::board::lancery_doctrines::{LanceryDoctrineBalance, equip_lancery_doctrine};
-use crate::board::levels::Specialization;
+use crate::board::levels::{Specialization, specialization_options};
 use crate::board::monastery_doctrines::{MonasteryDoctrineBalance, equip_monastery_doctrine};
 use crate::board::tower_doctrines::{TowerDoctrineBalance, equip_tower_doctrine};
-use crate::board::{Board, Construction, Lot};
+use crate::board::{Board, Construction, ConstructionKind, Lot};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
@@ -226,6 +226,18 @@ pub fn doctrine_options(specialization: Specialization) -> [Doctrine; 2] {
     }
 }
 
+pub fn doctrine_home(doctrine: Doctrine) -> Option<(ConstructionKind, Specialization)> {
+    ConstructionKind::ALL
+        .into_iter()
+        .flat_map(|kind| {
+            specialization_options(kind)
+                .into_iter()
+                .flatten()
+                .map(move |specialization| (kind, specialization))
+        })
+        .find(|(_, specialization)| doctrine_options(*specialization).contains(&doctrine))
+}
+
 pub fn offered_doctrines(construction: Construction) -> Option<[Doctrine; 2]> {
     construction.specialization.map(doctrine_options)
 }
@@ -313,10 +325,10 @@ fn choose_doctrines(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::MAX_CARD_LEVEL;
     use crate::board::doctrine_drill::{LOT, following, undecided};
     use crate::board::levels::{ChooseSpecialization, MoveConstruction, troop_rank};
     use crate::board::raising::{RaiseConstruction, RaiseRefusal, raise_price, raise_refusal};
-    use crate::board::{ConstructionKind, MAX_CARD_LEVEL};
     use crate::cards::fusions::Fusion;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;

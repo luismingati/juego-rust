@@ -14,7 +14,7 @@ use crate::core::balance::Balance;
 use crate::economy::hoard::{Hoard, mercenary_factor};
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
-use crate::units::burning::Burning;
+use crate::units::burning::{Burning, kindle};
 use crate::units::combat::{CombatStep, EffectLifetime, Health, UnitDied, in_range};
 use crate::units::damage::{DamageOrigin, Defenses, Hit, HitLedger};
 use crate::units::damage_guard::DamageSource;
@@ -450,7 +450,7 @@ fn spread_ember(
     victims
         .into_iter()
         .map(|(victim, at)| {
-            commands.entity(victim).insert(flames);
+            kindle(&mut commands.entity(victim), flames);
             land_hit(commands, units, ledger, victim, hit, claim);
             DeathTrigger::Ember { at, ember }
         })

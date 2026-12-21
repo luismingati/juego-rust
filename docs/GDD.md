@@ -327,6 +327,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - A Lendária é de um dos tipos existentes, custa mais que uma Rara e cabe no ouro típico da fase. Ao ser jogada sobre o Ingrediente do Tabuleiro, transforma esse Ingrediente: a construção mantém Nível e Especialização e soma o efeito Lendário. Com mais de um Ingrediente igual, o jogador escolhe o Lote entre os destacados. Decretos usados como Ingrediente continuam ativos.
 - Uma construção como Ingrediente pede nível 3 ou mais e, se tiver Especialização, qualquer uma delas.
 - Um Poder é Ingrediente enquanto ocupa um espaço de Poder. Depois da Fusão ele continua no espaço, com os mesmos usos. Se o Poder for descartado com a Lendária já na Mão, ela continua na Mão e pode ser jogada; nas Mãos seguintes ela só volta se o Poder voltar a um espaço.
+- Uma Doutrina é Ingrediente quando alguma construção do Tabuleiro a escolheu, em qualquer nível a partir do 5. A Lendária transforma essa construção, que mantém Nível, Especialização, Doutrina e Ápice. A dica da Fusão aparece na opção da Doutrina, na tela de escolha.
 - Cada Lendária sai no máximo uma vez por run.
 - Cada Lote aceita uma só transformação Lendária. O Ingrediente transformado continua contando pelo seu tipo original em outras Fusões.
 - As receitas são secretas. Na primeira vez, quando falta só um Ingrediente, a carta dele aparece na Mão com um leve brilho roxo, sem texto. Depois de descoberta, a Fusão fica no Perfil e as cartas de Ingrediente passam a mostrar a dica. Vale também para a carta de Poder na Mão.
@@ -343,12 +344,16 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Cidadela (Construção) | Alojamento nv 3 + Recrutamento | As construções na área geram o Esquadrão em dobro |
 | Baluarte sagrado (Melhoria) | Santuário + Égide + Retribuição | O Escudo das tropas na Coluna não tem limite de tamanho |
 | Tambores de guerra (Melhoria) | Estandarte + Grito de guerra | As tropas da Linha lutam a Batalha inteira sob o Grito de guerra |
+| Inferno (Construção) | Arquearia com Fornalha + Incêndio | A marca de em chamas não apaga, e cada flecha a mais no mesmo inimigo aumenta em 10% o dano que ele recebe, sem teto |
+| Olho da tormenta (Construção) | Torre com Aquecimento + Sede de sangue | O acúmulo do Aquecimento não se perde ao trocar de alvo |
 
 - **Lanças do horizonte**: o golpe continua saindo do alcance normal do lanceiro; o que muda é até onde ele fere. Com as Lanças longas, nenhum inimigo leva o mesmo golpe duas vezes.
 - **Bastilha**: cada disparo solta uma flecha por inimigo ao alcance, com o dano, a cadência e a Especialização da Torre.
 - **Cidadela**: o dobro vale depois do Alojamento, do Aprimoramento, do Recrutamento, do Soldo e da Trombeta de Guerra, e dentro do teto de tropas vivas. O Alojamento transformado continua somando as suas tropas.
 - **Baluarte sagrado**: mantém o bônus de dano do Santuário. O limite do Escudo é tirado por tropa: vale para as tropas das construções na Coluna, e as outras seguem o limite da Égide.
 - **Tambores de guerra**: mantêm o bônus de velocidade do Estandarte. O Grito de guerra começa no Grito e não acaba: vale também para a tropa que entra ou volta durante a luta. Usar o Poder não soma nem encurta o efeito nessas tropas. Um Espelho que copia os Tambores leva o efeito para a Linha dele.
+- **Inferno**: só as flechas daquela Arquearia contam, e a primeira só marca. O aumento soma com o da Fornalha e multiplica com o do Alarme. Vale também no Chefe.
+- **Olho da tormenta**: o acúmulo ainda zera no fim da Batalha.
 
 **Catálogo inicial**
 
@@ -479,18 +484,6 @@ Conselho → Run → Tributo → Conselho
 ## 11. v9: profundidade da run (planejado)
 
 Decidido e ainda não implementado. As regras estão fechadas; as tabelas de conteúdo são propostas para revisão, e os números vão para o `Balance`. Ondas, Chefes, Traços, Relíquias, Brasões e Tributo não mudam. O conteúdo entra com números de primeira estimativa e o último ticket recalibra só o que é novo com o bot, contra `.scratch/v8/relatorio-final.txt`.
-
-### Fusões novas e Códice
-
-- As Fusões passam de 10 para 12 (as cinco primeiras da v9, entre elas a que usa um Poder como Ingrediente, já estão na seção 6). As regras da seção 6 continuam valendo, inclusive a de que pelo menos um Ingrediente fica no Tabuleiro; por isso a Fusão de dois Decretos pede também uma Melhoria.
-- Uma segunda Fusão com o mesmo tipo de construção pede outra construção, porque cada Lote aceita uma só transformação Lendária.
-- Uma Doutrina pode ser Ingrediente. A dica da Fusão a mostra como os outros Ingredientes.
-- **Códice**: já está no jogo, na aba Crônicas do Conselho (ver seção 10). Com as Fusões novas, passa a ter 12 espaços.
-
-| Lendária | Ingredientes | Efeito |
-|---|---|---|
-| Inferno (Construção) | Arquearia com Fornalha + Incêndio | A marca de em chamas não apaga, e cada flecha a mais no mesmo inimigo aumenta em 10% o dano que ele recebe, sem teto |
-| Olho da tormenta (Construção) | Torre com Aquecimento + Sede de sangue | O acúmulo do Aquecimento não se perde ao trocar de alvo |
 
 ### Cartas que multiplicam, copiam e crescem
 

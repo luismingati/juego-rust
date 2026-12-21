@@ -13,6 +13,10 @@ use crate::board::specialization_view::{
 use crate::board::tower_doctrines::BurningGround;
 use crate::board::view::construction_image_path;
 use crate::board::{Board, Construction, ConstructionKind, Lot, lot_center};
+use crate::cards::CardId;
+use crate::cards::effects::PlayerCards;
+use crate::cards::fusions::FusionSight;
+use crate::core::balance::Balance;
 use crate::core::grid::tile_center;
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PendingDecision;
@@ -47,8 +51,12 @@ impl Plugin for DoctrineViewPlugin {
                 .ok()
                 .and_then(|name| DoctrineDemo::named(&name))
         {
-            app.insert_resource(demo)
-                .add_systems(Update, run_doctrine_demo.before(offer_doctrine));
+            app.insert_resource(demo).add_systems(
+                Update,
+                (hold_wildfire, run_doctrine_demo)
+                    .chain()
+                    .before(offer_doctrine),
+            );
         }
     }
 }
@@ -76,6 +84,7 @@ pub fn doctrine_offer(phase: RunPhase, board: &Board) -> Option<ChoiceOffer> {
         options: options
             .iter()
             .map(|doctrine| ChoiceOption {
+                hint: None,
                 name: doctrine.name().into(),
                 text: doctrine.text().into(),
                 art: CardArt::image(construction_image_path(kind)),
@@ -94,13 +103,23 @@ pub fn picked_doctrine(phase: RunPhase, board: &Board, option: usize) -> Option<
     Some(ChooseDoctrine { lot, doctrine })
 }
 
+fn hinted_offer(phase: RunPhase, board: &Board, sight: &FusionSight) -> Option<ChoiceOffer> {
+    let (_, _, options) = doctrine_choices(phase, board)?;
+    let mut offer = doctrine_offer(phase, board)?;
+    for (option, doctrine) in offer.options.iter_mut().zip(options) {
+        option.hint = sight.doctrine_hint(doctrine, board);
+    }
+    Some(offer)
+}
+
 fn offer_doctrine(
     phase: Res<State<RunPhase>>,
     board: Res<Board>,
+    sight: FusionSight,
     mut pending: ResMut<PendingChoice>,
 ) {
-    if board.is_changed() || phase.is_changed() {
-        let offer = doctrine_offer(*phase.get(), &board);
+    if board.is_changed() || phase.is_changed() || sight.changed() {
+        let offer = hinted_offer(*phase.get(), &board, &sight);
         offer_choice(&mut pending, ChoiceOrigin::Doctrine, offer);
     }
 }
@@ -248,10 +267,24 @@ fn spawn_doctrine_marks(commands: &mut Commands) {
     ));
 }
 
+fn hold_wildfire(
+    mut held: Local<bool>,
+    demo: Res<DoctrineDemo>,
+    balance: Res<Balance>,
+    mut cards: ResMut<PlayerCards>,
+) {
+    if *demo == DoctrineDemo::Choice && !*held {
+        *held = true;
+        let slots = balance.cards.max_power_slots;
+        cards.collection.take_power(CardId::Wildfire, slots);
+    }
+}
+
 fn run_doctrine_demo(
     mut commands: Commands,
     mut frame: Local<u32>,
     demo: Res<DoctrineDemo>,
+    sight: FusionSight,
     phase: Res<State<RunPhase>>,
     mut board: ResMut<Board>,
     mut reveal: ResMut<ChoiceReveal>,
@@ -275,7 +308,7 @@ fn run_doctrine_demo(
                     ..archery
                 },
             );
-            doctrine_offer(*phase.get(), &board)
+            hinted_offer(*phase.get(), &board, &sight)
         }
         DoctrineDemo::Specialization => {
             board.place(

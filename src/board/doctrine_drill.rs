@@ -1,9 +1,8 @@
 use bevy::prelude::*;
 
-use crate::board::doctrines::{APEX_LEVEL, DOCTRINE_LEVEL, Doctrine, doctrine_options};
-use crate::board::levels::{Specialization, specialization_options};
+use crate::board::doctrines::{APEX_LEVEL, DOCTRINE_LEVEL, Doctrine, doctrine_home};
 use crate::board::squads::SquadMember;
-use crate::board::{Board, Construction, ConstructionKind, Lot, lot_center};
+use crate::board::{Board, Construction, Lot, lot_center};
 use crate::core::balance::Balance;
 use crate::core::grid::world_to_tile;
 use crate::core::sim::Sim;
@@ -29,21 +28,8 @@ pub fn still(balance: &mut Balance) {
     }
 }
 
-fn home_of(doctrine: Doctrine) -> (ConstructionKind, Specialization) {
-    ConstructionKind::ALL
-        .into_iter()
-        .flat_map(|kind| {
-            specialization_options(kind)
-                .into_iter()
-                .flatten()
-                .map(move |specialization| (kind, specialization))
-        })
-        .find(|(_, specialization)| doctrine_options(*specialization).contains(&doctrine))
-        .expect("every doctrine belongs to a specialization")
-}
-
 pub fn following(doctrine: Doctrine, apex: bool) -> Construction {
-    let (kind, specialization) = home_of(doctrine);
+    let (kind, specialization) = doctrine_home(doctrine).expect("a home for each doctrine");
     Construction {
         level: if apex { APEX_LEVEL } else { DOCTRINE_LEVEL },
         doctrine: Some(doctrine),

@@ -8,7 +8,7 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::decisions::PlanningOrders;
 use crate::rounds::{PlanningStarted, RunPhase};
-use crate::units::burning::Burning;
+use crate::units::burning::{Burning, kindle};
 use crate::units::damage::{Defenses, Hit, HitLedger};
 use crate::units::kills::{Blow, KillClaim, kill_credit, slain};
 use crate::units::troops::TroopHealing;
@@ -297,7 +297,7 @@ fn damage_enemies_in_area(
     for (entity, team, transform, mut defenses) in units.iter_mut() {
         if *team == Team::Enemy && in_area(center, radius, transform.translation.truncate()) {
             if let Some(burning) = flames {
-                commands.entity(entity).insert(burning);
+                kindle(&mut commands.entity(entity), burning);
             }
             let before = *defenses.health;
             defenses.suffer(entity, Hit::power(damage), ledger);

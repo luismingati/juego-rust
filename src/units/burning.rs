@@ -43,6 +43,24 @@ impl Default for BurningBalance {
     }
 }
 
+impl Burning {
+    pub const ENDLESS: Self = Self {
+        remaining: f32::INFINITY,
+    };
+
+    pub fn longest(self, other: Self) -> Self {
+        Self {
+            remaining: self.remaining.max(other.remaining),
+        }
+    }
+}
+
+pub fn kindle(unit: &mut EntityCommands, mark: Burning) {
+    unit.entry::<Burning>()
+        .and_modify(move |mut burning| *burning = burning.longest(mark))
+        .or_insert(mark);
+}
+
 impl BurningBalance {
     pub fn mark(&self) -> Burning {
         Burning {
@@ -152,6 +170,15 @@ fn restore_the_cooled(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_mark_never_shortens_the_flames() {
+        let mark = BurningBalance { secs: 4.0 }.mark();
+        let fading = Burning { remaining: 1.0 };
+        assert_eq!(fading.longest(mark), mark);
+        assert_eq!(Burning::ENDLESS.longest(mark), Burning::ENDLESS);
+        assert_eq!(cooled(Burning::ENDLESS, 1_000.0), Some(Burning::ENDLESS));
+    }
 
     #[test]
     fn the_flames_die_out_after_a_few_seconds() {

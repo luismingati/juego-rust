@@ -16,11 +16,11 @@ pub enum CodexEntry {
 }
 
 fn codex_page(fusion: Fusion) -> CodexPage {
-    let ingredients: Vec<&str> = fusion
+    let ingredients: Vec<String> = fusion
         .recipe()
         .ingredients
         .iter()
-        .map(|ingredient| ingredient.name())
+        .map(|ingredient| ingredient.label())
         .collect();
     CodexPage {
         fusion,
@@ -105,5 +105,21 @@ mod tests {
         let saved = serialize(&Profile::default());
         assert!(!saved.contains("codex"));
         assert!(!saved.contains("tab"));
+    }
+
+    #[test]
+    fn a_doctrine_in_the_codex_says_which_construction_it_belongs_to() {
+        let mut profile = Profile::default();
+        profile.discover(Fusion::Inferno);
+        let page = codex_entries(&profile)
+            .into_iter()
+            .find_map(|entry| match entry {
+                CodexEntry::Discovered(page) => Some(page),
+                CodexEntry::Hidden => None,
+            });
+        assert_eq!(
+            page.unwrap().ingredients,
+            "Arquearia com Fornalha + Incêndio"
+        );
     }
 }

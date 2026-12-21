@@ -8,7 +8,7 @@ use crate::buildings::tower::TowerGun;
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
-use crate::units::burning::Burning;
+use crate::units::burning::{Burning, kindle};
 use crate::units::combat::{CombatStep, LastAttacker, Strike, despawn_dead, in_range};
 use crate::units::damage::{Defenses, HitLedger};
 use crate::units::damage_guard::{Attackers, DamageSource};
@@ -104,13 +104,13 @@ pub struct Fuse {
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Volley {
+pub struct Salvo {
     pub every: u32,
     pub targets: usize,
     pub fired: u32,
 }
 
-impl Volley {
+impl Salvo {
     pub fn next_targets(&mut self) -> usize {
         if self.fired >= self.every {
             self.fired = 0;
@@ -127,6 +127,9 @@ pub struct HeatedAim {
     stacks: Vec<(Entity, u32)>,
 }
 
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StormEye;
+
 impl HeatedAim {
     pub fn new(per_shot: f32) -> Self {
         Self {
@@ -135,10 +138,16 @@ impl HeatedAim {
         }
     }
 
-    pub fn aim(&mut self, targets: &[Entity]) -> Vec<f32> {
+    pub fn aim(&mut self, targets: &[Entity], storm: bool) -> Vec<f32> {
         let stacks: Vec<(Entity, u32)> = targets
             .iter()
-            .map(|target| (*target, self.shots_at(*target)))
+            .map(|target| {
+                let shots = match storm {
+                    true => self.most_shots(),
+                    false => self.shots_at(*target),
+                };
+                (*target, shots)
+            })
             .collect();
         let factors = stacks
             .iter()
@@ -158,9 +167,13 @@ impl HeatedAim {
             .map_or(0, |(_, shots)| *shots)
     }
 
+    fn most_shots(&self) -> u32 {
+        let shots = self.stacks.iter().map(|(_, shots)| *shots);
+        shots.max().unwrap_or(0)
+    }
+
     pub fn built_up(&self) -> f32 {
-        let shots = self.stacks.iter().map(|(_, shots)| *shots).max();
-        self.per_shot * shots.unwrap_or(0) as f32
+        self.per_shot * self.most_shots() as f32
     }
 
     pub fn cool(&mut self) {
@@ -190,7 +203,7 @@ pub fn equip_tower_doctrine(
             });
         }
         Doctrine::Volley => {
-            tower.insert(Volley {
+            tower.insert(Salvo {
                 every: doctrines.volley_every.at(apex),
                 targets: doctrines.volley_targets,
                 fired: 0,
@@ -315,9 +328,9 @@ fn burn_who_crosses(
                 }
                 let hit = attackers.strike(ground.tower, ground.damage);
                 defenses.suffer(foe, hit, &mut ledger);
-                commands
-                    .entity(foe)
-                    .insert((balance.burning.mark(), LastAttacker(ground.tower)));
+                let mut burnt = commands.entity(foe);
+                burnt.insert(LastAttacker(ground.tower));
+                kindle(&mut burnt, balance.burning.mark());
             }
         }
         if ground.remaining <= 0.0 {
@@ -621,7 +634,7 @@ mod tests {
 
     #[test]
     fn after_the_count_the_volley_takes_three_targets() {
-        let mut volley = Volley {
+        let mut volley = Salvo {
             every: 5,
             targets: 3,
             fired: 0,
@@ -658,16 +671,33 @@ mod tests {
         let [first, second] = [1, 2].map(|n| Entity::from_raw_u32(n).unwrap());
         let mut aim = HeatedAim::new(0.05);
         assert_eq!(aim.built_up(), 0.0);
-        let factors: Vec<f32> = (0..3).map(|_| aim.aim(&[first])[0]).collect();
+        let factors: Vec<f32> = (0..3).map(|_| aim.aim(&[first], false)[0]).collect();
         assert!(close(factors[0], 1.0) && close(factors[1], 1.05) && close(factors[2], 1.1));
         assert!(close(aim.built_up(), 0.15));
-        assert!(close(aim.aim(&[second])[0], 1.0));
-        assert!(close(aim.aim(&[first])[0], 1.0));
+        assert!(close(aim.aim(&[second], false)[0], 1.0));
+        assert!(close(aim.aim(&[first], false)[0], 1.0));
         aim.cool();
         assert_eq!(aim.built_up(), 0.0);
         let mut barrage = HeatedAim::new(0.1);
-        barrage.aim(&[first, second]);
-        assert!(barrage.aim(&[first, second]).iter().all(|f| close(*f, 1.1)));
+        barrage.aim(&[first, second], false);
+        assert!(
+            barrage
+                .aim(&[first, second], false)
+                .iter()
+                .all(|f| close(*f, 1.1))
+        );
+    }
+
+    #[test]
+    fn in_the_eye_of_the_storm_the_heat_survives_the_change_of_target() {
+        let [first, second] = [1, 2].map(|n| Entity::from_raw_u32(n).unwrap());
+        let mut aim = HeatedAim::new(0.1);
+        aim.aim(&[first], true);
+        aim.aim(&[first], true);
+        assert!(close(aim.aim(&[second], true)[0], 1.2));
+        assert!(close(aim.aim(&[first], true)[0], 1.3));
+        aim.cool();
+        assert!(close(aim.aim(&[first], true)[0], 1.0));
     }
 
     #[test]

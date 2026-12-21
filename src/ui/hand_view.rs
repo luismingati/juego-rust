@@ -4,6 +4,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
+use crate::board::doctrines::doctrine_home;
 use crate::board::influence::{AreaShape, UpgradeKind, area_lots, played_upgrade};
 use crate::board::levels::can_level_up;
 use crate::board::refinements::house_shape;
@@ -152,9 +153,21 @@ const LAND: CardArt = CardArt::frame(
     [0.0, 0.0, 192.0, 192.0],
 );
 
+fn ingredient_art(ingredient: Ingredient) -> CardArt {
+    let home = match ingredient {
+        Ingredient::Doctrine(doctrine) => doctrine_home(doctrine),
+        _ => None,
+    };
+    match (home, ingredient.card()) {
+        (Some((kind, _)), _) => CardArt::image(construction_image_path(kind)),
+        (None, Some(card)) => card_art(card),
+        (None, None) => SWORD_ICON,
+    }
+}
+
 pub fn card_art(card: CardId) -> CardArt {
     if let Some(fusion) = Fusion::of_card(card) {
-        return card_art(fusion.recipe().transformed.card());
+        return ingredient_art(fusion.recipe().transformed);
     }
     if let Some(kind) = card.building() {
         return CardArt::image(construction_image_path(kind));
@@ -396,7 +409,7 @@ const HINT_MAX_WIDTH: f32 = 204.0;
 const CARDS_LEFT: f32 = BUTTONS_LEFT + HINT_MAX_WIDTH + 6.0;
 const HINT_SIZE: f32 = 13.0;
 const LEVEL_UP_COLOR: Color = Color::srgb(0.55, 0.88, 1.0);
-const FUSION_NOTE_COLOR: Color = Color::srgb(0.84, 0.66, 1.0);
+pub const FUSION_NOTE_COLOR: Color = Color::srgb(0.84, 0.66, 1.0);
 pub const LEGENDARY_PURPLE: Color = Color::srgb(0.68, 0.36, 0.9);
 const HINT_ALPHA: f32 = 0.8;
 const HINT_BLUR: f32 = 20.0;
@@ -529,7 +542,7 @@ struct CardFace {
     hint: Option<FusionHint>,
 }
 
-fn glows_shadow(glows: Vec<(Color, f32)>) -> BoxShadow {
+pub fn glows_shadow(glows: Vec<(Color, f32)>) -> BoxShadow {
     BoxShadow(
         glows
             .into_iter()

@@ -93,10 +93,12 @@ pub enum CardId {
     Citadel,
     HolyBulwark,
     WarDrums,
+    Inferno,
+    StormEye,
 }
 
 impl CardId {
-    pub const COUNT: usize = 53;
+    pub const COUNT: usize = 55;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -171,7 +173,7 @@ impl CardKind {
             Self::Power => CardType::Power,
             Self::Boon => CardType::Boon,
             Self::Legendary(fusion) => match fusion.recipe().transformed {
-                Ingredient::Construction(_) => CardType::Construction,
+                Ingredient::Construction(_) | Ingredient::Doctrine(_) => CardType::Construction,
                 Ingredient::Upgrade(_) => CardType::Upgrade,
                 Ingredient::Decree(_) => CardType::Decree,
                 Ingredient::Power(_) => CardType::Power,
@@ -758,7 +760,7 @@ mod tests {
     #[test]
     fn catalog_has_the_constructions_powers_boons_and_decrees() {
         let count = |t| catalog().iter().filter(|d| d.card_type() == t).count();
-        assert_eq!(count(CardType::Construction), 15);
+        assert_eq!(count(CardType::Construction), 17);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 2);
         assert_eq!(count(CardType::Upgrade), 16);

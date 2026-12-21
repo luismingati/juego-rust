@@ -2,10 +2,11 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
+use crate::cards::fusions::FusionHint;
 use crate::ui::hand_reveal::{
     CardPose, Flourish, back_display, pose_transform, reveal_end, reveal_pose,
 };
-use crate::ui::hand_view::CardArt;
+use crate::ui::hand_view::{CardArt, FUSION_NOTE_COLOR, card_glows, fusion_note, glows_shadow};
 use crate::ui::kit::{
     ALERT_INK, CREAM, Icon, MUTED_INK, Skin, Tint, bold_text, centered_text, full_screen_shade,
     icon, set_display, set_text, skin_image,
@@ -64,6 +65,7 @@ pub struct ChoiceOption {
     pub text: String,
     pub art: CardArt,
     pub notes: Vec<ChoiceNote>,
+    pub hint: Option<FusionHint>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -333,6 +335,7 @@ fn spawn_choice(
             },
             pose_transform(pose, now),
             skin_image(asset_server, Skin::SpecialPaper),
+            glows_shadow(card_glows(None, option.hint == Some(FusionHint::Glow), 1.0)),
         ))
         .with_children(|body| {
             body.spawn((
@@ -366,6 +369,9 @@ fn spawn_choice(
             body.spawn(centered_text(option.text.clone(), 14.0, CREAM));
             for note in &option.notes {
                 spawn_note(body, note);
+            }
+            if let Some(note) = fusion_note(option.hint) {
+                body.spawn(centered_text(note, 13.0, FUSION_NOTE_COLOR));
             }
             spawn_choice_back(body, asset_server, index, pose);
         });
@@ -469,6 +475,7 @@ mod tests {
             options: names
                 .iter()
                 .map(|name| ChoiceOption {
+                    hint: None,
                     name: (*name).into(),
                     text: format!("{name} faz algo"),
                     art: CardArt::image("tiny_swords/arte.png"),

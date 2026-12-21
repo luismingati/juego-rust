@@ -144,7 +144,9 @@ impl CardPrices {
             | CardId::Bastille
             | CardId::Citadel
             | CardId::HolyBulwark
-            | CardId::WarDrums => self.legendary,
+            | CardId::WarDrums
+            | CardId::Inferno
+            | CardId::StormEye => self.legendary,
         }
     }
 }

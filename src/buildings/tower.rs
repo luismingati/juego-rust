@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::influence::{UpgradeBoost, boosted_tower};
-use crate::board::tower_doctrines::{HeatedAim, Volley};
+use crate::board::tower_doctrines::{HeatedAim, Salvo, StormEye};
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
@@ -125,13 +125,14 @@ fn fire_towers(
         &mut AttackCooldown,
         Option<&UpgradeBoost>,
         Has<Barrage>,
-        Option<&mut Volley>,
+        Option<&mut Salvo>,
         Option<&mut HeatedAim>,
+        Has<StormEye>,
     )>,
     spatial: Res<SpatialGrid>,
     units: Query<(Entity, &Team, &Transform, &Health, Option<&Role>), With<Unit>>,
 ) {
-    for (tower, team, gun, mut cooldown, boost, barrage, volley, aim) in &mut towers {
+    for (tower, team, gun, mut cooldown, boost, barrage, salvo, aim, storm) in &mut towers {
         let stats = boosted_tower(balance.tower_attack, boost);
         if cooldown.0 > 0.0 || stats.damage <= 0.0 {
             continue;
@@ -154,10 +155,10 @@ fn fire_towers(
             continue;
         }
         if !barrage {
-            targets.truncate(volley.map_or(1, |mut volley| volley.next_targets()));
+            targets.truncate(salvo.map_or(1, |mut salvo| salvo.next_targets()));
         }
         let aimed: Vec<Entity> = targets.iter().map(|(target, _)| *target).collect();
-        let heat = aim.map_or_else(|| vec![1.0; aimed.len()], |mut aim| aim.aim(&aimed));
+        let heat = aim.map_or_else(|| vec![1.0; aimed.len()], |mut aim| aim.aim(&aimed, storm));
         cooldown.0 = stats.attack_interval;
         let muzzle = center + Vec2::Y * MUZZLE_HEIGHT;
         for ((target, target_pos), heat) in targets.into_iter().zip(heat) {

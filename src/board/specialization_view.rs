@@ -68,6 +68,7 @@ pub fn specialization_offer(phase: RunPhase, board: &Board) -> Option<ChoiceOffe
         options: options
             .iter()
             .map(|specialization| ChoiceOption {
+                hint: None,
                 name: specialization.name().into(),
                 text: specialization.text().into(),
                 art: CardArt::image(construction_image_path(construction.kind)),

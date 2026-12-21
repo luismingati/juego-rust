@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use crate::board::barracks_doctrines::Oath;
 use crate::board::doctrines::{Doctrine, followers};
 use crate::board::influence::{UpgradeBoost, boosted};
+use crate::board::legendaries::InfernoBrand;
 use crate::board::levels::troop_rank;
 use crate::board::squads::{SquadMember, mustered_squad};
 use crate::board::tower_doctrines::{Alarm, alarm_at, ringing_alarms};
@@ -108,6 +109,7 @@ type Endangered<'a> = (
     &'a Transform,
     Option<&'a Role>,
     Has<Burning>,
+    Option<&'a InfernoBrand>,
     Marked<'a>,
 );
 
@@ -120,7 +122,7 @@ fn expose_enemies(
 ) {
     let heat = furnace_heat(&board, &balance);
     let alarms = ringing_alarms(&towers, &balance);
-    for (enemy, team, transform, role, burning, marks) in &mut enemies {
+    for (enemy, team, transform, role, burning, brand, marks) in &mut enemies {
         if *team != Team::Enemy {
             continue;
         }
@@ -129,7 +131,8 @@ fn expose_enemies(
             true => alarm_at(transform.translation.truncate(), alarms.iter().copied()),
             false => 0.0,
         };
-        let wanted = exposure(burning, heat, alarm);
+        let branded = brand.map_or(0.0, InfernoBrand::heat);
+        let wanted = exposure(burning, heat + branded, alarm);
         settle(&mut commands, enemy, marks, wanted);
     }
 }

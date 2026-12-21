@@ -1,9 +1,12 @@
+use std::collections::HashMap;
+
 use bevy::prelude::*;
 
 use crate::board::influence::UpgradeBoost;
 use crate::board::refinements::houses_affecting;
 use crate::board::specializations::LongSpear;
 use crate::board::squads::SquadMember;
+use crate::board::tower_doctrines::StormEye;
 use crate::board::{Board, BoardBuilding, Lot, Squad, sync_board_buildings};
 use crate::buildings::tower::{Barrage, TowerGun};
 use crate::cards::CardId;
@@ -42,7 +45,7 @@ impl Plugin for LegendariesPlugin {
         )
         .add_systems(
             FixedUpdate,
-            reflect_hits
+            (reflect_hits, brand_the_struck)
                 .in_set(GameSet::Combat)
                 .after(CombatStep::Apply),
         );
@@ -55,6 +58,7 @@ pub struct LegendaryBalance {
     pub rain_damage: f32,
     pub fortress_reflect: f32,
     pub citadel_squads: u32,
+    pub inferno_exposure: f32,
 }
 
 impl Default for LegendaryBalance {
@@ -64,6 +68,7 @@ impl Default for LegendaryBalance {
             rain_damage: 0.8,
             fortress_reflect: 0.4,
             citadel_squads: 2,
+            inferno_exposure: 0.1,
         }
     }
 }
@@ -79,6 +84,23 @@ pub struct Thorns(pub f32);
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HorizonSpear;
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Inferno {
+    pub exposure: f32,
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct InfernoBrand {
+    pub arrows: u32,
+    pub exposure: f32,
+}
+
+impl InfernoBrand {
+    pub fn heat(&self) -> f32 {
+        self.exposure * self.arrows.saturating_sub(1) as f32
+    }
+}
 
 pub fn horizon_victims(
     from: Vec2,
@@ -150,12 +172,49 @@ pub fn equip_legendary(troop: &mut EntityCommands, fusion: Fusion, balance: &Leg
         Fusion::Bastille => {
             troop.insert(Barrage);
         }
+        Fusion::Inferno => {
+            troop.insert(Inferno {
+                exposure: balance.inferno_exposure,
+            });
+        }
+        Fusion::StormEye => {
+            troop.insert(StormEye);
+        }
         Fusion::MartyrLegion
         | Fusion::Cathedral
         | Fusion::KingsTreasure
         | Fusion::Citadel
         | Fusion::HolyBulwark
         | Fusion::WarDrums => {}
+    }
+}
+
+fn brand_the_struck(
+    mut commands: Commands,
+    mut strikes: MessageReader<Strike>,
+    archers: Query<&Inferno>,
+    mut foes: Query<Option<&mut InfernoBrand>, With<Unit>>,
+) {
+    let mut fresh: HashMap<Entity, InfernoBrand> = HashMap::new();
+    for strike in strikes.read() {
+        let (Ok(Inferno { exposure }), Ok(brand)) =
+            (archers.get(strike.attacker), foes.get_mut(strike.target))
+        else {
+            continue;
+        };
+        match brand {
+            Some(mut brand) => brand.arrows += 1,
+            None => {
+                let brand = fresh.entry(strike.target).or_insert(InfernoBrand {
+                    arrows: 0,
+                    exposure: *exposure,
+                });
+                brand.arrows += 1;
+            }
+        }
+    }
+    for (foe, brand) in fresh {
+        commands.entity(foe).insert(brand);
     }
 }
 
@@ -320,10 +379,15 @@ pub fn reflect_hits(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::doctrine_drill::{
+        drill, first_loss, following, near_the_tower, recruit, sturdy_foe,
+    };
+    use crate::board::doctrines::Doctrine;
     use crate::board::levels::{Specialization, TroopRank};
     use crate::board::refinements::{Refinement, RefinementSlot};
     use crate::board::specializations::KillBonus;
     use crate::board::squads::SquadMember;
+    use crate::board::tower_doctrines::HeatedAim;
     use crate::board::{Board, Construction, ConstructionKind, Lot};
     use crate::cards::CardId;
     use crate::cards::fusions::Fusion;
@@ -758,5 +822,78 @@ mod tests {
             assert_eq!(volley, lot == FIRST, "{lot:?}");
             assert_eq!(thorns, lot == SECOND, "{lot:?}");
         }
+    }
+
+    fn doctrine_fusion(fusion: Fusion, doctrine: Doctrine) -> Construction {
+        Construction {
+            legendary: Some(fusion),
+            ..following(doctrine, false)
+        }
+    }
+
+    #[test]
+    fn the_flames_of_the_inferno_never_die_and_each_arrow_opens_the_foe_a_bit_more() {
+        use crate::units::burning::Burning;
+        use crate::units::damage::Vulnerability;
+        let mut sim = drill(doctrine_fusion(Fusion::Inferno, Doctrine::Furnace));
+        let archer = recruit(&mut sim, UnitKind::Archer, IVec2::new(8, 10));
+        let foe = sturdy_foe(&mut sim, IVec2::new(12, 10));
+        assert!(sim.run_until(20.0, |sim| {
+            sim.has::<InfernoBrand>(foe) && sim.get::<InfernoBrand>(foe).arrows >= 15
+        }));
+        sim.world_mut().entity_mut(archer).despawn();
+        sim.run_secs(1.0);
+        let arrows = sim.get::<InfernoBrand>(foe).arrows;
+        let expected = 1.0 + 0.25 + 0.1 * (arrows - 1) as f32;
+        assert!((sim.get::<Vulnerability>(foe).0 - expected).abs() < 1e-3);
+        crate::units::burning::kindle(
+            &mut sim.world_mut().commands().entity(foe),
+            Burning { remaining: 0.1 },
+        );
+        sim.run_secs(8.0);
+        assert_eq!(sim.get::<Burning>(foe), Burning::ENDLESS);
+    }
+
+    #[test]
+    fn only_the_archery_of_the_inferno_leaves_flames_that_last() {
+        use crate::units::burning::Burning;
+        let mut sim = drill(following(Doctrine::Furnace, false));
+        let archer = recruit(&mut sim, UnitKind::Archer, IVec2::new(8, 10));
+        let foe = sturdy_foe(&mut sim, IVec2::new(12, 10));
+        assert!(sim.run_until(8.0, |sim| sim.has::<Burning>(foe)));
+        assert!(!sim.has::<InfernoBrand>(foe));
+        sim.world_mut().entity_mut(archer).despawn();
+        sim.run_secs(6.0);
+        assert!(!sim.has::<Burning>(foe));
+    }
+
+    fn heat_after_a_new_target(legendary: Option<Fusion>) -> (f32, f32) {
+        let mut sim = drill(Construction {
+            legendary,
+            ..following(Doctrine::HeatedAim, false)
+        });
+        let spot = near_the_tower(&sim);
+        let first = sturdy_foe(&mut sim, spot);
+        let heat = |sim: &mut Sim| {
+            sim.world_mut()
+                .query::<&HeatedAim>()
+                .iter(sim.world())
+                .map(HeatedAim::built_up)
+                .fold(0.0, f32::max)
+        };
+        sim.run_secs(4.0);
+        let before = heat(&mut sim);
+        sim.world_mut().entity_mut(first).despawn();
+        let second = sturdy_foe(&mut sim, spot);
+        first_loss(&mut sim, second);
+        (before, heat(&mut sim))
+    }
+
+    #[test]
+    fn the_storm_eye_keeps_the_heat_when_the_target_changes() {
+        let (before, after) = heat_after_a_new_target(Some(Fusion::StormEye));
+        assert!(before > 0.1 && after > before);
+        let (before, after) = heat_after_a_new_target(None);
+        assert!(before > 0.1 && after < before);
     }
 }
