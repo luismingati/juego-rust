@@ -462,8 +462,8 @@ mod tests {
         let mut sim = Sim::with_balance(peaceful);
         let troop = sim.spawn_player(UnitKind::Archer, TILE + IVec2::new(-9, 0));
         sim.world_mut().entity_mut(troop).insert(RoleBane {
-            role: Role::Runner,
-            factor: 1.5,
+            runners: 1.5,
+            besiegers: 1.0,
         });
         let enemy = sturdy_enemy(&mut sim, TILE);
         sim.world_mut().entity_mut(enemy).insert(Role::Runner);

@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::board::archery_doctrines::{ArcheryDoctrineBalance, equip_archery_doctrine};
 use crate::board::barracks_doctrines::{BarracksDoctrineBalance, equip_barracks_doctrine};
+use crate::board::lancery_doctrines::{LanceryDoctrineBalance, equip_lancery_doctrine};
 use crate::board::levels::Specialization;
 use crate::board::{Board, Construction, Lot};
 use crate::core::balance::Balance;
@@ -41,6 +42,12 @@ pub enum Doctrine {
     LastBreath,
     Taunt,
     Oath,
+    Phalanx,
+    Thrust,
+    FreshCharge,
+    Impact,
+    Ambush,
+    Trail,
 }
 
 impl Doctrine {
@@ -58,6 +65,12 @@ impl Doctrine {
             Self::LastBreath => "Último fôlego",
             Self::Taunt => "Provocação",
             Self::Oath => "Juramento",
+            Self::Phalanx => "Falange",
+            Self::Thrust => "Estocada",
+            Self::FreshCharge => "Nova carga",
+            Self::Impact => "Impacto",
+            Self::Ambush => "Emboscada",
+            Self::Trail => "Rastro",
         }
     }
 
@@ -75,6 +88,14 @@ impl Doctrine {
             Self::LastBreath => "Ao chegar a zero de vida, o guerreiro luta mais 3 s antes de cair",
             Self::Taunt => "Inimigos a até 2 tiles preferem atacar a Guarda",
             Self::Oath => "Com um guarda vivo, arqueiros e monges recebem 20% menos dano",
+            Self::Phalanx => "+15% de dano por lanceiro ao lado, até 2",
+            Self::Thrust => "O golpe em linha empurra para trás os inimigos atingidos",
+            Self::FreshCharge => "Cada abate recarrega a Investida",
+            Self::Impact => "O golpe da carga atordoa por 1,5 s quem for atingido",
+            Self::Ambush => "O dano dobrado vale também em Sitiantes",
+            Self::Trail => {
+                "Cada Corredor abatido dá +5% de dano aos Caçadores até o fim da Batalha"
+            }
         }
     }
 
@@ -92,6 +113,12 @@ impl Doctrine {
             Self::LastBreath => "Luta mais 6 s",
             Self::Taunt => "A até 4 tiles",
             Self::Oath => "40% menos dano",
+            Self::Phalanx => "+30% por lanceiro",
+            Self::Thrust => "Empurra o dobro",
+            Self::FreshCharge => "O golpe da carga causa dano quíntuplo",
+            Self::Impact => "Atordoa por 3 s",
+            Self::Ambush => "Dano triplo nos dois",
+            Self::Trail => "+10% por Corredor",
         }
     }
 }
@@ -116,6 +143,7 @@ impl<T: Copy> Milestone<T> {
 pub struct DoctrineBalance {
     pub archery: ArcheryDoctrineBalance,
     pub barracks: BarracksDoctrineBalance,
+    pub lancery: LanceryDoctrineBalance,
 }
 
 pub fn doctrine_options(specialization: Specialization) -> Option<[Doctrine; 2]> {
@@ -126,6 +154,9 @@ pub fn doctrine_options(specialization: Specialization) -> Option<[Doctrine; 2]>
         Specialization::Shieldbearers => Some([Doctrine::Rampart, Doctrine::Riposte]),
         Specialization::Berserkers => Some([Doctrine::Thirst, Doctrine::LastBreath]),
         Specialization::RoyalGuard => Some([Doctrine::Taunt, Doctrine::Oath]),
+        Specialization::LongSpears => Some([Doctrine::Phalanx, Doctrine::Thrust]),
+        Specialization::Charge => Some([Doctrine::FreshCharge, Doctrine::Impact]),
+        Specialization::Hunters => Some([Doctrine::Ambush, Doctrine::Trail]),
         _ => None,
     }
 }
@@ -171,6 +202,7 @@ pub fn equip_doctrine(bearer: &mut EntityCommands, construction: Construction, b
         let apex = has_apex(construction);
         equip_archery_doctrine(bearer, doctrine, apex, balance);
         equip_barracks_doctrine(bearer, doctrine, apex, balance);
+        equip_lancery_doctrine(bearer, doctrine, apex, balance);
     }
 }
 

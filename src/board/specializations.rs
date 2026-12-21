@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::board::archery_doctrines::{HeavyTip, Ricochet, finish_the_weak, tip_damage};
 use crate::board::doctrines::equip_doctrine;
 use crate::board::influence::revive_fallen_troops;
+use crate::board::lancery_doctrines::{Phalanx, Trail};
 use crate::board::levels::{
     Specialization, SpecializationBalance, TroopRank, rank_healing, tower_damage_factor, troop_rank,
 };
@@ -123,6 +124,20 @@ pub struct ChargeAttack {
     pub remaining: f32,
 }
 
+impl ChargeAttack {
+    pub fn ready(balance: &SpecializationBalance) -> Self {
+        Self {
+            factor: balance.charge_damage,
+            cooldown: balance.charge_cooldown_secs,
+            remaining: 0.0,
+        }
+    }
+
+    pub fn just_spent(&self) -> bool {
+        self.remaining >= self.cooldown
+    }
+}
+
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct AreaHeal {
     pub radius: f32,
@@ -145,8 +160,18 @@ pub struct TowerRank(pub f32);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct RoleBane {
-    pub role: Role,
-    pub factor: f32,
+    pub runners: f32,
+    pub besiegers: f32,
+}
+
+impl RoleBane {
+    pub fn factor(&self, role: Role) -> f32 {
+        match role {
+            Role::Common => 1.0,
+            Role::Runner => self.runners,
+            Role::Besieger => self.besiegers,
+        }
+    }
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,11 +204,7 @@ pub fn blessing_factor(pos: Vec2, team: Team, blessers: &[(Team, Vec2, Blessing)
 }
 
 pub fn bane_damage(damage: f32, bane: RoleBane, target: Role) -> f32 {
-    if bane.role == target {
-        damage * (bane.factor - 1.0)
-    } else {
-        0.0
-    }
+    damage * (bane.factor(target) - 1.0).max(0.0)
 }
 
 pub fn reliquary_trigger(
@@ -246,11 +267,7 @@ pub fn equip_specialization(
             });
         }
         Specialization::Charge => {
-            troop.insert(ChargeAttack {
-                factor: s.charge_damage,
-                cooldown: s.charge_cooldown_secs,
-                remaining: 0.0,
-            });
+            troop.insert(ChargeAttack::ready(s));
         }
         Specialization::AreaHeal => {
             troop.insert(AreaHeal {
@@ -282,8 +299,8 @@ pub fn equip_specialization(
             troop.insert((
                 RunnerHunter,
                 RoleBane {
-                    role: Role::Runner,
-                    factor: s.hunter_runner_damage,
+                    runners: s.hunter_runner_damage,
+                    besiegers: 1.0,
                 },
             ));
         }
@@ -298,8 +315,8 @@ pub fn equip_specialization(
         }
         Specialization::Watchtower => {
             troop.insert(RoleBane {
-                role: Role::Besieger,
-                factor: s.watchtower_besieger_damage,
+                runners: 1.0,
+                besiegers: s.watchtower_besieger_damage,
             });
         }
     }
@@ -357,10 +374,12 @@ type Fighter<'a> = (
     &'a Health,
     Option<&'a Berserk>,
     Option<&'a mut ChargeAttack>,
+    Option<&'a Phalanx>,
+    Option<&'a Trail>,
     &'a mut DamageScale,
 );
 
-fn refresh_troop_damage(
+pub fn refresh_troop_damage(
     time: Res<Time>,
     mut troops: Query<Fighter>,
     blessers: Query<(&Team, &Transform, &Blessing)>,
@@ -370,13 +389,16 @@ fn refresh_troop_damage(
         .map(|(team, t, blessing)| (*team, t.translation.truncate(), *blessing))
         .collect();
     let dt = time.delta_secs();
-    for (rank, team, transform, health, berserk, mut charge, mut scale) in &mut troops {
+    for (rank, team, transform, health, berserk, mut charge, phalanx, trail, mut scale) in
+        &mut troops
+    {
         if let Some(charge) = charge.as_deref_mut() {
             charge.remaining = (charge.remaining - dt).max(0.0);
         }
         let rage = berserk.map_or(1.0, |b| berserk_factor(b.max_bonus, health.fraction()));
         let blessing = blessing_factor(transform.translation.truncate(), *team, &blessers);
-        let wanted = rank.damage * rage * blessing * charge_factor(charge.as_deref());
+        let doctrine = phalanx.map_or(1.0, Phalanx::factor) * trail.map_or(1.0, Trail::factor);
+        let wanted = rank.damage * rage * blessing * charge_factor(charge.as_deref()) * doctrine;
         if scale.0 != wanted {
             scale.0 = wanted;
         }
@@ -783,8 +805,8 @@ mod tests {
     #[test]
     fn bane_adds_the_extra_share_only_against_its_role() {
         let bane = RoleBane {
-            role: Role::Besieger,
-            factor: 2.0,
+            runners: 1.0,
+            besiegers: 2.0,
         };
         assert_eq!(bane_damage(10.0, bane, Role::Besieger), 10.0);
         assert_eq!(bane_damage(10.0, bane, Role::Common), 0.0);

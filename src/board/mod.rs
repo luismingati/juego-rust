@@ -27,6 +27,7 @@ pub mod doctrine_view;
 pub mod doctrines;
 pub mod exposure;
 pub mod influence;
+pub mod lancery_doctrines;
 pub mod legendaries;
 pub mod levels;
 pub mod path_tree;
@@ -62,6 +63,7 @@ impl Plugin for BoardPlugin {
             doctrines::DoctrinesPlugin,
             exposure::ExposurePlugin,
             archery_doctrines::ArcheryDoctrinesPlugin,
+            lancery_doctrines::LanceryDoctrinesPlugin,
             barracks_doctrines::BarracksDoctrinesPlugin,
             legendaries::LegendariesPlugin,
             cathedral::CathedralPlugin,

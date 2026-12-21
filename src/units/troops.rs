@@ -13,6 +13,7 @@ use crate::units::combat::{
     AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Strike, Swing, Target,
     are_enemies, attack_style, in_range, strike_point,
 };
+use crate::units::control::Stunned;
 use crate::units::flight::Fleeing;
 use crate::units::fx_budget::{HEAL_PRIORITY, ImpactFx, admit_impacts};
 use crate::units::shield::{Shield, mended, takes_healing};
@@ -470,16 +471,19 @@ fn guide_monks(
 
 fn heal_allies(
     balance: Res<Balance>,
-    mut monks: Query<(
-        Entity,
-        &Team,
-        &Transform,
-        &HealTarget,
-        &mut AttackCooldown,
-        &mut Facing,
-        Option<&UpgradeBoost>,
-        Option<&TroopRank>,
-    )>,
+    mut monks: Query<
+        (
+            Entity,
+            &Team,
+            &Transform,
+            &HealTarget,
+            &mut AttackCooldown,
+            &mut Facing,
+            Option<&UpgradeBoost>,
+            Option<&TroopRank>,
+        ),
+        Without<Stunned>,
+    >,
     mut patients: Query<
         (&Team, &Transform, &mut Health, &mut Shield),
         (With<Unit>, Without<Gasping>),

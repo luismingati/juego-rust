@@ -167,6 +167,12 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | | | Último fôlego | Ao chegar a zero de vida, o guerreiro luta mais 3 s antes de cair | 6 s |
 | | Guarda real | Provocação | Inimigos a até 2 tiles preferem atacar a Guarda | 4 tiles |
 | | | Juramento | Com um guarda vivo, a Retaguarda recebe 20% menos dano | 40% |
+| Lançaria | Lanças longas | Falange | +15% de dano por lanceiro ao lado, até 2 | +30% |
+| | | Estocada | O golpe em linha empurra os inimigos atingidos para trás | Empurra o dobro |
+| | Investida | Nova carga | Cada abate recarrega a Investida | O golpe da carga causa dano quíntuplo |
+| | | Impacto | O golpe da carga atordoa por 1,5 s quem for atingido | 3 s |
+| | Caçadores | Emboscada | O dano dobrado vale também em Sitiantes | Triplo nos dois |
+| | | Rastro | Cada Corredor abatido dá +5% de dano aos Caçadores até o fim da Batalha | +10% |
 
 - **Brasa**: vale para qualquer morte em chamas, também a causada por outra construção, por um Poder ou por outra brasa. Cada Arquearia com Brasa solta a sua, com o fogo da flecha dela, e o abate é dela. A morte por Exaustão não solta brasa.
 - **Fornalha**: vale enquanto a Arquearia estiver no Tabuleiro, para quem queima por qualquer fogo. Duas Fornalhas somam os bônus.
@@ -181,6 +187,12 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - **Último fôlego**: o guerreiro continua batendo e não pode ser curado; cai ao fim do tempo, com os efeitos normais de morte. Só acontece uma vez por vida.
 - **Provocação**: vale também para os Sitiantes. O Chefe e os Corredores mantêm o alvo deles.
 - **Juramento**: vale para arqueiros e monges enquanto houver um guarda daquele Quartel de pé. Dois Quartéis com Juramento multiplicam as reduções.
+- **Falange**: conta lanceiros do mesmo lado, de qualquer Lançaria.
+- **Estocada**: empurra para o leste, meio tile por golpe (1 tile no Ápice), sem tirar ninguém do campo. Depois do empurrão, o inimigo fica 1 s sem poder ser empurrado de novo.
+- **Impacto**: o inimigo atordoado não anda, não ataca e não cura, e tem estrelas em volta da cabeça. Um novo atordoamento renova o tempo, sem somar.
+- O Chefe é imune a atordoamento e a empurrão; a escolta e os Reforços não são.
+- **Emboscada**: vale para Corredores e Sitiantes, com o mesmo multiplicador.
+- **Rastro**: conta todo Corredor que cai na Batalha, seja quem for o autor. O bônus zera na Batalha seguinte.
 
 ## 5. Unidades
 
@@ -452,12 +464,6 @@ As regras de Doutrina e Ápice e as Doutrinas da Arquearia já estão no jogo (v
 
 | Construção | Especialização | Doutrina | Efeito | Ápice |
 |---|---|---|---|---|
-| Lançaria | Lanças longas | Falange | +15% de dano por lanceiro ao lado, até 2 | +30% |
-| | | Estocada | O golpe em linha empurra os inimigos atingidos para trás | Empurra o dobro |
-| | Investida | Nova carga | Cada abate recarrega a Investida | O golpe da carga causa dano quíntuplo |
-| | | Impacto | O golpe da carga atordoa por 1,5 s quem for atingido | 3 s |
-| | Caçadores | Emboscada | O dano dobrado vale também em Sitiantes | Triplo nos dois |
-| | | Rastro | Cada Corredor abatido dá +5% de dano aos Caçadores até o fim da Batalha | +10% |
 | Monastério | Cura em área | Purificação | A cura em área fere os inimigos dentro dela pelo valor curado | Pelo dobro |
 | | | Vigília | A tropa curada ganha +10% de cadência por 3 s | +25% |
 | | Bênção | Fervor | A Bênção aumenta também a cadência | O dobro do bônus |

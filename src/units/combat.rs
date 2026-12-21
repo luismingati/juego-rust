@@ -9,6 +9,7 @@ use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
 use crate::units::appearance::{Appearance, AttackPose};
+use crate::units::control::Stunned;
 use crate::units::damage::{Defenses, HitLedger};
 use crate::units::damage_guard::Attackers;
 use crate::units::decree_effects::{DecreeDamage, decree_damage};
@@ -218,19 +219,22 @@ fn tick_cooldowns(time: Res<Time>, mut query: Query<&mut AttackCooldown>) {
 
 fn resolve_attacks(
     balance: Res<Balance>,
-    mut attackers: Query<(
-        Entity,
-        &UnitKind,
-        &Team,
-        &Target,
-        &Transform,
-        &mut AttackCooldown,
-        &mut Facing,
-        Option<&WarCryBuff>,
-        Option<&DamageScale>,
-        Option<&UpgradeBoost>,
-        Option<&DecreeDamage>,
-    )>,
+    mut attackers: Query<
+        (
+            Entity,
+            &UnitKind,
+            &Team,
+            &Target,
+            &Transform,
+            &mut AttackCooldown,
+            &mut Facing,
+            Option<&WarCryBuff>,
+            Option<&DamageScale>,
+            Option<&UpgradeBoost>,
+            Option<&DecreeDamage>,
+        ),
+        Without<Stunned>,
+    >,
     targets: Query<(&Team, &Transform, Option<&Footprint>), With<Health>>,
     mut swings: MessageWriter<Swing>,
 ) {
