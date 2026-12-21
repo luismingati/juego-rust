@@ -8,8 +8,9 @@ use crate::cards::effects::PlayerCards;
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
+use crate::rounds::calendar::{BossHistory, calendar};
 use crate::rounds::restart::RunSetup;
-use crate::rounds::waves::{WaveBalance, WaveKind, wave_kind};
+use crate::rounds::waves::{WaveBalance, WaveKind};
 use crate::rounds::{BattleEnded, BattleOutcome, RunPhase};
 
 pub struct DecreeChoicePlugin;
@@ -82,8 +83,9 @@ pub struct ChooseDecree {
     pub option: usize,
 }
 
-pub fn elite_won(ended: BattleEnded, waves: &WaveBalance) -> bool {
-    ended.outcome == BattleOutcome::WaveDefeated && wave_kind(ended.round, waves) == WaveKind::Elite
+pub fn elite_won(ended: BattleEnded, bosses: &BossHistory, waves: &WaveBalance) -> bool {
+    ended.outcome == BattleOutcome::WaveDefeated
+        && calendar(ended.round, bosses, waves).kind == WaveKind::Elite
 }
 
 fn clear_decree_choice(mut choice: ResMut<DecreeChoice>) {
@@ -95,11 +97,14 @@ fn offer_decree_choice(
     board: Res<Board>,
     decrees: Res<Decrees>,
     cards: Res<PlayerCards>,
+    bosses: Res<BossHistory>,
     mut ended: MessageReader<BattleEnded>,
     mut rng: ResMut<GameRng>,
     mut choice: ResMut<DecreeChoice>,
 ) {
-    let won = ended.read().any(|ended| elite_won(*ended, &balance.waves));
+    let won = ended
+        .read()
+        .any(|ended| elite_won(*ended, &bosses, &balance.waves));
     if won && !choice.pending() {
         let owned = owned_archetypes(&board, &decrees, &cards.collection);
         *choice = DecreeChoice::offering(decree_options(owned, &balance.cards, &mut rng));
@@ -484,11 +489,31 @@ mod tests {
             outcome,
             leak: 0.0,
         };
-        assert!(elite_won(ended(5, BattleOutcome::WaveDefeated), &waves));
-        assert!(elite_won(ended(10, BattleOutcome::WaveDefeated), &waves));
-        assert!(!elite_won(ended(5, BattleOutcome::TroopsDefeated), &waves));
-        assert!(!elite_won(ended(6, BattleOutcome::WaveDefeated), &waves));
-        assert!(!elite_won(ended(15, BattleOutcome::WaveDefeated), &waves));
+        assert!(elite_won(
+            ended(5, BattleOutcome::WaveDefeated),
+            &BossHistory::default(),
+            &waves
+        ));
+        assert!(elite_won(
+            ended(10, BattleOutcome::WaveDefeated),
+            &BossHistory::default(),
+            &waves
+        ));
+        assert!(!elite_won(
+            ended(5, BattleOutcome::TroopsDefeated),
+            &BossHistory::default(),
+            &waves
+        ));
+        assert!(!elite_won(
+            ended(6, BattleOutcome::WaveDefeated),
+            &BossHistory::default(),
+            &waves
+        ));
+        assert!(!elite_won(
+            ended(15, BattleOutcome::WaveDefeated),
+            &BossHistory::default(),
+            &waves
+        ));
     }
 
     fn options_owning(owned: Archetypes, rng: &mut GameRng) -> [Decree; DECREE_OPTIONS] {

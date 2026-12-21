@@ -513,8 +513,10 @@ mod tests {
         sim.step();
         sim.world_mut().resource_mut::<RoundState>().round = 15;
         sim.world_mut()
+            .write_message(crate::rounds::reign::VictoryWon);
+        sim.world_mut()
             .resource_mut::<NextState<RunPhase>>()
-            .set(RunPhase::Victory);
+            .set(RunPhase::Retired);
         sim.step();
         assert_eq!(
             sim.resource::<Profile>().unlocked_lineages,

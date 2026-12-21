@@ -13,13 +13,13 @@ Jogo 2D medieval de construção de reino com cartas e batalhas automáticas. Ca
 **Pilar central:** o jogador deve se sentir um gênio por descobrir uma combinação que parece quebrar o jogo. Combinações absurdas são permitidas e desejadas. Os limites existem só para evitar travamentos: teto de tropas vivas e de reações em cadeia por quadro.
 
 - Desktop, mouse e teclado. Rust + Bevy, assets Tiny Swords (Free Pack).
-- Run de 15–25 min, com 15 rodadas.
-- **Vitória**: derrotar o chefe da rodada 15. **Derrota**: o castelo chega a zero.
+- Run de 15–25 min até a Vitória, na rodada 15, e Reinado opcional depois dela.
+- **Vitória**: derrotar o chefe da rodada 15. É um marco: vale mesmo que o castelo caia depois. **Derrota**: o castelo chega a zero antes da Vitória.
 
 ## 2. Estrutura da run
 
 ```
-Run = 15 × Rodada
+Run = 15 × Rodada → Vitória → Reinado (opcional)
 Rodada = Planejamento → Batalha → Espólio
 ```
 
@@ -57,7 +57,7 @@ Rodada = Planejamento → Batalha → Espólio
   - O prêmio vem do número de Traços: sem Traço, ouro pequeno (10 + 2 por rodada); com 1 Traço, um entre ouro maior (20 + 2 por rodada), carta Rara garantida na próxima Mão e reparo de 40% do castelo; com 2 Traços, um entre Decreto aleatório grátis e "Expandir território" grátis.
   - Um prêmio que não pode ser entregue não entra no sorteio (reparo com o castelo inteiro, expansão com o Tabuleiro 5×5).
   - O ouro é pago no Espólio da Onda escolhida. A Rara, o reparo, o Decreto e a expansão chegam no começo do Planejamento seguinte, antes da Onda escolhida. Se na entrega o prêmio não puder mais ser dado, vira o ouro maior. A Rara nunca ocupa o lugar de uma Lendária na Mão.
-- Nas rodadas 5 e 10 (elite) e 15 (chefe), a facção é fixa e não há escolha.
+- Nas rodadas 5 e 10 (elite) e nas de chefe (15 e, no Reinado, a cada 5), a facção é fixa e não há escolha.
 
 **Escolha pós-elite**
 - Vencer a Onda de elite das rodadas 5 e 10 (eliminar a Onda; sobreviver só com Vazamento não conta) dá 1 Decreto grátis, escolhido entre 3.
@@ -66,7 +66,13 @@ Rodada = Planejamento → Batalha → Espólio
 - As opções são sorteadas uma vez, ao vencer, e não mudam se a tela for reaberta.
 - Se houver também um Aprimoramento ou uma Especialização pendente, a tela mostra primeiro o Decreto, depois o Aprimoramento e por fim a Especialização.
 
-Matar o chefe dá vitória imediata.
+**Vitória e Reinado**
+- Matar um chefe encerra a Batalha na hora, com o golpe final em câmera lenta. Durante a câmera lenta o castelo não cai, e a escolta que sobrou sai do campo sem pagar ouro.
+- No primeiro chefe, a Vitória, o Brasão e os marcos são gravados no golpe, e a tela de Vitória oferece "Encerrar" ou "Continuar reinando". Nos seguintes, a run vai direto ao Espólio.
+- Encerrar termina a run e entrega o Tributo. Continuar abre o Espólio do dia do chefe, com o ouro e a escolha de Facção da rodada 16.
+- O Reinado dura até o castelo cair ou até "Encerrar reinado", na Pausa, que só aparece depois da Vitória.
+- O fim da run grava uma vez a run jogada e o recorde (o maior dia alcançado) e entrega um único Tributo. Fechar o jogo no Reinado mantém a Vitória e perde o recorde e o Tributo.
+- Se as tropas caem e o castelo aguenta, o chefe volta na rodada seguinte, junto da Onda dela. Vencer uma Onda sem derrotar o chefe nunca dá a Vitória.
 
 **Pausa**: Esc pausa a qualquer momento.
 
@@ -243,8 +249,9 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 ## 7. Ondas
 
 - Cada inimigo vale pontos, e cada rodada tem um orçamento crescente.
-- As rodadas 5 e 10 são de elite, e as rodadas 6 e 11 são de respiro.
-- A vida dos inimigos cresce por rodada. A Onda entra inteira de uma vez.
+- As rodadas 5 e 10 são de elite, as rodadas 6 e 11 são de respiro, e a 14 é um alívio antes do chefe.
+- No Reinado, a rodada seguinte à morte de um chefe é de respiro, o próximo chefe vem no primeiro múltiplo de 5 depois da queda, e não há elites.
+- A vida dos inimigos cresce por rodada. Da rodada 16 em diante, o orçamento cresce 12% e a vida 8% por rodada, de forma composta. A Onda entra inteira de uma vez.
 
 | Facção | Composição | Prêmio típico na escolha |
 |---|---|---|
@@ -253,7 +260,7 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 | Roxa | Lanceiros com monges | Carta rara garantida na próxima Mão |
 | Preta | Elite e chefe | (fixa) |
 
-- **Chefe** (rodada 15): lanceiro preto gigante com escolta grande. É anunciado a partir da rodada 13.
+- **Chefe** (rodada 15 e a cada 5 rodadas do Reinado): lanceiro preto gigante com escolta grande. É anunciado a partir de 2 rodadas antes (13 no primeiro).
 - Cada abate paga ouro proporcional aos pontos do inimigo.
 - De quem é o abate: do Esquadrão da tropa que deu o golpe; da Torre que atirou; do Castelo, se foi o Torreão; de ninguém, se veio de um Poder; do Esquadrão da tropa que explodiu, na Morte explosiva. O abate de um Golpe de misericórdia fica com quem fez o primeiro abate. O relatório da Batalha, a Tesouraria, as Flechas de caça, a Sede de sangue e os Troféus usam a mesma autoria.
 
@@ -280,7 +287,7 @@ Uma Onda pode ter até 2 Traços diferentes: regras extras que valem para todos 
 
 Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 
-- **Rodada na tela**: o jogador vê a rodada como "Dia" em todo texto ("Dia 12", "Dias sobrevividos", "Maior dia"). Código, relatório do bot e este documento continuam com Rodada.
+- **Rodada na tela**: o jogador vê a rodada como "Dia" em todo texto ("Dia 12", "Dias sobrevividos", "Recorde: Dia 37"). Código, relatório do bot e este documento continuam com Rodada.
 - **Topo**:
   - ouro, Juros previstos e teto da rodada (`120 (+6/6)`; com o Tesouro do Rei, `620 (+62, sem teto)`);
   - fita com o dia e a fase ("Dia 12 · Planejamento"), sem a meta da rodada 15, que aparece no anúncio do chefe;
@@ -296,7 +303,8 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - ouro ganho, separado por fonte;
   - relatório por construção, com dano e abates;
   - três facções para escolher, cada carta com composição, Traços e prêmio.
-- **Telas finais**: Vitória/Derrota com as estatísticas da run, Pausa.
+- **Telas finais**: Vitória, com "Continuar reinando" e "Encerrar"; Fim do reinado, que diz que o jogador venceu e até que dia reinou; Derrota. Todas mostram as estatísticas da run, e as duas últimas, o recorde e o Tributo.
+- **Pausa**: Continuar, Reiniciar, Sair e, depois da Vitória, "Encerrar reinado".
 
 ## 9. Controles
 
@@ -321,9 +329,9 @@ O loop entre runs dá variedade e um objetivo de longo prazo sem virar grind: o 
 Conselho → Run → Tributo → Conselho
 ```
 
-- **Perfil**: salvo em disco; guarda Relíquias conquistadas, Casas liberadas, Fusões descobertas, maior Brasão vencido e contadores de marcos.
+- **Perfil**: salvo em disco; guarda Relíquias conquistadas, Casas liberadas, Fusões descobertas, maior Brasão vencido, recorde (maior dia alcançado) e contadores de marcos.
 - **Conselho**: antes de cada run, o jogador escolhe a Casa, o Brasão (até o maior liberado) e as Relíquias que cabem nos Espaços.
-- **Tributo**: no fim de toda run, vencida ou perdida, o jogador escolhe 1 entre 3 Relíquias que ainda não tem. O desempenho (rodadas vencidas, vitória e Brasão) aumenta a chance de opções raras e lendárias.
+- **Tributo**: uma vez por run, no fim de verdade (derrota, ou ao encerrar depois da Vitória), o jogador escolhe 1 entre 3 Relíquias que ainda não tem. O desempenho (rodadas vencidas, inclusive as do Reinado, vitória e Brasão) aumenta a chance de opções raras e lendárias.
 - **Relíquias**: comuns, raras e lendárias. A maioria muda o começo ou o ritmo da run; algumas são trocas (ganha algo, perde algo). Repetidas não saem.
 - **Espaços de Relíquia**: 1 no início; +1 na primeira vitória; +1 na primeira vitória no Brasão III.
 - **Brasões**: do 0 ao V, cumulativos. Vencer no Brasão N libera o N+1. Cada Brasão soma uma regra adversa: inimigos mais resistentes, castelo mais frágil, entradas extras desde o início, Ondas maiores, trocas de Mão mais caras.
@@ -335,7 +343,6 @@ Conselho → Run → Tributo → Conselho
 - Mais combinações de inimigos (variações dentro das Facções).
 - Desafio diário com seed fixa.
 - PvP assíncrono.
-- Modo infinito.
 - Terrenos com propriedades.
 - Som e música.
 

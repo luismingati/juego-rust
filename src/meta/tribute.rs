@@ -6,7 +6,7 @@ use crate::core::rng::GameRng;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::meta::relics::{RelicId, RelicRarity};
-use crate::rounds::run_stats::rounds_survived;
+use crate::rounds::calendar::BossHistory;
 use crate::rounds::{RoundState, RunPhase};
 
 pub const TRIBUTE_SIZE: usize = 3;
@@ -17,8 +17,8 @@ impl Plugin for TributePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Tribute>()
             .add_message::<ChooseRelic>()
-            .add_systems(OnEnter(RunPhase::Victory), offer_tribute_for_victory)
-            .add_systems(OnEnter(RunPhase::Defeat), offer_tribute_for_defeat)
+            .add_systems(OnEnter(RunPhase::Retired), offer_tribute)
+            .add_systems(OnEnter(RunPhase::Defeat), offer_tribute)
             .add_systems(OnEnter(RunPhase::Council), dismiss_tribute)
             .add_systems(PreUpdate, choose_relic.run_if(on_message::<ChooseRelic>));
     }
@@ -153,20 +153,12 @@ pub fn tribute_offer(
     offer
 }
 
-pub fn run_performance(round: u32, victory: bool, crest: u32) -> RunPerformance {
-    RunPerformance {
-        rounds_won: rounds_survived(round, victory),
-        victory,
-        crest,
-    }
-}
-
-fn offer_tribute(world: &mut World, victory: bool) {
-    let performance = run_performance(
-        world.resource::<RoundState>().round,
-        victory,
-        world.resource::<RunLoadout>().crest,
-    );
+fn offer_tribute(world: &mut World) {
+    let performance = RunPerformance {
+        rounds_won: world.resource::<RoundState>().survived,
+        victory: world.resource::<BossHistory>().won(),
+        crest: world.resource::<RunLoadout>().crest,
+    };
     let owned = world.resource::<Profile>().relics.clone();
     let odds = world.resource::<Balance>().relics.tribute;
     let offer = tribute_offer(
@@ -179,14 +171,6 @@ fn offer_tribute(world: &mut World, victory: bool) {
         offer,
         chosen: None,
     });
-}
-
-fn offer_tribute_for_victory(world: &mut World) {
-    offer_tribute(world, true);
-}
-
-fn offer_tribute_for_defeat(world: &mut World) {
-    offer_tribute(world, false);
 }
 
 fn dismiss_tribute(mut tribute: ResMut<Tribute>) {
@@ -223,6 +207,14 @@ mod tests {
         crest: 5,
     };
 
+    fn run_performance(rounds_won: u32, victory: bool, crest: u32) -> RunPerformance {
+        RunPerformance {
+            rounds_won,
+            victory,
+            crest,
+        }
+    }
+
     fn offer_with(owned: &[RelicId], seed: u64) -> Vec<RelicId> {
         let mut rng = GameRng::seeded(seed);
         tribute_offer(&CHAMPION, owned, &TributeOdds::default(), &mut rng)
@@ -240,7 +232,7 @@ mod tests {
 
     #[test]
     fn a_short_run_gives_almost_only_commons() {
-        let short = run_performance(2, false, 0);
+        let short = run_performance(1, false, 0);
         let weights = rarity_weights(&short, &TributeOdds::default());
         assert!(weights.share(RelicRarity::Common) > 0.85);
         assert!(weights.share(RelicRarity::Legendary) < 0.03);
@@ -264,7 +256,7 @@ mod tests {
             assert!(crested.share(rarity) > won.share(rarity));
         }
         assert!(won.share(RelicRarity::Common) < 0.6);
-        let short = run_performance(2, false, 0);
+        let short = run_performance(1, false, 0);
         assert!(
             offered_share(CHAMPION, RelicRarity::Legendary)
                 > offered_share(short, RelicRarity::Legendary) * 4.0
@@ -276,6 +268,9 @@ mod tests {
         let odds = TributeOdds::default();
         let early = rarity_weights(&run_performance(3, false, 0), &odds);
         let late = rarity_weights(&run_performance(12, false, 0), &odds);
+        let reign = rarity_weights(&run_performance(25, true, 0), &odds);
+        let victory = rarity_weights(&run_performance(15, true, 0), &odds);
+        assert!(reign.share(RelicRarity::Rare) > victory.share(RelicRarity::Rare));
         assert!(late.share(RelicRarity::Rare) > early.share(RelicRarity::Rare));
         assert!(late.share(RelicRarity::Common) < early.share(RelicRarity::Common));
     }
@@ -310,20 +305,6 @@ mod tests {
         assert!(offer_with(&RelicId::ALL, 7).is_empty());
     }
 
-    #[test]
-    fn performance_counts_the_rounds_won_and_the_victory() {
-        assert_eq!(
-            run_performance(6, false, 0),
-            RunPerformance {
-                rounds_won: 5,
-                victory: false,
-                crest: 0,
-            }
-        );
-        assert!(run_performance(15, true, 0).victory);
-        assert_eq!(run_performance(15, true, 4).crest, 4);
-    }
-
     fn lose_the_run(sim: &mut Sim) {
         let castle = sim
             .world_mut()
@@ -354,17 +335,6 @@ mod tests {
         let tribute = sim.resource::<Tribute>();
         assert_eq!(tribute.chosen, Some(picked));
         assert!(!tribute.pending());
-    }
-
-    #[test]
-    fn victory_offers_a_tribute_too() {
-        let mut sim = Sim::new_run();
-        sim.step();
-        sim.world_mut()
-            .resource_mut::<NextState<RunPhase>>()
-            .set(RunPhase::Victory);
-        sim.step();
-        assert!(sim.resource::<Tribute>().pending());
     }
 
     #[test]

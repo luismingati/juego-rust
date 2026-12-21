@@ -12,10 +12,9 @@ use crate::cards::{CardId, Kingdom, Rarity, card_def, dealable_cards};
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
+use crate::rounds::calendar::{BossHistory, CalendarRound, calendar};
 use crate::rounds::traits::{TraitBalance, WaveTraits, draw_traits, fixed_wave_traits};
-use crate::rounds::waves::{
-    WaveBalance, WaveKind, WavePlan, faction_for_round, plan_wave_for, wave_kind,
-};
+use crate::rounds::waves::{WaveBalance, WavePlan, faction_for_round, plan_wave_for};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, leave_spoils};
 use crate::units::Faction;
 use crate::units::combat::Health;
@@ -71,7 +70,7 @@ impl RewardLimits {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FactionOption {
-    pub round: u32,
+    pub calendar: CalendarRound,
     pub faction: Faction,
     pub reward: FactionReward,
     pub seed: u64,
@@ -81,7 +80,7 @@ pub struct FactionOption {
 impl FactionOption {
     pub fn plan(&self, balance: &WaveBalance) -> WavePlan {
         plan_wave_for(
-            self.round,
+            self.calendar,
             self.faction,
             balance,
             &mut GameRng::seeded(self.seed),
@@ -102,7 +101,7 @@ impl EnemyChoice {
     }
 
     pub fn chosen_for(&self, round: u32) -> Option<FactionOption> {
-        self.chosen.filter(|option| option.round == round)
+        self.chosen.filter(|option| option.calendar.round == round)
     }
 
     pub fn gold_reward_for(&self, round: u32) -> u32 {
@@ -123,10 +122,6 @@ impl EnemyChoice {
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChooseFaction {
     pub option: usize,
-}
-
-pub fn faction_is_fixed(round: u32, balance: &WaveBalance) -> bool {
-    matches!(wave_kind(round, balance), WaveKind::Elite | WaveKind::Boss)
 }
 
 pub fn small_reward_gold(round: u32, balance: &RoundBalance) -> u32 {
@@ -204,15 +199,15 @@ fn shuffled<const N: usize>(mut items: [usize; N], rng: &mut GameRng) -> [usize;
 }
 
 pub fn faction_options(
-    round: u32,
+    calendar: CalendarRound,
     rounds: &RoundBalance,
-    waves: &WaveBalance,
     limits: RewardLimits,
     rng: &mut GameRng,
 ) -> Vec<FactionOption> {
-    if round > rounds.final_round || faction_is_fixed(round, waves) {
+    if calendar.kind.has_fixed_faction() {
         return Vec::new();
     }
+    let round = calendar.round;
     let counts = shuffled(option_trait_counts(round, rounds), rng);
     let mut taken = WaveTraits::NONE;
     CHOOSABLE_FACTIONS
@@ -222,7 +217,7 @@ pub fn faction_options(
             let traits = draw_traits(count, taken, rng);
             taken = traits.iter().fold(taken, WaveTraits::with);
             FactionOption {
-                round,
+                calendar,
                 faction,
                 reward: draw_reward(traits.len(), round, rounds, limits, rng),
                 seed: rng.next_u64(),
@@ -233,18 +228,18 @@ pub fn faction_options(
 }
 
 pub fn fixed_option(
-    round: u32,
+    calendar: CalendarRound,
     waves: &WaveBalance,
     traits: &TraitBalance,
     rng: &mut GameRng,
 ) -> FactionOption {
     let seed = rng.next_u64();
     FactionOption {
-        round,
-        faction: faction_for_round(round, waves),
+        calendar,
+        faction: faction_for_round(calendar, waves),
         reward: FactionReward::Nothing,
         seed,
-        traits: fixed_wave_traits(round, waves, traits, &mut GameRng::seeded(seed)),
+        traits: fixed_wave_traits(calendar.kind, traits, &mut GameRng::seeded(seed)),
     }
 }
 
@@ -276,18 +271,19 @@ pub fn with_rare_card(hand: &[CardId], pool: &[CardId], rng: &mut GameRng) -> Ve
 pub fn offer_factions(
     balance: Res<Balance>,
     round: Res<RoundState>,
+    bosses: Res<BossHistory>,
     board: Res<Board>,
     buildings: Query<(&Building, &Health)>,
     mut rng: ResMut<GameRng>,
     mut choice: ResMut<EnemyChoice>,
 ) {
-    let next = round.round + 1;
+    let next = calendar(round.round + 1, &bosses, &balance.waves);
     let limits = RewardLimits {
         castle_wounded: castle_wounded(buildings.iter()),
         can_expand: board.can_expand(),
     };
-    choice.options = faction_options(next, &balance.rounds, &balance.waves, limits, &mut rng);
-    if !choice.awaiting() && next <= balance.rounds.final_round {
+    choice.options = faction_options(next, &balance.rounds, limits, &mut rng);
+    if !choice.awaiting() {
         choice.chosen = Some(fixed_option(
             next,
             &balance.waves,
@@ -327,7 +323,12 @@ fn deliver_reward(
         castle_wounded: castle_wounded(buildings.iter()),
         can_expand: board.can_expand(),
     };
-    let reward = reward_at_delivery(option.reward, option.round, &balance.rounds, limits);
+    let reward = reward_at_delivery(
+        option.reward,
+        option.calendar.round,
+        &balance.rounds,
+        limits,
+    );
     if reward != option.reward {
         choice.chosen = Some(FactionOption { reward, ..option });
     }
@@ -376,7 +377,7 @@ mod tests {
     use crate::meta::loadout::RunLoadout;
     use crate::meta::relics::RelicId;
     use crate::rounds::traits::WaveTrait;
-    use crate::rounds::waves::wave_preview;
+    use crate::rounds::waves::{WaveKind, wave_preview};
     use crate::rounds::{StartBattle, WaveEnemy, WaveSchedule};
 
     fn rounds() -> RoundBalance {
@@ -387,11 +388,14 @@ mod tests {
         WaveBalance::default()
     }
 
+    fn first_act(round: u32) -> CalendarRound {
+        calendar(round, &BossHistory::default(), &waves())
+    }
+
     fn options(round: u32, seed: u64) -> Vec<FactionOption> {
         faction_options(
-            round,
+            first_act(round),
             &rounds(),
-            &waves(),
             open(),
             &mut GameRng::seeded(seed),
         )
@@ -402,7 +406,6 @@ mod tests {
         for round in [5, 10, 15] {
             assert!(options(round, 1).is_empty(), "round {round}");
         }
-        assert!(options(16, 1).is_empty());
         assert_eq!(options(2, 1).len(), 3);
         assert_eq!(options(14, 1).len(), 3);
     }
@@ -426,7 +429,7 @@ mod tests {
                     factions,
                     vec![Faction::Red, Faction::Yellow, Faction::Purple]
                 );
-                assert!(offered.iter().all(|option| option.round == round));
+                assert!(offered.iter().all(|option| option.calendar.round == round));
             }
         }
     }
@@ -542,7 +545,7 @@ mod tests {
             &[FactionReward::FreeDecree]
         ));
         for seed in 0..50 {
-            let offered = faction_options(9, &b, &waves(), full_board, &mut GameRng::seeded(seed));
+            let offered = faction_options(first_act(9), &b, full_board, &mut GameRng::seeded(seed));
             assert!(
                 offered
                     .iter()
@@ -622,7 +625,7 @@ mod tests {
         let plan = option.plan(&waves());
         assert_eq!(plan, option.plan(&waves()));
         assert_eq!(plan.faction, option.faction);
-        assert_eq!(plan.round, 3);
+        assert_eq!(plan.calendar.round, 3);
     }
 
     #[test]
@@ -793,7 +796,7 @@ mod tests {
     fn the_boss_wave_has_no_trait() {
         let boss_round = waves().boss_round;
         let (fixed, plan, carried) = fixed_wave_after(boss_round - 1);
-        assert_eq!(plan.kind, WaveKind::Boss);
+        assert_eq!(plan.calendar.kind, WaveKind::Boss);
         assert!(fixed.traits.is_empty());
         assert!(plan.traits.is_empty());
         assert!(!carried.is_empty());
@@ -825,7 +828,7 @@ mod tests {
         assert_eq!(factions, CHOOSABLE_FACTIONS.to_vec());
         let small = FactionReward::Gold(small_reward_gold(2, &rounds()));
         for option in options {
-            assert_eq!(option.round, 2);
+            assert_eq!(option.calendar.round, 2);
             assert!(option.traits.is_empty());
             assert_eq!(option.reward, small);
         }
@@ -855,7 +858,7 @@ mod tests {
         let option = options[risky];
         choose(&mut sim, risky);
         let plan = sim.resource::<WaveSchedule>().plan.unwrap();
-        assert_eq!(plan.round, 12);
+        assert_eq!(plan.calendar.round, 12);
         assert_eq!(plan.faction, option.faction);
         assert_eq!(plan.traits, option.traits);
         assert_eq!(plan, option.plan(&sim.resource::<Balance>().waves));
@@ -877,7 +880,7 @@ mod tests {
         sim.step();
         reach_spoils(&mut sim, 1);
         let option = choose_with_reward(&mut sim, FactionReward::Gold(33));
-        assert_eq!(option.round, 2);
+        assert_eq!(option.calendar.round, 2);
         let before = sim.resource::<Treasury>().gold;
         win_round(&mut sim);
         let gold = sim.resource::<RoundGold>();
