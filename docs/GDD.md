@@ -29,7 +29,7 @@ Rodada = Planejamento → Batalha → Espólio
 - Sai uma Mão de 3 cartas.
 - O jogador joga quantas o ouro permitir.
 - Trocar a Mão custa ouro, e o preço sobe a cada troca na mesma rodada.
-- A Reserva guarda 1 carta fora da Mão. Guardar é grátis. A carta fica lá entre as rodadas e é jogada em qualquer Planejamento pelo preço normal, pago ao jogar.
+- A Reserva guarda 1 carta fora da Mão, ou 2 com a Obra Segunda Reserva. Guardar é grátis. A carta fica lá entre as rodadas e é jogada em qualquer Planejamento pelo preço normal, pago ao jogar.
 - O botão "Batalhar" descarta o que sobrou na Mão e começa a Batalha. A Reserva não é descartada.
 - A prévia da Onda (facção, composição, chefe ou elite) fica visível o tempo todo.
 
@@ -96,12 +96,14 @@ Rodada = Planejamento → Batalha → Espólio
 
 ### Obras do Castelo
 
-Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Planejamento, sem carta selecionada, clicar no Castelo abre o painel com efeito, preço e quantidade comprada. Clique direito, Esc ou um clique fora fecham. As Obras são zeradas na run nova.
+Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Planejamento, sem carta selecionada, clicar no Castelo abre o painel com efeito, preço e quantidade comprada. A Obra de compra única aparece como "Concluída" depois de comprada. Clique direito, Esc ou um clique fora fecham. As Obras são zeradas na run nova.
 
 | Obra | Efeito | Preço |
 |---|---|---|
 | Muralhas reforçadas | +25% da vida máxima com que o castelo começou a run (já com Brasão e Relíquias) e cura do mesmo valor | 80, +40 a cada compra |
 | Torreão | O castelo atira como uma Torre de nível 1; cada compra seguinte vale um nível de Torre | 120, +60 a cada compra |
+| Segunda Reserva | A Reserva passa a ter 2 espaços | 150, uma vez |
+| Corte ampliada | +1 carta por Mão, a partir da próxima distribuição ou troca; soma com o Cálice Dourado | 250, uma vez |
 
 - O Torreão usa o alcance e a cadência da Torre, medidos do centro do castelo, e a mesma prioridade de alvos. Só atira depois do Grito e não recebe Melhorias. A Blindada reduz o dano dele como o de uma Torre.
 - Os abates do Torreão são do Castelo. Golpe de misericórdia encadeia a partir deles; efeitos por construção, como Sede de sangue e Troféus, não valem.
@@ -209,9 +211,9 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 - As raridades sorteadas são Comum, Incomum e Rara. A Lendária fica fora do sorteio e do contador de azar e só sai por Fusão (ver [ADR 0001](adr/0001-lendaria-so-por-fusao.md)).
 
 **Reserva**
-- Um espaço à esquerda da Mão guarda 1 carta. Começa vazia em toda run.
-- Para guardar, o jogador seleciona uma carta da Mão e clica na Reserva, ou seleciona a Reserva e clica na carta. Uma carta que não pode ser jogada agora também pode ser selecionada para guardar.
-- Com a Reserva cheia, as duas cartas trocam de lugar: a antiga volta para o espaço da Mão.
+- Um espaço à esquerda da Mão guarda 1 carta. A Obra Segunda Reserva abre outro, com as mesmas regras. Toda run começa com um espaço vazio.
+- Para guardar, o jogador seleciona uma carta da Mão e clica num espaço da Reserva, ou seleciona o espaço e clica na carta. Uma carta que não pode ser jogada agora também pode ser selecionada para guardar.
+- Num espaço cheio, as duas cartas trocam de lugar: a antiga volta para o espaço da Mão.
 - Trocar a Mão e começar a Batalha não mexem na Reserva.
 - A carta da Reserva segue as mesmas regras de uma carta da Mão: mesmo preço, mesmos Lotes válidos e, se for o 5º Poder, a mesma tela de descarte. Clicar nela a seleciona; com ela selecionada, clicar num Lote válido a joga, e um segundo clique joga a carta que não pede Lote.
 - Sem jogada válida, a carta continua na Reserva, apagada.
@@ -225,7 +227,7 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 
 **Fusões e Lendárias**
 - Uma Fusão é uma receita de Ingredientes que o jogador já tem. Pelo menos um Ingrediente fica no Tabuleiro.
-- Ao completar os Ingredientes, a próxima Mão traz a Lendária garantida como uma 4ª carta. Ela continua na Mão se o jogador trocar a Mão. Se a Batalha começar sem ela ser jogada, passa a ter chance alta de voltar em cada Mão seguinte. Guardada na Reserva, ela não é oferecida de novo enquanto estiver lá.
+- Ao completar os Ingredientes, a próxima Mão traz a Lendária garantida como uma 4ª carta. Ela continua na Mão se o jogador trocar a Mão. Se a Batalha começar sem ela ser jogada, passa a ter chance alta de voltar em cada Mão seguinte. Guardada em qualquer espaço da Reserva, ela não é oferecida de novo enquanto estiver lá.
 - A Lendária é de um dos tipos existentes, custa mais que uma Rara e cabe no ouro típico da fase. Ao ser jogada sobre o Ingrediente do Tabuleiro, transforma esse Ingrediente: a construção mantém Nível e Especialização e soma o efeito Lendário. Com mais de um Ingrediente igual, o jogador escolhe o Lote entre os destacados. Decretos usados como Ingrediente continuam ativos.
 - Uma construção como Ingrediente pede nível 3 ou mais e, se tiver Especialização, qualquer uma delas.
 - Cada Lendária sai no máximo uma vez por run.
@@ -305,7 +307,8 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - prévia da Onda.
 - **Planejamento**:
   - a Mão em cartas grandes embaixo, com preço;
-  - a Reserva à esquerda da Mão, num quadro com o nome;
+  - a Reserva à esquerda da Mão, num quadro com o nome e um ou dois espaços;
+  - quando a Mão e a Reserva não cabem na largura da tela, as cartas encolhem juntas; a maior Mão tem 6 cartas (3, Corte, Cálice e Lendária) ao lado de 2 espaços;
   - arrastar ou clicar para posicionar, com a Área de influência destacada no Tabuleiro;
   - botões "Trocar Mão (preço)" e "Batalhar".
 - **Batalha**: Poderes embaixo à direita e velocidade 1×/2×/4×.

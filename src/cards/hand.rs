@@ -3,6 +3,7 @@ use bevy::prelude::*;
 
 use crate::board::refinements::level_up;
 use crate::board::{Board, Lot};
+use crate::buildings::works::Works;
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::decree_choice::PlanningOrders;
 use crate::cards::decrees::Decrees;
@@ -116,6 +117,7 @@ pub(crate) struct Dealer<'w, 's> {
     decrees: Res<'w, Decrees>,
     fusions: ResMut<'w, FusionRecord>,
     reserve: Res<'w, Reserve>,
+    works: Res<'w, Works>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
 }
 
@@ -133,7 +135,7 @@ impl Dealer<'_, '_> {
             .complete
             .into_iter()
             .filter(|fusion| !legendary_on_board(*fusion, &self.board))
-            .filter(|fusion| self.reserve.card() != Some(fusion.card()))
+            .filter(|fusion| !self.reserve.holds(fusion.card()))
             .collect();
         let chance = self.balance.cards.legendary_return_chance;
         let fusion = legendary_offer(&complete, &self.fusions, chance, &mut self.rng)?;
@@ -151,7 +153,8 @@ impl Dealer<'_, '_> {
             castle_wounded: wounded,
         };
         let deal = Deal {
-            size: loadout_effects(&self.loadout, &self.balance).hand_size(HAND_SIZE),
+            size: loadout_effects(&self.loadout, &self.balance).hand_size(HAND_SIZE)
+                + self.works.court_cards(&self.balance.works),
         };
         deal_hand(&mut self.rng, &kingdom, pity, deal, &self.balance.cards)
     }

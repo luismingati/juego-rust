@@ -75,9 +75,13 @@ fn work_action(
         format!("{} ({})", work.name(), work_price(bought, terms))
     };
     let gain = work_gain(work, bought, balance, loadout);
+    let detail = match terms.limit {
+        Some(1) => gain,
+        _ => format!("{gain}\nCompradas: {bought}"),
+    };
     PanelAction {
         label,
-        detail: format!("{gain}\nCompradas: {bought}"),
+        detail,
         obstacle: validate_work(bought, gold, terms)
             .err()
             .map(|refusal| refusal.text().to_string()),
@@ -180,7 +184,7 @@ fn press_work(
 }
 
 const DEMO_FRAME: u32 = 30;
-const DEMO_GOLD: u32 = 80 + 120 + 170;
+const DEMO_GOLD: u32 = 80 + 120 + 150 + 170;
 
 fn run_works_demo(
     mut frame: Local<u32>,
@@ -196,6 +200,7 @@ fn run_works_demo(
     treasury.gold = DEMO_GOLD;
     purchases.write(BuyWork(Work::Walls));
     purchases.write(BuyWork(Work::Keep));
+    purchases.write(BuyWork(Work::SecondReserve));
     fallback.0 = Some(tile_center(CASTLE_TILE));
     mouse.press(MouseButton::Left);
 }
@@ -220,6 +225,17 @@ mod tests {
         assert!(shown[0].enabled());
         assert_eq!(shown[1].label, "Torreão (120)");
         assert_eq!(shown[1].obstacle.as_deref(), Some("Ouro insuficiente"));
+    }
+
+    #[test]
+    fn a_work_sold_once_shows_its_price_without_a_count() {
+        let shown = actions(200, &Balance::default());
+        assert_eq!(shown[2].label, "Segunda Reserva (150)");
+        assert_eq!(shown[2].detail, "Guarda mais 1 carta entre os dias");
+        assert!(shown[2].enabled());
+        assert_eq!(shown[3].label, "Corte ampliada (250)");
+        assert_eq!(shown[3].detail, "+1 carta por Mão, a partir da próxima");
+        assert_eq!(shown[3].obstacle.as_deref(), Some("Ouro insuficiente"));
     }
 
     #[test]

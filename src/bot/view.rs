@@ -9,7 +9,7 @@ pub struct PlanningView {
     pub round: u32,
     pub gold: u32,
     pub hand: Vec<Option<CardId>>,
-    pub reserve: Option<CardId>,
+    pub reserve: Vec<Option<CardId>>,
     pub reroll_price: u32,
     pub board: Board,
     pub decrees: Decrees,
@@ -31,5 +31,9 @@ impl PlanningView {
 
     pub fn card(&self, slot: usize) -> Option<CardId> {
         self.hand.get(slot).copied().flatten()
+    }
+
+    pub fn reserved(&self, space: usize) -> Option<CardId> {
+        self.reserve.get(space).copied().flatten()
     }
 }

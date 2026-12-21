@@ -276,8 +276,8 @@ fn press_discard_button(
                 discard,
             });
         }
-        CardSource::Reserve => {
-            reserved.write(ReplacePowerWithReserved { discard });
+        CardSource::Reserve(space) => {
+            reserved.write(ReplacePowerWithReserved { space, discard });
         }
     }
 }
@@ -337,14 +337,14 @@ mod tests {
     #[test]
     fn choice_without_its_card_has_nothing_to_play() {
         let hand = Hand::dealt(vec![CardId::Explosion]);
-        let reserve = Reserve(Some(CardId::WarCry));
+        let reserve = Reserve::holding(&[None, Some(CardId::WarCry)]);
         let chosen = |source| chosen_card(&DiscardChoice(source), &hand, &reserve);
         assert_eq!(chosen(Some(CardSource::Hand(0))), Some(CardId::Explosion));
         assert_eq!(chosen(Some(CardSource::Hand(2))), None);
-        assert_eq!(chosen(Some(CardSource::Reserve)), Some(CardId::WarCry));
+        assert_eq!(chosen(Some(CardSource::Reserve(1))), Some(CardId::WarCry));
         assert_eq!(chosen(None), None);
         let empty = Reserve::default();
-        let source = DiscardChoice(Some(CardSource::Reserve));
+        let source = DiscardChoice(Some(CardSource::Reserve(0)));
         assert_eq!(chosen_card(&source, &hand, &empty), None);
     }
 }
