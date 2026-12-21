@@ -1,5 +1,7 @@
 use bevy::prelude::*;
 
+pub mod codex;
+pub mod codex_view;
 pub mod council;
 pub mod council_view;
 pub mod crest_hud_view;
@@ -38,6 +40,7 @@ impl Plugin for MetaViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             council_view::CouncilViewPlugin,
+            codex_view::CodexViewPlugin,
             house_section_view::HouseSectionViewPlugin,
             crest_section_view::CrestSectionViewPlugin,
             relics_section_view::RelicsSectionViewPlugin,

@@ -250,6 +250,14 @@ _Evitar_: recompensa, drop, loot
 Nível de dificuldade escolhido no Conselho; cada Brasão soma uma regra adversa às anteriores e é liberado ao vencer uma run no Brasão anterior.
 _Evitar_: dificuldade, ascensão, coroa, heat
 
+**Crônicas**:
+A aba do Conselho que reúne o Códice e as Façanhas; a outra aba, Reino, é a das escolhas da run.
+_Evitar_: estatísticas, histórico, coleção
+
+**Códice**:
+A lista de todas as Fusões na aba Crônicas; as descobertas aparecem inteiras e as outras, como silhuetas.
+_Evitar_: coleção, enciclopédia, bestiário
+
 ## Planejado para a v9 e a v10
 
 Termos já decididos e ainda não implementados; as regras estão nas seções 11 e 12 do GDD.
@@ -266,17 +274,9 @@ _Evitar_: queimadura, queimando, veneno
 O remate sem escolha que uma construção ganha no nível 8 e que amplifica a Doutrina dela.
 _Evitar_: ultimate, forma final, capstone
 
-**Códice**:
-A lista de todas as Fusões no Conselho; as descobertas aparecem inteiras e as outras, como silhuetas.
-_Evitar_: coleção, enciclopédia, bestiário
-
 **Façanha**:
 Um recorde de feito guardado no Perfil: maior golpe, maior cadeia ou mais ouro num Espólio.
 _Evitar_: conquista, achievement, recorde (que é só o maior dia alcançado)
-
-**Crônicas**:
-A aba do Conselho que reúne o Códice e as Façanhas.
-_Evitar_: estatísticas, histórico, coleção
 
 **Selo**:
 Uma marca sorteada numa carta da Mão que muda o que ela faz: Dourada, Gêmea ou Efêmera.
