@@ -190,6 +190,7 @@ impl SheetAttribute {
             | Self::CadencePerKill
             | Self::KillCadence
             | Self::HoardDamage => percent(total),
+            Self::ShieldCap if total.is_infinite() => "sem limite".to_string(),
             Self::ShieldCap => format!("até {}% da vida", (total * 100.0).round() as i32),
             Self::ShieldBlast => format!("{}% do absorvido", (total * 100.0).round() as i32),
             Self::KillCount | Self::HoardWeight => format!("×{}", total.round() as i32),
@@ -354,7 +355,8 @@ impl EffectList {
 
 fn add_housing(list: &mut EffectList, board: &Board, lot: Lot) {
     for (origin, house) in houses_affecting(board, lot) {
-        list.add(SheetAttribute::Troops, house.kind.name(), Some(origin));
+        let name = house.legendary.map_or(house.kind.name(), Fusion::name);
+        list.add(SheetAttribute::Troops, name, Some(origin));
         if house.refinement.chosen() == Some(Refinement::Infirmary) {
             list.add(
                 SheetAttribute::Health,
@@ -371,7 +373,13 @@ fn add_upgrades(list: &mut EffectList, board: &Board, lot: Lot, kind: Constructi
         else {
             continue;
         };
-        list.add(attribute, origin_name(board, origin, upgrade), Some(origin));
+        let name = origin_name(board, origin, upgrade);
+        list.add(attribute, name, Some(origin));
+        if effective_upgrade(board, origin).and_then(|placed| placed.legendary)
+            == Some(Fusion::HolyBulwark)
+        {
+            list.add(SheetAttribute::ShieldCap, name, Some(origin));
+        }
     }
 }
 
@@ -586,6 +594,9 @@ fn fill_totals(
             decree_total(attribute, decrees, &balance.decrees),
         );
     }
+    if boost.boundless_shield {
+        list.set_total(SheetAttribute::ShieldCap, f32::INFINITY);
+    }
 }
 
 fn arrow_reduction(board: &Board, lot: Lot, balance: &RefinementBalance) -> f32 {
@@ -745,6 +756,10 @@ pub fn placed_upgrade_effect(placed: PlacedUpgrade, balance: &UpgradeBalance) ->
         (UpgradeKind::Graveyard, Some(Fusion::MartyrLegion)) => {
             revives_effect(balance.legion_revives)
         }
+        (UpgradeKind::Sanctuary, Some(Fusion::HolyBulwark)) => format!(
+            "{}, Escudo sem limite",
+            upgrade_effect(UpgradeKind::Sanctuary, balance)
+        ),
         (kind, _) => upgrade_effect(kind, balance),
     }
 }
@@ -1746,6 +1761,69 @@ mod tests {
                 0
             ),
             None
+        );
+    }
+
+    #[test]
+    fn the_citadel_signs_the_troops_it_doubles() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place(Lot::new(1, 1), Construction::new(ConstructionKind::Lancery));
+        board.place(Lot::new(1, 0), Construction::new(ConstructionKind::House));
+        board.transform(Lot::new(1, 0), Fusion::Citadel);
+        let sheet = building_sheet(
+            &board,
+            &decreed(&[Decree::Recruitment]),
+            Lot::new(1, 1),
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("lancery sheet");
+        assert_eq!(
+            sheet.effect_lines(),
+            vec!["Tropas +7 Cidadela, Recrutamento"]
+        );
+    }
+
+    #[test]
+    fn the_holy_bulwark_shows_the_shield_without_a_limit() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Sanctuary);
+        board.place(
+            Lot::new(0, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.place(
+            Lot::new(1, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.transform(Lot::new(0, 0), Fusion::HolyBulwark);
+        let balance = Balance::default();
+        let decrees = decreed(&[Decree::Aegis]);
+        let lines = |lot: Lot| {
+            lot_sheet(&board, &decrees, lot, &balance, &RunLoadout::default(), 0)
+                .expect("sheet")
+                .lines()
+        };
+        assert_eq!(
+            lines(Lot::new(0, 0)),
+            vec![
+                "Baluarte sagrado · Coluna · +25% de dano com Escudo, Escudo sem limite",
+                "afetando 1 construção"
+            ]
+        );
+        let cap = |lot: Lot| {
+            lines(lot)
+                .into_iter()
+                .find(|line| line.starts_with("Escudo da cura que sobra"))
+        };
+        assert_eq!(
+            cap(Lot::new(0, 1)).as_deref(),
+            Some("Escudo da cura que sobra sem limite Égide, Baluarte sagrado")
+        );
+        assert_eq!(
+            cap(Lot::new(1, 1)).as_deref(),
+            Some("Escudo da cura que sobra até 50% da vida Égide")
         );
     }
 
