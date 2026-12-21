@@ -1,0 +1,506 @@
+use bevy::prelude::*;
+
+use crate::board::influence::UpgradeBoost;
+use crate::core::balance::Balance;
+use crate::core::rng::GameRng;
+use crate::game::GameSet;
+use crate::rounds::waves::EnemyModifiers;
+use crate::rounds::{WaveEnemy, scale_wave_enemies};
+use crate::units::UnitKind;
+use crate::units::combat::{Health, in_range};
+use crate::units::damage_guard::DamageGuard;
+use crate::units::role::Role;
+use crate::world::map::TILE;
+
+pub struct BossesPlugin;
+
+impl Plugin for BossesPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            FixedUpdate,
+            (enrage_conqueror, shelter_guardian)
+                .in_set(GameSet::Ai)
+                .after(scale_wave_enemies),
+        );
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Boss {
+    Conqueror,
+    Guardian,
+}
+
+impl Boss {
+    pub const ALL: [Self; 2] = [Self::Conqueror, Self::Guardian];
+
+    pub fn kind(self) -> UnitKind {
+        match self {
+            Self::Conqueror => UnitKind::Lancer,
+            Self::Guardian => UnitKind::Warrior,
+        }
+    }
+
+    pub fn role(self) -> Role {
+        match self {
+            Self::Conqueror | Self::Guardian => Role::Besieger,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Conqueror => "O Conquistador",
+            Self::Guardian => "O Guardião",
+        }
+    }
+
+    pub fn rule(self, balance: &BossBalance) -> String {
+        match self {
+            Self::Conqueror => format!(
+                "Com {}% da vida, fica furioso: +{}% de cadência e +{}% de velocidade",
+                percent(balance.fury_below),
+                percent(balance.fury_cadence),
+                percent(balance.fury_speed)
+            ),
+            Self::Guardian => format!(
+                "Com escolta por perto, recebe {}% menos dano, até de Poderes",
+                percent(balance.guardian_guard)
+            ),
+        }
+    }
+}
+
+fn percent(fraction: f32) -> u32 {
+    (fraction * 100.0).round() as u32
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BossBalance {
+    pub conqueror: EnemyModifiers,
+    pub fury_below: f32,
+    pub fury_cadence: f32,
+    pub fury_speed: f32,
+    pub guardian: EnemyModifiers,
+    pub guardian_guard: f32,
+    pub guardian_escort_reach: f32,
+    pub escort_flight_boost: f32,
+}
+
+impl Default for BossBalance {
+    fn default() -> Self {
+        Self {
+            conqueror: EnemyModifiers {
+                health: 25.0,
+                damage: 3.0,
+            },
+            fury_below: 0.5,
+            fury_cadence: 0.5,
+            fury_speed: 0.3,
+            guardian: EnemyModifiers {
+                health: 20.0,
+                damage: 4.0,
+            },
+            guardian_guard: 0.5,
+            guardian_escort_reach: 3.0 * TILE,
+            escort_flight_boost: 3.0,
+        }
+    }
+}
+
+impl BossBalance {
+    pub fn modifiers(&self, boss: Boss) -> EnemyModifiers {
+        match boss {
+            Boss::Conqueror => self.conqueror,
+            Boss::Guardian => self.guardian,
+        }
+    }
+}
+
+pub fn draw_boss(previous: Option<Boss>, rng: &mut GameRng) -> Boss {
+    let pool: Vec<Boss> = Boss::ALL
+        .into_iter()
+        .filter(|boss| Some(*boss) != previous)
+        .collect();
+    pool[rng.below(pool.len())]
+}
+
+pub fn is_furious(health: Health, balance: &BossBalance) -> bool {
+    !health.is_dead() && health.fraction() <= balance.fury_below
+}
+
+fn fury(balance: &BossBalance) -> UpgradeBoost {
+    UpgradeBoost {
+        speed: balance.fury_speed,
+        cadence: balance.fury_cadence,
+        ..default()
+    }
+}
+
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Furious;
+
+fn enrage_conqueror(
+    mut commands: Commands,
+    balance: Res<Balance>,
+    calm: Query<(Entity, &WaveEnemy, &Health), Without<Furious>>,
+) {
+    let bosses = &balance.waves.bosses;
+    for (entity, enemy, health) in &calm {
+        if enemy.spec.boss == Some(Boss::Conqueror) && is_furious(*health, bosses) {
+            commands.entity(entity).insert((Furious, fury(bosses)));
+        }
+    }
+}
+
+fn shelter_guardian(
+    mut commands: Commands,
+    balance: Res<Balance>,
+    wave: Query<(Entity, &WaveEnemy, &Transform, &Health, Has<DamageGuard>)>,
+) {
+    let bosses = &balance.waves.bosses;
+    for (entity, enemy, transform, _, sheltered) in &wave {
+        if enemy.spec.boss != Some(Boss::Guardian) {
+            continue;
+        }
+        let center = transform.translation.truncate();
+        let escorted = wave.iter().any(|(_, other, at, health, _)| {
+            !other.spec.is_boss()
+                && !health.is_dead()
+                && in_range(
+                    center,
+                    at.translation.truncate(),
+                    bosses.guardian_escort_reach,
+                )
+        });
+        if escorted && !sheltered {
+            commands
+                .entity(entity)
+                .insert(DamageGuard(bosses.guardian_guard));
+        } else if !escorted && sheltered {
+            commands.entity(entity).remove::<DamageGuard>();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::CardId;
+    use crate::cards::effects::PlayerCards;
+    use crate::cards::powers::UsePower;
+    use crate::core::grid::tile_center;
+    use crate::core::sim::Sim;
+    use crate::economy::Treasury;
+    use crate::rounds::calendar::BossHistory;
+    use crate::rounds::run_stats::RunStats;
+    use crate::rounds::waves::EnemySpec;
+    use crate::rounds::{RoundState, RunPhase, StartBattle, WaveSchedule};
+    use crate::units::battle_cry::BattleStage;
+    use crate::units::combat::{DamageScale, Strike, Swing};
+    use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
+    use crate::units::{Team, Unit};
+    use bevy::ecs::message::Messages;
+
+    const ARENA: IVec2 = IVec2::new(16, 6);
+    const HUGE: f32 = 100_000.0;
+
+    #[test]
+    fn the_draw_covers_every_boss_and_skips_the_previous_one() {
+        let first: Vec<Boss> = (0..30)
+            .map(|seed| draw_boss(None, &mut GameRng::seeded(seed)))
+            .collect();
+        for boss in Boss::ALL {
+            assert!(first.contains(&boss));
+            for seed in 0..30 {
+                assert_ne!(draw_boss(Some(boss), &mut GameRng::seeded(seed)), boss);
+            }
+        }
+    }
+
+    #[test]
+    fn the_rules_read_with_the_numbers_of_the_balance() {
+        let balance = BossBalance::default();
+        assert_eq!(
+            Boss::Conqueror.rule(&balance),
+            "Com 50% da vida, fica furioso: +50% de cadência e +30% de velocidade"
+        );
+        assert_eq!(
+            Boss::Guardian.rule(&balance),
+            "Com escolta por perto, recebe 50% menos dano, até de Poderes"
+        );
+    }
+
+    fn still_sim() -> Sim {
+        Sim::with_balance(|b| {
+            for kind in [
+                UnitKind::Warrior,
+                UnitKind::Lancer,
+                UnitKind::Archer,
+                UnitKind::Monk,
+            ] {
+                b.unit_mut(kind).speed = 0.0;
+            }
+        })
+    }
+
+    fn spawn_wave_enemy(sim: &mut Sim, spec: EnemySpec, tile: IVec2) -> Entity {
+        let enemy = sim.spawn_enemy(spec.kind, tile);
+        sim.world_mut()
+            .entity_mut(enemy)
+            .insert((WaveEnemy { spec, round: 15 }, spec.role));
+        sim.edit::<Health>(enemy, |health| *health = Health::full(HUGE));
+        enemy
+    }
+
+    fn left_with(sim: &mut Sim, unit: Entity, fraction: f32) {
+        sim.edit::<Health>(unit, |health| health.current = health.max * fraction);
+    }
+
+    fn swings_in(sim: &mut Sim, attacker: Entity, secs: f32) -> usize {
+        let mut cursor = sim.world().resource::<Messages<Swing>>().get_cursor();
+        let mut count = 0;
+        sim.run_until(secs, |sim| {
+            let swings = sim.world().resource::<Messages<Swing>>();
+            count += cursor
+                .read(swings)
+                .filter(|swing| swing.attacker == attacker)
+                .count();
+            false
+        });
+        count
+    }
+
+    fn conqueror_swings(fractions: &[f32]) -> usize {
+        let mut sim = still_sim();
+        let boss = spawn_wave_enemy(&mut sim, EnemySpec::boss(Boss::Conqueror), ARENA);
+        sim.world_mut().entity_mut(boss).insert(Role::Common);
+        let troop = sim.spawn_player(UnitKind::Warrior, ARENA - IVec2::X);
+        sim.edit::<Health>(troop, |health| *health = Health::full(HUGE));
+        for fraction in fractions {
+            left_with(&mut sim, boss, *fraction);
+            sim.step();
+        }
+        swings_in(&mut sim, boss, 30.0)
+    }
+
+    #[test]
+    fn the_conqueror_strikes_half_again_as_often_below_half_health() {
+        let calm = conqueror_swings(&[0.6]);
+        let furious = conqueror_swings(&[0.49]);
+        assert!((19..=21).contains(&calm), "{calm} golpes calmo");
+        assert!((29..=31).contains(&furious), "{furious} golpes furioso");
+        assert_eq!(conqueror_swings(&[0.49, 0.9]), furious, "a fúria passou");
+    }
+
+    fn conqueror_walk(fraction: f32) -> f32 {
+        let mut sim = Sim::new();
+        let boss = spawn_wave_enemy(&mut sim, EnemySpec::boss(Boss::Conqueror), ARENA);
+        left_with(&mut sim, boss, fraction);
+        sim.step();
+        let from = sim.pos(boss);
+        sim.walk_to(boss, from + Vec2::X * 10.0 * TILE);
+        sim.run_secs(1.0);
+        sim.pos(boss).distance(from)
+    }
+
+    #[test]
+    fn the_furious_conqueror_walks_thirty_percent_faster() {
+        let ratio = conqueror_walk(0.4) / conqueror_walk(1.0);
+        assert!((ratio - 1.3).abs() < 0.03, "{ratio}");
+    }
+
+    fn loss(sim: &Sim, unit: Entity) -> f32 {
+        let health = sim.get::<Health>(unit);
+        health.max - health.current
+    }
+
+    fn guardian_with_escort_at(gap: i32) -> (Sim, Entity, Entity) {
+        let mut sim = still_sim();
+        let boss = spawn_wave_enemy(&mut sim, EnemySpec::boss(Boss::Guardian), ARENA);
+        let escort = spawn_wave_enemy(
+            &mut sim,
+            EnemySpec::regular(UnitKind::Warrior),
+            ARENA + IVec2::X * gap,
+        );
+        sim.step();
+        sim.step();
+        (sim, boss, escort)
+    }
+
+    fn strike(sim: &mut Sim, target: Entity) -> f32 {
+        let before = loss(sim, target);
+        let attacker = sim.world_mut().spawn_empty().id();
+        sim.world_mut().write_message(Strike {
+            attacker,
+            target,
+            damage: 100.0,
+        });
+        sim.step();
+        loss(sim, target) - before
+    }
+
+    #[test]
+    fn the_guardian_takes_half_damage_only_with_the_escort_within_three_tiles() {
+        let (mut sim, boss, escort) = guardian_with_escort_at(3);
+        assert_eq!(strike(&mut sim, boss), 50.0);
+        assert_eq!(strike(&mut sim, escort), 100.0);
+        let far = tile_center(ARENA + IVec2::X * 4);
+        sim.edit::<Transform>(escort, |at| at.translation = far.extend(0.0));
+        sim.step();
+        assert_eq!(strike(&mut sim, boss), 100.0);
+        let near = tile_center(ARENA + IVec2::X * 2);
+        sim.edit::<Transform>(escort, |at| at.translation = near.extend(0.0));
+        sim.step();
+        assert_eq!(strike(&mut sim, boss), 50.0);
+        sim.edit::<Health>(escort, |health| health.current = 0.0);
+        sim.step();
+        sim.step();
+        assert_eq!(strike(&mut sim, boss), 100.0);
+    }
+
+    fn power_loss(card: CardId, gap: i32) -> f32 {
+        let (mut sim, boss, _) = guardian_with_escort_at(gap);
+        let slots = sim.resource::<Balance>().cards.max_power_slots;
+        sim.world_mut()
+            .resource_mut::<PlayerCards>()
+            .collection
+            .take_power(card, slots);
+        sim.step();
+        sim.world_mut().write_message(UsePower {
+            slot: 0,
+            target: Some(tile_center(ARENA)),
+        });
+        sim.run_secs(2.0);
+        loss(&sim, boss)
+    }
+
+    #[test]
+    fn powers_also_lose_half_against_the_escorted_guardian() {
+        for card in [CardId::ArrowRain, CardId::Explosion, CardId::Wildfire] {
+            let alone = power_loss(card, 6);
+            let escorted = power_loss(card, 2);
+            assert!(alone > 0.0);
+            assert!((escorted * 2.0 - alone).abs() < 0.1, "{card:?}");
+        }
+    }
+
+    #[test]
+    fn blasts_of_the_troops_also_lose_half_against_the_escorted_guardian() {
+        for (gap, expected) in [(2, 50.0), (6, 100.0)] {
+            let (mut sim, boss, _) = guardian_with_escort_at(gap);
+            let limits = sim.resource::<Balance>().limits;
+            sim.world_mut().resource_mut::<DeathTriggerQueue>().push(
+                DeathTrigger::Explosion {
+                    at: tile_center(ARENA),
+                    damage: 100.0,
+                    radius: TILE,
+                    target: Team::Enemy,
+                    origin: None,
+                },
+                &limits,
+            );
+            sim.run_secs(0.2);
+            assert_eq!(loss(&sim, boss), expected);
+        }
+    }
+
+    fn wave(sim: &mut Sim) -> Vec<(Entity, WaveEnemy)> {
+        sim.world_mut()
+            .query::<(Entity, &WaveEnemy)>()
+            .iter(sim.world())
+            .map(|(entity, enemy)| (entity, *enemy))
+            .collect()
+    }
+
+    fn battle_against(boss: Boss, survivor: Option<Health>) -> (Sim, Entity) {
+        let mut sim = Sim::new();
+        sim.spawn_castle();
+        sim.world_mut().resource_mut::<RoundState>().round = 15;
+        let mut bosses = sim.world_mut().resource_mut::<BossHistory>();
+        bosses.current = Some(boss);
+        bosses.survivor = survivor;
+        sim.start_rounds();
+        sim.hold_the_line();
+        sim.world_mut().write_message(StartBattle);
+        assert!(sim.run_until(5.0, |sim| !wave(sim).is_empty()));
+        sim.step();
+        let lead = wave(&mut sim)
+            .into_iter()
+            .find(|(_, enemy)| enemy.spec.boss == Some(boss))
+            .expect("Onda sem o Chefe anunciado");
+        (sim, lead.0)
+    }
+
+    #[test]
+    fn a_rematch_below_half_health_starts_furious() {
+        let half = |current| {
+            Some(Health {
+                current,
+                max: 4000.0,
+            })
+        };
+        for (survivor, furious) in [(None, false), (half(3000.0), false), (half(1500.0), true)] {
+            let (sim, boss) = battle_against(Boss::Conqueror, survivor);
+            assert_eq!(sim.has::<Furious>(boss), furious, "{survivor:?}");
+        }
+    }
+
+    #[test]
+    fn the_same_seed_brings_the_same_announced_boss_to_the_battle() {
+        let meet = || {
+            let mut sim = Sim::new();
+            sim.world_mut().resource_mut::<RoundState>().round = 12;
+            sim.start_rounds();
+            let announced = sim.resource::<BossHistory>().current;
+            sim.world_mut().resource_mut::<RoundState>().round = 15;
+            sim.world_mut()
+                .run_system_cached(crate::rounds::begin_planning)
+                .unwrap();
+            let plan = sim.resource::<WaveSchedule>().plan.unwrap();
+            assert!(announced.is_some());
+            assert_eq!(plan.enemies[0].boss, announced);
+            announced
+        };
+        assert_eq!(meet(), meet());
+    }
+
+    #[test]
+    fn the_escort_flees_without_fighting_or_paying_when_the_boss_falls() {
+        let (mut sim, boss) = battle_against(Boss::Guardian, None);
+        assert!(sim.run_until(12.0, |sim| !sim.resource::<BattleStage>().is_forming()));
+        let escort: Vec<Entity> = wave(&mut sim)
+            .into_iter()
+            .map(|(entity, _)| entity)
+            .filter(|entity| *entity != boss)
+            .collect();
+        assert!(!escort.is_empty());
+        let camp = tile_center(ARENA);
+        for (index, enemy) in escort.iter().enumerate() {
+            let at = camp + Vec2::new(0.0, (index % 5) as f32 * TILE);
+            sim.edit::<Transform>(*enemy, |t| t.translation = at.extend(0.0));
+        }
+        sim.edit::<Health>(boss, |health| health.current = 0.0);
+        sim.step();
+        let troop = sim.spawn_player(UnitKind::Warrior, ARENA);
+        sim.world_mut().entity_mut(troop).insert(DamageScale(1e6));
+        sim.edit::<Health>(troop, |health| *health = Health::full(HUGE));
+        let gold = sim.resource::<Treasury>().gold;
+        let kills = sim.resource::<RunStats>().enemies_killed;
+        let unhurt = sim.get::<Health>(troop).current;
+        let started: Vec<Vec2> = escort.iter().map(|enemy| sim.pos(*enemy)).collect();
+        sim.run_secs(0.8);
+        assert_eq!(
+            *sim.world().resource::<State<RunPhase>>().get(),
+            RunPhase::Battle
+        );
+        for (enemy, from) in escort.iter().zip(started) {
+            assert!(sim.is_alive(*enemy));
+            assert!(sim.pos(*enemy).x > from.x + TILE, "não fugiu");
+        }
+        assert!(sim.run_until(1.0, |sim| wave(sim).is_empty()));
+        assert_eq!(sim.get::<Health>(troop).current, unhurt);
+        assert_eq!(sim.resource::<Treasury>().gold, gold);
+        assert_eq!(sim.resource::<RunStats>().enemies_killed, kills);
+        assert_eq!(sim.count::<Unit>(), 2);
+    }
+}

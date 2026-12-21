@@ -1,5 +1,8 @@
+use bevy::prelude::*;
+
+use crate::rounds::bosses::Boss;
 use crate::rounds::waves::{EnemySpec, enemy_faction};
-use crate::units::appearance::{Appearance, LANCER_SHEETS, Look};
+use crate::units::appearance::{Appearance, LANCER_SHEETS, Look, WARRIOR_SHEETS};
 use crate::units::{Faction, UnitKind};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -8,7 +11,8 @@ pub struct EnemyLooks {
     pub archer: Look,
     pub lancer: Look,
     pub monk: Look,
-    pub boss: Look,
+    pub conqueror: Look,
+    pub guardian: Look,
 }
 
 impl Default for EnemyLooks {
@@ -18,9 +22,15 @@ impl Default for EnemyLooks {
             archer: Look::of_unit(UnitKind::Archer),
             lancer: Look::of_unit(UnitKind::Lancer),
             monk: Look::of_unit(UnitKind::Monk),
-            boss: Look {
+            conqueror: Look {
+                sheets: &LANCER_SHEETS,
+                tint: Color::srgb(1.0, 0.45, 0.4),
                 scale: 1.6,
-                ..Look::plain(&LANCER_SHEETS)
+            },
+            guardian: Look {
+                sheets: &WARRIOR_SHEETS,
+                tint: Color::srgb(0.45, 0.85, 1.0),
+                scale: 1.9,
             },
         }
     }
@@ -28,8 +38,10 @@ impl Default for EnemyLooks {
 
 impl EnemyLooks {
     pub fn look(&self, spec: EnemySpec) -> Look {
-        if spec.boss {
-            return self.boss;
+        match spec.boss {
+            Some(Boss::Conqueror) => return self.conqueror,
+            Some(Boss::Guardian) => return self.guardian,
+            None => {}
         }
         match spec.kind {
             UnitKind::Warrior => self.warrior,
@@ -53,9 +65,8 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::rounds::traits::WaveTraits;
     use crate::rounds::{RoundState, StartBattle, WaveEnemy};
-    use crate::units::appearance::{MONK_SHEETS, WARRIOR_SHEETS};
+    use crate::units::appearance::MONK_SHEETS;
     use crate::units::combat::Health;
-    use bevy::prelude::*;
 
     const DISGUISE: Look = Look {
         sheets: &MONK_SHEETS,
@@ -69,7 +80,8 @@ mod tests {
             archer: DISGUISE,
             lancer: DISGUISE,
             monk: DISGUISE,
-            boss: DISGUISE,
+            conqueror: DISGUISE,
+            guardian: DISGUISE,
         }
     }
 
@@ -125,7 +137,7 @@ mod tests {
         let appearance = looks.appearance(archer, Faction::Yellow);
         assert_eq!(appearance.look.sheets, &WARRIOR_SHEETS);
         assert_eq!(appearance.colors, Faction::Yellow);
-        let boss = looks.appearance(EnemySpec::boss(UnitKind::Lancer), Faction::Yellow);
+        let boss = looks.appearance(EnemySpec::boss(Boss::Conqueror), Faction::Yellow);
         assert_eq!(boss.look.sheets, &LANCER_SHEETS);
         assert_eq!(boss.colors, Faction::Black);
     }

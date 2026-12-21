@@ -57,6 +57,7 @@ impl Plugin for CombatViewPlugin {
                 spawn_death_dust,
                 expire_effects,
                 sync_health_bars,
+                drop_health_bars,
             ),
         );
     }
@@ -502,6 +503,19 @@ fn sync_health_bars(
                 commands.entity(entity).remove::<HealthBar>();
             }
             _ => {}
+        }
+    }
+}
+
+fn drop_health_bars(
+    mut commands: Commands,
+    mut removed: RemovedComponents<Health>,
+    bars: Query<&HealthBar>,
+) {
+    for entity in removed.read() {
+        if let Ok(bar) = bars.get(entity) {
+            commands.entity(bar.root).despawn();
+            commands.entity(entity).remove::<HealthBar>();
         }
     }
 }

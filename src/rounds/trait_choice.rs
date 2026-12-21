@@ -107,7 +107,6 @@ mod tests {
     use crate::cards::decree_choice::{ChooseDecree, DecreeChoice, FallenRival};
     use crate::cards::decrees::Decrees;
     use crate::cards::hand::{Hand, RerollHand};
-    use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
@@ -173,7 +172,7 @@ mod tests {
             .world_mut()
             .query::<(Entity, &WaveEnemy)>()
             .iter(sim.world())
-            .find(|(_, enemy)| enemy.spec.boss)
+            .find(|(_, enemy)| enemy.spec.is_boss())
             .map(|(entity, _)| entity)
             .expect("Onda sem Chefe");
         sim.edit::<Health>(boss, |health| health.current = 0.0);
@@ -305,8 +304,7 @@ mod tests {
         let plan = plan(&sim);
         assert!(plan.traits.has(chosen));
         assert!(drawn.iter().all(|own| plan.traits.has(own)));
-        let waves = sim.resource::<Balance>().waves;
-        assert_eq!(wave_preview(&plan, &waves).traits, plan.traits);
+        assert_eq!(wave_preview(&plan).traits, plan.traits);
         let carried = begin_battle(&mut sim);
         assert_eq!(carried.len(), plan.unit_count());
         assert!(carried.iter().all(|(_, traits)| *traits == plan.traits));
@@ -321,8 +319,9 @@ mod tests {
         plan_round(&mut sim, 20);
         let carried = begin_battle(&mut sim);
         type Bearers = Vec<(WaveEnemy, WaveTraits)>;
-        let (bosses, escort): (Bearers, Bearers) =
-            carried.into_iter().partition(|(enemy, _)| enemy.spec.boss);
+        let (bosses, escort): (Bearers, Bearers) = carried
+            .into_iter()
+            .partition(|(enemy, _)| enemy.spec.is_boss());
         assert_eq!(bosses.len(), 1);
         assert!(bosses[0].1.is_empty());
         assert!(!escort.is_empty());
@@ -339,9 +338,9 @@ mod tests {
         sim.world_mut().resource_mut::<BossHistory>().survivor = Some(Health::full(500.0));
         plan_round(&mut sim, 21);
         let carried = begin_battle(&mut sim);
-        assert!(carried.iter().any(|(enemy, _)| enemy.spec.boss));
+        assert!(carried.iter().any(|(enemy, _)| enemy.spec.is_boss()));
         for (enemy, traits) in carried {
-            assert_eq!(traits.has(WaveTrait::Swift), !enemy.spec.boss);
+            assert_eq!(traits.has(WaveTrait::Swift), !enemy.spec.is_boss());
         }
     }
 

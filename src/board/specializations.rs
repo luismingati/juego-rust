@@ -18,7 +18,7 @@ use crate::units::combat::{
     AttackCooldown, CombatStep, DamageScale, Health, LastAttacker, Strike, Swing, are_enemies,
     despawn_dead, in_range,
 };
-use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, guarded_damage};
+use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, guarded_damage, withstood};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
 use crate::units::kills::{EnemyKilled, credit_kills};
 use crate::units::role::Role;
@@ -554,14 +554,14 @@ fn spread_heals(
 fn bane_hits(
     mut strikes: MessageReader<Strike>,
     banes: Query<&RoleBane>,
-    mut targets: Query<(&Role, &mut Health)>,
+    mut targets: Query<(&Role, &mut Health, Option<&DamageGuard>)>,
 ) {
     for strike in strikes.read() {
         let Ok(bane) = banes.get(strike.attacker) else {
             continue;
         };
-        if let Ok((role, mut health)) = targets.get_mut(strike.target) {
-            health.current -= bane_damage(strike.damage, *bane, *role);
+        if let Ok((role, mut health, guard)) = targets.get_mut(strike.target) {
+            health.current -= withstood(bane_damage(strike.damage, *bane, *role), guard);
         }
     }
 }

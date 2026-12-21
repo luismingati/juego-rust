@@ -156,6 +156,7 @@ pub fn horde_wave(count: usize, balance: &WaveBalance) -> WavePlan {
             round: HORDE_ROUND,
             kind: WaveKind::Normal,
             boss_due: 0,
+            boss: None,
             survivor: None,
         },
         faction: Faction::Red,

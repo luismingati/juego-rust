@@ -124,9 +124,9 @@ A run termina quando começa a ficar boa.
 - **Calendário**
   - Uma função pura diz o que é cada rodada, a partir da rodada, do Chefe vivo e da rodada em que o último caiu.
   - Até a 14, nada muda: elites em 5 e 10, respiros em 6 e 11, alívio na 14.
-  - O primeiro Chefe vem na 15. Cada próximo vem no primeiro múltiplo de 5 depois da rodada em que o anterior caiu.
+  - O primeiro Chefe vem na 15. Cada próximo vem no primeiro múltiplo de 5 que esteja a pelo menos 3 rodadas da queda do anterior: caiu na 17, vem na 20; caiu na 18 ou 19, vem na 25. Assim sempre há respiro e tempo de aviso.
   - A rodada seguinte à morte de um Chefe é de respiro. Não há elites no Reinado.
-  - O Chefe é sorteado quando passa a ser anunciado, 3 rodadas antes, e não muda mais. Mesma seed, mesmo Chefe.
+  - O Chefe é sorteado quando passa a ser anunciado, 3 rodadas antes, e não muda mais. Se o próximo vem exatamente 3 rodadas depois da queda, o anúncio sai na rodada seguinte a ela. Mesma seed, mesmo Chefe.
 - **Revanche**
   - A vida que sobrou é guardada em valor absoluto quando a Batalha acaba com as tropas caídas.
   - Enquanto o Chefe viver, cada rodada traz a Onda normal da rodada, da Facção Preta, sem escolha, com o Chefe junto.

@@ -116,7 +116,6 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
     let board = world.resource::<Board>();
     let decrees = world.resource::<Decrees>();
     let hand = world.resource::<Hand>();
-    let waves = loadout.crest_rules(balance).waves(&balance.waves);
     let round = world.resource::<RoundState>().round;
     let cap = interest_limit(round, decrees, board, loadout, balance);
     PlanningView {
@@ -133,7 +132,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
             .resource::<WaveSchedule>()
             .plan
             .as_ref()
-            .map(|plan| wave_preview(plan, &waves)),
+            .map(wave_preview),
         interest_goal: balance.rounds.interest_step.saturating_mul(cap),
     }
 }

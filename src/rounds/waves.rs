@@ -1,4 +1,5 @@
 use crate::core::rng::GameRng;
+use crate::rounds::bosses::{Boss, BossBalance};
 use crate::rounds::calendar::CalendarRound;
 use crate::rounds::traits::{PermanentTraits, WaveTraits};
 use crate::units::role::Role;
@@ -85,7 +86,8 @@ pub struct WaveBalance {
     pub boss_round: u32,
     pub boss_interval: u32,
     pub boss_escort_share: f32,
-    pub boss_announce_round: u32,
+    pub boss_notice_rounds: u32,
+    pub boss_rest_rounds: u32,
     pub opening_red_rounds: u32,
     pub warrior: EnemyKindStats,
     pub archer: EnemyKindStats,
@@ -93,10 +95,9 @@ pub struct WaveBalance {
     pub monk: EnemyKindStats,
     pub elite_points_multiplier: f32,
     pub elite_budget_share: f32,
-    pub boss_kind: UnitKind,
     pub boss_points: f32,
     pub elite: EnemyModifiers,
-    pub boss: EnemyModifiers,
+    pub bosses: BossBalance,
     pub health_growth_per_round: f32,
     pub reign_budget_growth: f32,
     pub reign_health_growth: f32,
@@ -129,7 +130,8 @@ impl Default for WaveBalance {
             boss_round: 15,
             boss_interval: 5,
             boss_escort_share: 0.6,
-            boss_announce_round: 13,
+            boss_notice_rounds: 3,
+            boss_rest_rounds: 3,
             opening_red_rounds: 2,
             warrior: EnemyKindStats {
                 points: 2.0,
@@ -149,16 +151,12 @@ impl Default for WaveBalance {
             },
             elite_points_multiplier: 3.0,
             elite_budget_share: 0.5,
-            boss_kind: UnitKind::Lancer,
             boss_points: 40.0,
             elite: EnemyModifiers {
                 health: 4.0,
                 damage: 2.0,
             },
-            boss: EnemyModifiers {
-                health: 25.0,
-                damage: 3.0,
-            },
+            bosses: BossBalance::default(),
             health_growth_per_round: 0.06,
             reign_budget_growth: 1.12,
             reign_health_growth: 1.08,
@@ -258,15 +256,15 @@ impl WaveKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PreviewHighlight {
     Elite,
-    Boss { arrives: u32 },
-    BossReturns { percent: u32 },
+    Boss { boss: Boss, arrives: u32 },
+    BossReturns { boss: Boss, percent: u32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnemySpec {
     pub kind: UnitKind,
     pub elite: bool,
-    pub boss: bool,
+    pub boss: Option<Boss>,
     pub role: Role,
 }
 
@@ -275,7 +273,7 @@ impl EnemySpec {
         Self {
             kind,
             elite: false,
-            boss: false,
+            boss: None,
             role: Role::Common,
         }
     }
@@ -287,12 +285,16 @@ impl EnemySpec {
         }
     }
 
-    pub fn boss(kind: UnitKind) -> Self {
+    pub fn boss(boss: Boss) -> Self {
         Self {
-            boss: true,
-            role: Role::Besieger,
-            ..Self::regular(kind)
+            boss: Some(boss),
+            role: boss.role(),
+            ..Self::regular(boss.kind())
         }
+    }
+
+    pub fn is_boss(&self) -> bool {
+        self.boss.is_some()
     }
 
     pub fn with_role(self, role: Role) -> Self {
@@ -300,11 +302,7 @@ impl EnemySpec {
     }
 
     pub fn without_role(self) -> Self {
-        if self.boss {
-            Self::boss(self.kind)
-        } else {
-            self.with_role(Role::Common)
-        }
+        self.boss.map_or(self.with_role(Role::Common), Self::boss)
     }
 }
 
@@ -381,7 +379,7 @@ pub fn available_kinds(round: u32, balance: &WaveBalance) -> Vec<UnitKind> {
 }
 
 pub fn enemy_points(spec: EnemySpec, balance: &WaveBalance) -> f32 {
-    if spec.boss {
+    if spec.is_boss() {
         return balance.boss_points;
     }
     let base = balance.kind_stats(spec.kind).points;
@@ -490,7 +488,11 @@ pub fn extra_unit_count(bought: usize, unit_multiplier: f32) -> usize {
 }
 
 fn add_extra_units(units: &mut Vec<EnemySpec>, unit_multiplier: f32, rng: &mut GameRng) {
-    let regulars: Vec<EnemySpec> = units.iter().copied().filter(|spec| !spec.boss).collect();
+    let regulars: Vec<EnemySpec> = units
+        .iter()
+        .copied()
+        .filter(|spec| !spec.is_boss())
+        .collect();
     if regulars.is_empty() {
         return;
     }
@@ -512,7 +514,7 @@ fn budget_that_fills_the_cap(balance: &WaveBalance) -> f32 {
 }
 
 pub fn fit_to_cap(units: Vec<EnemySpec>, cap: usize) -> Vec<EnemySpec> {
-    let (mut kept, escort): (Vec<_>, Vec<_>) = units.iter().partition(|spec| spec.boss);
+    let (mut kept, escort): (Vec<_>, Vec<_>) = units.iter().partition(|spec| spec.is_boss());
     let room = cap.saturating_sub(kept.len());
     if escort.len() <= room {
         return units;
@@ -537,15 +539,15 @@ pub fn draw_roles(units: &[EnemySpec], shares: RoleShares, rng: &mut GameRng) ->
     let mut roles: Vec<Role> = units
         .iter()
         .map(|spec| {
-            if spec.boss {
-                Role::Besieger
+            if spec.is_boss() {
+                spec.role
             } else {
                 Role::Common
             }
         })
         .collect();
     let mut candidates: Vec<usize> = (0..units.len())
-        .filter(|index| !units[*index].boss && takes_a_role(&units[*index]))
+        .filter(|index| !units[*index].is_boss() && takes_a_role(&units[*index]))
         .collect();
     let quota = |share: f32| (candidates.len() as f32 * share.clamp(0.0, 1.0)).round() as usize;
     let quotas = [
@@ -580,9 +582,8 @@ pub fn plan_wave_for(
 ) -> WavePlan {
     let CalendarRound { round, kind, .. } = calendar;
     let mut units = Vec::new();
-    if kind.brings_a_boss() {
-        units.push(EnemySpec::boss(balance.boss_kind));
-    }
+    let boss = calendar.boss.filter(|_| kind.brings_a_boss());
+    units.extend(boss.map(EnemySpec::boss));
     let boss_points = points_of(&units, balance);
     let budget = round_budget(round, kind, balance);
     let spent = budget.min(budget_that_fills_the_cap(balance));
@@ -612,8 +613,8 @@ pub fn enemy_health_multiplier(round: u32, balance: &WaveBalance) -> f32 {
 }
 
 pub fn enemy_modifiers(spec: EnemySpec, round: u32, balance: &WaveBalance) -> EnemyModifiers {
-    let rank = if spec.boss {
-        balance.boss
+    let rank = if let Some(boss) = spec.boss {
+        balance.bosses.modifiers(boss)
     } else if spec.elite {
         balance.elite
     } else {
@@ -629,35 +630,22 @@ pub fn gold_for_kill(points: f32, balance: &WaveBalance) -> u32 {
     (points * balance.gold_per_point).round().max(1.0) as u32
 }
 
-pub fn preview_highlight(
-    calendar: CalendarRound,
-    balance: &WaveBalance,
-) -> Option<PreviewHighlight> {
-    let CalendarRound {
-        round,
-        kind,
-        boss_due,
-        survivor,
-    } = calendar;
-    if let Some(health) = survivor {
-        return Some(PreviewHighlight::BossReturns {
+pub fn preview_highlight(calendar: CalendarRound) -> Option<PreviewHighlight> {
+    match (calendar.boss, calendar.survivor) {
+        (Some(boss), Some(health)) => Some(PreviewHighlight::BossReturns {
+            boss,
             percent: ((health.fraction() * 100.0).round() as u32).max(1),
-        });
-    }
-    let notice = balance
-        .boss_round
-        .saturating_sub(balance.boss_announce_round);
-    if (boss_due.saturating_sub(notice)..=boss_due).contains(&round) {
-        Some(PreviewHighlight::Boss { arrives: boss_due })
-    } else if kind == WaveKind::Elite {
-        Some(PreviewHighlight::Elite)
-    } else {
-        None
+        }),
+        (Some(boss), None) => Some(PreviewHighlight::Boss {
+            boss,
+            arrives: calendar.boss_due,
+        }),
+        (None, _) => (calendar.kind == WaveKind::Elite).then_some(PreviewHighlight::Elite),
     }
 }
 
 pub fn enemy_faction(spec: EnemySpec, wave_faction: Faction) -> Faction {
-    if spec.elite || spec.boss {
+    if spec.elite || spec.is_boss() {
         Faction::Black
     } else {
         wave_faction
@@ -700,10 +688,10 @@ fn preview_order(spec: &EnemySpec) -> (bool, bool, usize) {
         .iter()
         .position(|kind| *kind == spec.kind)
         .unwrap_or(ENEMY_KINDS.len());
-    (!spec.boss, !spec.elite, kind)
+    (!spec.is_boss(), !spec.elite, kind)
 }
 
-pub fn wave_preview(plan: &WavePlan, balance: &WaveBalance) -> WavePreview {
+pub fn wave_preview(plan: &WavePlan) -> WavePreview {
     let mut entries: Vec<PreviewEntry> = Vec::new();
     for spec in plan.units().map(|spec| spec.without_role()) {
         match entries.iter_mut().find(|entry| entry.spec == spec) {
@@ -716,7 +704,7 @@ pub fn wave_preview(plan: &WavePlan, balance: &WaveBalance) -> WavePreview {
         round: plan.calendar.round,
         faction: plan.faction,
         entries,
-        highlight: preview_highlight(plan.calendar, balance),
+        highlight: preview_highlight(plan.calendar),
         empowerment: plan.empowerment,
         traits: plan.traits,
     }
@@ -731,7 +719,9 @@ mod tests {
     const LAST_ROUND: u32 = 15;
 
     fn first_act(round: u32, balance: &WaveBalance) -> CalendarRound {
-        calendar(round, &BossHistory::default(), balance)
+        let mut bosses = BossHistory::default();
+        bosses.announce(round, balance, &mut GameRng::seeded(1));
+        calendar(round, &bosses, balance)
     }
 
     fn wave_kind(round: u32, balance: &WaveBalance) -> WaveKind {
@@ -747,7 +737,7 @@ mod tests {
     }
 
     fn preview_highlight(round: u32, balance: &WaveBalance) -> Option<PreviewHighlight> {
-        super::preview_highlight(first_act(round, balance), balance)
+        super::preview_highlight(first_act(round, balance))
     }
 
     fn plan_wave(round: u32, balance: &WaveBalance, rng: &mut GameRng) -> WavePlan {
@@ -766,6 +756,7 @@ mod tests {
     fn after_the_fall(fall: u32, round: u32) -> CalendarRound {
         let mut bosses = BossHistory::default();
         bosses.record_fall(fall);
+        bosses.announce(round, &balance(), &mut GameRng::seeded(1));
         calendar(round, &bosses, &balance())
     }
 
@@ -872,27 +863,31 @@ mod tests {
             assert!(!entry.kind.has_fixed_faction());
             let wave = super::plan_wave(entry, &b, &mut GameRng::seeded(2));
             assert_ne!(wave.faction, Faction::Black);
-            assert!(wave.units().all(|spec| !spec.elite && !spec.boss));
+            assert!(wave.units().all(|spec| !spec.elite && !spec.is_boss()));
         }
         let boss = super::plan_wave(after_the_fall(15, 20), &b, &mut GameRng::seeded(2));
         assert_eq!(boss.faction, Faction::Black);
-        assert_eq!(boss.units().filter(|spec| spec.boss).count(), 1);
+        assert_eq!(boss.units().filter(|spec| spec.is_boss()).count(), 1);
     }
 
     #[test]
     fn a_rematch_is_the_full_black_wave_of_the_round_plus_the_boss() {
         let b = balance();
         let alive = BossHistory {
+            current: Some(Boss::Guardian),
             survivor: Some(Health::full(500.0)),
             ..BossHistory::default()
         };
         let entry = calendar(17, &alive, &b);
         let wave = super::plan_wave(entry, &b, &mut GameRng::seeded(2));
         assert_eq!(wave.faction, Faction::Black);
-        assert_eq!(wave.units().filter(|spec| spec.boss).count(), 1);
+        assert_eq!(wave.units().filter(|spec| spec.is_boss()).count(), 1);
         assert_eq!(
-            wave_preview(&wave, &b).highlight,
-            Some(PreviewHighlight::BossReturns { percent: 100 })
+            wave_preview(&wave).highlight,
+            Some(PreviewHighlight::BossReturns {
+                boss: Boss::Guardian,
+                percent: 100
+            })
         );
         let budget = super::round_budget(17, WaveKind::Normal, &b);
         let escort = wave.total_points - b.boss_points;
@@ -904,6 +899,7 @@ mod tests {
         let b = balance();
         for (current, percent) in [(500.0, 50), (124.0, 12), (0.5, 1)] {
             let wounded = BossHistory {
+                current: Some(Boss::Conqueror),
                 survivor: Some(Health {
                     current,
                     max: 1000.0,
@@ -911,8 +907,11 @@ mod tests {
                 ..BossHistory::default()
             };
             assert_eq!(
-                super::preview_highlight(calendar(18, &wounded, &b), &b),
-                Some(PreviewHighlight::BossReturns { percent }),
+                super::preview_highlight(calendar(18, &wounded, &b)),
+                Some(PreviewHighlight::BossReturns {
+                    boss: Boss::Conqueror,
+                    percent
+                }),
                 "{current}"
             );
         }
@@ -1049,15 +1048,15 @@ mod tests {
             for seed in 0..5 {
                 let plain = plan_wave(round, &base, &mut GameRng::seeded(seed));
                 let crowded = plan_wave(round, &more, &mut GameRng::seeded(seed));
-                let regulars = plain.units().filter(|s| !s.boss).count();
+                let regulars = plain.units().filter(|s| !s.is_boss()).count();
                 assert_eq!(
                     crowded.unit_count(),
                     plain.unit_count() + extra_unit_count(regulars, 1.25),
                     "round {round}"
                 );
                 assert_eq!(
-                    crowded.units().filter(|s| s.boss).count(),
-                    plain.units().filter(|s| s.boss).count()
+                    crowded.units().filter(|s| s.is_boss()).count(),
+                    plain.units().filter(|s| s.is_boss()).count()
                 );
                 for spec in crowded.units() {
                     assert!(
@@ -1075,6 +1074,7 @@ mod tests {
             round,
             kind,
             boss_due: round,
+            boss: kind.brings_a_boss().then_some(Boss::Guardian),
             survivor: None,
         };
         super::plan_wave_for(entry, faction, balance, &mut GameRng::seeded(round as u64))
@@ -1100,7 +1100,7 @@ mod tests {
                     let wave = reign_wave(round, kind, faction, &b);
                     assert!(wave.unit_count() <= 250, "round {round}, {faction:?}");
                     assert_eq!(
-                        wave.units().filter(|spec| spec.boss).count(),
+                        wave.units().filter(|spec| spec.is_boss()).count(),
                         usize::from(kind.brings_a_boss())
                     );
                 }
@@ -1214,10 +1214,10 @@ mod tests {
         let wave = plan(15, 7);
         assert_eq!(wave.calendar.kind, WaveKind::Boss);
         assert_eq!(wave.faction, Faction::Black);
-        let bosses: Vec<&EnemySpec> = wave.units().filter(|s| s.boss).collect();
+        let bosses: Vec<&EnemySpec> = wave.units().filter(|s| s.is_boss()).collect();
         assert_eq!(bosses.len(), 1);
-        assert_eq!(bosses[0].kind, UnitKind::Lancer);
-        assert!(wave.enemies[0].boss);
+        assert_eq!(bosses[0].boss, wave.calendar.boss);
+        assert!(wave.enemies[0].is_boss());
         let escort_points = wave.total_points - b.boss_points;
         let escort_budget = round_budget(14, &b) * 0.6;
         assert!(escort_points <= escort_budget + 1e-3);
@@ -1228,15 +1228,17 @@ mod tests {
     #[test]
     fn boss_is_much_stronger() {
         let b = balance();
-        let mods = enemy_modifiers(EnemySpec::boss(UnitKind::Lancer), 15, &b);
-        assert!(mods.health > b.elite.health * 2.0);
-        assert!(mods.damage > b.elite.damage);
+        for boss in Boss::ALL {
+            let mods = enemy_modifiers(EnemySpec::boss(boss), 15, &b);
+            assert!(mods.health > b.elite.health * 2.0);
+            assert!(mods.damage > b.elite.damage);
+        }
     }
 
     #[test]
     fn no_boss_outside_the_final_round() {
         for round in 1..LAST_ROUND {
-            assert!(!plan(round, 5).units().any(|s| s.boss));
+            assert!(!plan(round, 5).units().any(|s| s.is_boss()));
         }
     }
 
@@ -1263,18 +1265,18 @@ mod tests {
         let b = balance();
         assert_eq!(preview_highlight(5, &b), Some(PreviewHighlight::Elite));
         assert_eq!(preview_highlight(10, &b), Some(PreviewHighlight::Elite));
-        assert_eq!(preview_highlight(12, &b), None);
-        for round in 13..=15 {
-            assert_eq!(
-                preview_highlight(round, &b),
-                Some(PreviewHighlight::Boss { arrives: 15 })
-            );
+        let arrival = |highlight| match highlight {
+            Some(PreviewHighlight::Boss { arrives, .. }) => Some(arrives),
+            _ => None,
+        };
+        assert_eq!(preview_highlight(11, &b), None);
+        for round in 12..=15 {
+            assert_eq!(arrival(preview_highlight(round, &b)), Some(15));
         }
-        let reign = |round| super::preview_highlight(after_the_fall(15, round), &b);
+        let reign = |round| super::preview_highlight(after_the_fall(15, round));
         assert_eq!(reign(16), None);
-        assert_eq!(reign(17), None);
-        for round in 18..=20 {
-            assert_eq!(reign(round), Some(PreviewHighlight::Boss { arrives: 20 }));
+        for round in 17..=20 {
+            assert_eq!(arrival(reign(round)), Some(20));
         }
         assert_eq!(preview_highlight(1, &b), None);
     }
@@ -1291,7 +1293,7 @@ mod tests {
             Faction::Black
         );
         assert_eq!(
-            enemy_faction(EnemySpec::boss(UnitKind::Lancer), Faction::Yellow),
+            enemy_faction(EnemySpec::boss(Boss::Conqueror), Faction::Yellow),
             Faction::Black
         );
     }
@@ -1301,7 +1303,7 @@ mod tests {
         let b = balance();
         for round in 1..=LAST_ROUND {
             let wave = plan(round, 9);
-            let preview = wave_preview(&wave, &b);
+            let preview = wave_preview(&wave);
             assert_eq!(preview.unit_count(), wave.unit_count());
             assert_eq!(preview.faction, wave.faction);
             for spec in wave.units() {
@@ -1319,7 +1321,10 @@ mod tests {
         let (mut picked, mut total) = (0, 0);
         for seed in 0..40 {
             let wave = plan_wave_for(round, faction, &balance(), &mut GameRng::seeded(seed));
-            for spec in wave.units().filter(|s| !s.boss && s.kind != UnitKind::Monk) {
+            for spec in wave
+                .units()
+                .filter(|s| !s.is_boss() && s.kind != UnitKind::Monk)
+            {
                 total += 1;
                 picked += usize::from(spec.role == role);
             }
@@ -1367,10 +1372,10 @@ mod tests {
     fn boss_is_always_a_besieger() {
         for seed in 0..10 {
             let wave = plan(15, seed);
-            let boss = wave.units().find(|s| s.boss).unwrap();
+            let boss = wave.units().find(|s| s.is_boss()).unwrap();
             assert_eq!(boss.role, Role::Besieger);
         }
-        let units = [EnemySpec::boss(UnitKind::Lancer)];
+        let units = [EnemySpec::boss(Boss::Conqueror)];
         let roles = draw_roles(&units, RoleShares::COMMON_ONLY, &mut GameRng::seeded(1));
         assert_eq!(roles, vec![Role::Besieger]);
     }
@@ -1405,7 +1410,7 @@ mod tests {
         let b = balance();
         let wave = plan_wave_for(9, Faction::Purple, &b, &mut GameRng::seeded(4));
         assert!(wave.units().any(|s| s.role == Role::Besieger));
-        let preview = wave_preview(&wave, &b);
+        let preview = wave_preview(&wave);
         let looks: Vec<EnemySpec> = preview.entries.iter().map(|e| e.spec).collect();
         let mut unique = looks.clone();
         unique.dedup();
@@ -1415,11 +1420,10 @@ mod tests {
 
     #[test]
     fn preview_puts_boss_then_elites_first() {
-        let b = balance();
-        let preview = wave_preview(&plan(15, 2), &b);
-        assert!(preview.entries[0].spec.boss);
+        let preview = wave_preview(&plan(15, 2));
+        assert!(preview.entries[0].spec.is_boss());
         assert_eq!(preview.entries[0].count, 1);
-        let elite = wave_preview(&plan(10, 2), &b);
+        let elite = wave_preview(&plan(10, 2));
         assert!(elite.entries[0].spec.elite);
         assert_eq!(elite.highlight, Some(PreviewHighlight::Elite));
     }

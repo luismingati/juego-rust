@@ -9,6 +9,7 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::{PlanningStarted, RunPhase};
 use crate::units::combat::Health;
+use crate::units::damage_guard::{DamageGuard, withstood};
 use crate::units::kills::{Blow, KillClaim, kill_credit, slain};
 use crate::units::shield::Shield;
 use crate::units::troops::TroopHealing;
@@ -177,6 +178,7 @@ type PowerTargets<'w, 's> = Query<
         &'static Team,
         &'static Transform,
         &'static mut Health,
+        Option<&'static DamageGuard>,
     ),
     With<Unit>,
 >;
@@ -290,10 +292,10 @@ fn damage_enemies_in_area(
     radius: f32,
     damage: f32,
 ) {
-    for (entity, team, transform, mut health) in units.iter_mut() {
+    for (entity, team, transform, mut health, guard) in units.iter_mut() {
         if *team == Team::Enemy && in_area(center, radius, transform.translation.truncate()) {
             let before = *health;
-            health.current -= damage;
+            health.current -= withstood(damage, guard);
             if slain(before, *health) {
                 commands
                     .entity(entity)
@@ -310,7 +312,7 @@ fn heal_allies_in_area(
     healing: &TroopHealing,
     shields: &mut Query<&mut Shield>,
 ) {
-    for (entity, team, transform, mut health) in units.iter_mut() {
+    for (entity, team, transform, mut health, _) in units.iter_mut() {
         let inside = in_area(center, values.secondary, transform.translation.truncate());
         let Ok(mut shield) = shields.get_mut(entity) else {
             continue;

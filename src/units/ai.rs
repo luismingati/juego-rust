@@ -7,6 +7,7 @@ use crate::core::grid::{Grid, Regions, footprint_rect};
 use crate::game::GameSet;
 use crate::units::battle_cry::{FormationStep, battle_unleashed};
 use crate::units::combat::{Health, Target, are_enemies, in_range};
+use crate::units::flight::Fleeing;
 use crate::units::role::Role;
 use crate::units::runner::{Flank, RunnerHunter};
 use crate::units::siege::{Breach, Errand, March, Siege, Structure};
@@ -265,7 +266,7 @@ pub fn think(
     grid: Res<Grid>,
     spatial: Res<SpatialGrid>,
     regions: Res<Regions>,
-    mut brains: Query<Brain>,
+    mut brains: Query<Brain, Without<Fleeing>>,
     foes: Query<Foe, With<Unit>>,
     buildings: Query<(Entity, &Building, &Footprint, &Health)>,
 ) {

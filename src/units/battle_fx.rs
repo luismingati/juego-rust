@@ -360,7 +360,7 @@ fn shake_on_boss_blows(
     let boss_swung = swings.read().any(|swing| {
         enemies
             .get(swing.attacker)
-            .is_ok_and(|enemy| enemy.spec.boss)
+            .is_ok_and(|enemy| enemy.spec.is_boss())
     });
     if boss_swung {
         shake.add(BOSS_BLOW_SHAKE);

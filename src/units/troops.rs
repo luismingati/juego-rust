@@ -12,6 +12,7 @@ use crate::units::combat::{
     AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Strike, Swing, are_enemies,
     attack_style, in_range,
 };
+use crate::units::flight::Fleeing;
 use crate::units::fx_budget::{HEAL_PRIORITY, ImpactFx, admit_impacts};
 use crate::units::shield::{Shield, mended, takes_healing};
 use crate::units::side::Side;
@@ -321,7 +322,7 @@ fn guide_monks(
     balance: Res<Balance>,
     spatial: Res<SpatialGrid>,
     regions: Res<Regions>,
-    monks: Query<MonkBrain>,
+    monks: Query<MonkBrain, Without<Fleeing>>,
     units: Query<(&UnitKind, &Health, &Shield), With<Unit>>,
     healing: Res<TroopHealing>,
 ) {

@@ -540,7 +540,9 @@ mod tests {
             crate::units::Faction::Black,
             crate::rounds::traits::WaveTraits::NONE,
             15,
-            &[crate::rounds::waves::EnemySpec::boss(UnitKind::Lancer)],
+            &[crate::rounds::waves::EnemySpec::boss(
+                crate::rounds::bosses::Boss::Conqueror,
+            )],
         );
         sim.world_mut().flush();
         let boss = spawned.enemies[0].0;

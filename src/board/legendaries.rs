@@ -9,6 +9,7 @@ use crate::units::combat::{
     AttackStyle, CombatStep, Health, LastAttacker, Strike, Swing, are_enemies, attack_style,
     in_range,
 };
+use crate::units::damage_guard::{DamageGuard, withstood};
 use crate::units::troops::Projectile;
 use crate::units::{Faction, Team, Unit};
 
@@ -157,7 +158,7 @@ fn reflect_hits(
     mut commands: Commands,
     mut strikes: MessageReader<Strike>,
     thorns: Query<&Thorns>,
-    mut attackers: Query<&mut Health, With<Unit>>,
+    mut attackers: Query<(&mut Health, Option<&DamageGuard>), With<Unit>>,
 ) {
     for strike in strikes.read() {
         let Ok(thorns) = thorns.get(strike.target) else {
@@ -166,8 +167,8 @@ fn reflect_hits(
         if strike.attacker == strike.target {
             continue;
         }
-        if let Ok(mut health) = attackers.get_mut(strike.attacker) {
-            let damage = reflected(strike.damage, thorns.0);
+        if let Ok((mut health, guard)) = attackers.get_mut(strike.attacker) {
+            let damage = withstood(reflected(strike.damage, thorns.0), guard);
             if reflection_kills(*health, damage) {
                 commands
                     .entity(strike.attacker)
