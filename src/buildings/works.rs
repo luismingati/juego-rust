@@ -7,6 +7,7 @@ use crate::board::specializations::TowerRank;
 use crate::buildings::tower::{TowerGun, tower_center};
 use crate::buildings::{Building, BuildingKind, founding_castle_health};
 use crate::cards::decree_choice::PlanningOrders;
+use crate::cards::reserve::Reserve;
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::game::GameSet;
@@ -34,15 +35,24 @@ impl Plugin for WorksPlugin {
 pub enum Work {
     Walls,
     Keep,
+    SecondReserve,
+    WiderCourt,
 }
 
 impl Work {
-    pub const ALL: [Self; 2] = [Self::Walls, Self::Keep];
+    pub const ALL: [Self; 4] = [
+        Self::Walls,
+        Self::Keep,
+        Self::SecondReserve,
+        Self::WiderCourt,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Walls => "Muralhas reforçadas",
             Self::Keep => "Torreão",
+            Self::SecondReserve => "Segunda Reserva",
+            Self::WiderCourt => "Corte ampliada",
         }
     }
 }
@@ -64,6 +74,10 @@ impl Works {
         self.count(work) > 0
     }
 
+    pub fn court_cards(&self, balance: &WorkBalance) -> usize {
+        (self.count(Work::WiderCourt) * balance.court_cards) as usize
+    }
+
     fn add(&mut self, work: Work) {
         *self.bought.entry(work).or_default() += 1;
     }
@@ -76,11 +90,24 @@ pub struct WorkTerms {
     pub limit: Option<u32>,
 }
 
+impl WorkTerms {
+    pub const fn once(price: u32) -> Self {
+        Self {
+            base_price: price,
+            price_step: 0,
+            limit: Some(1),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorkBalance {
     pub walls: WorkTerms,
     pub walls_health_share: f32,
     pub keep: WorkTerms,
+    pub second_reserve: WorkTerms,
+    pub wider_court: WorkTerms,
+    pub court_cards: u32,
 }
 
 impl Default for WorkBalance {
@@ -97,6 +124,9 @@ impl Default for WorkBalance {
                 price_step: 60,
                 limit: None,
             },
+            second_reserve: WorkTerms::once(150),
+            wider_court: WorkTerms::once(250),
+            court_cards: 1,
         }
     }
 }
@@ -106,6 +136,8 @@ impl WorkBalance {
         match work {
             Work::Walls => self.walls,
             Work::Keep => self.keep,
+            Work::SecondReserve => self.second_reserve,
+            Work::WiderCourt => self.wider_court,
         }
     }
 }
@@ -155,6 +187,11 @@ pub fn work_gain(work: Work, bought: u32, balance: &Balance, loadout: &RunLoadou
             walls_bonus(balance, loadout).round() as u32
         ),
         Work::Keep => format!("O castelo atira como uma Torre de nível {}", bought + 1),
+        Work::SecondReserve => "Guarda mais 1 carta entre os dias".to_string(),
+        Work::WiderCourt => format!(
+            "+{} carta por Mão, a partir da próxima",
+            balance.works.court_cards
+        ),
     }
 }
 
@@ -177,6 +214,7 @@ fn buy_works(
     mut requests: PlanningOrders<BuyWork>,
     mut works: ResMut<Works>,
     mut treasury: ResMut<Treasury>,
+    mut reserve: ResMut<Reserve>,
     mut buildings: Query<(Entity, &Building, &Footprint, &mut Health)>,
 ) {
     for &BuyWork(work) in requests.read() {
@@ -203,6 +241,8 @@ fn buy_works(
                     keep_rank(works.count(work), &balance),
                 ));
             }
+            Work::SecondReserve => reserve.open_space(),
+            Work::WiderCourt => {}
         }
     }
 }
@@ -212,6 +252,7 @@ mod tests {
     use super::*;
     use crate::board::Board;
     use crate::cards::decrees::{Decree, Decrees};
+    use crate::cards::hand::{Hand, RerollHand};
     use crate::core::sim::Sim;
     use crate::game::Scenario;
     use crate::meta::relics::RelicId;
@@ -326,6 +367,55 @@ mod tests {
         start_battle(&mut sim);
         buy(&mut sim, Work::Walls);
         assert_eq!(sim.resource::<Works>(), Works::default());
+    }
+
+    #[test]
+    fn the_second_reserve_and_the_wider_court_are_sold_only_once() {
+        for (work, price) in [(Work::SecondReserve, 150), (Work::WiderCourt, 250)] {
+            let mut sim = planning(price - 1);
+            buy(&mut sim, work);
+            assert!(!sim.resource::<Works>().has(work));
+            sim.world_mut().resource_mut::<Treasury>().gold = 1_000;
+            buy(&mut sim, work);
+            buy(&mut sim, work);
+            assert_eq!(gold(&sim), 1_000 - price);
+            assert_eq!(sim.resource::<Works>().count(work), 1);
+        }
+    }
+
+    fn dealt(sim: &Sim) -> usize {
+        sim.resource::<Hand>().cards().count()
+    }
+
+    #[test]
+    fn the_wider_court_adds_a_card_from_the_next_hand_on_and_stacks_with_the_chalice() {
+        for (relics, plain) in [(vec![], 3), (vec![RelicId::GoldenChalice], 4)] {
+            let mut sim = Sim::at_council();
+            sim.step();
+            sim.world_mut().insert_resource(RunLoadout {
+                relics,
+                ..default()
+            });
+            sim.world_mut()
+                .run_schedule(crate::rounds::restart::RunSetup);
+            sim.start_rounds();
+            sim.world_mut().resource_mut::<Treasury>().gold = 1_000;
+            buy(&mut sim, Work::WiderCourt);
+            assert_eq!(dealt(&sim), plain);
+            sim.world_mut().write_message(RerollHand);
+            sim.step();
+            sim.step();
+            assert_eq!(dealt(&sim), plain + 1);
+            sim.world_mut()
+                .run_system_cached(crate::cards::hand::deal_new_hand)
+                .unwrap();
+            assert_eq!(dealt(&sim), plain + 1);
+            sim.world_mut().write_message(RestartRun);
+            sim.step();
+            sim.begin_run();
+            assert!(sim.resource::<RunLoadout>().relics.is_empty());
+            assert_eq!(dealt(&sim), 3);
+        }
     }
 
     #[test]

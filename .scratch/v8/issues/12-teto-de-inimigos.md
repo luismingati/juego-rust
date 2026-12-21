@@ -32,5 +32,7 @@
 | Depois, 250 reforçados | 57,6 · 50,7 · 59,2 · 59,9 · 50,1 | 55,5 | 67,2 e 63,8 bilhões |
 
 - Em janela, 2 execuções de cada: 56,3 e 58,2 antes; 56,2 e 56,3 depois.
-- Carga da máquina (`uptime`, 1 min) entre 18 e 25 em 8 núcleos, por causa dos outros agentes. Nessas condições o FPS não mostra diferença: a variação entre execuções é maior que ela. As instruções, que quase não dependem da carga, caíram cerca de 21% no processo inteiro. Vale repetir o FPS com a máquina livre (o 06 da v6 registrou de 290 a 410 fps fora da janela).
+- Carga da máquina (`uptime`, 1 min) entre 18 e 25 em 8 núcleos nessas execuções, por causa dos outros agentes. Mais tarde, com carga entre 8 e 13: 51,9 e 58,3 antes; 60,0 e 47,8 depois.
+- O FPS não mostra ganho: a variação entre execuções é maior que a diferença. Como a média nunca passa de 60 nem com a carga menor (o 06 da v6 registrou de 290 a 410 fps fora da janela), parece haver um limite de quadros do sistema nesta sessão, não confirmado. Vale repetir com a máquina livre e a tela ativa.
+- As instruções, que quase não dependem da carga, caíram cerca de 21% no processo inteiro.
 - O binário "depois" já incluía o ticket 02.

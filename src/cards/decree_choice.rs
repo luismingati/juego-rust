@@ -379,7 +379,7 @@ mod tests {
 
     fn deal(sim: &mut Sim, hand: &[CardId], reserve: Option<CardId>) {
         *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(hand.to_vec());
-        *sim.world_mut().resource_mut::<Reserve>() = Reserve(reserve);
+        *sim.world_mut().resource_mut::<Reserve>() = Reserve::holding(&[reserve]);
     }
 
     type Order = (Option<CardId>, Box<dyn Fn(&mut Sim)>);
@@ -409,16 +409,32 @@ mod tests {
             (None, Box::new(|sim| order(sim, RerollHand))),
             (
                 None,
-                Box::new(|sim| order(sim, StashCard { slot_in_hand: 0 })),
+                Box::new(|sim| {
+                    order(
+                        sim,
+                        StashCard {
+                            slot_in_hand: 0,
+                            space: 0,
+                        },
+                    )
+                }),
             ),
             (
                 Some(CardId::Tower),
-                Box::new(move |sim| order(sim, PlayReserved { lot })),
+                Box::new(move |sim| order(sim, PlayReserved { space: 0, lot })),
             ),
             (None, Box::new(move |sim| order(sim, replace))),
             (
                 Some(CardId::Explosion),
-                Box::new(|sim| order(sim, ReplacePowerWithReserved { discard: 1 })),
+                Box::new(|sim| {
+                    order(
+                        sim,
+                        ReplacePowerWithReserved {
+                            space: 0,
+                            discard: 1,
+                        },
+                    )
+                }),
             ),
             (None, Box::new(move |sim| order(sim, moving))),
         ]
