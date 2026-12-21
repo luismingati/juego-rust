@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+use crate::board::doctrines::{APEX_LEVEL, DOCTRINE_LEVEL, Doctrine};
 use crate::bot::policy::Policy;
 use crate::buildings::works::Work;
 use crate::cards::CardId;
@@ -54,6 +55,14 @@ pub struct RoundRecord {
     pub exhausted: bool,
 }
 
+pub const MILESTONE_LEVELS: [u8; 2] = [DOCTRINE_LEVEL, APEX_LEVEL];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DoctrinePick {
+    pub doctrine: Doctrine,
+    pub offered: [Doctrine; 2],
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunRecord {
     pub policy: Policy,
@@ -66,6 +75,8 @@ pub struct RunRecord {
     pub offered: Vec<CardId>,
     pub played: Vec<CardId>,
     pub purchases: Vec<Purchase>,
+    pub doctrines: Vec<DoctrinePick>,
+    pub milestones: [u32; MILESTONE_LEVELS.len()],
 }
 
 impl RunRecord {
@@ -169,6 +180,23 @@ pub struct PurchaseTally {
     pub runs: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DoctrineTally {
+    pub doctrine: Doctrine,
+    pub offered: u32,
+    pub picked: u32,
+    pub runs: u32,
+    pub victories: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MilestoneTally {
+    pub level: u8,
+    pub constructions: u32,
+    pub runs: u32,
+    pub victories: u32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PolicyReport {
     pub policy: Policy,
@@ -188,6 +216,8 @@ pub struct PolicyReport {
     pub purchases: Vec<PurchaseTally>,
     pub rounds: Vec<RoundAverage>,
     pub cards: Vec<CardRate>,
+    pub doctrines: Vec<DoctrineTally>,
+    pub milestones: Vec<MilestoneTally>,
 }
 
 impl PolicyReport {
@@ -265,6 +295,8 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
             .collect(),
         rounds: round_averages(runs),
         cards: card_rates(runs),
+        doctrines: doctrine_tallies(runs),
+        milestones: milestone_tallies(runs),
     }
 }
 
@@ -365,6 +397,64 @@ fn purchase_tally(purchase: Purchase, runs: &[RunRecord]) -> PurchaseTally {
         total: runs.iter().map(bought).sum::<usize>() as u32,
         runs: runs.iter().filter(|run| bought(run) > 0).count() as u32,
     }
+}
+
+fn victories_among<'a>(runs: impl Iterator<Item = &'a RunRecord>) -> (u32, u32) {
+    runs.fold((0, 0), |(count, won), run| {
+        (count + 1, won + u32::from(run.victory.is_some()))
+    })
+}
+
+fn doctrine_tallies(runs: &[RunRecord]) -> Vec<DoctrineTally> {
+    let mut tallies: BTreeMap<Doctrine, DoctrineTally> = BTreeMap::new();
+    let mut tally_of = |doctrine: Doctrine, picked: bool| {
+        let tally = tallies.entry(doctrine).or_insert(DoctrineTally {
+            doctrine,
+            offered: 0,
+            picked: 0,
+            runs: 0,
+            victories: 0,
+        });
+        tally.offered += 1;
+        tally.picked += u32::from(picked);
+    };
+    for pick in runs.iter().flat_map(|run| &run.doctrines) {
+        for doctrine in pick.offered {
+            tally_of(doctrine, doctrine == pick.doctrine);
+        }
+    }
+    tallies
+        .into_values()
+        .map(|tally| {
+            let (runs, victories) = victories_among(runs.iter().filter(|run| {
+                run.doctrines
+                    .iter()
+                    .any(|pick| pick.doctrine == tally.doctrine)
+            }));
+            DoctrineTally {
+                runs,
+                victories,
+                ..tally
+            }
+        })
+        .collect()
+}
+
+fn milestone_tallies(runs: &[RunRecord]) -> Vec<MilestoneTally> {
+    MILESTONE_LEVELS
+        .into_iter()
+        .enumerate()
+        .map(|(index, level)| {
+            let (reached, victories) =
+                victories_among(runs.iter().filter(|run| run.milestones[index] > 0));
+            MilestoneTally {
+                level,
+                constructions: runs.iter().map(|run| run.milestones[index]).sum(),
+                runs: reached,
+                victories,
+            }
+        })
+        .collect()
 }
 
 fn round_averages(runs: &[RunRecord]) -> Vec<RoundAverage> {
@@ -506,6 +596,43 @@ fn render_purchases(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn render_milestones(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nConstruções que chegaram ao nível (total, média por run, runs, % das runs, vitórias dessas runs):"
+    );
+    for tally in &report.milestones {
+        let _ = writeln!(
+            text,
+            "  nível {:<18} {:>6} {:>6.2} {:>5} {:>5.1}% {:>5.1}%",
+            tally.level,
+            tally.constructions,
+            ratio(tally.constructions, report.runs),
+            tally.runs,
+            ratio(tally.runs, report.runs) * 100.0,
+            ratio(tally.victories, tally.runs) * 100.0
+        );
+    }
+}
+
+fn render_doctrines(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nDoutrinas (escolhida/oferecida, taxa de escolha, runs que escolheram, vitórias dessas runs):"
+    );
+    for tally in &report.doctrines {
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>12} {:>5.1}% {:>5} {:>5.1}%",
+            tally.doctrine.name(),
+            format!("{}/{}", tally.picked, tally.offered),
+            ratio(tally.picked, tally.offered) * 100.0,
+            tally.runs,
+            ratio(tally.victories, tally.runs) * 100.0
+        );
+    }
+}
+
 fn render_policy(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(text, "\n== {} ==", report.policy.name());
     let _ = writeln!(
@@ -561,6 +688,8 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
     render_bosses(text, report);
     render_arrival_bands(text, report);
     render_purchases(text, report);
+    render_milestones(text, report);
+    render_doctrines(text, report);
     let _ = writeln!(
         text,
         "\nVida do castelo e ouro guardado ao Batalhar (rodada, runs, vida, vida %, ouro):"
@@ -621,6 +750,8 @@ mod tests {
             offered: Vec::new(),
             played: Vec::new(),
             purchases: Vec::new(),
+            doctrines: Vec::new(),
+            milestones: Default::default(),
         }
     }
 
@@ -671,6 +802,61 @@ mod tests {
         assert_eq!(counts(0), [(1, 2), (1, 1), (1, 1), (1, 1)]);
         assert_eq!(counts(1), [(0, 0), (0, 0), (0, 0), (1, 1)]);
         assert_eq!(fair_rates(&bands), [0.5, 1.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn each_doctrine_counts_its_offers_picks_and_the_wins_of_its_runs() {
+        let archers = [Doctrine::Ember, Doctrine::Furnace];
+        let pick = |doctrine| DoctrinePick {
+            doctrine,
+            offered: archers,
+        };
+        let mut runs = sample();
+        runs[0].doctrines = vec![pick(Doctrine::Ember), pick(Doctrine::Ember)];
+        runs[0].milestones = [2, 1];
+        runs[1].doctrines = vec![pick(Doctrine::Ember), pick(Doctrine::Furnace)];
+        runs[1].milestones = [2, 0];
+        let report = aggregate(Policy::Greedy, &runs);
+        assert_eq!(
+            report.doctrines,
+            vec![
+                DoctrineTally {
+                    doctrine: Doctrine::Ember,
+                    offered: 4,
+                    picked: 3,
+                    runs: 2,
+                    victories: 1,
+                },
+                DoctrineTally {
+                    doctrine: Doctrine::Furnace,
+                    offered: 4,
+                    picked: 1,
+                    runs: 1,
+                    victories: 0,
+                },
+            ]
+        );
+        assert_eq!(
+            report.milestones,
+            vec![
+                MilestoneTally {
+                    level: 5,
+                    constructions: 4,
+                    runs: 2,
+                    victories: 1,
+                },
+                MilestoneTally {
+                    level: 8,
+                    constructions: 1,
+                    runs: 1,
+                    victories: 1,
+                },
+            ]
+        );
+        let text = render("Bot", &[report]);
+        assert!(text.contains("Brasa"));
+        assert!(text.contains("3/4  75.0%     2  50.0%"), "{text}");
+        assert!(text.contains("nível 8"));
     }
 
     #[test]

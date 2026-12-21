@@ -500,18 +500,13 @@ Conselho → Run → Tributo → Conselho
 - **Brasões**: do 0 ao V, cumulativos. Vencer no Brasão N libera o N+1. Cada Brasão soma uma regra adversa: inimigos mais resistentes, castelo mais frágil, entradas extras desde o início, Ondas maiores, trocas de Mão mais caras.
 - **Casas**: cada uma define a construção inicial e uma regra própria. A Casa do Ferro começa liberada; as outras são liberadas por marcos do Perfil.
 
-## 11. v9: profundidade da run (planejado)
+## 11. v9: profundidade da run
 
-Decidido e ainda não implementado. As regras estão fechadas; as tabelas de conteúdo são propostas para revisão, e os números vão para o `Balance`. Ondas, Chefes, Traços, Relíquias, Brasões e Tributo não mudam. O conteúdo entra com números de primeira estimativa e o último ticket recalibra só o que é novo com o bot, contra `.scratch/v8/relatorio-final.txt`.
-
-### Bot
-
-- As três políticas escolhem Doutrina: a aleatória sorteia; a gulosa e a poupadora pegam a primeira.
-- O relatório ganha a taxa de escolha de cada Doutrina.
+Implementada. As regras estão nas seções dos próprios assuntos: Doutrinas e Ápice com as construções, Fusões e cartas que multiplicam, copiam e crescem com as cartas, Códice e Façanhas em "Entre runs". O bot de balanceamento está descrito no `CLAUDE.md`.
 
 ## 12. v10: variedade (planejado)
 
-Decidido e ainda não implementado, com as mesmas ressalvas da seção 11.
+Decidido e ainda não implementado. As regras estão fechadas; as tabelas de conteúdo são propostas para revisão, e os números vão para o `Balance`.
 
 ### Selos
 

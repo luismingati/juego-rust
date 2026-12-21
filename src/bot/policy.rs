@@ -1,3 +1,4 @@
+use crate::board::doctrines::Doctrine;
 use crate::board::influence::{
     AreaShape, UpgradeKind, area_lots, placed_upgrades_affecting, played_upgrade,
 };
@@ -74,6 +75,13 @@ pub fn next_move(
         Policy::Random => random_move(view, balance, rng),
         Policy::Greedy => greedy_move(view, view.gold, balance),
         Policy::Saver => greedy_move(view, spendable(view.gold, view.interest_goal), balance),
+    }
+}
+
+pub fn choose_doctrine(policy: Policy, offered: [Doctrine; 2], rng: &mut GameRng) -> Doctrine {
+    match policy {
+        Policy::Random => offered[rng.below(offered.len())],
+        Policy::Greedy | Policy::Saver => offered[0],
     }
 }
 
@@ -375,6 +383,32 @@ mod tests {
             powers.take_power(card, cards().max_power_slots);
         }
         powers
+    }
+
+    #[test]
+    fn greedy_and_saver_take_the_first_doctrine_without_drawing() {
+        let offered = [Doctrine::Ricochet, Doctrine::HeavyTip];
+        for policy in [Policy::Greedy, Policy::Saver] {
+            let mut rng = GameRng::seeded(3);
+            assert_eq!(
+                choose_doctrine(policy, offered, &mut rng),
+                Doctrine::Ricochet
+            );
+            assert_eq!(rng.below(1_000), GameRng::seeded(3).below(1_000));
+        }
+    }
+
+    #[test]
+    fn the_random_policy_draws_both_doctrines() {
+        let offered = [Doctrine::Taunt, Doctrine::Oath];
+        let mut rng = GameRng::seeded(3);
+        let picks: Vec<Doctrine> = (0..200)
+            .map(|_| choose_doctrine(Policy::Random, offered, &mut rng))
+            .collect();
+        for doctrine in offered {
+            let taken = picks.iter().filter(|pick| **pick == doctrine).count();
+            assert!((70..=130).contains(&taken), "{doctrine:?}: {taken}");
+        }
     }
 
     #[test]
