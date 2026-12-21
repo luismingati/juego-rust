@@ -55,14 +55,12 @@ impl RoleShares {
 pub struct EnemyModifiers {
     pub health: f32,
     pub damage: f32,
-    pub scale: f32,
 }
 
 impl EnemyModifiers {
     pub const NEUTRAL: Self = Self {
         health: 1.0,
         damage: 1.0,
-        scale: 1.0,
     };
 }
 
@@ -148,12 +146,10 @@ impl Default for WaveBalance {
             elite: EnemyModifiers {
                 health: 4.0,
                 damage: 2.0,
-                scale: 1.0,
             },
             boss: EnemyModifiers {
                 health: 25.0,
                 damage: 3.0,
-                scale: 1.6,
             },
             health_growth_per_round: 0.06,
             reign_budget_growth: 1.12,
@@ -254,6 +250,7 @@ impl WaveKind {
 pub enum PreviewHighlight {
     Elite,
     Boss { arrives: u32 },
+    BossReturns { percent: u32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -599,7 +596,13 @@ pub fn preview_highlight(
         round,
         kind,
         boss_due,
+        survivor,
     } = calendar;
+    if let Some(health) = survivor {
+        return Some(PreviewHighlight::BossReturns {
+            percent: ((health.fraction() * 100.0).round() as u32).max(1),
+        });
+    }
     let notice = balance
         .boss_round
         .saturating_sub(balance.boss_announce_round);
@@ -680,6 +683,7 @@ pub fn wave_preview(plan: &WavePlan, balance: &WaveBalance) -> WavePreview {
 mod tests {
     use super::*;
     use crate::rounds::calendar::{BossHistory, calendar};
+    use crate::units::combat::Health;
 
     const LAST_ROUND: u32 = 15;
 
@@ -836,16 +840,39 @@ mod tests {
     fn a_rematch_is_the_full_black_wave_of_the_round_plus_the_boss() {
         let b = balance();
         let alive = BossHistory {
-            alive: true,
+            survivor: Some(Health::full(500.0)),
             ..BossHistory::default()
         };
         let entry = calendar(17, &alive, &b);
         let wave = super::plan_wave(entry, &b, &mut GameRng::seeded(2));
         assert_eq!(wave.faction, Faction::Black);
         assert_eq!(wave.units().filter(|spec| spec.boss).count(), 1);
+        assert_eq!(
+            wave_preview(&wave, &b).highlight,
+            Some(PreviewHighlight::BossReturns { percent: 100 })
+        );
         let budget = super::round_budget(17, WaveKind::Normal, &b);
         let escort = wave.total_points - b.boss_points;
         assert!(escort <= budget + 1e-3 && escort > budget - b.warrior.points);
+    }
+
+    #[test]
+    fn the_preview_tells_how_much_health_the_boss_kept() {
+        let b = balance();
+        for (current, percent) in [(500.0, 50), (124.0, 12), (0.5, 1)] {
+            let wounded = BossHistory {
+                survivor: Some(Health {
+                    current,
+                    max: 1000.0,
+                }),
+                ..BossHistory::default()
+            };
+            assert_eq!(
+                super::preview_highlight(calendar(18, &wounded, &b), &b),
+                Some(PreviewHighlight::BossReturns { percent }),
+                "{current}"
+            );
+        }
     }
 
     #[test]
@@ -1030,10 +1057,9 @@ mod tests {
     }
 
     #[test]
-    fn boss_is_bigger_and_much_stronger() {
+    fn boss_is_much_stronger() {
         let b = balance();
         let mods = enemy_modifiers(EnemySpec::boss(UnitKind::Lancer), 15, &b);
-        assert_close(mods.scale, 1.6);
         assert!(mods.health > b.elite.health * 2.0);
         assert!(mods.damage > b.elite.damage);
     }

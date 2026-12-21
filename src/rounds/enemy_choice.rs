@@ -70,7 +70,7 @@ impl RewardLimits {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FactionOption {
     pub calendar: CalendarRound,
     pub faction: Faction,

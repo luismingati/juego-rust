@@ -9,12 +9,13 @@ use crate::cards::powers::{WarCryBuff, damage_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
+use crate::units::appearance::{Appearance, AttackPose};
 use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, guarded_damage};
 use crate::units::decree_effects::{DecreeDamage, decree_damage};
 use crate::units::exhaustion::UnitWithered;
 use crate::units::fx_budget::{DEATH_PRIORITY, ImpactFx, admit_impacts};
 use crate::units::shield::{Shield, ShieldBroken, shield_blow};
-use crate::units::{AttackPose, Facing, Team, Unit, UnitKind};
+use crate::units::{Facing, Team, Unit, UnitKind};
 use crate::world::map::Footprint;
 use crate::world::sprites::Sheet;
 
@@ -379,11 +380,18 @@ struct HealthBar {
     shield: Entity,
 }
 
-fn start_attack_pose(mut commands: Commands, mut swings: MessageReader<Swing>) {
+fn start_attack_pose(
+    mut commands: Commands,
+    mut swings: MessageReader<Swing>,
+    appearances: Query<&Appearance>,
+) {
     for swing in swings.read() {
-        commands
-            .entity(swing.attacker)
-            .try_insert(AttackPose::new(swing.kind, swing.to - swing.from));
+        if let Ok(appearance) = appearances.get(swing.attacker) {
+            commands.entity(swing.attacker).try_insert(AttackPose::new(
+                appearance.look.sheets,
+                swing.to - swing.from,
+            ));
+        }
     }
 }
 

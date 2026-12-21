@@ -1,10 +1,11 @@
 use bevy::prelude::*;
 
 use crate::rounds::waves::{WaveBalance, WaveKind};
+use crate::units::combat::Health;
 
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct BossHistory {
-    pub alive: bool,
+    pub survivor: Option<Health>,
     pub first_fall: Option<u32>,
     pub last_fall: Option<u32>,
 }
@@ -23,23 +24,24 @@ impl BossHistory {
     }
 
     pub fn record_fall(&mut self, round: u32) {
-        self.alive = false;
+        self.survivor = None;
         self.first_fall.get_or_insert(round);
         self.last_fall = Some(round);
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CalendarRound {
     pub round: u32,
     pub kind: WaveKind,
     pub boss_due: u32,
+    pub survivor: Option<Health>,
 }
 
 pub fn calendar(round: u32, bosses: &BossHistory, balance: &WaveBalance) -> CalendarRound {
     let round = round.max(1);
     let boss_due = boss_due(round, bosses, balance);
-    let kind = if bosses.alive {
+    let kind = if bosses.survivor.is_some() {
         WaveKind::Rematch
     } else if round == boss_due {
         WaveKind::Boss
@@ -54,11 +56,12 @@ pub fn calendar(round: u32, bosses: &BossHistory, balance: &WaveBalance) -> Cale
         round,
         kind,
         boss_due,
+        survivor: bosses.survivor,
     }
 }
 
 fn boss_due(round: u32, bosses: &BossHistory, balance: &WaveBalance) -> u32 {
-    if bosses.alive {
+    if bosses.survivor.is_some() {
         return round;
     }
     match bosses.last_fall {
@@ -133,13 +136,14 @@ mod tests {
     #[test]
     fn a_living_boss_returns_every_round_and_no_other_is_due() {
         let alive = BossHistory {
-            alive: true,
+            survivor: Some(Health::full(500.0)),
             ..BossHistory::default()
         };
         for round in 16..=22 {
             let entry = calendar(round, &alive, &balance());
             assert_eq!(entry.kind, WaveKind::Rematch);
             assert_eq!(entry.boss_due, round);
+            assert_eq!(entry.survivor, alive.survivor);
         }
     }
 
@@ -147,9 +151,9 @@ mod tests {
     fn only_the_first_fall_is_the_victory() {
         let mut bosses = BossHistory::default();
         assert!(!bosses.won());
-        bosses.alive = true;
+        bosses.survivor = Some(Health::full(500.0));
         bosses.record_fall(16);
-        assert!(bosses.won() && bosses.just_won(16) && !bosses.alive);
+        assert!(bosses.won() && bosses.just_won(16) && bosses.survivor.is_none());
         bosses.record_fall(20);
         assert!(bosses.won() && !bosses.just_won(20));
         assert_eq!(bosses.last_fall, Some(20));

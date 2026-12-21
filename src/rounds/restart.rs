@@ -219,6 +219,7 @@ mod tests {
             .resource_mut::<PermanentTraits>()
             .add(WaveTrait::Armored);
         sim.world_mut().resource_mut::<BossHistory>().record_fall(6);
+        sim.world_mut().resource_mut::<BossHistory>().survivor = Some(Health::full(700.0));
         sim.world_mut().resource_mut::<RunStats>().enemies_killed = 12;
     }
 

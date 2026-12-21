@@ -70,6 +70,7 @@ fn end_reign(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::Board;
     use crate::buildings::{Building, BuildingKind};
     use crate::cards::decree_choice::ChooseDecree;
     use crate::core::sim::Sim;
@@ -79,8 +80,9 @@ mod tests {
     use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
     use crate::rounds::restart::RestartRun;
     use crate::rounds::trait_choice::ChooseTrait;
-    use crate::rounds::waves::WaveKind;
-    use crate::rounds::{RoundState, StartBattle, WaveEnemy, WaveSchedule};
+    use crate::rounds::waves::{WaveKind, WavePlan};
+    use crate::rounds::{LeaveSpoils, RoundState, StartBattle, WaveEnemy, WaveSchedule};
+    use crate::units::Faction;
     use crate::units::combat::Health;
 
     fn phase(sim: &Sim) -> RunPhase {
@@ -284,17 +286,136 @@ mod tests {
         assert!(!sim.get::<Health>(castle).is_dead());
     }
 
-    #[test]
-    fn a_boss_that_survives_the_troops_returns_and_the_victory_waits_for_its_fall() {
-        let mut sim = planning_at(15);
+    fn facing_the_boss_at(round: u32) -> Sim {
+        let mut sim = planning_at(round);
         let castle = castle(&mut sim);
         sim.edit::<Health>(castle, |health| *health = Health::full(1e6));
-        *sim.world_mut().resource_mut::<crate::board::Board>() =
-            crate::board::Board::new(UVec2::splat(3));
+        *sim.world_mut().resource_mut::<Board>() = Board::new(UVec2::splat(3));
+        sim
+    }
+
+    fn boss(sim: &mut Sim) -> Option<Entity> {
+        enemies(sim)
+            .into_iter()
+            .find(|(_, enemy)| enemy.spec.boss)
+            .map(|(entity, _)| entity)
+    }
+
+    fn lose_the_troops_to_a_boss_left_with(sim: &mut Sim, health: f32) {
+        let troop = sim.hold_the_line();
+        send(sim, StartBattle);
+        assert!(sim.run_until(5.0, |sim| boss(sim).is_some()));
+        sim.step();
+        let boss = boss(sim).unwrap();
+        sim.edit::<Health>(boss, |left| left.current = health);
+        sim.edit::<Health>(troop, |left| left.current = 0.0);
+        assert!(sim.run_until(1.0, |sim| phase(sim) == RunPhase::Spoils));
+    }
+
+    fn leave_the_spoils(sim: &mut Sim) {
+        assert!(
+            sim.resource::<EnemyChoice>().options.is_empty(),
+            "a revanche não tem escolha"
+        );
+        sim.world_mut().write_message(LeaveSpoils);
+        assert!(sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning));
+    }
+
+    fn planned(sim: &Sim) -> WavePlan {
+        sim.resource::<WaveSchedule>().plan.unwrap()
+    }
+
+    #[test]
+    fn a_wounded_boss_returns_with_the_health_it_had_left() {
+        let mut sim = facing_the_boss_at(15);
+        lose_the_troops_to_a_boss_left_with(&mut sim, 321.5);
+        let first = sim.resource::<BossHistory>().survivor.unwrap();
+        assert_eq!(first.current, 321.5);
+        assert!(first.max > 1000.0);
+
+        leave_the_spoils(&mut sim);
+        let plan = planned(&sim);
+        assert_eq!(plan.calendar.round, 16);
+        assert_eq!(plan.calendar.kind, WaveKind::Rematch);
+        assert_eq!(plan.faction, Faction::Black);
+        assert!(plan.unit_count() > 1);
+
+        sim.hold_the_line();
+        send(&mut sim, StartBattle);
+        assert!(sim.run_until(5.0, |sim| boss(sim).is_some()));
+        sim.step();
+        let boss = boss(&mut sim).unwrap();
+        assert_eq!(sim.get::<Health>(boss), first);
+    }
+
+    #[test]
+    fn the_wounds_add_up_over_the_rematches() {
+        let mut sim = facing_the_boss_at(15);
+        for (round, left) in [(15, 900.0), (16, 500.0), (17, 80.0)] {
+            assert_eq!(sim.resource::<RoundState>().round, round);
+            lose_the_troops_to_a_boss_left_with(&mut sim, left);
+            assert_eq!(
+                sim.resource::<BossHistory>().survivor.unwrap().current,
+                left
+            );
+            leave_the_spoils(&mut sim);
+        }
+    }
+
+    #[test]
+    fn beating_the_escort_does_not_win_while_the_boss_stands() {
+        let mut sim = facing_the_boss_at(15);
+        lose_the_troops_to_a_boss_left_with(&mut sim, 400.0);
+        leave_the_spoils(&mut sim);
+        sim.hold_the_line();
+        send(&mut sim, StartBattle);
+        assert!(sim.run_until(5.0, |sim| boss(sim).is_some()));
+        for (enemy, wave) in enemies(&mut sim) {
+            if !wave.spec.boss {
+                sim.edit::<Health>(enemy, |health| health.current = 0.0);
+            }
+        }
+        sim.run_secs(1.0);
+        assert_eq!(enemies(&mut sim).len(), 1);
+        assert_eq!(phase(&sim), RunPhase::Battle);
+        assert_eq!(sim.resource::<Profile>().victories, 0);
+    }
+
+    #[test]
+    fn a_boss_alive_on_round_twenty_has_no_company_and_the_next_waits_its_turn() {
+        let mut sim = facing_the_boss_at(19);
+        sim.world_mut().resource_mut::<BossHistory>().survivor = Some(Health {
+            current: 400.0,
+            max: 5000.0,
+        });
+        plan_round(&mut sim, 19);
+        lose_the_troops_to_a_boss_left_with(&mut sim, 300.0);
+        leave_the_spoils(&mut sim);
+        let plan = planned(&sim);
+        assert_eq!(plan.calendar.round, 20);
+        assert_eq!(plan.units().filter(|spec| spec.boss).count(), 1);
+
+        sim.hold_the_line();
+        kill_the_boss(&mut sim);
+        assert!(sim.run_until(3.0, |sim| phase(sim) == RunPhase::Victory));
+        assert_eq!(sim.resource::<Profile>().victories, 1);
+        assert_eq!(sim.resource::<BossHistory>().survivor, None);
+        send(&mut sim, KeepReigning);
+        let options = sim.resource::<EnemyChoice>().options;
+        assert_eq!(options.len(), 3);
+        for option in options {
+            assert_eq!(option.calendar.kind, WaveKind::Breather);
+            assert_eq!(option.calendar.boss_due, 25);
+        }
+    }
+
+    #[test]
+    fn a_boss_that_survives_the_troops_returns_and_the_victory_waits_for_its_fall() {
+        let mut sim = facing_the_boss_at(15);
         send(&mut sim, StartBattle);
         assert!(sim.run_until(5.0, |sim| phase(sim) == RunPhase::Spoils));
-        assert!(sim.resource::<BossHistory>().alive);
-        sim.world_mut().write_message(crate::rounds::LeaveSpoils);
+        assert!(sim.resource::<BossHistory>().survivor.is_some());
+        sim.world_mut().write_message(LeaveSpoils);
         assert!(sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning));
         assert_eq!(sim.resource::<Profile>().victories, 0);
         sim.hold_the_line();

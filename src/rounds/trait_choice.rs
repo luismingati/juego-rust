@@ -336,7 +336,7 @@ mod tests {
         sim.world_mut()
             .resource_mut::<PermanentTraits>()
             .add(WaveTrait::Swift);
-        sim.world_mut().resource_mut::<BossHistory>().alive = true;
+        sim.world_mut().resource_mut::<BossHistory>().survivor = Some(Health::full(500.0));
         plan_round(&mut sim, 21);
         let carried = begin_battle(&mut sim);
         assert!(carried.iter().any(|(enemy, _)| enemy.spec.boss));

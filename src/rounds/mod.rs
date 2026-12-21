@@ -35,6 +35,7 @@ use crate::world::map::walkable_rect;
 pub mod battle_report;
 pub mod calendar;
 pub mod enemy_choice;
+pub mod enemy_looks;
 pub mod reign;
 pub mod restart;
 pub mod run_stats;
@@ -353,6 +354,7 @@ pub fn spawn_wave_enemies(
         .map(|(spec, offset)| {
             let pos = (center + offset).clamp(bounds.min, bounds.max);
             let modifiers = enemy_modifiers(*spec, round, &balance.waves);
+            let appearance = balance.looks.appearance(*spec, faction);
             let faction = enemy_faction(*spec, faction);
             let traits = if spec.boss { WaveTraits::NONE } else { traits };
             let enemy = spawn_unit(commands, spec.kind, Team::Enemy, faction, pos);
@@ -362,8 +364,7 @@ pub fn spawn_wave_enemies(
                 traits,
                 UnscaledHealth,
                 DamageScale(modifiers.damage),
-                Transform::from_translation(pos.extend(0.0))
-                    .with_scale(Vec3::splat(modifiers.scale)),
+                appearance,
             ));
             (enemy, pos)
         })
@@ -506,12 +507,14 @@ fn scale_wave_enemy_health(
     mut commands: Commands,
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
+    bosses: Res<BossHistory>,
     mut enemies: Query<(Entity, &WaveEnemy, &mut Health), With<UnscaledHealth>>,
 ) {
     let crest_health = loadout.crest_rules(&balance).enemy_health;
     for (entity, enemy, mut health) in &mut enemies {
         let modifiers = enemy_modifiers(enemy.spec, enemy.round, &balance.waves);
-        *health = Health::full(health.max * modifiers.health * crest_health);
+        let fresh = Health::full(health.max * modifiers.health * crest_health);
+        *health = bosses.survivor.filter(|_| enemy.spec.boss).unwrap_or(fresh);
         commands.entity(entity).remove::<UnscaledHealth>();
     }
 }
@@ -538,6 +541,15 @@ impl Battlefield<'_, '_> {
             .iter()
             .filter(move |(_, other, health, _)| **other == team && !health.is_dead())
             .map(|(entity, _, _, enemy)| (entity, enemy))
+    }
+
+    fn boss_health(&self) -> Option<Health> {
+        self.units
+            .iter()
+            .find(|(_, _, health, enemy)| {
+                !health.is_dead() && enemy.is_some_and(|enemy| enemy.spec.boss)
+            })
+            .map(|(_, _, health, _)| *health)
     }
 
     fn hit_castle(&mut self, damage: f32) -> bool {
@@ -578,7 +590,7 @@ fn conclude_battle(
             .filter_map(|(_, spec)| *spec)
             .chain(schedule.pending_specs())
             .collect();
-        bosses.alive = remaining.iter().any(|spec| spec.boss);
+        bosses.survivor = field.boss_health().or(bosses.survivor);
         leak = leak_damage(remaining, &balance.waves, balance.rounds.leak_per_point);
         castle_fell = field.hit_castle(leak);
         schedule.cancel_pending();
@@ -645,6 +657,7 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::rounds::enemy_choice::ChooseFaction;
     use crate::units::UnitKind;
+    use crate::units::appearance::Appearance;
     use crate::world::map::TILE;
 
     #[test]
@@ -1004,9 +1017,9 @@ mod tests {
         assert_eq!(sim.get::<Faction>(spawned[0]), Faction::Red);
         assert_eq!(sim.get::<Faction>(spawned[1]), Faction::Black);
         assert_eq!(sim.get::<Faction>(spawned[2]), Faction::Black);
-        let boss = sim.get::<Transform>(spawned[2]).scale;
-        assert!((boss.x - 1.6).abs() < 1e-6);
-        assert_eq!(sim.get::<Transform>(spawned[0]).scale, Vec3::ONE);
+        assert_eq!(sim.get::<Appearance>(spawned[1]).colors, Faction::Black);
+        assert_eq!(sim.get::<Appearance>(spawned[2]).look.scale, 1.6);
+        assert_eq!(sim.get::<Appearance>(spawned[0]).look.scale, 1.0);
         let balance = sim.resource::<Balance>();
         let growth = crate::rounds::waves::enemy_health_multiplier(15, &balance.waves);
         let boss_health = sim.get::<Health>(spawned[2]).max;
@@ -1090,7 +1103,7 @@ mod tests {
         let boss = bosses[0];
         assert_eq!(sim.get::<UnitKind>(boss), UnitKind::Lancer);
         assert_eq!(sim.get::<Faction>(boss), Faction::Black);
-        assert!((sim.get::<Transform>(boss).scale.x - 1.6).abs() < 1e-6);
+        assert_eq!(sim.get::<Appearance>(boss).look.scale, 1.6);
         assert_eq!(
             sim.get::<crate::units::role::Role>(boss),
             crate::units::role::Role::Besieger
