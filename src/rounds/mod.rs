@@ -5,6 +5,7 @@ use crate::board::{Board, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::decrees::Decrees;
+use crate::cards::growth::bank_income;
 use crate::cards::powers::UsePower;
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
@@ -456,16 +457,20 @@ pub fn begin_spoils(
 ) {
     let rounds = &balance.rounds;
     let effects = loadout_effects(&loadout, &balance);
-    round_gold.interest = round_interest(
+    let interest = round_interest(
         treasury.gold,
         round.round,
         &decrees,
         &board,
         &loadout,
         &balance,
-    )
-    .amount;
-    round_gold.income = effects.fixed_income(rounds.round_income);
+    );
+    round_gold.interest = interest.amount;
+    round_gold.interest_capped = interest.reaches_cap();
+    let income = rounds
+        .round_income
+        .saturating_add(bank_income(&decrees, &balance.growth));
+    round_gold.income = effects.fixed_income(income);
     round_gold.market = market_income(&board, &balance.board);
     round_gold.reward = choice.gold_reward_for(round.round);
     treasury.earn(round_gold.settled());

@@ -2,8 +2,8 @@ use bevy::prelude::*;
 
 use crate::board::doctrines::{Doctrine, has_apex};
 use crate::board::influence::{
-    AreaShape, UpgradeBalance, UpgradeKind, effective_upgrade, kill_count, upgrade_boost,
-    upgrade_sources,
+    AreaShape, UpgradeBalance, UpgradeKind, arena_damage, effective_upgrade, kill_count,
+    upgrade_boost, upgrade_sources,
 };
 use crate::board::levels::Specialization;
 use crate::board::refinements::{
@@ -16,6 +16,7 @@ use crate::cards::decrees::{
     great_work_factor, martyr_heal, retribution_damage,
 };
 use crate::cards::fusions::Fusion;
+use crate::cards::growth::chronicle_bonus;
 use crate::core::balance::Balance;
 use crate::economy::hoard::{mercenary_bonus, pay_troops};
 use crate::meta::loadout::RunLoadout;
@@ -126,6 +127,7 @@ pub enum SheetAttribute {
     Troops,
     Damage,
     HoardDamage,
+    GrownDamage,
     Health,
     Speed,
     LastingWarCry,
@@ -188,6 +190,7 @@ impl SheetAttribute {
             Self::KillCadence => "Cadência acumulada",
             Self::HeatedAim => "Dano no mesmo alvo",
             Self::HoardDamage => "Dano do ouro guardado",
+            Self::GrownDamage => "Dano acumulado",
             Self::HoardWeight => "Ouro guardado",
             Self::DamageMultiplier => "Multiplicador de dano",
             Self::UpgradeMultiplier => "Multiplicador das Melhorias",
@@ -209,7 +212,8 @@ impl SheetAttribute {
             | Self::CadencePerKill
             | Self::KillCadence
             | Self::HeatedAim
-            | Self::HoardDamage => percent(total),
+            | Self::HoardDamage
+            | Self::GrownDamage => percent(total),
             Self::LastingWarCry => "a Batalha inteira".to_string(),
             Self::ShieldCap if total.is_infinite() => "sem limite".to_string(),
             Self::ShieldCap => format!("até {}% da vida", (total * 100.0).round() as i32),
@@ -229,7 +233,7 @@ impl SheetAttribute {
 fn upgrade_attribute(kind: UpgradeKind) -> Option<SheetAttribute> {
     Some(match kind {
         UpgradeKind::Mirror => return None,
-        UpgradeKind::Forge => SheetAttribute::Damage,
+        UpgradeKind::Forge | UpgradeKind::Arena => SheetAttribute::Damage,
         UpgradeKind::Banner => SheetAttribute::Speed,
         UpgradeKind::Altar => SheetAttribute::Regen,
         UpgradeKind::Wall => SheetAttribute::Health,
@@ -536,6 +540,13 @@ fn add_hoard(list: &mut EffectList, decrees: &Decrees, vaults: u32, gold: u32, b
             None,
         );
     }
+    for _ in 0..decrees.count(Decree::WarChronicle) {
+        list.add(
+            SheetAttribute::GrownDamage,
+            Decree::WarChronicle.name(),
+            None,
+        );
+    }
     if pay_troops(gold, vaults, decrees, &balance.hoard) > 0 {
         for _ in 0..decrees.count(Decree::Pay) {
             list.add(SheetAttribute::Troops, Decree::Pay.name(), None);
@@ -599,6 +610,10 @@ fn fill_totals(
         (
             SheetAttribute::HoardDamage,
             mercenary_bonus(gold, boost.vaults, decrees, &balance.hoard),
+        ),
+        (
+            SheetAttribute::GrownDamage,
+            chronicle_bonus(decrees, &balance.growth),
         ),
         (SheetAttribute::HoardWeight, (1 + boost.vaults) as f32),
         (SheetAttribute::Health, boost.health),
@@ -762,7 +777,7 @@ impl UpgradeSheet {
     }
 }
 
-fn percent(fraction: f32) -> String {
+pub fn percent(fraction: f32) -> String {
     format!("+{}%", (fraction * 100.0).round() as i32)
 }
 
@@ -795,7 +810,19 @@ pub fn upgrade_effect(kind: UpgradeKind, balance: &UpgradeBalance) -> String {
         },
         UpgradeKind::Vault => "ouro guardado conta em dobro".to_string(),
         UpgradeKind::Arsenal => format!("{} de dano", times(balance.arsenal_damage)),
+        UpgradeKind::Arena => format!(
+            "{} de dano a cada {} abates",
+            percent(balance.arena_damage_per_step),
+            balance.arena_kills_per_step
+        ),
         UpgradeKind::Mirror => "repete a Melhoria à esquerda".to_string(),
+    }
+}
+
+fn kills_label(kills: u32) -> String {
+    match kills {
+        1 => "1 abate acumulado".to_string(),
+        kills => format!("{kills} abates acumulados"),
     }
 }
 
@@ -819,6 +846,11 @@ pub fn placed_upgrade_effect(placed: PlacedUpgrade, balance: &UpgradeBalance) ->
             "{}, Grito de guerra a Batalha inteira",
             upgrade_effect(UpgradeKind::Banner, balance)
         ),
+        (UpgradeKind::Arena, _) => format!(
+            "{} de dano, {}",
+            percent(arena_damage(placed.kills, balance)),
+            kills_label(placed.kills)
+        ),
         (kind, _) => upgrade_effect(kind, balance),
     }
 }
@@ -832,6 +864,7 @@ pub fn benefits_from(construction: ConstructionKind, upgrade: UpgradeKind) -> bo
                 | UpgradeKind::Lighthouse
                 | UpgradeKind::Trophies
                 | UpgradeKind::Arsenal
+                | UpgradeKind::Arena
         ),
         kind => kind.troop().is_some(),
     }
@@ -985,6 +1018,33 @@ mod tests {
                 "Multiplicador das Melhorias ×2,25 Grande obra ×2",
             ]
         );
+    }
+
+    #[test]
+    fn the_arena_shows_what_it_gathered_and_the_damage_it_gives() {
+        let arena = Lot::new(0, 1);
+        let mut board = Board::starting();
+        board.place_upgrade(arena, UpgradeKind::Arena);
+        board.feed_upgrade(arena, 237);
+        let balance = Balance::default();
+        let effect =
+            upgrade_sheet(&board, arena, &balance.board.upgrades).map(|sheet| sheet.effect);
+        assert_eq!(
+            effect.as_deref(),
+            Some("+23% de dano, 237 abates acumulados")
+        );
+        let decrees = Decrees::default();
+        let lines = sheet_lines(&board, &decrees, Lot::new(1, 1));
+        assert!(lines.contains(&"Dano +23% Arena".to_string()), "{lines:?}");
+    }
+
+    #[test]
+    fn the_troops_show_the_damage_of_the_war_chronicle() {
+        let mut decrees = Decrees::with(&[Decree::WarChronicle, Decree::WarChronicle]);
+        decrees.grow(Decree::WarChronicle);
+        let lines = sheet_lines(&Board::starting(), &decrees, Lot::new(1, 1));
+        let line = "Dano acumulado +2% Crônica de guerra ×2".to_string();
+        assert!(lines.contains(&line), "{lines:?}");
     }
 
     #[test]
@@ -2123,6 +2183,7 @@ mod tests {
                 "ouro guardado conta em dobro",
                 "×1,5 de dano",
                 "repete a Melhoria à esquerda",
+                "+1% de dano a cada 10 abates",
             ]
         );
     }
@@ -2141,6 +2202,7 @@ mod tests {
                 UpgradeKind::Lighthouse,
                 UpgradeKind::Trophies,
                 UpgradeKind::Arsenal,
+                UpgradeKind::Arena,
             ]
         );
         assert!(!benefits_from(ConstructionKind::House, UpgradeKind::Forge));

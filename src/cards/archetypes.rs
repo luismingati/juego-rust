@@ -192,6 +192,7 @@ mod tests {
             [
                 CardId::Treasury,
                 CardId::Trophies,
+                CardId::Arena,
                 CardId::WarSpoils,
                 CardId::Bloodthirst,
                 CardId::MercyBlow
@@ -215,7 +216,8 @@ mod tests {
                 CardId::Vault,
                 CardId::Usury,
                 CardId::Mercenaries,
-                CardId::Pay
+                CardId::Pay,
+                CardId::RoyalBank
             ]
         );
     }

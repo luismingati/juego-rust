@@ -299,6 +299,13 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Rare,
         "Repete a Melhoria do Lote à esquerda, a partir daqui",
     ),
+    upgrade(
+        CardId::Arena,
+        UpgradeKind::Arena,
+        Rare,
+        "A cada 10 abates das construções na Cruz, +1% de dano para elas, para sempre",
+    )
+    .marked(Archetype::Kill),
     decree(
         CardId::BloodPact,
         Uncommon,
@@ -394,6 +401,19 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Grande obra",
         "Os bônus em % das Melhorias valem 1,5 vez mais",
     ),
+    decree(
+        CardId::WarChronicle,
+        Rare,
+        "Crônica de guerra",
+        "+1% de dano das tropas, para sempre, a cada Onda eliminada sem Vazamento",
+    ),
+    decree(
+        CardId::RoyalBank,
+        Rare,
+        "Banco real",
+        "+1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto",
+    )
+    .marked(Archetype::Gold),
     legendary(
         CardId::MartyrLegion,
         Fusion::MartyrLegion,

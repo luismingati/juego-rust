@@ -202,6 +202,7 @@ impl Construction {
 pub struct PlacedUpgrade {
     pub kind: UpgradeKind,
     pub legendary: Option<Fusion>,
+    pub kills: u32,
 }
 
 impl PlacedUpgrade {
@@ -209,6 +210,7 @@ impl PlacedUpgrade {
         Self {
             kind,
             legendary: None,
+            kills: 0,
         }
     }
 }
@@ -297,6 +299,13 @@ impl Board {
         };
         self.lots[i] = Some(LotContent::Upgrade(PlacedUpgrade::new(kind)));
         true
+    }
+
+    pub fn feed_upgrade(&mut self, lot: Lot, kills: u32) {
+        let content = self.index(lot).and_then(|i| self.lots[i].as_mut());
+        if let Some(LotContent::Upgrade(placed)) = content {
+            placed.kills = placed.kills.saturating_add(kills);
+        }
     }
 
     pub fn upgrades(&self) -> impl Iterator<Item = (Lot, UpgradeKind)> + '_ {

@@ -16,6 +16,7 @@ pub mod decree_choice;
 pub mod decrees;
 pub mod effects;
 pub mod fusions;
+pub mod growth;
 pub mod hand;
 pub mod powers;
 pub mod reserve;
@@ -29,6 +30,7 @@ impl Plugin for CardsPlugin {
             effects::CardEffectsPlugin,
             hand::HandPlugin,
             powers::PowersPlugin,
+            growth::GrowthPlugin,
             reserve::ReservePlugin,
             royal_copy::RoyalCopyPlugin,
             decrees::DecreesPlugin,
@@ -71,6 +73,7 @@ pub enum CardId {
     Vault,
     Arsenal,
     Mirror,
+    Arena,
     BloodPact,
     ExplosiveDeath,
     Recruitment,
@@ -86,6 +89,8 @@ pub enum CardId {
     Mercenaries,
     Pay,
     GreatWork,
+    WarChronicle,
+    RoyalBank,
     MartyrLegion,
     EternalRain,
     IronFortress,
@@ -101,7 +106,7 @@ pub enum CardId {
 }
 
 impl CardId {
-    pub const COUNT: usize = 56;
+    pub const COUNT: usize = 59;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -780,8 +785,8 @@ mod tests {
         assert_eq!(count(CardType::Construction), 17);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 3);
-        assert_eq!(count(CardType::Upgrade), 16);
-        assert_eq!(count(CardType::Decree), 15);
+        assert_eq!(count(CardType::Upgrade), 17);
+        assert_eq!(count(CardType::Decree), 17);
         let legendaries = catalog()
             .iter()
             .filter(|d| d.rarity == Rarity::Legendary)
@@ -897,6 +902,18 @@ mod tests {
         );
         assert!(Refusal::NeedsDecree.opens_choice());
         assert!(!Refusal::NoActiveDecree.opens_choice());
+    }
+
+    #[test]
+    fn the_cards_that_grow_are_rare_and_cost_as_much_as_the_ones_that_multiply() {
+        let b = balance();
+        for card in [CardId::Arena, CardId::WarChronicle, CardId::RoyalBank] {
+            assert_eq!(card.def().rarity, Rarity::Rare);
+            assert_eq!(card_price(card, &b), 60);
+        }
+        assert_eq!(CardId::Arena.upgrade(), Some(UpgradeKind::Arena));
+        assert_eq!(CardId::WarChronicle.def().card_type(), CardType::Decree);
+        assert_eq!(CardId::RoyalBank.def().card_type(), CardType::Decree);
     }
 
     #[test]

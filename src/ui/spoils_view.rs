@@ -623,6 +623,7 @@ mod tests {
             from_kills: 12,
             interest: 3,
             reward: 0,
+            ..default()
         };
         assert_eq!(
             spoils_lines(&gold),
@@ -643,6 +644,7 @@ mod tests {
             from_kills: 12,
             interest: 5,
             reward: 24,
+            ..default()
         };
         let labels: Vec<&str> = spoils_lines(&gold).iter().map(|(l, _)| *l).collect();
         assert_eq!(

@@ -35,10 +35,12 @@ pub enum Decree {
     Mercenaries,
     Pay,
     GreatWork,
+    WarChronicle,
+    RoyalBank,
 }
 
 impl Decree {
-    pub const COUNT: usize = 15;
+    pub const COUNT: usize = 17;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -55,6 +57,8 @@ impl Decree {
         Self::Mercenaries,
         Self::Pay,
         Self::GreatWork,
+        Self::WarChronicle,
+        Self::RoyalBank,
     ];
 
     pub fn card(self) -> CardId {
@@ -74,6 +78,8 @@ impl Decree {
             Self::Mercenaries => CardId::Mercenaries,
             Self::Pay => CardId::Pay,
             Self::GreatWork => CardId::GreatWork,
+            Self::WarChronicle => CardId::WarChronicle,
+            Self::RoyalBank => CardId::RoyalBank,
         }
     }
 
@@ -89,6 +95,7 @@ impl Decree {
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Decrees {
     counts: [u32; Decree::COUNT],
+    growth: [u32; Decree::COUNT],
 }
 
 impl Decrees {
@@ -114,6 +121,15 @@ impl Decrees {
 
     pub fn enact(&mut self, decree: Decree) {
         self.counts[decree as usize] += 1;
+    }
+
+    pub fn growth(&self, decree: Decree) -> u32 {
+        self.growth[decree as usize]
+    }
+
+    pub fn grow(&mut self, decree: Decree) {
+        let grown = &mut self.growth[decree as usize];
+        *grown = grown.saturating_add(self.counts[decree as usize]);
     }
 
     pub fn active(&self) -> impl Iterator<Item = (Decree, u32)> + '_ {
@@ -287,6 +303,21 @@ mod tests {
             decrees.active().collect::<Vec<_>>(),
             vec![(Decree::BloodPact, 1), (Decree::Fury, 2)]
         );
+    }
+
+    #[test]
+    fn each_trigger_grows_a_decree_once_per_copy_it_has_at_the_moment() {
+        let mut decrees = Decrees::default();
+        decrees.grow(Decree::WarChronicle);
+        assert_eq!(decrees.growth(Decree::WarChronicle), 0);
+        decrees.enact(Decree::WarChronicle);
+        decrees.grow(Decree::WarChronicle);
+        assert_eq!(decrees.growth(Decree::WarChronicle), 1);
+        decrees.enact(Decree::WarChronicle);
+        assert_eq!(decrees.growth(Decree::WarChronicle), 1);
+        decrees.grow(Decree::WarChronicle);
+        assert_eq!(decrees.growth(Decree::WarChronicle), 3);
+        assert_eq!(decrees.growth(Decree::RoyalBank), 0);
     }
 
     #[test]

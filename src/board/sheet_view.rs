@@ -49,6 +49,9 @@ impl Plugin for SheetViewPlugin {
                 Ok("multipliers") => {
                     app.add_systems(Update, run_multipliers_demo);
                 }
+                Ok("growth") => {
+                    app.add_systems(Update, run_growth_demo);
+                }
                 _ => {}
             }
         }
@@ -366,6 +369,43 @@ fn run_multipliers_demo(
     board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));
     decrees.enact(Decree::GreatWork);
     decrees.enact(Decree::Fury);
+    fallback.0 = Some(lot_center(board.size(), DEMO_BUILDING));
+}
+
+const DEMO_ARENA_KILLS: u32 = 237;
+const DEMO_HELD_WAVES: u32 = 14;
+const DEMO_CAPPED_SPOILS: u32 = 9;
+
+fn run_growth_demo(
+    mut frame: Local<u32>,
+    mut board: ResMut<Board>,
+    mut decrees: ResMut<Decrees>,
+    mut fallback: ResMut<FallbackCursor>,
+) {
+    use crate::board::influence::UpgradeKind;
+    use crate::board::{Construction, ConstructionKind, lot_center};
+    use crate::cards::decrees::Decree;
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    let arena = Lot::new(0, 1);
+    board.place(
+        DEMO_BUILDING,
+        Construction::at_level(ConstructionKind::Barracks, 2),
+    );
+    board.place_upgrade(arena, UpgradeKind::Arena);
+    board.feed_upgrade(arena, DEMO_ARENA_KILLS);
+    board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));
+    for (decree, triggers) in [
+        (Decree::WarChronicle, DEMO_HELD_WAVES),
+        (Decree::RoyalBank, DEMO_CAPPED_SPOILS),
+    ] {
+        decrees.enact(decree);
+        for _ in 0..triggers {
+            decrees.grow(decree);
+        }
+    }
     fallback.0 = Some(lot_center(board.size(), DEMO_BUILDING));
 }
 

@@ -38,6 +38,7 @@ pub struct RoundGold {
     pub from_kills: u32,
     pub interest: u32,
     pub reward: u32,
+    pub interest_capped: bool,
 }
 
 impl RoundGold {

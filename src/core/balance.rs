@@ -6,6 +6,7 @@ use crate::buildings::BuildingKind;
 use crate::buildings::works::WorkBalance;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
+use crate::cards::growth::GrowthBalance;
 use crate::economy::hoard::HoardBalance;
 use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
@@ -61,6 +62,7 @@ pub struct CardPrices {
     pub rare_upgrade: u32,
     pub arsenal: u32,
     pub mirror: u32,
+    pub growing: u32,
     pub decree: u32,
     pub great_work: u32,
     pub legendary: u32,
@@ -85,6 +87,7 @@ impl Default for CardPrices {
             rare_upgrade: 50,
             arsenal: 60,
             mirror: 60,
+            growing: 60,
             decree: 35,
             great_work: 60,
             legendary: 80,
@@ -115,6 +118,7 @@ impl CardPrices {
             CardId::Arsenal => self.arsenal,
             CardId::Mirror => self.mirror,
             CardId::GreatWork => self.great_work,
+            CardId::Arena | CardId::WarChronicle | CardId::RoyalBank => self.growing,
             CardId::Forge
             | CardId::Banner
             | CardId::Altar
@@ -241,6 +245,7 @@ pub struct Balance {
     pub breach_cost_per_health: f32,
     pub enemy_replan_secs: f32,
     pub decrees: DecreeBalance,
+    pub growth: GrowthBalance,
     pub limits: BattleLimits,
     pub kills: KillBalance,
     pub exhaustion: ExhaustionBalance,
@@ -340,6 +345,7 @@ impl Default for Balance {
             breach_cost_per_health: 0.05,
             enemy_replan_secs: 0.5,
             decrees: DecreeBalance::default(),
+            growth: GrowthBalance::default(),
             limits: BattleLimits::default(),
             kills: KillBalance::default(),
             exhaustion: ExhaustionBalance::default(),

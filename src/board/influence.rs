@@ -155,10 +155,11 @@ pub enum UpgradeKind {
     Vault,
     Arsenal,
     Mirror,
+    Arena,
 }
 
 impl UpgradeKind {
-    pub const ALL: [UpgradeKind; 13] = [
+    pub const ALL: [UpgradeKind; 14] = [
         Self::Forge,
         Self::Banner,
         Self::Altar,
@@ -172,6 +173,7 @@ impl UpgradeKind {
         Self::Vault,
         Self::Arsenal,
         Self::Mirror,
+        Self::Arena,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -189,12 +191,15 @@ impl UpgradeKind {
             Self::Vault => "Cofre-forte",
             Self::Arsenal => "Arsenal",
             Self::Mirror => "Espelho",
+            Self::Arena => "Arena",
         }
     }
 
     pub fn shape(self) -> Option<AreaShape> {
         match self {
-            Self::Forge | Self::Workshop | Self::Vault | Self::Arsenal => Some(AreaShape::Cross),
+            Self::Forge | Self::Workshop | Self::Vault | Self::Arsenal | Self::Arena => {
+                Some(AreaShape::Cross)
+            }
             Self::Banner | Self::Trophies => Some(AreaShape::Row),
             Self::Altar => Some(AreaShape::Diagonals),
             Self::Wall | Self::Lighthouse | Self::Sanctuary => Some(AreaShape::Column),
@@ -217,6 +222,7 @@ impl UpgradeKind {
                 | Self::Workshop
                 | Self::Lighthouse
                 | Self::Sanctuary
+                | Self::Arena
         )
     }
 
@@ -235,6 +241,7 @@ impl UpgradeKind {
             Self::Vault => "tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 6.png",
             Self::Arsenal => "tiny_swords/UI Elements/UI Elements/Icons/Icon_09.png",
             Self::Mirror => "tiny_swords/UI Elements/UI Elements/Icons/Icon_11.png",
+            Self::Arena => "tiny_swords/UI Elements/UI Elements/Human Avatars/Avatars_01.png",
         }
     }
 }
@@ -254,6 +261,8 @@ pub struct UpgradeBalance {
     pub revives_per_step: usize,
     pub sanctuary_damage: f32,
     pub arsenal_damage: f32,
+    pub arena_kills_per_step: u32,
+    pub arena_damage_per_step: f32,
 }
 
 impl Default for UpgradeBalance {
@@ -272,6 +281,8 @@ impl Default for UpgradeBalance {
             revives_per_step: 8,
             sanctuary_damage: 0.25,
             arsenal_damage: 1.5,
+            arena_kills_per_step: 10,
+            arena_damage_per_step: 0.01,
         }
     }
 }
@@ -329,7 +340,7 @@ impl UpgradeBoost {
             UpgradeKind::Trophies => self.trophies += 1,
             UpgradeKind::Vault => self.vaults += 1,
             UpgradeKind::Arsenal => self.multipliers.damage *= balance.arsenal_damage,
-            UpgradeKind::Mirror => {}
+            UpgradeKind::Mirror | UpgradeKind::Arena => {}
         }
         self
     }
@@ -347,6 +358,10 @@ impl UpgradeBoost {
             (UpgradeKind::Banner, Some(Fusion::WarDrums)) => Self {
                 war_drums: true,
                 ..self.with(UpgradeKind::Banner, balance)
+            },
+            (UpgradeKind::Arena, _) => Self {
+                damage: self.damage + arena_damage(placed.kills, balance),
+                ..self
             },
             (kind, _) => self.with(kind, balance),
         }
@@ -387,6 +402,26 @@ impl UpgradeBoost {
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
+}
+
+pub fn arena_damage(kills: u32, balance: &UpgradeBalance) -> f32 {
+    let steps = kills.checked_div(balance.arena_kills_per_step).unwrap_or(0);
+    steps as f32 * balance.arena_damage_per_step
+}
+
+pub fn copied_lot(board: &Board, lot: Lot) -> Option<Lot> {
+    match board.upgrade(lot)? {
+        UpgradeKind::Mirror => copied_lot(board, shifted(lot, IVec2::NEG_X)?),
+        _ => Some(lot),
+    }
+}
+
+pub fn arenas_reaching(board: &Board, lot: Lot) -> Vec<Lot> {
+    placed_upgrades_affecting(board, lot)
+        .into_iter()
+        .filter(|(_, placed)| placed.kind == UpgradeKind::Arena)
+        .filter_map(|(origin, _)| copied_lot(board, origin))
+        .collect()
 }
 
 pub fn mirrored_upgrade(board: &Board, mirror: Lot) -> Option<PlacedUpgrade> {
@@ -1120,11 +1155,43 @@ mod tests {
         );
     }
 
+    fn veteran(kind: UpgradeKind) -> PlacedUpgrade {
+        PlacedUpgrade {
+            kills: 100,
+            ..PlacedUpgrade::new(kind)
+        }
+    }
+
+    #[test]
+    fn the_arena_grows_one_percent_for_every_ten_kills_without_a_cap() {
+        let balance = UpgradeBalance::default();
+        assert_eq!(arena_damage(9, &balance), 0.0);
+        assert!((arena_damage(10, &balance) - 0.01).abs() < 1e-6);
+        assert!((arena_damage(29, &balance) - 0.02).abs() < 1e-6);
+        assert!((arena_damage(100_000, &balance) - 100.0).abs() < 1e-2);
+    }
+
+    #[test]
+    fn the_mirror_of_an_arena_shares_its_growth_and_feeds_it() {
+        let arena = Lot::new(0, 2);
+        let mut board = mirror_row(&[Some(UpgradeKind::Arena), Some(UpgradeKind::Mirror)]);
+        board.feed_upgrade(arena, 50);
+        let balance = UpgradeBalance::default();
+        let (own, mirrored) = (Lot::new(0, 1), Lot::new(1, 1));
+        for lot in [own, mirrored] {
+            assert_eq!(arenas_reaching(&board, lot), vec![arena]);
+            assert!((upgrade_boost(&board, lot, &balance).damage - 0.05).abs() < 1e-6);
+        }
+        assert!(arenas_reaching(&board, Lot::new(3, 0)).is_empty());
+        assert_eq!(copied_lot(&board, Lot::new(1, 2)), Some(arena));
+        assert_eq!(copied_lot(&board, own), None);
+    }
+
     #[test]
     fn every_upgrade_changes_one_effect() {
         let balance = UpgradeBalance::default();
         for kind in UpgradeKind::ALL {
-            let boost = UpgradeBoost::default().with(kind, &balance);
+            let boost = UpgradeBoost::default().with_placed(veteran(kind), &balance);
             assert_eq!(boost.is_empty(), kind == UpgradeKind::Mirror, "{kind:?}");
         }
     }
@@ -1253,7 +1320,7 @@ mod tests {
     fn the_percentage_upgrades_are_the_ones_amplifying_changes() {
         let balance = UpgradeBalance::default();
         for kind in UpgradeKind::ALL {
-            let boost = UpgradeBoost::default().with(kind, &balance);
+            let boost = UpgradeBoost::default().with_placed(veteran(kind), &balance);
             assert_eq!(
                 boost.amplified(2.0) != boost,
                 kind.is_percentage(),

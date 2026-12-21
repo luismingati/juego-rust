@@ -503,8 +503,8 @@ mod tests {
     fn a_troop_of_the_holy_bulwark_column_grows_its_shield_past_the_aegis_cap() {
         let balance = Balance::default();
         let bulwark = crate::board::PlacedUpgrade {
-            kind: UpgradeKind::Sanctuary,
             legendary: Some(crate::cards::fusions::Fusion::HolyBulwark),
+            ..crate::board::PlacedUpgrade::new(UpgradeKind::Sanctuary)
         };
         let sanctuary =
             UpgradeBoost::default().with(UpgradeKind::Sanctuary, &balance.board.upgrades);

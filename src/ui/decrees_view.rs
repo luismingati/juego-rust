@@ -1,6 +1,9 @@
 use bevy::prelude::*;
 
+use crate::board::sheet::percent;
 use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::growth::{GrowthBalance, bank_income, chronicle_bonus};
+use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
 use crate::ui::hand_view::CardArt;
 use crate::ui::kit::{Skin, Tint, bold_text, set_display, skin_image, slot_image};
@@ -78,11 +81,23 @@ pub fn decree_art(decree: Decree) -> CardArt {
         Decree::GreatWork => {
             CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_01.png")
         }
+        Decree::WarChronicle => {
+            CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_12.png")
+        }
+        Decree::RoyalBank => CardArt::image("tiny_swords/Buildings/Yellow Buildings/Castle.png"),
     }
 }
 
 pub fn count_label(count: u32) -> String {
     format!("×{count}")
+}
+
+pub fn growth_label(decree: Decree, decrees: &Decrees, balance: &GrowthBalance) -> Option<String> {
+    match decree {
+        Decree::WarChronicle => Some(percent(chronicle_bonus(decrees, balance))),
+        Decree::RoyalBank => Some(format!("+{}", bank_income(decrees, balance))),
+        _ => None,
+    }
 }
 
 pub fn panel_visible(phase: RunPhase, decrees: &Decrees) -> bool {
@@ -144,6 +159,7 @@ fn spawn_decree_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
 fn fill_decree_chips(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
+    balance: Res<Balance>,
     decrees: Res<Decrees>,
     chips: Single<Entity, With<DecreeChips>>,
 ) {
@@ -173,6 +189,17 @@ fn fill_decree_chips(
                     },
                     bold_text(count_label(count), 14.0),
                 ));
+                if let Some(growth) = growth_label(decree, &decrees, &balance.growth) {
+                    chip.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(3.0),
+                            top: Val::Px(0.0),
+                            ..default()
+                        },
+                        bold_text(growth, 14.0),
+                    ));
+                }
             });
     }
 }
@@ -212,6 +239,24 @@ mod tests {
                 .join(art.path);
             assert!(path.exists(), "{decree:?}: {}", art.path);
         }
+    }
+
+    #[test]
+    fn only_the_decrees_that_grow_show_what_they_have_gathered() {
+        let balance = GrowthBalance::default();
+        let mut decrees = Decrees::with(&[Decree::WarChronicle, Decree::RoyalBank, Decree::Fury]);
+        let label = |decrees: &Decrees, decree| growth_label(decree, decrees, &balance);
+        assert_eq!(label(&decrees, Decree::Fury), None);
+        assert_eq!(label(&decrees, Decree::RoyalBank).as_deref(), Some("+0"));
+        for _ in 0..3 {
+            decrees.grow(Decree::WarChronicle);
+            decrees.grow(Decree::RoyalBank);
+        }
+        assert_eq!(
+            label(&decrees, Decree::WarChronicle).as_deref(),
+            Some("+3%")
+        );
+        assert_eq!(label(&decrees, Decree::RoyalBank).as_deref(), Some("+3"));
     }
 
     #[test]
