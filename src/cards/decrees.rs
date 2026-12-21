@@ -108,6 +108,10 @@ impl Decrees {
         self.count(decree) > 0
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.active().next().is_none()
+    }
+
     pub fn enact(&mut self, decree: Decree) {
         self.counts[decree as usize] += 1;
     }

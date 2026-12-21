@@ -37,10 +37,10 @@ use crate::ui::kit::{
     centered_text, hint_plate, icon, kit_button, set_button_enabled, set_display, set_text,
     skin_image, text,
 };
+use crate::ui::play_choice_view::PlayChoice;
 use crate::ui::pointer::{
     BlocksWorldPointer, FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world,
 };
-use crate::ui::power_discard_view::DiscardChoice;
 use crate::units::combat::Health;
 use crate::world::camera::MainCamera;
 use crate::world::camera_shake::CameraShake;
@@ -145,6 +145,10 @@ const EXPLOSION: CardArt = CardArt::frame(
     [576.0, 0.0, 768.0, 192.0],
 );
 const SWORD_ICON: CardArt = CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_05.png");
+const SCROLL: CardArt = CardArt::frame(
+    "tiny_swords/UI Elements/UI Elements/Banners/Banner.png",
+    [24.0, 318.0, 130.0, 428.0],
+);
 const GOLD: CardArt =
     CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png");
 const CASTLE: CardArt = CardArt::image("tiny_swords/Buildings/Blue Buildings/Castle.png");
@@ -186,6 +190,7 @@ pub fn card_art(card: CardId) -> CardArt {
         CardId::WarCry => SWORD_ICON,
         CardId::Explosion => EXPLOSION,
         CardId::CastleRepair => CASTLE,
+        CardId::RoyalCopy => SCROLL,
         _ => GOLD,
     }
 }
@@ -881,7 +886,7 @@ impl HandState<'_, '_> {
             .flatten();
         validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards)
             .err()
-            .filter(|refusal| *refusal != Refusal::PowerSlotsFull)
+            .filter(|refusal| !refusal.opens_choice())
     }
 
     fn card(&self, source: CardSource) -> Option<CardId> {
@@ -1300,7 +1305,7 @@ fn press_hand_button(
     pause: Res<State<PauseState>>,
     state: HandState,
     mut selection: ResMut<HandSelection>,
-    mut discard: ResMut<DiscardChoice>,
+    mut play_choice: ResMut<PlayChoice>,
     mut orders: Orders,
 ) {
     let Ok(button) = buttons.get(activate.event().entity) else {
@@ -1316,7 +1321,7 @@ fn press_hand_button(
                     CardSource::Hand(index),
                     &state,
                     &mut selection,
-                    &mut discard,
+                    &mut play_choice,
                     &mut orders,
                 );
             }
@@ -1326,7 +1331,7 @@ fn press_hand_button(
                 CardSource::Reserve(space),
                 &state,
                 &mut selection,
-                &mut discard,
+                &mut play_choice,
                 &mut orders,
             );
         }
@@ -1345,7 +1350,7 @@ fn press_card(
     source: CardSource,
     state: &HandState,
     selection: &mut HandSelection,
-    discard: &mut DiscardChoice,
+    choice: &mut PlayChoice,
     orders: &mut Orders,
 ) {
     let click = card_click(source, state.clicked(source), selection.0);
@@ -1363,11 +1368,12 @@ fn press_card(
             });
         }
         CardClick::Play => {
-            let needs_discard = state.card(source).is_some_and(|card| {
-                needs_discard(card, &state.cards.collection, &state.balance.cards)
+            let opens_choice = state.card(source).is_some_and(|card| {
+                card == CardId::RoyalCopy
+                    || needs_discard(card, &state.cards.collection, &state.balance.cards)
             });
-            if needs_discard {
-                discard.0 = Some(source);
+            if opens_choice {
+                choice.0 = Some(source);
             } else {
                 orders.play(source, None);
             }

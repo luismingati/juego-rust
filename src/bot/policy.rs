@@ -7,6 +7,7 @@ use crate::board::sheet::benefits_from;
 use crate::board::{Board, ConstructionKind, Lot};
 use crate::bot::view::PlanningView;
 use crate::buildings::works::{Work, validate_work};
+use crate::cards::decrees::Decree;
 use crate::cards::reserve::CardSource;
 use crate::cards::{
     CardId, CardKind, Construct, Refusal, card_def, card_price, validate_play, validate_replacement,
@@ -46,6 +47,10 @@ pub enum Move {
     ReplacePower {
         source: CardSource,
         discard: usize,
+    },
+    CopyDecree {
+        source: CardSource,
+        decree: Decree,
     },
     Stash {
         slot: usize,
@@ -146,6 +151,11 @@ fn source_moves(
                 validate_replacement(card, *discard, budget, &view.powers, cards).is_ok()
             })
             .map(|discard| Move::ReplacePower { source, discard })
+            .collect(),
+        Err(Refusal::NeedsDecree) => view
+            .decrees
+            .active()
+            .map(|(decree, _)| Move::CopyDecree { source, decree })
             .collect(),
         Err(_) => Vec::new(),
     }
@@ -785,6 +795,25 @@ mod tests {
         assert_eq!(decide(Policy::Greedy, &state), Move::Reroll);
         state.gold = 4;
         assert_eq!(decide(Policy::Greedy, &state), Move::Battle);
+    }
+
+    #[test]
+    fn a_royal_copy_becomes_one_move_for_each_active_decree() {
+        let mut state = view(1_000, &[CardId::RoyalCopy]);
+        let copies = |state: &PlanningView| {
+            valid_moves(state, &Balance::default())
+                .into_iter()
+                .filter_map(|step| match step {
+                    Move::CopyDecree { decree, .. } => Some(decree),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(copies(&state), []);
+        state.decrees = Decrees::with(&[Decree::Fury, Decree::Usury, Decree::Fury]);
+        assert_eq!(copies(&state), [Decree::Fury, Decree::Usury]);
+        state.gold = 59;
+        assert_eq!(copies(&state), []);
     }
 
     #[test]

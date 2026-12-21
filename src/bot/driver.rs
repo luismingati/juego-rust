@@ -23,6 +23,7 @@ use crate::cards::powers::{PowerCharges, ReplacePower};
 use crate::cards::reserve::{
     CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
 };
+use crate::cards::royal_copy::CopyDecree;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::core::sim::{STEPS_PER_SEC, Sim};
@@ -283,6 +284,9 @@ impl BotRun {
                         self.play(source, ReplacePowerWithReserved { space, discard });
                     }
                 },
+                Move::CopyDecree { source, decree } => {
+                    self.play(source, CopyDecree { source, decree });
+                }
                 Move::Stash { slot, space } => self.send(StashCard {
                     slot_in_hand: slot,
                     space,

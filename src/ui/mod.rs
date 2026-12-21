@@ -11,8 +11,8 @@ pub mod hand_view;
 pub mod hud;
 pub mod kit;
 pub mod move_view;
+pub mod play_choice_view;
 pub mod pointer;
-pub mod power_discard_view;
 pub mod powers_view;
 pub mod round_view;
 pub mod speed_view;
@@ -38,7 +38,7 @@ impl Plugin for UiPlugin {
             wave_preview::WavePreviewPlugin,
             end_screen::EndScreenPlugin,
             (action_panel::ActionPanelPlugin, move_view::MoveViewPlugin),
-            power_discard_view::PowerDiscardViewPlugin,
+            play_choice_view::PlayChoiceViewPlugin,
             speed_view::SpeedViewPlugin,
             choice_view::ChoiceViewPlugin,
             decree_choice_view::DecreeChoiceViewPlugin,

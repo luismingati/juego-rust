@@ -86,7 +86,7 @@ pub fn count_label(count: u32) -> String {
 }
 
 pub fn panel_visible(phase: RunPhase, decrees: &Decrees) -> bool {
-    matches!(phase, RunPhase::Planning | RunPhase::Battle) && decrees.active().next().is_some()
+    matches!(phase, RunPhase::Planning | RunPhase::Battle) && !decrees.is_empty()
 }
 
 #[derive(Component)]

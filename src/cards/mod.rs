@@ -19,6 +19,7 @@ pub mod fusions;
 pub mod hand;
 pub mod powers;
 pub mod reserve;
+pub mod royal_copy;
 
 pub struct CardsPlugin;
 
@@ -29,6 +30,7 @@ impl Plugin for CardsPlugin {
             hand::HandPlugin,
             powers::PowersPlugin,
             reserve::ReservePlugin,
+            royal_copy::RoyalCopyPlugin,
             decrees::DecreesPlugin,
             decree_choice::DecreeChoicePlugin,
             fusions::FusionsPlugin,
@@ -55,6 +57,7 @@ pub enum CardId {
     Explosion,
     CastleRepair,
     GoldChest,
+    RoyalCopy,
     Forge,
     Banner,
     Altar,
@@ -98,7 +101,7 @@ pub enum CardId {
 }
 
 impl CardId {
-    pub const COUNT: usize = 55;
+    pub const COUNT: usize = 56;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -417,6 +420,8 @@ pub enum Refusal {
     NothingToUpgrade,
     NothingToMirror,
     NeedsIngredient,
+    NoActiveDecree,
+    NeedsDecree,
 }
 
 impl Refusal {
@@ -435,7 +440,13 @@ impl Refusal {
             Self::NothingToUpgrade => "Nenhuma tropa para melhorar",
             Self::NothingToMirror => "Nenhuma Melhoria para copiar",
             Self::NeedsIngredient => "Jogue sobre o Ingrediente",
+            Self::NoActiveDecree => "Nenhum Decreto ativo",
+            Self::NeedsDecree => "Escolha um Decreto",
         }
+    }
+
+    pub fn opens_choice(self) -> bool {
+        matches!(self, Self::PowerSlotsFull | Self::NeedsDecree)
     }
 }
 
@@ -459,6 +470,9 @@ pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal
         CardKind::Power => Ok(()),
         CardKind::Boon if card == CardId::CastleRepair && !kingdom.castle_wounded => {
             Err(Refusal::CastleUnhurt)
+        }
+        CardKind::Boon if card == CardId::RoyalCopy && kingdom.decrees.is_empty() => {
+            Err(Refusal::NoActiveDecree)
         }
         CardKind::Boon => Ok(()),
         CardKind::Upgrade(UpgradeKind::Mirror) => mirror_playable(kingdom.board),
@@ -543,6 +557,9 @@ pub fn validate_play(
     playable_somewhere(card, kingdom)?;
     if needs_discard(card, kingdom.collection, balance) {
         return Err(Refusal::PowerSlotsFull);
+    }
+    if card == CardId::RoyalCopy {
+        return Err(Refusal::NeedsDecree);
     }
     lot_refusal(card, lot, kingdom.board).map_or(Ok(()), Err)
 }
@@ -762,7 +779,7 @@ mod tests {
         let count = |t| catalog().iter().filter(|d| d.card_type() == t).count();
         assert_eq!(count(CardType::Construction), 17);
         assert_eq!(count(CardType::Power), 5);
-        assert_eq!(count(CardType::Boon), 2);
+        assert_eq!(count(CardType::Boon), 3);
         assert_eq!(count(CardType::Upgrade), 16);
         assert_eq!(count(CardType::Decree), 15);
         let legendaries = catalog()
@@ -781,7 +798,7 @@ mod tests {
             assert!(!def.name.is_empty() && !def.text.is_empty());
             match def.card_type() {
                 CardType::Power => assert!(def.values.uses_per_round >= 1),
-                CardType::Boon => assert!(def.values.amount > 0.0),
+                CardType::Boon => assert!(def.values.amount >= 0.0),
                 _ => {}
             }
             let placed = def.id.building().is_some()
@@ -852,6 +869,34 @@ mod tests {
             lot_refusal(CardId::Mirror, Some(Lot::new(2, 2)), &Board::starting()),
             None
         );
+    }
+
+    #[test]
+    fn the_royal_copy_is_rare_and_needs_an_active_decree() {
+        let b = balance();
+        let copy = CardId::RoyalCopy;
+        assert_eq!(copy.def().rarity, Rarity::Rare);
+        assert_eq!(card_price(copy, &b), 60);
+        let board = Board::starting();
+        let collection = CardCollection::default();
+        let without = kingdom(&board, &collection);
+        assert!(!dealable_cards(&without).contains(&copy));
+        assert_eq!(
+            validate_play(copy, None, 100, &without, &b),
+            Err(Refusal::NoActiveDecree)
+        );
+        let decrees = Decrees::with(&[decrees::Decree::Fury]);
+        let with = Kingdom {
+            decrees: &decrees,
+            ..without
+        };
+        assert!(dealable_cards(&with).contains(&copy));
+        assert_eq!(
+            validate_play(copy, None, 100, &with, &b),
+            Err(Refusal::NeedsDecree)
+        );
+        assert!(Refusal::NeedsDecree.opens_choice());
+        assert!(!Refusal::NoActiveDecree.opens_choice());
     }
 
     #[test]

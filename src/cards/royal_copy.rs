@@ -1,0 +1,193 @@
+use bevy::prelude::*;
+
+use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::hand::{CardPlayed, Hand, reroll_hand};
+use crate::cards::reserve::{CardSource, Reserve};
+use crate::cards::{CardId, Refusal, card_price};
+use crate::core::balance::{Balance, CardBalance};
+use crate::economy::Treasury;
+use crate::game::GameSet;
+use crate::rounds::RunPhase;
+use crate::rounds::decisions::PlanningOrders;
+
+pub struct RoyalCopyPlugin;
+
+impl Plugin for RoyalCopyPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<CopyDecree>().add_systems(
+            FixedUpdate,
+            copy_decrees
+                .after(reroll_hand)
+                .in_set(GameSet::Orders)
+                .run_if(in_state(RunPhase::Planning)),
+        );
+    }
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CopyDecree {
+    pub source: CardSource,
+    pub decree: Decree,
+}
+
+pub fn validate_copy(
+    decree: Decree,
+    gold: u32,
+    decrees: &Decrees,
+    balance: &CardBalance,
+) -> Result<(), Refusal> {
+    if gold < card_price(CardId::RoyalCopy, balance) {
+        Err(Refusal::NotEnoughGold)
+    } else if !decrees.has(decree) {
+        Err(Refusal::NoActiveDecree)
+    } else {
+        Ok(())
+    }
+}
+
+fn copy_decrees(
+    balance: Res<Balance>,
+    mut requests: PlanningOrders<CopyDecree>,
+    mut hand: ResMut<Hand>,
+    mut reserve: ResMut<Reserve>,
+    mut decrees: ResMut<Decrees>,
+    mut treasury: ResMut<Treasury>,
+    mut played: MessageWriter<CardPlayed>,
+) {
+    for &CopyDecree { source, decree } in requests.read() {
+        let card = CardId::RoyalCopy;
+        if source.card(&hand, &reserve) != Some(card)
+            || validate_copy(decree, treasury.gold, &decrees, &balance.cards).is_err()
+        {
+            continue;
+        }
+        treasury.gold -= card_price(card, &balance.cards);
+        decrees.enact(decree);
+        source.spend(&mut hand, &mut reserve);
+        played.write(CardPlayed { card, lot: None });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::hand::{PlayCard, RerollHand};
+    use crate::core::sim::Sim;
+
+    fn planning(decrees: &[Decree], cards: &[CardId], gold: u32) -> Sim {
+        let mut sim = Sim::new_run();
+        sim.step();
+        let world = sim.world_mut();
+        world.insert_resource(Decrees::with(decrees));
+        world.insert_resource(Hand::dealt(cards.to_vec()));
+        world.resource_mut::<Treasury>().gold = gold;
+        sim
+    }
+
+    fn send<M: Message>(sim: &mut Sim, message: M) {
+        sim.world_mut().write_message(message);
+        sim.step();
+        sim.step();
+    }
+
+    fn copies(sim: &Sim, decree: Decree) -> u32 {
+        sim.resource::<Decrees>().count(decree)
+    }
+
+    fn gold(sim: &Sim) -> u32 {
+        sim.resource::<Treasury>().gold
+    }
+
+    fn copy(slot: usize, decree: Decree) -> CopyDecree {
+        CopyDecree {
+            source: CardSource::Hand(slot),
+            decree,
+        }
+    }
+
+    #[test]
+    fn only_an_active_decree_that_the_gold_pays_can_be_copied() {
+        let balance = Balance::default().cards;
+        let decrees = Decrees::with(&[Decree::Fury]);
+        let price = card_price(CardId::RoyalCopy, &balance);
+        let check = |decree, gold| validate_copy(decree, gold, &decrees, &balance);
+        assert_eq!(check(Decree::Fury, price), Ok(()));
+        assert_eq!(check(Decree::Fury, price - 1), Err(Refusal::NotEnoughGold));
+        assert_eq!(check(Decree::Usury, price), Err(Refusal::NoActiveDecree));
+    }
+
+    #[test]
+    fn the_copy_adds_the_effect_of_the_chosen_decree_and_spends_the_card() {
+        let mut sim = planning(
+            &[Decree::Usury, Decree::Fury],
+            &[CardId::RoyalCopy, CardId::Tower],
+            100,
+        );
+        let cap = |sim: &Sim| {
+            let decrees = sim.resource::<Decrees>();
+            crate::cards::decrees::usury_interest_cap(&decrees, &sim.resource::<Balance>().decrees)
+        };
+        let before = cap(&sim);
+        send(&mut sim, copy(0, Decree::Usury));
+        assert_eq!(copies(&sim, Decree::Usury), 2);
+        assert_eq!(copies(&sim, Decree::Fury), 1);
+        assert_eq!(cap(&sim), 2 * before);
+        assert_eq!(gold(&sim), 40);
+        assert_eq!(
+            sim.resource::<Hand>().slots,
+            vec![None, Some(CardId::Tower)]
+        );
+    }
+
+    #[test]
+    fn a_reserved_copy_is_played_from_the_reserve() {
+        let mut sim = planning(&[Decree::Fury], &[CardId::Tower], 100);
+        sim.world_mut()
+            .insert_resource(Reserve::holding(&[Some(CardId::RoyalCopy)]));
+        let source = CardSource::Reserve(0);
+        let decree = Decree::Fury;
+        send(&mut sim, CopyDecree { source, decree });
+        assert_eq!(copies(&sim, Decree::Fury), 2);
+        assert!(!sim.resource::<Reserve>().holds(CardId::RoyalCopy));
+    }
+
+    #[test]
+    fn nothing_is_spent_without_a_choice_that_fits() {
+        let mut sim = planning(
+            &[Decree::Fury],
+            &[CardId::RoyalCopy, CardId::GoldChest],
+            100,
+        );
+        let hand = sim.resource::<Hand>();
+        send(&mut sim, copy(0, Decree::Usury));
+        send(&mut sim, copy(1, Decree::Fury));
+        send(&mut sim, copy(9, Decree::Fury));
+        send(
+            &mut sim,
+            PlayCard {
+                slot_in_hand: 0,
+                lot: None,
+            },
+        );
+        assert_eq!(gold(&sim), 100);
+        assert_eq!(copies(&sim, Decree::Fury), 1);
+        assert_eq!(sim.resource::<Hand>(), hand);
+    }
+
+    #[test]
+    fn the_hand_only_brings_the_copy_with_an_active_decree() {
+        const REROLLS: usize = 150;
+        let brought = |decrees: &[Decree]| {
+            let mut sim = planning(decrees, &[], 0);
+            (0..REROLLS).any(|_| {
+                sim.world_mut().resource_mut::<Treasury>().gold = u32::MAX;
+                sim.world_mut().resource_mut::<Hand>().rerolls = 0;
+                send(&mut sim, RerollHand);
+                let hand = sim.resource::<Hand>();
+                hand.cards().any(|card| card == CardId::RoyalCopy)
+            })
+        };
+        assert!(!brought(&[]));
+        assert!(brought(&[Decree::Fury]));
+    }
+}

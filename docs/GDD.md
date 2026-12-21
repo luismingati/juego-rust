@@ -363,7 +363,12 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Santuário (Coluna: tropas com Escudo causam +25% de dano), Troféus (Linha: abates das construções contam em dobro, para os efeitos de abate e para o ouro), Cofre-forte (Cruz: o ouro guardado conta em dobro em Mercenários e Soldo), Arsenal (Rara, Cruz: ×1,5 no dano, depois dos bônus somados), Espelho (Rara: repete a Melhoria do Lote à esquerda, a partir do próprio Lote) |
 | Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3), Grande obra (Rara: os bônus em porcentagem das Melhorias valem ×1,5) |
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
-| Dádivas | Reparo do castelo, Baú de ouro |
+| Dádivas | Reparo do castelo, Baú de ouro, Cópia régia (Rara: dá uma cópia de um Decreto ativo, à escolha) |
+
+**Cópia régia**
+- Jogar a carta abre a tela de escolha com os Decretos ativos, um de cada, com quantas cópias já valem. Escolher paga a carta e soma uma cópia, que vale na hora, como um Decreto jogado da Mão.
+- Nada é pago antes da escolha: fechar a tela deixa a carta onde ela estava, na Mão ou na Reserva.
+- Só é sorteada com pelo menos um Decreto ativo. Guardada na Reserva sem Decreto, fica apagada.
 
 **Ouro guardado na Batalha**
 - O ouro guardado é medido uma vez, quando a Batalha começa, e nada é gasto. Ouro ganho durante a Batalha só conta na próxima.
@@ -488,12 +493,11 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 ### Cartas que multiplicam, copiam e crescem
 
 - Todas são Raras e nenhuma tem teto de valor (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
-- **Ordem da conta**, as duas cartas que multiplicam, Arsenal e Grande obra, e o Espelho já estão no jogo (ver seção 6).
+- **Ordem da conta**, as duas cartas que multiplicam, Arsenal e Grande obra, e as duas que copiam, Espelho e Cópia régia, já estão no jogo (ver seção 6).
 - **Crescimento**: o valor acumulado fica guardado na carta, vale a run inteira, aparece na Ficha e se perde se o Lote for demolido. O de um Decreto nunca se perde.
 
 | Família | Carta | Efeito |
 |---|---|---|
-| Copia | Cópia régia (Dádiva) | Dá uma cópia de um Decreto ativo, à escolha |
 | Cresce | Crônica de guerra (Decreto) | +1% de dano das tropas, para sempre, a cada Onda eliminada sem Vazamento |
 | Cresce | Arena (Melhoria, Cruz) | A cada 10 abates das construções na área, +1% de dano para elas, para sempre |
 | Cresce | Banco real (Decreto) | +1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto |

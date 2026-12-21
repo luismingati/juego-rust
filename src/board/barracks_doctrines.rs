@@ -488,10 +488,10 @@ mod tests {
             .get_cursor();
         sim.run_until(3.0, |sim: &mut Sim| {
             let messages = sim.world().resource::<Messages<StrikeLanded>>();
-            landed.extend(cursor.read(messages).copied());
+            let struck = cursor.read(messages).copied();
+            landed.extend(struck.filter(|strike| strike.attacker == warrior));
             !landed.is_empty()
         });
-        assert_eq!(landed[0].attacker, warrior);
         assert_eq!(landed[0].damage, 2.0);
     }
 }

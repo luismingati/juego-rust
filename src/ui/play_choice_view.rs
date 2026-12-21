@@ -2,12 +2,15 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
+use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::Hand;
 use crate::cards::powers::ReplacePower;
 use crate::cards::reserve::{CardSource, ReplacePowerWithReserved, Reserve};
+use crate::cards::royal_copy::CopyDecree;
 use crate::cards::{CardId, PowerSlot, card_def};
 use crate::rounds::RunPhase;
+use crate::ui::decrees_view::count_label;
 use crate::ui::hand_view::card_art;
 use crate::ui::kit::{
     MUTED_INK, Skin, Tint, Tone, bold_text, centered_text, full_screen_shade, kit_button,
@@ -15,53 +18,75 @@ use crate::ui::kit::{
 };
 use crate::ui::pointer::{BlocksWorldPointer, PauseInput, WorldInput};
 
-pub struct PowerDiscardViewPlugin;
+pub struct PlayChoiceViewPlugin;
 
-impl Plugin for PowerDiscardViewPlugin {
+impl Plugin for PlayChoiceViewPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<DiscardChoice>()
-            .add_observer(press_discard_button)
-            .add_systems(Startup, spawn_discard_overlay)
+        app.init_resource::<PlayChoice>()
+            .add_observer(press_choice_button)
+            .add_systems(Startup, spawn_choice_overlay)
             .add_systems(
                 Update,
                 cancel_with_escape.before(WorldInput).before(PauseInput),
             )
             .add_systems(
                 Update,
-                (forget_stale_choice, rebuild_discard_options, show_overlay).chain(),
+                (forget_stale_choice, rebuild_options, show_overlay).chain(),
             );
         if std::env::var("JUEGO_SCREENSHOT").is_ok()
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("discard")
         {
             app.add_systems(Update, run_discard_demo);
         }
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("royal-copy")
+        {
+            app.add_systems(Update, run_royal_copy_demo);
+        }
     }
 }
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DiscardChoice(pub Option<CardSource>);
+pub struct PlayChoice(pub Option<CardSource>);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-enum DiscardButton {
-    Power(usize),
+enum PlayChoiceButton {
+    Discard(usize),
+    Copy(Decree),
     Cancel,
 }
 
-#[derive(Component)]
-struct DiscardOverlay;
+#[derive(Clone, Debug, PartialEq)]
+struct PlayOption {
+    button: PlayChoiceButton,
+    card: CardId,
+    detail: String,
+}
 
 #[derive(Component)]
-struct DiscardOptions;
+struct PlayChoiceOverlay;
 
 #[derive(Component)]
-struct DiscardTitle;
+struct PlayChoicePanel;
+
+#[derive(Component)]
+struct PlayChoiceOptions;
+
+#[derive(Component)]
+struct PlayChoiceTitle;
 
 const OVERLAY_SHADE: Color = Color::srgba(0.04, 0.05, 0.07, 0.55);
 const PANEL_SIZE: Vec2 = Vec2::new(560.0, 330.0);
 const OPTION_SIZE: Vec2 = Vec2::new(104.0, 120.0);
+const OPTION_GAP: f32 = 10.0;
+const OPTIONS_PER_ROW: usize = 6;
+const PANEL_SIDE: f32 = 46.0;
 const OPTION_ART: f32 = 44.0;
 
-pub fn discard_title(card: CardId) -> String {
+pub fn choice_title(card: CardId) -> String {
+    if card == CardId::RoyalCopy {
+        return "Escolha o Decreto que a Cópia régia repete".into();
+    }
     format!("Descarte um Poder para {}", card_def(card).name)
 }
 
@@ -74,11 +99,11 @@ pub fn uses_text(power: PowerSlot) -> String {
     format!("{} {noun}", power.uses_per_round)
 }
 
-fn spawn_discard_overlay(mut commands: Commands, asset_server: Res<AssetServer>) {
+fn spawn_choice_overlay(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands
         .spawn((
-            Name::new("PowerDiscard"),
-            DiscardOverlay,
+            Name::new("PlayChoice"),
+            PlayChoiceOverlay,
             BlocksWorldPointer,
             Hovered::default(),
             Node {
@@ -91,6 +116,7 @@ fn spawn_discard_overlay(mut commands: Commands, asset_server: Res<AssetServer>)
         .with_children(|overlay| {
             overlay
                 .spawn((
+                    PlayChoicePanel,
                     Node {
                         width: Val::Px(PANEL_SIZE.x),
                         height: Val::Px(PANEL_SIZE.y),
@@ -98,8 +124,8 @@ fn spawn_discard_overlay(mut commands: Commands, asset_server: Res<AssetServer>)
                         align_items: AlignItems::Center,
                         row_gap: Val::Px(12.0),
                         padding: UiRect::new(
-                            Val::Px(46.0),
-                            Val::Px(46.0),
+                            Val::Px(PANEL_SIDE),
+                            Val::Px(PANEL_SIDE),
                             Val::Px(22.0),
                             Val::Px(50.0),
                         ),
@@ -120,17 +146,20 @@ fn spawn_discard_overlay(mut commands: Commands, asset_server: Res<AssetServer>)
                             },
                             skin_image(&asset_server, Skin::Ribbon(Tint::Red)),
                         ))
-                        .with_child((DiscardTitle, bold_text("", 18.0)));
+                        .with_child((PlayChoiceTitle, bold_text("", 18.0)));
                     panel.spawn((
-                        DiscardOptions,
+                        PlayChoiceOptions,
                         Node {
-                            column_gap: Val::Px(10.0),
+                            column_gap: Val::Px(OPTION_GAP),
+                            row_gap: Val::Px(OPTION_GAP),
+                            flex_wrap: FlexWrap::Wrap,
+                            justify_content: JustifyContent::Center,
                             ..default()
                         },
                     ));
                     panel
                         .spawn((
-                            DiscardButton::Cancel,
+                            PlayChoiceButton::Cancel,
                             kit_button(&asset_server, Tone::Blue),
                             Node {
                                 width: Val::Px(170.0),
@@ -151,19 +180,50 @@ fn spawn_discard_overlay(mut commands: Commands, asset_server: Res<AssetServer>)
         });
 }
 
-fn spawn_option(
-    parent: &mut ChildSpawnerCommands,
-    asset_server: &AssetServer,
-    slot: usize,
-    power: PowerSlot,
-) {
-    let art = card_art(power.card);
+fn play_options(card: CardId, powers: &[PowerSlot], decrees: &Decrees) -> Vec<PlayOption> {
+    if card == CardId::RoyalCopy {
+        return decrees
+            .active()
+            .map(|(decree, count)| PlayOption {
+                button: PlayChoiceButton::Copy(decree),
+                card: decree.card(),
+                detail: count_label(count),
+            })
+            .collect();
+    }
+    powers
+        .iter()
+        .enumerate()
+        .map(|(slot, power)| PlayOption {
+            button: PlayChoiceButton::Discard(slot),
+            card: power.card,
+            detail: uses_text(*power),
+        })
+        .collect()
+}
+
+pub fn panel_size(options: usize) -> Vec2 {
+    let columns = options.clamp(1, OPTIONS_PER_ROW) as f32;
+    let extra_rows = options.div_ceil(OPTIONS_PER_ROW).max(1) - 1;
+    let row_width = columns * OPTION_SIZE.x + (columns - 1.0) * OPTION_GAP;
+    Vec2::new(
+        PANEL_SIZE.x.max(row_width + 2.0 * PANEL_SIDE),
+        PANEL_SIZE.y + extra_rows as f32 * (OPTION_SIZE.y + OPTION_GAP),
+    )
+}
+
+fn spawn_option(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer, option: PlayOption) {
+    let tone = match option.button {
+        PlayChoiceButton::Discard(_) => Tone::Red,
+        _ => Tone::Blue,
+    };
+    let art = card_art(option.card);
     let mut image = ImageNode::new(asset_server.load(art.path));
     image.rect = art.frame.map(|[x0, y0, x1, y1]| Rect::new(x0, y0, x1, y1));
     parent
         .spawn((
-            DiscardButton::Power(slot),
-            kit_button(asset_server, Tone::Red),
+            option.button,
+            kit_button(asset_server, tone),
             Node {
                 width: Val::Px(OPTION_SIZE.x),
                 height: Val::Px(OPTION_SIZE.y),
@@ -185,12 +245,15 @@ fn spawn_option(
                 },
                 Pickable::IGNORE,
             ));
-            button.spawn((bold_text(card_def(power.card).name, 13.0), Pickable::IGNORE));
-            button.spawn((bold_text(uses_text(power), 12.0), Pickable::IGNORE));
+            button.spawn((
+                centered_text(card_def(option.card).name, 13.0, Color::WHITE),
+                Pickable::IGNORE,
+            ));
+            button.spawn((bold_text(&option.detail, 12.0), Pickable::IGNORE));
         });
 }
 
-fn chosen_card(choice: &DiscardChoice, hand: &Hand, reserve: &Reserve) -> Option<CardId> {
+fn chosen_card(choice: &PlayChoice, hand: &Hand, reserve: &Reserve) -> Option<CardId> {
     choice.0.and_then(|source| source.card(hand, reserve))
 }
 
@@ -198,7 +261,7 @@ fn forget_stale_choice(
     phase: Res<State<RunPhase>>,
     hand: Res<Hand>,
     reserve: Res<Reserve>,
-    mut choice: ResMut<DiscardChoice>,
+    mut choice: ResMut<PlayChoice>,
 ) {
     let stale =
         *phase.get() != RunPhase::Planning || chosen_card(&choice, &hand, &reserve).is_none();
@@ -207,43 +270,48 @@ fn forget_stale_choice(
     }
 }
 
-fn rebuild_discard_options(
+fn rebuild_options(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
-    choice: Res<DiscardChoice>,
+    choice: Res<PlayChoice>,
     hand: Res<Hand>,
     reserve: Res<Reserve>,
     cards: Res<PlayerCards>,
-    options: Single<Entity, With<DiscardOptions>>,
-    mut title: Single<&mut Text, With<DiscardTitle>>,
+    decrees: Res<Decrees>,
+    row: Single<Entity, With<PlayChoiceOptions>>,
+    mut panel: Single<&mut Node, With<PlayChoicePanel>>,
+    mut title: Single<&mut Text, With<PlayChoiceTitle>>,
 ) {
-    if !choice.is_changed() && !cards.is_changed() {
+    if !choice.is_changed() && !cards.is_changed() && !decrees.is_changed() {
         return;
     }
     let Some(card) = chosen_card(&choice, &hand, &reserve) else {
         return;
     };
-    title.0 = discard_title(card);
-    let powers: Vec<PowerSlot> = cards.collection.powers().to_vec();
+    title.0 = choice_title(card);
+    let options = play_options(card, cards.collection.powers(), &decrees);
+    let size = panel_size(options.len());
+    panel.width = Val::Px(size.x);
+    panel.height = Val::Px(size.y);
     let server = asset_server.clone();
     commands
-        .entity(*options)
+        .entity(*row)
         .despawn_children()
         .with_children(|row| {
-            for (slot, power) in powers.into_iter().enumerate() {
-                spawn_option(row, &server, slot, power);
+            for option in options {
+                spawn_option(row, &server, option);
             }
         });
 }
 
-fn show_overlay(choice: Res<DiscardChoice>, mut overlay: Single<&mut Node, With<DiscardOverlay>>) {
+fn show_overlay(choice: Res<PlayChoice>, mut overlay: Single<&mut Node, With<PlayChoiceOverlay>>) {
     set_display(&mut overlay, choice.0.is_some());
 }
 
 fn cancel_with_escape(
     mut keys: ResMut<ButtonInput<KeyCode>>,
     mut mouse: ResMut<ButtonInput<MouseButton>>,
-    mut choice: ResMut<DiscardChoice>,
+    mut choice: ResMut<PlayChoice>,
 ) {
     if choice.0.is_none() {
         return;
@@ -253,12 +321,13 @@ fn cancel_with_escape(
     }
 }
 
-fn press_discard_button(
+fn press_choice_button(
     activate: On<Activate>,
-    buttons: Query<&DiscardButton>,
-    mut choice: ResMut<DiscardChoice>,
+    buttons: Query<&PlayChoiceButton>,
+    mut choice: ResMut<PlayChoice>,
     mut replacements: MessageWriter<ReplacePower>,
     mut reserved: MessageWriter<ReplacePowerWithReserved>,
+    mut copies: MessageWriter<CopyDecree>,
 ) {
     let Ok(button) = buttons.get(activate.event().entity) else {
         return;
@@ -266,19 +335,20 @@ fn press_discard_button(
     let Some(source) = choice.0.take() else {
         return;
     };
-    let DiscardButton::Power(discard) = *button else {
-        return;
-    };
-    match source {
-        CardSource::Hand(slot_in_hand) => {
+    match (*button, source) {
+        (PlayChoiceButton::Discard(discard), CardSource::Hand(slot_in_hand)) => {
             replacements.write(ReplacePower {
                 slot_in_hand,
                 discard,
             });
         }
-        CardSource::Reserve(space) => {
+        (PlayChoiceButton::Discard(discard), CardSource::Reserve(space)) => {
             reserved.write(ReplacePowerWithReserved { space, discard });
         }
+        (PlayChoiceButton::Copy(decree), source) => {
+            copies.write(CopyDecree { source, decree });
+        }
+        (PlayChoiceButton::Cancel, _) => {}
     }
 }
 
@@ -295,7 +365,7 @@ fn run_discard_demo(
     balance: Res<crate::core::balance::Balance>,
     mut hand: ResMut<Hand>,
     mut cards: ResMut<PlayerCards>,
-    mut choice: ResMut<DiscardChoice>,
+    mut choice: ResMut<PlayChoice>,
     mut reveal: ResMut<crate::ui::hand_reveal::HandReveal>,
 ) {
     *frame += 1;
@@ -312,14 +382,76 @@ fn run_discard_demo(
     choice.0 = Some(CardSource::Hand(0));
 }
 
+const COPY_DEMO_REPEATED: [Decree; 3] = [Decree::Fury, Decree::Usury, Decree::Usury];
+
+fn run_royal_copy_demo(
+    mut frame: Local<u32>,
+    mut hand: ResMut<Hand>,
+    mut decrees: ResMut<Decrees>,
+    mut treasury: ResMut<crate::economy::Treasury>,
+    mut choice: ResMut<PlayChoice>,
+    mut reveal: ResMut<crate::ui::hand_reveal::HandReveal>,
+) {
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    *decrees = Decrees::with(&Decree::ALL);
+    for decree in COPY_DEMO_REPEATED {
+        decrees.enact(decree);
+    }
+    treasury.gold = 200;
+    *hand = Hand::dealt(vec![CardId::RoyalCopy, CardId::Archery, CardId::GoldChest]);
+    *reveal = crate::ui::hand_reveal::HandReveal::settled(&hand);
+    choice.0 = Some(CardSource::Hand(0));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
+    fn the_royal_copy_offers_each_active_decree_once() {
+        let decrees = Decrees::with(&[Decree::Usury, Decree::Fury, Decree::Usury]);
+        let offered: Vec<_> = play_options(CardId::RoyalCopy, &[], &decrees)
+            .into_iter()
+            .map(|option| (option.button, option.detail))
+            .collect();
+        assert_eq!(
+            offered,
+            [
+                (PlayChoiceButton::Copy(Decree::Fury), "×1".to_string()),
+                (PlayChoiceButton::Copy(Decree::Usury), "×2".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_new_power_offers_the_powers_to_discard() {
+        let power = PowerSlot {
+            card: CardId::WarCry,
+            uses_per_round: 1,
+        };
+        let decrees = Decrees::with(&[Decree::Fury]);
+        let offered = play_options(CardId::Explosion, &[power], &decrees);
+        assert_eq!(offered.len(), 1);
+        assert_eq!(offered[0].button, PlayChoiceButton::Discard(0));
+    }
+
+    #[test]
+    fn the_panel_grows_with_the_options() {
+        assert_eq!(panel_size(0), PANEL_SIZE);
+        assert_eq!(panel_size(4), PANEL_SIZE);
+        assert!(panel_size(6).x > PANEL_SIZE.x);
+        assert_eq!(panel_size(6).y, PANEL_SIZE.y);
+        assert_eq!(panel_size(7).x, panel_size(6).x);
+        assert!(panel_size(13).y > panel_size(12).y);
+    }
+
+    #[test]
     fn labels_name_the_new_power_and_the_uses() {
         assert_eq!(
-            discard_title(CardId::Explosion),
+            choice_title(CardId::Explosion),
             "Descarte um Poder para Explosão"
         );
         let one = PowerSlot {
@@ -338,13 +470,13 @@ mod tests {
     fn choice_without_its_card_has_nothing_to_play() {
         let hand = Hand::dealt(vec![CardId::Explosion]);
         let reserve = Reserve::holding(&[None, Some(CardId::WarCry)]);
-        let chosen = |source| chosen_card(&DiscardChoice(source), &hand, &reserve);
+        let chosen = |source| chosen_card(&PlayChoice(source), &hand, &reserve);
         assert_eq!(chosen(Some(CardSource::Hand(0))), Some(CardId::Explosion));
         assert_eq!(chosen(Some(CardSource::Hand(2))), None);
         assert_eq!(chosen(Some(CardSource::Reserve(1))), Some(CardId::WarCry));
         assert_eq!(chosen(None), None);
         let empty = Reserve::default();
-        let source = DiscardChoice(Some(CardSource::Reserve(0)));
+        let source = PlayChoice(Some(CardSource::Reserve(0)));
         assert_eq!(chosen_card(&source, &hand, &empty), None);
     }
 }

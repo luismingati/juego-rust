@@ -84,6 +84,13 @@ impl CardSource {
             CardSource::Reserve(space) => reserve.card(space),
         }
     }
+
+    pub fn spend(self, hand: &mut Hand, reserve: &mut Reserve) {
+        match self {
+            CardSource::Hand(slot) => hand.slots[slot] = None,
+            CardSource::Reserve(space) => reserve.clear(space),
+        }
+    }
 }
 
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]

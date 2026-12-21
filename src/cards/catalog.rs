@@ -208,6 +208,13 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Ganha 35 de ouro",
         35.0,
     ),
+    boon(
+        CardId::RoyalCopy,
+        Rare,
+        "Cópia régia",
+        "Copia um Decreto ativo à escolha",
+        0.0,
+    ),
     upgrade(
         CardId::Forge,
         UpgradeKind::Forge,
