@@ -14,6 +14,7 @@ use crate::world::sprites::YSort;
 
 pub mod destruction;
 pub mod tower;
+pub mod works;
 
 pub struct BuildingsPlugin;
 
@@ -21,7 +22,11 @@ impl Plugin for BuildingsPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(RunSetup, spawn_starting_castle)
             .add_systems(FixedUpdate, destroy_buildings.in_set(GameSet::Cleanup));
-        app.add_plugins((destruction::DestructionPlugin, tower::TowerPlugin));
+        app.add_plugins((
+            destruction::DestructionPlugin,
+            tower::TowerPlugin,
+            works::WorksPlugin,
+        ));
     }
 }
 
@@ -99,7 +104,12 @@ pub fn spawn_building(
     entity
 }
 
-pub fn spawn_starting_castle(
+pub fn founding_castle_health(balance: &Balance, loadout: &RunLoadout) -> f32 {
+    let relics = loadout_effects(loadout, balance).castle_health;
+    (balance.castle.max_health + relics) * loadout.crest_rules(balance).castle_health
+}
+
+fn spawn_starting_castle(
     mut commands: Commands,
     mut grid: ResMut<Grid>,
     balance: Res<Balance>,
@@ -112,10 +122,9 @@ pub fn spawn_starting_castle(
         BuildingKind::Castle,
         castle_min_tile(),
     );
-    let bonus = loadout_effects(&loadout, &balance).castle_health;
     commands
         .entity(castle)
-        .insert(Health::full(balance.castle.max_health + bonus));
+        .insert(Health::full(founding_castle_health(&balance, &loadout)));
 }
 
 fn destroy_buildings(

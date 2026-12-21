@@ -4,6 +4,8 @@ use bevy::prelude::*;
 
 use crate::board::squads::SquadMember;
 use crate::board::{Board, BoardBuilding, Construction, ConstructionKind, Lot};
+use crate::buildings::tower::TowerGun;
+use crate::buildings::{Building, BuildingKind};
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::Team;
@@ -35,7 +37,7 @@ impl Plugin for BattleReportPlugin {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct LotTally {
+pub struct Tally {
     pub damage: f32,
     pub kills: u32,
 }
@@ -46,22 +48,43 @@ pub struct Hit {
     pub killed: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ReportSource {
+    Lot(Lot),
+    Castle,
+}
+
+impl From<Lot> for ReportSource {
+    fn from(lot: Lot) -> Self {
+        Self::Lot(lot)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fighter {
+    Construction(Construction),
+    Castle,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ReportLine {
-    pub lot: Lot,
-    pub construction: Construction,
-    pub tally: LotTally,
+    pub source: ReportSource,
+    pub fighter: Fighter,
+    pub tally: Tally,
 }
 
 #[derive(Resource, Clone, Debug, Default)]
 pub struct BattleReport {
-    tallies: BTreeMap<Lot, LotTally>,
-    sources: HashMap<Entity, Lot>,
+    tallies: BTreeMap<ReportSource, Tally>,
+    sources: HashMap<Entity, ReportSource>,
 }
 
 impl BattleReport {
-    pub fn tally(&self, lot: Lot) -> LotTally {
-        self.tallies.get(&lot).copied().unwrap_or_default()
+    pub fn tally(&self, source: impl Into<ReportSource>) -> Tally {
+        self.tallies
+            .get(&source.into())
+            .copied()
+            .unwrap_or_default()
     }
 
     pub fn record(&mut self, lot: Lot, hit: Hit) {
@@ -71,19 +94,19 @@ impl BattleReport {
         }
     }
 
-    pub fn record_damage(&mut self, lot: Lot, damage: f32) {
-        self.tallies.entry(lot).or_default().damage += damage;
+    pub fn record_damage(&mut self, source: impl Into<ReportSource>, damage: f32) {
+        self.tallies.entry(source.into()).or_default().damage += damage;
     }
 
-    pub fn record_kill(&mut self, lot: Lot) {
-        self.tallies.entry(lot).or_default().kills += 1;
+    pub fn record_kill(&mut self, source: impl Into<ReportSource>) {
+        self.tallies.entry(source.into()).or_default().kills += 1;
     }
 
-    pub fn register(&mut self, source: Entity, lot: Lot) {
-        self.sources.insert(source, lot);
+    pub fn register(&mut self, attacker: Entity, source: impl Into<ReportSource>) {
+        self.sources.insert(attacker, source.into());
     }
 
-    pub fn source(&self, attacker: Entity) -> Option<Lot> {
+    pub fn source(&self, attacker: Entity) -> Option<ReportSource> {
         self.sources.get(&attacker).copied()
     }
 
@@ -103,22 +126,28 @@ pub fn fights(construction: Construction) -> bool {
     construction.kind.troop().is_some() || construction.kind == ConstructionKind::Tower
 }
 
-pub fn report_lines(board: &Board, report: &BattleReport) -> Vec<ReportLine> {
+pub fn report_lines(board: &Board, report: &BattleReport, castle_fights: bool) -> Vec<ReportLine> {
+    let castle = castle_fights.then(|| ReportLine {
+        source: ReportSource::Castle,
+        fighter: Fighter::Castle,
+        tally: report.tally(ReportSource::Castle),
+    });
     let mut lines: Vec<ReportLine> = board
         .constructions()
         .filter(|(_, construction)| fights(*construction))
         .map(|(lot, construction)| ReportLine {
-            lot,
-            construction,
+            source: lot.into(),
+            fighter: Fighter::Construction(construction),
             tally: report.tally(lot),
         })
+        .chain(castle)
         .collect();
     lines.sort_by(|a, b| {
         b.tally
             .damage
             .total_cmp(&a.tally.damage)
             .then(b.tally.kills.cmp(&a.tally.kills))
-            .then(a.lot.cmp(&b.lot))
+            .then(a.source.cmp(&b.source))
     });
     lines
 }
@@ -131,12 +160,18 @@ fn register_sources(
     mut report: ResMut<BattleReport>,
     members: Query<(Entity, &SquadMember), Added<SquadMember>>,
     buildings: Query<(Entity, &BoardBuilding), Added<BoardBuilding>>,
+    guns: Query<(Entity, &Building), Added<TowerGun>>,
 ) {
     for (entity, member) in &members {
         report.register(entity, member.lot);
     }
     for (entity, building) in &buildings {
         report.register(entity, building.lot);
+    }
+    for (entity, building) in &guns {
+        if building.kind == BuildingKind::Castle {
+            report.register(entity, ReportSource::Castle);
+        }
     }
 }
 
@@ -156,15 +191,15 @@ fn record_strikes(
         let left = remaining.entry(strike.target).or_insert(health.current);
         let hit = landed_hit(*left, strike.damage);
         *left -= strike.damage;
-        if let (Some(hit), Some(lot)) = (hit, report.source(strike.attacker)) {
-            report.record_damage(lot, hit.damage);
+        if let (Some(hit), Some(source)) = (hit, report.source(strike.attacker)) {
+            report.record_damage(source, hit.damage);
         }
     }
 }
 
 fn record_kills(mut kills: MessageReader<EnemyKilled>, mut report: ResMut<BattleReport>) {
-    for lot in kills.read().filter_map(|kill| kill.credit.lot()) {
-        report.record_kill(lot);
+    for source in kills.read().filter_map(|kill| kill.credit.source()) {
+        report.record_kill(source);
     }
 }
 
@@ -205,12 +240,12 @@ mod tests {
         report.record_kill(lot);
         assert_eq!(
             report.tally(lot),
-            LotTally {
+            Tally {
                 damage: 10.0,
                 kills: 1
             }
         );
-        assert_eq!(report.tally(Lot::new(0, 0)), LotTally::default());
+        assert_eq!(report.tally(Lot::new(0, 0)), Tally::default());
     }
 
     #[test]
@@ -221,13 +256,19 @@ mod tests {
         let mut report = BattleReport::default();
         report.record_damage(Lot::new(0, 0), 50.0);
         report.record_kill(Lot::new(0, 0));
-        let lines = report_lines(&board, &report);
-        let kinds: Vec<ConstructionKind> = lines.iter().map(|l| l.construction.kind).collect();
-        assert_eq!(
-            kinds,
-            vec![ConstructionKind::Tower, ConstructionKind::Barracks]
-        );
-        assert_eq!(lines[1].tally, LotTally::default());
+        report.record_damage(ReportSource::Castle, 20.0);
+        let fighters = |castle_fights| -> Vec<Fighter> {
+            report_lines(&board, &report, castle_fights)
+                .iter()
+                .map(|line| line.fighter)
+                .collect()
+        };
+        let [tower, barracks] = [ConstructionKind::Tower, ConstructionKind::Barracks]
+            .map(|kind| Fighter::Construction(Construction::new(kind)));
+        assert_eq!(fighters(false), vec![tower, barracks]);
+        assert_eq!(fighters(true), vec![tower, Fighter::Castle, barracks]);
+        let lines = report_lines(&board, &report, false);
+        assert_eq!(lines[1].tally, Tally::default());
     }
 
     fn phase(sim: &Sim) -> RunPhase {

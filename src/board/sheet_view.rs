@@ -16,6 +16,7 @@ use crate::ui::hand_view::HandSelection;
 use crate::ui::kit::{INK, MUTED_INK, hint_plate, set_display, set_text, text};
 use crate::ui::move_view::MoveGrab;
 use crate::ui::pointer::{FallbackCursor, PointerOverUi, WorldInput, cursor_world};
+use crate::ui::works_panel::OpenWorks;
 use crate::units::kills::Bloodthirst;
 use crate::world::camera::MainCamera;
 
@@ -97,6 +98,7 @@ struct SheetGate<'w> {
     selection: Res<'w, HandSelection>,
     grab: Res<'w, MoveGrab>,
     open_construction: Res<'w, OpenConstruction>,
+    open_works: Res<'w, OpenWorks>,
     over_ui: Res<'w, PointerOverUi>,
 }
 
@@ -105,7 +107,7 @@ impl SheetGate<'_> {
         sheet_allowed(
             *self.phase.get(),
             self.selection.0.is_some(),
-            self.grab.from.is_some() || self.open_construction.0.is_some(),
+            self.grab.from.is_some() || self.open_construction.0.is_some() || self.open_works.0,
             self.over_ui.0,
         )
     }

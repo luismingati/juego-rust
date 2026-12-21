@@ -1,0 +1,436 @@
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+
+use crate::board::levels::tower_damage_factor;
+use crate::board::specializations::TowerRank;
+use crate::buildings::tower::{TowerGun, tower_center};
+use crate::buildings::{Building, BuildingKind, founding_castle_health};
+use crate::cards::decree_choice::PlanningOrders;
+use crate::core::balance::Balance;
+use crate::economy::Treasury;
+use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
+use crate::rounds::RunPhase;
+use crate::units::combat::{AttackCooldown, Health};
+use crate::world::map::Footprint;
+
+pub struct WorksPlugin;
+
+impl Plugin for WorksPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Works>()
+            .add_message::<BuyWork>()
+            .add_systems(
+                FixedUpdate,
+                buy_works
+                    .in_set(GameSet::Orders)
+                    .run_if(in_state(RunPhase::Planning)),
+            );
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Work {
+    Walls,
+    Keep,
+}
+
+impl Work {
+    pub const ALL: [Self; 2] = [Self::Walls, Self::Keep];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Walls => "Muralhas reforçadas",
+            Self::Keep => "Torreão",
+        }
+    }
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BuyWork(pub Work);
+
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Works {
+    bought: BTreeMap<Work, u32>,
+}
+
+impl Works {
+    pub fn count(&self, work: Work) -> u32 {
+        self.bought.get(&work).copied().unwrap_or(0)
+    }
+
+    pub fn has(&self, work: Work) -> bool {
+        self.count(work) > 0
+    }
+
+    fn add(&mut self, work: Work) {
+        *self.bought.entry(work).or_default() += 1;
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorkTerms {
+    pub base_price: u32,
+    pub price_step: u32,
+    pub limit: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WorkBalance {
+    pub walls: WorkTerms,
+    pub walls_health_share: f32,
+    pub keep: WorkTerms,
+}
+
+impl Default for WorkBalance {
+    fn default() -> Self {
+        Self {
+            walls: WorkTerms {
+                base_price: 80,
+                price_step: 40,
+                limit: None,
+            },
+            walls_health_share: 0.25,
+            keep: WorkTerms {
+                base_price: 120,
+                price_step: 60,
+                limit: None,
+            },
+        }
+    }
+}
+
+impl WorkBalance {
+    pub fn terms(&self, work: Work) -> WorkTerms {
+        match work {
+            Work::Walls => self.walls,
+            Work::Keep => self.keep,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorkRefusal {
+    Completed,
+    NotEnoughGold,
+}
+
+impl WorkRefusal {
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Completed => "Concluída",
+            Self::NotEnoughGold => "Ouro insuficiente",
+        }
+    }
+}
+
+pub fn work_price(bought: u32, terms: WorkTerms) -> u32 {
+    terms.base_price + bought * terms.price_step
+}
+
+pub fn work_completed(bought: u32, terms: WorkTerms) -> bool {
+    terms.limit.is_some_and(|limit| bought >= limit)
+}
+
+pub fn validate_work(bought: u32, gold: u32, terms: WorkTerms) -> Result<u32, WorkRefusal> {
+    if work_completed(bought, terms) {
+        return Err(WorkRefusal::Completed);
+    }
+    let price = work_price(bought, terms);
+    if gold < price {
+        return Err(WorkRefusal::NotEnoughGold);
+    }
+    Ok(price)
+}
+
+pub fn walls_bonus(balance: &Balance, loadout: &RunLoadout) -> f32 {
+    founding_castle_health(balance, loadout) * balance.works.walls_health_share
+}
+
+pub fn work_gain(work: Work, bought: u32, balance: &Balance, loadout: &RunLoadout) -> String {
+    match work {
+        Work::Walls => format!(
+            "+{} de vida máxima, já curada",
+            walls_bonus(balance, loadout).round() as u32
+        ),
+        Work::Keep => format!("O castelo atira como uma Torre de nível {}", bought + 1),
+    }
+}
+
+fn reinforced(health: Health, bonus: f32) -> Health {
+    Health {
+        current: health.current + bonus,
+        max: health.max + bonus,
+    }
+}
+
+fn keep_rank(bought: u32, balance: &Balance) -> TowerRank {
+    let level = u8::try_from(bought).unwrap_or(u8::MAX);
+    TowerRank(tower_damage_factor(level, &balance.constructions))
+}
+
+fn buy_works(
+    mut commands: Commands,
+    balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
+    mut requests: PlanningOrders<BuyWork>,
+    mut works: ResMut<Works>,
+    mut treasury: ResMut<Treasury>,
+    mut buildings: Query<(Entity, &Building, &Footprint, &mut Health)>,
+) {
+    for &BuyWork(work) in requests.read() {
+        let terms = balance.works.terms(work);
+        let Ok(price) = validate_work(works.count(work), treasury.gold, terms) else {
+            continue;
+        };
+        let Some((castle, _, footprint, mut health)) = buildings
+            .iter_mut()
+            .find(|(_, building, ..)| building.kind == BuildingKind::Castle)
+        else {
+            continue;
+        };
+        treasury.gold -= price;
+        works.add(work);
+        match work {
+            Work::Walls => *health = reinforced(*health, walls_bonus(&balance, &loadout)),
+            Work::Keep => {
+                commands.entity(castle).insert((
+                    TowerGun {
+                        center: tower_center(footprint),
+                    },
+                    AttackCooldown::default(),
+                    keep_rank(works.count(work), &balance),
+                ));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::Board;
+    use crate::cards::decrees::{Decree, Decrees};
+    use crate::core::sim::Sim;
+    use crate::game::Scenario;
+    use crate::meta::relics::RelicId;
+    use crate::rounds::StartBattle;
+    use crate::rounds::battle_report::{BattleReport, ReportSource};
+    use crate::rounds::restart::RestartRun;
+    use crate::units::UnitKind;
+    use crate::units::battle_cry::HoldBattleCry;
+    use crate::units::troops::Projectile;
+    use crate::world::map::CASTLE_TILE;
+
+    fn castle(sim: &Sim) -> Entity {
+        sim.grid().occupant(CASTLE_TILE).unwrap()
+    }
+
+    fn castle_health(sim: &Sim) -> Health {
+        sim.get::<Health>(castle(sim))
+    }
+
+    fn gold(sim: &Sim) -> u32 {
+        sim.resource::<Treasury>().gold
+    }
+
+    fn planning(gold: u32) -> Sim {
+        planning_with(gold, |_| {})
+    }
+
+    fn planning_with(gold: u32, edit: impl FnOnce(&mut Balance)) -> Sim {
+        let mut sim = Sim::build(Scenario::NewRun, edit);
+        sim.step();
+        sim.world_mut().resource_mut::<Treasury>().gold = gold;
+        sim
+    }
+
+    fn buy(sim: &mut Sim, work: Work) {
+        sim.world_mut().write_message(BuyWork(work));
+        sim.step();
+        sim.step();
+    }
+
+    fn start_battle(sim: &mut Sim) {
+        sim.world_mut().write_message(StartBattle);
+        sim.step();
+        sim.step();
+    }
+
+    fn enemy_by_the_castle(sim: &mut Sim, health: f32) -> Entity {
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, CASTLE_TILE + IVec2::new(5, 0));
+        sim.edit::<Health>(enemy, |h| *h = Health::full(health));
+        enemy
+    }
+
+    fn first_arrow_damage(sim: &mut Sim) -> f32 {
+        let castle = castle(sim);
+        let found = sim.run_until(3.0, |sim| arrow_from(sim, castle).is_some());
+        assert!(found, "the castle never fired");
+        arrow_from(sim, castle).unwrap()
+    }
+
+    fn arrow_from(sim: &mut Sim, shooter: Entity) -> Option<f32> {
+        sim.world_mut()
+            .query::<&Projectile>()
+            .iter(sim.world())
+            .find(|arrow| arrow.shooter == shooter)
+            .map(|arrow| arrow.damage)
+    }
+
+    #[test]
+    fn walls_raise_the_castle_and_heal_the_same_amount() {
+        let mut sim = planning(200);
+        let castle = castle(&sim);
+        sim.edit::<Health>(castle, |h| h.current = 700.0);
+        buy(&mut sim, Work::Walls);
+        let once = castle_health(&sim);
+        assert_eq!((once.current, once.max), (1200.0, 2500.0));
+        assert_eq!(gold(&sim), 120);
+        buy(&mut sim, Work::Walls);
+        let twice = castle_health(&sim);
+        assert_eq!((twice.current, twice.max), (1700.0, 3000.0));
+        assert_eq!(gold(&sim), 0);
+        assert_eq!(sim.resource::<Works>().count(Work::Walls), 2);
+    }
+
+    #[test]
+    fn walls_grow_a_quarter_of_what_the_crest_and_the_relics_left() {
+        let mut sim = Sim::at_council();
+        sim.step();
+        sim.world_mut().insert_resource(RunLoadout {
+            relics: vec![RelicId::ReinforcedWall],
+            crest: 2,
+            ..default()
+        });
+        sim.world_mut()
+            .run_schedule(crate::rounds::restart::RunSetup);
+        sim.start_rounds();
+        assert_eq!(castle_health(&sim), Health::full(2000.0));
+        sim.world_mut().resource_mut::<Treasury>().gold = 200;
+        buy(&mut sim, Work::Walls);
+        buy(&mut sim, Work::Walls);
+        assert_eq!(castle_health(&sim), Health::full(3000.0));
+    }
+
+    #[test]
+    fn a_work_without_gold_or_outside_the_planning_is_refused() {
+        let mut sim = planning(79);
+        buy(&mut sim, Work::Walls);
+        buy(&mut sim, Work::Keep);
+        assert_eq!(gold(&sim), 79);
+        assert_eq!(sim.resource::<Works>(), Works::default());
+        assert_eq!(castle_health(&sim), Health::full(2000.0));
+        sim.world_mut().resource_mut::<Treasury>().gold = 1_000;
+        start_battle(&mut sim);
+        buy(&mut sim, Work::Walls);
+        assert_eq!(sim.resource::<Works>(), Works::default());
+    }
+
+    #[test]
+    fn a_work_with_a_limit_is_completed_and_not_sold_again() {
+        let mut sim = planning_with(500, |b| b.works.walls.limit = Some(1));
+        buy(&mut sim, Work::Walls);
+        buy(&mut sim, Work::Walls);
+        assert_eq!(gold(&sim), 420);
+        assert_eq!(sim.resource::<Works>().count(Work::Walls), 1);
+        let terms = WorkTerms {
+            limit: Some(1),
+            ..WorkBalance::default().walls
+        };
+        assert_eq!(validate_work(1, 0, terms), Err(WorkRefusal::Completed));
+    }
+
+    #[test]
+    fn each_purchase_costs_more() {
+        let balance = WorkBalance::default();
+        let prices = |work| [0, 1, 4].map(|bought| work_price(bought, balance.terms(work)));
+        assert_eq!(prices(Work::Walls), [80, 120, 240]);
+        assert_eq!(prices(Work::Keep), [120, 180, 360]);
+    }
+
+    #[test]
+    fn each_keep_makes_the_castle_shoot_like_the_next_tower_level() {
+        for (bought, damage) in [(1, 10.0), (2, 14.0), (3, 18.0), (4, 22.5)] {
+            let mut sim = planning(2_000);
+            for _ in 0..bought {
+                buy(&mut sim, Work::Keep);
+            }
+            start_battle(&mut sim);
+            enemy_by_the_castle(&mut sim, 1_000.0);
+            sim.run_until(10.0, |sim| {
+                sim.resource::<crate::units::battle_cry::BattleStage>()
+                    == crate::units::battle_cry::BattleStage::Fighting
+            });
+            let shot = first_arrow_damage(&mut sim);
+            assert!((shot - damage).abs() < 1e-3, "{bought} keeps shot {shot}");
+        }
+    }
+
+    #[test]
+    fn the_keep_waits_for_the_cry_and_a_bare_castle_never_shoots() {
+        let mut held = planning(120);
+        buy(&mut held, Work::Keep);
+        held.world_mut().insert_resource(HoldBattleCry);
+        start_battle(&mut held);
+        enemy_by_the_castle(&mut held, 1_000.0);
+        let castle_entity = castle(&held);
+        assert!(!held.run_until(9.0, |sim| arrow_from(sim, castle_entity).is_some()));
+        held.world_mut().remove_resource::<HoldBattleCry>();
+        assert!(held.run_until(3.0, |sim| arrow_from(sim, castle_entity).is_some()));
+
+        let mut bare = planning(120);
+        start_battle(&mut bare);
+        enemy_by_the_castle(&mut bare, 1_000.0);
+        let castle_entity = castle(&bare);
+        assert!(!bare.run_until(10.0, |sim| arrow_from(sim, castle_entity).is_some()));
+    }
+
+    #[test]
+    fn the_report_gives_the_castle_its_damage_and_kills_even_through_mercy_blows() {
+        let mut sim = planning(120);
+        buy(&mut sim, Work::Keep);
+        sim.world_mut().insert_resource(Board::default());
+        sim.world_mut()
+            .insert_resource(Decrees::with(&[Decree::MercyBlow]));
+        sim.hold_the_line();
+        start_battle(&mut sim);
+        let near = enemy_by_the_castle(&mut sim, 6.0);
+        let next = sim.spawn_enemy(UnitKind::Warrior, CASTLE_TILE + IVec2::new(6, 0));
+        sim.edit::<Health>(next, |h| *h = Health::full(2.0));
+        let slain = sim.run_until(20.0, |sim| !sim.is_alive(near) && !sim.is_alive(next));
+        assert!(slain);
+        let tally = sim.resource::<BattleReport>().tally(ReportSource::Castle);
+        assert!(tally.damage >= 6.0, "{tally:?}");
+        assert_eq!(tally.kills, 2);
+    }
+
+    #[test]
+    fn a_new_run_starts_without_works() {
+        let mut sim = planning(1_000);
+        buy(&mut sim, Work::Walls);
+        buy(&mut sim, Work::Keep);
+        sim.world_mut().write_message(RestartRun);
+        sim.step();
+        sim.begin_run();
+        assert_eq!(sim.resource::<Works>(), Works::default());
+        assert_eq!(castle_health(&sim), Health::full(2000.0));
+        assert!(!sim.has::<TowerGun>(castle(&sim)));
+    }
+
+    #[test]
+    fn the_gain_says_what_the_next_purchase_brings() {
+        let balance = Balance::default();
+        let gain = |work, bought| work_gain(work, bought, &balance, &RunLoadout::default());
+        assert_eq!(gain(Work::Walls, 3), "+500 de vida máxima, já curada");
+        assert_eq!(
+            gain(Work::Keep, 0),
+            "O castelo atira como uma Torre de nível 1"
+        );
+        assert_eq!(
+            gain(Work::Keep, 2),
+            "O castelo atira como uma Torre de nível 3"
+        );
+    }
+}
