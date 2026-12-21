@@ -1,23 +1,20 @@
-use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::board::Lot;
 use crate::board::influence::{UpgradeBoost, boosted};
-use crate::board::specializations::{DamageBlock, unblocked};
 use crate::board::squads::SquadMember;
 use crate::cards::powers::{WarCryBuff, damage_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
 use crate::units::appearance::{Appearance, AttackPose};
-use crate::units::damage_guard::{
-    ArrowGuard, Attackers, DamageGuard, DamageSource, guarded_damage,
-};
+use crate::units::damage::{Defenses, HitLedger};
+use crate::units::damage_guard::Attackers;
 use crate::units::decree_effects::{DecreeDamage, decree_damage};
 use crate::units::exhaustion::UnitWithered;
 use crate::units::fx_budget::{DEATH_PRIORITY, ImpactFx, admit_impacts};
-use crate::units::shield::{Shield, ShieldBroken, shield_blow};
+use crate::units::shield::Shield;
 use crate::units::{Facing, Team, Unit, UnitKind};
 use crate::world::map::Footprint;
 use crate::world::sprites::Sheet;
@@ -286,44 +283,17 @@ fn deliver_melee(mut swings: MessageReader<Swing>, mut strikes: MessageWriter<St
     strikes.write_batch(hits);
 }
 
-#[derive(QueryData)]
-#[query_data(mutable)]
-pub struct Defenses {
-    pub health: &'static mut Health,
-    shield: Option<&'static mut Shield>,
-    guard: Option<&'static DamageGuard>,
-    arrow_guard: Option<&'static ArrowGuard>,
-    block: Option<&'static DamageBlock>,
-}
-
-impl DefensesItem<'_, '_> {
-    pub fn suffer(
-        &mut self,
-        victim: Entity,
-        damage: f32,
-        source: DamageSource,
-        broken: &mut MessageWriter<ShieldBroken>,
-    ) {
-        let guarded = guarded_damage(damage, source, self.guard, self.arrow_guard);
-        let received = unblocked(guarded, self.block);
-        self.health.current -= match &mut self.shield {
-            Some(shield) => shield_blow(victim, shield, received, broken),
-            None => received,
-        };
-    }
-}
-
 pub fn apply_strikes(
     mut commands: Commands,
     mut strikes: MessageReader<Strike>,
     attackers: Attackers,
     mut victims: Query<Defenses>,
-    mut broken: MessageWriter<ShieldBroken>,
+    mut ledger: HitLedger,
 ) {
     for strike in strikes.read() {
         if let Ok(mut victim) = victims.get_mut(strike.target) {
-            let source = attackers.source(strike.attacker);
-            victim.suffer(strike.target, strike.damage, source, &mut broken);
+            let hit = attackers.strike(strike.attacker, strike.damage);
+            victim.suffer(strike.target, hit, &mut ledger);
             commands
                 .entity(strike.target)
                 .insert(LastAttacker(strike.attacker));

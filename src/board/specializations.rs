@@ -15,15 +15,16 @@ use crate::game::GameSet;
 use crate::rounds::WaveEnemy;
 use crate::rounds::traits::WaveTraits;
 use crate::units::combat::{
-    AttackCooldown, CombatStep, DamageScale, Defenses, Health, LastAttacker, Strike, Swing,
-    are_enemies, despawn_dead, in_range,
+    AttackCooldown, CombatStep, DamageScale, Health, LastAttacker, Strike, Swing, are_enemies,
+    despawn_dead, in_range,
 };
-use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, withstood};
+use crate::units::damage::{Defenses, Hit, HitLedger};
+use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
 use crate::units::kills::{EnemyKilled, credit_kills};
 use crate::units::role::Role;
 use crate::units::runner::RunnerHunter;
-use crate::units::shield::{Shield, ShieldBroken, queue_retributions};
+use crate::units::shield::{Shield, queue_retributions};
 use crate::units::troops::{
     Healed, Projectile, TroopHealing, in_sweep, splash_victims, sweep_victims,
 };
@@ -454,12 +455,11 @@ fn wound(
     attackers: &Attackers,
     attacker: Entity,
     hits: &[(Entity, f32)],
-    broken: &mut MessageWriter<ShieldBroken>,
+    ledger: &mut HitLedger,
 ) {
-    let source = attackers.source(attacker);
     for &(victim, damage) in hits {
         if let Ok((.., mut defenses)) = victims.get_mut(victim) {
-            defenses.suffer(victim, damage, source, broken);
+            defenses.suffer(victim, attackers.strike(attacker, damage), ledger);
             commands.entity(victim).insert(LastAttacker(attacker));
         }
     }
@@ -478,7 +478,7 @@ fn burn_around_hits(
     shooters: Query<(&Team, &SplashShots)>,
     attackers: Attackers,
     mut victims: Victims,
-    mut broken: MessageWriter<ShieldBroken>,
+    mut ledger: HitLedger,
 ) {
     for strike in strikes.read() {
         let Ok((team, splash)) = shooters.get(strike.attacker) else {
@@ -498,7 +498,7 @@ fn burn_around_hits(
             &attackers,
             strike.attacker,
             &hits,
-            &mut broken,
+            &mut ledger,
         );
     }
 }
@@ -509,7 +509,7 @@ fn pierce_behind_hits(
     shooters: Query<(&Team, &Transform, &PiercingShots)>,
     attackers: Attackers,
     mut victims: Victims,
-    mut broken: MessageWriter<ShieldBroken>,
+    mut ledger: HitLedger,
     mut pierced: MessageWriter<Pierced>,
 ) {
     for strike in strikes.read() {
@@ -538,7 +538,7 @@ fn pierce_behind_hits(
             &attackers,
             strike.attacker,
             &hits,
-            &mut broken,
+            &mut ledger,
         );
     }
 }
@@ -569,14 +569,18 @@ fn spread_heals(
 fn bane_hits(
     mut strikes: MessageReader<Strike>,
     banes: Query<&RoleBane>,
-    mut targets: Query<(&Role, &mut Health, Option<&DamageGuard>)>,
+    attackers: Attackers,
+    mut targets: Query<(&Role, Defenses)>,
+    mut ledger: HitLedger,
 ) {
     for strike in strikes.read() {
         let Ok(bane) = banes.get(strike.attacker) else {
             continue;
         };
-        if let Ok((role, mut health, guard)) = targets.get_mut(strike.target) {
-            health.current -= withstood(bane_damage(strike.damage, *bane, *role), guard);
+        if let Ok((role, mut defenses)) = targets.get_mut(strike.target) {
+            let extra = bane_damage(strike.damage, *bane, *role);
+            let hit = Hit::piercing(extra, attackers.origin(strike.attacker));
+            defenses.suffer(strike.target, hit, &mut ledger);
         }
     }
 }

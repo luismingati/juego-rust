@@ -12,7 +12,7 @@ use crate::units::combat::{
     AttackStyle, CombatStep, Health, LastAttacker, Strike, Swing, are_enemies, attack_style,
     in_range,
 };
-use crate::units::damage_guard::{DamageGuard, withstood};
+use crate::units::damage::{DamageOrigin, Defenses, Hit, HitLedger};
 use crate::units::troops::{Nocked, Projectile, in_sweep, sweep_victims};
 use crate::units::{Faction, Team, Unit};
 
@@ -259,7 +259,8 @@ fn reflect_hits(
     mut commands: Commands,
     mut strikes: MessageReader<Strike>,
     thorns: Query<&Thorns>,
-    mut attackers: Query<(&mut Health, Option<&DamageGuard>), With<Unit>>,
+    mut attackers: Query<Defenses, With<Unit>>,
+    mut ledger: HitLedger,
 ) {
     for strike in strikes.read() {
         let Ok(thorns) = thorns.get(strike.target) else {
@@ -268,14 +269,15 @@ fn reflect_hits(
         if strike.attacker == strike.target {
             continue;
         }
-        if let Ok((mut health, guard)) = attackers.get_mut(strike.attacker) {
-            let damage = withstood(reflected(strike.damage, thorns.0), guard);
-            if reflection_kills(*health, damage) {
+        if let Ok(mut attacker) = attackers.get_mut(strike.attacker) {
+            let before = *attacker.health;
+            let back = Hit::piercing(reflected(strike.damage, thorns.0), DamageOrigin::Reaction);
+            let damage = attacker.suffer(strike.attacker, back, &mut ledger);
+            if reflection_kills(before, damage) {
                 commands
                     .entity(strike.attacker)
                     .insert(LastAttacker(strike.target));
             }
-            health.current -= damage;
         }
     }
 }

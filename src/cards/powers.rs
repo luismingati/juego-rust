@@ -8,10 +8,8 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::decisions::PlanningOrders;
 use crate::rounds::{PlanningStarted, RunPhase};
-use crate::units::combat::Health;
-use crate::units::damage_guard::{DamageGuard, withstood};
+use crate::units::damage::{Defenses, Hit, HitLedger};
 use crate::units::kills::{Blow, KillClaim, kill_credit, slain};
-use crate::units::shield::Shield;
 use crate::units::troops::TroopHealing;
 use crate::units::{Team, Unit};
 
@@ -170,18 +168,8 @@ pub fn remaining_after(remaining: f32, dt: f32) -> f32 {
     (remaining - dt).max(0.0)
 }
 
-type PowerTargets<'w, 's> = Query<
-    'w,
-    's,
-    (
-        Entity,
-        &'static Team,
-        &'static Transform,
-        &'static mut Health,
-        Option<&'static DamageGuard>,
-    ),
-    With<Unit>,
->;
+type PowerTargets<'w, 's> =
+    Query<'w, 's, (Entity, &'static Team, &'static Transform, Defenses), With<Unit>>;
 
 fn recharge_powers(
     mut recharges: MessageReader<RechargePowers>,
@@ -199,7 +187,7 @@ fn use_powers(
     mut charges: ResMut<PowerCharges>,
     healing: Res<TroopHealing>,
     mut units: PowerTargets,
-    mut shields: Query<&mut Shield>,
+    mut ledger: HitLedger,
     mut used: MessageWriter<PowerUsed>,
 ) {
     for &UsePower { slot, target } in requests.read() {
@@ -219,14 +207,13 @@ fn use_powers(
                 damage_enemies_in_area(
                     &mut commands,
                     &mut units,
+                    &mut ledger,
                     center,
                     values.secondary,
                     values.amount,
                 );
             }
-            CardId::DivineHeal => {
-                heal_allies_in_area(&mut units, center, values, &healing, &mut shields)
-            }
+            CardId::DivineHeal => heal_allies_in_area(&mut units, center, values, &healing),
             CardId::WarCry => rally_troops(&mut commands, &units, values),
             CardId::Wildfire => {
                 commands.spawn((
@@ -288,15 +275,16 @@ pub(crate) fn replace_power(
 fn damage_enemies_in_area(
     commands: &mut Commands,
     units: &mut PowerTargets,
+    ledger: &mut HitLedger,
     center: Vec2,
     radius: f32,
     damage: f32,
 ) {
-    for (entity, team, transform, mut health, guard) in units.iter_mut() {
+    for (entity, team, transform, mut defenses) in units.iter_mut() {
         if *team == Team::Enemy && in_area(center, radius, transform.translation.truncate()) {
-            let before = *health;
-            health.current -= withstood(damage, guard);
-            if slain(before, *health) {
+            let before = *defenses.health;
+            defenses.suffer(entity, Hit::power(damage), ledger);
+            if slain(before, *defenses.health) {
                 commands
                     .entity(entity)
                     .insert(KillClaim::new(kill_credit(Blow::Power)));
@@ -310,15 +298,14 @@ fn heal_allies_in_area(
     center: Vec2,
     values: EffectValues,
     healing: &TroopHealing,
-    shields: &mut Query<&mut Shield>,
 ) {
-    for (entity, team, transform, mut health, _) in units.iter_mut() {
+    for (_, team, transform, mut defenses) in units.iter_mut() {
         let inside = in_area(center, values.secondary, transform.translation.truncate());
-        let Ok(mut shield) = shields.get_mut(entity) else {
+        let Some(shield) = defenses.shield.as_mut() else {
             continue;
         };
-        if *team == Team::Player && inside && healing.reaches(*health, *shield) {
-            healing.mend(&mut health, &mut shield, values.amount);
+        if *team == Team::Player && inside && healing.reaches(*defenses.health, **shield) {
+            healing.mend(&mut defenses.health, shield, values.amount);
         }
     }
 }
@@ -352,6 +339,7 @@ fn burn_wildfires(
     time: Res<Time>,
     mut fires: Query<(Entity, &mut Wildfire, &Transform)>,
     mut units: PowerTargets,
+    mut ledger: HitLedger,
 ) {
     let dt = time.delta_secs();
     for (entity, mut fire, transform) in &mut fires {
@@ -359,6 +347,7 @@ fn burn_wildfires(
         damage_enemies_in_area(
             &mut commands,
             &mut units,
+            &mut ledger,
             transform.translation.truncate(),
             fire.radius,
             burn,
@@ -377,6 +366,7 @@ mod tests {
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
     use crate::units::UnitKind;
+    use crate::units::combat::Health;
 
     const ENEMY_TILE: IVec2 = IVec2::new(12, 8);
     const FAR_TILE: IVec2 = IVec2::new(3, 3);
