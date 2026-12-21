@@ -1,10 +1,11 @@
 use bevy::prelude::*;
 
-use crate::board::refinements::construction_boost;
+use crate::board::refinements::amplified_construction_boost;
 use crate::board::squads::SquadMember;
 use crate::board::{
     Board, BoardBuilding, LOT_SIZE, Lot, PlacedUpgrade, lot_center, sync_board_buildings,
 };
+use crate::cards::decrees::{Decrees, great_work_factor};
 use crate::cards::fusions::Fusion;
 use crate::core::balance::{Balance, CombatStats, TowerStats};
 use crate::economy::bounty::KillGold;
@@ -146,10 +147,11 @@ pub enum UpgradeKind {
     Sanctuary,
     Trophies,
     Vault,
+    Arsenal,
 }
 
 impl UpgradeKind {
-    pub const ALL: [UpgradeKind; 11] = [
+    pub const ALL: [UpgradeKind; 12] = [
         Self::Forge,
         Self::Banner,
         Self::Altar,
@@ -161,6 +163,7 @@ impl UpgradeKind {
         Self::Sanctuary,
         Self::Trophies,
         Self::Vault,
+        Self::Arsenal,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -176,17 +179,30 @@ impl UpgradeKind {
             Self::Sanctuary => "Santuário",
             Self::Trophies => "Troféus",
             Self::Vault => "Cofre-forte",
+            Self::Arsenal => "Arsenal",
         }
     }
 
     pub fn shape(self) -> AreaShape {
         match self {
-            Self::Forge | Self::Workshop | Self::Vault => AreaShape::Cross,
+            Self::Forge | Self::Workshop | Self::Vault | Self::Arsenal => AreaShape::Cross,
             Self::Banner | Self::Trophies => AreaShape::Row,
             Self::Altar => AreaShape::Diagonals,
             Self::Wall | Self::Lighthouse | Self::Sanctuary => AreaShape::Column,
             Self::Graveyard | Self::Treasury => AreaShape::Ring,
         }
+    }
+
+    pub fn is_percentage(self) -> bool {
+        matches!(
+            self,
+            Self::Forge
+                | Self::Banner
+                | Self::Wall
+                | Self::Workshop
+                | Self::Lighthouse
+                | Self::Sanctuary
+        )
     }
 
     pub fn icon_path(self) -> &'static str {
@@ -202,6 +218,7 @@ impl UpgradeKind {
             Self::Sanctuary => "tiny_swords/UI Elements/UI Elements/Icons/Icon_06.png",
             Self::Trophies => "tiny_swords/UI Elements/UI Elements/Icons/Icon_08.png",
             Self::Vault => "tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 6.png",
+            Self::Arsenal => "tiny_swords/UI Elements/UI Elements/Icons/Icon_09.png",
         }
     }
 }
@@ -220,6 +237,7 @@ pub struct UpgradeBalance {
     pub trophies_extra_kills: u32,
     pub revives_per_step: usize,
     pub sanctuary_damage: f32,
+    pub arsenal_damage: f32,
 }
 
 impl Default for UpgradeBalance {
@@ -237,6 +255,26 @@ impl Default for UpgradeBalance {
             trophies_extra_kills: 1,
             revives_per_step: 8,
             sanctuary_damage: 0.25,
+            arsenal_damage: 1.5,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Multipliers {
+    pub damage: f32,
+}
+
+impl Default for Multipliers {
+    fn default() -> Self {
+        Self { damage: 1.0 }
+    }
+}
+
+impl Multipliers {
+    pub fn times(self, other: Self) -> Self {
+        Self {
+            damage: self.damage * other.damage,
         }
     }
 }
@@ -255,6 +293,7 @@ pub struct UpgradeBoost {
     pub shield_damage: f32,
     pub trophies: u32,
     pub vaults: u32,
+    pub multipliers: Multipliers,
 }
 
 impl UpgradeBoost {
@@ -271,6 +310,7 @@ impl UpgradeBoost {
             UpgradeKind::Sanctuary => self.shield_damage += balance.sanctuary_damage,
             UpgradeKind::Trophies => self.trophies += 1,
             UpgradeKind::Vault => self.vaults += 1,
+            UpgradeKind::Arsenal => self.multipliers.damage *= balance.arsenal_damage,
         }
         self
     }
@@ -299,6 +339,19 @@ impl UpgradeBoost {
             shield_damage: self.shield_damage + other.shield_damage,
             trophies: self.trophies + other.trophies,
             vaults: self.vaults + other.vaults,
+            multipliers: self.multipliers.times(other.multipliers),
+        }
+    }
+
+    pub fn amplified(self, factor: f32) -> Self {
+        Self {
+            damage: self.damage * factor,
+            speed: self.speed * factor,
+            health: self.health * factor,
+            cadence: self.cadence * factor,
+            range: self.range * factor,
+            shield_damage: self.shield_damage * factor,
+            ..self
         }
     }
 
@@ -348,7 +401,7 @@ pub fn boosted(stats: CombatStats, boost: Option<&UpgradeBoost>) -> CombatStats 
     };
     CombatStats {
         max_health: stats.max_health * (1.0 + boost.health),
-        damage: stats.damage * (1.0 + boost.damage),
+        damage: stats.damage * (1.0 + boost.damage) * boost.multipliers.damage,
         range: stats.range * (1.0 + boost.range),
         attack_interval: stats.attack_interval / (1.0 + boost.cadence),
     }
@@ -359,7 +412,7 @@ pub fn boosted_tower(stats: TowerStats, boost: Option<&UpgradeBoost>) -> TowerSt
         return stats;
     };
     TowerStats {
-        damage: stats.damage * (1.0 + boost.damage),
+        damage: stats.damage * (1.0 + boost.damage) * boost.multipliers.damage,
         range: stats.range * (1.0 + boost.range),
         attack_interval: stats.attack_interval / (1.0 + boost.cadence),
     }
@@ -392,14 +445,22 @@ pub struct TroopRevived {
 fn boost_board_buildings(
     mut commands: Commands,
     board: Res<Board>,
+    decrees: Res<Decrees>,
     balance: Res<Balance>,
-    buildings: Query<(Entity, &BoardBuilding), Added<BoardBuilding>>,
+    built: Query<(Entity, &BoardBuilding), Added<BoardBuilding>>,
+    standing: Query<(Entity, &BoardBuilding)>,
 ) {
-    for (entity, building) in &buildings {
-        let boost = construction_boost(&board, building.lot, &balance.board);
-        if !boost.is_empty() {
-            commands.entity(entity).insert(boost);
-        }
+    let works = great_work_factor(&decrees, &balance.decrees);
+    let buildings: Vec<(Entity, &BoardBuilding)> = match decrees.is_changed() {
+        true => standing.iter().collect(),
+        false => built.iter().collect(),
+    };
+    for (entity, building) in buildings {
+        let boost = amplified_construction_boost(&board, building.lot, &balance.board, works);
+        match boost.is_empty() {
+            true => commands.entity(entity).remove::<UpgradeBoost>(),
+            false => commands.entity(entity).insert(boost),
+        };
     }
 }
 
@@ -784,6 +845,108 @@ mod tests {
         assert!((upgrade_speed_factor(Some(&fast)) - 1.2).abs() < 1e-6);
     }
 
+    fn swordsman() -> CombatStats {
+        CombatStats {
+            max_health: 100.0,
+            damage: 10.0,
+            range: 50.0,
+            attack_interval: 1.0,
+        }
+    }
+
+    #[test]
+    fn multipliers_enter_after_the_sum_and_multiply_each_other() {
+        let balance = UpgradeBalance::default();
+        let mut board = Board::new(SMALL);
+        let target = Lot::new(1, 1);
+        board.place_upgrade(Lot::new(0, 1), UpgradeKind::Arsenal);
+        board.place_upgrade(Lot::new(2, 1), UpgradeKind::Arsenal);
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Forge);
+        board.place_upgrade(Lot::new(1, 2), UpgradeKind::Forge);
+        let boost = upgrade_boost(&board, target, &balance);
+        assert!((boost.damage - 0.5).abs() < 1e-6);
+        assert!((boost.multipliers.damage - 2.25).abs() < 1e-6);
+        let strong = boosted(swordsman(), Some(&boost));
+        assert!((strong.damage - 33.75).abs() < 1e-4);
+        assert_eq!(strong.max_health, 100.0);
+        let tower = TowerStats {
+            damage: 20.0,
+            range: 300.0,
+            attack_interval: 1.0,
+        };
+        assert!((boosted_tower(tower, Some(&boost)).damage - 67.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn without_a_multiplier_the_sum_stands_alone() {
+        let summed = UpgradeBoost {
+            damage: 0.5,
+            ..default()
+        };
+        assert_eq!(summed.multipliers, Multipliers { damage: 1.0 });
+        assert!((boosted(swordsman(), Some(&summed)).damage - 15.0).abs() < 1e-4);
+        let joined = summed.plus(UpgradeBoost::default());
+        assert_eq!(joined, summed);
+    }
+
+    #[test]
+    fn joining_boosts_adds_the_sums_and_multiplies_the_multipliers() {
+        let balance = UpgradeBalance::default();
+        let armed = UpgradeBoost::default().with(UpgradeKind::Arsenal, &balance);
+        let forged = UpgradeBoost::default().with(UpgradeKind::Forge, &balance);
+        let joined = armed.plus(forged).plus(armed);
+        assert!((joined.damage - 0.25).abs() < 1e-6);
+        assert!((joined.multipliers.damage - 2.25).abs() < 1e-6);
+        let many = (0..10).fold(UpgradeBoost::default(), |boost, _| boost.plus(armed));
+        assert!((many.multipliers.damage - 1.5_f32.powi(10)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn amplifying_scales_the_percentages_and_leaves_counts_and_multipliers() {
+        let boost = UpgradeBoost {
+            damage: 0.25,
+            speed: 0.2,
+            health: 0.4,
+            cadence: 0.25,
+            range: 0.25,
+            shield_damage: 0.25,
+            regen: 3.0,
+            heal: 0.3,
+            revives: 1,
+            bounty: 2,
+            trophies: 1,
+            vaults: 1,
+            multipliers: Multipliers { damage: 1.5 },
+        };
+        let amplified = boost.amplified(2.0);
+        assert_eq!(
+            amplified,
+            UpgradeBoost {
+                damage: 0.5,
+                speed: 0.4,
+                health: 0.8,
+                cadence: 0.5,
+                range: 0.5,
+                shield_damage: 0.5,
+                ..boost
+            }
+        );
+        assert_eq!(boost.amplified(1.0), boost);
+    }
+
+    #[test]
+    fn the_percentage_upgrades_are_the_ones_amplifying_changes() {
+        let balance = UpgradeBalance::default();
+        for kind in UpgradeKind::ALL {
+            let boost = UpgradeBoost::default().with(kind, &balance);
+            assert_eq!(
+                boost.amplified(2.0) != boost,
+                kind.is_percentage(),
+                "{kind:?}"
+            );
+        }
+    }
+
     #[test]
     fn regeneration_heals_up_to_max_and_never_raises_the_dead() {
         let wounded = Health {
@@ -894,6 +1057,103 @@ mod tests {
             let bonus = 1.0 + balance.board.upgrades.forge_damage;
             assert!((damage_by_lot[&forged] - base * bonus).abs() < 1e-3);
             assert!((damage_by_lot[&plain] - base).abs() < 1e-3);
+        }
+
+        fn first_swings(sim: &mut Sim, lots: &[Lot]) -> HashMap<Lot, f32> {
+            let mut cursor = sim.world().resource::<Messages<Swing>>().get_cursor();
+            let mut damage_by_lot: HashMap<Lot, f32> = HashMap::new();
+            let all_swung = sim.run_until(60.0, |sim| {
+                let swings: Vec<Swing> = cursor
+                    .read(sim.world().resource::<Messages<Swing>>())
+                    .copied()
+                    .collect();
+                for swing in swings {
+                    if let Some(member) = sim.world().get::<SquadMember>(swing.attacker) {
+                        damage_by_lot.entry(member.lot).or_insert(swing.damage);
+                    }
+                }
+                lots.iter().all(|lot| damage_by_lot.contains_key(lot))
+            });
+            assert!(all_swung, "{damage_by_lot:?}");
+            damage_by_lot
+        }
+
+        fn warrior_damage(sim: &Sim) -> f32 {
+            sim.resource::<Balance>().combat(UnitKind::Warrior).damage
+        }
+
+        #[test]
+        fn two_arsenals_over_a_barracks_multiply_each_other() {
+            let armed = Lot::new(1, 1);
+            let plain = Lot::new(2, 2);
+            let mut sim = planning_with(|board| {
+                board.place_upgrade(Lot::new(1, 0), UpgradeKind::Arsenal);
+                board.place_upgrade(Lot::new(0, 1), UpgradeKind::Arsenal);
+                board.place(plain, Construction::new(ConstructionKind::Barracks));
+            });
+            start_battle(&mut sim);
+            let damage = first_swings(&mut sim, &[armed, plain]);
+            let base = warrior_damage(&sim);
+            assert!((damage[&armed] - base * 2.25).abs() < 1e-3, "{damage:?}");
+            assert!((damage[&plain] - base).abs() < 1e-3, "{damage:?}");
+        }
+
+        #[test]
+        fn an_arsenal_multiplies_the_damage_the_forge_already_added() {
+            let armed = Lot::new(1, 1);
+            let mut sim = planning_with(|board| {
+                board.place_upgrade(Lot::new(1, 0), UpgradeKind::Arsenal);
+                board.place_upgrade(Lot::new(0, 1), UpgradeKind::Forge);
+            });
+            start_battle(&mut sim);
+            let damage = first_swings(&mut sim, &[armed]);
+            let base = warrior_damage(&sim);
+            assert!((damage[&armed] - base * 1.25 * 1.5).abs() < 1e-3);
+        }
+
+        #[test]
+        fn the_great_work_raises_the_forge_bonus_and_not_the_arsenal() {
+            let forged = Lot::new(1, 1);
+            let armed = Lot::new(2, 2);
+            let mut sim = planning_with(|board| {
+                board.place_upgrade(Lot::new(1, 0), UpgradeKind::Forge);
+                board.place(armed, Construction::new(ConstructionKind::Barracks));
+                board.place_upgrade(Lot::new(2, 1), UpgradeKind::Arsenal);
+            });
+            sim.world_mut()
+                .insert_resource(Decrees::with(&[Decree::GreatWork]));
+            start_battle(&mut sim);
+            let damage = first_swings(&mut sim, &[forged, armed]);
+            let base = warrior_damage(&sim);
+            assert!(
+                (damage[&forged] - base * 1.375 * 1.5).abs() < 1e-3,
+                "{damage:?}"
+            );
+            assert!((damage[&armed] - base * 1.5).abs() < 1e-3, "{damage:?}");
+        }
+
+        #[test]
+        fn a_tower_already_built_feels_a_great_work_enacted_later() {
+            let tower = Lot::new(0, 0);
+            let mut sim = planning_with(|board| {
+                board.place(tower, Construction::new(ConstructionKind::Tower));
+                board.place_upgrade(Lot::new(0, 1), UpgradeKind::Forge);
+            });
+            sim.step();
+            let tower_damage = |sim: &mut Sim| {
+                sim.world_mut()
+                    .query::<(&BoardBuilding, &UpgradeBoost)>()
+                    .iter(sim.world())
+                    .find(|(building, _)| building.lot == tower)
+                    .map(|(_, boost)| boost.damage)
+            };
+            assert_eq!(tower_damage(&mut sim), Some(0.25));
+            sim.world_mut()
+                .resource_mut::<Decrees>()
+                .enact(Decree::GreatWork);
+            sim.step();
+            sim.step();
+            assert_eq!(tower_damage(&mut sim), Some(0.375));
         }
 
         #[test]
