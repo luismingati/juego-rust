@@ -77,7 +77,7 @@ pub fn profile_lines(profile: &Profile) -> [(&'static str, String); 3] {
     [
         ("Runs jogadas", profile.runs_played.to_string()),
         ("Vitórias", profile.victories.to_string()),
-        ("Maior rodada", profile.best_round.to_string()),
+        ("Maior dia", profile.best_round.to_string()),
     ]
 }
 
@@ -346,7 +346,7 @@ mod tests {
             [
                 ("Runs jogadas", "12".to_string()),
                 ("Vitórias", "3".to_string()),
-                ("Maior rodada", "15".to_string()),
+                ("Maior dia", "15".to_string()),
             ]
         );
     }

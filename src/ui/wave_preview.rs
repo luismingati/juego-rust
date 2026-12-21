@@ -100,12 +100,12 @@ pub fn highlight_label(
 ) -> Option<String> {
     match highlight? {
         PreviewHighlight::Elite => {
-            Some("Rodada de elite: inimigos pretos com mais vida e dano".to_string())
+            Some("Dia de elite: inimigos pretos com mais vida e dano".to_string())
         }
         PreviewHighlight::Boss if round >= balance.boss_round => {
             Some("O chefe vem nesta onda!".to_string())
         }
-        PreviewHighlight::Boss => Some(format!("O chefe chega na rodada {}!", balance.boss_round)),
+        PreviewHighlight::Boss => Some(format!("O chefe chega no dia {}!", balance.boss_round)),
     }
 }
 
@@ -227,7 +227,7 @@ fn fill_panel(
     layouts: &mut Assets<TextureAtlasLayout>,
 ) {
     panel.spawn(text(
-        format!("PRÓXIMA ONDA · RODADA {}", preview.round),
+        format!("PRÓXIMA ONDA · DIA {}", preview.round),
         13.0,
         ALERT_INK,
     ));
@@ -432,14 +432,13 @@ mod tests {
     fn highlight_announces_elite_and_boss() {
         let b = WaveBalance::default();
         assert_eq!(highlight_label(None, 3, &b), None);
-        assert!(
-            highlight_label(Some(PreviewHighlight::Elite), 5, &b)
-                .unwrap()
-                .contains("elite")
+        assert_eq!(
+            highlight_label(Some(PreviewHighlight::Elite), 5, &b).unwrap(),
+            "Dia de elite: inimigos pretos com mais vida e dano"
         );
         assert_eq!(
             highlight_label(Some(PreviewHighlight::Boss), 13, &b).unwrap(),
-            "O chefe chega na rodada 15!"
+            "O chefe chega no dia 15!"
         );
         assert_eq!(
             highlight_label(Some(PreviewHighlight::Boss), 15, &b).unwrap(),

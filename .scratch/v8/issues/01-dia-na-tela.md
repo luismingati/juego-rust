@@ -4,10 +4,16 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] O topo mostra "Dia N", sem "/15"
-- [ ] Nenhum texto mostrado ao jogador usa "rodada", inclusive descrições de Relíquias, Aprimoramentos, Poderes e marcos
-- [ ] As frases concordam com "dia" (gênero, "próximo dia", "a cada dia")
-- [ ] A tela final e o Conselho mostram dias ("Dias sobrevividos", "Maior dia")
-- [ ] Testes que fixam os textos atualizados; seção de interface do GDD atualizada
+- [x] O topo mostra "Dia N", sem "/15"
+- [x] Nenhum texto mostrado ao jogador usa "rodada", inclusive descrições de Relíquias, Aprimoramentos, Poderes e marcos
+- [x] As frases concordam com "dia" (gênero, "próximo dia", "a cada dia")
+- [x] A tela final e o Conselho mostram dias ("Dias sobrevividos", "Maior dia")
+- [x] Testes que fixam os textos atualizados; seção de interface do GDD atualizada
+
+## Notas da implementação
+
+- `planning_label` recebe só a rodada; `round_label` saiu, porque só ela a usava. O título da escolha no Espólio virou a função pura `enemy_title`.
+- A tela final mostra "Dias sobrevividos 6/15": o ticket só tira o "/15" do topo. O ticket 03 decide o que fazer com a meta quando o Reinado passar da rodada 15.
+- O relatório do bot e as mensagens de asserção dos testes continuam com "rodada".
