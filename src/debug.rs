@@ -33,6 +33,7 @@ use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
 use crate::world::camera::MainCamera;
 use crate::world::map::{TILE, tile_to_world};
 
+mod exhaustion;
 mod horde;
 
 pub struct DebugPlugin;
@@ -51,6 +52,7 @@ impl Plugin for DebugPlugin {
             Ok("battle") => Some(Demo::Battle),
             Ok("charge") => Some(Demo::Charge),
             Ok("shield") => Some(Demo::Shield),
+            Ok("exhaustion") => Some(Demo::Exhaustion),
             Ok("spoils") => Some(Demo::Spoils),
             Ok("victory") => Some(Demo::End(RunPhase::Victory)),
             Ok("defeat") => Some(Demo::End(RunPhase::Defeat)),
@@ -75,9 +77,9 @@ impl Plugin for DebugPlugin {
             .and_then(|f| f.parse().ok())
             .unwrap_or(match demo {
                 Some(Demo::Wave | Demo::Boss) => WAVE_CAPTURE_FRAME,
-                Some(Demo::Battle | Demo::Charge | Demo::Shield | Demo::Horde) => {
-                    u32::MAX - horde::HORDE_EXIT_DELAY
-                }
+                Some(
+                    Demo::Battle | Demo::Charge | Demo::Shield | Demo::Exhaustion | Demo::Horde,
+                ) => u32::MAX - horde::HORDE_EXIT_DELAY,
                 Some(Demo::Chain) => CHAIN_CAPTURE_FRAME,
                 _ => DEFAULT_CAPTURE_FRAME,
             });
@@ -111,6 +113,7 @@ impl Plugin for DebugPlugin {
                 run_boss_demo,
                 run_battle_demo,
                 time_battle_capture,
+                exhaustion::run_exhaustion_demo,
                 run_spoils_demo,
                 run_chain_demo,
             ),
@@ -133,6 +136,7 @@ enum Demo {
     Council,
     Charge,
     Shield,
+    Exhaustion,
     Horde,
 }
 
@@ -458,7 +462,10 @@ fn run_battle_demo(
     mut rng: ResMut<GameRng>,
     mut start_battle: MessageWriter<StartBattle>,
 ) {
-    let battle = matches!(plan.demo, Some(Demo::Battle | Demo::Charge | Demo::Shield));
+    let battle = matches!(
+        plan.demo,
+        Some(Demo::Battle | Demo::Charge | Demo::Shield | Demo::Exhaustion)
+    );
     if !battle || plan.frame != COMBAT_DEMO_FRAME {
         return;
     }
