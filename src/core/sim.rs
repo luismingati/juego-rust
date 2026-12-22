@@ -185,6 +185,13 @@ impl Sim {
         blocker
     }
 
+    #[cfg(test)]
+    pub fn close_the_court(&mut self) {
+        self.world_mut()
+            .resource_mut::<crate::rounds::audience::AudienceLog>()
+            .last_due = u32::MAX;
+    }
+
     pub fn hold_the_line(&mut self) -> Entity {
         let corner = IVec2::new(1, 18);
         let blocker = self.world_mut().spawn(Name::new("Pen")).id();

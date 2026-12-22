@@ -304,6 +304,7 @@ mod tests {
     fn yellow_day(traits: &[WaveTrait], reward: FactionReward) -> Sim {
         let mut sim = Sim::build(crate::game::Scenario::NewRun, |b| b.castle.max_health = 1e6);
         sim.step();
+        sim.close_the_court();
         sim.world_mut().resource_mut::<RoundState>().round = 6;
         end_battle(&mut sim, false);
         let mut choice = sim.world_mut().resource_mut::<EnemyChoice>();
