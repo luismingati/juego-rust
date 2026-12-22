@@ -511,7 +511,7 @@ mod tests {
             }
             send(&mut sim, ConfirmArk);
             let board = sim.resource::<Board>();
-            let balance = Balance::default().faction_decrees;
+            let balance = Balance::default().cards.faction_decrees;
             let militia = militia_multipliers(&board, lot, &decrees, &balance);
             assert_eq!(militia.damage, factor);
         }
