@@ -14,7 +14,8 @@ use crate::bot::forced::Forced;
 use crate::bot::policy::{Move, Policy, answer_omen, choose_doctrine, choose_pact, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
 use crate::bot::report::{
-    BossBattle, DoctrinePick, MILESTONE_LEVELS, Purchase, RoundRecord, RunEnding, RunRecord,
+    BossBattle, DoctrinePick, MILESTONE_LEVELS, PactAnswer, Purchase, RoundRecord, RunEnding,
+    RunRecord,
 };
 use crate::bot::view::PlanningView;
 use crate::buildings::works::{BuyWork, Works};
@@ -37,6 +38,7 @@ use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::omens::{OmenChoice, OmenStart};
 use crate::rounds::audience::offers::{Realms, draw_targets};
+use crate::rounds::audience::visitors::Pact;
 use crate::rounds::audience::{AnswerAudience, Audience};
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
@@ -69,6 +71,7 @@ pub struct RunConfig {
 pub struct BotRun {
     pub sim: Sim,
     rng: GameRng,
+    forced_pact: Option<Pact>,
     record: RunRecord,
     safety_round: u32,
     ended: bool,
@@ -198,6 +201,7 @@ impl BotRun {
         Self {
             sim,
             rng: GameRng::seeded(config.seed ^ BOT_RNG_SALT),
+            forced_pact: config.forced.pact,
             record: RunRecord {
                 policy: config.policy,
                 seed: config.seed,
@@ -210,6 +214,7 @@ impl BotRun {
                 played: Vec::new(),
                 purchases: Vec::new(),
                 doctrines: Vec::new(),
+                audiences: Vec::new(),
                 milestones: Default::default(),
                 plans: Default::default(),
                 expansions: 0,
@@ -475,7 +480,21 @@ impl BotRun {
             .resource::<Audience>()
             .visit
             .map_or(Vec::new(), |visit| visit.offers);
-        let answer = match choose_pact(self.record.policy, offers.len(), &mut self.rng) {
+        let obliged = offers
+            .iter()
+            .position(|offer| Some(offer.pact) == self.forced_pact);
+        let choice = match obliged {
+            Some(option) => {
+                self.forced_pact = None;
+                Some(option)
+            }
+            None => choose_pact(self.record.policy, offers.len(), &mut self.rng),
+        };
+        self.record.audiences.push(PactAnswer {
+            offered: offers.iter().map(|offer| offer.pact).collect(),
+            struck: choice.map(|option| offers[option].pact),
+        });
+        let answer = match choice {
             None => AnswerAudience::Refuse,
             Some(option) => {
                 let mut realms = SystemState::<Realms>::new(self.sim.world_mut());
@@ -675,7 +694,10 @@ mod tests {
     #[test]
     fn a_forced_trial_rules_the_run_without_asking_for_a_victory() {
         for trial in Trial::ALL {
-            let forced = Forced { trial: Some(trial) };
+            let forced = Forced {
+                trial: Some(trial),
+                ..Forced::default()
+            };
             let config = RunConfig {
                 forced,
                 ..config(Policy::Greedy, 3)
@@ -686,6 +708,46 @@ mod tests {
         }
         let common = BotRun::start(config(Policy::Greedy, 3));
         assert_eq!(common.sim.resource::<RunLoadout>().trial, None);
+    }
+
+    #[test]
+    fn a_forced_pact_is_struck_even_by_who_always_refuses() {
+        let forced = Forced {
+            pact: Some(Pact::SwornTroops),
+            ..Forced::default()
+        };
+        let config = RunConfig {
+            forced,
+            ..config(Policy::Greedy, 3)
+        };
+        let mut run = BotRun::start(config);
+        while !run.finished() && run.record.audiences.is_empty() {
+            run.advance();
+        }
+        assert_eq!(run.record.audiences[0].struck, Some(Pact::SwornTroops));
+        let sworn = run
+            .sim
+            .resource::<Board>()
+            .constructions()
+            .any(|(_, construction)| construction.sworn_troops == 2);
+        assert!(sworn);
+        assert_eq!(play_run(config), play_run(config));
+    }
+
+    #[test]
+    fn a_pact_that_never_fits_lets_the_run_end_without_it() {
+        let config = RunConfig {
+            forced: Forced {
+                pact: Some(Pact::RareShipment),
+                ..Forced::default()
+            },
+            ..config(Policy::Greedy, 3)
+        };
+        let record = played_out(BotRun::start_with(config, |balance| {
+            balance.pacts.shipment_price = 1_000_000;
+        }));
+        assert_eq!(record.ending, RunEnding::Fallen);
+        assert!(!record.struck(Pact::RareShipment));
     }
 
     #[test]

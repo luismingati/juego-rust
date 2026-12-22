@@ -152,6 +152,7 @@ pub fn strike(world: &mut World, offer: &PactOffer, targets: &[Target]) {
                 world.resource_mut::<Decrees>().enact(*decree);
             }
         }
+        Pact::HotTemper => grant(world, RunEffect::HotTemper, Term::Forever),
         Pact::MarkedLevels => mark(world, offer.lots(), Promise::Level),
         Pact::MarkedSquad => mark(world, offer.lots(), Promise::Double),
         Pact::Peace => {
@@ -215,6 +216,29 @@ mod tests {
             .set(RunPhase::Spoils);
         sim.step();
         sim.resource::<RoundGold>().interest
+    }
+
+    #[test]
+    fn the_hot_temper_changes_damage_and_health_of_every_troop() {
+        use crate::board::influence::UpgradeBoost;
+        use crate::rounds::StartBattle;
+        use crate::units::Unit;
+        let troop = |temper: bool| {
+            let mut sim = run_on(DAY);
+            if temper {
+                strike_deal(&mut sim, Pact::HotTemper, Vec::new());
+            }
+            sim.world_mut().write_message(StartBattle);
+            sim.step();
+            sim.step();
+            let world = sim.world_mut();
+            let mut troops = world.query_filtered::<(&Health, &UpgradeBoost), With<Unit>>();
+            let (health, boost) = troops.iter(world).next().expect("tropa");
+            (health.max, boost.multipliers.damage)
+        };
+        let ((health, damage), (tempered_health, tempered_damage)) = (troop(false), troop(true));
+        assert!((tempered_health - 0.9 * health).abs() < 1e-3);
+        assert!((tempered_damage - 1.1 * damage).abs() < 1e-3);
     }
 
     #[test]

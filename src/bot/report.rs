@@ -4,11 +4,13 @@ use std::fmt::Write;
 use crate::board::doctrines::{APEX_LEVEL, DOCTRINE_LEVEL, Doctrine};
 use crate::board::plans::PlanKind;
 use crate::board::{MAX_SIZE, expansions};
+use crate::bot::forced::Forced;
 use crate::bot::policy::Policy;
 use crate::buildings::works::Work;
 use crate::cards::CardId;
 use crate::cards::fusions::Fusion;
 use crate::cards::seals::{Card, Seal};
+use crate::rounds::audience::visitors::Pact;
 use crate::rounds::bosses::Boss;
 use crate::units::combat::Health;
 
@@ -67,6 +69,12 @@ pub struct DoctrinePick {
     pub offered: [Doctrine; 2],
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PactAnswer {
+    pub offered: Vec<Pact>,
+    pub struck: Option<Pact>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunRecord {
     pub policy: Policy,
@@ -80,6 +88,7 @@ pub struct RunRecord {
     pub played: Vec<Card>,
     pub purchases: Vec<Purchase>,
     pub doctrines: Vec<DoctrinePick>,
+    pub audiences: Vec<PactAnswer>,
     pub milestones: [u32; MILESTONE_LEVELS.len()],
     pub plans: BTreeSet<PlanKind>,
     pub expansions: u32,
@@ -91,6 +100,12 @@ impl RunRecord {
         self.rounds
             .iter()
             .filter(move |record| record.round > victory)
+    }
+
+    pub fn struck(&self, pact: Pact) -> bool {
+        self.audiences
+            .iter()
+            .any(|answer| answer.struck == Some(pact))
     }
 
     fn fell_to(&self) -> Option<Boss> {
@@ -205,6 +220,15 @@ pub struct SealTally {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PactTally {
+    pub pact: Pact,
+    pub offered: u32,
+    pub struck: u32,
+    pub runs: u32,
+    pub victories: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MilestoneTally {
     pub level: u8,
     pub constructions: u32,
@@ -257,6 +281,7 @@ pub struct PolicyReport {
     pub cards: Vec<CardRate>,
     pub seals: Vec<SealTally>,
     pub doctrines: Vec<DoctrineTally>,
+    pub pacts: Vec<PactTally>,
     pub fusions: Vec<FusionTally>,
     pub milestones: Vec<MilestoneTally>,
     pub plans: Vec<PlanTally>,
@@ -340,6 +365,7 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
         cards: card_rates(runs),
         seals: Seal::ALL.map(|seal| seal_tally(seal, runs)).to_vec(),
         doctrines: doctrine_tallies(runs),
+        pacts: Pact::ALL.map(|pact| pact_tally(pact, runs)).to_vec(),
         fusions: Fusion::ALL
             .map(|fusion| fusion_tally(fusion, runs))
             .to_vec(),
@@ -503,6 +529,22 @@ fn doctrine_tallies(runs: &[RunRecord]) -> Vec<DoctrineTally> {
         .collect()
 }
 
+fn pact_tally(pact: Pact, runs: &[RunRecord]) -> PactTally {
+    let answers = || runs.iter().flat_map(|run| &run.audiences);
+    let (struck_in, victories) = victories_among(runs.iter().filter(|run| run.struck(pact)));
+    PactTally {
+        pact,
+        offered: answers()
+            .filter(|answer| answer.offered.contains(&pact))
+            .count() as u32,
+        struck: answers()
+            .filter(|answer| answer.struck == Some(pact))
+            .count() as u32,
+        runs: struck_in,
+        victories,
+    }
+}
+
 fn fusion_tally(fusion: Fusion, runs: &[RunRecord]) -> FusionTally {
     let card = Card::from(fusion.card());
     let (played, victories) = victories_among(runs.iter().filter(|run| run.played.contains(&card)));
@@ -624,8 +666,19 @@ pub fn render(title: &str, reports: &[PolicyReport]) -> String {
     text
 }
 
-pub fn render_comparison(forced: &str, with: &[PolicyReport], without: &[PolicyReport]) -> String {
-    let mut text = format!("\nForçado: {forced}, comparado com as mesmas seeds sem forçar\n");
+fn runs_that_struck(pact: Option<Pact>, report: &PolicyReport) -> Option<u32> {
+    let pact = pact?;
+    let tally = report.pacts.iter().find(|tally| tally.pact == pact)?;
+    Some(tally.runs)
+}
+
+pub fn render_comparison(
+    forced: Forced,
+    with: &[PolicyReport],
+    without: &[PolicyReport],
+) -> String {
+    let forced_name = forced.describe().unwrap_or_default();
+    let mut text = format!("\nForçado: {forced_name}, comparado com as mesmas seeds sem forçar\n");
     for (with, without) in with.iter().zip(without) {
         let _ = writeln!(
             text,
@@ -641,6 +694,13 @@ pub fn render_comparison(forced: &str, with: &[PolicyReport], without: &[PolicyR
             with.final_round.mean,
             without.final_round.mean,
         );
+        if let Some(runs) = runs_that_struck(forced.pact, with) {
+            let _ = writeln!(
+                text,
+                "             o Pacto aconteceu em {runs} de {} runs",
+                with.runs
+            );
+        }
     }
     text
 }
@@ -815,6 +875,24 @@ fn render_seals(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn render_pacts(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nPactos (aceito/oferecido, taxa de escolha, runs que aceitaram, vitórias dessas runs):"
+    );
+    for tally in &report.pacts {
+        let _ = writeln!(
+            text,
+            "  {:<32} {:>12} {:>5.1}% {:>5} {:>5.1}%",
+            tally.pact.full_name(),
+            format!("{}/{}", tally.struck, tally.offered),
+            ratio(tally.struck, tally.offered) * 100.0,
+            tally.runs,
+            ratio(tally.victories, tally.runs) * 100.0
+        );
+    }
+}
+
 fn render_fusions(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(
         text,
@@ -890,6 +968,7 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
     render_purchases(text, report);
     render_milestones(text, report);
     render_doctrines(text, report);
+    render_pacts(text, report);
     render_fusions(text, report);
     render_seals(text, report);
     render_plans(text, report);
@@ -928,6 +1007,7 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::meta::trials::Trial;
     use std::slice::from_ref;
 
     fn round(round: u32, castle: f32, gold_saved: u32) -> RoundRecord {
@@ -956,6 +1036,7 @@ mod tests {
             played: Vec::new(),
             purchases: Vec::new(),
             doctrines: Vec::new(),
+            audiences: Vec::new(),
             milestones: Default::default(),
             plans: BTreeSet::new(),
             expansions: 0,
@@ -997,7 +1078,11 @@ mod tests {
     fn the_comparison_shows_both_rates_and_the_difference_in_points() {
         let forced = aggregate(Policy::Greedy, &sample()[1..]);
         let common = aggregate(Policy::Greedy, &sample());
-        let text = render_comparison("Provação Sem lei", from_ref(&forced), from_ref(&common));
+        let lawless = Forced {
+            trial: Some(Trial::ALL[1]),
+            ..Forced::default()
+        };
+        let text = render_comparison(lawless, from_ref(&forced), from_ref(&common));
         assert!(text.contains("Forçado: Provação Sem lei"));
         let difference = (forced.win_rate() - common.win_rate()) * 100.0;
         assert!(difference < 0.0);
@@ -1454,5 +1539,31 @@ mod tests {
         );
         assert!(text.contains("   4     2  50.0%"), "{text}");
         assert!(!text.contains("NaN"), "{text}");
+    }
+
+    #[test]
+    fn each_pact_counts_its_offers_and_the_runs_that_struck_it() {
+        let mut runs = sample();
+        let answer = |struck| PactAnswer {
+            offered: vec![Pact::Loan, Pact::InterestDeed],
+            struck,
+        };
+        runs[0].audiences = vec![answer(Some(Pact::Loan)), answer(None)];
+        runs[1].audiences = vec![answer(Some(Pact::Loan))];
+        let report = aggregate(Policy::Random, &runs);
+        let tally = report
+            .pacts
+            .iter()
+            .find(|tally| tally.pact == Pact::Loan)
+            .expect("Pacto no relatório");
+        assert_eq!((tally.offered, tally.struck, tally.runs), (3, 2, 2));
+        assert_eq!(tally.victories, 1);
+        assert_eq!(report.pacts.len(), Pact::ALL.len());
+        let forced = Forced {
+            pact: Some(Pact::Loan),
+            ..Forced::default()
+        };
+        let text = render_comparison(forced, from_ref(&report), from_ref(&report));
+        assert!(text.contains("o Pacto aconteceu em 2 de 4 runs"), "{text}");
     }
 }
