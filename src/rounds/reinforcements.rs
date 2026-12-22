@@ -129,14 +129,14 @@ fn call_reinforcements(
         if count == 0 {
             continue;
         }
-        let units = draw_reinforcements(count, *faction, enemy.round, waves, &mut rng);
+        let units = draw_reinforcements(count, *faction, enemy.position, waves, &mut rng);
         let reinforcements = spawn_wave_enemies(
             &mut commands,
             &grid,
             &balance,
             *faction,
             traits,
-            enemy.round,
+            enemy.position,
             &units,
         );
         reinforcements.empower(&mut commands, schedule.empowerment());

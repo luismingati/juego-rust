@@ -147,13 +147,27 @@ pub fn trait_label(wave_trait: WaveTrait) -> String {
     format!("Onda {}", wave_trait.name())
 }
 
+#[derive(Clone, Copy)]
+pub struct TraitRowStyle {
+    pub name_ink: Color,
+    pub rule_ink: Color,
+    pub name_size: f32,
+    pub rule_size: f32,
+}
+
+const PREVIEW_TRAITS: TraitRowStyle = TraitRowStyle {
+    name_ink: ALERT_INK,
+    rule_ink: MUTED_INK,
+    name_size: 15.0,
+    rule_size: 12.0,
+};
+
 pub fn spawn_trait_rows(
     parent: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
     traits: WaveTraits,
     balance: &TraitBalance,
-    name_ink: Color,
-    rule_ink: Color,
+    style: TraitRowStyle,
 ) {
     for wave_trait in traits.drawn() {
         parent
@@ -188,11 +202,11 @@ pub fn spawn_trait_rows(
                 ))
                 .with_children(|lines| {
                     lines.spawn((
-                        text(trait_label(wave_trait), 15.0, name_ink),
+                        text(trait_label(wave_trait), style.name_size, style.name_ink),
                         Pickable::IGNORE,
                     ));
                     lines.spawn((
-                        text(wave_trait.rule(balance), 12.0, rule_ink),
+                        text(wave_trait.rule(balance), style.rule_size, style.rule_ink),
                         Pickable::IGNORE,
                     ));
                 });
@@ -357,8 +371,7 @@ fn fill_panel(
         asset_server,
         preview.traits,
         &balance.traits,
-        ALERT_INK,
-        MUTED_INK,
+        PREVIEW_TRAITS,
     );
     spawn_permanent_icons(panel, asset_server, preview.traits);
 }

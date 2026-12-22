@@ -212,7 +212,7 @@ pub fn faction_options(
         return Vec::new();
     }
     let round = calendar.round;
-    let counts = shuffled(option_trait_counts(round, rounds), rng);
+    let counts = shuffled(option_trait_counts(calendar.position, rounds), rng);
     let mut taken = WaveTraits::NONE.with_permanent(permanent);
     CHOOSABLE_FACTIONS
         .into_iter()
@@ -282,8 +282,9 @@ pub fn offer_factions(
     mut rng: ResMut<GameRng>,
     mut choice: ResMut<EnemyChoice>,
 ) {
-    bosses.announce(round.round + 1, &balance.waves, &mut rng);
-    let next = calendar(round.round + 1, &bosses, &balance.waves);
+    let tomorrow = round.tomorrow();
+    bosses.announce(tomorrow, &balance.waves, &mut rng);
+    let next = calendar(tomorrow, &bosses, &balance.waves);
     let limits = RewardLimits {
         castle_wounded: castle_wounded(buildings.iter()),
         can_expand: board.can_expand(),

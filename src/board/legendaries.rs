@@ -549,7 +549,7 @@ mod tests {
             LastAttacker(hunter),
             crate::rounds::WaveEnemy {
                 spec: crate::rounds::waves::EnemySpec::regular(UnitKind::Warrior),
-                round: 1,
+                position: 1,
             },
         ));
         sim.edit::<Health>(enemy, |h| h.current = 0.0);
