@@ -85,9 +85,7 @@ impl Embargo {
         match self {
             Self::ClosedFlank => "A coluna leste do Tabuleiro não luta nem atira",
             Self::Silence => "Nenhum Poder pode ser usado",
-            Self::OneOfEach => {
-                "Só a de maior nível de cada tipo luta com força total; as repetidas, com metade da vida e do dano"
-            }
+            Self::OneOfEach => "As repetidas, menos a de maior nível: metade da vida e do dano",
             Self::MuteTowers => "As Torres não atiram",
             Self::Fasting => "Nenhuma cura funciona, nem gera Escudo",
             Self::ClosedGates => "Nenhuma carta pode ser jogada, nem da Reserva",
