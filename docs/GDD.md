@@ -859,7 +859,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Fé | A Égide vale desde o início; os monges curam 25% menos | Procissão (Decreto): cada monge vivo no fim da Batalha cura 1% do castelo |
 
 - As cartas exclusivas entram no sorteio normal, sem disputar o lugar da carta de Facção.
-- Com a regra alternativa da Moeda, que não tem Juros, os dois Pactos do Agiota não são oferecidos, e Usura e Banco real não são sorteados. A Bolsa do Usurário e o Pacto do Avarento ficam apagados no Conselho, com o motivo. O Tesouro do Rei fica fora de alcance, porque precisa da Usura.
+- Com a regra alternativa da Moeda, que não tem Juros, os dois Pactos do Agiota não são oferecidos, e Usura e Banco real não são sorteados. A Bolsa do Usurário e o Pacto do Avarento ficam apagados no Conselho, com o motivo, e o Cofre real do Mercado, na escolha de Aprimoramento. O Tesouro do Rei fica fora de alcance, porque precisa da Usura.
 
 ### Provações
 

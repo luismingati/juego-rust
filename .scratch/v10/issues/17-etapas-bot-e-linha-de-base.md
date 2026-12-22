@@ -29,4 +29,4 @@ As regras estão em "Bot", "Dificuldade" e "Etapas", na [seção 12 do GDD](../.
 6. **Specs** em `.scratch/v10/etapa-N/`. A resposta era uma por vez; depois, Luis pediu todas de uma vez, e as nove foram escritas.
 7. **Casa da Moeda sem Juros**: Usura e Banco real fora do sorteio, e as duas Relíquias de Juros apagadas.
 
-Revisão da seção 12: a lacuna da resposta 7 foi a única encontrada antes das perguntas. Ao registrar, apareceu um resto dela para a spec da etapa 8: o Aprimoramento **Cofre real** do Mercado (+2 no teto de Juros) também não serve sem Juros. Sugestão, ainda sem resposta do Luis: aparecer apagado, com o motivo.
+Revisão da seção 12: a lacuna da resposta 7 foi a única encontrada antes das perguntas. Ao registrar, apareceu um resto dela para a spec da etapa 8: o Aprimoramento **Cofre real** do Mercado (+2 no teto de Juros) também não serve sem Juros. Luis aceitou depois: aparece apagado, com o motivo.

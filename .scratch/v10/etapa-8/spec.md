@@ -72,7 +72,7 @@ As regras estão em "Maestria de Casa", "Provações" e "Tela do Conselho", na s
 - A regra da run deixa de ser só a Casa e passa a ser Casa e regra. Os pontos que hoje consultam a Casa perguntam pela regra em vigor.
 - **Ferro**: muda o preço das cartas daquelas construções antes do Selo.
 - **Arco**: troca a construção inicial.
-- **Moeda**: abates pagam em dobro e não há Juros. Usura e Banco real saem dos sorteios, os dois Pactos do Agiota deixam de caber e a Bolsa do Usurário e o Pacto do Avarento ficam apagados no Conselho, com o motivo. Relíquia já equipada sai da run.
+- **Moeda**: abates pagam em dobro e não há Juros. Usura e Banco real saem dos sorteios, os dois Pactos do Agiota deixam de caber e a Bolsa do Usurário e o Pacto do Avarento ficam apagados no Conselho, com o motivo. Relíquia já equipada sai da run. O Aprimoramento Cofre real do Mercado aparece apagado na escolha, com o motivo.
 - **Fé**: dá uma Égide que não conta como Decreto ativo nem pode ser copiada.
 - As cartas exclusivas são marcadas no catálogo com a Casa e só entram no sorteio com ela em jogo e a 3ª vitória no Perfil.
 
@@ -128,7 +128,6 @@ As regras estão em "Maestria de Casa", "Provações" e "Tela do Conselho", na s
 
 ## Further Notes
 
-- **Falta decidir**: na Casa da Moeda sem Juros, o Aprimoramento Cofre real do Mercado (+2 no teto de Juros) não faz nada. Proposta: aparecer apagado, com o motivo. Precisa da resposta do Luis antes do ticket dessa regra.
 - **Ordem sugerida**: Perfil e nova tela com a aba Reino; regras alternativas; cartas exclusivas; Provações, em dois ou três tickets; aba Provações e título; opção de forçar; medição.
 - **Medição**: a tabela "Dificuldade" do GDD, mais 200 runs da gulosa por Provação. As Provações não têm faixa: a que der zero vitórias é conferida por uma pessoa.
 - **Limite da medição**: o bot não joga as regras alternativas, então elas precisam de runs de uma pessoa.
