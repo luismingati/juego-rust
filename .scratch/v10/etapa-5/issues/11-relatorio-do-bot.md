@@ -8,12 +8,12 @@
 
 **Área de código:** bot
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Para cada Embargo, o relatório mostra quantas Batalhas o tiveram e em quantas a Onda foi eliminada ou o Chefe caiu, separando elites e Chefes do Reinado
-- [ ] Um Embargo que nunca saiu aparece com zero, sem quebrar a tabela, e os que forem ligados depois entram sozinhos
-- [ ] Para as Arcas: quantas abriram, quantos níveis deram no total e a média por run
-- [ ] O nível dado pela Arca não conta como compra de nível, e as construções que chegam aos níveis 5 e 8 por ela contam nos marcos de nível
-- [ ] A mesma seed com a mesma política continua dando a mesma run
-- [ ] Testes do relatório com runs de exemplo e um de uma run curta no `Sim`
-- [ ] O parágrafo do bot no `CLAUDE.md` cita as linhas novas
+- [x] Para cada Embargo, o relatório mostra quantas Batalhas o tiveram e em quantas a Onda foi eliminada ou o Chefe caiu, separando elites e Chefes do Reinado
+- [x] Um Embargo que nunca saiu aparece com zero, sem quebrar a tabela, e os que forem ligados depois entram sozinhos
+- [x] Para as Arcas: quantas abriram, quantos níveis deram no total e a média por run
+- [x] O nível dado pela Arca não conta como compra de nível, e as construções que chegam aos níveis 5 e 8 por ela contam nos marcos de nível
+- [x] A mesma seed com a mesma política continua dando a mesma run
+- [x] Testes do relatório com runs de exemplo e um de uma run curta no `Sim`
+- [ ] O parágrafo do bot no `CLAUDE.md` cita as linhas novas _(vai no commit de documentos da etapa)_

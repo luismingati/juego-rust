@@ -40,6 +40,7 @@ use crate::rounds::embargo::TodaysEmbargo;
 use crate::rounds::run_effects::RunEffects;
 use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::{PauseState, RunPhase, StartBattle};
+use crate::ui::beam::Beam;
 use crate::ui::decrees_view::decree_art;
 use crate::ui::hand_reveal::{
     CardPose, HandReveal, back_display, burst_at, hand_flourishes, pose_transform,
@@ -499,10 +500,6 @@ pub const FUSION_NOTE_COLOR: Color = Color::srgb(0.84, 0.66, 1.0);
 pub const LEGENDARY_PURPLE: Color = Color::srgb(0.68, 0.36, 0.9);
 const HINT_ALPHA: f32 = 0.8;
 const HINT_BLUR: f32 = 20.0;
-const BEAM_ALPHA: f32 = 0.6;
-const BEAM_BLUR: f32 = 40.0;
-const BEAM_INSET: f32 = 34.0;
-const BEAM_RISE: f32 = 520.0;
 const LEGENDARY_SHAKE: f32 = 0.55;
 const BACK_CREST_SIZE: f32 = 56.0;
 const RIBBON_RISE: f32 = 16.0;
@@ -645,21 +642,14 @@ struct CardFace {
 }
 
 pub fn glows_shadow(glows: Vec<(Color, f32)>) -> BoxShadow {
-    BoxShadow(
-        glows
-            .into_iter()
-            .flat_map(|glow| glow_shadow(Some(glow)).0)
-            .collect(),
-    )
-}
-
-fn glow_shadow(glow: Option<(Color, f32)>) -> BoxShadow {
-    match glow {
-        Some((color, blur)) => {
-            BoxShadow::new(color, Val::ZERO, Val::ZERO, Val::Px(2.0), Val::Px(blur))
-        }
-        None => BoxShadow::default(),
-    }
+    let lit = |(color, blur): (Color, f32)| ShadowStyle {
+        color,
+        x_offset: Val::ZERO,
+        y_offset: Val::ZERO,
+        spread_radius: Val::Px(2.0),
+        blur_radius: Val::Px(blur),
+    };
+    BoxShadow(glows.into_iter().map(lit).collect())
 }
 
 fn spawn_card_back(
@@ -689,41 +679,6 @@ fn spawn_card_back(
             icon(asset_server, Icon::Shield, BACK_CREST_SIZE),
             Pickable::IGNORE,
         ));
-}
-
-pub fn beam_color(beam: f32) -> Color {
-    LEGENDARY_PURPLE.with_alpha(BEAM_ALPHA * beam.clamp(0.0, 1.0))
-}
-
-fn beam_display(pose: CardPose) -> Display {
-    if pose.beam > 0.0 {
-        Display::Flex
-    } else {
-        Display::None
-    }
-}
-
-fn beam_shadow(beam: f32) -> BoxShadow {
-    glow_shadow(Some((beam_color(beam), BEAM_BLUR)))
-}
-
-fn spawn_card_beam(parent: &mut ChildSpawnerCommands, index: usize, pose: CardPose) {
-    parent.spawn((
-        CardBeam(index),
-        Node {
-            display: beam_display(pose),
-            position_type: PositionType::Absolute,
-            left: Val::Px(BEAM_INSET),
-            right: Val::Px(BEAM_INSET),
-            top: Val::Px(-BEAM_RISE),
-            bottom: Val::Px(0.0),
-            border_radius: BorderRadius::all(Val::Px(BEAM_INSET)),
-            ..default()
-        },
-        BackgroundColor(beam_color(pose.beam)),
-        beam_shadow(pose.beam),
-        Pickable::IGNORE,
-    ));
 }
 
 fn spawn_seal_note(parent: &mut ChildSpawnerCommands, seal: Seal, note: SealNote) {
@@ -895,7 +850,7 @@ fn spawn_card(
     }
     card.with_children(|body| {
         if let Some(index) = revealed {
-            spawn_card_beam(body, index, face.pose);
+            body.spawn((CardBeam(index), Beam::of(face.pose, LEGENDARY_PURPLE)));
         }
         let mut ribbon = skin_image(asset_server, Skin::Ribbon(type_tint(def.card_type())));
         ribbon.color = tint;
@@ -1170,11 +1125,8 @@ fn animate_reveal(
     time: Res<Time<Real>>,
     mut settling: Local<bool>,
     mut cards: Query<(&RevealedCard, &mut UiTransform, &mut BoxShadow)>,
-    mut backs: Query<(&CardBack, &mut Node), Without<CardBeam>>,
-    mut beams: Query<
-        (&CardBeam, &mut Node, &mut BackgroundColor, &mut BoxShadow),
-        Without<RevealedCard>,
-    >,
+    mut backs: Query<(&CardBack, &mut Node)>,
+    mut beams: Query<(&CardBeam, &mut Beam)>,
 ) {
     let now = time.elapsed_secs();
     let animating = reveal.animating(now);
@@ -1199,14 +1151,8 @@ fn animate_reveal(
             node.display = display;
         }
     }
-    for (beam, mut node, mut color, mut shadow) in &mut beams {
-        let pose = reveal.pose(beam.0, now);
-        let display = beam_display(pose);
-        if node.display != display {
-            node.display = display;
-        }
-        color.set_if_neq(BackgroundColor(beam_color(pose.beam)));
-        shadow.set_if_neq(beam_shadow(pose.beam));
+    for (card, mut beam) in &mut beams {
+        beam.set_if_neq(Beam::of(reveal.pose(card.0, now), LEGENDARY_PURPLE));
     }
 }
 
