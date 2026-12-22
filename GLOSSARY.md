@@ -225,7 +225,7 @@ A receita que combina Ingredientes que o jogador já tem e libera uma carta Lend
 _Evitar_: evolução, combo, receita (como termo solto)
 
 **Ingrediente**:
-Uma construção, Doutrina, Melhoria, Decreto ou Poder exigido por uma Fusão.
+Uma construção, Doutrina, Melhoria, Decreto, Poder ou Planta exigido por uma Fusão.
 _Evitar_: requisito, componente
 
 **Lendária**:

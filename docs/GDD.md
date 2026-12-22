@@ -714,7 +714,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Pátio | 1 Melhoria com 4 construções diferentes na Cruz | A Melhoria do meio conta duas vezes |
 
 - **Sobreposição**: uma construção pode estar em Plantas diferentes e recebe todas. A mesma Planta conta uma vez só por construção.
-- **O que conta no desenho**: o tipo original da construção; nível, Selo e Lendária não mudam nada. Mercado e Alojamento contam. O Espelho é Melhoria: só entra como centro do Pátio, que dobra a cópia.
+- **O que conta no desenho**: o tipo original da construção; nível, Selo e Lendária não mudam nada. Mercado e Alojamento contam. O Espelho não forma Pátio: ele copia a Melhoria da esquerda, e ali o Pátio pede uma construção.
 - **Conta**: Fileira e Praça entram na soma, junto da Forja e da Muralha. A Grande obra não as aumenta.
 - **Guarnição**: os níveis a mais dão só tropas e atributos, sem Aprimoramento, Especialização, Doutrina nem Ápice, e não mudam o preço do próximo nível. O Mercado rende como se tivesse esses níveis. O Alojamento continua parando no 3.
 - **Pátio**: a Melhoria repete o efeito em toda a Área de influência, não só nas 4 do desenho. No Celeiro e na Moenda dobra o bônus, não o que elas acumulam.
@@ -767,6 +767,25 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Alicerces**: a marca do Lote é para sempre. Cada cópia vale um nível, e soma com o Selo Fincada, até o nível 3. As escolhas dos níveis alcançados abrem na hora.
 - **Pira**: só é sorteada quando há um Lote que pode ser demolido. A Pira Gêmea demole dois Lotes.
 
+### Fusões novas
+
+- Cartas de Facção, cartas de Demolição e uma Planta formada podem ser Ingredientes. Selo, Terreno e Traçado régio, não. O resto segue as regras das Fusões de hoje, com o mesmo preço das outras Lendárias.
+
+| Lendária | Ingredientes | Efeito |
+|---|---|---|
+| Renegados (Construção) | Quartel nv 3 + Vira-casaca | Todo inimigo morto pelos guerreiros deste Quartel volta lutando do seu lado |
+| Torre do ermo (Construção) | Torre nv 3 + Clareira | Dano ×1,15 para cada Lote vazio do Tabuleiro inteiro |
+| Engenho de ossos (Melhoria) | Moenda + Pacto de sangue | O dano que a Moenda acumula vale também para as tropas na Cruz |
+| Forja das ruínas (Melhoria) | Forja + Espólio das ruínas | Cada Demolição dá +10% a um multiplicador próprio de dano das construções na Cruz, Torres também |
+| Irmandade de armas (Construção) | Fileira formada + Vanguarda | As construções daquela Fileira lutam com o nível da maior delas |
+
+- **Renegados**: o convertido segue as regras da Vira-casaca. O que ele mata não converte ninguém pelos Renegados.
+- **Forja das ruínas**: os 10% se somam: dez Demolições dão ×2, e cem dão ×11. Mantém o bônus da Forja. Sem teto, como a Torre do ermo (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
+- **Irmandade de armas**: transforma uma construção da Fileira, à escolha. O nível emprestado dá só tropas e atributos, como na Guarnição, e vale enquanto a Fileira existir.
+- **Dica da carta de Facção**: quando ela é o único Ingrediente que falta, o brilho roxo aparece na carta na Mão e também no conjunto mostrado no Espólio.
+- **Dica da Planta**: quando só falta a Fileira, o contorno dela fica roxo na prévia, antes de confirmar a jogada. Se ela se desfizer com a Lendária na Mão, a carta fica apagada até a Fileira voltar.
+- **Códice**: passa a 6 colunas por 3 fileiras, para 17 Fusões. Cada espaço mostra o nome e os Ingredientes, e o efeito aparece ao passar o mouse.
+
 ### Obras de segundo grau
 
 - Quatro Obras novas, compradas no painel do Castelo só no Reinado. Cada uma abre para quem já comprou ao menos uma vez a Obra correspondente, que continua à venda. Nenhuma tem limite de compras.
@@ -790,7 +809,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Reino**: as quatro Casas em cartões grandes, cada uma com a contagem de vitórias, o próximo marco e as duas regras lado a lado. Embaixo, Brasão e Relíquias.
 - **Provações**: à esquerda, "Nenhuma" e as seis Provações, com a regra e a marca do maior Brasão de cada uma. À direita, os oito Presságios, só para consulta; o bloqueado mostra o nome e o marco que o libera, sem a regra.
   - Antes da 1ª Vitória, a aba já existe, com "Fechadas" e "Vença uma run para abrir as Provações", sem os nomes nem as regras delas.
-- **Crônicas**: não muda.
+- **Crônicas**: só o Códice muda, para caber as Fusões novas.
 - Um resumo da run (Casa e regra, Brasão, Provação e Relíquias) fica ao lado de "Começar" em todas as abas.
 - Ao abrir o Conselho, a Provação volta para "Nenhuma" e a regra da Casa, para a original.
 - Quem venceu as seis Provações ganha o título **Coroa Inabalável**, em dourado, embaixo de "Conselho", em todas as abas.
