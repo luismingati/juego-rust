@@ -163,6 +163,7 @@ pub fn horde_wave(count: usize, balance: &WaveBalance) -> WavePlan {
     WavePlan {
         calendar: CalendarRound {
             round: HORDE_ROUND,
+            position: HORDE_ROUND,
             kind: WaveKind::Normal,
             boss_due: 0,
             boss: None,

@@ -690,7 +690,7 @@ pub struct BoardBuilding {
 }
 
 pub fn set_starting_board(mut board: ResMut<Board>, loadout: Res<RunLoadout>, rng: Res<GameRng>) {
-    *board = Board::starting_with(loadout.lineage.starting_construction());
+    *board = Board::starting_with(loadout.rule().starting_construction());
     board.set_terrains(roll_terrains(&mut rng.forked()));
 }
 
