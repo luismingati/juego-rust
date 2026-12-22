@@ -6,7 +6,9 @@ use crate::board::levels::tower_damage_factor;
 use crate::board::sheet::times;
 use crate::board::specializations::TowerRank;
 use crate::buildings::tower::{TowerGun, tower_center};
-use crate::buildings::{Building, BuildingKind, founding_castle_health};
+use crate::buildings::{
+    Building, BuildingKind, castle_heals, founding_castle_health, healed_castle,
+};
 use crate::cards::reserve::Reserve;
 use crate::core::balance::Balance;
 use crate::economy::{CompoundPrice, Treasury};
@@ -327,10 +329,14 @@ fn keep_gain(works: &Works, balance: &Balance) -> String {
 
 pub fn work_gain(work: Work, works: &Works, balance: &Balance, loadout: &RunLoadout) -> String {
     match work {
-        Work::Walls => format!(
-            "+{} de vida máxima, já curada",
-            walls_bonus(balance, loadout).round() as u32
-        ),
+        Work::Walls => {
+            let cure = match castle_heals(loadout) {
+                true => "já curada",
+                false => "sem curar: no Reino de vidro, nada cura o castelo",
+            };
+            let bonus = walls_bonus(balance, loadout).round() as u32;
+            format!("+{bonus} de vida máxima, {cure}")
+        }
         Work::Keep => keep_gain(works, balance),
         Work::SecondReserve => "Guarda mais 1 carta entre os dias".to_string(),
         Work::WiderCourt => format!(
@@ -346,13 +352,6 @@ pub fn work_gain(work: Work, works: &Works, balance: &Balance, loadout: &RunLoad
             times(balance.works.armory_damage)
         ),
         Work::Chancery => "Escolha 1 Decreto entre 3, na hora".to_string(),
-    }
-}
-
-fn reinforced(health: Health, bonus: f32) -> Health {
-    Health {
-        current: health.current + bonus,
-        max: health.max + bonus,
     }
 }
 
@@ -403,7 +402,11 @@ pub fn buy_works(
         works.surcharge = effects.work_surcharge(&balance.effects);
         built.write(WorkBuilt(work));
         match work {
-            Work::Walls => *health = reinforced(*health, walls_bonus(&balance, &loadout)),
+            Work::Walls => {
+                let bonus = walls_bonus(&balance, &loadout);
+                health.max += bonus;
+                *health = healed_castle(*health, bonus, &loadout);
+            }
             Work::Keep => {
                 commands.entity(castle).insert((
                     TowerGun {

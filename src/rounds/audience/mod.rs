@@ -5,16 +5,19 @@ use crate::buildings::Building;
 use crate::cards::Kingdom;
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
+use crate::cards::faction::deliver_faction_card;
 use crate::cards::hand::{Hand, castle_wounded};
+use crate::cards::run_rules::run_rules;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::audience::deals::strike;
 use crate::rounds::audience::offers::{PactOffer, Realm, Realms, Target, accepts, draw_offer};
 use crate::rounds::audience::visitors::{Pact, PactBalance, Visitor};
 use crate::rounds::calendar::{BossHistory, CalendarRound, calendar};
 use crate::rounds::decisions::{PendingDecision, its_turn};
-use crate::rounds::enemy_choice::{deliver_reward, guarantee_rares};
+use crate::rounds::enemy_choice::guarantee_rares;
 use crate::rounds::run_effects::{RunEffect, RunEffects};
 use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::{RoundState, RunPhase};
@@ -24,6 +27,7 @@ pub mod deals;
 pub mod demo;
 #[cfg(test)]
 pub mod drill;
+pub mod marks;
 pub mod offers;
 pub mod pact_list;
 pub mod scene;
@@ -43,7 +47,7 @@ impl Plugin for AudiencePlugin {
             .add_plugins(seer::SeerPlugin)
             .add_systems(
                 OnEnter(RunPhase::Planning),
-                (bring_rares.after(deliver_reward), open_audience)
+                (bring_rares.after(deliver_faction_card), open_audience)
                     .chain()
                     .after(seer::fulfill_marks),
             )
@@ -117,16 +121,19 @@ impl AudienceLog {
         opens
     }
 
-    fn candidates(&self) -> Vec<Visitor> {
-        let left: Vec<Visitor> = Visitor::ALL
+    fn candidates(&self, realm: &Realm) -> Vec<Visitor> {
+        let able: Vec<Visitor> = Visitor::ALL
             .into_iter()
-            .filter(|visitor| *visitor != Visitor::Seer && !self.came.contains(visitor))
+            .filter(|visitor| *visitor != Visitor::Seer)
+            .filter(|visitor| visitor.pacts().any(|pact| offers::fits(pact, realm)))
+            .collect();
+        let left: Vec<Visitor> = able
+            .iter()
+            .copied()
+            .filter(|visitor| !self.came.contains(visitor))
             .collect();
         match left.is_empty() {
-            true => Visitor::ALL
-                .into_iter()
-                .filter(|visitor| *visitor != Visitor::Seer)
-                .collect(),
+            true => able,
             false => left,
         }
     }
@@ -164,19 +171,17 @@ pub fn draw_visit(
     } else if first && rng.below(balance.seer_chance) == 0 {
         Visitor::Seer
     } else {
-        let possible: Vec<Visitor> = log
-            .candidates()
-            .into_iter()
-            .filter(|visitor| visitor.pacts().any(|pact| offers::fits(pact, realm)))
-            .collect();
+        let possible = log.candidates(realm);
         *possible.get(rng.below(possible.len()))?
     };
     let offers = offers_of(visitor, realm, rng);
     (!offers.is_empty()).then_some(Visit { visitor, offers })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bring_rares(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     board: Res<Board>,
     cards: Res<PlayerCards>,
     decrees: Res<Decrees>,
@@ -194,6 +199,7 @@ fn bring_rares(
         collection: &cards.collection,
         decrees: &decrees,
         castle_wounded: castle_wounded(buildings.iter()),
+        rules: run_rules(&loadout, &balance),
         dawn: *dawn,
     };
     guarantee_rares(
@@ -268,15 +274,23 @@ mod tests {
     use super::*;
     use crate::board::{Construction, ConstructionKind, Lot};
     use crate::bot::driver::castle_health;
+    use crate::cards::faction::FactionCards;
+    use crate::cards::hand::PlayCard;
     use crate::cards::hand::RerollHand;
-    use crate::cards::{Rarity, card_def};
+    use crate::cards::seals::{Card, Seal};
+    use crate::cards::{CardId, Rarity, card_def};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::meta::house_rules::RuleVariant;
+    use crate::meta::lineage::Lineage;
+    use crate::meta::trials::Trial;
     use crate::rounds::audience::drill::{DAY, answer, offer, plan_day, run_on, strike_deal};
     use crate::rounds::audience::offers::tests::Court;
+    use crate::rounds::audience::seer::{Promise, SeerMarks};
     use crate::rounds::calendar::CalendarDay;
     use crate::rounds::waves::WaveBalance;
     use crate::rounds::{StartBattle, WaveSchedule};
+    use crate::units::Faction;
 
     fn gold(sim: &Sim) -> u32 {
         sim.resource::<Treasury>().gold
@@ -369,6 +383,85 @@ mod tests {
         assert_eq!(open_rounds(&[(3, 1)], 24), [3, 9, 14, 19, 24]);
         assert_eq!(open_rounds(&[(12, 1)], 24), [3, 8, 14, 19, 24]);
         assert_eq!(open_rounds(&[(9, 2)], 25), [3, 8, 15, 20, 25]);
+    }
+
+    fn generous(loadout: RunLoadout) -> Court {
+        Court {
+            loadout,
+            gold: 2000,
+            castle: Health {
+                current: 40.0,
+                max: 100.0,
+            },
+            ..Court::default()
+        }
+    }
+
+    fn facing(trial: Trial) -> RunLoadout {
+        RunLoadout {
+            trial: Some(trial),
+            ..RunLoadout::default()
+        }
+    }
+
+    #[test]
+    fn a_house_or_trial_rule_never_brings_a_pact_it_forbids() {
+        let coin = RunLoadout {
+            lineage: Lineage::Coin,
+            variant: RuleVariant::Alternative,
+            ..RunLoadout::default()
+        };
+        let cases = [
+            (coin, vec![Pact::Loan, Pact::InterestDeed]),
+            (
+                facing(Trial::Lawless),
+                vec![Pact::WildDecree, Pact::ProfaneAegis, Pact::LastingOmen],
+            ),
+            (facing(Trial::GlassRealm), vec![Pact::Convalescence]),
+        ];
+        for (loadout, forbidden) in cases {
+            let court = generous(loadout);
+            let mut seen = Vec::new();
+            for seed in 0..100 {
+                let mut rng = GameRng::seeded(seed);
+                let mut log = AudienceLog::default();
+                for _ in 0..20 {
+                    let visit =
+                        draw_visit(&log, &court.realm(), &court.balance.pacts, None, &mut rng)
+                            .expect("sempre há quem visite");
+                    log.held += 1;
+                    log.receive(visit.visitor);
+                    seen.extend(visit.offers.iter().map(|offer| offer.pact));
+                }
+            }
+            assert!(seen.iter().all(|pact| !forbidden.contains(pact)));
+            assert!(seen.contains(&Pact::SwornTroops));
+        }
+    }
+
+    #[test]
+    fn a_visitor_without_pacts_is_not_counted_as_seen() {
+        let coin = RunLoadout {
+            lineage: Lineage::Coin,
+            variant: RuleVariant::Alternative,
+            ..RunLoadout::default()
+        };
+        let court = generous(coin);
+        let came = visitors(&court, 5, 40);
+        assert!(!came.contains(&Visitor::Usurer));
+        let log = AudienceLog {
+            held: 1,
+            came: Visitor::ALL
+                .into_iter()
+                .filter(|visitor| *visitor != Visitor::Usurer)
+                .collect(),
+            ..AudienceLog::default()
+        };
+        assert!(!log.candidates(&court.realm()).contains(&Visitor::Usurer));
+        assert_eq!(
+            log.candidates(&generous(RunLoadout::default()).realm()),
+            [Visitor::Usurer]
+        );
     }
 
     fn visitors(court: &Court, seed: u64, audiences: usize) -> Vec<Visitor> {
@@ -528,6 +621,77 @@ mod tests {
         plan_day(&mut sim, 6);
         assert!(rares(&sim) >= 2, "{:?}", sim.resource::<Hand>());
         assert!(!sim.resource::<RunEffects>().has(RunEffect::RareHand));
+    }
+
+    #[test]
+    fn the_rares_of_the_shipment_spare_the_faction_card() {
+        let mut sim = run_on(DAY);
+        set_gold(&mut sim, 100);
+        strike_deal(&mut sim, Pact::RareShipment, Vec::new());
+        sim.world_mut().resource_mut::<FactionCards>().earned = Some(Faction::Red);
+        plan_day(&mut sim, 6);
+        let cards: Vec<Card> = sim.resource::<Hand>().cards().collect();
+        let red = |card: &Card| card.id.def().faction == Some(Faction::Red);
+        assert!(cards.iter().any(red), "{cards:?}");
+        assert!(rares(&sim) >= 2, "{cards:?}");
+    }
+
+    fn play_the_dawn(sim: &mut Sim, card: Card) {
+        set_gold(sim, 1_000);
+        *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(vec![card]);
+        sim.world_mut().write_message(PlayCard {
+            slot_in_hand: 0,
+            lot: None,
+        });
+        sim.step();
+        sim.step();
+        assert_eq!(sim.resource::<Hand>().cards().count(), 0);
+    }
+
+    fn first_open(sim: &mut Sim, mut days: std::ops::RangeInclusive<u32>) -> Option<u32> {
+        days.find(|round| {
+            plan_day(sim, *round);
+            sim.resource::<Audience>().pending()
+        })
+    }
+
+    #[test]
+    fn the_second_dawn_pushes_the_audience_one_day_and_its_twin_two() {
+        let dawn = Card::from(CardId::SecondDawn);
+        let twin = Card::sealed(CardId::SecondDawn, Seal::Twin);
+        for (card, day) in [(dawn, 14), (twin, 15)] {
+            let mut sim = run_on(12);
+            play_the_dawn(&mut sim, card);
+            assert_eq!(first_open(&mut sim, 13..=16), Some(day));
+        }
+    }
+
+    #[test]
+    fn the_second_dawn_pushes_the_mark_but_not_the_days_of_a_pact() {
+        let mut sim = run_on(DAY);
+        let lot = Lot::new(0, 0);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(lot, Construction::new(ConstructionKind::Archery));
+        sim.world_mut()
+            .resource_mut::<SeerMarks>()
+            .mark(&[lot], Promise::Level);
+        strike_deal(&mut sim, Pact::QuickSale, Vec::new());
+        play_the_dawn(&mut sim, CardId::SecondDawn.into());
+        let dear = |sim: &Sim| sim.resource::<RunEffects>().has(RunEffect::DearReroll);
+        let level = |sim: &Sim| {
+            let archery = sim.resource::<Board>().construction(lot);
+            archery.map(|archery| archery.level)
+        };
+        plan_day(&mut sim, 6);
+        assert!(dear(&sim));
+        plan_day(&mut sim, 7);
+        assert!(!dear(&sim));
+        plan_day(&mut sim, 10);
+        assert_eq!(level(&sim), Some(1));
+        plan_day(&mut sim, 11);
+        assert_eq!(level(&sim), Some(2));
+        assert_eq!(sim.resource::<RoundState>().today().position, 10);
     }
 
     #[test]

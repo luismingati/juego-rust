@@ -643,7 +643,7 @@ fn boost_board_buildings(
     }
 }
 
-fn fortify_new_troops(mut troops: Query<(&UpgradeBoost, &mut Health), Added<UpgradeBoost>>) {
+pub fn fortify_new_troops(mut troops: Query<(&UpgradeBoost, &mut Health), Added<UpgradeBoost>>) {
     for (boost, mut health) in &mut troops {
         let raised = boosted_health(health.max, boost);
         if raised != health.max {

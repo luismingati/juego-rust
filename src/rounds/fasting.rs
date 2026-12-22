@@ -58,6 +58,7 @@ mod tests {
     use crate::cards::effects::PlayerCards;
     use crate::cards::fusions::Fusion;
     use crate::cards::powers::UsePower;
+    use crate::cards::run_rules::RunRules;
     use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::rounds::embargo_drill::{
@@ -106,6 +107,7 @@ mod tests {
             collection: &collection,
             decrees: &Decrees::with(decrees),
             castle_wounded: false,
+            rules: RunRules::STANDARD,
             dawn: Default::default(),
         })
     }

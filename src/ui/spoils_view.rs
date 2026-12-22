@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::Board;
+use crate::board::scorched::{ScorchedEarth, scorch_the_strongest};
 use crate::buildings::works::{Work, Works};
 use crate::cards::Rarity;
 use crate::cards::decree_choice::DECREE_OPTIONS;
@@ -16,7 +17,7 @@ use crate::rounds::battle_report::{BattleReport, report_lines};
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::embargo::{EmbargoNotice, Embargoes};
 use crate::rounds::enemy_choice::{
-    ChooseFaction, EnemyChoice, FactionOption, FactionReward, offer_factions,
+    ChooseFaction, EnemyChoice, FactionOption, FactionReward, War, offer_factions,
 };
 use crate::rounds::prizes::day_prize;
 use crate::rounds::traits::{PermanentTraits, TraitBalance, WaveTraits};
@@ -49,6 +50,7 @@ impl Plugin for SpoilsViewPlugin {
                 show_spoils
                     .after(begin_spoils)
                     .after(offer_factions)
+                    .after(scorch_the_strongest)
                     .after(stage_offers),
             )
             .add_systems(OnExit(RunPhase::Spoils), hide_spoils)
@@ -139,6 +141,13 @@ pub fn no_traits_label(traits: &WaveTraits, permanent: &PermanentTraits) -> Opti
     }
 }
 
+pub fn war_label(war: War) -> String {
+    match war.extra_traits {
+        0 => "Guerra".to_string(),
+        traits => format!("Guerra: +{traits} Traço"),
+    }
+}
+
 struct Offer {
     index: Option<usize>,
     preview: WavePreview,
@@ -147,6 +156,7 @@ struct Offer {
     prize: Option<String>,
     prize_icon: Icon,
     set: Option<OfferedSet>,
+    war: Option<String>,
 }
 
 struct OfferedSet {
@@ -195,7 +205,12 @@ impl NextDay<'_> {
     }
 
     fn offered_set(&self, option: &FactionOption) -> Option<OfferedSet> {
-        let chance = faction_chance(option.faction, option.traits.len(), self.faction_odds)?;
+        let chance = faction_chance(
+            option.faction,
+            option.traits.len(),
+            option.war.is_some(),
+            self.faction_odds,
+        )?;
         Some(OfferedSet {
             chance,
             cards: shown_set(option.faction, self.faction_cards),
@@ -223,6 +238,7 @@ impl NextDay<'_> {
                 .or(fixed_reward_label(option.calendar.kind, self.reigning)),
             prize_icon: reward_icon(option.reward),
             set: self.offered_set(option),
+            war: option.war.map(war_label),
         }
     }
 }
@@ -252,6 +268,7 @@ struct SpoilsData<'w> {
     board: Res<'w, Board>,
     report: Res<'w, BattleReport>,
     works: Res<'w, Works>,
+    scorched: Res<'w, ScorchedEarth>,
     choice: Res<'w, EnemyChoice>,
     permanent: Res<'w, PermanentTraits>,
     faction_cards: Res<'w, FactionCards>,
@@ -265,8 +282,13 @@ fn show_spoils(
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     data: SpoilsData,
 ) {
-    let leak = leak_line(data.round.last_leak);
-    let lines = report_lines(&data.board, &data.report, data.works.has(Work::Keep));
+    let losses: Vec<String> = leak_line(data.round.last_leak)
+        .into_iter()
+        .chain(data.scorched.0.map(|scorched| scorched.line()))
+        .collect();
+    let pays_interest = !data.loadout.rule().without_interest();
+    let fought = data.scorched.board_in_battle(&data.board);
+    let lines = report_lines(&fought, &data.report, data.works.has(Work::Keep));
     let next_round = data.round.round + 1;
     let waves = data
         .loadout
@@ -306,7 +328,7 @@ fn show_spoils(
             GlobalZIndex(5),
         ))
         .with_children(|screen| {
-            spawn_result_bar(screen, &asset_server, &data.gold, &lines, leak.as_deref());
+            spawn_result_bar(screen, &asset_server, &data.gold, &lines, &losses);
             screen.spawn(bold_text(enemy_title(next_round, awaiting), 28.0));
             screen
                 .spawn(Node {
@@ -328,7 +350,14 @@ fn show_spoils(
             if !awaiting {
                 spawn_continue(screen, &asset_server);
             }
-            spawn_drawer(screen, &asset_server, &data.gold, &lines, leak.as_deref());
+            spawn_drawer(
+                screen,
+                &asset_server,
+                &data.gold,
+                pays_interest,
+                &lines,
+                &losses,
+            );
         });
 }
 
@@ -377,6 +406,9 @@ fn spawn_faction_card(
             Pickable::IGNORE,
         ))
         .with_child(bold_text(faction_label(preview.faction), 22.0));
+        if let Some(label) = &offer.war {
+            spawn_war_banner(body, label);
+        }
         body.spawn((
             Node {
                 width: Val::Percent(100.0),
@@ -435,6 +467,23 @@ fn spawn_faction_card(
         }
     });
 }
+
+fn spawn_war_banner(body: &mut ChildSpawnerCommands, label: &str) {
+    body.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            padding: UiRect::vertical(Val::Px(3.0)),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        BackgroundColor(WAR_RED),
+        Pickable::IGNORE,
+    ))
+    .with_child((text(label, 17.0, CREAM), Pickable::IGNORE));
+}
+
+const WAR_RED: Color = Color::srgb(0.62, 0.13, 0.12);
 
 fn spawn_faction_set(body: &mut ChildSpawnerCommands, set: &OfferedSet) {
     let line = || Node {
@@ -596,6 +645,12 @@ mod tests {
     use crate::units::combat::Health;
 
     #[test]
+    fn the_war_banner_says_whether_the_trait_came() {
+        assert_eq!(war_label(War { extra_traits: 1 }), "Guerra: +1 Traço");
+        assert_eq!(war_label(War { extra_traits: 0 }), "Guerra");
+    }
+
+    #[test]
     fn enemy_title_names_the_next_day() {
         assert_eq!(enemy_title(4, true), "Escolha o inimigo do dia 4");
         assert_eq!(enemy_title(5, false), "Dia 5: inimigo fixo");
@@ -687,6 +742,7 @@ mod tests {
             reward: FactionReward::Nothing,
             seed: 1,
             traits: WaveTraits::NONE,
+            war: None,
         };
         let choice = EnemyChoice {
             options: [Faction::Red, Faction::Black].map(option).to_vec(),

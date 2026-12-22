@@ -21,7 +21,7 @@ impl VictoryNews {
             MasteryMilestone::ExclusiveCard => format!(
                 "{}: carta {} liberada",
                 lineage.name(),
-                lineage.exclusive_card()
+                lineage.exclusive_card().def().name
             ),
         });
         let mark = self.mark.map(|(trial, crest)| {

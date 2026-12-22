@@ -93,10 +93,13 @@ pub fn take_stances(
 mod tests {
     use super::*;
     use crate::board::influence::{UpgradeBoost, UpgradeKind};
-    use crate::board::squads::SquadMember;
+    use crate::board::squads::{FieldedSquad, SquadMember, fielded_squads};
     use crate::board::{Construction, STARTING_SIZE};
     use crate::buildings::tower::TowerGun;
+    use crate::cards::decrees::Decrees;
+    use crate::core::balance::Balance;
     use crate::core::sim::Sim;
+    use crate::meta::loadout::RunLoadout;
     use crate::rounds::embargo_drill::{
         impose, next_planning, planning_on, start_battle, win_battle,
     };
@@ -280,6 +283,53 @@ mod tests {
         board.place(WEST, raised);
         assert_eq!(stance(&board, WEST, one), Stance::Full);
         assert_eq!(stance(&board, EAST, one), Stance::Halved);
+    }
+
+    fn crowded(contents: &[(Lot, ConstructionKind)], embargo: Embargo) -> Vec<FieldedSquad> {
+        let mut balance = Balance::default();
+        balance.limits.max_allied_troops = 4;
+        fielded_squads(
+            &board_with(contents),
+            &Decrees::default(),
+            &RunLoadout::default(),
+            0,
+            &balance,
+            Some(embargo),
+        )
+    }
+
+    #[test]
+    fn a_silent_building_takes_no_place_under_the_cap() {
+        let barracks = [
+            (EAST, ConstructionKind::Barracks),
+            (WEST, ConstructionKind::Barracks),
+        ];
+        let open = crowded(&barracks, Embargo::Silence);
+        assert_eq!(open.len(), 2);
+        assert!(open.iter().all(|fielded| fielded.squad.size == 2));
+        let closed = crowded(&barracks, Embargo::ClosedFlank);
+        assert_eq!(closed.len(), 1);
+        assert_eq!(
+            (closed[0].lot, closed[0].squad.size),
+            (WEST, open[0].requested.min(4))
+        );
+    }
+
+    #[test]
+    fn the_half_of_one_of_each_multiplies_the_extra_force() {
+        let barracks = [
+            (EAST, ConstructionKind::Barracks),
+            (WEST, ConstructionKind::Barracks),
+        ];
+        let halved = crowded(&barracks, Embargo::OneOfEach);
+        let full = crowded(&barracks, Embargo::Silence);
+        for (half, whole) in halved.iter().zip(&full) {
+            let expected = if half.lot == EAST { 1.0 } else { 0.5 };
+            assert_eq!(half.strength, whole.strength);
+            assert!(half.strength > 1.0);
+            let factor = |fielded: &FieldedSquad| fielded.squad.boost.multipliers.damage;
+            assert_eq!(factor(half), factor(whole) * expected);
+        }
     }
 
     fn squad_strength(sim: &mut Sim, lot: Lot) -> (f32, f32, usize) {

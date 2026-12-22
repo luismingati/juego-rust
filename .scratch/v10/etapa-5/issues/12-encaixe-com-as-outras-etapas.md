@@ -10,16 +10,16 @@
 
 **Área de código:** rounds (calendário, fila), board (Demolição, Esquadrões), cards
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] O Segundo amanhecer jogado depois do anúncio leva o Embargo já sorteado para o novo dia da elite ou do Chefe, sem novo sorteio, e a prévia mostra o dia certo. Jogado antes, o anúncio também atrasa
-- [ ] O Gêmeo, que atrasa dois dias, segue a mesma regra
-- [ ] O nível da Arca não soma ao ouro pago no Lote: demolir depois devolve o mesmo que devolveria antes dela
-- [ ] Uma Fincada pode receber o nível da Arca, e nenhum Selo muda
-- [ ] Recusar o nível de uma construção de nível 1 mantém o bônus da Milícia
-- [ ] Portões fechados recusa as cartas de Demolição e as cartas de Facção, e deixa livre a Demolição pelo painel
-- [ ] A construção calada pelo Embargo não ocupa vaga no teto de tropas, e o corte do Um de cada se multiplica com a Força extra
-- [ ] Um Esquadrão calado não tem tropa para a Moenda sacrificar, e a Torre calada continua guardando o que já acumulou
-- [ ] No dia 6 com a escolha de Decreto, e num dia com Audiência, a ordem é Audiência, Traço permanente, Decreto, Arca, Aprimoramento, Especialização, Doutrina, e só até a Arca as outras ordens travam
-- [ ] Cenários no `Sim` para o atraso com Embargo anunciado, a Demolição depois da Arca e a Milícia protegida pela recusa
-- [ ] GDD: a tabela "Calendário da run" vai para a seção definitiva nas linhas de Embargo e Arca
+- [x] O Segundo amanhecer jogado depois do anúncio leva o Embargo já sorteado para o novo dia da elite ou do Chefe, sem novo sorteio, e a prévia mostra o dia certo. Jogado antes, o anúncio também atrasa
+- [x] O Gêmeo, que atrasa dois dias, segue a mesma regra
+- [x] O nível da Arca não soma ao ouro pago no Lote: demolir depois devolve o mesmo que devolveria antes dela
+- [x] Uma Fincada pode receber o nível da Arca, e nenhum Selo muda
+- [x] Recusar o nível de uma construção de nível 1 mantém o bônus da Milícia
+- [x] Portões fechados recusa as cartas de Demolição e as cartas de Facção, e deixa livre a Demolição pelo painel
+- [x] A construção calada pelo Embargo não ocupa vaga no teto de tropas, e o corte do Um de cada se multiplica com a Força extra
+- [x] Um Esquadrão calado não tem tropa para a Moenda sacrificar, e a Torre calada continua guardando o que já acumulou
+- [x] No dia 6 com a escolha de Decreto, e num dia com Audiência, a ordem é Audiência, Traço permanente, Decreto, Arca, Aprimoramento, Especialização, Doutrina, e só até a Arca as outras ordens travam
+- [x] Cenários no `Sim` para o atraso com Embargo anunciado, a Demolição depois da Arca e a Milícia protegida pela recusa
+- [ ] GDD: a tabela "Calendário da run" vai para a seção definitiva nas linhas de Embargo e Arca _(vai no commit de documentos da etapa)_

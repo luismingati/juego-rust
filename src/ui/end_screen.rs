@@ -3,10 +3,10 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use crate::cards::decrees::Decrees;
-use crate::meta::crests::crest_name;
 use crate::meta::feats::{Feat, FeatLine, RunFeats, feat_lines};
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::{Profile, record_label, record_run_end};
+use crate::meta::run_summary::run_line;
 use crate::meta::tribute::Tribute;
 use crate::meta::tribute_view::TributeSlot;
 use crate::meta::victory_news::VictoryNews;
@@ -315,16 +315,6 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                         });
                 });
         });
-}
-
-pub fn run_line(loadout: &RunLoadout) -> Vec<String> {
-    let trial = loadout
-        .trial
-        .map(|trial| format!("Provação {}", trial.name()));
-    [loadout.rule().label(), crest_name(loadout.crest)]
-        .into_iter()
-        .chain(trial)
-        .collect()
 }
 
 fn spawn_news(panel: &mut ChildSpawnerCommands, asset_server: &AssetServer, news: Vec<String>) {
