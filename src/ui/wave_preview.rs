@@ -101,6 +101,14 @@ fn preview_rows(entries: &[PreviewEntry]) -> Vec<(EnemySpec, String)> {
         .collect()
 }
 
+pub fn army_rows(entries: &[PreviewEntry]) -> Vec<(EnemySpec, String)> {
+    let bosses = entries.iter().filter(|entry| entry.spec.is_boss());
+    bosses
+        .map(|entry| (entry.spec, entry_label(entry)))
+        .chain(preview_rows(entries))
+        .collect()
+}
+
 pub fn faction_label(faction: Faction) -> String {
     format!("Facção {}", faction.name())
 }
@@ -621,6 +629,9 @@ mod tests {
             entry(EnemySpec::regular(UnitKind::Warrior), 41),
             entry(EnemySpec::regular(UnitKind::Archer), 1),
         ];
+        let army = army_rows(&entries);
+        assert_eq!(army[0].1, "Chefe: O Profeta");
+        assert_eq!(army[1..], preview_rows(&entries));
         let labels: Vec<String> = preview_rows(&entries)
             .into_iter()
             .map(|(_, label)| label)
