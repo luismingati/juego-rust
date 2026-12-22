@@ -35,11 +35,11 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - [Maestria e Provações no Conselho](issues/10-maestria-e-provacoes.md): seis Provações, uma por run, que não fixam nada e só dão uma marca com o maior Brasão; a Maestria fica como estava.
 - [Protótipo das Plantas](issues/11-prototipo-das-plantas.md): as Plantas ficam, com 40% em Fileira e Praça, Guarnição de centro diferente e contorno só ao formar e ao tocar.
 - [Regras das Plantas do reino](issues/12-regras-das-plantas-do-reino.md): Fileira, Praça, Guarnição e **Pátio**, visíveis desde o início; a mesma Planta não se soma, e a Dádiva **Traçado régio** sobe o nível de uma, sem teto.
+- [Terrenos](issues/13-terrenos.md): dois por expansão, sorteados no começo da run e visíveis antes de comprar; o Veio de ouro paga em porcentagem para valer no Reinado.
 
 ## Not yet specified
 
-- **Teto de 80 tropas vivas:** Gêmea, Celeiro, Vira-casaca, Pasto, Primogênitos, Segunda vida e a Vidente disputam o mesmo limite. Falta ver se ele aguenta ou se precisa mudar.
-- **Informação no Tabuleiro:** Selo, Terreno, marca da Vidente, marca dos Alicerces, marca da Planta (contorno só ao formar e ao tocar), Área de influência e fita da Lendária no mesmo Lote, e o que vai para a Ficha.
+Nada por enquanto: tudo o que se vê já virou ticket.
 
 ## Out of scope
 

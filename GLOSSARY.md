@@ -314,6 +314,10 @@ _Evitar_: baú (Baú de ouro é uma Dádiva), tesouro, loot
 Um desenho formado pelas construções no Tabuleiro que dá um bônus: Fileira, Praça, Guarnição ou Pátio.
 _Evitar_: padrão, combo, formação (que é a da Batalha)
 
+**Terreno**:
+O que um Lote ganho na expansão tem de especial: Bosque, Veio de ouro ou Pasto.
+_Evitar_: bioma, solo, Lote (que é a casa do Tabuleiro)
+
 **Demolição**:
 A retirada de uma construção ou Melhoria do Tabuleiro pelo jogador, que libera o Lote e devolve parte do ouro gasto nele.
 _Evitar_: venda, sacrifício, destruição

@@ -694,6 +694,24 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 
 - O nível é do tipo de Planta e não se perde quando o desenho se desfaz. Não tem teto. A carta não aparece sem Planta formada.
 
+### Terrenos
+
+- Cada expansão do Tabuleiro, comprada ou grátis, traz 2 Lotes com Terreno, de tipos diferentes entre si. São 8 no 5×5. O 3×3 inicial não tem nenhum.
+- Os Terrenos são sorteados no começo da run. Os da próxima expansão aparecem apagados, fora da borda do Tabuleiro.
+
+| Terreno | Efeito na construção que está nele |
+|---|---|
+| Bosque | Arqueiros e Torres com +20% de alcance |
+| Veio de ouro | Os abates dela pagam +50% de ouro; o Mercado rende +50% |
+| Pasto | +1 tropa no Esquadrão |
+
+- **Conta**: o Bosque entra na soma, junto do Farol. O Pasto soma como o Alojamento, antes do que dobra o Esquadrão, dentro do teto de tropas vivas. O Veio vale sobre tudo o que o abate paga, já com os bônus; com a Onda Miserável, não paga nada.
+- **O que não combina**: uma Melhoria ou uma construção que não aproveita o Terreno ocupa o Lote normalmente e não ganha nada.
+- **O Terreno nunca some**: mover ou demolir só o libera. Um Lote vazio com Terreno conta como vazio para a Clareira.
+- **Plantas**: o Terreno não entra no desenho, e os dois bônus se somam.
+- No Tabuleiro, árvores, pedras de ouro ou ovelhas ficam no canto do Lote. A Ficha mostra o efeito, também com o Lote vazio.
+- Com o Presságio Reino pequeno, não há Terrenos.
+
 ### Demolição
 
 - No Planejamento, o painel do Lote ganha "Demolir", ao lado de "Mover" e "Subir nível". Vale para qualquer Lote ocupado: construção, Melhoria, construção inicial e Lendária, menos a construção com o Selo Fincada, em que o botão aparece apagado com o motivo.
@@ -764,7 +782,6 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - Mais combinações de inimigos (variações dentro das Facções).
 - Desafio diário com seed fixa.
 - PvP assíncrono.
-- Terrenos com propriedades.
 - Som e música.
 
 ## 14. Fora do escopo
