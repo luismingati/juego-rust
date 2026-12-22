@@ -551,6 +551,7 @@ mod tests {
     fn advance_to(run: &mut BotRun, target: RunPhase) {
         for _ in 0..10 {
             if phase(&run.sim) == target {
+                run.settle_choices();
                 return;
             }
             run.advance();
