@@ -102,6 +102,7 @@ fn pact_art(offer: &PactOffer) -> CardArt {
         Pact::MarkedLevels => decree_art(Decree::GreatWork),
         Pact::MarkedSquad => decree_art(Decree::Vanguard),
         Pact::Peace => faction_art(Faction::Red),
+        Pact::HotTemper => decree_art(Decree::MercyBlow),
     }
 }
 

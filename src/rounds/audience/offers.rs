@@ -172,7 +172,9 @@ impl Step {
 pub fn fits(pact: Pact, realm: &Realm) -> bool {
     let pacts = &realm.balance.pacts;
     match pact {
-        Pact::QuickSale | Pact::Loan | Pact::MarkedLevels | Pact::MarkedSquad => true,
+        Pact::QuickSale | Pact::Loan | Pact::MarkedLevels | Pact::MarkedSquad | Pact::HotTemper => {
+            true
+        }
         Pact::WildDecree => !realm.wave.free_traits().is_empty(),
         Pact::RareShipment => realm.gold >= pacts.shipment_price,
         Pact::InterestDeed => {
@@ -227,7 +229,8 @@ pub fn draw_offer(pact: Pact, realm: &Realm, rng: &mut GameRng) -> Option<PactOf
         | Pact::LandGrant
         | Pact::SwornTroops
         | Pact::Convalescence
-        | Pact::Peace => Drawn::Nothing,
+        | Pact::Peace
+        | Pact::HotTemper => Drawn::Nothing,
     };
     Some(PactOffer { pact, drawn })
 }

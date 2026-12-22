@@ -11,7 +11,7 @@ use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::rounds::audience::deals::strike;
 use crate::rounds::audience::offers::{PactOffer, Realm, Realms, Target, accepts, draw_offer};
-use crate::rounds::audience::visitors::{PactBalance, Visitor};
+use crate::rounds::audience::visitors::{Pact, PactBalance, Visitor};
 use crate::rounds::calendar::{BossHistory, CalendarRound, calendar};
 use crate::rounds::decisions::{PendingDecision, its_turn};
 use crate::rounds::enemy_choice::{deliver_reward, guarantee_rares};
@@ -36,6 +36,7 @@ impl Plugin for AudiencePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Audience>()
             .init_resource::<AudienceLog>()
+            .init_resource::<ForcedPact>()
             .add_message::<AnswerAudience>()
             .add_message::<Tidings>()
             .add_plugins(seer::SeerPlugin)
@@ -81,6 +82,9 @@ pub struct AudienceLog {
     pub held: u32,
     pub came: Vec<Visitor>,
 }
+
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ForcedPact(pub Option<Pact>);
 
 #[derive(Message, Clone, Debug, PartialEq, Eq)]
 pub enum AnswerAudience {
@@ -141,14 +145,22 @@ fn offers_of(visitor: Visitor, realm: &Realm, rng: &mut GameRng) -> Vec<PactOffe
         .collect()
 }
 
+fn forced_visitor(forced: Option<Pact>, first: bool, realm: &Realm) -> Option<Visitor> {
+    let pact = forced.filter(|pact| offers::fits(*pact, realm))?;
+    Some(pact.visitor()).filter(|visitor| first || *visitor != Visitor::Seer)
+}
+
 pub fn draw_visit(
     log: &AudienceLog,
     realm: &Realm,
     balance: &PactBalance,
+    forced: Option<Pact>,
     rng: &mut GameRng,
 ) -> Option<Visit> {
     let first = log.held == 0;
-    let visitor = if first && rng.below(balance.seer_chance) == 0 {
+    let visitor = if let Some(visitor) = forced_visitor(forced, first, realm) {
+        visitor
+    } else if first && rng.below(balance.seer_chance) == 0 {
         Visitor::Seer
     } else {
         let possible: Vec<Visitor> = log
@@ -191,6 +203,7 @@ fn open_audience(
     realms: Realms,
     mut rng: ResMut<GameRng>,
     mut log: ResMut<AudienceLog>,
+    mut forced: ResMut<ForcedPact>,
     mut audience: ResMut<Audience>,
 ) {
     let balance: &Balance = &realms.balance;
@@ -198,10 +211,17 @@ fn open_audience(
     if !log.opens(&today, &bosses) {
         return;
     }
-    audience.visit = draw_visit(&log, &realms.realm(), &balance.pacts, &mut rng);
+    audience.visit = draw_visit(&log, &realms.realm(), &balance.pacts, forced.0, &mut rng);
     log.held += 1;
     if let Some(visit) = &audience.visit {
         log.receive(visit.visitor);
+        if visit
+            .offers
+            .iter()
+            .any(|offer| Some(offer.pact) == forced.0)
+        {
+            forced.0 = None;
+        }
     }
 }
 
@@ -245,7 +265,6 @@ mod tests {
     use crate::economy::Treasury;
     use crate::rounds::audience::drill::{DAY, answer, offer, plan_day, run_on, strike_deal};
     use crate::rounds::audience::offers::tests::Court;
-    use crate::rounds::audience::visitors::Pact;
     use crate::rounds::calendar::CalendarDay;
     use crate::rounds::waves::WaveBalance;
     use crate::rounds::{StartBattle, WaveSchedule};
@@ -348,7 +367,7 @@ mod tests {
         let mut log = AudienceLog::default();
         let mut came = Vec::new();
         for _ in 0..audiences {
-            let visit = draw_visit(&log, &court.realm(), &court.balance.pacts, &mut rng);
+            let visit = draw_visit(&log, &court.realm(), &court.balance.pacts, None, &mut rng);
             log.held += 1;
             if let Some(visit) = visit {
                 log.receive(visit.visitor);
@@ -386,6 +405,26 @@ mod tests {
             for (index, visitor) in others[..possible].iter().enumerate() {
                 assert!(!others[..index].contains(visitor), "{came:?}");
             }
+        }
+    }
+
+    #[test]
+    fn a_forced_pact_brings_its_visitor_and_the_seer_only_to_the_first_audience() {
+        let court = Court::default();
+        let visitor = |pact, held, seed| {
+            let log = AudienceLog {
+                held,
+                ..AudienceLog::default()
+            };
+            let mut rng = GameRng::seeded(seed);
+            let pacts = &court.balance.pacts;
+            draw_visit(&log, &court.realm(), pacts, Some(pact), &mut rng).map(|visit| visit.visitor)
+        };
+        for seed in 0..30 {
+            assert_eq!(visitor(Pact::Loan, 0, seed), Some(Visitor::Usurer));
+            assert_eq!(visitor(Pact::Loan, 2, seed), Some(Visitor::Usurer));
+            assert_eq!(visitor(Pact::MarkedSquad, 0, seed), Some(Visitor::Seer));
+            assert_ne!(visitor(Pact::MarkedSquad, 1, seed), Some(Visitor::Seer));
         }
     }
 

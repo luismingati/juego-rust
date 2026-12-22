@@ -1354,8 +1354,8 @@ mod tests {
         let decrees = Decrees::default();
         let works = Works::owning(&[(Work::Battlements, 2), (Work::Armory, 1)]);
         let run = RunSources {
-            decrees: &decrees,
             works: &works,
+            ..(&decrees).into()
         };
         let sheet = building_sheet(
             &board,

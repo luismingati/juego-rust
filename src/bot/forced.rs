@@ -2,10 +2,13 @@ use bevy::prelude::*;
 
 use crate::meta::loadout::RunLoadout;
 use crate::meta::trials::Trial;
+use crate::rounds::audience::ForcedPact;
+use crate::rounds::audience::visitors::Pact;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Forced {
     pub trial: Option<Trial>,
+    pub pact: Option<Pact>,
 }
 
 impl Forced {
@@ -13,26 +16,34 @@ impl Forced {
         let trial = Trial::ALL
             .into_iter()
             .find(|trial| argument_name(trial.name()) == wanted);
-        if trial.is_none() {
+        let pact = Pact::ALL.into_iter().find(|pact| pact.key() == wanted);
+        if trial.is_none() && pact.is_none() {
             return Err(format!(
                 "não dá para forçar {wanted}; os nomes aceitos são: {}",
                 Self::accepted_names().join(", ")
             ));
         }
-        self.trial = trial;
+        self.trial = trial.or(self.trial);
+        self.pact = pact.or(self.pact);
         Ok(())
     }
 
     pub fn accepted_names() -> Vec<String> {
-        Trial::ALL.map(|trial| argument_name(trial.name())).to_vec()
+        let trials = Trial::ALL.map(|trial| argument_name(trial.name()));
+        let pacts = Pact::ALL.map(|pact| pact.key().to_string());
+        trials.into_iter().chain(pacts).collect()
     }
 
     pub fn describe(&self) -> Option<String> {
-        self.trial.map(|trial| format!("Provação {}", trial.name()))
+        let trial = self.trial.map(|trial| format!("Provação {}", trial.name()));
+        let pact = self.pact.map(|pact| format!("Pacto {}", pact.full_name()));
+        let parts: Vec<String> = trial.into_iter().chain(pact).collect();
+        (!parts.is_empty()).then(|| parts.join(" e "))
     }
 
     pub fn set_up(&self, world: &mut World) {
         world.resource_mut::<RunLoadout>().trial = self.trial;
+        world.resource_mut::<ForcedPact>().0 = self.pact;
     }
 }
 
@@ -59,7 +70,7 @@ mod tests {
     #[test]
     fn every_trial_is_forced_by_its_plain_name() {
         assert_eq!(
-            Forced::accepted_names(),
+            Forced::accepted_names()[..Trial::ALL.len()],
             [
                 "peso-do-ouro",
                 "sem-lei",
@@ -73,6 +84,21 @@ mod tests {
             let mut forced = Forced::default();
             assert_eq!(forced.force(&argument_name(trial.name())), Ok(()));
             assert_eq!(forced.trial, Some(trial));
+        }
+    }
+
+    #[test]
+    fn every_pact_is_forced_by_its_key_and_joins_a_trial() {
+        let mut forced = Forced::default();
+        assert_eq!(forced.force("sem-lei"), Ok(()));
+        for pact in Pact::ALL {
+            assert_eq!(forced.force(pact.key()), Ok(()));
+            assert_eq!(forced.pact, Some(pact));
+            let text = forced.describe().expect("texto");
+            assert!(
+                text.contains("Sem lei") && text.contains(&pact.full_name()),
+                "{text}"
+            );
         }
     }
 
