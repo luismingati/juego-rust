@@ -31,7 +31,7 @@ Rodada = Planejamento → Batalha → Espólio
 - Trocar a Mão custa ouro, e o preço sobe a cada troca na mesma rodada.
 - A Reserva guarda 1 carta fora da Mão, ou 2 com a Obra Segunda Reserva. Guardar é grátis. A carta fica lá entre as rodadas e é jogada em qualquer Planejamento pelo preço normal, pago ao jogar.
 - O botão "Batalhar" descarta o que sobrou na Mão e começa a Batalha. A Reserva não é descartada.
-- A prévia da Onda (facção, composição, chefe ou elite) fica visível o tempo todo.
+- A prévia da Onda (facção, composição, chefe ou elite, e o Embargo anunciado) fica visível o tempo todo.
 
 **Batalha** (automática)
 - Cada construção de tropa gera seu Esquadrão ao lado do Tabuleiro. As tropas avançam para o campo à direita e lutam sozinhas.
@@ -57,19 +57,20 @@ Rodada = Planejamento → Batalha → Espólio
   - O prêmio vem do número de Traços: sem Traço, ouro pequeno (10 + 2 por rodada); com 1 Traço, um entre ouro maior (20 + 2 por rodada), carta Rara garantida na próxima Mão e reparo de 40% do castelo; com 2 Traços, um entre Decreto aleatório grátis e "Expandir território" grátis.
   - Um prêmio que não pode ser entregue não entra no sorteio (reparo com o castelo inteiro, expansão com o Tabuleiro 5×5).
   - O ouro é pago no Espólio da Onda escolhida. A Rara, o reparo, o Decreto e a expansão chegam no começo do Planejamento seguinte, antes da Onda escolhida. Se na entrega o prêmio não puder mais ser dado, vira o ouro maior. A Rara nunca ocupa o lugar de uma Lendária na Mão.
-- Nas rodadas 5 e 10 (elite), nas de chefe (15 e, no Reinado, a cada 5) e nas de revanche, a facção é fixa e não há escolha.
+- Nas rodadas 5 e 10 (elite), nas de chefe (15 e, no Reinado, a cada 5) e nas de revanche, a facção é fixa e não há escolha: a tela mostra uma carta só, com "Continuar" (ver [Embargo e Arca](#embargo-e-arca)).
 
 **Escolha pós-elite**
-- Vencer a Onda de elite das rodadas 5 e 10 (eliminar a Onda; sobreviver só com Vazamento não conta) dá 1 Decreto grátis, escolhido entre 3.
+- Vencer a Onda de elite das rodadas 5 e 10 (eliminar a Onda; sobreviver só com Vazamento não conta) dá 1 Decreto grátis, escolhido entre 3, e uma Arca (ver [Embargo e Arca](#embargo-e-arca)).
 - Os 3 Decretos são diferentes entre si e podem repetir um que o jogador já tem: Decretos acumulam.
 - A escolha abre no Planejamento seguinte (rodadas 6 e 11), com as opções desvirando como a Mão, e a Batalha fica bloqueada até ela ser feita. O Decreto escolhido vale na hora.
 - As opções são sorteadas uma vez, ao vencer, e não mudam se a tela for reaberta.
-- Se houver também um Aprimoramento ou uma Especialização pendente, a tela mostra primeiro o Decreto, depois o Aprimoramento e por fim a Especialização. Uma escolha fora da vez é recusada.
+- As escolhas pendentes abrem uma de cada vez: Decreto, Arca, Aprimoramento, Especialização e Doutrina. Uma escolha fora da vez é recusada. Até a Arca, nada mais pode ser feito no Planejamento; as outras só travam o "Batalhar".
 
 **Traço permanente e Decreto do chefe**
-- Derrotar um chefe e seguir reinando cobra um Traço e dá um Decreto. As opções são sorteadas ao entrar no Espólio do chefe e a escolha abre no Planejamento seguinte, bloqueado até tudo ser respondido, nesta ordem: Traço permanente, Decreto, Aprimoramento, Especialização. Encerrar na tela de Vitória não abre nenhuma.
+- Derrotar um chefe e seguir reinando cobra um Traço e dá um Decreto. As opções são sorteadas ao entrar no Espólio do chefe e a escolha abre no Planejamento seguinte, bloqueado até tudo ser respondido, nesta ordem: Traço permanente, Decreto, Arca, Aprimoramento, Especialização, Doutrina. Encerrar na tela de Vitória não abre nenhuma.
 - O Traço permanente é 1 entre 2 diferentes que ainda não são permanentes, e já vale para a Onda daquele Planejamento. A run guarda até 3; com 3, só o Decreto aparece.
 - O Decreto segue as regras da escolha pós-elite.
+- Os Chefes do Reinado, também numa revanche, dão ainda uma Arca. O primeiro Chefe não dá.
 
 **Vitória e Reinado**
 - Matar um chefe encerra a Batalha na hora, com o golpe final em câmera lenta. Durante a câmera lenta o castelo não cai, e a escolta que sobrou larga a luta e foge para leste: não ataca, não pode ser ferida, não paga ouro e não conta como abate.
@@ -83,6 +84,28 @@ Rodada = Planejamento → Batalha → Espólio
   - Enquanto ele viver, nenhum outro chefe aparece. A rodada seguinte à queda é sempre de respiro.
 
 **Pausa**: Esc pausa a qualquer momento.
+
+### Calendário da run
+
+| Dia | Onda | No começo do dia |
+|---|---|---|
+| 1 | Fixa | Presságio |
+| 2, 4, 7, 9 | Normal | Nada novo |
+| 3 | Normal | Audiência; anúncio do Embargo do dia 5 |
+| 5 | Elite | Embargo |
+| 6 | Respiro | Decreto e Arca |
+| 8 | Normal | Audiência; anúncio do Embargo do dia 10 |
+| 10 | Elite | Embargo; a marca da Vidente age |
+| 11 | Respiro | Decreto e Arca |
+| 12 | Normal | Anúncio do Chefe |
+| 13 | Normal | Audiência |
+| 14 | Respiro | Nada novo |
+| 15 | Chefe | Vitória, se ele cair |
+
+- **Reinado**, sem revanche, em ciclos de 5 dias: dia 16, respiro com Traço permanente e Decreto (a partir do 21, também a Arca); dia 17, anúncio do Chefe e do Embargo dele; dia 18, Audiência; dia 20, Chefe.
+- **Ordem no mesmo dia**: primeiro o automático (prêmios do Espólio, marca da Vidente e anúncios). Depois as escolhas, uma de cada vez: Presságio, Audiência com o que o Pacto pedir, Traço permanente, Decreto, Arca, Aprimoramento, Especialização, Doutrina.
+- **O que trava**: até a Arca, nada mais pode ser feito no Planejamento antes da resposta. Aprimoramento, Especialização e Doutrina só travam o "Batalhar".
+- **Duração**: a run até a Vitória fica em 15–25 min. Cada etapa da v10 pede uma run cronometrada por uma pessoa. Se passar de 25 min, a primeira a sair é a Audiência do dia 13.
 
 ## 3. Tabuleiro
 
@@ -599,10 +622,42 @@ Uma Onda pode ter até 5 Traços diferentes, 2 da opção do Espólio e 3 perman
 | Profana | A cura recebida pelas tropas vale metade enquanto houver inimigo da Onda vivo, e o Escudo gerado por ela também. |
 | Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra, Aprimoramento do Mercado e Troféus. |
 
-- As elites das rodadas 5 e 10 vêm com 1 Traço sorteado, mostrado no Espólio da rodada anterior. O chefe nunca tem Traço. Nas outras rodadas os Traços vêm da opção escolhida no Espólio: nenhuma até a rodada 2, até 1 da rodada 3 à 8 e até 2 da 9 em diante.
+- As elites das rodadas 5 e 10 não têm Traço: têm um Embargo (ver [Embargo e Arca](#embargo-e-arca)). O chefe nunca tem Traço. Nas outras rodadas os Traços vêm da opção escolhida no Espólio: nenhuma até a rodada 2, até 1 da rodada 3 à 8 e até 2 da 9 em diante.
 - O Espólio nunca sorteia um Traço permanente. A opção sem Traço mostra "Só os permanentes" quando há algum, e o prêmio conta só os Traços da opção. Se o Traço escolhido como permanente já estiver na Onda seguinte, ele não se repete.
 - A prévia da Onda e a carta do Espólio mostram o ícone, o nome e a regra de cada Traço da opção. Na prévia, os permanentes aparecem só como ícones; o nome e a regra ficam no topo da tela, ao passar o mouse.
 - Os inimigos de uma Onda com Traço têm um tingimento próprio; com 2 Traços, as duas cores se misturam. Os permanentes não mudam o tingimento.
+
+### Embargo e Arca
+
+As elites das rodadas 5 e 10 e os Chefes do Reinado trazem um Embargo e, vencidos, dão uma Arca. O primeiro Chefe não tem nenhum dos dois.
+
+**Embargo**: uma proibição que vale só na Batalha daquele dia.
+
+| Embargo | Regra naquele dia | Só sai se houver |
+|---|---|---|
+| Flanco fechado | A coluna leste do Tabuleiro não luta: não gera Esquadrão nem atira | Construção de tropa ou Torre nela |
+| Silêncio | Sem Poderes | Um Poder |
+| Um de cada | De cada tipo de construção, só a de maior nível luta com força total; as outras têm metade da vida e do dano | Construções repetidas de um tipo que luta |
+| Torres mudas | As Torres não atiram | Uma Torre |
+| Jejum | Nenhuma cura funciona, e nenhum Escudo nasce dela | Uma fonte de cura |
+| Portões fechados | Nenhuma carta pode ser jogada, nem da Reserva | Sempre |
+
+- **Anúncio**: 2 dias antes da elite (dias 3 e 8) e, no Reinado, junto do anúncio do Chefe. Fica na prévia da Onda até o dia chegar.
+- **Sorteio**: entre os que atingem o jogador no dia do anúncio. Se ele escapar depois, o Embargo não muda. Nenhum repete até todos os possíveis terem saído.
+- Na elite, ocupa o lugar do Traço. No Chefe, soma aos Traços permanentes. Não vale na revanche. Nenhum Pacto o muda ou cancela.
+- Se o calendário atrasa depois do anúncio, o mesmo Embargo vai junto para o dia novo; antes dele, o anúncio também atrasa.
+- **Flanco fechado e Torres mudas**: o que não vai lutar aparece apagado no Tabuleiro, com o motivo na Ficha, e não ocupa vaga no teto de tropas. As Melhorias da coluna leste continuam valendo. Mover a construção a tempo a salva.
+- **Um de cada**: no empate de nível, luta inteira a construção mais antiga. A metade se multiplica com a Força extra e vale também para quem volta à luta.
+- **Jejum**: é fonte de cura tudo o que cura tropas durante a Batalha: monges, Altar, Cura divina, Mártires, a Catedral e as Especializações e Doutrinas que curam, inclusive a do Quartel que cura com o próprio dano. A recuperação do castelo no Espólio, da Casa da Fé, não conta e não é cortada. A Exaustão e o Profeta seguem como nos outros dias.
+- **Portões fechados**: níveis, Obras, mover, demolir pelo painel, guardar na Reserva e trocar a Mão continuam livres.
+
+**Arca**: níveis de graça para construções sorteadas.
+
+- Vem com a eliminação da Onda de elite, pela mesma regra da escolha pós-elite, ou com a queda de um Chefe do Reinado, junto do Decreto.
+- Dá +1 nível a 1, 3 ou 5 construções, com chances de 60%, 30% e 10%. Vale para qualquer construção que ainda possa subir, também acima do nível 3. Com menos construções que o sorteado, cada uma sobe uma vez só; sem nenhuma, a Arca se resolve sozinha.
+- Abre no Planejamento seguinte, depois do Decreto. A quantidade e as construções são sorteadas ao abrir.
+- Antes de confirmar, o jogador pode recusar o nível de cada construção.
+- As escolhas que os níveis abrem entram na fila, uma de cada vez. O nível não soma ao ouro pago no Lote: a Demolição não devolve nada por ele. Os Selos não mudam.
 
 ## 8. Interface
 
@@ -640,7 +695,8 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - As cartas do conjunto que já saíram ficam apagadas, com "já saiu", até o ciclo recomeçar.
   - O resultado do dia vira uma barra no topo, com o ouro total, as maiores fontes e a melhor construção. "Ver tudo" abre uma gaveta com o ouro por fonte e o relatório de todas as construções.
   - Um clique na carta escolhe e segue.
-  - No dia de inimigo fixo há uma carta só, com o botão "Continuar". Na elite, o Embargo fica no lugar do Traço, e o Decreto e a Arca aparecem como prêmio.
+  - No dia de inimigo fixo há uma carta só, com "Continuar": o Embargo do dia ocupa o lugar do Traço, com a regra escrita, os Traços permanentes vêm nas linhas seguintes, e o Decreto e a Arca aparecem como prêmio.
+- **Arca**: abre com brilho dourado e a festa da Lendária, em velocidade normal mesmo com o jogo acelerado. O baú se abre, as construções aparecem uma a uma e os Lotes delas se acendem no Tabuleiro. Um toque pula a animação; depois dela, um toque na construção recusa ou aceita o nível, antes de confirmar.
 - **Telas finais**: Vitória, com "Continuar reinando" e "Encerrar"; Fim do reinado, que diz que o jogador venceu e até que dia reinou; Derrota. Todas mostram as estatísticas e as três Façanhas da run, com destaque nas que superaram o Perfil, e as duas últimas, o recorde e o Tributo.
 - **Pausa**: Continuar, Reiniciar, Sair e, depois da Vitória, "Encerrar reinado".
 
@@ -688,28 +744,6 @@ Implementada. As regras estão nas seções dos próprios assuntos: Doutrinas e 
 ## 12. v10: variedade (planejado)
 
 Decidido e ainda não implementado. As regras estão fechadas; as tabelas de conteúdo são propostas para revisão, e os números vão para o `Balance`.
-
-### Calendário da run
-
-| Dia | Onda | No começo do dia |
-|---|---|---|
-| 1 | Fixa | Presságio |
-| 2, 4, 7, 9 | Normal | Nada novo |
-| 3 | Normal | Audiência; anúncio do Embargo do dia 5 |
-| 5 | Elite | Embargo |
-| 6 | Respiro | Decreto e Arca |
-| 8 | Normal | Audiência; anúncio do Embargo do dia 10 |
-| 10 | Elite | Embargo; a marca da Vidente age |
-| 11 | Respiro | Decreto e Arca |
-| 12 | Normal | Anúncio do Chefe |
-| 13 | Normal | Audiência |
-| 14 | Respiro | Nada novo |
-| 15 | Chefe | Vitória, se ele cair |
-
-- **Reinado**, sem revanche, em ciclos de 5 dias: dia 16, respiro com Traço permanente e Decreto (a partir do 21, também a Arca); dia 17, anúncio do Chefe e do Embargo dele; dia 18, Audiência; dia 20, Chefe.
-- **Ordem no mesmo dia**: primeiro o automático (prêmios do Espólio, marca da Vidente e anúncios). Depois as escolhas, uma de cada vez: Presságio, Audiência com o que o Pacto pedir, Traço permanente, Decreto, Arca, Aprimoramento, Especialização, Doutrina.
-- **O que trava**: até a Arca, nada mais pode ser feito no Planejamento antes da resposta. Aprimoramento, Especialização e Doutrina só travam o "Batalhar".
-- **Duração**: a run até a Vitória fica em 15–25 min. Cada etapa da v10 pede uma run cronometrada por uma pessoa. Se passar de 25 min, a primeira a sair é a Audiência do dia 13.
 
 ### Presságios
 
@@ -774,30 +808,6 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 
 - A opção em Guerra leva uma faixa "Guerra: +1 Traço".
 - Com a Paz são duas cartas, centralizadas. Com Olhos vendados, a composição e os nomes dos Traços ficam escondidos.
-
-### Embargo e Arca
-
-- Valem para as elites dos dias 5 e 10 e para os Chefes do Reinado. O primeiro Chefe não tem Embargo nem Arca.
-
-**Embargo**
-- É uma proibição que vale só na Batalha daquele dia. É anunciado 2 dias antes da elite e, no Reinado, junto do anúncio do Chefe, na prévia da Onda.
-- Na elite, substitui o Traço sorteado. No Chefe, soma aos Traços permanentes. Não vale na revanche. Nenhum Pacto o muda ou cancela.
-- É sorteado entre os que atingem o jogador no dia do anúncio; se ele escapar depois, o Embargo não muda. Não repete até todos os possíveis terem saído.
-
-| Embargo | Regra naquele dia | Só sai se houver |
-|---|---|---|
-| Flanco fechado | A coluna leste do Tabuleiro não luta: não gera Esquadrão nem atira | Construção de tropa ou Torre nela |
-| Silêncio | Sem Poderes | Um Poder |
-| Um de cada | De cada tipo de construção, só a de maior nível luta com força total; as outras têm metade da vida e do dano | Construções repetidas |
-| Torres mudas | As Torres não atiram | Uma Torre |
-| Jejum | Nenhuma cura funciona, e nenhum Escudo nasce dela | Uma fonte de cura |
-| Portões fechados | Nenhuma carta pode ser jogada, nem da Reserva | Sempre |
-
-**Arca**
-- Eliminar a Onda de elite, pela mesma regra da escolha pós-elite, ou derrubar um Chefe do Reinado dá uma Arca, junto do Decreto.
-- Ela dá +1 nível a 1, 3 ou 5 construções sorteadas, com chances de 60%, 30% e 10%. Vale para qualquer construção, também acima do nível 3. Com menos construções que o sorteado, cada uma sobe uma vez só.
-- Abre no Planejamento seguinte, depois da escolha do Decreto, com brilho dourado e a mesma festa da Lendária. Antes de confirmar, o jogador pode recusar o nível de cada construção.
-- As escolhas que os níveis abrem entram na fila normal, uma de cada vez.
 
 ### Informação no Tabuleiro
 

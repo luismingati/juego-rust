@@ -17,4 +17,4 @@
 - [x] O bot não tenta usar Poderes nesse dia
 - [x] Cenário no `Sim`: um Poder com alvo e um sem alvo são recusados no dia e funcionam na Batalha seguinte, com todos os usos
 - [x] Teste puro: sem Poder, o Silêncio não é possível
-- [ ] GDD: a linha do Silêncio vai para a tabela definitiva de Embargos _(vai no commit de documentos da etapa)_
+- [x] GDD: a linha do Silêncio vai para a tabela definitiva de Embargos
