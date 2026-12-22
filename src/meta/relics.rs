@@ -538,6 +538,7 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::economy::bounty::RoundGold;
+    use crate::rounds::run_effects::RunEffects;
     use crate::rounds::{RoundState, StartBattle};
     use crate::units::UnitKind;
     use bevy::prelude::IVec2;
@@ -752,7 +753,10 @@ mod tests {
         let balance = sim.resource::<Balance>();
         let loadout = sim.resource::<RunLoadout>();
         let hand = sim.resource::<Hand>();
-        assert_eq!(hand.reroll_price(&balance, &loadout), 0);
+        assert_eq!(
+            hand.reroll_price(&balance, &loadout, &RunEffects::default()),
+            0
+        );
         let gold = sim.resource::<Treasury>().gold;
         sim.world_mut().write_message(RerollHand);
         sim.run_secs(0.1);
@@ -760,10 +764,12 @@ mod tests {
         let hand = sim.resource::<Hand>();
         assert_eq!(hand.rerolls, 1);
         assert_eq!(
-            hand.reroll_price(&balance, &loadout),
-            run_with(&[])
-                .resource::<Hand>()
-                .reroll_price(&balance, &RunLoadout::default())
+            hand.reroll_price(&balance, &loadout, &RunEffects::default()),
+            run_with(&[]).resource::<Hand>().reroll_price(
+                &balance,
+                &RunLoadout::default(),
+                &RunEffects::default()
+            )
         );
     }
 

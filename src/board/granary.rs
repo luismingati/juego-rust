@@ -1,6 +1,9 @@
 use bevy::prelude::*;
 
-use crate::board::influence::{UpgradeBalance, UpgradeKind, placed_upgrades_affecting};
+use crate::board::influence::{
+    UpgradeBalance, UpgradeKind, placed_upgrades_affecting, times_counted,
+};
+use crate::board::plans::PlanBalance;
 use crate::board::{Board, Lot};
 use crate::cards::growth::held_the_wave;
 use crate::rounds::{BattleEnded, RunPhase, begin_spoils};
@@ -24,11 +27,18 @@ pub fn waves_to_next_troop(waves: u32, balance: &UpgradeBalance) -> u32 {
     each - waves.checked_rem(each).unwrap_or(0)
 }
 
-pub fn stored_troops(board: &Board, lot: Lot, balance: &UpgradeBalance) -> u32 {
+pub fn stored_troops(
+    board: &Board,
+    lot: Lot,
+    balance: &UpgradeBalance,
+    plans: &PlanBalance,
+) -> u32 {
     placed_upgrades_affecting(board, lot)
         .into_iter()
         .filter(|(_, placed)| placed.kind == UpgradeKind::Granary)
-        .map(|(_, placed)| granary_troops(placed.growth, balance))
+        .map(|(origin, placed)| {
+            granary_troops(placed.growth, balance) * times_counted(board, origin, plans)
+        })
         .sum()
 }
 
@@ -116,8 +126,30 @@ mod tests {
         board.place_upgrade(Lot::new(2, 0), UpgradeKind::Granary);
         board.feed_upgrade(Lot::new(2, 0), 3);
         let balance = UpgradeBalance::default();
-        let stored = [0, 1, 2].map(|x| stored_troops(&board, Lot::new(x, 1), &balance));
+        let stored = [0, 1, 2]
+            .map(|x| stored_troops(&board, Lot::new(x, 1), &balance, &PlanBalance::default()));
         assert_eq!(stored, [2, 2, 1]);
+    }
+
+    #[test]
+    fn a_courtyard_doubles_the_troops_given_and_not_the_waves_stored() {
+        let middle = Lot::new(1, 1);
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place_upgrade(middle, UpgradeKind::Granary);
+        board.feed_upgrade(middle, 6);
+        let around = [
+            (Lot::new(1, 2), ConstructionKind::Barracks),
+            (Lot::new(0, 1), ConstructionKind::Archery),
+            (Lot::new(1, 0), ConstructionKind::Lancery),
+        ];
+        for (lot, kind) in around {
+            board.place(lot, Construction::new(kind));
+        }
+        let open = size(&board, Lot::new(1, 2));
+        board.place(Lot::new(2, 1), Construction::new(ConstructionKind::Tower));
+        assert_eq!(size(&board, Lot::new(1, 2)), open + 2);
+        let waves = board.placed_upgrade(middle).map(|placed| placed.growth);
+        assert_eq!(waves, Some(6));
     }
 
     #[test]

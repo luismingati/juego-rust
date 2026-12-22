@@ -326,6 +326,24 @@ mod tests {
     }
 
     #[test]
+    fn a_courtyard_doubles_the_damage_and_not_the_troops_taken() {
+        let mut board = yard(true);
+        board.feed_upgrade(MILL, 10);
+        let balance = Balance::default();
+        let given = |board: &Board| {
+            fielded_boost(board, TOWER, (&Decrees::default()).into(), &balance).tower_damage
+        };
+        assert!((given(&board) - 0.2).abs() < 1e-6);
+        board.place(Lot::new(2, 1), Construction::new(ConstructionKind::Lancery));
+        assert!((given(&board) - 0.4).abs() < 1e-6);
+        assert_eq!(sacrifices(&board).len(), 3);
+        assert_eq!(
+            board.placed_upgrade(MILL).map(|placed| placed.growth),
+            Some(10)
+        );
+    }
+
+    #[test]
     fn the_great_work_enlarges_the_growth_only_for_towers() {
         let mut board = yard(true);
         board.feed_upgrade(MILL, 10);

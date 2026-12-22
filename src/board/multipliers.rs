@@ -3,6 +3,7 @@ use bevy::prelude::*;
 
 use crate::board::influence::{
     Multipliers, UpgradeBalance, UpgradeBoost, UpgradeKind, placed_upgrades_affecting, source_name,
+    times_counted,
 };
 use crate::board::refinements::amplified_construction_boost;
 use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
@@ -53,7 +54,18 @@ impl RunState<'_> {
 pub struct MultiplierSource {
     pub name: &'static str,
     pub lot: Option<Lot>,
+    pub count: u32,
     pub gives: Multipliers,
+}
+
+impl MultiplierSource {
+    fn total(self) -> Multipliers {
+        let times = self.count as i32;
+        Multipliers {
+            damage: self.gives.damage.powi(times),
+            health: self.gives.health.powi(times),
+        }
+    }
 }
 
 fn upgrade_multipliers(placed: PlacedUpgrade, balance: &UpgradeBalance) -> Multipliers {
@@ -95,26 +107,26 @@ pub fn multiplier_sources(
     let militia = MultiplierSource {
         name: Decree::Militia.name(),
         lot: None,
+        count: 1,
         gives: militia_multipliers(board, lot, run.decrees, &balance.cards.faction_decrees),
     };
-    let works = Work::ALL.into_iter().flat_map(|work| {
-        let source = MultiplierSource {
-            name: work.name(),
-            lot: None,
-            gives: work_multipliers(work, construction.kind, &balance.works),
-        };
-        std::iter::repeat_n(source, run.works.count(work) as usize)
+    let works = Work::ALL.into_iter().map(|work| MultiplierSource {
+        name: work.name(),
+        lot: None,
+        count: run.works.count(work),
+        gives: work_multipliers(work, construction.kind, &balance.works),
     });
     placed_upgrades_affecting(board, lot)
         .into_iter()
         .map(|(origin, placed)| MultiplierSource {
             name: source_name(board, origin, placed.kind),
             lot: Some(origin),
+            count: times_counted(board, origin, &balance.board.plans),
             gives: upgrade_multipliers(placed, &balance.board.upgrades),
         })
         .chain(works)
         .chain(std::iter::once(militia))
-        .filter(|source| source.gives != Multipliers::default())
+        .filter(|source| source.count > 0 && source.gives != Multipliers::default())
         .collect()
 }
 
@@ -124,7 +136,7 @@ pub fn fielded_boost(board: &Board, lot: Lot, run: RunSources, balance: &Balance
         multipliers: multiplier_sources(board, lot, run, balance)
             .into_iter()
             .fold(Multipliers::default(), |total, source| {
-                total.times(source.gives)
+                total.times(source.total())
             }),
         ..amplified_construction_boost(board, lot, &balance.board, works).plus(clearing_boost(
             board,
@@ -163,6 +175,7 @@ mod tests {
         let arsenal = MultiplierSource {
             name: "Arsenal",
             lot: Some(Lot::new(0, 1)),
+            count: 1,
             gives: Multipliers {
                 damage: 1.5,
                 health: 1.0,
@@ -216,17 +229,20 @@ mod tests {
             decrees: &decrees,
             works: &works,
         };
-        let names = |kind| -> Vec<&'static str> {
+        let names = |kind| -> Vec<(&'static str, u32)> {
             multiplier_sources(&armed(kind), Lot::new(1, 1), run, &Balance::default())
                 .into_iter()
-                .map(|source| source.name)
+                .map(|source| (source.name, source.count))
                 .collect()
         };
         assert_eq!(
             names(ConstructionKind::Barracks),
-            ["Arsenal", "Ameias", "Ameias", "Armaria"]
+            [("Arsenal", 1), ("Ameias", 2), ("Armaria", 1)]
         );
-        assert_eq!(names(ConstructionKind::Tower), ["Arsenal", "Armaria"]);
+        assert_eq!(
+            names(ConstructionKind::Tower),
+            [("Arsenal", 1), ("Armaria", 1)]
+        );
         assert!(names(ConstructionKind::Market).is_empty());
     }
 }

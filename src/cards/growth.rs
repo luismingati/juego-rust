@@ -384,7 +384,7 @@ mod tests {
             assert!(felled >= 2);
             assert_eq!(kills(&sim, ARENA), 8 + felled);
             let board = sim.resource::<Board>();
-            let balance = sim.resource::<Balance>().board.upgrades;
+            let balance = sim.resource::<Balance>().board;
             assert!(upgrade_boost(&board, LOT, &balance).damage > 0.0);
         }
 
