@@ -1,7 +1,7 @@
 # Demolição junto das ideias novas
 
 Type: grilling
-Status: open
+Status: claimed
 Blocked by: 02
 
 ## Question
