@@ -200,18 +200,18 @@ pub fn label_spots(size: UVec2, outlines: &[PlanOutline]) -> Vec<Vec2> {
     let mut taken: Vec<Vec2> = Vec::new();
     for outline in outlines.iter().filter(|outline| outline.label.is_some()) {
         let centers = || outline.lots.iter().map(|lot| lot_center(size, *lot));
-        let top = centers().map(|at| at.y).fold(f32::MIN, f32::max);
+        let bottom = centers().map(|at| at.y).fold(f32::MAX, f32::min);
         let west = centers().map(|at| at.x).fold(f32::MAX, f32::min);
         let east = centers().map(|at| at.x).fold(f32::MIN, f32::max);
         let mut spot = Vec2::new(
             (west + east) / 2.0,
-            top + LOT_SIZE / 2.0 - LABEL_HEIGHT / 2.0,
+            bottom - LOT_SIZE / 2.0 + LABEL_HEIGHT / 2.0,
         );
         while taken
             .iter()
             .any(|other| (other.y - spot.y).abs() < LABEL_HEIGHT)
         {
-            spot.y -= LABEL_HEIGHT;
+            spot.y += LABEL_HEIGHT;
         }
         taken.push(spot);
     }

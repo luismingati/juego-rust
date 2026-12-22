@@ -200,7 +200,7 @@ fn terrains_board() -> Board {
     let grounds = grounds.map(|((x, y), terrain)| (Lot::new(x, y), terrain));
     board.set_terrains(grounds.into_iter().collect());
     for ((x, y), kind) in [((3, 0), Archery), ((3, 1), Market), ((3, 2), Barracks)] {
-        board.place(Lot::new(x, y), Construction::at_level(kind, 3));
+        board.place(Lot::new(x, y), Construction::at_level(kind, 2));
     }
     board
 }
