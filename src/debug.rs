@@ -20,6 +20,7 @@ use crate::meta::council::{ChooseCouncilTab, CouncilTab, SkipCouncilAtStart};
 use crate::meta::feats::{Feats, RunFeats};
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::OmenStart;
 use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
 use crate::rounds::battle_report::{BattleReport, Hit};
@@ -94,6 +95,7 @@ impl Plugin for DebugPlugin {
             app.insert_resource(chronicles_demo_profile());
         } else {
             app.insert_resource(SkipCouncilAtStart);
+            app.insert_resource(OmenStart::Declined);
         }
         let capture_frame = std::env::var("JUEGO_CAPTURE_FRAME")
             .ok()

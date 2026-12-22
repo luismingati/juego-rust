@@ -32,6 +32,7 @@ use crate::core::sim::{STEPS_PER_SEC, Sim};
 use crate::economy::Treasury;
 use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{OmenAnswer, OmenStart};
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
@@ -173,6 +174,7 @@ impl BotRun {
         sim.step();
         sim.world_mut()
             .insert_resource(GameRng::seeded(config.seed));
+        sim.world_mut().insert_resource(OmenStart::Drawn);
         sim.world_mut().resource_mut::<RunLoadout>().crest = config.crest;
         edit(&mut sim.world_mut().resource_mut::<Balance>());
         sim.begin_run();
@@ -275,6 +277,7 @@ impl BotRun {
     }
 
     fn plan(&mut self) {
+        self.settle_choices();
         let dealt: Vec<CardId> = self.hand().cards().collect();
         self.record.offered.extend(dealt);
         for _ in 0..MAX_MOVES_PER_ROUND {
@@ -389,6 +392,7 @@ impl BotRun {
 
     fn settle(&mut self, decision: PendingDecision) {
         match decision {
+            PendingDecision::Omen => self.send(OmenAnswer::Decline),
             PendingDecision::Trait => {
                 let option = self.rng.below(TRAIT_OPTIONS);
                 self.send(ChooseTrait { option });

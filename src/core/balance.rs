@@ -10,6 +10,7 @@ use crate::cards::growth::GrowthBalance;
 use crate::economy::hoard::HoardBalance;
 use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
+use crate::meta::omens::OmenBalance;
 use crate::meta::relics::RelicBalance;
 use crate::rounds::RoundBalance;
 use crate::rounds::enemy_looks::EnemyLooks;
@@ -252,6 +253,7 @@ pub struct Balance {
     pub hoard: HoardBalance,
     pub speed: SpeedBalance,
     pub relics: RelicBalance,
+    pub omens: OmenBalance,
     pub crests: CrestBalance,
     pub lineages: LineageBalance,
     pub retarget_margin: f32,
@@ -352,6 +354,7 @@ impl Default for Balance {
             hoard: HoardBalance::default(),
             speed: SpeedBalance::default(),
             relics: RelicBalance::default(),
+            omens: OmenBalance::default(),
             crests: CrestBalance::default(),
             lineages: LineageBalance::default(),
             retarget_margin: 1.5 * TILE,
