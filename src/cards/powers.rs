@@ -7,6 +7,7 @@ use crate::cards::{CardCollection, CardId, EffectValues, card_price, validate_re
 use crate::core::balance::{Balance, CardBalance};
 use crate::economy::Treasury;
 use crate::game::GameSet;
+use crate::rounds::embargo::{Embargo, TodaysEmbargo};
 use crate::rounds::{PlanningStarted, RunPhase};
 use crate::units::burning::{Burning, kindle};
 use crate::units::damage::{Defenses, Hit, HitLedger};
@@ -198,10 +199,15 @@ fn use_powers(
     cards: Res<PlayerCards>,
     mut charges: ResMut<PowerCharges>,
     healing: Res<TroopHealing>,
+    embargo: TodaysEmbargo,
     mut units: PowerTargets,
     mut ledger: HitLedger,
     mut used: MessageWriter<PowerUsed>,
 ) {
+    if embargo.is(Embargo::Silence) {
+        requests.clear();
+        return;
+    }
     for &UsePower { slot, target } in requests.read() {
         let Some(power) = cards.collection.powers().get(slot) else {
             continue;
@@ -848,5 +854,37 @@ mod tests {
             assert_eq!(sim.has::<Burning>(enemy), ablaze, "{power:?}");
             assert!(!sim.has::<Burning>(ally));
         }
+    }
+
+    #[test]
+    fn silence_refuses_every_power_that_day_and_the_next_battle_has_all_the_uses() {
+        use crate::rounds::embargo_drill::{
+            impose, next_planning, planning_on, start_battle, win_battle,
+        };
+        let mut sim = planning_on(4);
+        for card in [CardId::Wildfire, CardId::WarCry] {
+            pick(&mut sim, card);
+        }
+        let full: Vec<u32> = (0..2).map(|slot| remaining(&sim, slot)).collect();
+        impose(&mut sim, Embargo::Silence);
+        start_battle(&mut sim);
+        let cast_both = |sim: &mut Sim| {
+            use_power(sim, 0, Some(tile_center(ENEMY_TILE)));
+            use_power(sim, 1, None);
+        };
+        cast_both(&mut sim);
+        let left: Vec<u32> = (0..2).map(|slot| remaining(&sim, slot)).collect();
+        assert_eq!(left, full);
+        assert_eq!(sim.count::<Wildfire>() + sim.count::<WarCryBuff>(), 0);
+
+        win_battle(&mut sim);
+        next_planning(&mut sim);
+        start_battle(&mut sim);
+        cast_both(&mut sim);
+        for (slot, uses) in full.iter().enumerate() {
+            assert_eq!(remaining(&sim, slot), uses - 1);
+        }
+        assert_eq!(sim.count::<Wildfire>(), 1);
+        assert!(sim.count::<WarCryBuff>() > 0);
     }
 }

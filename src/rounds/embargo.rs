@@ -45,7 +45,7 @@ impl Embargo {
         Self::ClosedGates,
     ];
 
-    pub const ENABLED: [Self; 1] = [Self::ClosedGates];
+    pub const ENABLED: [Self; 2] = [Self::Silence, Self::ClosedGates];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -82,8 +82,12 @@ impl Embargo {
         }
     }
 
-    pub fn reaches(self, _kingdom: &Kingdom) -> bool {
-        self == Self::ClosedGates
+    pub fn reaches(self, kingdom: &Kingdom) -> bool {
+        match self {
+            Self::Silence => !kingdom.collection.powers().is_empty(),
+            Self::ClosedGates => true,
+            Self::ClosedFlank | Self::OneOfEach | Self::MuteTowers | Self::Fasting => false,
+        }
     }
 }
 
@@ -243,7 +247,7 @@ fn lift_embargo(round: Res<RoundState>, mut embargoes: ResMut<Embargoes>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::CardCollection;
+    use crate::cards::{CardCollection, CardId};
     use crate::units::combat::Health;
 
     fn waves() -> WaveBalance {
@@ -295,16 +299,30 @@ mod tests {
         assert!(day.is_announced_on(4) && !day.is_announced_on(3));
     }
 
+    fn possible(board: &Board, powers: &[CardId]) -> Vec<Embargo> {
+        let mut collection = CardCollection::default();
+        for power in powers {
+            collection.take_power(*power, powers.len());
+        }
+        possible_embargoes(&Kingdom {
+            board,
+            collection: &collection,
+            decrees: &Decrees::default(),
+            castle_wounded: false,
+        })
+    }
+
     #[test]
     fn closed_gates_always_reach_the_player() {
         let board = Board::new(crate::board::STARTING_SIZE);
-        let kingdom = Kingdom {
-            board: &board,
-            collection: &CardCollection::default(),
-            decrees: &Decrees::default(),
-            castle_wounded: false,
-        };
-        assert_eq!(possible_embargoes(&kingdom), [Embargo::ClosedGates]);
+        assert_eq!(possible(&board, &[]), [Embargo::ClosedGates]);
+    }
+
+    #[test]
+    fn silence_only_reaches_who_has_a_power() {
+        let board = Board::starting();
+        assert!(!possible(&board, &[]).contains(&Embargo::Silence));
+        assert!(possible(&board, &[CardId::WarCry]).contains(&Embargo::Silence));
     }
 
     #[test]
@@ -362,7 +380,6 @@ mod tests {
         use super::*;
         use crate::board::raising::RaiseConstruction;
         use crate::board::{Construction, ConstructionKind, Lot};
-        use crate::cards::CardId;
         use crate::cards::decrees::Decree;
         use crate::cards::hand::{Hand, PlayCard, RerollHand};
         use crate::cards::powers::ReplacePower;

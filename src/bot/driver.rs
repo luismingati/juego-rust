@@ -34,7 +34,7 @@ use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
-use crate::rounds::embargo::Embargoes;
+use crate::rounds::embargo::{Embargo, Embargoes};
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
 use crate::rounds::reign::KeepReigning;
 use crate::rounds::speed::{BattleSpeed, CycleBattleSpeed};
@@ -471,6 +471,10 @@ impl BotRun {
     }
 
     fn use_powers(&mut self) {
+        let silenced = self.sim.world().resource::<Embargoes>().on(self.round());
+        if silenced == Some(Embargo::Silence) {
+            return;
+        }
         let enemies = enemy_positions(&mut self.sim);
         let world = self.sim.world();
         let volley = cry_volley(
