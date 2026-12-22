@@ -89,7 +89,7 @@ mod tests {
         let mut sim = Sim::new_run();
         sim.step();
         sim.world_mut().resource_mut::<Treasury>().gold = u32::MAX - 1;
-        sim.world_mut().resource_mut::<Hand>().slots[0] = Some(CardId::GoldChest);
+        sim.world_mut().resource_mut::<Hand>().slots[0] = Some(CardId::GoldChest.into());
         sim.world_mut().write_message(PlayCard {
             slot_in_hand: 0,
             lot: None,
