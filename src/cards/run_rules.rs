@@ -5,12 +5,13 @@ use crate::board::Lot;
 use crate::cards::decrees::Decree;
 use crate::cards::hand::CardPlayed;
 use crate::cards::seals::{Card, Landing, PriceShare, passed_seal, sealed_price};
-use crate::cards::{CardId, Refusal};
+use crate::cards::{CardId, CardType, Refusal};
 use crate::core::balance::{Balance, CardBalance};
 use crate::economy::Treasury;
 use crate::meta::house_rules::{HouseRule, RuleVariant};
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::trials::Trial;
 use crate::rounds::{RunPhase, begin_planning};
 
 pub struct RunRulesPlugin;
@@ -47,6 +48,7 @@ pub struct RunRules {
     pub ranged_price: PriceShare,
     pub surcharge: u32,
     pub interest: bool,
+    pub decrees_open: bool,
 }
 
 impl RunRules {
@@ -55,6 +57,7 @@ impl RunRules {
         ranged_price: PriceShare::FULL,
         surcharge: 0,
         interest: true,
+        decrees_open: true,
     };
 
     pub fn price(&self, card: impl Into<Card>, landing: Landing, balance: &CardBalance) -> u32 {
@@ -73,6 +76,7 @@ impl RunRules {
 
     pub fn allows(&self, card: CardId) -> bool {
         match card {
+            _ if card.def().card_type() == CardType::Decree && !self.decrees_open => false,
             CardId::Usury | CardId::RoyalBank => self.interest,
             _ => true,
         }
@@ -104,6 +108,7 @@ pub fn run_rules(loadout: &RunLoadout, balance: &Balance) -> RunRules {
         ranged_price,
         surcharge: 0,
         interest: !loadout.rule().without_interest(),
+        decrees_open: loadout.trial != Some(Trial::Lawless),
     }
 }
 

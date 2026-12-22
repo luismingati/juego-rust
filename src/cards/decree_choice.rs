@@ -20,6 +20,7 @@ pub struct DecreeChoicePlugin;
 impl Plugin for DecreeChoicePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<DecreeChoice>()
+            .init_resource::<RareOwed>()
             .add_message::<ChooseDecree>()
             .add_systems(RunSetup, clear_decree_choice)
             .add_systems(OnEnter(RunPhase::Spoils), offer_decree_choice)
@@ -102,6 +103,15 @@ impl DecreeChoice {
     }
 }
 
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RareOwed(pub usize);
+
+impl RareOwed {
+    pub fn settle(&mut self) -> usize {
+        std::mem::take(&mut self.0)
+    }
+}
+
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChooseDecree {
     pub option: usize,
@@ -112,8 +122,9 @@ pub fn elite_won(ended: BattleEnded, bosses: &BossHistory, waves: &WaveBalance) 
         && calendar(ended.round, bosses, waves).kind == WaveKind::Elite
 }
 
-fn clear_decree_choice(mut choice: ResMut<DecreeChoice>) {
+fn clear_decree_choice(mut choice: ResMut<DecreeChoice>, mut owed: ResMut<RareOwed>) {
     *choice = DecreeChoice::default();
+    *owed = RareOwed::default();
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -128,6 +139,7 @@ pub fn offer_decree_choice(
     mut ended: MessageReader<BattleEnded>,
     mut rng: ResMut<GameRng>,
     mut choice: ResMut<DecreeChoice>,
+    mut owed: ResMut<RareOwed>,
 ) {
     let elite_fell = ended
         .read()
@@ -142,6 +154,10 @@ pub fn offer_decree_choice(
     if !choice.pending() {
         let owned = owned_archetypes(&board, &decrees, &cards.collection);
         let pool = run_rules(&loadout, &balance).decrees();
+        if pool.is_empty() {
+            owed.0 += 1;
+            return;
+        }
         let options = decree_options(pool, owned, &balance.cards, &mut rng);
         *choice = DecreeChoice::offering(options).earned_from(rival);
     }

@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::board::Board;
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::archetypes::owned_archetypes;
-use crate::cards::decree_choice::draw_decree;
+use crate::cards::decree_choice::{RareOwed, draw_decree};
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::fusions::Fusion;
@@ -61,13 +61,26 @@ pub enum FactionReward {
 pub struct RewardLimits {
     pub castle_wounded: bool,
     pub can_expand: bool,
+    pub decrees_open: bool,
 }
 
 impl RewardLimits {
+    pub fn substitute(&self, reward: FactionReward) -> FactionReward {
+        match reward {
+            FactionReward::FreeDecree | FactionReward::FreeExpansion if self.decrees_open => reward,
+            FactionReward::FreeDecree | FactionReward::FreeExpansion if self.can_expand => {
+                FactionReward::FreeExpansion
+            }
+            FactionReward::FreeDecree | FactionReward::FreeExpansion => FactionReward::RareCard,
+            _ => reward,
+        }
+    }
+
     pub fn allows(&self, reward: FactionReward) -> bool {
         match reward {
             FactionReward::CastleRepair => self.castle_wounded,
             FactionReward::FreeExpansion => self.can_expand,
+            FactionReward::FreeDecree => self.decrees_open,
             _ => true,
         }
     }
@@ -164,6 +177,7 @@ pub fn rewards_for(
     };
     rewards
         .into_iter()
+        .map(|reward| limits.substitute(reward))
         .filter(|reward| limits.allows(*reward))
         .collect()
 }
@@ -185,6 +199,7 @@ pub fn reward_at_delivery(
     balance: &RoundBalance,
     limits: RewardLimits,
 ) -> FactionReward {
+    let reward = limits.substitute(reward);
     if limits.allows(reward) {
         reward
     } else {
@@ -245,33 +260,39 @@ pub fn fixed_option(
     }
 }
 
-pub fn with_rare_card(hand: &[Card], pool: &[CardId], rng: &mut GameRng) -> Vec<Card> {
+pub fn with_rare_cards(
+    hand: &[Card],
+    pool: &[CardId],
+    wanted: usize,
+    rng: &mut GameRng,
+) -> Vec<Card> {
     let is_rare = |card: CardId| card_def(card).rarity == Rarity::Rare;
-    if hand.iter().any(|card| is_rare(card.id)) {
-        return hand.to_vec();
-    }
-    let rares: Vec<CardId> = pool
-        .iter()
-        .copied()
-        .filter(|card| is_rare(*card) && hand.iter().all(|held| held.id != *card))
-        .collect();
-    if rares.is_empty() {
-        return hand.to_vec();
-    }
-    let rare = Card::from(rares[rng.below(rares.len())]);
     let mut dealt = hand.to_vec();
-    match dealt
-        .iter_mut()
-        .rfind(|card| Fusion::of_card(card.id).is_none())
-    {
-        Some(last) => *last = rare,
-        None => dealt.insert(0, rare),
+    let held = hand.iter().filter(|card| is_rare(card.id)).count();
+    for _ in held..wanted {
+        let rares: Vec<CardId> = pool
+            .iter()
+            .copied()
+            .filter(|card| is_rare(*card) && dealt.iter().all(|held| held.id != *card))
+            .collect();
+        if rares.is_empty() {
+            break;
+        }
+        let rare = Card::from(rares[rng.below(rares.len())]);
+        match dealt
+            .iter_mut()
+            .rfind(|card| Fusion::of_card(card.id).is_none() && !is_rare(card.id))
+        {
+            Some(last) => *last = rare,
+            None => dealt.insert(0, rare),
+        }
     }
     dealt
 }
 
 pub fn offer_factions(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     round: Res<RoundState>,
     mut bosses: ResMut<BossHistory>,
     permanent: Res<PermanentTraits>,
@@ -285,6 +306,7 @@ pub fn offer_factions(
     let limits = RewardLimits {
         castle_wounded: castle_wounded(buildings.iter()),
         can_expand: board.can_expand(),
+        decrees_open: run_rules(&loadout, &balance).decrees_open,
     };
     choice.options = faction_options(next, &balance.rounds, limits, *permanent, &mut rng);
     if !choice.awaiting() {
@@ -315,45 +337,44 @@ fn deliver_reward(
     round: Res<RoundState>,
     cards: Res<PlayerCards>,
     mut choice: ResMut<EnemyChoice>,
+    mut owed: ResMut<RareOwed>,
     mut board: ResMut<Board>,
     mut decrees: ResMut<Decrees>,
     mut buildings: Query<(&Building, &mut Health)>,
     mut rng: ResMut<GameRng>,
     mut hand: ResMut<Hand>,
 ) {
-    let Some(option) = choice.chosen_for(round.round) else {
-        return;
-    };
     let rules = run_rules(&loadout, &balance);
     let limits = RewardLimits {
         castle_wounded: castle_wounded(buildings.iter()),
         can_expand: board.can_expand(),
+        decrees_open: rules.decrees_open,
     };
-    let reward = reward_at_delivery(
-        option.reward,
-        option.calendar.round,
-        &balance.rounds,
-        limits,
-    );
-    if reward != option.reward {
-        choice.chosen = Some(FactionOption { reward, ..option });
+    let mut reward = FactionReward::Nothing;
+    if let Some(option) = choice.chosen_for(round.round) {
+        let promised = option.calendar.round;
+        reward = reward_at_delivery(option.reward, promised, &balance.rounds, limits);
+        if reward != option.reward {
+            choice.chosen = Some(FactionOption { reward, ..option });
+        }
+    }
+    let rares = owed.settle() + usize::from(reward == FactionReward::RareCard);
+    if rares > 0 {
+        let kingdom = Kingdom {
+            board: &board,
+            collection: &cards.collection,
+            decrees: &decrees,
+            castle_wounded: limits.castle_wounded,
+            rules,
+        };
+        let pool = dealable_cards(&kingdom);
+        let dealt: Vec<Card> = hand.cards().collect();
+        hand.slots = with_rare_cards(&dealt, &pool, rares, &mut rng)
+            .into_iter()
+            .map(Some)
+            .collect();
     }
     match reward {
-        FactionReward::RareCard => {
-            let kingdom = Kingdom {
-                board: &board,
-                collection: &cards.collection,
-                decrees: &decrees,
-                castle_wounded: limits.castle_wounded,
-                rules,
-            };
-            let pool = dealable_cards(&kingdom);
-            let dealt: Vec<Card> = hand.cards().collect();
-            hand.slots = with_rare_card(&dealt, &pool, &mut rng)
-                .into_iter()
-                .map(Some)
-                .collect();
-        }
         FactionReward::CastleRepair => {
             for (building, mut health) in &mut buildings {
                 if building.kind == BuildingKind::Castle {
@@ -370,7 +391,7 @@ fn deliver_reward(
         FactionReward::FreeExpansion => {
             board.expand();
         }
-        FactionReward::Gold(_) | FactionReward::Nothing => {}
+        FactionReward::RareCard | FactionReward::Gold(_) | FactionReward::Nothing => {}
     }
 }
 
@@ -378,13 +399,19 @@ fn deliver_reward(
 mod tests {
     use super::*;
     use crate::board::{Construction, ConstructionKind, Lot};
+    use crate::cards::CardType;
     use crate::cards::archetypes::Archetype;
+    use crate::cards::archetypes::Archetypes;
+    use crate::cards::decree_choice::DecreeChoice;
+    use crate::cards::decrees::Decree;
+    use crate::core::balance::CardBalance;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::economy::bounty::RoundGold;
     use crate::game::Scenario;
     use crate::meta::loadout::RunLoadout;
     use crate::meta::relics::RelicId;
+    use crate::meta::trials::Trial;
     use crate::rounds::traits::WaveTrait;
     use crate::rounds::waves::{WaveKind, wave_preview};
     use crate::rounds::{StartBattle, WaveEnemy, WaveSchedule};
@@ -513,6 +540,7 @@ mod tests {
         RewardLimits {
             castle_wounded: true,
             can_expand: true,
+            decrees_open: true,
         }
     }
 
@@ -593,6 +621,7 @@ mod tests {
         let closed = RewardLimits {
             castle_wounded: false,
             can_expand: false,
+            decrees_open: true,
         };
         assert_eq!(
             reward_at_delivery(FactionReward::CastleRepair, 6, &b, closed),
@@ -680,13 +709,16 @@ mod tests {
         let mut rng = GameRng::seeded(1);
         let hand = [CardId::Barracks, CardId::Tower, CardId::House].map(Card::from);
         assert_eq!(
-            with_rare_card(&hand, &pool, &mut rng),
+            with_rare_cards(&hand, &pool, 1, &mut rng),
             [CardId::Barracks, CardId::Tower, CardId::Market].map(Card::from)
         );
         let rare_already = [CardId::Market, CardId::Tower, CardId::House].map(Card::from);
-        assert_eq!(with_rare_card(&rare_already, &pool, &mut rng), rare_already);
+        assert_eq!(
+            with_rare_cards(&rare_already, &pool, 1, &mut rng),
+            rare_already
+        );
         let no_rares = [CardId::Barracks];
-        assert_eq!(with_rare_card(&hand, &no_rares, &mut rng), hand);
+        assert_eq!(with_rare_cards(&hand, &no_rares, 1, &mut rng), hand);
     }
 
     #[test]
@@ -700,7 +732,7 @@ mod tests {
         ]
         .map(Card::from);
         assert_eq!(
-            with_rare_card(&hand, &pool, &mut GameRng::seeded(1)),
+            with_rare_cards(&hand, &pool, 1, &mut GameRng::seeded(1)),
             [
                 CardId::Barracks,
                 CardId::Tower,
@@ -1073,5 +1105,73 @@ mod tests {
                 "seed {seed}"
             );
         }
+    }
+
+    fn lawless() -> RewardLimits {
+        RewardLimits {
+            decrees_open: false,
+            ..open()
+        }
+    }
+
+    #[test]
+    fn without_decrees_the_reward_becomes_territory_or_a_rare_card() {
+        let b = rounds();
+        let full = RewardLimits {
+            can_expand: false,
+            ..lawless()
+        };
+        let expansion = FactionReward::FreeExpansion;
+        assert!(same_rewards(rewards_drawn(2, lawless()), &[expansion]));
+        assert!(same_rewards(
+            rewards_drawn(2, full),
+            &[FactionReward::RareCard]
+        ));
+        let delivered = |reward, limits| reward_at_delivery(reward, 6, &b, limits);
+        assert_eq!(delivered(FactionReward::FreeDecree, lawless()), expansion);
+        assert_eq!(delivered(expansion, full), FactionReward::RareCard);
+        let gold = FactionReward::Gold(7);
+        assert_eq!(delivered(gold, full), gold);
+    }
+
+    #[test]
+    fn two_promised_rare_cards_come_together() {
+        let pool = [CardId::Barracks, CardId::Market, CardId::Arsenal];
+        let hand = [CardId::Barracks, CardId::Tower, CardId::House].map(Card::from);
+        let dealt = with_rare_cards(&hand, &pool, 2, &mut GameRng::seeded(1));
+        assert_eq!(dealt.len(), 3);
+        assert_eq!(dealt[0].id, CardId::Barracks);
+        assert!(dealt[1..].iter().all(|card| pool[1..].contains(&card.id)));
+        assert_ne!(dealt[1], dealt[2]);
+    }
+
+    #[test]
+    fn a_lawless_run_never_sees_a_decree() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut().resource_mut::<RunLoadout>().trial = Some(Trial::Lawless);
+        let elite = waves().elite_rounds[0];
+        reach_spoils(&mut sim, elite);
+        assert!(!sim.resource::<DecreeChoice>().pending());
+        assert_eq!(sim.resource::<RareOwed>(), RareOwed(1));
+        if sim.resource::<EnemyChoice>().awaiting() {
+            choose_with_reward(&mut sim, FactionReward::RareCard);
+        } else {
+            sim.world_mut().write_message(LeaveSpoils);
+            sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning);
+        }
+        let hand = sim.resource::<Hand>();
+        let rares = hand
+            .cards()
+            .filter(|card| card_def(card.id).rarity == Rarity::Rare);
+        assert!(rares.count() >= 1);
+        assert_eq!(sim.resource::<RareOwed>(), RareOwed(0));
+        for _ in 0..100 {
+            sim.world_mut().run_system_cached(deal_new_hand).unwrap();
+            let hand = sim.resource::<Hand>();
+            let is_decree = |card: Card| card_def(card.id).card_type() == CardType::Decree;
+            assert!(!hand.cards().any(is_decree));
+        }
+        assert!(sim.resource::<Decrees>().is_empty());
     }
 }
