@@ -9,6 +9,7 @@ use crate::bot::policy::Policy;
 use crate::buildings::works::Work;
 use crate::cards::CardId;
 use crate::rounds::audience::visitors::Pact;
+use crate::cards::fusions::Fusion;
 use crate::rounds::bosses::Boss;
 use crate::units::combat::Health;
 
@@ -226,6 +227,14 @@ pub struct MilestoneTally {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FusionTally {
+    pub fusion: Fusion,
+    pub arrived: u32,
+    pub played: u32,
+    pub victories: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlanTally {
     pub plan: PlanKind,
     pub runs: u32,
@@ -262,6 +271,7 @@ pub struct PolicyReport {
     pub cards: Vec<CardRate>,
     pub doctrines: Vec<DoctrineTally>,
     pub pacts: Vec<PactTally>,
+    pub fusions: Vec<FusionTally>,
     pub milestones: Vec<MilestoneTally>,
     pub plans: Vec<PlanTally>,
     pub expansions: Vec<ExpansionTally>,
@@ -344,6 +354,9 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
         cards: card_rates(runs),
         doctrines: doctrine_tallies(runs),
         pacts: Pact::ALL.map(|pact| pact_tally(pact, runs)).to_vec(),
+        fusions: Fusion::ALL
+            .map(|fusion| fusion_tally(fusion, runs))
+            .to_vec(),
         milestones: milestone_tallies(runs),
         plans: PlanKind::ALL.map(|plan| plan_tally(plan, runs)).to_vec(),
         expansions: expansion_tallies(runs),
@@ -502,6 +515,20 @@ fn pact_tally(pact: Pact, runs: &[RunRecord]) -> PactTally {
             .filter(|answer| answer.struck == Some(pact))
             .count() as u32,
         runs: struck_in,
+        victories,
+    }
+}
+
+fn fusion_tally(fusion: Fusion, runs: &[RunRecord]) -> FusionTally {
+    let card = fusion.card();
+    let (played, victories) = victories_among(runs.iter().filter(|run| run.played.contains(&card)));
+    FusionTally {
+        fusion,
+        arrived: runs
+            .iter()
+            .filter(|run| run.offered.contains(&card))
+            .count() as u32,
+        played,
         victories,
     }
 }
@@ -822,6 +849,24 @@ fn render_pacts(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn render_fusions(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nFusões (runs em que chegou à Mão, runs em que foi jogada, % das runs, vitórias das que jogaram):"
+    );
+    for tally in &report.fusions {
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>5} {:>5} {:>5.1}% {:>5.1}%",
+            tally.fusion.name(),
+            tally.arrived,
+            tally.played,
+            ratio(tally.played, report.runs) * 100.0,
+            ratio(tally.victories, tally.played) * 100.0
+        );
+    }
+}
+
 fn render_policy(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(text, "\n== {} ==", report.policy.name());
     let _ = writeln!(
@@ -880,6 +925,7 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
     render_milestones(text, report);
     render_doctrines(text, report);
     render_pacts(text, report);
+    render_fusions(text, report);
     render_plans(text, report);
     render_expansions(text, report);
     let _ = writeln!(
@@ -1072,6 +1118,51 @@ mod tests {
         assert!(text.contains("Brasa"));
         assert!(text.contains("3/4  75.0%     2  50.0%"), "{text}");
         assert!(text.contains("nível 8"));
+    }
+
+    #[test]
+    fn each_fusion_counts_a_run_once_when_it_arrives_and_when_it_is_played() {
+        let legion = CardId::MartyrLegion;
+        let mut runs = sample();
+        runs[0].offered = vec![legion, legion];
+        runs[0].played = vec![legion];
+        runs[1].offered = vec![legion];
+        runs[1].played = vec![legion];
+        runs[2].offered = vec![legion];
+        let report = aggregate(Policy::Greedy, &runs);
+        let fusions: Vec<Fusion> = report.fusions.iter().map(|tally| tally.fusion).collect();
+        assert_eq!(fusions, Fusion::ALL);
+        assert_eq!(
+            report.fusions[0],
+            FusionTally {
+                fusion: Fusion::MartyrLegion,
+                arrived: 3,
+                played: 2,
+                victories: 1,
+            }
+        );
+        assert!(report.fusions[1..].iter().all(|tally| (
+            tally.arrived,
+            tally.played,
+            tally.victories
+        ) == (0, 0, 0)));
+        let text = render("Bot", &[report]);
+        assert!(text.contains("Legião dos Mártires"), "{text}");
+        assert!(text.contains("3     2  50.0%  50.0%"), "{text}");
+    }
+
+    #[test]
+    fn the_purchases_follow_the_list_of_works() {
+        let report = aggregate(Policy::Greedy, &sample());
+        let works: Vec<Work> = report
+            .purchases
+            .iter()
+            .filter_map(|tally| match tally.purchase {
+                Purchase::Work(work) => Some(work),
+                Purchase::Level | Purchase::Reroll => None,
+            })
+            .collect();
+        assert_eq!(works, Work::ALL);
     }
 
     #[test]

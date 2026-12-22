@@ -8,13 +8,17 @@
 
 **Área de código:** board, units (vida ao entrar em campo)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A camada dos multiplicadores tem dano e vida; a vida multiplica depois da soma, como o dano, e sem fonte vale 1
-- [ ] Esquadrão, Torre e Ficha leem os multiplicadores da mesma função, que recebe o estado da run de que as fontes precisam
-- [ ] Acrescentar uma fonte que não é Melhoria pede uma mudança só nessa função, e o bônus das Torres é recalculado quando a fonte muda, mesmo sem mudar o Tabuleiro
-- [ ] A tropa entra em campo com a vida cheia já multiplicada, aplicada uma vez só, e quem volta à vida mantém o mesmo máximo
-- [ ] A Grande obra continua sem ampliar multiplicadores
-- [ ] A Ficha sabe mostrar um multiplicador de vida ao lado do de dano, na mesma cor e com a origem
-- [ ] Testes puros da conta de vida; cenário no `Sim` com o Arsenal igual a antes; nenhum teste atual muda de número
-- [ ] Nenhuma mudança no GDD: não há regra nova
+- [x] A camada dos multiplicadores tem dano e vida; a vida multiplica depois da soma, como o dano, e sem fonte vale 1
+- [x] Esquadrão, Torre e Ficha leem os multiplicadores da mesma função, que recebe o estado da run de que as fontes precisam
+- [x] Acrescentar uma fonte que não é Melhoria pede uma mudança só nessa função, e o bônus das Torres é recalculado quando a fonte muda, mesmo sem mudar o Tabuleiro
+- [x] A tropa entra em campo com a vida cheia já multiplicada, aplicada uma vez só, e quem volta à vida mantém o mesmo máximo
+- [x] A Grande obra continua sem ampliar multiplicadores
+- [x] A Ficha sabe mostrar um multiplicador de vida ao lado do de dano, na mesma cor e com a origem
+- [x] Testes puros da conta de vida; cenário no `Sim` com o Arsenal igual a antes; nenhum teste atual muda de número
+- [x] Nenhuma mudança no GDD: não há regra nova
+
+## Notas
+
+- As fontes saem todas de `multiplier_sources`, em `src/board/multipliers.rs`; o estado da run que elas leem entra por `RunSources`.

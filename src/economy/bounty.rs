@@ -100,7 +100,6 @@ pub struct KillGold<'w, 's> {
     balance: Res<'w, Balance>,
     reinforcements: Query<'w, 's, (), With<Reinforcement>>,
     board: Res<'w, Board>,
-    balance: Res<'w, Balance>,
     dust: ResMut<'w, VeinDust>,
 }
 
