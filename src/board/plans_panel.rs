@@ -300,32 +300,28 @@ const DEMO_FRAME: u32 = 30;
 pub fn demo_board() -> Board {
     use crate::board::influence::UpgradeKind;
     use crate::board::{Construction, ConstructionKind, Lot};
-    use ConstructionKind::{Archery, Barracks, Lancery, Market, Monastery, Tower};
+    use ConstructionKind::{Archery, Barracks, Lancery, Monastery, Tower};
     let mut board = Board::new(MAX_SIZE);
-    let columns = [
-        [Tower, Lancery, Archery, Monastery, Market],
-        [Barracks, Barracks, Barracks, Tower, Archery],
+    let pieces = [
+        ((2, 4), Archery),
+        ((3, 4), Archery),
+        ((4, 4), Archery),
+        ((1, 3), Tower),
+        ((2, 3), Monastery),
+        ((3, 3), Barracks),
+        ((1, 2), Barracks),
+        ((2, 2), Lancery),
+        ((4, 2), Tower),
+        ((0, 1), Barracks),
+        ((1, 1), Archery),
+        ((2, 1), Barracks),
+        ((3, 1), Monastery),
+        ((1, 0), Barracks),
     ];
-    for (y, row) in (0..).zip(columns) {
-        for (x, kind) in (0..).zip(row) {
-            board.place(Lot::new(x, y), Construction::at_level(kind, 2));
-        }
-    }
-    let upper = [
-        ((0, 2), Barracks),
-        ((2, 2), Tower),
-        ((1, 3), Archery),
-        ((3, 3), Lancery),
-        ((4, 2), Lancery),
-        ((3, 1), Lancery),
-        ((2, 4), Market),
-        ((2, 3), Lancery),
-        ((3, 2), Archery),
-    ];
-    for ((x, y), kind) in upper {
+    for ((x, y), kind) in pieces {
         board.place(Lot::new(x, y), Construction::at_level(kind, 2));
     }
-    board.place_upgrade(Lot::new(1, 2), UpgradeKind::Forge);
+    board.place_upgrade(Lot::new(3, 2), UpgradeKind::Forge);
     board
 }
 
