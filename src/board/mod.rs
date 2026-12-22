@@ -43,6 +43,7 @@ pub mod plans_panel;
 pub mod raising;
 pub mod refinement_view;
 pub mod refinements;
+pub mod seniority;
 pub mod sheet;
 pub mod sheet_view;
 pub mod specialization_view;
@@ -233,13 +234,26 @@ pub enum LotContent {
     Upgrade(PlacedUpgrade),
 }
 
-#[derive(Resource, Clone, Debug, PartialEq, Eq)]
+#[derive(Resource, Clone, Debug)]
 pub struct Board {
     size: UVec2,
     lots: Vec<Option<LotContent>>,
     plan_levels: PlanLevels,
     terrains: Terrains,
+    build_order: Vec<u32>,
+    next_in_order: u32,
 }
+
+impl PartialEq for Board {
+    fn eq(&self, other: &Self) -> bool {
+        self.size == other.size
+            && self.lots == other.lots
+            && self.plan_levels == other.plan_levels
+            && self.terrains == other.terrains
+    }
+}
+
+impl Eq for Board {}
 
 impl Default for Board {
     fn default() -> Self {
@@ -254,6 +268,8 @@ impl Board {
             lots: vec![None; (size.x * size.y) as usize],
             plan_levels: PlanLevels::default(),
             terrains: Terrains::new(),
+            build_order: vec![0; (size.x * size.y) as usize],
+            next_in_order: 0,
         }
     }
 
@@ -400,8 +416,20 @@ impl Board {
         let Some(i) = self.index(lot) else {
             return false;
         };
+        let already_built = self
+            .construction(lot)
+            .is_some_and(|standing| standing.kind == construction.kind);
+        if !already_built {
+            self.build_order[i] = self.next_in_order;
+            self.next_in_order += 1;
+        }
         self.lots[i] = Some(LotContent::Construction(construction));
         true
+    }
+
+    pub fn build_order(&self, lot: Lot) -> Option<u32> {
+        self.construction(lot)?;
+        self.index(lot).map(|i| self.build_order[i])
     }
 
     pub fn swap(&mut self, from: Lot, to: Lot) -> bool {
@@ -409,6 +437,7 @@ impl Board {
             return false;
         };
         self.lots.swap(a, b);
+        self.build_order.swap(a, b);
         true
     }
 
@@ -437,11 +466,13 @@ impl Board {
         let mut grown = Self {
             plan_levels: self.plan_levels,
             terrains: self.terrains.clone(),
+            next_in_order: self.next_in_order,
             ..Self::new(size)
         };
         for lot in self.lots() {
-            if let (Some(i), content) = (grown.index(lot), self.content(lot)) {
-                grown.lots[i] = content;
+            if let (Some(old), Some(new)) = (self.index(lot), grown.index(lot)) {
+                grown.lots[new] = self.lots[old];
+                grown.build_order[new] = self.build_order[old];
             }
         }
         *self = grown;
