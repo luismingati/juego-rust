@@ -51,7 +51,7 @@ use crate::ui::kit::{
     centered_text, hint_plate, icon, kit_button, set_button_enabled, set_display, set_text,
     skin_image, text,
 };
-use crate::ui::play_choice_view::PlayChoice;
+use crate::ui::play_choice_view::{ChoiceMatter, PlayChoice};
 use crate::ui::pointer::{
     BlocksWorldPointer, FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world,
 };
@@ -1616,7 +1616,7 @@ fn press_card(
                     || needs_discard(card.id, &state.cards.collection, &state.balance.cards)
             });
             if opens_choice {
-                choice.0 = Some(source);
+                choice.0 = Some(ChoiceMatter::Play(source));
             } else {
                 orders.play(source, None);
             }

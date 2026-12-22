@@ -10,14 +10,19 @@
 
 **Área de código:** cards, board
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Com os Ingredientes reunidos, a carta vem como carta a mais na Mão seguinte, com o preço e as regras das outras Lendárias, e jogá-la transforma o Lote; cenário no `Sim`
-- [ ] Dica, revelação, tom roxo, fita com o nome e chave no Perfil funcionam para ela; a dica cobre todos os Ingredientes que são carta
-- [ ] O multiplicador é 1 + 0,1 por Demolição que conta, sem teto, e vale para tropas e Torres na Cruz; o bônus normal da Forja continua na soma
-- [ ] As Demolições feitas antes da Fusão contam, inclusive as de antes do Decreto; demolir algo jogado no mesmo dia não conta
-- [ ] A Grande obra amplia só o bônus da Forja; o Espelho copia a transformação inteira; onde a Melhoria conta duas vezes, o multiplicador entra duas vezes, como o Arsenal
-- [ ] Mover a Forja das ruínas leva o efeito; demoli-la acaba com ele, e ela não volta na run
-- [ ] A Ficha mostra o multiplicador atual, o número de Demolições e a origem; a Ficha da própria Melhoria diz quanto ela multiplica hoje
-- [ ] Cenários no `Sim`: dez Demolições, parte antes e parte depois da Fusão, dobram o dano de uma tropa e de uma Torre na Cruz; uma construção fora da Cruz não muda
-- [ ] GDD: a linha na tabela de Fusões e as regras dela na forma definitiva
+- [x] Com os Ingredientes reunidos, a carta vem como carta a mais na Mão seguinte, com o preço e as regras das outras Lendárias, e jogá-la transforma o Lote; cenário no `Sim`
+- [x] Dica, revelação, tom roxo, fita com o nome e chave no Perfil funcionam para ela; a dica cobre todos os Ingredientes que são carta
+- [x] O multiplicador é 1 + 0,1 por Demolição que conta, sem teto, e vale para tropas e Torres na Cruz; o bônus normal da Forja continua na soma
+- [x] As Demolições feitas antes da Fusão contam, inclusive as de antes do Decreto; demolir algo jogado no mesmo dia não conta
+- [x] A Grande obra amplia só o bônus da Forja; o Espelho copia a transformação inteira; onde a Melhoria conta duas vezes, o multiplicador entra duas vezes, como o Arsenal
+- [x] Mover a Forja das ruínas leva o efeito; demoli-la acaba com ele, e ela não volta na run
+- [x] A Ficha mostra o multiplicador atual, o número de Demolições e a origem; a Ficha da própria Melhoria diz quanto ela multiplica hoje
+- [x] Cenários no `Sim`: dez Demolições, parte antes e parte depois da Fusão, dobram o dano de uma tropa e de uma Torre na Cruz; uma construção fora da Cruz não muda
+- [x] GDD: a linha na tabela de Fusões e as regras dela na forma definitiva (vai no fechamento da etapa, num commit só de documentos)
+
+## Notas
+
+- A Ficha da construção mostra a origem e as Demolições entre parênteses; a Ficha da própria Melhoria ganha a linha "Multiplicador de dano hoje".
+- A carta entra no catálogo antes da Irmandade de armas, para seguir a ordem da tabela do GDD.

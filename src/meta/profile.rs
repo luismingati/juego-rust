@@ -299,6 +299,7 @@ mod tests {
     use crate::buildings::{Building, BuildingKind};
     use crate::cards::fusions::Fusion;
     use crate::core::sim::Sim;
+    use crate::meta::codex::codex_count;
     use crate::units::combat::Health;
 
     fn veteran() -> Profile {
@@ -446,6 +447,26 @@ mod tests {
         assert_eq!(profile.discovered_fusions, discovered);
         assert!(serialize(&profile).contains(line.trim_end()));
         assert_eq!(parse(&serialize(&profile)), profile);
+    }
+
+    #[test]
+    fn a_profile_of_twelve_fusions_keeps_them_beside_the_newcomers() {
+        let old = "version=1\ndiscovered_fusions=storm_eye,martyr_legion\n";
+        let mut profile = parse(old);
+        assert_eq!(codex_count(&profile), "2/17");
+        profile.discover(Fusion::Renegades);
+        profile.discover(Fusion::BrothersInArms);
+        let read = parse(&serialize(&profile));
+        assert_eq!(
+            read.discovered_fusions,
+            [
+                Fusion::StormEye,
+                Fusion::MartyrLegion,
+                Fusion::Renegades,
+                Fusion::BrothersInArms,
+            ]
+        );
+        assert_eq!(codex_count(&read), "4/17");
     }
 
     #[test]

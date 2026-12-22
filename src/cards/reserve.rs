@@ -8,7 +8,7 @@ use crate::cards::gates::CardOrders;
 use crate::cards::hand::{Hand, Kingdoms, reroll_hand};
 use crate::cards::powers::replace_power;
 use crate::cards::run_rules::Checkout;
-use crate::cards::seals::Card;
+use crate::cards::seals::{Card, Seal};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
@@ -65,6 +65,12 @@ impl Reserve {
 
     pub fn open_space(&mut self) {
         self.spaces.push(None);
+    }
+
+    pub fn reseal(&mut self, space: usize, seal: Seal) {
+        if let Some(Some(held)) = self.spaces.get_mut(space) {
+            held.seal = Some(seal);
+        }
     }
 
     fn clear(&mut self, space: usize) {
