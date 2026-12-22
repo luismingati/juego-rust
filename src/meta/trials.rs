@@ -146,6 +146,10 @@ impl TrialMarks {
     }
 }
 
+pub fn blow_limit(trial: Option<Trial>, gold: u32, balance: &TrialBalance) -> Option<u32> {
+    (trial == Some(Trial::GoldWeight)).then(|| gold.max(balance.gold_weight_minimum))
+}
+
 pub fn trials_are_open(profile: &Profile) -> bool {
     profile.victories > 0
 }

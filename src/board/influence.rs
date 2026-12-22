@@ -11,6 +11,7 @@ use crate::cards::fusions::Fusion;
 use crate::core::balance::{Balance, CombatStats, TowerStats};
 use crate::economy::bounty::KillGold;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::WaveEnemy;
 use crate::rounds::traits::WaveTraits;
 use crate::units::combat::{Health, despawn_dead};
@@ -560,6 +561,7 @@ fn boost_board_buildings(
     board: Res<Board>,
     run: RunState,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     built: Query<(Entity, &BoardBuilding), Added<BoardBuilding>>,
     standing: Query<(Entity, &BoardBuilding)>,
 ) {
@@ -568,7 +570,11 @@ fn boost_board_buildings(
         false => built.iter().collect(),
     };
     for (entity, building) in buildings {
-        let boost = fielded_boost(&board, building.lot, run.sources(), &balance);
+        let boost = fielded_boost(&board, building.lot, run.sources(), &balance).plus(
+            loadout
+                .rule()
+                .construction_boost(building.construction.kind, &balance.lineages),
+        );
         match boost.is_empty() {
             true => commands.entity(entity).remove::<UpgradeBoost>(),
             false => commands.entity(entity).insert(boost),

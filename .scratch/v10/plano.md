@@ -9,6 +9,7 @@
 - Dois tickets com a mesma "Área de código" podem andar juntos, mas o segundo a terminar junta o trabalho do primeiro antes de entregar. A linha "Encaixe" de cada ticket diz o que esperar.
 - O GDD, o glossário e a lista de demos do `CLAUDE.md` mudam em quase todos os tickets. Conflito ali é só de texto: ficam as duas partes.
 - O projeto pede Rust 1.97.1 (`cargo +1.97.1`).
+- A medição grande da dificuldade é uma só, na etapa 9, com tudo pronto. Os tickets de medição das etapas 1 a 8 fazem uma conferência curta com o bot.
 
 ## Repetições resolvidas
 
@@ -184,9 +185,9 @@
 - [9/08 Relatório final, outras seeds e Brasões I a V](etapa-9/issues/08-relatorio-final-e-brasoes.md)
 - [9/09 Documentação e versão da v10](etapa-9/issues/09-documentacao-e-versao.md)
 
-## Decisões dos agentes que ninguém confirmou
+## Decisões dos agentes, confirmadas pelo Luis
 
-Estão escritas nos tickets e valem até o Luis dizer o contrário.
+Estão escritas nos tickets.
 
 - **Etapa 1**: preço arredonda para cima e devolução para baixo; Poder repetido segue a regra de subir nível; Decreto ou Poder Efêmero que some não conta como Demolição; o Mercado Gêmeo dobra só a renda diária; a Bastilha Gêmea solta duas flechas por inimigo; a Força extra também multiplica a regeneração; a Pira Gêmea com um só alvo demole esse; a cobrança da Arrendada não reduz a Façanha.
 - **Etapa 2**: a fração de ouro do Veio acumula por construção; o Pátio dobra o bônus da Arena, não os abates; a Grande obra não aumenta o Bosque; o botão "Plantas do reino" só aparece no Planejamento.
@@ -194,11 +195,10 @@ Estão escritas nos tickets e valem até o Luis dizer o contrário.
 - **Etapa 4**: "por 3 rodadas" conta o dia da Audiência; o Pacto da Bruxa só cabe se o castelo sobreviver; o Poder do Desertor, com espaços cheios, só reforça um que o jogador já tem; o Mestre de obras aceita Alojamento só no nível 1; o primeiro Pacto do Arauto não aparece com Onda Miserável; só uma Facção em Paz por vez.
 - **Etapa 5**: o Jejum vale também para os inimigos; o Torreão atira em Torres mudas; no Um de cada, a cura do Monastério repetido não cai, e Mercados e Alojamentos repetidos não o ativam; guardar na Reserva é livre em Portões fechados; o Alojamento de nível 3 não entra na Arca.
 - **Etapa 6**: prêmio em dobro que não cabe vira ouro; Olhos vendados mantém a Força extra e os Traços permanentes à mostra; Primogênitos usa o nível pago; o quinto da Onda arredonda para cima.
-- **Etapa 7**: Gêmea ou Pátio na Forja das ruínas faz o multiplicador entrar duas vezes.
+- **Etapa 7**: Gêmea ou Pátio na Forja das ruínas faz o multiplicador entrar duas vezes; Ameias e Armaria não valem para os convertidos, como as Melhorias.
 - **Etapa 8**: Muralha viva e Olho de águia são Raras de 60, Mesada e Procissão são Incomuns de 35; o Olho de águia chega a +50% de dano; a Mesada entra no preço entre o Selo e a Inflação; Sem lei apaga o Selo Real no Conselho; o Peso do ouro limita também a morte instantânea; a Égide da Fé não serve de Ingrediente; no Reino de vidro, Muralhas reforçadas só aumenta a vida máxima.
 - **Etapa 9**: cada Selo também é medido em 200 runs forçadas; se o FPS cair, o teto desce de 50 em 50, até 100.
 
 ## Perguntas em aberto
 
-- Ameias e Armaria valem para os convertidos? Sugestão: não, como as Melhorias.
 - Se a mediana da duração ficar abaixo de 15 minutos, ou o FPS falhar com 100 tropas, a decisão volta para o Luis.

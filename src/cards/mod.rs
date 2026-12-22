@@ -10,12 +10,14 @@ use crate::cards::fusions::{Fusion, Ingredient, transformable_lots};
 use crate::cards::seals::{Card, Landing, passed_seal, sealed_price};
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
+use crate::units::Faction;
 
 pub mod archetypes;
 pub mod catalog;
 pub mod decree_choice;
 pub mod decrees;
 pub mod effects;
+pub mod faction;
 pub mod fusions;
 pub mod growth;
 pub mod hand;
@@ -38,6 +40,7 @@ impl Plugin for CardsPlugin {
             decrees::DecreesPlugin,
             decree_choice::DecreeChoicePlugin,
             fusions::FusionsPlugin,
+            faction::FactionCardsPlugin,
         ));
     }
 }
@@ -93,6 +96,7 @@ pub enum CardId {
     GreatWork,
     WarChronicle,
     RoyalBank,
+    Pension,
     MartyrLegion,
     EternalRain,
     IronFortress,
@@ -108,7 +112,7 @@ pub enum CardId {
 }
 
 impl CardId {
-    pub const COUNT: usize = 59;
+    pub const COUNT: usize = 60;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -261,12 +265,20 @@ pub struct CardDef {
     pub text: &'static str,
     pub values: EffectValues,
     pub archetype: Option<Archetype>,
+    pub faction: Option<Faction>,
 }
 
 impl CardDef {
     pub const fn marked(self, archetype: Archetype) -> Self {
         Self {
             archetype: Some(archetype),
+            ..self
+        }
+    }
+
+    pub const fn of_faction(self, faction: Faction) -> Self {
+        Self {
+            faction: Some(faction),
             ..self
         }
     }
@@ -666,6 +678,7 @@ pub fn card_weight(card: CardId, board: &Board, owned: Archetypes, balance: &Car
 pub fn dealable_cards(kingdom: &Kingdom) -> Vec<CardId> {
     catalog()
         .iter()
+        .filter(|def| def.faction.is_none())
         .map(|def| def.id)
         .filter(|id| playable_somewhere(*id, kingdom).is_ok())
         .collect()
@@ -830,7 +843,7 @@ mod tests {
 
     #[test]
     fn catalog_has_the_constructions_powers_boons_and_decrees() {
-        let common = |d: &&CardDef| d.rarity != Rarity::Legendary;
+        let common = |d: &&CardDef| d.faction.is_none() && d.rarity != Rarity::Legendary;
         let count = |t| {
             catalog()
                 .iter()

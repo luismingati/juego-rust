@@ -39,6 +39,7 @@ pub struct RoundGold {
     pub from_kills: u32,
     pub interest: u32,
     pub reward: u32,
+    pub pension: u32,
     pub interest_capped: bool,
 }
 
@@ -48,9 +49,15 @@ impl RoundGold {
     }
 
     pub fn settled(&self) -> u32 {
-        [self.income, self.market, self.interest, self.reward]
-            .into_iter()
-            .fold(0, u32::saturating_add)
+        [
+            self.income,
+            self.market,
+            self.interest,
+            self.reward,
+            self.pension,
+        ]
+        .into_iter()
+        .fold(0, u32::saturating_add)
     }
 }
 
