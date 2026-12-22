@@ -19,7 +19,7 @@
 - [x] Construções que não aproveitam o Terreno não ganham nada nem mostram linha de efeito recebido na Ficha; as que aproveitam citam "Bosque" ou "Veio de ouro" como origem
 - [x] Cenários no `Sim`: um arqueiro e uma Torre no Bosque acertam um inimigo fora do alcance normal; dois abates de 1 de ouro no Veio pagam 3; o Veio paga nada com a Onda Miserável; o Mercado no Veio rende mais; mover a construção tira o bônus
 - [x] Testes puros da fração guardada e do arredondamento
-- [ ] GDD: Bosque e Veio passam para a forma definitiva, com a regra da fração _(documentos: feitos de uma vez no fim da etapa)_
+- [x] GDD: Bosque e Veio passam para a forma definitiva, com a regra da fração
 
 ## Notas
 

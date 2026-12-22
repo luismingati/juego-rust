@@ -21,4 +21,4 @@
 - [x] O bot, em todas as políticas, usa a carta na Planta formada com mais Lotes; no empate, na primeira pela ordem Fileira, Praça, Guarnição, Pátio
 - [x] Cenários no `Sim`: a carta sobe a Fileira, e o dano da Batalha seguinte cresce; com o desenho desfeito e refeito, o nível continua; duas cartas somam; a run nova volta a zero; a carta não sai na Mão sem Planta formada
 - [x] Testes que fixam o total de cartas e o teste de política do bot atualizados
-- [ ] GDD: a carta entra na tabela definitiva de Dádivas, e a regra do nível, junto das Plantas _(documentos: feitos de uma vez no fim da etapa)_
+- [x] GDD: a carta entra na tabela definitiva de Dádivas, e a regra do nível, junto das Plantas
