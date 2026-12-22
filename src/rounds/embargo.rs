@@ -8,7 +8,7 @@ use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
-use crate::rounds::calendar::{BossHistory, calendar};
+use crate::rounds::calendar::{BossHistory, CalendarDay, calendar};
 use crate::rounds::enemy_choice::deliver_reward;
 use crate::rounds::fasting::can_heal;
 use crate::rounds::waves::{WaveBalance, WaveKind};
@@ -22,6 +22,12 @@ impl Plugin for EmbargoPlugin {
             .add_systems(
                 OnEnter(RunPhase::Planning),
                 announce_embargo.after(deliver_reward),
+            )
+            .add_systems(
+                Update,
+                follow_the_calendar
+                    .run_if(in_state(RunPhase::Planning))
+                    .run_if(resource_changed::<RoundState>),
             )
             .add_systems(OnExit(RunPhase::Battle), lift_embargo);
     }
@@ -180,28 +186,34 @@ impl Embargoes {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MarkedDay {
     pub day: u32,
+    pub position: u32,
     pub notice_rounds: u32,
 }
 
 impl MarkedDay {
-    pub fn is_announced_on(self, round: u32) -> bool {
-        self.day - round <= self.notice_rounds
+    pub fn is_announced_on(self, today: impl Into<CalendarDay>) -> bool {
+        self.position - today.into().position <= self.notice_rounds
     }
 }
 
 pub fn next_marked_day(
-    round: u32,
+    today: impl Into<CalendarDay>,
     bosses: &BossHistory,
     balance: &WaveBalance,
 ) -> Option<MarkedDay> {
-    let horizon = round + balance.boss_interval + balance.boss_rest_rounds;
-    (round..=horizon).find_map(|day| {
-        let notice_rounds = match calendar(day, bosses, balance).kind {
+    let today = today.into();
+    let horizon = today.position + balance.boss_interval + balance.boss_rest_rounds;
+    (today.position..=horizon).find_map(|position| {
+        let notice_rounds = match calendar(position, bosses, balance).kind {
             WaveKind::Elite => balance.elite_notice_rounds,
             WaveKind::Boss if bosses.won() => balance.boss_notice_rounds,
             _ => return None,
         };
-        Some(MarkedDay { day, notice_rounds })
+        Some(MarkedDay {
+            day: today.round_of(position),
+            position,
+            notice_rounds,
+        })
     })
 }
 
@@ -242,11 +254,11 @@ fn announce_embargo(
     mut embargoes: ResMut<Embargoes>,
     mut rng: ResMut<GameRng>,
 ) {
-    let Some(marked) = next_marked_day(round.round, &bosses, &balance.waves) else {
+    let Some(marked) = next_marked_day(round.today(), &bosses, &balance.waves) else {
         return;
     };
     embargoes.reschedule(marked.day);
-    if embargoes.notice.is_some() || !marked.is_announced_on(round.round) {
+    if embargoes.notice.is_some() || !marked.is_announced_on(round.today()) {
         return;
     }
     let possible = possible_embargoes(&Kingdom {
@@ -261,6 +273,17 @@ fn announce_embargo(
             embargo,
             day: marked.day,
         });
+}
+
+fn follow_the_calendar(
+    balance: Res<Balance>,
+    round: Res<RoundState>,
+    bosses: Res<BossHistory>,
+    mut embargoes: ResMut<Embargoes>,
+) {
+    if let Some(marked) = next_marked_day(round.today(), &bosses, &balance.waves) {
+        embargoes.reschedule(marked.day);
+    }
 }
 
 fn lift_embargo(round: Res<RoundState>, mut embargoes: ResMut<Embargoes>) {
@@ -323,6 +346,25 @@ mod tests {
         let day = next_marked_day(4, &BossHistory::default(), &moved).unwrap();
         assert_eq!(day.day, 7);
         assert!(day.is_announced_on(4) && !day.is_announced_on(3));
+    }
+
+    #[test]
+    fn a_late_calendar_moves_the_day_and_the_notice() {
+        let bosses = BossHistory::default();
+        let day = |round, position, postponed| CalendarDay {
+            round,
+            position,
+            postponed,
+        };
+        let marked = |today| next_marked_day(today, &bosses, &waves()).unwrap();
+        for days in 1..=2 {
+            let today = day(4, 4, days);
+            assert_eq!(marked(today).day, 5 + days);
+            assert!(marked(today).is_announced_on(today));
+            let early = day(2 + days, 2, 0);
+            assert_eq!(marked(early).day, 5 + days);
+            assert!(!marked(early).is_announced_on(early));
+        }
     }
 
     fn possible(board: &Board, powers: &[CardId]) -> Vec<Embargo> {
@@ -443,6 +485,7 @@ mod tests {
 
     mod run {
         use super::*;
+        use crate::board::demolition::Demolish;
         use crate::board::raising::RaiseConstruction;
         use crate::cards::decrees::Decree;
         use crate::cards::hand::{Hand, PlayCard, RerollHand};
@@ -484,6 +527,41 @@ mod tests {
             assert_eq!(notice(&sim), None);
             next_planning(&mut sim);
             assert_eq!(notice(&sim), None);
+        }
+
+        #[test]
+        fn postponing_after_the_notice_keeps_the_embargo_and_moves_its_day() {
+            for days in 1..=2 {
+                let mut sim = planning_on(8);
+                let announced = notice(&sim).expect("o aviso do dia 8");
+                sim.world_mut().resource_mut::<RoundState>().postpone(days);
+                sim.step();
+                let moved = EmbargoNotice {
+                    day: 10 + days,
+                    ..announced
+                };
+                assert_eq!(notice(&sim), Some(moved), "{days} dias");
+                for _ in 8..10 + days {
+                    *sim.world_mut().resource_mut::<Board>() = Board::starting();
+                    pass_the_day(&mut sim);
+                    assert_eq!(notice(&sim), Some(moved));
+                }
+                let plan = sim.resource::<WaveSchedule>().plan.unwrap();
+                assert_eq!(plan.calendar.kind, WaveKind::Elite);
+                start_battle(&mut sim);
+                win_battle(&mut sim);
+                assert_eq!(notice(&sim), None);
+            }
+        }
+
+        #[test]
+        fn postponing_before_the_notice_delays_it_too() {
+            let mut sim = planning_on(7);
+            sim.world_mut().resource_mut::<RoundState>().postpone(1);
+            pass_the_day(&mut sim);
+            assert_eq!(notice(&sim), None);
+            pass_the_day(&mut sim);
+            assert_eq!(notice(&sim).map(|notice| notice.day), Some(11));
         }
 
         #[test]
@@ -661,6 +739,26 @@ mod tests {
             let board = sim.resource::<Board>();
             assert!(lots.iter().all(|lot| board.construction(*lot).is_some()));
             assert_eq!(gold(&sim), GOLD);
+        }
+
+        #[test]
+        fn closed_gates_refuse_the_pyre_but_not_the_demolition_of_the_panel() {
+            let mut sim = closed_day(&[CardId::Pyre], Some(CardId::Pyre));
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .place(EMPTY, Construction::new(ConstructionKind::Market));
+            let lot = Some(EMPTY);
+            send(
+                &mut sim,
+                PlayCard {
+                    slot_in_hand: 0,
+                    lot,
+                },
+            );
+            send(&mut sim, PlayReserved { space: 0, lot });
+            assert!(sim.resource::<Board>().construction(EMPTY).is_some());
+            send(&mut sim, Demolish { lot: EMPTY });
+            assert!(sim.resource::<Board>().construction(EMPTY).is_none());
         }
 
         #[test]
