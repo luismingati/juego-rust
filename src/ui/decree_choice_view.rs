@@ -5,8 +5,8 @@ use crate::cards::decrees::Decree;
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PendingDecision;
 use crate::ui::choice_view::{
-    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
-    PendingChoice, offer_choice,
+    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceReveal, ChoiceScreenSet, PendingChoice,
+    offer_choice,
 };
 use crate::ui::decrees_view::decree_art;
 
@@ -77,7 +77,7 @@ fn offer_decrees(
     }
     offer_choice(
         &mut pending,
-        ChoiceOrigin::Decree,
+        PendingDecision::Decree,
         decree_offer(*phase.get(), &choice),
     );
 }
@@ -90,7 +90,7 @@ fn pick_decree(
 ) {
     let options = picks
         .read()
-        .filter_map(|pick| pick.option_of(ChoiceOrigin::Decree));
+        .filter_map(|pick| pick.option_of(PendingDecision::Decree));
     for option in options {
         if let Some(chosen) = picked_decree(*phase.get(), &choice, option) {
             choices.write(chosen);
@@ -130,7 +130,10 @@ mod tests {
         let offer = decree_offer(RunPhase::Planning, &pending()).expect("offer");
         assert_eq!(offer.ribbon, "Decreto");
         assert_eq!(offer.badge, "Grátis");
-        assert_eq!(offer.hint, "Escolha o Decreto antes de batalhar");
+        assert_eq!(
+            offer.hint,
+            "Escolha o Decreto: nada mais pode ser feito antes da resposta"
+        );
         let options: Vec<_> = offer
             .options
             .iter()

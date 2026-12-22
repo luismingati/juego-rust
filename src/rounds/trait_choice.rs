@@ -4,6 +4,7 @@ use crate::cards::decree_choice::offer_decree_choice;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::rounds::calendar::BossHistory;
+use crate::rounds::decisions::{PendingDecision, its_turn};
 use crate::rounds::enemy_choice::offer_factions;
 use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits, draw_traits};
 use crate::rounds::{RoundState, RunPhase, WaveSchedule};
@@ -21,7 +22,12 @@ impl Plugin for TraitChoicePlugin {
                     .after(offer_factions)
                     .after(offer_decree_choice),
             )
-            .add_systems(FixedUpdate, choose_trait.in_set(GameSet::Orders));
+            .add_systems(
+                FixedUpdate,
+                its_turn(PendingDecision::Trait)
+                    .pipe(choose_trait)
+                    .in_set(GameSet::Orders),
+            );
     }
 }
 
@@ -78,14 +84,13 @@ fn offer_traits(
 }
 
 fn choose_trait(
-    phase: Res<State<RunPhase>>,
+    In(its_turn): In<bool>,
     mut requests: MessageReader<ChooseTrait>,
     mut choice: ResMut<TraitChoice>,
     mut permanent: ResMut<PermanentTraits>,
     mut schedule: ResMut<WaveSchedule>,
 ) {
-    let planning = *phase.get() == RunPhase::Planning;
-    for request in requests.read().filter(|_| planning) {
+    for request in requests.read().filter(|_| its_turn) {
         let Some(chosen) = choice.option(request.option) else {
             continue;
         };
@@ -108,7 +113,7 @@ mod tests {
     use crate::cards::hand::{Hand, RerollHand};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
-    use crate::rounds::decisions::{PendingDecision, pending_decision};
+    use crate::rounds::decisions::pending_decision;
     use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
     use crate::rounds::reign::{EndReign, KeepReigning};
     use crate::rounds::waves::{WavePlan, wave_preview};

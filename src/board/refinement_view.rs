@@ -11,8 +11,8 @@ use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PendingDecision;
 use crate::ui::choice_view::{
-    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
-    PendingChoice, offer_choice,
+    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceReveal, ChoiceScreenSet, PendingChoice,
+    offer_choice,
 };
 use crate::ui::hand_view::CardArt;
 
@@ -95,7 +95,7 @@ fn offer_refinement(
     }
     offer_choice(
         &mut pending,
-        ChoiceOrigin::Refinement,
+        PendingDecision::Refinement,
         refinement_offer(*phase.get(), &board, &balance.board.refinements),
     );
 }
@@ -108,7 +108,7 @@ fn pick_refinement(
 ) {
     let options = picks
         .read()
-        .filter_map(|pick| pick.option_of(ChoiceOrigin::Refinement));
+        .filter_map(|pick| pick.option_of(PendingDecision::Refinement));
     for option in options {
         if let Some(choice) = picked_refinement(*phase.get(), &board, option) {
             choices.write(choice);

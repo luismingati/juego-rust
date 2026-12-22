@@ -8,13 +8,18 @@
 
 **Área de código:** rounds, ui, cards (escolha de Decreto), board (telas das escolhas), bot
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Uma lista única define a ordem (hoje: Traço permanente, Decreto, Aprimoramento, Especialização, Doutrina) e, para cada escolha, se trava qualquer ordem do Planejamento ou só o "Batalhar"
-- [ ] A tela, a dica da Mão, a recusa de ordens, o "Batalhar" e o bot leem essa lista; nenhum deles repete a ordem
-- [ ] Responder a uma escolha que não é a da vez é recusado, sem uma escolha precisar conhecer as outras
-- [ ] Com Traço ou Decreto pendente, a dica diz que nada mais pode ser feito antes da resposta; com uma escolha de construção, diz que só o "Batalhar" espera
-- [ ] Teste puro: com tudo pendente ao mesmo tempo, as escolhas saem uma a uma, na ordem fixa
-- [ ] Cenário no `Sim`: com Decreto e Aprimoramento pendentes, jogar carta é recusado até o Decreto; depois dele, jogar é aceito e só o "Batalhar" espera
-- [ ] Os testes atuais da escolha de Traço, de Decreto e das três da construção continuam passando
+- [x] Uma lista única define a ordem (hoje: Traço permanente, Decreto, Aprimoramento, Especialização, Doutrina) e, para cada escolha, se trava qualquer ordem do Planejamento ou só o "Batalhar"
+- [x] A tela, a dica da Mão, a recusa de ordens, o "Batalhar" e o bot leem essa lista; nenhum deles repete a ordem
+- [x] Responder a uma escolha que não é a da vez é recusado, sem uma escolha precisar conhecer as outras
+- [x] Com Traço ou Decreto pendente, a dica diz que nada mais pode ser feito antes da resposta; com uma escolha de construção, diz que só o "Batalhar" espera
+- [x] Teste puro: com tudo pendente ao mesmo tempo, as escolhas saem uma a uma, na ordem fixa
+- [x] Cenário no `Sim`: com Decreto e Aprimoramento pendentes, jogar carta é recusado até o Decreto; depois dele, jogar é aceito e só o "Batalhar" espera
+- [x] Os testes atuais da escolha de Traço, de Decreto e das três da construção continuam passando
 - [ ] GDD: a ordem e o que cada escolha trava, na parte que já existe no jogo, vão para a seção definitiva; as que faltam (Presságio, Audiência e Arca) continuam como planejadas
+
+## Notas
+
+- A lista é `PendingDecision::QUEUE`, em `src/rounds/decisions.rs`: cada item diz a escolha e o que ela segura (`Hold::Planning` ou `Hold::Battle`). Para incluir uma escolha: a variante, a linha na lista, o texto da dica e quem diz que ela está pendente. A regra liga o sistema que responde com `its_turn(PendingDecision::X).pipe(sistema)`.
+- O GDD entra na passada de documentos do fim da etapa.

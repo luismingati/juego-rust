@@ -12,6 +12,35 @@ pub struct BossHistory {
     pub survivor: Option<Health>,
     pub first_fall: Option<u32>,
     pub last_fall: Option<u32>,
+    pub last_fall_position: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CalendarDay {
+    pub round: u32,
+    pub position: u32,
+    pub postponed: u32,
+}
+
+impl From<u32> for CalendarDay {
+    fn from(round: u32) -> Self {
+        let round = round.max(1);
+        Self {
+            round,
+            position: round,
+            postponed: 0,
+        }
+    }
+}
+
+impl CalendarDay {
+    pub fn round_of(&self, position: u32) -> u32 {
+        if position > self.position {
+            self.round + self.postponed + position - self.position
+        } else {
+            self.round.saturating_sub(self.position - position)
+        }
+    }
 }
 
 impl BossHistory {
@@ -23,9 +52,15 @@ impl BossHistory {
         self.first_fall == Some(round)
     }
 
-    pub fn announce(&mut self, round: u32, balance: &WaveBalance, rng: &mut GameRng) {
-        let due = boss_due(round, self, balance);
-        let notice = round..=round + balance.boss_notice_rounds;
+    pub fn announce(
+        &mut self,
+        day: impl Into<CalendarDay>,
+        balance: &WaveBalance,
+        rng: &mut GameRng,
+    ) {
+        let position = day.into().position;
+        let due = boss_position(position, self, balance);
+        let notice = position..=position + balance.boss_notice_rounds;
         if self.current.is_none() && notice.contains(&due) {
             self.current = Some(draw_boss(self.previous, rng));
         }
@@ -35,60 +70,73 @@ impl BossHistory {
         self.last_fall == Some(round)
     }
 
-    pub fn record_fall(&mut self, round: u32) {
+    pub fn record_fall(&mut self, day: impl Into<CalendarDay>) {
+        let CalendarDay {
+            round, position, ..
+        } = day.into();
         self.previous = self.current.take().or(self.previous);
         self.survivor = None;
         self.first_fall.get_or_insert(round);
         self.last_fall = Some(round);
+        self.last_fall_position = Some(position);
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CalendarRound {
     pub round: u32,
+    pub position: u32,
     pub kind: WaveKind,
     pub boss_due: u32,
     pub boss: Option<Boss>,
     pub survivor: Option<Health>,
 }
 
-pub fn calendar(round: u32, bosses: &BossHistory, balance: &WaveBalance) -> CalendarRound {
-    let round = round.max(1);
-    let boss_due = boss_due(round, bosses, balance);
+pub fn calendar(
+    day: impl Into<CalendarDay>,
+    bosses: &BossHistory,
+    balance: &WaveBalance,
+) -> CalendarRound {
+    let day = day.into();
+    let position = day.position;
+    let boss_position = boss_position(position, bosses, balance);
     let kind = if bosses.survivor.is_some() {
         WaveKind::Rematch
-    } else if round == boss_due {
+    } else if position == boss_position {
         WaveKind::Boss
-    } else if is_breather(round, bosses, balance) {
+    } else if is_breather(position, bosses, balance) {
         WaveKind::Breather
-    } else if round < balance.boss_round && balance.elite_rounds.contains(&round) {
+    } else if position < balance.boss_round && balance.elite_rounds.contains(&position) {
         WaveKind::Elite
     } else {
         WaveKind::Normal
     };
     CalendarRound {
-        round,
+        round: day.round,
+        position,
         kind,
-        boss_due,
+        boss_due: day.round_of(boss_position),
         boss: bosses.current,
         survivor: bosses.survivor,
     }
 }
 
-fn boss_due(round: u32, bosses: &BossHistory, balance: &WaveBalance) -> u32 {
+fn boss_position(position: u32, bosses: &BossHistory, balance: &WaveBalance) -> u32 {
     if bosses.survivor.is_some() {
-        return round;
+        return position;
     }
-    match bosses.last_fall {
+    match bosses.last_fall_position {
         Some(fall) => (fall + balance.boss_rest_rounds).next_multiple_of(balance.boss_interval),
         None => balance.boss_round,
     }
 }
 
-fn is_breather(round: u32, bosses: &BossHistory, balance: &WaveBalance) -> bool {
-    let after_the_fall = bosses.last_fall.is_some_and(|fall| round == fall + 1);
-    let before_the_first_boss = round + 1 == balance.boss_round;
-    let scheduled = round < balance.boss_round && balance.breather_rounds.contains(&round);
+fn is_breather(position: u32, bosses: &BossHistory, balance: &WaveBalance) -> bool {
+    let after_the_fall = bosses
+        .last_fall_position
+        .is_some_and(|fall| position == fall + 1);
+    let before_the_first_boss = position + 1 == balance.boss_round;
+    let scheduled = position < balance.boss_round && balance.breather_rounds.contains(&position);
     after_the_fall || before_the_first_boss || scheduled
 }
 
@@ -150,6 +198,74 @@ mod tests {
             kinds(21..=25, fell_at(20)),
             [Breather, Normal, Normal, Normal, Boss]
         );
+    }
+
+    fn delayed(round: u32, delay: u32) -> CalendarDay {
+        CalendarDay {
+            round,
+            position: round - delay,
+            postponed: 0,
+        }
+    }
+
+    fn rounds_of(kind: WaveKind, delay: u32, last: u32) -> Vec<u32> {
+        let mut bosses = BossHistory::default();
+        let mut found = Vec::new();
+        for round in delay + 1..=last {
+            let day = delayed(round, delay);
+            let entry = calendar(day, &bosses, &balance());
+            if entry.kind == kind {
+                found.push(round);
+            }
+            if entry.kind == WaveKind::Boss {
+                assert_eq!(entry.boss_due, round);
+                bosses.record_fall(day);
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn a_late_calendar_pushes_every_special_day() {
+        for delay in 0..=2 {
+            let pushed = |rounds: &[u32]| rounds.iter().map(|r| r + delay).collect::<Vec<_>>();
+            assert_eq!(rounds_of(WaveKind::Elite, delay, 32), pushed(&[5, 10]));
+            assert_eq!(
+                rounds_of(WaveKind::Boss, delay, 30 + delay),
+                pushed(&[15, 20, 25, 30])
+            );
+            assert_eq!(
+                rounds_of(WaveKind::Breather, delay, 30 + delay),
+                pushed(&[6, 11, 14, 16, 21, 26])
+            );
+        }
+    }
+
+    #[test]
+    fn the_notice_of_a_late_calendar_names_the_real_day() {
+        let day = delayed(13, 1);
+        let mut bosses = BossHistory::default();
+        bosses.announce(delayed(12, 1), &balance(), &mut GameRng::seeded(1));
+        assert_eq!(bosses.current, None);
+        bosses.announce(day, &balance(), &mut GameRng::seeded(1));
+        assert!(bosses.current.is_some());
+        let entry = calendar(day, &bosses, &balance());
+        assert_eq!((entry.round, entry.position, entry.boss_due), (13, 12, 16));
+        let postponed = CalendarDay {
+            postponed: 1,
+            ..CalendarDay::from(13)
+        };
+        assert_eq!(calendar(postponed, &bosses, &balance()).boss_due, 16);
+        assert_eq!(postponed.round_of(13), 13);
+        assert_eq!(postponed.round_of(10), 10);
+    }
+
+    #[test]
+    fn a_fall_keeps_the_real_round_and_the_position() {
+        let mut bosses = BossHistory::default();
+        bosses.record_fall(delayed(16, 1));
+        assert!(bosses.just_won(16) && bosses.just_fell(16));
+        assert_eq!(bosses.last_fall_position, Some(15));
     }
 
     #[test]
