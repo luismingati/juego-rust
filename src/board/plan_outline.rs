@@ -263,7 +263,7 @@ fn played_changes(
     reserve: &Reserve,
     hovered: Option<Lot>,
 ) -> Option<PlanChanges> {
-    let card = selection.0?.card(hand, reserve)?;
+    let card = selection.0?.card(hand, reserve)?.id;
     let lot = hovered.filter(|lot| lot_refusal(card, Some(*lot), board).is_none())?;
     Some(foresee(board, |next| lay_card(next, card, lot)))
 }
