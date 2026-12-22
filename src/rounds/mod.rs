@@ -5,8 +5,10 @@ use crate::board::{Board, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::decrees::Decrees;
+use crate::cards::effects::PlayerCards;
 use crate::cards::growth::bank_income;
 use crate::cards::powers::UsePower;
+use crate::cards::seals::{Seal, sealed_in_play};
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
 use crate::core::grid::{Grid, tile_center};
@@ -450,6 +452,7 @@ pub fn begin_spoils(
     board: Res<Board>,
     choice: Res<EnemyChoice>,
     decrees: Res<Decrees>,
+    cards: Res<PlayerCards>,
     loadout: Res<RunLoadout>,
     mut round: ResMut<RoundState>,
     mut treasury: ResMut<Treasury>,
@@ -473,7 +476,11 @@ pub fn begin_spoils(
     round_gold.income = effects.fixed_income(income);
     round_gold.market = market_income(&board, &balance.board);
     round_gold.reward = choice.gold_reward_for(round.round);
+    let in_play = |seal| sealed_in_play(&board, &decrees, &cards.collection, seal);
+    round_gold.golden = in_play(Seal::Golden) * balance.cards.seals.golden_income;
     treasury.earn(round_gold.settled());
+    let fee = in_play(Seal::Leased) * balance.cards.seals.leased_fee;
+    round_gold.leased = treasury.pay_up_to(fee);
     round.spoils_left = rounds.spoils_secs;
 }
 

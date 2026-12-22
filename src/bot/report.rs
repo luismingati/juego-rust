@@ -5,6 +5,7 @@ use crate::board::doctrines::{APEX_LEVEL, DOCTRINE_LEVEL, Doctrine};
 use crate::bot::policy::Policy;
 use crate::buildings::works::Work;
 use crate::cards::CardId;
+use crate::cards::seals::{Card, Seal};
 use crate::rounds::bosses::Boss;
 use crate::units::combat::Health;
 
@@ -72,8 +73,8 @@ pub struct RunRecord {
     pub victory: Option<u32>,
     pub final_round: u32,
     pub rounds: Vec<RoundRecord>,
-    pub offered: Vec<CardId>,
-    pub played: Vec<CardId>,
+    pub offered: Vec<Card>,
+    pub played: Vec<Card>,
     pub purchases: Vec<Purchase>,
     pub doctrines: Vec<DoctrinePick>,
     pub milestones: [u32; MILESTONE_LEVELS.len()],
@@ -190,6 +191,15 @@ pub struct DoctrineTally {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SealTally {
+    pub seal: Seal,
+    pub offered: u32,
+    pub played: u32,
+    pub runs: u32,
+    pub victories: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MilestoneTally {
     pub level: u8,
     pub constructions: u32,
@@ -216,6 +226,7 @@ pub struct PolicyReport {
     pub purchases: Vec<PurchaseTally>,
     pub rounds: Vec<RoundAverage>,
     pub cards: Vec<CardRate>,
+    pub seals: Vec<SealTally>,
     pub doctrines: Vec<DoctrineTally>,
     pub milestones: Vec<MilestoneTally>,
 }
@@ -295,6 +306,7 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
             .collect(),
         rounds: round_averages(runs),
         cards: card_rates(runs),
+        seals: Seal::ALL.map(|seal| seal_tally(seal, runs)).to_vec(),
         doctrines: doctrine_tallies(runs),
         milestones: milestone_tallies(runs),
     }
@@ -405,6 +417,20 @@ fn victories_among<'a>(runs: impl Iterator<Item = &'a RunRecord>) -> (u32, u32) 
     })
 }
 
+fn seal_tally(seal: Seal, runs: &[RunRecord]) -> SealTally {
+    let sealed =
+        |cards: &[Card]| cards.iter().filter(|card| card.seal == Some(seal)).count() as u32;
+    let (played_runs, victories) =
+        victories_among(runs.iter().filter(|run| sealed(&run.played) > 0));
+    SealTally {
+        seal,
+        offered: runs.iter().map(|run| sealed(&run.offered)).sum(),
+        played: runs.iter().map(|run| sealed(&run.played)).sum(),
+        runs: played_runs,
+        victories,
+    }
+}
+
 fn doctrine_tallies(runs: &[RunRecord]) -> Vec<DoctrineTally> {
     let mut tallies: BTreeMap<Doctrine, DoctrineTally> = BTreeMap::new();
     let mut tally_of = |doctrine: Doctrine, picked: bool| {
@@ -483,10 +509,10 @@ fn card_rates(runs: &[RunRecord]) -> Vec<CardRate> {
     let mut rates: BTreeMap<CardId, CardRate> = BTreeMap::new();
     for run in runs {
         for card in &run.offered {
-            rate_of(&mut rates, *card).offered += 1;
+            rate_of(&mut rates, card.id).offered += 1;
         }
         for card in &run.played {
-            rate_of(&mut rates, *card).played += 1;
+            rate_of(&mut rates, card.id).played += 1;
         }
     }
     rates.into_values().collect()
@@ -633,6 +659,24 @@ fn render_doctrines(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn render_seals(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nSelos (jogada/oferecida, taxa de escolha, runs que jogaram, vitórias dessas runs):"
+    );
+    for tally in &report.seals {
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>12} {:>5.1}% {:>5} {:>5.1}%",
+            tally.seal.name(),
+            format!("{}/{}", tally.played, tally.offered),
+            ratio(tally.played, tally.offered) * 100.0,
+            tally.runs,
+            ratio(tally.victories, tally.runs) * 100.0
+        );
+    }
+}
+
 fn render_policy(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(text, "\n== {} ==", report.policy.name());
     let _ = writeln!(
@@ -690,6 +734,7 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
     render_purchases(text, report);
     render_milestones(text, report);
     render_doctrines(text, report);
+    render_seals(text, report);
     let _ = writeln!(
         text,
         "\nVida do castelo e ouro guardado ao Batalhar (rodada, runs, vida, vida %, ouro):"
@@ -755,17 +800,48 @@ mod tests {
         }
     }
 
+    fn plain(cards: &[CardId]) -> Vec<Card> {
+        cards.iter().map(|card| Card::from(*card)).collect()
+    }
+
+    #[test]
+    fn every_seal_has_a_line_with_its_picks_and_wins() {
+        let golden = Card::sealed(CardId::Tower, Seal::Golden);
+        let mut runs = sample();
+        runs[0].offered.extend([golden, golden]);
+        runs[0].played.push(golden);
+        runs[1].offered.push(golden);
+        runs[1].played.push(golden);
+        let report = aggregate(Policy::Greedy, &runs);
+        assert_eq!(report.seals.len(), Seal::ALL.len());
+        let tally = report.seals.iter().find(|tally| tally.seal == Seal::Golden);
+        assert_eq!(
+            tally,
+            Some(&SealTally {
+                seal: Seal::Golden,
+                offered: 3,
+                played: 2,
+                runs: 2,
+                victories: 1,
+            })
+        );
+        let text = render("teste", &[report]);
+        for seal in Seal::ALL {
+            assert!(text.contains(seal.name()));
+        }
+    }
+
     fn sample() -> Vec<RunRecord> {
         let mut winner = run(
             RunEnding::Fallen,
             vec![round(1, 200.0, 10), round(2, 100.0, 30)],
         );
         winner.victory = Some(1);
-        winner.offered = vec![CardId::Barracks, CardId::Tower, CardId::Barracks];
-        winner.played = vec![CardId::Barracks];
+        winner.offered = plain(&[CardId::Barracks, CardId::Tower, CardId::Barracks]);
+        winner.played = plain(&[CardId::Barracks]);
         let mut loser = run(RunEnding::Fallen, vec![round(1, 100.0, 20)]);
-        loser.offered = vec![CardId::Barracks, CardId::Forge];
-        loser.played = vec![CardId::Barracks, CardId::Forge];
+        loser.offered = plain(&[CardId::Barracks, CardId::Forge]);
+        loser.played = plain(&[CardId::Barracks, CardId::Forge]);
         let late = run(RunEnding::Fallen, vec![round(1, 0.0, 0), round(2, 50.0, 0)]);
         let mut stuck = run(RunEnding::Stalled, Vec::new());
         stuck.seed = 9;

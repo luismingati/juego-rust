@@ -8,7 +8,7 @@ use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, castle_wounded, deal_new_hand};
-use crate::cards::seals::Card;
+use crate::cards::seals::{Card, SealRoom, roll_seal};
 use crate::cards::{CardId, Kingdom, Rarity, card_def, dealable_cards};
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
@@ -247,7 +247,12 @@ pub fn fixed_option(
     }
 }
 
-pub fn with_rare_card(hand: &[Card], pool: &[CardId], rng: &mut GameRng) -> Vec<Card> {
+pub fn with_rare_card(
+    hand: &[Card],
+    pool: &[CardId],
+    seal: impl Fn(CardId, &mut GameRng) -> Card,
+    rng: &mut GameRng,
+) -> Vec<Card> {
     let is_rare = |card: CardId| card_def(card).rarity == Rarity::Rare;
     if hand.iter().any(|card| is_rare(card.id)) {
         return hand.to_vec();
@@ -260,7 +265,8 @@ pub fn with_rare_card(hand: &[Card], pool: &[CardId], rng: &mut GameRng) -> Vec<
     if rares.is_empty() {
         return hand.to_vec();
     }
-    let rare = Card::from(rares[rng.below(rares.len())]);
+    let rare = rares[rng.below(rares.len())];
+    let rare = seal(rare, rng);
     let mut dealt = hand.to_vec();
     match dealt
         .iter_mut()
@@ -348,7 +354,9 @@ fn deliver_reward(
             };
             let pool = dealable_cards(&kingdom);
             let dealt: Vec<Card> = hand.cards().collect();
-            hand.slots = with_rare_card(&dealt, &pool, &mut rng)
+            let room = SealRoom::of(&board);
+            let seal = |card, rng: &mut GameRng| roll_seal(card, room, &balance.cards.seals, rng);
+            hand.slots = with_rare_card(&dealt, &pool, seal, &mut rng)
                 .into_iter()
                 .map(Some)
                 .collect();
@@ -374,6 +382,10 @@ fn deliver_reward(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn unsealed(card: CardId, _: &mut GameRng) -> Card {
+        card.into()
+    }
     use crate::board::{Construction, ConstructionKind, Lot};
     use crate::cards::archetypes::Archetype;
     use crate::core::sim::Sim;
@@ -677,13 +689,16 @@ mod tests {
         let mut rng = GameRng::seeded(1);
         let hand = [CardId::Barracks, CardId::Tower, CardId::House].map(Card::from);
         assert_eq!(
-            with_rare_card(&hand, &pool, &mut rng),
+            with_rare_card(&hand, &pool, unsealed, &mut rng),
             [CardId::Barracks, CardId::Tower, CardId::Market].map(Card::from)
         );
         let rare_already = [CardId::Market, CardId::Tower, CardId::House].map(Card::from);
-        assert_eq!(with_rare_card(&rare_already, &pool, &mut rng), rare_already);
+        assert_eq!(
+            with_rare_card(&rare_already, &pool, unsealed, &mut rng),
+            rare_already
+        );
         let no_rares = [CardId::Barracks];
-        assert_eq!(with_rare_card(&hand, &no_rares, &mut rng), hand);
+        assert_eq!(with_rare_card(&hand, &no_rares, unsealed, &mut rng), hand);
     }
 
     #[test]
@@ -697,7 +712,7 @@ mod tests {
         ]
         .map(Card::from);
         assert_eq!(
-            with_rare_card(&hand, &pool, &mut GameRng::seeded(1)),
+            with_rare_card(&hand, &pool, unsealed, &mut GameRng::seeded(1)),
             [
                 CardId::Barracks,
                 CardId::Tower,

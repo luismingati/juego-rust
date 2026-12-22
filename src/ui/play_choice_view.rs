@@ -79,7 +79,7 @@ const OVERLAY_SHADE: Color = Color::srgba(0.04, 0.05, 0.07, 0.55);
 const PANEL_SIZE: Vec2 = Vec2::new(560.0, 330.0);
 const OPTION_SIZE: Vec2 = Vec2::new(104.0, 120.0);
 const OPTION_GAP: f32 = 10.0;
-const OPTIONS_PER_ROW: usize = 6;
+const OPTIONS_PER_ROW: usize = 7;
 const PANEL_SIDE: f32 = 46.0;
 const OPTION_ART: f32 = 44.0;
 
@@ -431,10 +431,7 @@ mod tests {
 
     #[test]
     fn a_new_power_offers_the_powers_to_discard() {
-        let power = PowerSlot {
-            card: CardId::WarCry,
-            uses_per_round: 1,
-        };
+        let power = PowerSlot::new(CardId::WarCry, 1);
         let decrees = Decrees::with(&[Decree::Fury]);
         let offered = play_options(CardId::Explosion, &[power], &decrees);
         assert_eq!(offered.len(), 1);
@@ -457,10 +454,7 @@ mod tests {
             choice_title(CardId::Explosion),
             "Descarte um Poder para Explosão"
         );
-        let one = PowerSlot {
-            card: CardId::WarCry,
-            uses_per_round: 1,
-        };
+        let one = PowerSlot::new(CardId::WarCry, 1);
         assert_eq!(uses_text(one), "1 uso");
         let two = PowerSlot {
             uses_per_round: 2,

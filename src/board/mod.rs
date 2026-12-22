@@ -8,8 +8,9 @@ use crate::board::levels::Specialization;
 use crate::board::refinements::{
     RefinementBalance, RefinementSlot, construction_boost, housing_troops, refinement_troops,
 };
-use crate::buildings::tower::TowerGun;
+use crate::buildings::tower::{TowerGun, TwinShot};
 use crate::cards::fusions::Fusion;
+use crate::cards::seals::{Seal, effect_copies};
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::restart::RunSetup;
@@ -38,6 +39,8 @@ pub mod path_tree;
 pub mod raising;
 pub mod refinement_view;
 pub mod refinements;
+pub mod ruins;
+pub mod seal_marks;
 pub mod sheet;
 pub mod sheet_view;
 pub mod slots;
@@ -63,7 +66,6 @@ impl Plugin for BoardPlugin {
             squads::SquadsPlugin,
             influence::InfluencePlugin,
             levels::LevelsPlugin,
-            demolition::DemolitionPlugin,
             raising::RaisingPlugin,
             refinements::RefinementsPlugin,
             specializations::SpecializationsPlugin,
@@ -77,6 +79,7 @@ impl Plugin for BoardPlugin {
             legendaries::LegendariesPlugin,
             cathedral::CathedralPlugin,
         ));
+        app.add_plugins(demolition::DemolitionPlugin);
     }
 }
 
@@ -85,7 +88,11 @@ pub struct BoardViewPlugin;
 impl Plugin for BoardViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
-            view::BoardSpritesPlugin,
+            (
+                view::BoardSpritesPlugin,
+                seal_marks::SealMarksPlugin,
+                ruins::RuinsPlugin,
+            ),
             influence::InfluenceViewPlugin,
             cathedral::CathedralViewPlugin,
             construction_panel::ConstructionPanelPlugin,
@@ -229,7 +236,14 @@ pub enum LotContent {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct LotRecord {
     pub paid: u32,
-    pub fought: bool,
+    pub battles: u32,
+    pub seal: Option<Seal>,
+}
+
+impl LotRecord {
+    pub fn fought(&self) -> bool {
+        self.battles > 0
+    }
 }
 
 #[derive(Resource, Clone, Debug)]
@@ -237,6 +251,7 @@ pub struct Board {
     size: UVec2,
     lots: Vec<Option<LotContent>>,
     records: Vec<LotRecord>,
+    ruins: Vec<bool>,
 }
 
 impl PartialEq for Board {
@@ -259,6 +274,7 @@ impl Board {
             size,
             lots: vec![None; (size.x * size.y) as usize],
             records: vec![LotRecord::default(); (size.x * size.y) as usize],
+            ruins: vec![false; (size.x * size.y) as usize],
         }
     }
 
@@ -304,10 +320,48 @@ impl Board {
         }
     }
 
-    pub fn mark_fought(&mut self) {
-        for (record, content) in self.records.iter_mut().zip(&self.lots) {
-            record.fought |= content.is_some();
+    pub fn ruin(&mut self, lot: Lot) {
+        if let Some(i) = self.index(lot) {
+            self.ruins[i] = true;
         }
+    }
+
+    pub fn is_ruined(&self, lot: Lot) -> bool {
+        self.index(lot).is_some_and(|i| self.ruins[i])
+    }
+
+    pub fn count_battle(&mut self) {
+        for (record, content) in self.records.iter_mut().zip(&self.lots) {
+            record.battles += u32::from(content.is_some());
+        }
+    }
+
+    pub fn seal(&self, lot: Lot) -> Option<Seal> {
+        self.record(lot).seal
+    }
+
+    pub fn grant_seal(&mut self, lot: Lot, seal: Option<Seal>) {
+        if let (Some(i), Some(seal)) = (self.index(lot), seal) {
+            self.records[i].seal = Some(seal);
+        }
+    }
+
+    pub fn is_rooted(&self, lot: Lot) -> bool {
+        self.seal(lot) == Some(Seal::Rooted)
+    }
+
+    pub fn copies(&self, lot: Lot) -> u32 {
+        effect_copies(self.seal(lot))
+    }
+
+    pub fn sealed_lots(&self, seal: Seal) -> impl Iterator<Item = Lot> + '_ {
+        self.lots().filter(move |lot| self.seal(*lot) == Some(seal))
+    }
+
+    pub fn expired_lots(&self, term: u32) -> Vec<Lot> {
+        self.sealed_lots(Seal::Ephemeral)
+            .filter(|lot| self.record(*lot).battles >= term)
+            .collect()
     }
 
     pub fn clear(&mut self, lot: Lot) -> LotRecord {
@@ -387,6 +441,8 @@ impl Board {
             Some(LotContent::Construction(construction)) => construction.legendary = Some(fusion),
             None => return false,
         }
+        let seal = &mut self.records[i].seal;
+        *seal = seal.filter(|seal| *seal != Seal::Ephemeral);
         true
     }
 
@@ -430,6 +486,10 @@ impl Board {
         expanded_size(self.size).is_some()
     }
 
+    pub fn expansions_left(&self) -> usize {
+        std::iter::successors(expanded_size(self.size), |size| expanded_size(*size)).count()
+    }
+
     pub fn expand(&mut self) -> bool {
         let Some(size) = expanded_size(self.size) else {
             return false;
@@ -439,6 +499,7 @@ impl Board {
             if let (Some(old), Some(new)) = (self.index(lot), grown.index(lot)) {
                 grown.lots[new] = self.lots[old];
                 grown.records[new] = self.records[old];
+                grown.ruins[new] = self.ruins[old];
             }
         }
         *self = grown;
@@ -477,14 +538,22 @@ pub fn cross(board: &Board, lot: Lot) -> impl Iterator<Item = Lot> + '_ {
     })
 }
 
+pub fn market_lot_income(
+    board: &Board,
+    lot: Lot,
+    market: Construction,
+    balance: &BoardBalance,
+) -> u32 {
+    let income = market.level as u32 * balance.market_income
+        + refinements::refinement_income(market, &balance.refinements);
+    income * board.copies(lot)
+}
+
 pub fn market_income(board: &Board, balance: &BoardBalance) -> u32 {
     board
         .constructions()
         .filter(|(_, c)| c.kind == ConstructionKind::Market)
-        .map(|(_, c)| {
-            c.level as u32 * balance.market_income
-                + refinements::refinement_income(c, &balance.refinements)
-        })
+        .map(|(lot, market)| market_lot_income(board, lot, market, balance))
         .sum()
 }
 
@@ -619,6 +688,9 @@ pub fn sync_board_buildings(
         ));
         if construction.kind == ConstructionKind::Tower {
             building.insert((TowerGun { center }, AttackCooldown::default()));
+            if board.seal(lot) == Some(Seal::Twin) {
+                building.insert(TwinShot);
+            }
         }
     }
 }

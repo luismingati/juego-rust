@@ -49,6 +49,12 @@ impl CompoundPrice {
 }
 
 impl Treasury {
+    pub fn pay_up_to(&mut self, due: u32) -> u32 {
+        let paid = due.min(self.gold);
+        self.gold -= paid;
+        paid
+    }
+
     pub fn earn(&mut self, amount: u32) {
         self.gold = self.gold.saturating_add(amount);
     }

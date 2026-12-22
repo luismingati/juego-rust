@@ -215,6 +215,14 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Copia um Decreto ativo à escolha",
         0.0,
     ),
+    boon(
+        CardId::Pyre,
+        Uncommon,
+        "Pira",
+        "Demole um Lote e devolve todo o ouro gasto nele",
+        0.0,
+    )
+    .marked(Archetype::Death),
     upgrade(
         CardId::Forge,
         UpgradeKind::Forge,
@@ -414,6 +422,20 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "+1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto",
     )
     .marked(Archetype::Gold),
+    decree(
+        CardId::RuinSpoils,
+        Rare,
+        "Espólio das ruínas",
+        "+3% de dano das tropas, para sempre, a cada Demolição do que já lutou",
+    )
+    .marked(Archetype::Death),
+    decree(
+        CardId::Foundations,
+        Uncommon,
+        "Alicerces",
+        "Construção num Lote vazio que já teve Demolição entra um nível acima",
+    )
+    .marked(Archetype::Death),
     legendary(
         CardId::MartyrLegion,
         Fusion::MartyrLegion,

@@ -1,7 +1,9 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::board::refinements::level_up;
+use crate::board::demolition::{Demolisher, Refund, validate_demolition};
+use crate::board::refinements::level_up_by;
+use crate::board::ruins::lot_entry_extra;
 use crate::board::{Board, Lot};
 use crate::buildings::works::Works;
 use crate::buildings::{Building, BuildingKind};
@@ -10,8 +12,9 @@ use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::fusions::{
     Fusion, FusionRecord, fusion_progress, legendary_offer, legendary_on_board,
 };
+use crate::cards::pyre::burns;
 use crate::cards::reserve::Reserve;
-use crate::cards::seals::Card;
+use crate::cards::seals::{Card, Landing, effect_copies, passed_seal};
 use crate::cards::{
     CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, card_price, deal_hand, landing,
     reroll_price, validate_play,
@@ -204,6 +207,7 @@ pub(crate) struct Kingdoms<'w, 's> {
     decrees: Res<'w, Decrees>,
     treasury: ResMut<'w, Treasury>,
     rng: ResMut<'w, GameRng>,
+    demolisher: Demolisher<'w>,
     buildings: Query<'w, 's, (&'static Building, &'static mut Health)>,
 }
 
@@ -230,26 +234,34 @@ impl Kingdoms<'_, '_> {
         let landing = landing(card.id, lot, &self.board, &self.cards.collection);
         let price = card_price(card, landing, &balance.cards);
         self.treasury.gold -= price;
-        let card = card.id;
-        match (card.def().kind, lot) {
+        let seal = passed_seal(card.seal, landing);
+        let copies = effect_copies(seal);
+        match (card.id.def().kind, lot) {
             (CardKind::Construction(Construct::Building(kind)), Some(lot)) => {
-                let built = level_up(self.board.construction(lot), kind, &mut self.rng);
+                let current = self.board.construction(lot);
+                let extra = lot_entry_extra(&self.board, lot, seal, &self.decrees);
+                let built = level_up_by(current, kind, extra, &mut self.rng);
                 self.board.place(lot, built);
                 self.board.pay(lot, price);
+                self.board.grant_seal(lot, seal);
             }
             (CardKind::Upgrade(kind), Some(lot)) => {
                 self.board.place_upgrade(lot, kind);
                 self.board.pay(lot, price);
+                self.board.grant_seal(lot, seal);
             }
             (CardKind::Construction(Construct::Expand), _) => {
-                self.board.expand();
+                for _ in 0..copies {
+                    self.board.expand();
+                }
             }
             (CardKind::Power, _) => {
                 self.cards
                     .collection
                     .take_power(card, balance.cards.max_power_slots);
             }
-            (CardKind::Boon, _) => self.grant_boon(card),
+            (CardKind::Boon, Some(lot)) => self.burn(lot),
+            (CardKind::Boon, _) => self.grant_boon(card.id, copies),
             (CardKind::Legendary(fusion), Some(lot)) => {
                 self.board.transform(lot, fusion);
                 self.board.pay(lot, price);
@@ -258,8 +270,30 @@ impl Kingdoms<'_, '_> {
         }
     }
 
-    fn grant_boon(&mut self, card: CardId) {
-        let amount = card.def().values.amount;
+    fn burn(&mut self, lot: Lot) {
+        self.demolisher
+            .demolish(&mut self.board, &mut self.treasury, lot, Refund::Whole);
+    }
+
+    pub(crate) fn burn_pair(&mut self, card: Card, lots: [Lot; 2], balance: &Balance) -> bool {
+        let price = card_price(card, Landing::Fresh, &balance.cards);
+        let allowed = lots[0] != lots[1]
+            && burns(card, &self.board) == lots.len()
+            && lots
+                .iter()
+                .all(|lot| validate_demolition(&self.board, *lot).is_ok());
+        if !allowed || self.treasury.gold < price {
+            return false;
+        }
+        self.treasury.gold -= price;
+        for lot in lots {
+            self.burn(lot);
+        }
+        true
+    }
+
+    fn grant_boon(&mut self, card: CardId, copies: u32) {
+        let amount = card.def().values.amount * copies as f32;
         if card == CardId::GoldChest {
             self.treasury.earn(amount as u32);
             return;

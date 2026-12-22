@@ -10,6 +10,7 @@ use crate::board::{
 };
 use crate::buildings::{BuildingKind, building_sprite};
 use crate::cards::fusions::Fusion;
+use crate::cards::seals::Seal;
 use crate::world::sprites::YSort;
 
 pub struct BoardSpritesPlugin;
@@ -425,7 +426,7 @@ fn crowded_board() -> Board {
                 lot,
                 Construction::at_level(constructions[index % 7], 1 + (index % 9) as u8),
             ),
-        }
+        };
     }
     let legendaries = [
         (
@@ -447,6 +448,10 @@ fn crowded_board() -> Board {
                 ..construction
             },
         );
+    }
+    let sealed: Vec<Lot> = board.lots().step_by(2).collect();
+    for (lot, seal) in sealed.into_iter().zip(Seal::ALL.into_iter().cycle()) {
+        board.grant_seal(lot, Some(seal));
     }
     board
 }

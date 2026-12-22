@@ -1,12 +1,18 @@
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 
+use crate::board::seal_marks::seal_color;
 use crate::board::sheet::percent;
 use crate::cards::decrees::{Decree, Decrees};
-use crate::cards::growth::{GrowthBalance, bank_income, chronicle_bonus};
+use crate::cards::growth::{GrowthBalance, bank_income, chronicle_bonus, ruin_bonus};
+use crate::cards::seals::SealBalance;
 use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
 use crate::ui::hand_view::CardArt;
-use crate::ui::kit::{Skin, Tint, bold_text, set_display, skin_image, slot_image};
+use crate::ui::kit::{
+    CREAM, INK, Skin, Tint, bold_text, hint_plate, set_display, set_text, skin_image, slot_image,
+    text,
+};
 
 pub struct DecreesViewPlugin;
 
@@ -17,6 +23,7 @@ impl Plugin for DecreesViewPlugin {
             (
                 fill_decree_chips.run_if(resource_changed::<Decrees>),
                 show_decree_panel,
+                explain_hovered_decree,
             )
                 .chain(),
         );
@@ -28,6 +35,8 @@ const PANEL_LEFT: f32 = 12.0;
 const RIBBON_SIZE: Vec2 = Vec2::new(150.0, 40.0);
 const CHIP_SIZE: f32 = 52.0;
 const CHIP_ART: f32 = 42.0;
+const SEAL_DOT: f32 = 15.0;
+const NOTE_SIZE: f32 = 13.0;
 const CHIPS_MAX_WIDTH: f32 = 4.0 * (CHIP_SIZE + 4.0);
 
 const UNIT_CROP: [f32; 4] = [48.0, 40.0, 144.0, 152.0];
@@ -85,6 +94,8 @@ pub fn decree_art(decree: Decree) -> CardArt {
             CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_12.png")
         }
         Decree::RoyalBank => CardArt::image("tiny_swords/Buildings/Yellow Buildings/Castle.png"),
+        Decree::RuinSpoils => CardArt::image("tiny_swords/Buildings/Black Buildings/Tower.png"),
+        Decree::Foundations => CardArt::image("tiny_swords/Terrain/Decorations/Rocks/Rock4.png"),
     }
 }
 
@@ -95,6 +106,7 @@ pub fn count_label(count: u32) -> String {
 pub fn growth_label(decree: Decree, decrees: &Decrees, balance: &GrowthBalance) -> Option<String> {
     match decree {
         Decree::WarChronicle => Some(percent(chronicle_bonus(decrees, balance))),
+        Decree::RuinSpoils => Some(percent(ruin_bonus(decrees, balance))),
         Decree::RoyalBank => Some(format!("+{}", bank_income(decrees, balance))),
         _ => None,
     }
@@ -109,6 +121,25 @@ struct DecreePanel;
 
 #[derive(Component)]
 struct DecreeChips;
+
+#[derive(Component)]
+struct DecreeChip(Decree);
+
+#[derive(Component)]
+struct DecreeNote;
+
+pub fn decree_seals(decree: Decree, decrees: &Decrees, balance: &SealBalance) -> Option<String> {
+    let notes: Vec<String> = decrees
+        .sealed()
+        .iter()
+        .filter(|copy| copy.decree == decree)
+        .map(|copy| {
+            let note = copy.seal.note(copy.battles, balance);
+            format!("{}: {note}", copy.seal.name())
+        })
+        .collect();
+    (!notes.is_empty()).then(|| format!("{}\n{}", decree.name(), notes.join("\n")))
+}
 
 fn spawn_decree_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands
@@ -153,7 +184,34 @@ fn spawn_decree_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
                     ..default()
                 },
             ));
+            panel
+                .spawn(Node {
+                    max_width: Val::Px(CHIPS_MAX_WIDTH),
+                    ..default()
+                })
+                .with_children(|limit| {
+                    limit
+                        .spawn(hint_plate(&asset_server))
+                        .with_child((DecreeNote, text("", NOTE_SIZE, INK)));
+                });
         });
+}
+
+fn explain_hovered_decree(
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+    chips: Query<(&DecreeChip, &Hovered)>,
+    note: Single<(&mut Text, &ChildOf), With<DecreeNote>>,
+    mut plates: Query<&mut Node>,
+) {
+    let hovered = chips.iter().find(|(_, hovered)| hovered.get());
+    let content =
+        hovered.and_then(|(chip, _)| decree_seals(chip.0, &decrees, &balance.cards.seals));
+    let (mut text, plate) = note.into_inner();
+    if let Ok(mut node) = plates.get_mut(plate.parent()) {
+        set_display(&mut node, content.is_some());
+    }
+    set_text(&mut text, content.unwrap_or_default());
 }
 
 fn fill_decree_chips(
@@ -168,6 +226,8 @@ fn fill_decree_chips(
         commands
             .spawn((
                 Name::new(decree.name()),
+                DecreeChip(decree),
+                Hovered::default(),
                 Node {
                     width: Val::Px(CHIP_SIZE),
                     height: Val::Px(CHIP_SIZE),
@@ -189,6 +249,22 @@ fn fill_decree_chips(
                     },
                     bold_text(count_label(count), 14.0),
                 ));
+                if let Some(copy) = decrees.sealed().iter().find(|copy| copy.decree == decree) {
+                    chip.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(4.0),
+                            bottom: Val::Px(3.0),
+                            width: Val::Px(SEAL_DOT),
+                            height: Val::Px(SEAL_DOT),
+                            border: UiRect::all(Val::Px(2.0)),
+                            border_radius: BorderRadius::MAX,
+                            ..default()
+                        },
+                        BackgroundColor(seal_color(copy.seal)),
+                        BorderColor::all(CREAM),
+                    ));
+                }
                 if let Some(growth) = growth_label(decree, &decrees, &balance.growth) {
                     chip.spawn((
                         Node {

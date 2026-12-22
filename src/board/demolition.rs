@@ -20,7 +20,6 @@ impl Plugin for DemolitionPlugin {
             .add_message::<Demolish>()
             .add_message::<Demolished>()
             .add_systems(RunSetup, forget_demolitions)
-            .add_systems(OnExit(RunPhase::Battle), remember_the_battle)
             .add_systems(
                 FixedUpdate,
                 demolish_on_request
@@ -78,6 +77,7 @@ impl Refund {
 pub enum DemolishRefusal {
     OutsideBoard,
     EmptyLot,
+    Rooted,
     AwaitsRefinement,
     AwaitsSpecialization,
     AwaitsDoctrine,
@@ -88,6 +88,7 @@ impl DemolishRefusal {
         match self {
             Self::OutsideBoard => "Fora do Tabuleiro",
             Self::EmptyLot => "Não há nada para demolir neste Lote",
+            Self::Rooted => "Construção Fincada: não pode ser demolida",
             Self::AwaitsRefinement => "Escolha antes o Aprimoramento",
             Self::AwaitsSpecialization => "Escolha antes a Especialização",
             Self::AwaitsDoctrine => "Escolha antes a Doutrina",
@@ -98,6 +99,9 @@ impl DemolishRefusal {
 pub fn validate_demolition(board: &Board, lot: Lot) -> Result<(), DemolishRefusal> {
     if !board.contains(lot) {
         return Err(DemolishRefusal::OutsideBoard);
+    }
+    if board.is_rooted(lot) {
+        return Err(DemolishRefusal::Rooted);
     }
     match board.content(lot) {
         None => Err(DemolishRefusal::EmptyLot),
@@ -134,16 +138,21 @@ impl Demolisher<'_> {
         if validate_demolition(board, lot).is_err() {
             return false;
         }
+        self.raze(board, treasury, lot, refund);
+        true
+    }
+
+    pub fn raze(&mut self, board: &mut Board, treasury: &mut Treasury, lot: Lot, refund: Refund) {
         let record = board.clear(lot);
         treasury.earn(refund.of(record.paid, &self.balance.board.demolition));
-        if record.fought {
+        if record.fought() {
             self.demolitions.counted += 1;
+            board.ruin(lot);
         }
         self.demolished.write(Demolished {
             lot,
-            fought: record.fought,
+            fought: record.fought(),
         });
-        true
     }
 }
 
@@ -156,10 +165,6 @@ fn demolish_on_request(
     for &Demolish { lot } in requests.read() {
         demolisher.demolish(&mut board, &mut treasury, lot, Refund::Share);
     }
-}
-
-fn remember_the_battle(mut board: ResMut<Board>) {
-    board.mark_fought();
 }
 
 fn forget_demolitions(mut demolitions: ResMut<Demolitions>) {
@@ -402,7 +407,7 @@ mod tests {
         let mut sim = planning();
         fight(&mut sim);
         play(&mut sim, CardId::Barracks, CENTER);
-        assert!(sim.resource::<Board>().record(CENTER).fought);
+        assert!(sim.resource::<Board>().record(CENTER).fought());
     }
 
     #[test]

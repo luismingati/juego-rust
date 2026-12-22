@@ -2,7 +2,9 @@ use bevy::prelude::*;
 
 use crate::board::influence::{AreaShape, UpgradeBoost, area_lots, upgrade_boost};
 use crate::board::tower_doctrines::lookout_boost;
-use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot, raised};
+use crate::board::{
+    Board, BoardBalance, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL, raised,
+};
 use crate::core::rng::GameRng;
 use crate::core::text::percent;
 use crate::game::GameSet;
@@ -134,7 +136,27 @@ pub fn level_up(
     kind: ConstructionKind,
     rng: &mut GameRng,
 ) -> Construction {
-    offer_refinement(raised(current, kind), rng)
+    level_up_by(current, kind, 0, rng)
+}
+
+pub fn entry_level(current: u8, extra: u8) -> u8 {
+    current.max((current + 1 + extra).min(MAX_CARD_LEVEL))
+}
+
+pub fn level_up_by(
+    current: Option<Construction>,
+    kind: ConstructionKind,
+    extra: u8,
+    rng: &mut GameRng,
+) -> Construction {
+    let level = entry_level(
+        current
+            .filter(|existing| existing.kind == kind)
+            .map_or(0, |existing| existing.level),
+        extra,
+    );
+    let raised = raised(current, kind);
+    offer_refinement(Construction { level, ..raised }, rng)
 }
 
 pub fn offer_refinement(construction: Construction, rng: &mut GameRng) -> Construction {
@@ -298,12 +320,12 @@ pub fn houses_affecting(board: &Board, lot: Lot) -> impl Iterator<Item = (Lot, C
 
 pub fn housing_troops(board: &Board, lot: Lot, balance: &BoardBalance) -> u32 {
     houses_affecting(board, lot)
-        .map(|(_, house)| {
+        .map(|(origin, house)| {
             let bunks = match house.refinement.chosen() {
                 Some(Refinement::Bunks) => balance.refinements.house_troops,
                 _ => 0,
             };
-            house.level as u32 * balance.house_bonus + bunks
+            (house.level as u32 * balance.house_bonus + bunks) * board.copies(origin)
         })
         .sum()
 }

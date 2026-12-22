@@ -10,7 +10,7 @@ use crate::cards::decrees::{
     DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor, martyr_heal,
     vanguard_health,
 };
-use crate::cards::growth::chronicle_factor;
+use crate::cards::growth::{chronicle_factor, ruin_factor};
 use crate::core::balance::Balance;
 use crate::economy::hoard::{Hoard, mercenary_factor};
 use crate::game::GameSet;
@@ -341,6 +341,7 @@ fn empower_troops(
 ) {
     let pact = blood_pact_factor(tally.allied_deaths, &decrees, &balance.decrees);
     let chronicle = chronicle_factor(&decrees, &balance.growth);
+    let ruins = ruin_factor(&decrees, &balance.growth);
     for (entity, team, health, shield, boost, bonus) in &mut troops {
         if *team != Team::Player {
             continue;
@@ -348,6 +349,7 @@ fn empower_troops(
         let vaults = boost.map_or(0, |boost| boost.vaults);
         let factor = pact
             * chronicle
+            * ruins
             * fury_factor(*health, &decrees, &balance.decrees)
             * sanctuary_factor(*shield, boost)
             * mercenary_factor(hoard.gold, vaults, &decrees, &balance.hoard);

@@ -83,7 +83,13 @@ pub fn spoils_lines(gold: &RoundGold) -> Vec<(&'static str, String)> {
     if gold.reward > 0 {
         lines.push(("Prêmio", gain(gold.reward)));
     }
+    if gold.golden > 0 {
+        lines.push(("Selos Dourados", gain(gold.golden)));
+    }
     lines.push(("Total", format!("+{} ouro", gold.total())));
+    if gold.leased > 0 {
+        lines.push(("Arrendadas", format!("-{}", gold.leased)));
+    }
     lines
 }
 

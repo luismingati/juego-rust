@@ -9,14 +9,16 @@ use crate::board::levels::Specialization;
 use crate::board::refinements::{
     Refinement, RefinementBalance, amplified_construction_boost, house_area, houses_affecting,
 };
-use crate::board::squads::fielded_squads;
-use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
+use crate::board::ruins::foundation_note;
+use crate::board::squads::{FieldedSquad, fielded_squads};
+use crate::board::{Board, Construction, ConstructionKind, Lot, PlacedUpgrade, market_lot_income};
 use crate::cards::decrees::{
     Decree, DecreeBalance, Decrees, aegis_cap, blood_pact_factor, explosion_damage,
     great_work_factor, martyr_heal, retribution_damage,
 };
 use crate::cards::fusions::Fusion;
-use crate::cards::growth::chronicle_bonus;
+use crate::cards::growth::{chronicle_factor, ruin_factor};
+use crate::cards::seals::Seal;
 use crate::core::balance::Balance;
 use crate::economy::hoard::{mercenary_bonus, pay_troops};
 use crate::meta::loadout::RunLoadout;
@@ -28,31 +30,40 @@ use crate::units::kills::{KillBalance, bloodthirst_cadence};
 pub enum LotSheet {
     Upgrade(UpgradeSheet),
     Building(BuildingSheet),
+    Ruin(String),
 }
 
 impl LotSheet {
     pub fn lines(&self) -> Vec<String> {
         match self {
-            Self::Upgrade(sheet) => vec![sheet.title(), sheet.reach()],
+            Self::Upgrade(sheet) => std::iter::once(sheet.title())
+                .chain(sheet.notes.iter().cloned())
+                .chain([sheet.reach()])
+                .collect(),
+            Self::Ruin(rule) => vec![Decree::Foundations.name().to_string(), rule.clone()],
             Self::Building(sheet) => {
                 let effects = sheet.effect_lines();
                 let effects = match effects.is_empty() {
                     true => vec!["sem efeitos recebidos".to_string()],
                     false => effects,
                 };
-                std::iter::once(sheet.title()).chain(effects).collect()
+                std::iter::once(sheet.title())
+                    .chain(sheet.notes.iter().cloned())
+                    .chain(effects)
+                    .collect()
             }
         }
     }
 
     pub fn layers(&self) -> Vec<SheetLayer> {
         let effects = match self {
-            Self::Upgrade(_) => vec![SheetLayer::Sum],
-            Self::Building(sheet) if sheet.effects.is_empty() => vec![SheetLayer::Sum],
-            Self::Building(sheet) => sheet
-                .effects
-                .iter()
-                .map(|effect| effect.attribute.layer())
+            Self::Upgrade(sheet) => vec![SheetLayer::Sum; 1 + sheet.notes.len()],
+            Self::Ruin(_) => vec![SheetLayer::Sum],
+            Self::Building(sheet) if sheet.effects.is_empty() => {
+                vec![SheetLayer::Sum; 1 + sheet.notes.len()]
+            }
+            Self::Building(sheet) => std::iter::repeat_n(SheetLayer::Sum, sheet.notes.len())
+                .chain(sheet.effects.iter().map(|effect| effect.attribute.layer()))
                 .collect(),
         };
         std::iter::once(SheetLayer::Title).chain(effects).collect()
@@ -62,6 +73,7 @@ impl LotSheet {
         match self {
             Self::Upgrade(sheet) => &sheet.area,
             Self::Building(sheet) => &sheet.area,
+            Self::Ruin(_) => &[],
         }
     }
 
@@ -69,6 +81,7 @@ impl LotSheet {
         match self {
             Self::Upgrade(sheet) => &sheet.affected,
             Self::Building(sheet) => &sheet.sources,
+            Self::Ruin(_) => &[],
         }
     }
 }
@@ -108,11 +121,19 @@ pub fn battle_lot_sheet(
     tally: BattleTally,
 ) -> Option<LotSheet> {
     upgrade_sheet(board, lot, &balance.board.upgrades)
+        .map(|sheet| UpgradeSheet {
+            notes: seal_note(board, lot, "vale por duas", balance)
+                .into_iter()
+                .chain(foundation_note(board, lot, decrees))
+                .collect(),
+            ..sheet
+        })
         .map(LotSheet::Upgrade)
         .or_else(|| {
             battle_building_sheet(board, decrees, lot, balance, loadout, gold, tally)
                 .map(LotSheet::Building)
         })
+        .or_else(|| foundation_note(board, lot, decrees).map(LotSheet::Ruin))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -309,6 +330,7 @@ pub struct BuildingSheet {
     pub apex: bool,
     pub refinement: Option<&'static str>,
     pub legendary: Option<&'static str>,
+    pub notes: Vec<String>,
     pub effects: Vec<ReceivedEffect>,
     pub sources: Vec<Lot>,
     pub area: Vec<Lot>,
@@ -540,12 +562,10 @@ fn add_hoard(list: &mut EffectList, decrees: &Decrees, vaults: u32, gold: u32, b
             None,
         );
     }
-    for _ in 0..decrees.count(Decree::WarChronicle) {
-        list.add(
-            SheetAttribute::GrownDamage,
-            Decree::WarChronicle.name(),
-            None,
-        );
+    for decree in [Decree::WarChronicle, Decree::RuinSpoils] {
+        for _ in 0..decrees.count(decree) {
+            list.add(SheetAttribute::GrownDamage, decree.name(), None);
+        }
     }
     if pay_troops(gold, vaults, decrees, &balance.hoard) > 0 {
         for _ in 0..decrees.count(Decree::Pay) {
@@ -613,7 +633,8 @@ fn fill_totals(
         ),
         (
             SheetAttribute::GrownDamage,
-            chronicle_bonus(decrees, &balance.growth),
+            chronicle_factor(decrees, &balance.growth) * ruin_factor(decrees, &balance.growth)
+                - 1.0,
         ),
         (SheetAttribute::HoardWeight, (1 + boost.vaults) as f32),
         (SheetAttribute::Health, boost.health),
@@ -679,6 +700,56 @@ fn origin_lots(effects: &[ReceivedEffect]) -> Vec<Lot> {
     lots
 }
 
+fn seal_note(board: &Board, lot: Lot, effect: &str, balance: &Balance) -> Option<String> {
+    let record = board.record(lot);
+    let seal = record.seal?;
+    let rule = match seal {
+        Seal::Twin => effect.to_string(),
+        seal => seal.note(record.battles, &balance.cards.seals),
+    };
+    Some(format!("{}: {rule}", seal.name()))
+}
+
+fn building_seal_note(
+    board: &Board,
+    lot: Lot,
+    construction: Construction,
+    balance: &Balance,
+) -> Option<String> {
+    let effect = match construction.kind {
+        ConstructionKind::Tower => "duas flechas por disparo".to_string(),
+        ConstructionKind::House => "o dobro de tropas nos vizinhos".to_string(),
+        ConstructionKind::Market => format!(
+            "renda em dobro, +{} por dia",
+            market_lot_income(board, lot, construction, &balance.board)
+        ),
+        _ => "dois Esquadrões".to_string(),
+    };
+    seal_note(board, lot, &effect, balance)
+}
+
+fn force_notes(squad: &FieldedSquad) -> Vec<String> {
+    if squad.requested <= squad.squad.size {
+        return Vec::new();
+    }
+    let boost = squad.squad.boost;
+    let total = |own: f32| times(own * squad.strength);
+    vec![
+        format!(
+            "Tropas pedidas {}, entram {} · Força extra {}",
+            squad.requested,
+            squad.squad.size,
+            percent(squad.strength - 1.0)
+        ),
+        format!(
+            "Com ela: vida {}, dano {}, cura {}",
+            total(1.0 + boost.health),
+            total((1.0 + boost.damage) * boost.multipliers.damage),
+            total(1.0 + boost.heal)
+        ),
+    ]
+}
+
 pub fn building_sheet(
     board: &Board,
     decrees: &Decrees,
@@ -725,7 +796,16 @@ pub fn battle_building_sheet(
     add_tower_doctrine(&mut list, construction.doctrine, tally.heat);
     fill_totals(&mut list, board, decrees, lot, balance, loadout, gold);
     let effects = list.finish();
+    let squad = fielded_squads(board, decrees, loadout, gold, balance)
+        .into_iter()
+        .find(|fielded| fielded.lot == lot);
+    let notes = building_seal_note(board, lot, construction, balance)
+        .into_iter()
+        .chain(squad.map_or_else(Vec::new, |squad| force_notes(&squad)))
+        .chain(foundation_note(board, lot, decrees))
+        .collect();
     Some(BuildingSheet {
+        notes,
         kind: construction.kind,
         level: construction.level,
         specialization: construction.specialization,
@@ -744,6 +824,7 @@ pub struct UpgradeSheet {
     pub kind: UpgradeKind,
     pub effective: Option<PlacedUpgrade>,
     pub effect: String,
+    pub notes: Vec<String>,
     pub area: Vec<Lot>,
     pub affected: Vec<Lot>,
 }
@@ -890,6 +971,7 @@ pub fn upgrade_sheet(board: &Board, lot: Lot, balance: &UpgradeBalance) -> Optio
             || IDLE_MIRROR.to_string(),
             |placed| placed_upgrade_effect(placed, balance),
         ),
+        notes: Vec::new(),
         area,
         affected,
     })

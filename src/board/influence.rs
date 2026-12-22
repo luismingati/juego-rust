@@ -419,8 +419,7 @@ pub fn copied_lot(board: &Board, lot: Lot) -> Option<Lot> {
 }
 
 pub fn arenas_reaching(board: &Board, lot: Lot) -> Vec<Lot> {
-    placed_upgrades_affecting(board, lot)
-        .into_iter()
+    upgrades_reaching(board, lot)
         .filter(|(_, placed)| placed.kind == UpgradeKind::Arena)
         .filter_map(|(origin, _)| copied_lot(board, origin))
         .collect()
@@ -450,9 +449,26 @@ pub fn effective_upgrades(board: &Board) -> impl Iterator<Item = (Lot, PlacedUpg
         .filter_map(|lot| effective_upgrade(board, lot).map(|placed| (lot, placed)))
 }
 
-pub fn placed_upgrades_affecting(board: &Board, lot: Lot) -> Vec<(Lot, PlacedUpgrade)> {
+pub fn upgrade_copies(board: &Board, lot: Lot) -> u32 {
+    let copied = match board.upgrade(lot) {
+        Some(UpgradeKind::Mirror) => {
+            shifted(lot, IVec2::NEG_X).map_or(1, |left| upgrade_copies(board, left))
+        }
+        _ => 1,
+    };
+    copied * board.copies(lot)
+}
+
+fn upgrades_reaching(board: &Board, lot: Lot) -> impl Iterator<Item = (Lot, PlacedUpgrade)> + '_ {
     effective_upgrades(board)
-        .filter(|(origin, placed)| placed.kind.area(*origin, board.size()).contains(&lot))
+        .filter(move |(origin, placed)| placed.kind.area(*origin, board.size()).contains(&lot))
+}
+
+pub fn placed_upgrades_affecting(board: &Board, lot: Lot) -> Vec<(Lot, PlacedUpgrade)> {
+    upgrades_reaching(board, lot)
+        .flat_map(|(origin, placed)| {
+            std::iter::repeat_n((origin, placed), upgrade_copies(board, origin) as usize)
+        })
         .collect()
 }
 
