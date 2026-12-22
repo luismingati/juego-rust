@@ -193,6 +193,7 @@ mod tests {
     use crate::cards::hand::{Hand, PlayCard, RerollHand};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::rounds::bosses::Boss;
     use crate::rounds::calendar::BossHistory;
     use crate::rounds::decisions::pending_decision;
     use crate::rounds::embargo_drill::{
@@ -201,9 +202,8 @@ mod tests {
     use crate::rounds::reign::KeepReigning;
     use crate::rounds::restart::RestartRun;
     use crate::rounds::trait_choice::ChooseTrait;
-    use crate::rounds::{StartBattle, WaveEnemy};
+    use crate::rounds::{RoundState, StartBattle, WaveEnemy};
     use crate::units::combat::Health;
-    use crate::units::{Team, Unit};
 
     #[test]
     fn six_arks_in_ten_raise_one_three_raise_three_and_one_raises_five() {
@@ -287,6 +287,7 @@ mod tests {
     #[test]
     fn beating_the_elite_opens_the_decree_and_then_the_ark() {
         let mut sim = planning_on(5);
+        *sim.world_mut().resource_mut::<Board>() = kingdom_of(&[(ConstructionKind::Market, 1)]);
         start_battle(&mut sim);
         win_battle(&mut sim);
         next_planning(&mut sim);
@@ -305,17 +306,8 @@ mod tests {
     fn a_leak_against_the_elite_gives_neither() {
         let mut sim = planning_on(5);
         start_battle(&mut sim);
-        let troops: Vec<Entity> = sim
-            .world_mut()
-            .query_filtered::<(Entity, &Team), With<Unit>>()
-            .iter(sim.world())
-            .filter(|(_, team)| **team == Team::Player)
-            .map(|(troop, _)| troop)
-            .collect();
-        for troop in troops {
-            sim.edit::<Health>(troop, |health| health.current = 0.0);
-        }
         assert!(sim.run_until(60.0, |sim| phase(sim) == RunPhase::Spoils));
+        assert!(sim.resource::<RoundState>().last_leak > 0.0);
         next_planning(&mut sim);
         assert_eq!(sim.resource::<Ark>(), Ark::Absent);
         assert!(!sim.resource::<DecreeChoice>().pending());
@@ -324,10 +316,9 @@ mod tests {
     fn after_the_boss_of(day: u32, bosses: BossHistory) -> Sim {
         let mut sim = Sim::new();
         sim.spawn_castle();
+        *sim.world_mut().resource_mut::<Board>() = kingdom_of(&[(ConstructionKind::Market, 1)]);
         sim.world_mut().insert_resource(bosses);
-        sim.world_mut()
-            .resource_mut::<crate::rounds::RoundState>()
-            .round = day;
+        sim.world_mut().resource_mut::<RoundState>().round = day;
         sim.start_rounds();
         sim.hold_the_line();
         start_battle(&mut sim);
@@ -364,18 +355,14 @@ mod tests {
     fn the_first_boss_gives_no_ark_and_the_bosses_of_the_reign_do_even_in_a_rematch() {
         let first = after_the_boss_of(15, BossHistory::default());
         assert_eq!(first.resource::<Ark>(), Ark::Absent);
-        let market = kingdom_of(&[(ConstructionKind::Market, 1)]);
         let wounded = BossHistory {
             survivor: Some(Health::full(500.0)),
-            current: Some(crate::rounds::bosses::Boss::Guardian),
+            current: Some(Boss::Guardian),
             ..reigning()
         };
         for (day, bosses) in [(20, reigning()), (21, wounded)] {
-            let mut sim = after_the_boss_of(day, bosses);
-            assert!(sim.resource::<Ark>().pending(), "dia {day}");
-            *sim.world_mut().resource_mut::<Board>() = market.clone();
-            sim.step();
-            assert_eq!(gifts(&sim).len(), 1);
+            let sim = after_the_boss_of(day, bosses);
+            assert_eq!(gifts(&sim).len(), 1, "dia {day}");
         }
     }
 

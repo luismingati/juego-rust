@@ -113,6 +113,7 @@ mod tests {
     use crate::cards::hand::{Hand, RerollHand};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::rounds::ark::ConfirmArk;
     use crate::rounds::decisions::pending_decision;
     use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
     use crate::rounds::reign::{EndReign, KeepReigning};
@@ -353,6 +354,7 @@ mod tests {
             assert!(options.iter().all(|own| !permanent(&sim).contains(own)));
             send(&mut sim, ChooseTrait { option: 0 });
             send(&mut sim, ChooseDecree { option: 0 });
+            send(&mut sim, ConfirmArk);
             beat_the_boss_of(&mut sim, next_boss);
         }
         assert_eq!(permanent(&sim).len(), 3);
