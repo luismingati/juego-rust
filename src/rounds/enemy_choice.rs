@@ -19,7 +19,7 @@ use crate::rounds::traits::{
     PermanentTraits, TraitBalance, WaveTraits, draw_traits, fixed_wave_traits,
 };
 use crate::rounds::waves::{WaveBalance, WavePlan, faction_for_round, plan_wave_for};
-use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, leave_spoils};
+use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, begin_spoils, leave_spoils};
 use crate::units::Faction;
 use crate::units::combat::Health;
 
@@ -29,7 +29,10 @@ impl Plugin for EnemyChoicePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EnemyChoice>()
             .add_message::<ChooseFaction>()
-            .add_systems(OnEnter(RunPhase::Spoils), offer_factions)
+            .add_systems(
+                OnEnter(RunPhase::Spoils),
+                offer_factions.after(begin_spoils),
+            )
             .add_systems(
                 OnEnter(RunPhase::Planning),
                 deliver_reward.after(deal_new_hand),
