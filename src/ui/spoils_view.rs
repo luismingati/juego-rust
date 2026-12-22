@@ -10,6 +10,7 @@ use crate::cards::decree_choice::DECREE_OPTIONS;
 use crate::cards::faction::{
     FactionCardBalance, FactionCards, ShownCard, chance_label, faction_chance, shown_set,
 };
+use crate::cards::run_rules::{RunRules, run_rules};
 use crate::core::balance::Balance;
 use crate::economy::bounty::RoundGold;
 use crate::meta::loadout::RunLoadout;
@@ -152,19 +153,21 @@ struct Offer {
 }
 
 struct OfferedSet {
-    chance: f32,
+    chance: Option<f32>,
     cards: Vec<ShownCard>,
 }
 
-pub fn faction_set_title(chance: f32) -> String {
-    format!("Carta da Facção: {}", chance_label(chance))
+pub fn faction_set_title(chance: Option<f32>) -> String {
+    let label = chance.map_or("nenhuma".to_string(), chance_label);
+    format!("Carta da Facção: {label}")
 }
 
 pub fn set_card_name(shown: ShownCard) -> String {
     let name = shown.id.def().name;
-    match shown.offered {
-        true => format!("{name} (já saiu): "),
-        false => format!("{name}: "),
+    match (shown.barred, shown.offered) {
+        (Some(rule), _) => format!("{name} ({rule}): "),
+        (None, true) => format!("{name} (já saiu): "),
+        (None, false) => format!("{name}: "),
     }
 }
 
@@ -182,6 +185,7 @@ struct NextDay<'a> {
     traits: &'a TraitBalance,
     faction_cards: &'a FactionCards,
     faction_odds: &'a FactionCardBalance,
+    rules: &'a RunRules,
 }
 
 impl NextDay<'_> {
@@ -197,10 +201,11 @@ impl NextDay<'_> {
     }
 
     fn offered_set(&self, option: &FactionOption) -> Option<OfferedSet> {
-        let chance = faction_chance(option.faction, option.traits.len(), self.faction_odds)?;
-        Some(OfferedSet {
-            chance,
-            cards: shown_set(option.faction, self.faction_cards),
+        let cards = shown_set(option.faction, self.faction_cards, self.rules);
+        let traits = option.traits.len();
+        (!cards.is_empty()).then(|| OfferedSet {
+            chance: faction_chance(option.faction, traits, self.rules, self.faction_odds),
+            cards,
         })
     }
 
@@ -280,6 +285,7 @@ fn show_spoils(
         .loadout
         .crest_rules(&data.balance)
         .waves(&data.balance.waves);
+    let rules = run_rules(&data.loadout, &data.balance);
     let day = NextDay {
         round: next_round,
         reigning: data.bosses.won(),
@@ -290,6 +296,7 @@ fn show_spoils(
         traits: &data.balance.traits,
         faction_cards: &data.faction_cards,
         faction_odds: &data.balance.cards.faction,
+        rules: &rules,
     };
     let offers = offers(&data.choice, &day);
     let awaiting = data.choice.awaiting();
@@ -463,7 +470,8 @@ fn spawn_faction_set(body: &mut ChildSpawnerCommands, set: &OfferedSet) {
     ));
     for shown in &set.cards {
         let def = shown.id.def();
-        let alpha = if shown.offered { OFFERED_ALPHA } else { 1.0 };
+        let faded = shown.offered || shown.barred.is_some();
+        let alpha = if faded { OFFERED_ALPHA } else { 1.0 };
         body.spawn((
             text(
                 set_card_name(*shown),
@@ -664,15 +672,18 @@ mod tests {
 
     #[test]
     fn a_card_that_already_came_says_so() {
-        let name = |offered| {
+        let name = |offered, barred| {
             set_card_name(ShownCard {
                 id: CardId::Militia,
                 offered,
+                barred,
             })
         };
-        assert_eq!(name(false), "Milícia: ");
-        assert_eq!(name(true), "Milícia (já saiu): ");
-        assert_eq!(faction_set_title(0.5), "Carta da Facção: 1 em 2");
+        assert_eq!(name(false, None), "Milícia: ");
+        assert_eq!(name(true, None), "Milícia (já saiu): ");
+        assert_eq!(name(true, Some("Sem lei")), "Milícia (Sem lei): ");
+        assert_eq!(faction_set_title(Some(0.5)), "Carta da Facção: 1 em 2");
+        assert_eq!(faction_set_title(None), "Carta da Facção: nenhuma");
     }
 
     fn next_day<'a>(
@@ -691,6 +702,7 @@ mod tests {
             traits: &balance.traits,
             faction_cards,
             faction_odds: &balance.cards.faction,
+            rules: &RunRules::STANDARD,
         }
     }
 

@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::board::seniority::leader;
 use crate::board::{Board, Construction, Lot};
+use crate::cards::expiry::expire_ephemerals;
 use crate::core::balance::Balance;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::trials::Trial;
@@ -19,6 +20,7 @@ impl Plugin for ScorchedPlugin {
                 OnEnter(RunPhase::Spoils),
                 scorch_the_strongest
                     .after(begin_spoils)
+                    .after(expire_ephemerals)
                     .after(offer_factions),
             );
     }

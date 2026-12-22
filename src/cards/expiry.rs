@@ -32,7 +32,7 @@ fn count_battle(
     cards.collection.count_battle();
 }
 
-fn expire_ephemerals(
+pub fn expire_ephemerals(
     balance: Res<Balance>,
     mut board: ResMut<Board>,
     mut decrees: ResMut<Decrees>,
