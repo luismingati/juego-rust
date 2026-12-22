@@ -10,14 +10,19 @@
 
 **Área de código:** board, cards (reações à Demolição), rounds, ui
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Mestre de obras, Pacto 1**: uma construção à escolha sobe 2 níveis; outra, sorteada, é demolida sem devolução
-- [ ] A construção que cai é sorteada ao abrir e fica destacada no Tabuleiro, com o nome no Pacto, antes da resposta
-- [ ] O sorteio pula a Fincada e pode cair numa Lendária; ela não pode ser escolhida para subir
-- [ ] Só cabe com pelo menos duas construções, uma delas demolível, e outra que possa ganhar os 2 níveis inteiros; o Alojamento só serve no nível 1
-- [ ] Os níveis abrem as escolhas deles no lugar normal da fila, depois da Audiência
-- [ ] A queda conta como Demolição para Espólio das ruínas e Alicerces, pela mesma regra de já ter passado por uma Batalha
-- [ ] Cenários no `Sim`: ganho e custo juntos, sem ouro de volta; a Fincada nunca cai em muitas seeds; o Espólio das ruínas cresce; Lendária que cai não volta
-- [ ] Testes puros: quando o Pacto cabe, com uma construção, com todas Fincadas e com alvos no teto
-- [ ] GDD: a oferta e a regra do Mestre de obras vão para a seção definitiva
+- [x] **Mestre de obras, Pacto 1**: uma construção à escolha sobe 2 níveis; outra, sorteada, é demolida sem devolução
+- [x] A construção que cai é sorteada ao abrir e fica destacada no Tabuleiro, com o nome no Pacto, antes da resposta
+- [x] O sorteio pula a Fincada e pode cair numa Lendária; ela não pode ser escolhida para subir
+- [x] Só cabe com pelo menos duas construções, uma delas demolível, e outra que possa ganhar os 2 níveis inteiros; o Alojamento só serve no nível 1
+- [x] Os níveis abrem as escolhas deles no lugar normal da fila, depois da Audiência
+- [x] A queda conta como Demolição para Espólio das ruínas e Alicerces, pela mesma regra de já ter passado por uma Batalha
+- [x] Cenários no `Sim`: ganho e custo juntos, sem ouro de volta; a Fincada nunca cai em muitas seeds; o Espólio das ruínas cresce; Lendária que cai não volta
+- [x] Testes puros: quando o Pacto cabe, com uma construção, com todas Fincadas e com alvos no teto
+- [x] GDD: a oferta e a regra do Mestre de obras vão para a seção definitiva
+
+## Notas
+
+- O sorteio só considera quedas que ainda deixam outra construção capaz de ganhar os 2 níveis inteiros; assim a construção que cai nunca trava a escolha.
+- A construção que cai continua contornada enquanto o jogador escolhe a que sobe.

@@ -18,7 +18,9 @@ use crate::meta::loadout::RunLoadout;
 use crate::rounds::calendar::{BossHistory, CalendarRound, calendar};
 use crate::rounds::run_effects::RunEffects;
 use crate::rounds::second_dawn::SecondDawn;
-use crate::rounds::traits::{PermanentTraits, WaveTraits, draw_traits};
+use crate::rounds::traits::{
+    PermanentTraits, WaveTrait, WaveTraits, draw_extra_traits, draw_traits,
+};
 use crate::rounds::waves::{WaveBalance, WavePlan, faction_for_round, plan_wave_for};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, leave_spoils};
 use crate::units::Faction;
@@ -87,12 +89,18 @@ impl RewardLimits {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct War {
+    pub extra_traits: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FactionOption {
     pub calendar: CalendarRound,
     pub faction: Faction,
     pub reward: FactionReward,
     pub seed: u64,
     pub traits: WaveTraits,
+    pub war: Option<War>,
 }
 
 impl FactionOption {
@@ -248,7 +256,7 @@ pub fn faction_options(
         .collect();
     let counts = extreme_counts(&counts, factions.len());
     let mut taken = WaveTraits::NONE.with_permanent(permanent);
-    factions
+    let mut options: Vec<FactionOption> = factions
         .into_iter()
         .zip(counts)
         .map(|(faction, count)| {
@@ -260,9 +268,28 @@ pub fn faction_options(
                 reward: draw_reward(traits.len(), round, rounds, limits, rng),
                 seed: rng.next_u64(),
                 traits,
+                war: None,
             }
         })
-        .collect()
+        .collect();
+    let mut drawn: Vec<WaveTrait> = options.iter().flat_map(|o| o.traits.drawn()).collect();
+    for option in &mut options {
+        if effects.at_war().all(|enemy| enemy != option.faction) {
+            continue;
+        }
+        let mut free = option.traits.with_permanent(permanent).free_traits();
+        free.retain(|wave_trait| !drawn.contains(wave_trait));
+        let extra = draw_extra_traits(rounds.war_traits, free, rng).unwrap_or_default();
+        option.traits = extra.iter().copied().fold(option.traits, WaveTraits::with);
+        option.war = Some(War {
+            extra_traits: extra.len(),
+        });
+        if !extra.is_empty() {
+            option.reward = draw_reward(option.traits.len(), round, rounds, limits, rng);
+        }
+        drawn.extend(extra);
+    }
+    options
 }
 
 pub fn fixed_option(
@@ -276,6 +303,7 @@ pub fn fixed_option(
         reward: FactionReward::Nothing,
         seed: rng.next_u64(),
         traits: WaveTraits::NONE,
+        war: None,
     }
 }
 
@@ -297,10 +325,10 @@ pub fn with_rares(
     for _ in 0..missing.min(rares.len()) {
         let rare = rares.remove(rng.below(rares.len()));
         let rare = seal(rare, rng);
-        match dealt
-            .iter_mut()
-            .rfind(|card| Fusion::of_card(card.id).is_none() && !is_rare(card.id))
-        {
+        match dealt.iter_mut().rfind(|card| {
+            let def = card.id.def();
+            Fusion::of_card(card.id).is_none() && def.faction.is_none() && !is_rare(card.id)
+        }) {
             Some(last) => *last = rare,
             None => dealt.insert(0, rare),
         }
@@ -453,7 +481,7 @@ mod tests {
     use crate::meta::loadout::RunLoadout;
     use crate::meta::relics::RelicId;
     use crate::meta::trials::Trial;
-    use crate::rounds::traits::WaveTrait;
+    use crate::rounds::run_effects::{RunEffect, Term};
     use crate::rounds::waves::WaveKind;
     use crate::rounds::{StartBattle, WaveEnemy, WaveSchedule};
 
@@ -661,6 +689,61 @@ mod tests {
                     .iter()
                     .all(|option| option.reward != FactionReward::FreeExpansion)
             );
+        }
+    }
+
+    #[test]
+    fn the_faction_at_war_has_one_more_trait_and_the_prize_of_its_count() {
+        let b = rounds();
+        let mut war = RunEffects::default();
+        war.grant(RunEffect::War(Faction::Yellow), Term::Forever);
+        let mut counts = Vec::new();
+        for seed in 0..60 {
+            let offered = |effects: &RunEffects| {
+                let rng = &mut GameRng::seeded(seed);
+                faction_options(
+                    first_act(9),
+                    &b,
+                    open(),
+                    PermanentTraits::NONE,
+                    effects,
+                    rng,
+                )
+            };
+            let plain = offered(&RunEffects::default());
+            for (option, before) in offered(&war).iter().zip(&plain) {
+                let extra = usize::from(option.faction == Faction::Yellow);
+                assert_eq!(option.traits.len(), before.traits.len() + extra);
+                assert_eq!(option.war.map_or(0, |war| war.extra_traits), extra);
+                let possible = rewards_for(option.traits.len(), 9, &b, open());
+                assert!(possible.contains(&option.reward));
+                if extra == 1 {
+                    counts.push(option.traits.len());
+                }
+            }
+        }
+        assert!([1, 2, 3].iter().all(|count| counts.contains(count)));
+    }
+
+    #[test]
+    fn without_a_free_trait_the_war_stays_declared_and_adds_nothing() {
+        let mut permanent = PermanentTraits::NONE;
+        for wave_trait in [WaveTrait::Swift, WaveTrait::Profane, WaveTrait::Armored] {
+            permanent.add(wave_trait);
+        }
+        let mut war = RunEffects::default();
+        war.grant(RunEffect::War(Faction::Purple), Term::Forever);
+        for seed in 0..40 {
+            let rng = &mut GameRng::seeded(seed);
+            let options = faction_options(first_act(9), &rounds(), open(), permanent, &war, rng);
+            let enemy = options.iter().find(|option| option.war.is_some());
+            assert_eq!(
+                enemy.and_then(|enemy| enemy.war),
+                Some(War { extra_traits: 0 })
+            );
+            let mut counts: Vec<usize> = options.iter().map(|o| o.traits.len()).collect();
+            counts.sort_unstable();
+            assert_eq!(counts, [0, 1, 2]);
         }
     }
 

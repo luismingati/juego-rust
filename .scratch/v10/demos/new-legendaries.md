@@ -1,0 +1,1 @@
+`new-legendaries` mostra as cinco Lendárias da v10 no mesmo Tabuleiro: a Torre do ermo em cima, o Engenho de ossos e a Forja das ruínas no meio, e os Renegados e a Irmandade de armas na Fileira de Quartéis embaixo

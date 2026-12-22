@@ -39,4 +39,4 @@
 
 - [x] Cenários no `Sim`: o Embargo do dia 5 aparece no dia 3 e continua o mesmo até a Batalha; o do dia 10 aparece no dia 8; a elite nasce sem Traço; o Chefe do dia 20 tem Embargo no anúncio; o do dia 15 e a revanche, não; Portões fechados recusa Mão e Reserva no dia e libera no seguinte
 - [x] Testes puros dos Embargos possíveis e do sorteio sem repetição. Testes atuais que fixam o Traço da elite atualizados
-- [ ] GDD: a regra do Embargo, o Portões fechados e o fim do Traço da elite vão para as seções definitivas (Ondas, Traços, estrutura da run). "Embargo" sai de "Planejado" no glossário. A demo nova entra no `CLAUDE.md` _(vai no commit de documentos da etapa)_
+- [x] GDD: a regra do Embargo, o Portões fechados e o fim do Traço da elite vão para as seções definitivas (Ondas, Traços, estrutura da run). "Embargo" sai de "Planejado" no glossário. A demo nova entra no `CLAUDE.md` _(a frase está em `.scratch/v10/demos/`; o coordenador a junta ao `CLAUDE.md`)_

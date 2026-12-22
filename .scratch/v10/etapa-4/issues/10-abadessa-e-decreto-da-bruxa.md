@@ -18,10 +18,9 @@
 - [x] A tela diz que o Decreto é sorteado e mostra qual veio depois de aceitar
 - [x] A prévia da Onda mostra o Traço novo assim que o Pacto é aceito
 - [x] Cenários no `Sim`: um por Pacto; os monges voltam a curar na Batalha seguinte, e a Onda seguinte vem sem o Traço
-- [ ] GDD: as três ofertas vão para a tabela definitiva
+- [x] GDD: as três ofertas vão para a tabela definitiva
 
 ## Notas
 
 - A trava da cura dos monges vale também para a Relíquia caída, o Ofertório e o Relicário, que são cura dos monges.
 - O Decreto que veio é contado num aviso no topo da tela.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

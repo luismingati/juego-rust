@@ -1,19 +1,24 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::board::levels::specialization_options;
 use crate::board::{Board, Construction, ConstructionKind};
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::CardId;
 use crate::cards::faction::FactionCards;
+use crate::cards::fusions::Fusion;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
+use crate::meta::profile::Profile;
 use crate::rounds::battle_report::{BattleReport, Hit};
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::embargo::{Embargo, Embargoes};
 use crate::rounds::enemy_choice::{EnemyChoice, FactionReward, offer_factions};
+use crate::rounds::run_effects::{RunEffect, RunEffects, Term};
 use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits};
 use crate::rounds::{RoundState, RunPhase};
+use crate::units::Faction;
 use crate::units::combat::Health;
 
 pub struct SpoilsDemoPlugin;
@@ -47,6 +52,7 @@ pub struct SpoilsDemo {
     offered: &'static [CardId],
     wide: bool,
     embargo: Option<Embargo>,
+    war: Option<Faction>,
 }
 
 const DEMO: SpoilsDemo = SpoilsDemo {
@@ -57,6 +63,7 @@ const DEMO: SpoilsDemo = SpoilsDemo {
     offered: &[],
     wide: false,
     embargo: None,
+    war: None,
 };
 
 fn demo(name: &str) -> Option<SpoilsDemo> {
@@ -78,7 +85,7 @@ fn demo(name: &str) -> Option<SpoilsDemo> {
             ..DEMO
         }),
         "faction-cards" => Some(SpoilsDemo {
-            offered: &[CardId::Militia],
+            offered: HINTED_SET,
             ..DEMO
         }),
         "wide-spoils" => Some(SpoilsDemo {
@@ -86,11 +93,30 @@ fn demo(name: &str) -> Option<SpoilsDemo> {
             wide: true,
             ..DEMO
         }),
+        "war" => Some(SpoilsDemo {
+            round_won: 8,
+            war: Some(Faction::Yellow),
+            ..DEMO
+        }),
         "traits" => Some(SpoilsDemo {
             round_won: 10,
             ..DEMO
         }),
         _ => None,
+    }
+}
+
+const HINTED_SET: &[CardId] = &[CardId::Militia];
+
+fn ripen_ingredients(board: &mut Board) {
+    let lots: Vec<_> = board.lots().take(2).collect();
+    for (lot, kind) in lots
+        .into_iter()
+        .zip([ConstructionKind::Tower, ConstructionKind::Barracks])
+    {
+        if let Some(options) = specialization_options(kind) {
+            board.place(lot, Construction::specialized(kind, options[0]));
+        }
     }
 }
 
@@ -120,6 +146,7 @@ fn run_demo(
     mut treasury: ResMut<Treasury>,
     mut buildings: Query<(&Building, &mut Health)>,
     mut coming: ComingDay,
+    mut profile: ResMut<Profile>,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
     *frame += 1;
@@ -144,8 +171,15 @@ fn run_demo(
             health.current = health.max * CASTLE_HEALTH;
         }
     }
+    if demo.offered == HINTED_SET {
+        ripen_ingredients(&mut board);
+        profile.discover(Fusion::Renegades);
+    }
     if let Some(embargo) = demo.embargo {
         coming.set(embargo, demo.round_won + 1);
+    }
+    if let Some(faction) = demo.war {
+        coming.declare_war(faction);
     }
     next.set(RunPhase::Spoils);
 }
@@ -181,9 +215,14 @@ struct ComingDay<'w> {
     embargoes: ResMut<'w, Embargoes>,
     bosses: ResMut<'w, BossHistory>,
     permanent: ResMut<'w, PermanentTraits>,
+    effects: ResMut<'w, RunEffects>,
 }
 
 impl ComingDay<'_> {
+    fn declare_war(&mut self, faction: Faction) {
+        self.effects.grant(RunEffect::War(faction), Term::Forever);
+    }
+
     fn set(&mut self, embargo: Embargo, day: u32) {
         *self.embargoes = Embargoes::announced(embargo, day);
         if day > FIRST_BOSS_ROUND {

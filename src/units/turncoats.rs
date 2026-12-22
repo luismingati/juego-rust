@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 
-use crate::board::Lot;
+use crate::board::{Board, Lot};
 use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::rounds::{RunPhase, WaveEnemy, conclude_battle};
@@ -96,16 +97,18 @@ fn turn_the_fallen(
     mut commands: Commands,
     balance: Res<Balance>,
     decrees: Res<Decrees>,
+    board: Res<Board>,
     mut killed: MessageReader<EnemyKilled>,
     mut kills: ResMut<SquadKills>,
     fallen: Query<(&UnitKind, &Health, Option<&DamageScale>, Option<&WaveEnemy>)>,
     standing: Query<(), With<Turncoat>>,
     mut turned: MessageWriter<CoatTurned>,
 ) {
-    let Some(needed) = kills_needed(&decrees, &balance.turncoats) else {
+    let needed = kills_needed(&decrees, &balance.turncoats);
+    if needed.is_none() && !board.has_legendary(Fusion::Renegades) {
         killed.clear();
         return;
-    };
+    }
     let mut free = balance
         .turncoats
         .slots
@@ -115,7 +118,12 @@ fn turn_the_fallen(
             continue;
         };
         let (before, after) = kills.add(lot, kill.count);
-        if free == 0 || !crosses(before, after, needed) {
+        let struck_by_a_troop = kill
+            .attacker
+            .is_some_and(|attacker| !standing.contains(attacker));
+        let renegade = struck_by_a_troop && board.legendary(lot) == Some(Fusion::Renegades);
+        let marked = needed.is_some_and(|needed| crosses(before, after, needed));
+        if free == 0 || !(renegade || marked) {
             continue;
         }
         let Ok((kind, health, scale, enemy)) = fallen.get(kill.enemy) else {
