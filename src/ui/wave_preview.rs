@@ -2,6 +2,8 @@ use bevy::prelude::*;
 
 use crate::core::balance::Balance;
 use crate::core::grid::tile_center;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::Omen;
 use crate::rounds::bosses::Boss;
 use crate::rounds::traits::{TraitBalance, WaveTrait, WaveTraits};
 use crate::rounds::waves::{EnemySpec, PreviewEntry, PreviewHighlight, WavePreview, wave_preview};
@@ -126,6 +128,33 @@ pub fn highlight_label(highlight: Option<PreviewHighlight>, round: u32) -> Optio
         PreviewHighlight::Boss { boss, arrives } => {
             Some(format!("{} chega no dia {arrives}!", boss.name()))
         }
+    }
+}
+
+pub const HIDDEN_ENTRIES: &str = "Composição escondida";
+
+pub fn hides_the_wave(loadout: &RunLoadout) -> bool {
+    loadout.has_omen(Omen::Blindfold)
+}
+
+pub fn hidden_highlight_label(highlight: Option<PreviewHighlight>, round: u32) -> Option<String> {
+    match highlight? {
+        PreviewHighlight::Elite => highlight_label(highlight, round),
+        PreviewHighlight::Boss { arrives, .. } if round >= arrives => {
+            Some("Um Chefe vem nesta onda!".to_string())
+        }
+        PreviewHighlight::BossReturns { percent, .. } => {
+            Some(format!("O Chefe volta com {percent}% da vida!"))
+        }
+        PreviewHighlight::Boss { arrives, .. } => Some(format!("Um Chefe chega no dia {arrives}!")),
+    }
+}
+
+pub fn hidden_traits_label(traits: WaveTraits) -> Option<String> {
+    match traits.drawn().count() {
+        0 => None,
+        1 => Some("1 Traço escondido".to_string()),
+        count => Some(format!("{count} Traços escondidos")),
     }
 }
 
@@ -290,6 +319,7 @@ pub fn unit_icon(
 fn fill_panel(
     panel: &mut ChildSpawnerCommands,
     preview: &WavePreview,
+    hidden: bool,
     balance: &Balance,
     asset_server: &AssetServer,
     layouts: &mut Assets<TextureAtlasLayout>,
@@ -304,9 +334,13 @@ fn fill_panel(
         20.0,
         faction_color(preview.faction),
     ));
+    let announce = match hidden {
+        true => hidden_highlight_label,
+        false => highlight_label,
+    };
     if let (Some(highlight), Some(label)) = (
         preview.highlight,
-        highlight_label(preview.highlight, preview.round),
+        announce(preview.highlight, preview.round),
     ) {
         panel
             .spawn((
@@ -322,6 +356,38 @@ fn fill_panel(
             ))
             .with_child(bold_text(label, 13.0));
     }
+    if hidden {
+        panel.spawn(text(HIDDEN_ENTRIES, 15.0, INK));
+    } else {
+        spawn_composition(panel, preview, balance, asset_server, layouts);
+    }
+    if let Some(label) = empowerment_label(preview.empowerment) {
+        panel.spawn(text(label, 14.0, ALERT_INK));
+    }
+    if hidden {
+        if let Some(label) = hidden_traits_label(preview.traits) {
+            panel.spawn(text(label, 15.0, ALERT_INK));
+        }
+    } else {
+        spawn_trait_rows(
+            panel,
+            asset_server,
+            preview.traits,
+            &balance.traits,
+            ALERT_INK,
+            MUTED_INK,
+        );
+    }
+    spawn_permanent_icons(panel, asset_server, preview.traits);
+}
+
+fn spawn_composition(
+    panel: &mut ChildSpawnerCommands,
+    preview: &WavePreview,
+    balance: &Balance,
+    asset_server: &AssetServer,
+    layouts: &mut Assets<TextureAtlasLayout>,
+) {
     if let Some(boss) = announced_boss(preview.highlight) {
         spawn_boss_rule(panel, boss, balance, asset_server, layouts);
     }
@@ -349,18 +415,6 @@ fn fill_panel(
                 row.spawn(text(label, 15.0, INK));
             });
     }
-    if let Some(label) = empowerment_label(preview.empowerment) {
-        panel.spawn(text(label, 14.0, ALERT_INK));
-    }
-    spawn_trait_rows(
-        panel,
-        asset_server,
-        preview.traits,
-        &balance.traits,
-        ALERT_INK,
-        MUTED_INK,
-    );
-    spawn_permanent_icons(panel, asset_server, preview.traits);
 }
 
 fn spawn_boss_rule(
@@ -425,13 +479,18 @@ fn rebuild_preview(
     mut commands: Commands,
     schedule: Res<WaveSchedule>,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
-    mut shown: Local<Option<WavePreview>>,
+    mut shown: Local<Option<(WavePreview, bool)>>,
     panel: Single<Entity, With<PreviewPanel>>,
     arrows: Query<Entity, With<EntryArrow>>,
 ) {
-    let preview = schedule.plan.as_ref().map(wave_preview);
+    let hidden = hides_the_wave(&loadout);
+    let preview = schedule
+        .plan
+        .as_ref()
+        .map(|plan| (wave_preview(plan), hidden));
     if *shown == preview {
         return;
     }
@@ -439,9 +498,16 @@ fn rebuild_preview(
     for arrow in &arrows {
         commands.entity(arrow).despawn();
     }
-    if let Some(preview) = &preview {
+    if let Some((preview, hidden)) = &preview {
         commands.entity(*panel).with_children(|panel| {
-            fill_panel(panel, preview, &balance, &asset_server, &mut layouts);
+            fill_panel(
+                panel,
+                preview,
+                *hidden,
+                &balance,
+                &asset_server,
+                &mut layouts,
+            );
         });
         commands.spawn(entry_arrow(&asset_server, preview.faction));
     }
@@ -548,6 +614,37 @@ mod tests {
             empowerment_label(1.002).as_deref(),
             Some("Força extra: +1% de vida e dano")
         );
+    }
+
+    #[test]
+    fn blindfolded_the_notice_keeps_the_day_and_hides_the_name() {
+        let boss = Boss::Guardian;
+        let notices = [
+            PreviewHighlight::Boss { boss, arrives: 20 },
+            PreviewHighlight::Boss { boss, arrives: 18 },
+            PreviewHighlight::BossReturns { boss, percent: 38 },
+            PreviewHighlight::Elite,
+        ]
+        .map(|highlight| hidden_highlight_label(Some(highlight), 18).unwrap());
+        assert_eq!(
+            notices,
+            [
+                "Um Chefe chega no dia 20!",
+                "Um Chefe vem nesta onda!",
+                "O Chefe volta com 38% da vida!",
+                "Dia de elite: inimigos pretos com mais vida e dano"
+            ]
+        );
+        assert_eq!(hidden_highlight_label(None, 18), None);
+    }
+
+    #[test]
+    fn blindfolded_only_the_number_of_drawn_traits_shows() {
+        let one = WaveTraits::one(WaveTrait::Swift);
+        let two = one.with(WaveTrait::Profane);
+        assert_eq!(hidden_traits_label(WaveTraits::NONE), None);
+        assert_eq!(hidden_traits_label(one).unwrap(), "1 Traço escondido");
+        assert_eq!(hidden_traits_label(two).unwrap(), "2 Traços escondidos");
     }
 
     #[test]

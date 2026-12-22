@@ -217,6 +217,7 @@ fn omen_start_of(demo: Option<&str>) -> OmenStart {
     match demo {
         Some("omen") => OmenStart::Offered(OMEN_DEMO.to_vec()),
         Some("omen-hud") => OmenStart::Given(Omen::Tide),
+        Some("blindfold") => OmenStart::Given(Omen::Blindfold),
         Some("seven-cards") => OmenStart::Given(Omen::NoReturn),
         _ => OmenStart::Declined,
     }

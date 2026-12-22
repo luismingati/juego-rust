@@ -64,11 +64,12 @@ pub enum Omen {
 pub const OMEN_OPTIONS: usize = 3;
 const OMEN_RNG_SALT: u64 = 0xD1B5_4A32_D192_ED03;
 const STORM_RNG_SALT: u64 = 0xA24B_AED4_963E_E407;
-pub const OMENS_IN_PLAY: [Omen; 7] = [
+pub const OMENS_IN_PLAY: [Omen; 8] = [
     Omen::GoldRush,
     Omen::Tide,
     Omen::Firstborn,
     Omen::NoReturn,
+    Omen::Blindfold,
     Omen::SecondLife,
     Omen::SmallRealm,
     Omen::Storm,
