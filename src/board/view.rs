@@ -1,12 +1,12 @@
 use bevy::prelude::*;
 use bevy::sprite::{Anchor, Text2dShadow};
 
-use crate::board::doctrines::has_apex;
-use crate::board::levels::Specialization;
+use crate::board::doctrines::{DOCTRINE_LEVEL, has_apex, offered_doctrines};
+use crate::board::levels::{Specialization, specialization_options};
 use crate::board::slots::{LotSlot, LotSlotsPlugin};
 use crate::board::{
     BUILDING_BASE_DROP, Board, BoardBuilding, Construction, ConstructionKind, LOT_SIZE, Lot,
-    MAX_SIZE, lot_center,
+    MAX_CARD_LEVEL, MAX_SIZE, lot_center,
 };
 use crate::buildings::{BuildingKind, building_sprite};
 use crate::cards::fusions::Fusion;
@@ -400,6 +400,23 @@ fn run_legendary_board_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
     }
 }
 
+fn settled(kind: ConstructionKind, level: u8) -> Construction {
+    let base = Construction {
+        level,
+        ..Construction::new(kind)
+    };
+    let specialization = specialization_options(kind).map(|options| options[0]);
+    let specialized = Construction {
+        specialization: specialization.filter(|_| level >= MAX_CARD_LEVEL),
+        ..base
+    };
+    let doctrine = offered_doctrines(specialized).map(|options| options[0]);
+    Construction {
+        doctrine: doctrine.filter(|_| level >= DOCTRINE_LEVEL),
+        ..specialized
+    }
+}
+
 fn crowded_board() -> Board {
     use crate::board::influence::UpgradeKind;
     let mut board = Board::new(MAX_SIZE);
@@ -424,7 +441,7 @@ fn crowded_board() -> Board {
             1 | 2 => board.place_upgrade(lot, upgrades[(index / 5 * 2 + index % 5 - 1) % 4]),
             _ => board.place(
                 lot,
-                Construction::at_level(constructions[index % 7], 1 + (index % 9) as u8),
+                settled(constructions[index % 7], 1 + (index % 9) as u8),
             ),
         };
     }
@@ -466,12 +483,16 @@ fn run_board_marks_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::doctrines::pending_doctrine;
+    use crate::board::levels::pending_specialization;
 
     #[test]
     fn the_crowded_board_of_the_demo_has_every_lot_taken() {
         let board = crowded_board();
         assert_eq!(board.size(), MAX_SIZE);
         assert!(board.lots().all(|lot| board.content(lot).is_some()));
+        assert_eq!(pending_specialization(&board), None);
+        assert_eq!(pending_doctrine(&board), None);
     }
 
     #[test]
