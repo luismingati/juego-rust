@@ -838,12 +838,9 @@ fn add_faction_blows(
     }
     let blades = fielded_squads(board, run, loadout, gold, balance)
         .into_iter()
-        .filter(|(_, squad)| squad.size > 0)
-        .map(|(origin, squad)| {
-            (
-                origin,
-                blade_damage(squad.kind, Some(&squad.boost), balance),
-            )
+        .filter(|fielded| fielded.squad.size > 0)
+        .map(|FieldedSquad { lot, squad, .. }| {
+            (lot, blade_damage(squad.kind, Some(&squad.boost), balance))
         });
     if let Some((origin, damage)) = strongest_blade(blades).filter(|(origin, _)| *origin != lot) {
         list.add(

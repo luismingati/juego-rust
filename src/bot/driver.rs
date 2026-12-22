@@ -688,7 +688,7 @@ mod tests {
             .collect();
         assert!(runs.iter().all(|run| run.ending != RunEnding::Stalled));
         let offered = runs.iter().flat_map(|run| &run.offered);
-        assert!(offered.clone().any(|card| card.def().faction.is_some()));
+        assert!(offered.clone().any(|card| card.id.def().faction.is_some()));
         let paid = |run: &RunRecord| {
             let waves = run.rounds.iter().filter_map(|round| round.faction);
             waves.filter(|wave| wave.card).all(|wave| wave.won)

@@ -13,7 +13,7 @@ use crate::cards::fusions::Fusion;
 use crate::cards::seals::{Card, Seal};
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::bosses::Boss;
-use crate::ui::wave_preview::faction_name;
+use crate::ui::wave_preview::faction_label;
 use crate::units::Faction;
 use crate::units::combat::Health;
 
@@ -597,8 +597,8 @@ fn fusion_tally(fusion: Fusion, runs: &[RunRecord]) -> FusionTally {
 }
 
 fn faction_card_tally(card: CardId, runs: &[RunRecord]) -> FactionCardTally {
-    let times = |cards: &[CardId]| cards.iter().filter(|other| **other == card).count() as u32;
-    let (buyers, victories) = victories_among(runs.iter().filter(|run| run.played.contains(&card)));
+    let times = |cards: &[Card]| cards.iter().filter(|other| other.id == card).count() as u32;
+    let (buyers, victories) = victories_among(runs.iter().filter(|run| times(&run.played) > 0));
     FactionCardTally {
         card,
         offered: runs.iter().map(|run| times(&run.offered)).sum(),
@@ -1009,8 +1009,8 @@ fn render_faction_cards(text: &mut String, report: &PolicyReport) {
     for tally in &report.faction_waves {
         let _ = writeln!(
             text,
-            "  {:<10} {} Traços {:>12} {:>5.1}%",
-            faction_name(tally.faction),
+            "  {:<16} {} Traços {:>12} {:>5.1}%",
+            faction_label(tally.faction),
             tally.traits,
             format!("{}/{}", tally.cards, tally.won),
             ratio(tally.cards, tally.won) * 100.0
@@ -1339,11 +1339,12 @@ mod tests {
     #[test]
     fn faction_cards_count_deliveries_purchases_and_the_waves_that_paid_them() {
         let militia = CardId::Militia;
+        let bought = Card::sealed(militia, Seal::Golden);
         let mut runs = sample();
-        runs[0].offered = vec![militia, militia];
-        runs[0].played = vec![militia];
-        runs[1].offered = vec![militia];
-        runs[1].played = vec![militia];
+        runs[0].offered = vec![bought, militia.into()];
+        runs[0].played = vec![bought];
+        runs[1].offered = vec![bought];
+        runs[1].played = vec![bought];
         let wave = |won, card| {
             Some(FactionWave {
                 faction: Faction::Red,

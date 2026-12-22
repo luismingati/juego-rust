@@ -266,5 +266,5 @@ fn a_sealed_faction_card_keeps_its_seal_in_the_reserve() {
         },
     );
     day_after(&mut sim);
-    assert!(sim.resource::<Reserve>().cards().any(|kept| kept == card));
+    assert_eq!(sim.resource::<Reserve>().card(0), Some(card));
 }

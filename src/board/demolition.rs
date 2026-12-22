@@ -447,7 +447,7 @@ mod tests {
         send(&mut sim, Demolish { lot: CORNER });
         play(&mut sim, CardId::Arena, CORNER);
         let board = sim.resource::<Board>();
-        assert_eq!(board.placed_upgrade(CORNER).unwrap().kills, 0);
+        assert_eq!(board.placed_upgrade(CORNER).unwrap().growth, 0);
     }
 
     fn with_eternal_rain_ingredients(sim: &mut Sim) {
@@ -504,6 +504,7 @@ mod tests {
                 collection: &collection,
                 decrees,
                 castle_wounded: false,
+                dawn: crate::rounds::second_dawn::SecondDawn::default(),
             };
             playable_somewhere(CardId::MartyrLegion, &kingdom)
         };
