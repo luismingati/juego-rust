@@ -713,7 +713,7 @@ mod tests {
     fn confirming_a_demolition_shows_what_breaks_until_it_is_cancelled() {
         let foreseen = |board: &Board, lot| {
             demolition_changes(board, &DemolishPrompt(lot))
-                .map(foreseen_outlines)
+                .map(|changes| foreseen_outlines(changes, |_| PlanHint::default()))
                 .unwrap_or_default()
         };
         let middle = Some(Lot::new(1, 1));

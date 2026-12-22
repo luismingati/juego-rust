@@ -4,7 +4,7 @@ use bevy::window::PrimaryWindow;
 
 use crate::board::multipliers::RunState;
 use crate::board::sheet::{BattleTally, LotSheet, SheetLayer, battle_lot_sheet};
-use crate::board::terrain::{arriving_lot_at, seen_terrain};
+use crate::board::terrain::arriving_lot_at;
 use crate::board::tower_doctrines::HeatedAim;
 use crate::board::view::{ChooseLotHighlights, LotHighlights, PaintLotHighlights};
 use crate::board::{Board, BoardBuilding, Lot, lot_at};

@@ -4,7 +4,7 @@ use crate::board::demolition::{Demolish, Demolitions};
 use crate::board::influence::{UpgradeKind, upgrade_boost};
 use crate::board::levels::{MoveConstruction, Specialization};
 use crate::board::plans::tests::sketch;
-use crate::board::plans::{PlanKind, plans_of};
+use crate::board::plans::{PlanKind, formed_plans};
 use crate::board::refinements::RefinementSlot;
 use crate::board::squads::SquadMember;
 use crate::board::terrain::{Terrain, coming_terrains};
@@ -569,7 +569,11 @@ fn a_seal_never_changes_the_drawing_of_a_plan() {
             for lot in plain.lots() {
                 sealed.grant_seal(lot, Some(seal));
             }
-            assert_eq!(plans_of(&sealed), plans_of(&plain), "{rows:?} {seal:?}");
+            assert_eq!(
+                formed_plans(&sealed),
+                formed_plans(&plain),
+                "{rows:?} {seal:?}"
+            );
         }
     }
 }
