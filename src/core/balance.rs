@@ -13,9 +13,11 @@ use crate::economy::hoard::HoardBalance;
 use crate::economy::pension::PensionBalance;
 use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
+use crate::meta::omens::OmenBalance;
 use crate::meta::relics::RelicBalance;
 use crate::meta::trials::TrialBalance;
 use crate::rounds::RoundBalance;
+use crate::rounds::audience::visitors::PactBalance;
 use crate::rounds::enemy_looks::EnemyLooks;
 use crate::rounds::run_effects::RunEffectBalance;
 use crate::rounds::speed::SpeedBalance;
@@ -241,6 +243,7 @@ pub struct Balance {
     pub traits: TraitBalance,
     pub rounds: RoundBalance,
     pub effects: RunEffectBalance,
+    pub pacts: PactBalance,
     pub board: BoardBalance,
     pub constructions: ConstructionBalance,
     pub burning: BurningBalance,
@@ -265,6 +268,7 @@ pub struct Balance {
     pub pension: PensionBalance,
     pub speed: SpeedBalance,
     pub relics: RelicBalance,
+    pub omens: OmenBalance,
     pub crests: CrestBalance,
     pub lineages: LineageBalance,
     pub trials: TrialBalance,
@@ -322,6 +326,7 @@ impl Default for Balance {
             traits: TraitBalance::default(),
             rounds: RoundBalance::default(),
             effects: RunEffectBalance::default(),
+            pacts: PactBalance::default(),
             board: BoardBalance::default(),
             constructions: ConstructionBalance::default(),
             burning: BurningBalance::default(),
@@ -368,6 +373,7 @@ impl Default for Balance {
             pension: PensionBalance::default(),
             speed: SpeedBalance::default(),
             relics: RelicBalance::default(),
+            omens: OmenBalance::default(),
             crests: CrestBalance::default(),
             lineages: LineageBalance::default(),
             trials: TrialBalance::default(),

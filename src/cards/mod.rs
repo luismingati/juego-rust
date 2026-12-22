@@ -733,6 +733,26 @@ pub fn deal_hand(
     hand.into_iter().map(Card::from).collect()
 }
 
+pub fn power_pool(kingdom: &Kingdom, balance: &CardBalance) -> Vec<CardId> {
+    catalog()
+        .iter()
+        .filter(|def| def.card_type() == CardType::Power)
+        .map(|def| def.id)
+        .filter(|card| {
+            kingdom
+                .collection
+                .can_take_power(*card, balance.max_power_slots)
+        })
+        .collect()
+}
+
+pub fn draw_power(kingdom: &Kingdom, balance: &CardBalance, rng: &mut GameRng) -> Option<CardId> {
+    let owned = kingdom.archetypes();
+    let rarity = roll_rarity(rarity_weights(balance, 0.0), rng);
+    let weigh = |card| card_weight(card, kingdom.board, owned, balance);
+    pick_card(&power_pool(kingdom, balance), &[], rarity, weigh, rng)
+}
+
 fn pick_card(
     pool: &[CardId],
     hand: &[CardId],

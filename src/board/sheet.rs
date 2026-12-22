@@ -11,7 +11,7 @@ use crate::board::plans::{PlanBalance, PlanKind, plans_of};
 use crate::board::refinements::{Refinement, RefinementBalance, house_area, houses_affecting};
 use crate::board::squads::fielded_squads;
 use crate::board::terrain::{Terrain, TerrainBalance, served_by, terrain_text};
-use crate::board::{Board, BoardBalance, ConstructionKind, Lot, PlacedUpgrade};
+use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot, PlacedUpgrade};
 use crate::cards::decrees::{
     Decree, DecreeBalance, Decrees, aegis_cap, blood_pact_factor, explosion_damage,
     great_work_factor, martyr_heal, retribution_damage,
@@ -23,6 +23,7 @@ use crate::economy::hoard::{mercenary_bonus, pay_troops};
 use crate::meta::house_rules::RuleVariant;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::{RelicId, loadout_effects};
+use crate::rounds::audience::visitors::Visitor;
 use crate::units::UnitKind;
 use crate::units::kills::{KillBalance, bloodthirst_cadence};
 
@@ -483,6 +484,15 @@ fn add_housing(list: &mut EffectList, board: &Board, lot: Lot) {
                 Some(origin),
             );
         }
+    }
+}
+
+fn add_pacts(list: &mut EffectList, construction: Construction) {
+    if construction.sworn_troops > 0 {
+        list.add(SheetAttribute::Troops, Visitor::Deserter.short_name(), None);
+    }
+    if construction.doubled {
+        list.add(SheetAttribute::Troops, Visitor::Seer.short_name(), None);
     }
 }
 
@@ -951,6 +961,7 @@ pub fn battle_building_sheet<'a>(
         add_decrees(&mut list, decrees, troop);
         add_hoard(&mut list, decrees, vaults, gold, balance);
         add_relics(&mut list, loadout, balance);
+        add_pacts(&mut list, construction);
     }
     if kills_enemies(construction.kind) {
         add_bloodthirst(&mut list, decrees, tally.kills, &balance.kills);
@@ -1264,6 +1275,24 @@ mod tests {
                 .effect_lines()
                 .iter()
                 .any(|line| line.contains("Irmandade"))
+        );
+    }
+
+    #[test]
+    fn the_sheet_names_the_visitors_behind_the_extra_troops() {
+        let mut board = Board::starting();
+        let center = board.center();
+        let base = crate::board::squad_for(&board, center, &Balance::default().board)
+            .expect("quartel")
+            .size as f32;
+        board.swear_troops(center, 2);
+        board.double_squad(center);
+        let sheet = sheet_under(&board, &[], center);
+        assert_eq!(sheet.total(SheetAttribute::Troops), base + 4.0);
+        let troops = sheet.effect_lines().join("");
+        assert!(
+            troops.contains("Desertor") && troops.contains("Vidente"),
+            "{troops}"
         );
     }
 

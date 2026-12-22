@@ -108,21 +108,38 @@ pub fn panel_visible(phase: RunPhase, decrees: &Decrees) -> bool {
 }
 
 #[derive(Component)]
+pub struct RunColumn;
+
+#[derive(Component)]
 struct DecreePanel;
 
 #[derive(Component)]
 struct DecreeChips;
 
 fn spawn_decree_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
+    let column = commands
+        .spawn((
+            Name::new("RunColumn"),
+            RunColumn,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(PANEL_TOP),
+                left: Val::Px(PANEL_LEFT),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexStart,
+                row_gap: Val::Px(8.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
     commands
         .spawn((
             Name::new("DecreePanel"),
             DecreePanel,
+            ChildOf(column),
             Node {
                 display: Display::None,
-                position_type: PositionType::Absolute,
-                top: Val::Px(PANEL_TOP),
-                left: Val::Px(PANEL_LEFT),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::FlexStart,
                 row_gap: Val::Px(2.0),
