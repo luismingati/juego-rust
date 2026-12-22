@@ -16,6 +16,15 @@ impl PlanKind {
     pub const COUNT: usize = 4;
     pub const ALL: [Self; Self::COUNT] = [Self::Row, Self::Square, Self::Garrison, Self::Courtyard];
 
+    pub fn formed_name(self) -> &'static str {
+        match self {
+            Self::Row => "Fileira formada",
+            Self::Square => "Praça formada",
+            Self::Garrison => "Guarnição formada",
+            Self::Courtyard => "Pátio formado",
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Row => "Fileira",
@@ -294,6 +303,40 @@ fn same_row(before: (&Board, &FormedPlan), after: (&Board, &FormedPlan)) -> bool
         && new.kind == PlanKind::Row
         && old.lots.iter().any(|lot| new.lots.contains(lot))
         && built(before.0, old.lots[0]) == built(after.0, new.lots[0])
+}
+
+pub fn widest_plan(board: &Board) -> Option<PlanKind> {
+    let mut widest: Option<FormedPlan> = None;
+    for plan in formed_plans(board) {
+        if widest
+            .as_ref()
+            .is_none_or(|top| plan.lots.len() > top.lots.len())
+        {
+            widest = Some(plan);
+        }
+    }
+    widest.map(|plan| plan.kind)
+}
+
+pub fn plan_step_text(kind: PlanKind, levels: u32, board: &Board, balance: &PlanBalance) -> String {
+    let mut next = board.clone();
+    for _ in 0..levels {
+        next.raise_plan(kind);
+    }
+    let shares = |bonus: fn(&Board, &PlanBalance) -> f32| {
+        let (now, then) = (bonus(board, balance), bonus(&next, balance));
+        format!("+{}% para +{}%", percent(now), percent(then))
+    };
+    let counts = |count: fn(&Board, &PlanBalance) -> u32, unit: &str| {
+        let (now, then) = (count(board, balance), count(&next, balance));
+        format!("{now} para {then} {unit}")
+    };
+    match kind {
+        PlanKind::Row => shares(row_bonus),
+        PlanKind::Square => shares(square_bonus),
+        PlanKind::Garrison => counts(garrison_levels, "níveis"),
+        PlanKind::Courtyard => counts(courtyard_counts, "vezes"),
+    }
 }
 
 pub fn foresee(board: &Board, change: impl FnOnce(&mut Board)) -> PlanChanges {
@@ -649,14 +692,49 @@ pub(crate) mod tests {
         assert_eq!(courtyard_counts(&board, &balance()), 3);
     }
 
+    #[test]
+    fn the_widest_plan_wins_and_a_tie_follows_the_order_of_the_plans() {
+        assert_eq!(widest_plan(&sketch(&["qq."])), None);
+        let row = sketch(&["lat", "qqq"]);
+        assert_eq!(widest_plan(&row), Some(PlanKind::Row));
+        let square = sketch(&["la.", "mt.", "qqq"]);
+        assert_eq!(widest_plan(&square), Some(PlanKind::Square));
+        let tie = sketch(&["la..", "mt..", "qqqq"]);
+        assert_eq!(widest_plan(&tie), Some(PlanKind::Row));
+        let courtyard = sketch(&["qla", "mFt", ".$."]);
+        assert_eq!(widest_plan(&courtyard), Some(PlanKind::Courtyard));
+    }
+
+    #[test]
+    fn the_step_of_a_plan_shows_the_bonus_before_and_after() {
+        let balance = PlanBalance::default();
+        let board = sketch(&["..."]);
+        let steps = PlanKind::ALL.map(|kind| plan_step_text(kind, 1, &board, &balance));
+        assert_eq!(
+            steps,
+            [
+                "+40% para +60%",
+                "+40% para +60%",
+                "2 para 3 níveis",
+                "2 para 3 vezes",
+            ]
+        );
+        assert_eq!(
+            plan_step_text(PlanKind::Row, 2, &board, &balance),
+            "+40% para +80%"
+        );
+    }
+
     mod battle {
         use super::*;
-        use crate::board::influence::{boosted, boosted_tower, kill_count, upgrade_boost};
+        use crate::board::influence::{boosted, boosted_tower, kill_count};
         use crate::board::levels::{MoveConstruction, TroopRank, fighting_level, troop_rank};
+        use crate::board::multipliers::fielded_boost;
         use crate::board::refinements::housing_troops;
         use crate::board::specializations::TowerRank;
         use crate::board::squads::SquadMember;
         use crate::board::{BoardBuilding, market_income, squad_for};
+        use crate::cards::decrees::Decrees;
         use crate::cards::hand::{Hand, PlayCard};
         use crate::cards::{CardId, lay_card};
         use crate::core::balance::Balance;
@@ -852,7 +930,13 @@ pub(crate) mod tests {
         }
 
         fn received(board: &Board, x: u32, y: u32) -> UpgradeBoost {
-            upgrade_boost(board, Lot::new(x, y), &Balance::default().board)
+            let decrees = Decrees::default();
+            fielded_boost(
+                board,
+                Lot::new(x, y),
+                (&decrees).into(),
+                &Balance::default(),
+            )
         }
 
         #[test]

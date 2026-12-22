@@ -1,15 +1,19 @@
 use bevy::prelude::*;
 
+use crate::board::construction_panel::DemolishPrompt;
 use crate::board::plans::{FormedPlan, PlanChanges, PlanKind, foresee, formed_plans, plan_changes};
 use crate::board::sheet_view::{SheetHover, sheet_lot};
 use crate::board::{Board, Construction, ConstructionKind, LOT_SIZE, Lot, lot_center};
+use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::fusions::{Fusion, FusionHint, FusionSight, PlanHint};
 use crate::cards::hand::Hand;
-use crate::cards::reserve::Reserve;
-use crate::cards::{lay_card, lot_refusal};
+use crate::cards::reserve::{CardSource, Reserve};
+use crate::cards::{CardId, lay_card, lot_refusal};
 use crate::economy::Treasury;
+use crate::meta::profile::Profile;
 use crate::rounds::RunPhase;
 use crate::ui::action_panel::OpenPanel;
-use crate::ui::hand_view::HandSelection;
+use crate::ui::hand_view::{HandSelection, LEGENDARY_PURPLE, fusion_note};
 use crate::ui::move_view::{Carried, Cursor, MoveGrab};
 use crate::ui::pointer::{FallbackCursor, WorldInput};
 
@@ -29,10 +33,16 @@ impl Plugin for PlanOutlinePlugin {
                     .chain()
                     .after(WorldInput),
             );
-        if std::env::var("JUEGO_SCREENSHOT").is_ok()
-            && std::env::var("JUEGO_DEMO").as_deref() == Ok("plan-preview")
-        {
-            app.add_systems(Update, run_plan_preview_demo);
+        if std::env::var("JUEGO_SCREENSHOT").is_ok() {
+            match std::env::var("JUEGO_DEMO").as_deref() {
+                Ok("plan-preview") => {
+                    app.add_systems(Update, run_plan_preview_demo);
+                }
+                Ok("row-hint") => {
+                    app.add_systems(Update, run_row_hint_demo);
+                }
+                _ => {}
+            }
         }
     }
 }
@@ -49,6 +59,7 @@ pub struct PlanOutline {
     pub lots: Vec<Lot>,
     pub stroke: OutlineStroke,
     pub label: Option<String>,
+    pub completes_fusion: bool,
 }
 
 impl PlanOutline {
@@ -58,6 +69,7 @@ impl PlanOutline {
             lots: plan.lots,
             stroke: OutlineStroke::Solid,
             label: None,
+            completes_fusion: false,
         }
     }
 
@@ -68,16 +80,45 @@ impl PlanOutline {
             ..Self::standing(plan)
         }
     }
+
+    fn forming(plan: FormedPlan, hint: PlanHint) -> Self {
+        let formed = format!("Forma {}", plan.kind.name());
+        let label = match fusion_note(hint.known.map(FusionHint::CombinesWith)) {
+            Some(note) => format!("{formed}\n{note}"),
+            None => formed,
+        };
+        Self {
+            completes_fusion: hint.completes,
+            ..Self::labelled(plan, OutlineStroke::Solid, label)
+        }
+    }
+
+    fn label_color(&self) -> Color {
+        match self.completes_fusion {
+            true => FUSION_LABEL,
+            false => plan_color(self.kind),
+        }
+    }
+
+    fn color(&self) -> Color {
+        match self.completes_fusion {
+            true => LEGENDARY_PURPLE,
+            false => plan_color(self.kind),
+        }
+    }
 }
 
-pub fn foreseen_outlines(changes: PlanChanges) -> Vec<PlanOutline> {
+pub fn foreseen_outlines(
+    changes: PlanChanges,
+    hint: impl Fn(PlanKind) -> PlanHint,
+) -> Vec<PlanOutline> {
     let broken = changes.broken.into_iter().map(|plan| {
         let label = format!("Desfaz {}", plan.kind.name());
         PlanOutline::labelled(plan, OutlineStroke::Dashed, label)
     });
     let formed = changes.formed.into_iter().map(|plan| {
-        let label = format!("Forma {}", plan.kind.name());
-        PlanOutline::labelled(plan, OutlineStroke::Solid, label)
+        let hint = hint(plan.kind);
+        PlanOutline::forming(plan, hint)
     });
     let resized = changes.resized.into_iter().map(|change| {
         let label = format!(
@@ -132,6 +173,7 @@ const LABEL_CHAR_WIDTH: f32 = 12.5;
 const LABEL_PADDING: f32 = 20.0;
 const LABEL_BACK: Color = Color::srgba(0.07, 0.07, 0.1, 0.88);
 const LABEL_Z: f32 = 21.0;
+const FUSION_LABEL: Color = Color::srgb(0.86, 0.66, 1.0);
 
 fn inset(kind: PlanKind) -> f32 {
     FIRST_INSET + INSET_STEP * kind as usize as f32
@@ -190,31 +232,35 @@ pub fn dashes(from: Vec2, to: Vec2) -> Vec<(Vec2, Vec2)> {
     pieces
 }
 
-fn stroke_box(from: Vec2, to: Vec2, width: f32) -> (Vec2, Vec2) {
+pub fn stroke_box(from: Vec2, to: Vec2, width: f32) -> (Vec2, Vec2) {
     let span = (to - from).abs();
     ((from + to) / 2.0, span + Vec2::splat(width))
 }
 
+fn label_height(label: &str) -> f32 {
+    LABEL_HEIGHT * label.lines().count().max(1) as f32
+}
+
 pub fn label_spots(size: UVec2, outlines: &[PlanOutline]) -> Vec<Vec2> {
-    let mut taken: Vec<Vec2> = Vec::new();
-    for outline in outlines.iter().filter(|outline| outline.label.is_some()) {
+    let mut taken: Vec<(Vec2, f32)> = Vec::new();
+    let labelled = outlines
+        .iter()
+        .filter_map(|outline| Some((outline, label_height(outline.label.as_ref()?))));
+    for (outline, height) in labelled {
         let centers = || outline.lots.iter().map(|lot| lot_center(size, *lot));
-        let top = centers().map(|at| at.y).fold(f32::MIN, f32::max);
+        let bottom = centers().map(|at| at.y).fold(f32::MAX, f32::min);
         let west = centers().map(|at| at.x).fold(f32::MAX, f32::min);
         let east = centers().map(|at| at.x).fold(f32::MIN, f32::max);
-        let mut spot = Vec2::new(
-            (west + east) / 2.0,
-            top + LOT_SIZE / 2.0 - LABEL_HEIGHT / 2.0,
-        );
+        let mut spot = Vec2::new((west + east) / 2.0, bottom - LOT_SIZE / 2.0 + height / 2.0);
         while taken
             .iter()
-            .any(|other| (other.y - spot.y).abs() < LABEL_HEIGHT)
+            .any(|(other, tall)| (other.y - spot.y).abs() < (tall + height) / 2.0)
         {
-            spot.y -= LABEL_HEIGHT;
+            spot.y += LABEL_HEIGHT;
         }
-        taken.push(spot);
+        taken.push((spot, height));
     }
-    taken
+    taken.into_iter().map(|(spot, _)| spot).collect()
 }
 
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
@@ -276,16 +322,25 @@ fn moved_changes(board: &Board, carried: &Carried, hovered: Option<Lot>) -> Opti
     }))
 }
 
+fn demolition_changes(board: &Board, prompt: &DemolishPrompt) -> Option<PlanChanges> {
+    let lot = prompt.0?;
+    Some(foresee(board, |next| {
+        next.clear(lot);
+    }))
+}
+
 fn choose_plan_outlines(
     phase: Res<State<RunPhase>>,
     board: Res<Board>,
     time: Res<Time<Real>>,
     cards: (Res<HandSelection>, Res<Hand>, Res<Reserve>),
     carried: Carried,
+    prompt: Res<DemolishPrompt>,
     cursor: Cursor,
     panel: Res<OpenPanel>,
     hover: Res<SheetHover>,
     fresh: Res<FreshPlans>,
+    sight: FusionSight,
     mut outlines: ResMut<PlanOutlines>,
 ) {
     let now = time.elapsed_secs();
@@ -295,10 +350,11 @@ fn choose_plan_outlines(
         Vec::new()
     } else if let Some(changes) = played_changes(&board, selection, hand, reserve, hovered)
         .or_else(|| moved_changes(&board, &carried, hovered))
+        .or_else(|| demolition_changes(&board, &prompt))
     {
-        foreseen_outlines(changes)
+        foreseen_outlines(changes, |plan| sight.plan_hint(plan, &board))
     } else {
-        let inspected = panel.construction().or(sheet_lot(*hover, now));
+        let inspected = panel.lot().or(sheet_lot(*hover, now));
         let guide_open = *panel == OpenPanel::Plans;
         standing_outlines(&board, guide_open, inspected, fresh.shown(now))
     };
@@ -326,7 +382,7 @@ fn draw_plan_outlines(
     let labels = outlines
         .0
         .iter()
-        .filter_map(|outline| Some((outline.label.as_ref()?, plan_color(outline.kind))));
+        .filter_map(|outline| Some((outline.label.as_ref()?, outline.label_color())));
     for ((label, color), spot) in labels.zip(label_spots(board.size(), &outlines.0)) {
         draw_label(&mut commands, label, color, spot);
     }
@@ -343,7 +399,7 @@ fn draw_outline(commands: &mut Commands, size: UVec2, outline: &PlanOutline) {
     };
     let layers = [
         (HALO_COLOR, STROKE_WIDTH + 2.0 * HALO_WIDTH, OUTLINE_Z),
-        (plan_color(outline.kind), STROKE_WIDTH, OUTLINE_Z + 0.5),
+        (outline.color(), STROKE_WIDTH, OUTLINE_Z + 0.5),
     ];
     for (color, width, z) in layers {
         for (from, to) in &strokes {
@@ -359,18 +415,20 @@ fn draw_outline(commands: &mut Commands, size: UVec2, outline: &PlanOutline) {
 }
 
 fn draw_label(commands: &mut Commands, label: &str, color: Color, spot: Vec2) {
-    let width = label.chars().count() as f32 * LABEL_CHAR_WIDTH + LABEL_PADDING;
+    let longest = label.lines().map(|line| line.chars().count()).max();
+    let width = longest.unwrap_or(0) as f32 * LABEL_CHAR_WIDTH + LABEL_PADDING;
     commands
         .spawn((
             Name::new("PlanLabel"),
             OutlinePiece,
-            Sprite::from_color(LABEL_BACK, Vec2::new(width, LABEL_HEIGHT)),
+            Sprite::from_color(LABEL_BACK, Vec2::new(width, label_height(label))),
             Transform::from_translation(spot.extend(LABEL_Z)),
         ))
         .with_child((
             Text2d::new(label),
             TextFont::from_font_size(LABEL_SIZE),
             TextColor(color),
+            TextLayout::justify(Justify::Center),
             Transform::from_xyz(0.0, 0.0, 0.1),
         ));
 }
@@ -415,14 +473,45 @@ fn run_plan_preview_demo(
     pointer.0 = Some(lot_center(board.size(), DEMO_TO));
 }
 
+const ROW_DEMO_CARD_LOT: Lot = Lot::new(2, 1);
+
+fn run_row_hint_demo(
+    mut frame: Local<u32>,
+    mut board: ResMut<Board>,
+    mut decrees: ResMut<Decrees>,
+    mut profile: ResMut<Profile>,
+    mut hand: ResMut<Hand>,
+    mut selection: ResMut<HandSelection>,
+    mut pointer: ResMut<FallbackCursor>,
+) {
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    for x in 0..ROW_DEMO_CARD_LOT.x {
+        board.place(
+            Lot::new(x, ROW_DEMO_CARD_LOT.y),
+            Construction::new(ConstructionKind::Lancery),
+        );
+    }
+    decrees.enact(Decree::Vanguard);
+    profile.discover(Fusion::BrothersInArms);
+    *hand = Hand::dealt(vec![CardId::Lancery, CardId::Forge, CardId::Market]);
+    selection.0 = Some(CardSource::Hand(0));
+    pointer.0 = Some(lot_center(board.size(), ROW_DEMO_CARD_LOT));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::board::plans::tests::sketch;
-    use crate::cards::CardId;
 
     fn shown(outlines: &[PlanOutline]) -> Vec<PlanKind> {
         outlines.iter().map(|outline| outline.kind).collect()
+    }
+
+    fn foreseen_plain(changes: PlanChanges) -> Vec<PlanOutline> {
+        foreseen_outlines(changes, |_| PlanHint::default())
     }
 
     fn labels(outlines: &[PlanOutline]) -> Vec<&str> {
@@ -466,28 +555,58 @@ mod tests {
     fn the_foresight_says_what_forms_breaks_and_changes_size() {
         let board = sketch(&["...", "tm.", "qq."]);
         let foreseen =
-            |change: &dyn Fn(&mut Board)| foreseen_outlines(foresee(&board, |next| change(next)));
+            |change: &dyn Fn(&mut Board)| foreseen_plain(foresee(&board, |next| change(next)));
         let playing = foreseen(&|next| lay_card(next, CardId::Barracks, Lot::new(2, 0)));
         assert_eq!(labels(&playing), vec!["Forma Fileira"]);
         assert_eq!(playing[0].stroke, OutlineStroke::Solid);
 
         let board = sketch(&["....", "tml.", "qaq."]);
-        let trade = foreseen_outlines(foresee(&board, |next| {
+        let trade = foreseen_plain(foresee(&board, |next| {
             next.swap(Lot::new(0, 0), Lot::new(3, 1));
         }));
         assert_eq!(labels(&trade), vec!["Desfaz Praça"]);
         assert_eq!(trade[0].stroke, OutlineStroke::Dashed);
 
         let board = sketch(&["qqqq"]);
-        let shrink = foreseen_outlines(foresee(&board, |next| {
+        let shrink = foreseen_plain(foresee(&board, |next| {
             lay_card(next, CardId::Barracks, Lot::new(0, 0));
         }));
         assert!(shrink.is_empty(), "subir o nível não muda Planta");
         let board = sketch(&["qqq."]);
-        let grow = foreseen_outlines(foresee(&board, |next| {
+        let grow = foreseen_plain(foresee(&board, |next| {
             lay_card(next, CardId::Barracks, Lot::new(3, 0));
         }));
         assert_eq!(labels(&grow), vec!["Fileira de 3 para 4"]);
+    }
+
+    #[test]
+    fn the_row_that_completes_a_fusion_turns_purple_and_names_it_only_when_known() {
+        let board = sketch(&["...", "...", "qq."]);
+        let forming = |hint: PlanHint| {
+            let changes = foresee(&board, |next| {
+                lay_card(next, CardId::Barracks, Lot::new(2, 0));
+            });
+            foreseen_outlines(changes, |_| hint).remove(0)
+        };
+        let glowing = forming(PlanHint {
+            completes: true,
+            known: None,
+        });
+        assert_eq!(glowing.color(), LEGENDARY_PURPLE);
+        assert_eq!(glowing.label.as_deref(), Some("Forma Fileira"));
+        let named = forming(PlanHint {
+            completes: false,
+            known: Some(Fusion::BrothersInArms),
+        });
+        assert_eq!(named.color(), plan_color(PlanKind::Row));
+        assert_eq!(
+            named.label.as_deref(),
+            Some("Forma Fileira\nCombina com Irmandade de armas")
+        );
+        assert_eq!(
+            forming(PlanHint::default()).color(),
+            plan_color(PlanKind::Row)
+        );
     }
 
     #[test]
@@ -549,6 +668,7 @@ mod tests {
             lots: vec![Lot::new(0, 0), Lot::new(1, 0)],
             stroke: OutlineStroke::Solid,
             label: Some(String::new()),
+            completes_fusion: false,
         };
         let spots = label_spots(
             UVec2::new(3, 3),
@@ -573,7 +693,7 @@ mod tests {
             next.swap(DEMO_FROM, DEMO_TO);
         });
         assert_eq!(
-            labels(&foreseen_outlines(changes)),
+            labels(&foreseen_plain(changes)),
             vec!["Desfaz Praça", "Forma Fileira"]
         );
     }
@@ -587,5 +707,26 @@ mod tests {
         ] {
             assert!(foresee(&board, |next| lay_card(next, card, lot)).is_empty());
         }
+    }
+
+    #[test]
+    fn confirming_a_demolition_shows_what_breaks_until_it_is_cancelled() {
+        let foreseen = |board: &Board, lot| {
+            demolition_changes(board, &DemolishPrompt(lot))
+                .map(foreseen_plain)
+                .unwrap_or_default()
+        };
+        let middle = Some(Lot::new(1, 1));
+        let garrison = sketch(&[".q.", "qaq", ".q."]);
+        assert_eq!(labels(&foreseen(&garrison, middle)), ["Desfaz Guarnição"]);
+        let courtyard = sketch(&[".q.", "lFa", ".t."]);
+        assert_eq!(labels(&foreseen(&courtyard, middle)), ["Desfaz Pátio"]);
+        let row = sketch(&["....", "...F", "qqqq"]);
+        assert_eq!(
+            labels(&foreseen(&row, Some(Lot::new(3, 0)))),
+            ["Fileira de 4 para 3"]
+        );
+        assert!(foreseen(&row, Some(Lot::new(3, 1))).is_empty());
+        assert!(foreseen(&garrison, None).is_empty());
     }
 }

@@ -8,11 +8,11 @@ use crate::board::doctrines::{Doctrine, followers};
 use crate::board::influence::{UpgradeBoost, boosted};
 use crate::board::legendaries::InfernoBrand;
 use crate::board::levels::{fighting_level, troop_rank};
+use crate::board::multipliers::RunState;
 use crate::board::squads::{SquadMember, mustered_squad};
 use crate::board::tower_doctrines::{Alarm, alarm_at, ringing_alarms};
 use crate::board::{Board, Lot};
 use crate::buildings::tower::TowerGun;
-use crate::cards::decrees::Decrees;
 use crate::core::balance::Balance;
 use crate::economy::hoard::Hoard;
 use crate::game::GameSet;
@@ -42,7 +42,7 @@ struct Exposed;
 pub struct Muster<'w> {
     pub board: Res<'w, Board>,
     pub balance: Res<'w, Balance>,
-    decrees: Res<'w, Decrees>,
+    run: RunState<'w>,
     loadout: Res<'w, RunLoadout>,
     hoard: Res<'w, Hoard>,
 }
@@ -53,7 +53,7 @@ impl Muster<'_> {
         let squad = mustered_squad(
             &self.board,
             lot,
-            &self.decrees,
+            self.run.sources(),
             &self.loadout,
             self.hoard.gold,
             &self.balance,

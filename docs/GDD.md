@@ -91,7 +91,7 @@ Rodada = Planejamento → Batalha → Espólio
 - Cada Lote recebe uma construção ou uma Melhoria.
 - O campo de batalha fica à direita do Tabuleiro, e os inimigos entram pela borda leste.
 - Construções do Tabuleiro não bloqueiam a passagem nem são alvo de inimigos. O alvo inimigo são as tropas e o castelo.
-- **Painel da construção**: no Planejamento, sem carta selecionada, clicar numa construção abre um painel com "Mover" e "Subir nível", com preço e ganho. Clique direito, Esc ou um clique fora fecham. Com uma carta selecionada, o clique joga a carta.
+- **Painel da construção**: no Planejamento, sem carta selecionada, clicar numa construção abre um painel com "Mover", "Subir nível" e "Demolir", com preço e ganho. Clicar numa Melhoria abre um painel só com "Demolir". Clique direito, Esc ou um clique fora fecham. Com uma carta selecionada, o clique joga a carta.
 - **Mover**: uma construção pode ser trocada de Lote durante o Planejamento, pagando ouro, pelo painel ou arrastando.
 
 ### Plantas do reino
@@ -138,6 +138,18 @@ Rodada = Planejamento → Batalha → Espólio
 - **Plantas**: o Terreno não entra no desenho, e os dois bônus se somam.
 - No Tabuleiro, árvores, pedras de ouro ou ovelhas ficam no canto do Lote. A Ficha mostra o efeito, também com o Lote vazio.
 - **Selos**: "Expandir território" Gêmea revela os Terrenos das duas expansões, e os quatro aparecem apagados enquanto ela está selecionada. Na construção Gêmea, o Pasto soma antes de o Esquadrão dobrar, e o Mercado Gêmeo no Veio rende o dobro com o +50%. O Veio não muda o ouro da Dourada nem a cobrança da Arrendada.
+
+### Demolição
+
+- No Planejamento, o painel do Lote tem "Demolir", ao lado de "Mover" e "Subir nível". Vale para qualquer Lote ocupado: construção, Melhoria, construção inicial e Lendária, menos a construção com o Selo Fincada, em que o botão aparece apagado com o motivo.
+- O botão mostra o ouro que volta e pede um segundo clique. A construção com Aprimoramento, Especialização ou Doutrina pendente só pode ser demolida depois da escolha. Demolir a última construção é permitido.
+- Demolir libera o Lote e devolve 50% do ouro pago de fato nele: carta, com o preço do Selo, níveis e Lendária. Não contam o que veio de graça, o custo de Mover e a cobrança da Arrendada. A construção inicial devolve só metade dos níveis pagos. A Efêmera demolida antes do prazo também devolve metade.
+- Vai junto tudo o que é do conteúdo do Lote: nível, escolhas, Selo e o acumulado da Arena. O Terreno e a marca dos Alicerces ficam no Lote.
+- A Melhoria e a Lendária sobre Melhoria têm um painel próprio, só com "Demolir".
+- A Lendária demolida não volta: cada uma sai uma vez por run. Se o Ingrediente de uma Fusão é demolido com a Lendária na Mão, ela fica apagada até ele voltar.
+- As cartas que reagem à Demolição só contam o que já passou por uma Batalha no Tabuleiro. Demolir o que foi jogado no mesmo dia só devolve o ouro.
+- A carta Efêmera que some conta como Demolição para as cartas que reagem a ela, sem devolver ouro.
+- Nada tira uma construção Fincada do Lote, nem a Pira nem um Pacto.
 
 ### Obras do Castelo
 
@@ -287,6 +299,16 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
   - o monge não tem animação de ataque;
   - efeitos novos (explosões, ressurreições) usam o `Particle FX` do pacote e tingimento das sprites.
 
+### Teto de tropas vivas
+
+- No máximo **250 tropas** lutam ao mesmo tempo, igual ao limite dos inimigos.
+- **O que não cabe vira Força extra**: se o Tabuleiro geraria 500 tropas, entram 250 com o dobro de vida, de dano e de cura. Nenhuma tropa comprada se perde.
+- **Corte**: todos os Esquadrões na mesma proporção, com pelo menos 1 tropa cada um. A Força extra de cada Esquadrão compensa o que ele perdeu. A ordem dos Lotes não importa.
+- **Conta**: a Força extra multiplica depois de todas as outras camadas, inclusive a regeneração. Não mexe nos valores fixos de efeitos em área (fogo, Catedral e Mártires).
+- **Quem volta à vida** ocupa o lugar que deixou, então sempre cabe, e mantém a Força extra.
+- Efeitos contados por tropa, como Pacto de sangue e Morte explosiva, contam as que estão em campo.
+- **Na tela**: só acima do teto, perto do "Batalhar": "Tropas 500 de 250 · Força extra +100%". A Ficha mostra o mesmo por Esquadrão, com o total de vida, dano e cura.
+
 ## 6. Cartas
 
 | Tipo | Como joga | Efeito |
@@ -337,11 +359,37 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
   - Os bônus do ouro guardado (Mercenários, Soldo e Cofre-forte) aparecem com o ouro do momento no Planejamento e com o ouro medido no começo durante a Batalha.
   - Com a Sede de sangue, mostra a cadência por abate e, durante a Batalha, a cadência acumulada pelos abates daquela construção; com os Troféus, mostra por quanto os abates contam.
 
+### Selos
+
+- Cada carta da Mão que não é Lendária tem uma chance de 8% de vir com um Selo, sorteado por igual entre os que cabem nela. No máximo um Selo por carta. A Rara garantida e a carta de Facção também podem ter.
+- A construção ou Melhoria jogada com Selo o mantém para sempre, inclusive ao mudar de Lote. O Selo da carta guardada na Reserva não muda.
+
+| Selo | Preço | Efeito | Sai em |
+|---|---|---|---|
+| Dourada | Normal | Rende 5 de ouro em cada Espólio | Construção, Melhoria, Decreto, Poder |
+| Gêmea | +50% | O efeito vale duas vezes | Todos os tipos |
+| Efêmera | Metade | Some depois de 3 Batalhas, sem devolver ouro | Construção, Melhoria, Decreto, Poder |
+| Arrendada | Um terço | Cobra 5 de ouro em cada Espólio | Construção, Melhoria, Decreto, Poder |
+| Fincada | Normal | Vale um nível a mais, mas a construção não pode mudar de Lote nem ser demolida | Construção |
+
+- "Expandir território" só aceita Gêmea, e só se ainda couberem duas expansões.
+- **Subir o nível com uma carta com Selo**: o Selo passa para a construção que não tem nenhum, e vale o preço do Selo. Quando ele não passa, a carta é jogada como normal: preço normal, e só sobe o nível. A Efêmera nunca passa para uma construção que já estava no Lote.
+- **Gêmea**: a construção de tropa gera dois Esquadrões, a Torre solta duas flechas por disparo (em dois alvos, se houver), o Mercado rende em dobro e o Alojamento dá o dobro de tropas. A Melhoria vale por duas, o Decreto conta como duas cópias, o Poder tem o dobro de usos e a Dádiva tem o efeito em dobro. Soma com a Cidadela (quatro Esquadrões), dentro do teto de tropas vivas.
+- **Efêmera**: conta a Batalha do dia em que foi jogada e some no Espólio da terceira. Os níveis pagos vão junto. O painel e a Ficha mostram os dias que faltam. No Decreto, some uma cópia; o acumulado dele só fica se restar outra.
+- **Arrendada**: a cobrança vem depois dos Juros e o ouro para em zero, sem dívida. Acaba quando a construção ou Melhoria sai do Tabuleiro ou quando o Poder é descartado; no Decreto, nunca acaba.
+- **Fincada**: num Lote vazio, a construção entra no nível 2 e já abre o Aprimoramento. Em cima de uma de nível 1, vai ao nível 3 e abre as duas escolhas. O nível a mais não passa do 3. Também não troca de lugar com uma construção movida.
+- **Fusão**: a construção ou Melhoria transformada em Lendária mantém o Selo, menos a Efêmera, que perde o Selo e fica permanente.
+- **Cópias**: o Espelho copia o efeito em dobro da Gêmea, mas não o ouro da Dourada, a cobrança nem o prazo. Um Espelho Gêmeo dobra o que copia. A Cópia régia dá uma cópia sem Selo.
+- **Na carta**: o nome do Selo e a regra em uma linha. Ao mirar um Lote em que o Selo não passa, a carta mostra o preço normal e o motivo.
+- **No Espólio**, o ouro das Douradas e a cobrança das Arrendadas aparecem em linhas próprias, e o relatório da Batalha lista as Efêmeras que se foram.
+
+### Sorteio, Reserva e lista de cartas
+
 **Sorteio da Mão**
 - A raridade é sorteada por carta, com um contador de azar escondido que garante raras de tempos em tempos.
 - Uma construção que já está no Tabuleiro e ainda pode subir de nível por carta pesa o dobro.
 - Cada carta pode ter a marca de um Arquétipo: Morte, Abate, Cura ou Ouro. A marca não aparece para o jogador.
-  - Morte: Pacto de sangue, Morte explosiva, Mártires e Cemitério.
+  - Morte: Pacto de sangue, Morte explosiva, Mártires, Cemitério, Espólio das ruínas, Alicerces e Pira.
   - Abate: Espólio de guerra, Tesouraria, Sede de sangue, Troféus, Golpe de misericórdia e Arena.
   - Cura: Monastério, Altar, Cura divina, Égide, Santuário e Retribuição.
   - Ouro: Mercado, Usura, Mercenários, Cofre-forte, Soldo e Banco real.
@@ -349,7 +397,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Cartas de um Arquétipo que o jogador tem pesam o dobro. Os dois pesos se multiplicam: um Monastério no Tabuleiro faz a carta Monastério pesar 4 vezes.
 - O peso de Arquétipo vale também para o Decreto de prêmio do Espólio e para as 3 opções de Decreto depois da Onda de elite.
 - O peso muda só a chance entre cartas da mesma raridade; a chance de cada raridade não muda.
-- Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia. O Espelho só é sorteado com outra Melhoria, que não seja Espelho, no Tabuleiro; sem nenhuma, a carta guardada na Reserva fica apagada com "Nenhuma Melhoria para copiar". A Cópia régia só é sorteada com um Decreto ativo; sem nenhum, fica apagada com "Nenhum Decreto ativo". O Traçado régio só é sorteado com uma Planta formada.
+- Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia. O Espelho só é sorteado com outra Melhoria, que não seja Espelho, no Tabuleiro; sem nenhuma, a carta guardada na Reserva fica apagada com "Nenhuma Melhoria para copiar". A Cópia régia só é sorteada com um Decreto ativo; sem nenhum, fica apagada com "Nenhum Decreto ativo". A Pira só é sorteada com um Lote que possa ser demolido. O Traçado régio só é sorteado com uma Planta formada.
 - As raridades sorteadas são Comum, Incomum e Rara. A Lendária fica fora do sorteio e do contador de azar e só sai por Fusão (ver [ADR 0001](adr/0001-lendaria-so-por-fusao.md)).
 
 **Reserva**
@@ -407,24 +455,34 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 |---|---|
 | Construções | Quartel, Lançaria, Arquearia, Monastério, Torre, Mercado, Alojamento, Expandir território |
 | Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Santuário (Coluna: tropas com Escudo causam +25% de dano), Troféus (Linha: abates das construções contam em dobro, para os efeitos de abate e para o ouro), Cofre-forte (Cruz: o ouro guardado conta em dobro em Mercenários e Soldo), Arsenal (Rara, Cruz: ×1,5 no dano, depois dos bônus somados), Espelho (Rara: repete a Melhoria do Lote à esquerda, a partir do próprio Lote), Arena (Rara, Cruz: a cada 10 abates das construções na área, +1% de dano para elas, para sempre) |
-| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3), Grande obra (Rara: os bônus em porcentagem das Melhorias valem ×1,5), Crônica de guerra (Rara: +1% de dano das tropas, para sempre, a cada Onda eliminada sem Vazamento), Banco real (Rara: +1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto) |
+| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3), Grande obra (Rara: os bônus em porcentagem das Melhorias valem ×1,5), Crônica de guerra (Rara: +1% de dano das tropas, para sempre, a cada Onda eliminada sem Vazamento), Banco real (Rara: +1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto), Espólio das ruínas (Rara: cada Demolição dá +3% de dano às tropas, para sempre), Alicerces (Incomum: a construção jogada num Lote que já teve uma Demolição entra um nível acima) |
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
-| Dádivas | Reparo do castelo, Baú de ouro, Cópia régia (Rara: dá uma cópia de um Decreto ativo, à escolha), Traçado régio (Incomum: sobe 1 nível de uma Planta formada, à escolha) |
+| Dádivas | Reparo do castelo, Baú de ouro, Cópia régia (Rara: dá uma cópia de um Decreto ativo, à escolha), Traçado régio (Incomum: sobe 1 nível de uma Planta formada, à escolha), Pira (Incomum: demole um Lote à escolha e devolve 100% do ouro gasto nele) |
 
 **Cópia régia**
 - Jogar a carta abre a tela de escolha com os Decretos ativos, um de cada, com quantas cópias já valem. Escolher paga a carta e soma uma cópia, que vale na hora, como um Decreto jogado da Mão.
 - Nada é pago antes da escolha: fechar a tela deixa a carta onde ela estava, na Mão ou na Reserva.
 - Só é sorteada com pelo menos um Decreto ativo. Guardada na Reserva sem Decreto, fica apagada.
 
+**Alicerces**
+- Uma Demolição do que já lutou marca o Lote para sempre, mesmo sem o Decreto. A marca aparece com o Decreto ativo, no Planejamento, e a carta mirada diz em que nível a construção vai entrar.
+- Cada cópia vale um nível, e soma com o Selo Fincada, até o nível 3. O nível a mais é grátis, e as escolhas dos níveis alcançados abrem na hora.
+- Subir o nível de uma construção que já está no Lote e jogar Melhoria não mudam.
+
+**Pira**
+- É a única Dádiva que pede um Lote, e um Lote ocupado. O Lote sob o ponteiro mostra o ouro que volta.
+- A Pira Gêmea demole dois Lotes, escolhidos antes de qualquer Demolição; cancelar no meio não gasta a carta. Se só restar um Lote possível, demole esse. Só vem Gêmea com dois Lotes que possam ser demolidos.
+
 **Cartas que crescem**
-- Arena, Crônica de guerra e Banco real acumulam valor durante a run inteira. Nenhuma tem teto de valor (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)), e o acumulado zera na run nova.
-- O acumulado fica guardado na carta. O da Arena acompanha a carta quando uma construção movida troca de Lote com ela; o de um Decreto nunca se perde.
+- Arena, Crônica de guerra, Banco real e Espólio das ruínas acumulam valor durante a run inteira. Nenhuma tem teto de valor (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)), e o acumulado zera na run nova.
+- O acumulado fica guardado na carta. O da Arena acompanha a carta quando uma construção movida troca de Lote com ela; o de um Decreto só se perde quando a última cópia some (Selo Efêmera).
 - **Crônica de guerra**: cresce no fim da Batalha em que a Onda foi eliminada sem Vazamento, inclusive quando a Exaustão derruba os dois lados ao mesmo tempo. Com Vazamento, não cresce. Multiplica o dano das tropas junto dos outros Decretos; Torres não recebem.
+- **Espólio das ruínas**: cresce a cada Demolição do que já passou por uma Batalha, inclusive a da Pira e a da Efêmera que some. Multiplica o dano das tropas junto dos outros Decretos; Torres não recebem.
 - **Arena**: conta os abates das tropas e das Torres na Cruz, pela mesma regra de autoria do ouro e da Sede de sangue. Com Troféus, cada abate conta em dobro. Os abates da Batalha entram na Arena quando ela acaba, e o dano novo vale da Batalha seguinte em diante. O bônus é somado com o das outras Melhorias, e a Grande obra o amplia.
 - **Arena e Espelho**: o Espelho dá o mesmo dano na própria Cruz, e os abates das construções dele também contam na Arena copiada.
 - **Banco real**: cresce no Espólio em que os Juros pagos chegam ao teto da rodada, e a renda a mais entra a partir do Espólio seguinte. Com o Tesouro do Rei não há teto, então não cresce. Sem renda fixa (Relíquia Pacto do Avarento), a dele também não entra.
 - Cópias do mesmo Decreto crescem juntas: cada gatilho soma uma vez por cópia ativa naquele momento. Uma cópia nova não multiplica o que já foi acumulado.
-- A Ficha da Arena mostra os abates acumulados e o dano que ela dá; a lista de Decretos ativos mostra o acumulado da Crônica de guerra e do Banco real.
+- A Ficha da Arena mostra os abates acumulados e o dano que ela dá; a lista de Decretos ativos mostra o acumulado da Crônica de guerra, do Banco real e do Espólio das ruínas.
 
 **Ouro guardado na Batalha**
 - O ouro guardado é medido uma vez, quando a Batalha começa, e nada é gasto. Ouro ganho durante a Batalha só conta na próxima.
@@ -499,10 +557,18 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - arrastar ou clicar para posicionar, com a Área de influência destacada no Tabuleiro;
   - antes de confirmar uma jogada, um movimento, uma Demolição ou uma expansão, o Tabuleiro contorna as Plantas que vão se formar e, tracejadas, as que vão se desfazer;
   - botão "Plantas do reino", acima do Tabuleiro, à esquerda. Abre os quatro desenhos com o bônus de cada um e, enquanto está aberto, todas as Plantas formadas ficam com o contorno;
-  - uma marca de cor por Planta no canto de baixo do Lote, à esquerda, e o Terreno no de cima, à direita. O contorno da Planta aparece ao formar e ao passar o mouse; na Batalha, a marca some e o Terreno fica;
   - Terrenos da próxima expansão fora da borda, apagados e com borda tracejada. Tocar neles mostra o efeito na Ficha;
-  - botões "Trocar Mão (preço)" e "Batalhar";
+  - botões "Trocar Mão (preço)" e "Batalhar", com o aviso do teto de tropas embaixo quando ele corta;
   - Poderes numa grade 2×2 entre o Tabuleiro e a prévia da Onda, sem cobrir a prévia, a Mão nem o maior Tabuleiro.
+- **Cantos do Lote**: cada informação tem um lugar fixo no Tabuleiro.
+  - em cima, à esquerda: Selo, com o efeito: "+5" na Dourada, "×2" na Gêmea, "−5" na Arrendada, um cadeado na Fincada e os dias que faltam na Efêmera;
+  - em cima, à direita: Terreno;
+  - embaixo, à esquerda, acima da fita: uma marca de cor por Planta; o contorno dela aparece ao formar e ao passar o mouse ou tocar;
+  - à direita, acima da fita: marca dos Alicerces;
+  - embaixo, no centro: nível, com o nome quando é Lendária;
+  - o ícone da Melhoria copiada pelo Espelho não ocupa nenhum desses lugares;
+  - na Batalha, Selo, Planta e marcas somem, e ficam a construção, o nível e o Terreno;
+  - nomes e regras de tudo ficam na Ficha.
 - **Batalha**: Poderes embaixo à direita e velocidade 1×/2×/4×.
 - **Espólio**:
   - ouro ganho, separado por fonte;
@@ -555,28 +621,6 @@ Implementada. As regras estão nas seções dos próprios assuntos: Doutrinas e 
 ## 12. v10: variedade (planejado)
 
 Decidido e ainda não implementado. As regras estão fechadas; as tabelas de conteúdo são propostas para revisão, e os números vão para o `Balance`.
-
-### Selos
-
-- Cada carta da Mão que não é Lendária tem uma chance baixa (primeira estimativa: 8%) de vir com um Selo, sorteado por igual entre os que cabem nela. No máximo um Selo por carta. A Rara garantida e a carta de Facção também podem ter.
-- A construção ou Melhoria jogada com Selo o mantém para sempre, inclusive ao mudar de Lote. O Selo da carta guardada na Reserva não muda.
-
-| Selo | Preço | Efeito | Sai em |
-|---|---|---|---|
-| Dourada | Normal | Rende 5 de ouro em cada Espólio | Construção, Melhoria, Decreto, Poder |
-| Gêmea | +50% | O efeito vale duas vezes | Todos os tipos |
-| Efêmera | Metade | Some depois de 3 Batalhas, sem devolver ouro | Construção, Melhoria, Decreto, Poder |
-| Arrendada | Um terço | Cobra 5 de ouro em cada Espólio | Construção, Melhoria, Decreto, Poder |
-| Fincada | Normal | Vale um nível a mais, mas a construção não pode mudar de Lote nem ser demolida | Construção |
-
-- "Expandir território" só aceita Gêmea, e só se ainda couberem duas expansões.
-- **Subir o nível com uma carta com Selo**: o Selo passa para a construção que não tem nenhum, e vale o preço do Selo. Quando ele não passa, a carta é jogada como normal: preço normal, e só sobe o nível. A Efêmera nunca passa para uma construção que já estava no Lote.
-- **Gêmea**: a construção de tropa gera dois Esquadrões, a Torre solta duas flechas por disparo (em dois alvos, se houver), o Mercado rende em dobro e o Alojamento dá o dobro de tropas. A Melhoria vale por duas, o Decreto conta como duas cópias, o Poder tem o dobro de usos e a Dádiva tem o efeito em dobro. Soma com a Cidadela (quatro Esquadrões), dentro do teto de tropas vivas.
-- **Efêmera**: conta a Batalha do dia em que foi jogada e some no Espólio da terceira. Os níveis pagos vão junto. O painel e a Ficha mostram os dias que faltam. No Decreto, some uma cópia; o acumulado dele só fica se restar outra.
-- **Arrendada**: a cobrança vem depois dos Juros e o ouro para em zero, sem dívida. Acaba quando a construção ou Melhoria sai do Tabuleiro ou quando o Poder é descartado; no Decreto, nunca acaba.
-- **Fincada**: num Lote vazio, a construção entra no nível 2 e já abre o Aprimoramento. Em cima de uma de nível 1, vai ao nível 3 e abre as duas escolhas. O nível a mais não passa do 3. Também não troca de lugar com uma construção movida.
-- **Fusão**: a construção ou Melhoria transformada em Lendária mantém o Selo, menos a Efêmera, que perde o Selo e fica permanente.
-- **Cópias**: o Espelho copia o efeito em dobro da Gêmea, mas não o ouro da Dourada, a cobrança nem o prazo. Um Espelho Gêmeo dobra o que copia. A Cópia régia dá uma cópia sem Selo.
 
 ### Calendário da run
 
@@ -691,7 +735,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Vira-casaca**: o convertido volta com metade da vida máxima e o mesmo dano, com a Força extra da Onda, mas sem Traços nem Papel. Luta como tropa comum até morrer ou a Batalha acabar.
   - A conversão vem depois do abate, que vale normal, com ouro e reações. O Chefe não é convertido; os Reforços podem ser.
   - O convertido é do Esquadrão que o converteu: os abates dele contam para esse Esquadrão, inclusive para a próxima conversão. A contagem zera a cada Batalha.
-  - Conta como tropa no Pacto de sangue, na Morte explosiva e na Pensão, e tem vagas próprias (ver "Teto de tropas vivas"). Não recebe Melhorias, não volta pelo Cemitério nem pela Legião e não entra na Mesma lâmina.
+  - Conta como tropa no Pacto de sangue, na Morte explosiva e na Pensão, e tem vagas próprias (ver "Vagas dos convertidos"). Não recebe Melhorias, não volta pelo Cemitério nem pela Legião e não entra na Mesma lâmina.
 - **Milícia**: vale enquanto a construção está no nível 1; ao subir, perde o bônus. Só é oferecida com uma construção de tropa no nível 1.
 - **Décimo golpe**: a contagem é do Esquadrão inteiro e zera a cada Batalha. Cada golpe ou disparo conta um ataque, mesmo com vários alvos, e a rajada da Chuva eterna conta um só. Monges e Torres ficam de fora. Vale para a Façanha de maior golpe.
 - **Pensão**: a tropa que volta e morre de novo conta outra vez; a que morre de Exaustão, não. O ouro entra no Espólio numa linha própria e a Onda Miserável não o corta.
@@ -754,41 +798,13 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 
 ### Informação no Tabuleiro
 
-- Cada coisa tem um canto fixo do Lote:
+- O lugar que falta ocupar, além dos que já estão na seção 8:
 
 | Lugar | O que mostra |
 |---|---|
-| Em cima, à esquerda | Selo |
-| Em cima, à direita | Terreno |
-| Embaixo, à esquerda | Marca de cor de cada Planta |
-| À direita, acima da fita | Marcas da Vidente e dos Alicerces |
-| Embaixo, no centro | Nível, com o nome quando é Lendária |
+| À direita, acima da fita | Marca da Vidente, ao lado da dos Alicerces |
 
-- **O Selo mostra o efeito**: "+5" na Dourada, "×2" na Gêmea, "−5" na Arrendada, um cadeado na Fincada e os dias que faltam na Efêmera. Nomes e regras de tudo ficam na Ficha.
-- O Espelho continua com o ícone da Melhoria copiada.
-- **Na Batalha**: Selo, Planta e marcas somem. Ficam a construção, o nível e o Terreno.
-
-### Demolição
-
-- No Planejamento, o painel do Lote ganha "Demolir", ao lado de "Mover" e "Subir nível". Vale para qualquer Lote ocupado: construção, Melhoria, construção inicial e Lendária, menos a construção com o Selo Fincada, em que o botão aparece apagado com o motivo.
-- O botão mostra o ouro que volta e pede um segundo clique. A construção com Aprimoramento, Especialização ou Doutrina pendente só pode ser demolida depois da escolha. Demolir a última construção é permitido.
-- Demolir libera o Lote e devolve 50% do ouro pago de fato nele: carta, com o preço do Selo, níveis e Lendária. Não contam o que veio de graça, o custo de Mover e a cobrança da Arrendada. A construção inicial devolve só metade dos níveis pagos. A Efêmera demolida antes do prazo também devolve metade.
-- Vai junto tudo o que é do conteúdo do Lote: nível, escolhas, Selo e o acumulado de Arena, Celeiro e Moenda. Ficam no Lote o Terreno, a marca da Vidente e a marca dos Alicerces.
-- A Lendária demolida não volta: cada uma sai uma vez por run. Se o Ingrediente de uma Fusão é demolido com a Lendária na Mão, ela fica apagada até ele voltar.
-- As cartas que reagem à Demolição só contam o que já passou por uma Batalha no Tabuleiro. Demolir o que foi jogado no mesmo dia só devolve o ouro.
-- A carta Efêmera que some conta como Demolição para as cartas que reagem a ela, sem devolver ouro.
-- Nada tira uma construção Fincada do Lote, nem a Pira nem um Pacto.
-- As cartas de Demolição são do Arquétipo de Morte.
-
-| Carta | Raridade e preço | Efeito |
-|---|---|---|
-| Espólio das ruínas (Decreto) | Rara, 60 | Cada Demolição dá +3% de dano às tropas, para sempre |
-| Alicerces (Decreto) | Incomum, 35 | A construção jogada num Lote que já teve uma Demolição entra um nível acima |
-| Pira (Dádiva) | Incomum, 25 | Demole um Lote à escolha e devolve 100% do ouro gasto nele |
-
-- **Espólio das ruínas**: não tem teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)). Cresce uma vez por cópia ativa e multiplica o dano das tropas junto dos outros Decretos, como a Crônica de guerra; Torres não recebem.
-- **Alicerces**: a marca do Lote é para sempre. Cada cópia vale um nível, e soma com o Selo Fincada, até o nível 3. As escolhas dos níveis alcançados abrem na hora.
-- **Pira**: só é sorteada quando há um Lote que pode ser demolido. A Pira Gêmea demole dois Lotes.
+- **Na Batalha**: a marca da Vidente some.
 
 ### Fusões novas
 
@@ -809,16 +825,11 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Dica da Planta**: quando só falta a Fileira, o contorno dela fica roxo na prévia, antes de confirmar a jogada. Se ela se desfizer com a Lendária na Mão, a carta fica apagada até a Fileira voltar.
 - **Códice**: passa a 6 colunas por 3 fileiras, para 17 Fusões. Cada espaço mostra o nome e os Ingredientes, e o efeito aparece ao passar o mouse.
 
-### Teto de tropas vivas
+### Vagas dos convertidos
 
-- O teto passa de 80 para **250 tropas**, igual ao dos inimigos.
-- **O que não cabe vira Força extra**: se o Tabuleiro geraria 500 tropas, entram 250 com o dobro de vida, de dano e de cura. Nenhuma tropa comprada se perde.
-- **Corte**: todos os Esquadrões na mesma proporção, com pelo menos 1 tropa cada um. A Força extra de cada Esquadrão compensa o que ele perdeu. A ordem dos Lotes não importa.
-- **Quem volta à vida** ocupa o lugar que deixou, então sempre cabe, e mantém a Força extra.
-- **Convertidos** da Vira-casaca e dos Renegados têm 50 vagas próprias, fora das 250. Com elas cheias, a conversão se perde.
-- Efeitos contados por tropa, como Pacto de sangue, Morte explosiva e Pensão, contam as que estão em campo.
-- **Na tela**: só acima do teto, perto do "Batalhar": "Tropas 500 de 250 · Força extra +100%". A Ficha mostra o mesmo por Esquadrão.
-- **Verificação**: a etapa mede o FPS da demo `horde` com 250 tropas, 50 convertidos e 250 inimigos. Se cair demais, o teto desce, e a Força extra mantém o poder. Se o Reinado ficar longo demais, as Ondas dele crescem mais rápido.
+- **Convertidos** da Vira-casaca e dos Renegados têm 50 vagas próprias, fora das 250 do teto de tropas vivas. Com elas cheias, a conversão se perde.
+- Eles contam como tropas nos efeitos por tropa, como Pacto de sangue, Morte explosiva e Pensão.
+- **Verificação**: quando existirem, medir o FPS da demo `horde` com 250 tropas, 50 convertidos e 250 inimigos. Se cair demais, o teto desce, e a Força extra mantém o poder. Se o Reinado ficar longo demais, as Ondas dele crescem mais rápido.
 
 ### Obras de segundo grau
 
@@ -921,7 +932,7 @@ Cada etapa termina com o jogo jogável, e as que mais mudam as decisões da run 
 
 | Etapa | O que entra | Precisa de |
 |---|---|---|
-| 1 | Selos, Demolição, teto de tropas vivas e os cantos do Lote | nada |
+| 1 | Selos, Demolição, teto de tropas vivas e os cantos do Lote (pronta) | nada |
 | 2 | Plantas e Terrenos | 1 |
 | 3 | Cartas de Facção e a Tela do Espólio | 1, 2 |
 | 4 | Audiência e a ordem das escolhas | 1, 3 |

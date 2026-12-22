@@ -10,6 +10,7 @@ use crate::board::levels::{
     tower_damage_factor, troop_rank,
 };
 use crate::board::monastery_doctrines::{Vigil, Watched};
+use crate::board::muster::{TroopStrength, strength_of};
 use crate::board::refinements::Refinement;
 use crate::board::squads::SquadMember;
 use crate::board::{Board, BoardBuilding, sync_board_buildings};
@@ -336,16 +337,19 @@ fn equip_squad_members(
     mut commands: Commands,
     balance: Res<Balance>,
     board: Res<Board>,
-    mut troops: Query<(Entity, &SquadMember, &mut Health), Added<SquadMember>>,
+    mut troops: Query<
+        (Entity, &SquadMember, &mut Health, Option<&TroopStrength>),
+        Added<SquadMember>,
+    >,
 ) {
-    for (entity, member, mut health) in &mut troops {
+    for (entity, member, mut health, strength) in &mut troops {
         let (Some(construction), Some(level)) = (
             board.construction(member.lot),
             fighting_level(&board, member.lot, &balance.board.plans),
         ) else {
             continue;
         };
-        let rank = troop_rank(level, &balance.constructions);
+        let rank = troop_rank(level, &balance.constructions).strengthened(strength_of(strength));
         *health = Health::full(health.max * rank.health);
         let mut troop = commands.entity(entity);
         troop.insert((rank, DamageScale(rank.damage)));
@@ -727,9 +731,13 @@ const KILL_BONUS_TEXT_LIFT: f32 = 48.0;
 fn queue_reliquary_heals(
     balance: Res<Balance>,
     decrees: Res<Decrees>,
+    healing: Res<TroopHealing>,
     mut queue: ResMut<DeathTriggerQueue>,
     monks: Query<(&Health, &Transform, &Reliquary, Option<&TroopRank>)>,
 ) {
+    if healing.monks_halted {
+        return;
+    }
     for (health, transform, reliquary, rank) in &monks {
         if !health.is_dead() {
             continue;

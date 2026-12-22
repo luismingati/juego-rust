@@ -223,6 +223,21 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Copia um Decreto ativo à escolha",
         0.0,
     ),
+    boon(
+        CardId::RoyalDesign,
+        Uncommon,
+        "Traçado régio",
+        "Uma Planta formada sobe 1 nível até o fim da run",
+        1.0,
+    ),
+    boon(
+        CardId::Pyre,
+        Uncommon,
+        "Pira",
+        "Demole um Lote e devolve todo o ouro gasto nele",
+        0.0,
+    )
+    .marked(Archetype::Death),
     upgrade(
         CardId::Forge,
         UpgradeKind::Forge,
@@ -423,6 +438,20 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
     )
     .marked(Archetype::Gold),
     decree(
+        CardId::RuinSpoils,
+        Rare,
+        "Espólio das ruínas",
+        "+3% de dano das tropas, para sempre, a cada Demolição do que já lutou",
+    )
+    .marked(Archetype::Death),
+    decree(
+        CardId::Foundations,
+        Uncommon,
+        "Alicerces",
+        "Construção num Lote vazio que já teve Demolição entra um nível acima",
+    )
+    .marked(Archetype::Death),
+    decree(
         CardId::Pension,
         Common,
         "Pensão",
@@ -501,5 +530,11 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Fusion::StormEye,
         "Olho da tormenta",
         "O Aquecimento da Torre não se perde ao trocar de alvo",
+    ),
+    legendary(
+        CardId::BrothersInArms,
+        Fusion::BrothersInArms,
+        "Irmandade de armas",
+        "As construções desta Fileira lutam no nível da maior delas",
     ),
 ];

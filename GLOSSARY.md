@@ -82,6 +82,10 @@ _Evitar_: ramo, talento, evolução, perk
 O remate sem escolha que uma construção ganha no nível 8 e que amplifica a Doutrina dela.
 _Evitar_: ultimate, forma final, capstone
 
+**Demolição**:
+A retirada de uma construção ou Melhoria do Tabuleiro pelo jogador, que libera o Lote e devolve parte do ouro gasto nele.
+_Evitar_: venda, sacrifício, destruição
+
 **Ficha**:
 O painel que aparece ao passar o mouse num Lote ocupado: mostra o que há nele e, numa construção, os efeitos que ela recebe somados por atributo e com a origem de cada um.
 _Evitar_: tooltip, detalhes, inspeção
@@ -196,6 +200,10 @@ _Evitar_: card, upgrade, perk
 As cartas sorteadas a cada Planejamento; as não jogadas são descartadas ao começar a Batalha.
 _Evitar_: oferta, loja, opções
 
+**Selo**:
+Uma marca sorteada numa carta da Mão que muda o preço ou o efeito dela: Dourada, Gêmea, Efêmera, Arrendada ou Fincada.
+_Evitar_: edição, variante, encantamento
+
 **Reserva**:
 O espaço, fora da Mão, onde o jogador guarda uma carta para uma rodada seguinte; começa com um lugar e uma Obra abre o segundo. A carta fica lá até ser jogada ou substituída.
 _Evitar_: banco, congelar, travar
@@ -286,10 +294,6 @@ _Evitar_: conquista, achievement, recorde (que é só o maior dia alcançado)
 
 Termos já decididos e ainda não implementados; as regras estão na seção 12 do GDD.
 
-**Selo**:
-Uma marca sorteada numa carta da Mão que muda o preço ou o efeito dela: Dourada, Gêmea, Efêmera, Arrendada ou Fincada.
-_Evitar_: edição, variante, encantamento
-
 **Presságio**:
 Uma regra escolhida no dia 1, entre três ou nenhuma, que muda a run inteira.
 _Evitar_: mutação, modificador, profecia, Traço
@@ -318,9 +322,6 @@ _Evitar_: lei, decreto, maldição, Traço
 O prêmio de uma elite ou de um Chefe do Reinado que dá um nível a construções sorteadas.
 _Evitar_: baú (Baú de ouro é uma Dádiva), tesouro, loot
 
-**Demolição**:
-A retirada de uma construção ou Melhoria do Tabuleiro pelo jogador, que libera o Lote e devolve parte do ouro gasto nele.
-_Evitar_: venda, sacrifício, destruição
 
 **Maestria**:
 O progresso de uma Casa no Perfil, contado em vitórias com ela, que libera uma regra alternativa e uma carta exclusiva.

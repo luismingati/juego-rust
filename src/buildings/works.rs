@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 
 use crate::board::levels::tower_damage_factor;
+use crate::board::sheet::times;
 use crate::board::specializations::TowerRank;
 use crate::buildings::tower::{TowerGun, tower_center};
 use crate::buildings::{Building, BuildingKind, founding_castle_health};
@@ -11,8 +12,10 @@ use crate::core::balance::Balance;
 use crate::economy::{CompoundPrice, Treasury};
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
-use crate::rounds::RunPhase;
+use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::PlanningOrders;
+use crate::rounds::run_effects::{RunEffect, RunEffects};
+use crate::rounds::{RoundState, RunPhase};
 use crate::units::combat::{AttackCooldown, Health};
 use crate::world::map::Footprint;
 
@@ -22,6 +25,13 @@ impl Plugin for WorksPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Works>()
             .add_message::<BuyWork>()
+            .add_message::<WorkBuilt>()
+            .add_systems(
+                FixedUpdate,
+                charge_dear_works
+                    .in_set(GameSet::Economy)
+                    .run_if(resource_changed::<RunEffects>),
+            )
             .add_systems(
                 FixedUpdate,
                 buy_works
@@ -37,15 +47,40 @@ pub enum Work {
     Keep,
     SecondReserve,
     WiderCourt,
+    Battlements,
+    Armory,
+    Chancery,
 }
 
 impl Work {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 7] = [
         Self::Walls,
         Self::Keep,
         Self::SecondReserve,
         Self::WiderCourt,
+        Self::Battlements,
+        Self::Armory,
+        Self::Chancery,
     ];
+
+    pub fn opened_by(self) -> Option<Self> {
+        match self {
+            Self::Walls | Self::Keep | Self::SecondReserve | Self::WiderCourt => None,
+            Self::Battlements => Some(Self::Walls),
+            Self::Armory => Some(Self::Keep),
+            Self::Chancery => Some(Self::WiderCourt),
+        }
+    }
+
+    pub fn beside_what_they_open() -> impl Iterator<Item = (Self, Option<Self>)> {
+        let first_grade = |work: &Self| work.opened_by().is_none();
+        Self::ALL.into_iter().filter(first_grade).map(|work| {
+            let opened = Self::ALL
+                .into_iter()
+                .find(|other| other.opened_by() == Some(work));
+            (work, opened)
+        })
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -53,6 +88,9 @@ impl Work {
             Self::Keep => "Torreão",
             Self::SecondReserve => "Segunda Reserva",
             Self::WiderCourt => "Corte ampliada",
+            Self::Battlements => "Ameias",
+            Self::Armory => "Armaria",
+            Self::Chancery => "Chancelaria",
         }
     }
 }
@@ -60,16 +98,31 @@ impl Work {
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuyWork(pub Work);
 
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorkBuilt(pub Work);
+
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Works {
     bought: BTreeMap<Work, u32>,
+    pub surcharge: u32,
+    chancery_round: Option<u32>,
 }
 
 impl Works {
     #[cfg(test)]
+    pub const fn new() -> Self {
+        Self {
+            bought: BTreeMap::new(),
+            surcharge: 0,
+            chancery_round: None,
+        }
+    }
+
+    #[cfg(test)]
     pub fn owning(bought: &[(Work, u32)]) -> Self {
         Self {
             bought: bought.iter().copied().collect(),
+            ..Self::default()
         }
     }
 
@@ -113,6 +166,11 @@ pub struct WorkBalance {
     pub second_reserve: WorkTerms,
     pub wider_court: WorkTerms,
     pub court_cards: u32,
+    pub battlements: WorkTerms,
+    pub battlements_health: f32,
+    pub armory: WorkTerms,
+    pub armory_damage: f32,
+    pub chancery: WorkTerms,
 }
 
 impl Default for WorkBalance {
@@ -136,6 +194,29 @@ impl Default for WorkBalance {
             second_reserve: WorkTerms::once(150),
             wider_court: WorkTerms::once(250),
             court_cards: 1,
+            battlements: WorkTerms {
+                price: CompoundPrice {
+                    base: 400,
+                    growth: 1.4,
+                },
+                limit: None,
+            },
+            battlements_health: 1.1,
+            armory: WorkTerms {
+                price: CompoundPrice {
+                    base: 400,
+                    growth: 1.4,
+                },
+                limit: None,
+            },
+            armory_damage: 1.1,
+            chancery: WorkTerms {
+                price: CompoundPrice {
+                    base: 600,
+                    growth: 1.5,
+                },
+                limit: None,
+            },
         }
     }
 }
@@ -147,6 +228,9 @@ impl WorkBalance {
             Work::Keep => self.keep,
             Work::SecondReserve => self.second_reserve,
             Work::WiderCourt => self.wider_court,
+            Work::Battlements => self.battlements,
+            Work::Armory => self.armory,
+            Work::Chancery => self.chancery,
         }
     }
 }
@@ -154,31 +238,65 @@ impl WorkBalance {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkRefusal {
     Completed,
+    ClosedUntilReign,
+    Needs(Work),
+    OncePerDay,
     NotEnoughGold,
 }
 
 impl WorkRefusal {
-    pub fn text(self) -> &'static str {
+    pub fn text(self) -> String {
         match self {
-            Self::Completed => "Concluída",
-            Self::NotEnoughGold => "Ouro insuficiente",
+            Self::Completed => "Concluída".to_string(),
+            Self::ClosedUntilReign => "Abre no Reinado".to_string(),
+            Self::Needs(work) => format!("Abre com {}", work.name()),
+            Self::OncePerDay => "Só uma por dia".to_string(),
+            Self::NotEnoughGold => "Ouro insuficiente".to_string(),
         }
     }
 }
 
-pub fn work_price(bought: u32, terms: WorkTerms) -> u32 {
-    terms.price.after(bought)
+pub fn work_price(work: Work, works: &Works, balance: &WorkBalance) -> u32 {
+    let price = balance.terms(work).price.after(works.count(work));
+    price * (1 + works.surcharge)
 }
 
 pub fn work_completed(bought: u32, terms: WorkTerms) -> bool {
     terms.limit.is_some_and(|limit| bought >= limit)
 }
 
-pub fn validate_work(bought: u32, gold: u32, terms: WorkTerms) -> Result<u32, WorkRefusal> {
-    if work_completed(bought, terms) {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorkDay {
+    pub round: u32,
+    pub reigning: bool,
+}
+
+pub fn closed_work(work: Work, works: &Works, day: WorkDay) -> Option<WorkRefusal> {
+    let opener = work.opened_by()?;
+    if !day.reigning {
+        return Some(WorkRefusal::ClosedUntilReign);
+    }
+    if !works.has(opener) {
+        return Some(WorkRefusal::Needs(opener));
+    }
+    let used_today = work == Work::Chancery && works.chancery_round == Some(day.round);
+    used_today.then_some(WorkRefusal::OncePerDay)
+}
+
+pub fn validate_work(
+    work: Work,
+    works: &Works,
+    day: WorkDay,
+    gold: u32,
+    balance: &WorkBalance,
+) -> Result<u32, WorkRefusal> {
+    if let Some(refusal) = closed_work(work, works, day) {
+        return Err(refusal);
+    }
+    if work_completed(works.count(work), balance.terms(work)) {
         return Err(WorkRefusal::Completed);
     }
-    let price = work_price(bought, terms);
+    let price = work_price(work, works, balance);
     if gold < price {
         return Err(WorkRefusal::NotEnoughGold);
     }
@@ -189,18 +307,45 @@ pub fn walls_bonus(balance: &Balance, loadout: &RunLoadout) -> f32 {
     founding_castle_health(balance, loadout) * balance.works.walls_health_share
 }
 
-pub fn work_gain(work: Work, bought: u32, balance: &Balance, loadout: &RunLoadout) -> String {
+pub fn armory_factor(works: &Works, balance: &WorkBalance) -> f32 {
+    balance.armory_damage.powi(works.count(Work::Armory) as i32)
+}
+
+fn keep_gain(works: &Works, balance: &Balance) -> String {
+    let shot = format!(
+        "O castelo atira como uma Torre de nível {}",
+        works.count(Work::Keep) + 1
+    );
+    match works.has(Work::Armory) {
+        true => format!(
+            "{shot}, com dano {}",
+            times(armory_factor(works, &balance.works))
+        ),
+        false => shot,
+    }
+}
+
+pub fn work_gain(work: Work, works: &Works, balance: &Balance, loadout: &RunLoadout) -> String {
     match work {
         Work::Walls => format!(
             "+{} de vida máxima, já curada",
             walls_bonus(balance, loadout).round() as u32
         ),
-        Work::Keep => format!("O castelo atira como uma Torre de nível {}", bought + 1),
+        Work::Keep => keep_gain(works, balance),
         Work::SecondReserve => "Guarda mais 1 carta entre os dias".to_string(),
         Work::WiderCourt => format!(
             "+{} carta por Mão, a partir da próxima",
             balance.works.court_cards
         ),
+        Work::Battlements => format!(
+            "Vida das tropas {}",
+            times(balance.works.battlements_health)
+        ),
+        Work::Armory => format!(
+            "Dano das tropas, Torres e Torreão {}",
+            times(balance.works.armory_damage)
+        ),
+        Work::Chancery => "Escolha 1 Decreto entre 3, na hora".to_string(),
     }
 }
 
@@ -211,24 +356,39 @@ fn reinforced(health: Health, bonus: f32) -> Health {
     }
 }
 
-fn keep_rank(bought: u32, balance: &Balance) -> TowerRank {
-    let level = u8::try_from(bought).unwrap_or(u8::MAX);
-    TowerRank(tower_damage_factor(level, &balance.constructions))
+fn keep_rank(works: &Works, balance: &Balance) -> TowerRank {
+    let level = u8::try_from(works.count(Work::Keep)).unwrap_or(u8::MAX);
+    TowerRank(
+        tower_damage_factor(level, &balance.constructions) * armory_factor(works, &balance.works),
+    )
 }
 
-fn buy_works(
+fn charge_dear_works(balance: Res<Balance>, effects: Res<RunEffects>, mut works: ResMut<Works>) {
+    works.surcharge = effects.work_surcharge(&balance.effects);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn buy_works(
     mut commands: Commands,
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
+    bosses: Res<BossHistory>,
+    round: Res<RoundState>,
     mut requests: PlanningOrders<BuyWork>,
     mut works: ResMut<Works>,
+    mut effects: ResMut<RunEffects>,
     mut treasury: ResMut<Treasury>,
     mut reserve: ResMut<Reserve>,
+    mut built: MessageWriter<WorkBuilt>,
     mut buildings: Query<(Entity, &Building, &Footprint, &mut Health)>,
 ) {
+    let day = WorkDay {
+        round: round.round,
+        reigning: bosses.won(),
+    };
     for &BuyWork(work) in requests.read() {
-        let terms = balance.works.terms(work);
-        let Ok(price) = validate_work(works.count(work), treasury.gold, terms) else {
+        let checked = validate_work(work, &works, day, treasury.gold, &balance.works);
+        let Ok(price) = checked else {
             continue;
         };
         let Some((castle, _, footprint, mut health)) = buildings
@@ -239,6 +399,9 @@ fn buy_works(
         };
         treasury.gold -= price;
         works.add(work);
+        effects.use_up(RunEffect::DearWork);
+        works.surcharge = effects.work_surcharge(&balance.effects);
+        built.write(WorkBuilt(work));
         match work {
             Work::Walls => *health = reinforced(*health, walls_bonus(&balance, &loadout)),
             Work::Keep => {
@@ -247,11 +410,15 @@ fn buy_works(
                         center: tower_center(footprint),
                     },
                     AttackCooldown::default(),
-                    keep_rank(works.count(work), &balance),
+                    keep_rank(&works, &balance),
                 ));
             }
             Work::SecondReserve => reserve.open_space(),
-            Work::WiderCourt => {}
+            Work::Armory => {
+                commands.entity(castle).insert(keep_rank(&works, &balance));
+            }
+            Work::Chancery => works.chancery_round = Some(day.round),
+            Work::WiderCourt | Work::Battlements => {}
         }
     }
 }
@@ -259,7 +426,9 @@ fn buy_works(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::Board;
+    use crate::board::influence::{UpgradeBoost, UpgradeKind};
+    use crate::board::squads::SquadMember;
+    use crate::board::{Board, BoardBuilding, Construction, ConstructionKind, Lot};
     use crate::cards::decrees::{Decree, Decrees};
     use crate::cards::hand::{Hand, RerollHand};
     use crate::core::sim::Sim;
@@ -434,17 +603,24 @@ mod tests {
         buy(&mut sim, Work::Walls);
         assert_eq!(gold(&sim), 420);
         assert_eq!(sim.resource::<Works>().count(Work::Walls), 1);
-        let terms = WorkTerms {
-            limit: Some(1),
-            ..WorkBalance::default().walls
-        };
-        assert_eq!(validate_work(1, 0, terms), Err(WorkRefusal::Completed));
+        assert_eq!(
+            validate_work(
+                Work::SecondReserve,
+                &Works::owning(&[(Work::SecondReserve, 1)]),
+                WorkDay::default(),
+                0,
+                &WorkBalance::default()
+            ),
+            Err(WorkRefusal::Completed)
+        );
     }
 
     #[test]
     fn each_purchase_costs_more() {
         let balance = WorkBalance::default();
-        let prices = |work| [0, 1, 4].map(|bought| work_price(bought, balance.terms(work)));
+        let prices = |work| {
+            [0, 1, 4].map(|bought| work_price(work, &Works::owning(&[(work, bought)]), &balance))
+        };
         assert_eq!(prices(Work::Walls), [80, 110, 305]);
         assert_eq!(prices(Work::Keep), [120, 170, 460]);
     }
@@ -521,7 +697,10 @@ mod tests {
     #[test]
     fn the_gain_says_what_the_next_purchase_brings() {
         let balance = Balance::default();
-        let gain = |work, bought| work_gain(work, bought, &balance, &RunLoadout::default());
+        let gain = |work, bought| {
+            let works = Works::owning(&[(work, bought)]);
+            work_gain(work, &works, &balance, &RunLoadout::default())
+        };
         assert_eq!(gain(Work::Walls, 3), "+500 de vida máxima, já curada");
         assert_eq!(
             gain(Work::Keep, 0),
@@ -530,6 +709,208 @@ mod tests {
         assert_eq!(
             gain(Work::Keep, 2),
             "O castelo atira como uma Torre de nível 3"
+        );
+    }
+
+    #[test]
+    fn the_second_grade_opens_in_the_reign_beside_the_work_that_opens_it() {
+        let balance = WorkBalance::default();
+        let check = |work, works: &Works, reigning, gold| {
+            validate_work(
+                work,
+                works,
+                WorkDay {
+                    round: 20,
+                    reigning,
+                },
+                gold,
+                &balance,
+            )
+        };
+        let bare = Works::default();
+        for (work, opener) in [(Work::Battlements, Work::Walls), (Work::Armory, Work::Keep)] {
+            let opened = Works::owning(&[(opener, 1)]);
+            assert_eq!(
+                check(work, &opened, false, 9_999),
+                Err(WorkRefusal::ClosedUntilReign)
+            );
+            assert_eq!(
+                check(work, &bare, true, 9_999),
+                Err(WorkRefusal::Needs(opener))
+            );
+            assert_eq!(
+                check(work, &opened, true, 399),
+                Err(WorkRefusal::NotEnoughGold)
+            );
+            assert_eq!(check(work, &opened, true, 400), Ok(400));
+            let twice = Works::owning(&[(opener, 1), (work, 2)]);
+            assert_eq!(check(work, &twice, true, 9_999), Ok(785));
+            assert!(check(opener, &twice, true, 9_999).is_ok());
+        }
+        let court = Works::owning(&[(Work::WiderCourt, 1)]);
+        let spent = Works {
+            chancery_round: Some(20),
+            ..Works::owning(&[(Work::WiderCourt, 1), (Work::Chancery, 1)])
+        };
+        assert_eq!(
+            check(Work::Chancery, &bare, true, 9_999),
+            Err(WorkRefusal::Needs(Work::WiderCourt))
+        );
+        assert_eq!(check(Work::Chancery, &court, true, 9_999), Ok(600));
+        assert_eq!(
+            check(Work::Chancery, &spent, true, 9_999),
+            Err(WorkRefusal::OncePerDay)
+        );
+        let tomorrow = WorkDay {
+            round: 21,
+            reigning: true,
+        };
+        assert_eq!(
+            validate_work(Work::Chancery, &spent, tomorrow, 9_999, &balance),
+            Ok(900)
+        );
+        assert_eq!(WorkRefusal::ClosedUntilReign.text(), "Abre no Reinado");
+        assert_eq!(
+            WorkRefusal::Needs(Work::Walls).text(),
+            "Abre com Muralhas reforçadas"
+        );
+    }
+
+    #[test]
+    fn every_second_grade_work_stands_beside_its_opener() {
+        let pairs: Vec<_> = Work::beside_what_they_open().collect();
+        assert_eq!(pairs[0], (Work::Walls, Some(Work::Battlements)));
+        assert_eq!(pairs[1], (Work::Keep, Some(Work::Armory)));
+        let shown = pairs.len() + pairs.iter().filter_map(|(_, opened)| *opened).count();
+        assert_eq!(shown, Work::ALL.len());
+    }
+
+    fn reigning(gold: u32) -> Sim {
+        let mut sim = planning(gold);
+        sim.world_mut().resource_mut::<BossHistory>().first_fall = Some(15);
+        sim
+    }
+
+    const HOME: Lot = Lot::new(1, 1);
+
+    fn guard_health(sim: &mut Sim) -> f32 {
+        start_battle(sim);
+        let guard = squad(sim)[0];
+        sim.get::<Health>(guard).max
+    }
+
+    fn squad(sim: &mut Sim) -> Vec<Entity> {
+        sim.world_mut()
+            .query::<(Entity, &SquadMember)>()
+            .iter(sim.world())
+            .filter(|(_, member)| member.lot == HOME)
+            .map(|(entity, _)| entity)
+            .collect()
+    }
+
+    #[test]
+    fn battlements_wait_for_the_reign_and_for_the_walls() {
+        let mut early = planning(5_000);
+        buy(&mut early, Work::Walls);
+        buy(&mut early, Work::Battlements);
+        assert_eq!(gold(&early), 4_920);
+        let mut wall_less = reigning(5_000);
+        buy(&mut wall_less, Work::Battlements);
+        assert_eq!(gold(&wall_less), 5_000);
+        assert!(!wall_less.resource::<Works>().has(Work::Battlements));
+    }
+
+    #[test]
+    fn two_battlements_multiply_the_health_of_the_troops_and_nothing_else() {
+        let mut plain = planning(0);
+        let base = guard_health(&mut plain);
+        let mut sim = reigning(5_000);
+        buy(&mut sim, Work::Walls);
+        let walls = castle_health(&sim);
+        buy(&mut sim, Work::Battlements);
+        buy(&mut sim, Work::Battlements);
+        assert_eq!(gold(&sim), 5_000 - 80 - 400 - 560);
+        assert_eq!(castle_health(&sim), walls);
+        let raised = guard_health(&mut sim);
+        assert!((raised - base * 1.21).abs() < 1e-3, "{raised} de {base}");
+        let guard = squad(&mut sim)[0];
+        let health = sim.get::<Health>(guard);
+        assert_eq!(health.current, health.max);
+        sim.world_mut().write_message(RestartRun);
+        sim.step();
+        sim.begin_run();
+        assert!(!sim.resource::<Works>().has(Work::Battlements));
+    }
+
+    #[test]
+    fn a_revived_troop_keeps_the_health_multiplied_once() {
+        let mut sim = reigning(5_000);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place_upgrade(Lot::new(1, 0), UpgradeKind::Graveyard);
+        buy(&mut sim, Work::Walls);
+        buy(&mut sim, Work::Battlements);
+        let raised = guard_health(&mut sim);
+        let guard = squad(&mut sim)[0];
+        sim.edit::<Health>(guard, |health| health.current = 0.0);
+        let back = sim.run_until(1.0, |sim| {
+            sim.is_alive(guard) && sim.get::<Health>(guard).current > 0.0
+        });
+        assert!(back);
+        assert_eq!(sim.get::<Health>(guard).max, raised);
+    }
+
+    fn troop_boost(sim: &mut Sim) -> f32 {
+        let guard = squad(sim)[0];
+        sim.get::<UpgradeBoost>(guard).multipliers.damage
+    }
+
+    fn tower_boost(sim: &mut Sim) -> f32 {
+        sim.world_mut()
+            .query::<(&BoardBuilding, &TowerGun, Option<&UpgradeBoost>)>()
+            .iter(sim.world())
+            .map(|(.., boost)| boost.map_or(1.0, |boost| boost.multipliers.damage))
+            .next()
+            .expect("a Torre")
+    }
+
+    #[test]
+    fn two_armories_multiply_troops_and_towers_already_on_the_board() {
+        let mut sim = reigning(5_000);
+        let mut board = sim.world_mut().resource_mut::<Board>();
+        board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Arsenal);
+        sim.step();
+        assert!((tower_boost(&mut sim) - 1.5).abs() < 1e-5);
+        buy(&mut sim, Work::Armory);
+        assert!(!sim.resource::<Works>().has(Work::Armory));
+        buy(&mut sim, Work::Keep);
+        buy(&mut sim, Work::Armory);
+        buy(&mut sim, Work::Armory);
+        assert!((tower_boost(&mut sim) - 1.5 * 1.21).abs() < 1e-5);
+        start_battle(&mut sim);
+        assert!((troop_boost(&mut sim) - 1.5 * 1.21).abs() < 1e-5);
+    }
+
+    #[test]
+    fn the_keep_and_the_armory_update_its_damage_in_any_order() {
+        let mut sim = reigning(9_000);
+        let factor = |sim: &Sim| sim.get::<TowerRank>(castle(sim)).0;
+        buy(&mut sim, Work::Keep);
+        assert!((factor(&sim) - 1.0).abs() < 1e-5);
+        buy(&mut sim, Work::Armory);
+        buy(&mut sim, Work::Armory);
+        assert!((factor(&sim) - 1.21).abs() < 1e-5);
+        buy(&mut sim, Work::Keep);
+        assert!((factor(&sim) - 1.4 * 1.21).abs() < 1e-5);
+        assert_eq!(
+            work_gain(
+                Work::Keep,
+                &sim.resource::<Works>(),
+                &Balance::default(),
+                &RunLoadout::default()
+            ),
+            "O castelo atira como uma Torre de nível 3, com dano ×1,21"
         );
     }
 }
