@@ -863,16 +863,18 @@ mod tests {
 
     #[test]
     fn catalog_has_the_constructions_powers_boons_and_decrees() {
+        let common = |d: &&CardDef| d.faction.is_none() && d.rarity != Rarity::Legendary;
         let count = |t| {
             catalog()
                 .iter()
-                .filter(|d| d.faction.is_none() && d.card_type() == t)
+                .filter(common)
+                .filter(|d| d.card_type() == t)
                 .count()
         };
-        assert_eq!(count(CardType::Construction), 17);
+        assert_eq!(count(CardType::Construction), 8);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 3);
-        assert_eq!(count(CardType::Upgrade), 17);
+        assert_eq!(count(CardType::Upgrade), 14);
         assert_eq!(count(CardType::Decree), 17);
         let legendaries = catalog()
             .iter()

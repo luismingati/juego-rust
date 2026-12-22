@@ -8,10 +8,10 @@
 
 **Área de código:** cards, meta (Perfil)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Cada Fusão tem uma definição única com carta, Ingredientes, Ingrediente transformado e chave do Perfil; a lista completa e o total saem dela
-- [ ] Os testes que fixam 12 passam a conferir a regra (uma carta, uma receita e uma chave própria por Fusão) sem número fixo
-- [ ] A ordem do catálogo e as chaves gravadas não mudam: um Perfil atual é lido com as mesmas descobertas, e uma chave desconhecida é ignorada
-- [ ] Um teste garante que nenhuma chave se repete e que toda receita tem ao menos um Ingrediente no Tabuleiro
-- [ ] Os cenários atuais de Fusões, dicas e Códice passam sem mudança
+- [x] Cada Fusão tem uma definição única com carta, Ingredientes, Ingrediente transformado e chave do Perfil; a lista completa e o total saem dela
+- [x] Os testes que fixam 12 passam a conferir a regra (uma carta, uma receita e uma chave própria por Fusão) sem número fixo
+- [x] A ordem do catálogo e as chaves gravadas não mudam: um Perfil atual é lido com as mesmas descobertas, e uma chave desconhecida é ignorada
+- [x] Um teste garante que nenhuma chave se repete e que toda receita tem ao menos um Ingrediente no Tabuleiro
+- [x] Os cenários atuais de Fusões, dicas e Códice passam sem mudança
