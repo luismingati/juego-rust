@@ -2,8 +2,8 @@ use bevy::prelude::*;
 
 use crate::board::doctrines::{Doctrine, has_apex};
 use crate::board::influence::{
-    AreaShape, UpgradeBalance, UpgradeKind, arena_damage, effective_upgrade, kill_count,
-    second_life, times_counted, upgrade_boost, upgrade_sources,
+    AreaShape, UpgradeBalance, UpgradeBoost, UpgradeKind, arena_damage, effective_upgrade,
+    kill_count, second_life, times_counted, upgrade_boost, upgrade_sources,
 };
 use crate::board::levels::{Specialization, fighting_level};
 use crate::board::plans::{PlanBalance, PlanKind, plans_of};
@@ -21,6 +21,7 @@ use crate::cards::fusions::Fusion;
 use crate::cards::growth::chronicle_bonus;
 use crate::core::balance::Balance;
 use crate::economy::hoard::{mercenary_bonus, pay_troops};
+use crate::meta::house_rules::RuleVariant;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::omens::Omen;
 use crate::meta::relics::{RelicId, loadout_effects};
@@ -792,7 +793,6 @@ fn decree_total(attribute: SheetAttribute, decrees: &Decrees, balance: &DecreeBa
         SheetAttribute::DamagePerLoss => blood_pact_factor(1, decrees, balance) - 1.0,
         SheetAttribute::DeathBlast => explosion_damage(decrees, balance),
         SheetAttribute::DeathHeal => martyr_heal(decrees, balance),
-        SheetAttribute::ShieldCap => aegis_cap(decrees, balance),
         SheetAttribute::ShieldBlast => retribution_damage(1.0, decrees, balance),
         _ => 0.0,
     }
@@ -808,8 +808,12 @@ fn fill_totals(
     gold: u32,
 ) {
     let works = great_work_factor(decrees, &balance.decrees);
+    let house = board
+        .construction(lot)
+        .map(|construction| house_boost(construction.kind, loadout, balance))
+        .unwrap_or_default();
     let boost = second_life(
-        amplified_construction_boost(board, lot, &balance.board, works),
+        amplified_construction_boost(board, lot, &balance.board, works).plus(house),
         loadout,
         &balance.omens,
     );
@@ -845,6 +849,10 @@ fn fill_totals(
         (SheetAttribute::Healing, boost.heal),
         (SheetAttribute::ShieldedDamage, boost.shield_damage),
         (
+            SheetAttribute::ShieldCap,
+            aegis_cap(decrees, loadout, balance),
+        ),
+        (
             SheetAttribute::DamageMultiplier,
             boost.multipliers.damage * omen_troop_damage(loadout, &balance.omens),
         ),
@@ -861,7 +869,6 @@ fn fill_totals(
         SheetAttribute::DamagePerLoss,
         SheetAttribute::DeathBlast,
         SheetAttribute::DeathHeal,
-        SheetAttribute::ShieldCap,
         SheetAttribute::ShieldBlast,
     ] {
         list.set_total(
@@ -871,6 +878,35 @@ fn fill_totals(
     }
     if boost.boundless_shield {
         list.set_total(SheetAttribute::ShieldCap, f32::INFINITY);
+    }
+}
+
+fn house_boost(kind: ConstructionKind, loadout: &RunLoadout, balance: &Balance) -> UpgradeBoost {
+    let rule = loadout.rule();
+    if rule.variant == RuleVariant::Original {
+        return UpgradeBoost::default();
+    }
+    let own = rule.construction_boost(kind, &balance.lineages);
+    kind.troop().map_or(own, |troop| {
+        own.plus(rule.troop_boost(troop, &balance.lineages))
+    })
+}
+
+fn add_house_rule(
+    list: &mut EffectList,
+    kind: ConstructionKind,
+    loadout: &RunLoadout,
+    balance: &Balance,
+) {
+    let boost = house_boost(kind, loadout, balance);
+    let shielded = kind.troop().is_some() && loadout.rule().innate_aegis(&balance.lineages) > 0;
+    let given = [
+        (SheetAttribute::Range, boost.range != 0.0),
+        (SheetAttribute::Healing, boost.heal != 0.0),
+        (SheetAttribute::ShieldCap, shielded),
+    ];
+    for (attribute, _) in given.into_iter().filter(|(_, given)| *given) {
+        list.add(attribute, loadout.lineage.name(), None);
     }
 }
 
@@ -962,6 +998,7 @@ pub fn battle_building_sheet(
     add_great_work(&mut list, board, decrees, lot, construction.kind);
     add_refinement(&mut list, construction.refinement.chosen());
     add_tower_doctrine(&mut list, construction.doctrine, tally.heat);
+    add_house_rule(&mut list, construction.kind, loadout, balance);
     fill_totals(&mut list, board, decrees, lot, balance, loadout, gold);
     let effects = list.finish();
     Some(BuildingSheet {
@@ -1024,7 +1061,7 @@ impl UpgradeSheet {
 }
 
 pub fn percent(fraction: f32) -> String {
-    format!("+{}%", (fraction * 100.0).round() as i32)
+    format!("{:+}%", (fraction * 100.0).round() as i32)
 }
 
 pub fn times(factor: f32) -> String {

@@ -573,6 +573,7 @@ fn boost_board_buildings(
     board: Res<Board>,
     decrees: Res<Decrees>,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     built: Query<(Entity, &BoardBuilding), Added<BoardBuilding>>,
     standing: Query<(Entity, &BoardBuilding)>,
 ) {
@@ -582,7 +583,11 @@ fn boost_board_buildings(
         false => built.iter().collect(),
     };
     for (entity, building) in buildings {
-        let boost = amplified_construction_boost(&board, building.lot, &balance.board, works);
+        let boost = amplified_construction_boost(&board, building.lot, &balance.board, works).plus(
+            loadout
+                .rule()
+                .construction_boost(building.construction.kind, &balance.lineages),
+        );
         match boost.is_empty() {
             true => commands.entity(entity).remove::<UpgradeBoost>(),
             false => commands.entity(entity).insert(boost),

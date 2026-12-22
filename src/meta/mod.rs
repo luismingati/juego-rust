@@ -22,9 +22,11 @@ pub mod profile_file;
 pub mod relic_card;
 pub mod relics;
 pub mod relics_section_view;
+pub mod trial_hud_view;
 pub mod trials;
 pub mod tribute;
 pub mod tribute_view;
+pub mod victory_news;
 
 pub struct MetaPlugin;
 
@@ -61,6 +63,7 @@ impl Plugin for MetaViewPlugin {
             crest_hud_view::CrestHudViewPlugin,
             omen_hud_view::OmenHudViewPlugin,
             omen_view::OmenViewPlugin,
+            trial_hud_view::TrialHudViewPlugin,
         ));
     }
 }

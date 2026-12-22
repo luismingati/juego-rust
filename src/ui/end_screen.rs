@@ -5,12 +5,11 @@ use bevy::ui_widgets::Activate;
 use crate::cards::decrees::Decrees;
 use crate::meta::crests::crest_name;
 use crate::meta::feats::{Feat, FeatLine, RunFeats, feat_lines};
-use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
-use crate::meta::omens::Omen;
 use crate::meta::profile::{Profile, record_label, record_run_end};
 use crate::meta::tribute::Tribute;
 use crate::meta::tribute_view::TributeSlot;
+use crate::meta::victory_news::VictoryNews;
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::reign::{EndReign, KeepReigning};
 use crate::rounds::restart::RestartRun;
@@ -137,21 +136,14 @@ pub fn stat_lines(stats: &RunStats, survived: u32) -> Vec<(&'static str, String)
     ]
 }
 
-pub fn run_rules(lineage: Lineage, crest: u32, omen: Option<Omen>) -> String {
-    let mut rules = vec![lineage.name().to_string(), crest_name(crest)];
-    rules.extend(omen.map(|omen| format!("Presságio: {}", omen.name())));
-    rules.join(" · ")
-}
-
 struct EndContext<'a> {
     outcome: Outcome,
     stats: &'a RunStats,
     decrees: &'a Decrees,
-    lineage: Lineage,
+    run_line: Vec<String>,
+    news: Vec<String>,
     round: RoundState,
     record: u32,
-    crest: u32,
-    omen: Option<Omen>,
     feats: [FeatLine; Feat::COUNT],
 }
 
@@ -166,16 +158,16 @@ fn show_end_screen(
     profile: Res<Profile>,
     loadout: Res<RunLoadout>,
     feats: Res<RunFeats>,
+    news: Res<VictoryNews>,
 ) {
     let context = EndContext {
         outcome: end_outcome(*phase.get(), bosses.won()),
         stats: &stats,
         decrees: &decrees,
-        lineage: loadout.lineage,
+        run_line: run_line(&loadout),
+        news: news.lines(),
         round: round.clone(),
         record: profile.best_round.max(round.round),
-        crest: loadout.crest,
-        omen: loadout.omen,
         feats: feat_lines(&feats.0, &profile.feats),
     };
     spawn_end_screen(commands, &asset_server, context);
@@ -199,11 +191,10 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
         outcome,
         stats,
         decrees,
-        lineage,
+        run_line,
+        news,
         round,
         record,
-        crest,
-        omen,
         feats,
     } = context;
     let run_is_over = outcome != Outcome::Victory;
@@ -287,7 +278,12 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                             ..default()
                         })
                         .with_children(|row| {
-                            row.spawn(text(run_rules(lineage, crest, omen), 19.0, VALUE_INK));
+                            for (index, part) in run_line.into_iter().enumerate() {
+                                if index > 0 {
+                                    row.spawn(text("·", 19.0, MUTED_INK));
+                                }
+                                row.spawn(text(part, 19.0, VALUE_INK));
+                            }
                             if run_is_over {
                                 row.spawn(text("·", 19.0, MUTED_INK));
                                 row.spawn(text("Recorde", 19.0, MUTED_INK));
@@ -304,6 +300,7 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                             },
                         ));
                     } else {
+                        spawn_news(panel, asset_server, news);
                         panel.spawn(centered_text(VICTORY_HINT, 17.0, MUTED_INK));
                     }
                     panel
@@ -317,6 +314,44 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                             }
                         });
                 });
+        });
+}
+
+pub fn run_line(loadout: &RunLoadout) -> Vec<String> {
+    let trial = loadout
+        .trial
+        .map(|trial| format!("Provação {}", trial.name()));
+    let omen = loadout
+        .omen
+        .map(|omen| format!("Presságio {}", omen.name()));
+    [loadout.rule().label(), crest_name(loadout.crest)]
+        .into_iter()
+        .chain(trial)
+        .chain(omen)
+        .collect()
+}
+
+fn spawn_news(panel: &mut ChildSpawnerCommands, asset_server: &AssetServer, news: Vec<String>) {
+    if news.is_empty() {
+        return;
+    }
+    let mut plate = skin_image_scaled(asset_server, Skin::Paper, FEAT_CORNER_SCALE);
+    plate.color = BEATEN_PLATE;
+    panel
+        .spawn((
+            Name::new("VictoryNews"),
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                padding: UiRect::axes(Val::Px(18.0), Val::Px(6.0)),
+                ..default()
+            },
+            plate,
+        ))
+        .with_children(|plate| {
+            for line in news {
+                plate.spawn(text(line, 17.0, BEATEN_INK));
+            }
         });
 }
 
@@ -478,18 +513,21 @@ fn press_end_button(
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_rules_of_the_run_name_the_omen_only_when_there_was_one() {
-        let lineage = Lineage::default();
-        let plain = format!("{} · {}", lineage.name(), crest_name(2));
-        assert_eq!(run_rules(lineage, 2, None), plain);
-        assert_eq!(
-            run_rules(lineage, 2, Some(Omen::Blindfold)),
-            format!("{plain} · Presságio: Olhos vendados")
-        );
-    }
     use crate::board::{Construction, ConstructionKind};
     use crate::cards::decrees::Decree;
+    use crate::meta::omens::Omen;
+
+    #[test]
+    fn the_run_line_names_the_omen_only_when_there_was_one() {
+        let plain = RunLoadout::default();
+        let marked = RunLoadout {
+            omen: Some(Omen::Blindfold),
+            ..default()
+        };
+        let mut wanted = run_line(&plain);
+        wanted.push("Presságio Olhos vendados".to_string());
+        assert_eq!(run_line(&marked), wanted);
+    }
 
     #[test]
     fn titles_follow_the_outcome() {

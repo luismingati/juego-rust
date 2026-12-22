@@ -40,6 +40,7 @@ use crate::world::map::{TILE, tile_to_world};
 mod boss_preview;
 mod exhaustion;
 mod horde;
+mod trials;
 
 pub struct DebugPlugin;
 
@@ -55,6 +56,8 @@ impl Plugin for DebugPlugin {
             Ok("units") => Some(Demo::Units),
             Ok("tower") => Some(Demo::Tower),
             Ok("wave") => Some(Demo::Wave),
+            Ok("trial-weight") => Some(Demo::Battle),
+            Ok("mastery-unlock") => Some(Demo::End(VICTORY_DEMO)),
             Ok("battle") => Some(Demo::Battle),
             Ok("charge") => Some(Demo::Charge),
             Ok("omen-hud") => Some(Demo::OmenHud),
@@ -87,6 +90,7 @@ impl Plugin for DebugPlugin {
         if std::env::var("JUEGO_DEMO").as_deref() == Ok("feats") {
             app.insert_resource(chronicles_demo_profile());
         }
+        trials::prepare_trial_demo(app);
         if demo == Some(Demo::Council) {
             app.insert_resource(council_demo_profile());
         } else if demo == Some(Demo::Chronicles) {
@@ -141,7 +145,7 @@ impl Plugin for DebugPlugin {
                     run_wave_demo,
                     boss_preview::run_boss_preview_demo,
                     run_empowered_demo,
-                    run_end_demo,
+                    (run_end_demo, trials::run_mastery_unlock_demo).chain(),
                     run_boss_demo,
                     run_battle_demo,
                     time_battle_capture,

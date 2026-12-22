@@ -1,4 +1,3 @@
-use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 
 use crate::core::balance::Balance;
@@ -7,10 +6,9 @@ use crate::economy::bounty::RoundGold;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::omens::{Omen, OmenBalance, signed_percent};
 use crate::rounds::{RunPhase, WaveSchedule};
-use crate::ui::hud::{HudBadgeSlot, TOP_BAR_HEIGHT};
-use crate::ui::kit::{
-    ALERT_INK, INK, MUTED_CREAM, Skin, bold_text, set_display, set_text, skin_image, text,
-};
+use crate::ui::hud::HudBadgeSlot;
+use crate::ui::hud_note::{HudNote, PinnedNote};
+use crate::ui::kit::{MUTED_CREAM, bold_text, set_display, set_text, text};
 use crate::units::battle_cry::BattleStage;
 use crate::units::exhaustion::Exhaustion;
 use crate::units::tempo::{GoldRush, plain_wave_gold, rush_trigger, tide_cadence, tide_phase};
@@ -21,18 +19,12 @@ impl Plugin for OmenHudViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (
-                attach_omen_badge,
-                name_the_omen,
-                note_the_tempo,
-                show_omen_rule,
-            )
-                .chain(),
+            (attach_omen_badge, name_the_omen, note_the_tempo).chain(),
         );
         if std::env::var("JUEGO_SCREENSHOT").is_ok()
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("omen-hud")
         {
-            app.add_systems(Update, open_the_rule.after(show_omen_rule));
+            app.add_systems(Update, pin_the_rule.after(attach_omen_badge));
         }
     }
 }
@@ -46,25 +38,14 @@ struct OmenName;
 #[derive(Component)]
 struct OmenNotice;
 
-#[derive(Component)]
-struct OmenRule;
-
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-enum RuleLine {
-    Title,
-    Rule,
-}
-
 const NAME_SIZE: f32 = 18.0;
 const NOTICE_SIZE: f32 = 14.0;
-const RULE_WIDTH: f32 = 300.0;
-const RULE_TOP: f32 = TOP_BAR_HEIGHT - 12.0;
 
-pub fn rule_lines(omen: Omen, balance: &OmenBalance) -> [String; 2] {
-    [
-        format!("{} · Presságio da run", omen.name()),
-        omen.rule(balance),
-    ]
+pub fn rule_note(omen: Omen, balance: &OmenBalance) -> HudNote {
+    HudNote {
+        title: format!("Presságio · {}", omen.name()),
+        rule: omen.rule(balance),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -107,17 +88,13 @@ pub fn omen_notice(omen: Omen, tempo: Tempo, rush: &GoldRush, balance: &OmenBala
     }
 }
 
-fn attach_omen_badge(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-    slots: Query<Entity, Added<HudBadgeSlot>>,
-) {
+fn attach_omen_badge(mut commands: Commands, slots: Query<Entity, Added<HudBadgeSlot>>) {
     for slot in &slots {
         commands
             .spawn((
                 Name::new("OmenBadge"),
                 OmenBadge,
-                Hovered::default(),
+                HudNote::default(),
                 Node {
                     display: Display::None,
                     align_items: AlignItems::Center,
@@ -130,28 +107,6 @@ fn attach_omen_badge(
             .with_children(|badge| {
                 badge.spawn((OmenName, bold_text("", NAME_SIZE)));
                 badge.spawn((OmenNotice, text("", NOTICE_SIZE, MUTED_CREAM)));
-                badge
-                    .spawn((
-                        OmenRule,
-                        Node {
-                            display: Display::None,
-                            position_type: PositionType::Absolute,
-                            top: Val::Px(RULE_TOP),
-                            left: Val::Px(0.0),
-                            width: Val::Px(RULE_WIDTH),
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(2.0),
-                            padding: UiRect::axes(Val::Px(20.0), Val::Px(16.0)),
-                            ..default()
-                        },
-                        skin_image(&asset_server, Skin::Paper),
-                        GlobalZIndex(9),
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|lines| {
-                        lines.spawn((RuleLine::Title, text("", 15.0, ALERT_INK), Pickable::IGNORE));
-                        lines.spawn((RuleLine::Rule, text("", 14.0, INK), Pickable::IGNORE));
-                    });
             });
     }
 }
@@ -159,22 +114,14 @@ fn attach_omen_badge(
 fn name_the_omen(
     loadout: Res<RunLoadout>,
     balance: Res<Balance>,
-    mut badge: Single<&mut Node, With<OmenBadge>>,
-    mut name: Single<&mut Text, (With<OmenName>, Without<RuleLine>)>,
-    mut lines: Query<(&RuleLine, &mut Text), Without<OmenName>>,
+    badge: Single<(&mut Node, &mut HudNote), With<OmenBadge>>,
+    mut name: Single<&mut Text, With<OmenName>>,
 ) {
-    set_display(&mut badge, loadout.omen.is_some());
-    let Some(omen) = loadout.omen else {
-        return;
-    };
-    set_text(&mut name, omen.name());
-    let [title, rule] = rule_lines(omen, &balance.omens);
-    for (line, mut content) in &mut lines {
-        let wanted = match line {
-            RuleLine::Title => &title,
-            RuleLine::Rule => &rule,
-        };
-        set_text(&mut content, wanted.as_str());
+    let (mut node, mut note) = badge.into_inner();
+    set_display(&mut node, loadout.omen.is_some());
+    if let Some(omen) = loadout.omen {
+        set_text(&mut name, omen.name());
+        note.set_if_neq(rule_note(omen, &balance.omens));
     }
 }
 
@@ -211,15 +158,8 @@ fn note_the_tempo(
     set_text(&mut notice, omen_notice(omen, tempo, &rush, &balance.omens));
 }
 
-fn show_omen_rule(
-    badge: Single<&Hovered, (With<OmenBadge>, Changed<Hovered>)>,
-    mut rule: Single<&mut Node, With<OmenRule>>,
-) {
-    set_display(&mut rule, badge.get());
-}
-
-fn open_the_rule(mut rule: Single<&mut Node, With<OmenRule>>) {
-    set_display(&mut rule, true);
+fn pin_the_rule(mut commands: Commands, badge: Single<Entity, With<OmenBadge>>) {
+    commands.entity(*badge).insert(PinnedNote);
 }
 
 #[cfg(test)]
@@ -238,11 +178,11 @@ mod tests {
     fn the_rule_panel_names_the_omen_and_brings_the_whole_rule() {
         let balance = OmenBalance::default();
         assert_eq!(
-            rule_lines(Omen::NoReturn, &balance),
-            [
-                "Sem volta · Presságio da run".to_string(),
-                Omen::NoReturn.rule(&balance)
-            ]
+            rule_note(Omen::NoReturn, &balance),
+            HudNote {
+                title: "Presságio · Sem volta".to_string(),
+                rule: Omen::NoReturn.rule(&balance),
+            }
         );
     }
 
