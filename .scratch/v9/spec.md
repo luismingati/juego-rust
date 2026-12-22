@@ -1,6 +1,6 @@
 # Spec v9: profundidade da run (Doutrinas, Fusões novas com Códice, cartas sem teto e Façanhas)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

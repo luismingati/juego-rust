@@ -115,16 +115,13 @@ impl SpatialGrid {
     pub fn within(&self, center: Vec2, radius: f32) -> Vec<Neighbor> {
         let inside =
             |index: &usize| self.entries[*index].pos.distance_squared(center) <= radius * radius;
-        let mut found: Vec<usize> = if radius.is_finite() {
-            self.cells_around(center, radius)
-                .filter_map(|cell| self.cells.get(&cell))
-                .flatten()
-                .copied()
-                .filter(inside)
-                .collect()
-        } else {
-            (0..self.entries.len()).filter(inside).collect()
-        };
+        let mut found: Vec<usize> = self
+            .cells_around(center, radius)
+            .filter_map(|cell| self.cells.get(&cell))
+            .flatten()
+            .copied()
+            .filter(inside)
+            .collect();
         found.sort_unstable();
         found.into_iter().map(|index| self.entries[index]).collect()
     }
@@ -138,9 +135,14 @@ impl SpatialGrid {
     }
 
     fn cells_around(&self, center: Vec2, radius: f32) -> impl Iterator<Item = IVec2> {
-        let min = self.cell_of(center - Vec2::splat(radius));
-        let max = self.cell_of(center + Vec2::splat(radius));
-        (min.y..=max.y).flat_map(move |y| (min.x..=max.x).map(move |x| IVec2::new(x, y)))
+        let reached = self.occupied.map(|occupied| {
+            let min = self.cell_of(center - Vec2::splat(radius));
+            let max = self.cell_of(center + Vec2::splat(radius));
+            (min.max(occupied.min), max.min(occupied.max))
+        });
+        reached.into_iter().flat_map(|(min, max)| {
+            (min.y..=max.y).flat_map(move |y| (min.x..=max.x).map(move |x| IVec2::new(x, y)))
+        })
     }
 }
 
@@ -250,6 +252,14 @@ mod tests {
             entities(&grid.within(Vec2::ZERO, f32::INFINITY)),
             vec![1, 2]
         );
+    }
+
+    #[test]
+    fn a_reach_far_beyond_the_field_only_walks_the_occupied_cells() {
+        let grid = grid_of(&[unit(1, -500.0, 0.0), unit(2, 900.0, 300.0)]);
+        assert_eq!(grid.cells_around(Vec2::ZERO, 1e9).count(), 15 * 4);
+        assert_eq!(entities(&grid.within(Vec2::ZERO, 1e9)), vec![1, 2]);
+        assert_eq!(grid_of(&[]).cells_around(Vec2::ZERO, 1e9).count(), 0);
     }
 
     #[test]

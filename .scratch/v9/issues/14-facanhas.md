@@ -27,3 +27,4 @@
 - **Perfil**: chaves `strongest_hit`, `longest_chain` e `richest_spoils`; ausentes viram zero e a versão continua 1.
 - **Tela final**: com as três linhas, a tela do Fim do reinado e a de Derrota passavam da altura da janela; os espaços do painel foram apertados e agora cabem em 720 px. A comparação é feita antes de o Perfil ser gravado, senão nada apareceria batido.
 - **Capturas**: `feats` (só a cadeia batida), `victory`, `defeat` e `chronicles` conferidas.
+- **Limite conhecido**: o dano extra contra Corredores e Sitiantes (Caça, Emboscada, Vigia e Sentinela) chega como um segundo acerto, separado do golpe, então o Maior golpe registra o maior dos dois, não a soma.
