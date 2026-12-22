@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use crate::board::Board;
 use crate::board::doctrines::{ChooseDoctrine, pending_doctrine};
 use crate::board::levels::{ChooseSpecialization, pending_specialization, specialization_options};
-use crate::board::raising::RaiseConstruction;
+use crate::board::raising::{RaiseConstruction, raise_terms};
 use crate::board::refinements::{ChooseRefinement, pending_refinement};
 use crate::bot::policy::{Move, Policy, answer_omen, choose_doctrine, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
@@ -32,7 +32,7 @@ use crate::core::sim::{STEPS_PER_SEC, Sim};
 use crate::economy::Treasury;
 use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
-use crate::meta::omens::{OmenChoice, OmenStart};
+use crate::meta::omens::{Omen, OmenChoice, OmenStart};
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
@@ -141,6 +141,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
         hand: hand.slots.clone(),
         reserve: world.resource::<Reserve>().spaces().to_vec(),
         reroll_price: hand.reroll_price(balance, loadout),
+        raising: raise_terms(loadout, balance),
         board: board.clone(),
         decrees: decrees.clone(),
         powers: world.resource::<PlayerCards>().collection.clone(),
@@ -440,6 +441,11 @@ impl BotRun {
 
     fn fight(&mut self) {
         let mut watch = CryWatch::default();
+        let stormy = self
+            .sim
+            .world()
+            .resource::<RunLoadout>()
+            .has_omen(Omen::Storm);
         let mut exhaustion = self
             .sim
             .world()
@@ -454,7 +460,8 @@ impl BotRun {
             if self.sim.resource::<BattleSpeed>() != BattleSpeed::Quadruple {
                 self.sim.world_mut().write_message(CycleBattleSpeed);
             }
-            if watch.sounded(self.sim.resource::<BattleStage>()) {
+            let stage = self.sim.resource::<BattleStage>();
+            if watch.sounded(stage) || (stormy && !stage.is_forming()) {
                 self.use_powers();
             }
             self.sim.step();

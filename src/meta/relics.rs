@@ -751,7 +751,7 @@ mod tests {
         let balance = sim.resource::<Balance>();
         let loadout = sim.resource::<RunLoadout>();
         let hand = sim.resource::<Hand>();
-        assert_eq!(hand.reroll_price(&balance, &loadout), 0);
+        assert_eq!(hand.reroll_price(&balance, &loadout), Some(0));
         let gold = sim.resource::<Treasury>().gold;
         sim.world_mut().write_message(RerollHand);
         sim.run_secs(0.1);

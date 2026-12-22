@@ -26,6 +26,7 @@ pub mod doctrine_drill;
 pub mod doctrine_view;
 pub mod doctrines;
 pub mod exposure;
+pub mod firstborns;
 pub mod influence;
 pub mod lancery_doctrines;
 pub mod legendaries;
@@ -84,6 +85,7 @@ impl Plugin for BoardViewPlugin {
             view::BoardSpritesPlugin,
             influence::InfluenceViewPlugin,
             cathedral::CathedralViewPlugin,
+            firstborns::FirstbornsViewPlugin,
             construction_panel::ConstructionPanelPlugin,
             sheet_view::SheetViewPlugin,
             specialization_view::SpecializationViewPlugin,
@@ -228,6 +230,7 @@ pub struct Board {
     lots: Vec<Option<LotContent>>,
     build_order: Vec<u32>,
     next_in_order: u32,
+    sealed: bool,
 }
 
 impl PartialEq for Board {
@@ -251,6 +254,7 @@ impl Board {
             lots: vec![None; (size.x * size.y) as usize],
             build_order: vec![0; (size.x * size.y) as usize],
             next_in_order: 0,
+            sealed: false,
         }
     }
 
@@ -405,12 +409,20 @@ impl Board {
             .count()
     }
 
+    pub fn seal(&mut self) {
+        self.sealed = true;
+    }
+
+    fn next_size(&self) -> Option<UVec2> {
+        expanded_size(self.size).filter(|_| !self.sealed)
+    }
+
     pub fn can_expand(&self) -> bool {
-        expanded_size(self.size).is_some()
+        self.next_size().is_some()
     }
 
     pub fn expand(&mut self) -> bool {
-        let Some(size) = expanded_size(self.size) else {
+        let Some(size) = self.next_size() else {
             return false;
         };
         let mut grown = Self {

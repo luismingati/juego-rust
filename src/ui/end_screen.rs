@@ -7,6 +7,7 @@ use crate::meta::crests::crest_name;
 use crate::meta::feats::{Feat, FeatLine, RunFeats, feat_lines};
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::Omen;
 use crate::meta::profile::{Profile, record_label, record_run_end};
 use crate::meta::tribute::Tribute;
 use crate::meta::tribute_view::TributeSlot;
@@ -136,6 +137,12 @@ pub fn stat_lines(stats: &RunStats, survived: u32) -> Vec<(&'static str, String)
     ]
 }
 
+pub fn run_rules(lineage: Lineage, crest: u32, omen: Option<Omen>) -> String {
+    let mut rules = vec![lineage.name().to_string(), crest_name(crest)];
+    rules.extend(omen.map(|omen| format!("Presságio: {}", omen.name())));
+    rules.join(" · ")
+}
+
 struct EndContext<'a> {
     outcome: Outcome,
     stats: &'a RunStats,
@@ -144,6 +151,7 @@ struct EndContext<'a> {
     round: RoundState,
     record: u32,
     crest: u32,
+    omen: Option<Omen>,
     feats: [FeatLine; Feat::COUNT],
 }
 
@@ -167,6 +175,7 @@ fn show_end_screen(
         round: round.clone(),
         record: profile.best_round.max(round.round),
         crest: loadout.crest,
+        omen: loadout.omen,
         feats: feat_lines(&feats.0, &profile.feats),
     };
     spawn_end_screen(commands, &asset_server, context);
@@ -194,6 +203,7 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
         round,
         record,
         crest,
+        omen,
         feats,
     } = context;
     let run_is_over = outcome != Outcome::Victory;
@@ -277,9 +287,7 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                             ..default()
                         })
                         .with_children(|row| {
-                            row.spawn(text(lineage.name(), 19.0, VALUE_INK));
-                            row.spawn(text("·", 19.0, MUTED_INK));
-                            row.spawn(text(crest_name(crest), 19.0, VALUE_INK));
+                            row.spawn(text(run_rules(lineage, crest, omen), 19.0, VALUE_INK));
                             if run_is_over {
                                 row.spawn(text("·", 19.0, MUTED_INK));
                                 row.spawn(text("Recorde", 19.0, MUTED_INK));
@@ -469,6 +477,17 @@ fn press_end_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_rules_of_the_run_name_the_omen_only_when_there_was_one() {
+        let lineage = Lineage::default();
+        let plain = format!("{} · {}", lineage.name(), crest_name(2));
+        assert_eq!(run_rules(lineage, 2, None), plain);
+        assert_eq!(
+            run_rules(lineage, 2, Some(Omen::Blindfold)),
+            format!("{plain} · Presságio: Olhos vendados")
+        );
+    }
     use crate::board::{Construction, ConstructionKind};
     use crate::cards::decrees::Decree;
 

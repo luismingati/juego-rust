@@ -106,18 +106,18 @@ pub fn valid_moves(view: &PlanningView, balance: &Balance) -> Vec<Move> {
     let raises = view
         .board
         .lots()
-        .filter(|lot| can_raise(view, *lot, view.gold, balance))
+        .filter(|lot| can_raise(view, *lot, view.gold))
         .map(|lot| Move::Raise { lot });
     let works = Work::ALL
         .into_iter()
         .filter(|work| can_buy(view, *work, view.gold, balance))
         .map(Move::Buy);
-    let reroll = (view.gold >= view.reroll_price).then_some(Move::Reroll);
+    let reroll = reroll_move(view, view.gold);
     plays.chain(raises).chain(works).chain(reroll).collect()
 }
 
-fn can_raise(view: &PlanningView, lot: Lot, budget: u32, balance: &Balance) -> bool {
-    validate_raise(&view.board, lot, budget, &balance.constructions.raising).is_ok()
+fn can_raise(view: &PlanningView, lot: Lot, budget: u32) -> bool {
+    validate_raise(&view.board, lot, budget, &view.raising).is_ok()
 }
 
 fn can_buy(view: &PlanningView, work: Work, budget: u32, balance: &Balance) -> bool {
@@ -190,7 +190,7 @@ fn greedy_move(view: &PlanningView, budget: u32, balance: &Balance) -> Move {
     let cards = &balance.cards;
     card_move(view, budget, cards)
         .or_else(|| stash_move(view, budget, cards))
-        .or_else(|| raise_move(view, budget, balance))
+        .or_else(|| raise_move(view, budget))
         .or_else(|| work_move(view, budget, balance))
         .or_else(|| reroll_move(view, budget))
         .unwrap_or(Move::Battle)
@@ -212,9 +212,9 @@ fn card_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Option<Mo
     best.map(|(_, moves)| best_placed(view, &moves))
 }
 
-fn raise_move(view: &PlanningView, budget: u32, balance: &Balance) -> Option<Move> {
+fn raise_move(view: &PlanningView, budget: u32) -> Option<Move> {
     let lot = strongest_troop_construction(&view.board)?;
-    can_raise(view, lot, budget, balance).then_some(Move::Raise { lot })
+    can_raise(view, lot, budget).then_some(Move::Raise { lot })
 }
 
 fn strongest_troop_construction(board: &Board) -> Option<Lot> {
@@ -252,7 +252,8 @@ fn work_move(view: &PlanningView, budget: u32, balance: &Balance) -> Option<Move
 }
 
 fn reroll_move(view: &PlanningView, budget: u32) -> Option<Move> {
-    (budget >= view.reroll_price).then_some(Move::Reroll)
+    let price = view.reroll_price?;
+    (budget >= price).then_some(Move::Reroll)
 }
 
 fn trains_troops(card: CardId) -> bool {
@@ -352,6 +353,7 @@ fn construction_reach(kind: ConstructionKind, lot: Lot, board: &Board) -> usize 
 mod tests {
     use super::*;
     use crate::board::levels::Specialization;
+    use crate::board::raising::RaiseBalance;
     use crate::board::{Board, Construction, ConstructionKind};
     use crate::buildings::works::Works;
     use crate::cards::decrees::Decrees;
@@ -368,7 +370,8 @@ mod tests {
             gold,
             hand: hand.iter().copied().map(Some).collect(),
             reserve: vec![None],
-            reroll_price: 1_000,
+            reroll_price: Some(1_000),
+            raising: RaiseBalance::default(),
             board: Board::starting(),
             decrees: Decrees::default(),
             powers: CardCollection::default(),
@@ -394,6 +397,35 @@ mod tests {
             powers.take_power(card, cards().max_power_slots);
         }
         powers
+    }
+
+    #[test]
+    fn without_a_reroll_price_no_policy_rerolls() {
+        let mut stuck = view(1_000, &[]);
+        stuck.reroll_price = None;
+        let moves = valid_moves(&stuck, &Balance::default());
+        assert!(!moves.contains(&Move::Reroll));
+        assert_eq!(reroll_move(&stuck, 1_000), None);
+    }
+
+    #[test]
+    fn greedy_and_saver_decline_the_omen_and_random_covers_every_answer() {
+        let mut rng = GameRng::seeded(3);
+        for policy in [Policy::Greedy, Policy::Saver] {
+            assert_eq!(answer_omen(policy, 3, &mut rng), OmenAnswer::Decline);
+        }
+        let answers: Vec<OmenAnswer> = (0..400)
+            .map(|_| answer_omen(Policy::Random, 3, &mut rng))
+            .collect();
+        for expected in [
+            OmenAnswer::Take(0),
+            OmenAnswer::Take(1),
+            OmenAnswer::Take(2),
+            OmenAnswer::Decline,
+        ] {
+            let count = answers.iter().filter(|answer| **answer == expected).count();
+            assert!((60..=140).contains(&count), "{expected:?}: {count}");
+        }
     }
 
     #[test]
@@ -775,9 +807,9 @@ mod tests {
     fn random_rerolls_only_when_the_gold_pays_for_it() {
         let balance = Balance::default();
         let mut state = view(5, &[]);
-        state.reroll_price = 6;
+        state.reroll_price = Some(6);
         assert!(!valid_moves(&state, &balance).contains(&Move::Reroll));
-        state.reroll_price = 5;
+        state.reroll_price = Some(5);
         assert!(valid_moves(&state, &balance).contains(&Move::Reroll));
     }
 
@@ -809,7 +841,7 @@ mod tests {
         state.board.place(WEAKER, trained(3));
         state.board.place(STRONGER, trained(4));
         state.castle.current = 0.4 * state.castle.max;
-        state.reroll_price = 5;
+        state.reroll_price = Some(5);
         state
     }
 
@@ -877,7 +909,7 @@ mod tests {
     #[test]
     fn a_card_that_does_not_fit_is_stashed_before_the_hand_is_rerolled() {
         let mut state = view(10, &[CardId::Tower]);
-        state.reroll_price = 5;
+        state.reroll_price = Some(5);
         assert_eq!(
             decide(Policy::Greedy, &state),
             Move::Stash { slot: 0, space: 0 }

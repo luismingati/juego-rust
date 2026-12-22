@@ -1,5 +1,9 @@
 use bevy::prelude::*;
 
+use crate::board::Board;
+use crate::cards::effects::PlayerCards;
+use crate::cards::powers::random_powers;
+use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::core::text::percent;
 use crate::game::GameSet;
@@ -20,14 +24,22 @@ impl Plugin for OmensPlugin {
             .add_message::<OmenSettled>()
             .add_systems(
                 RunSetup,
-                call_omens
-                    .before(grant_starting_decrees)
-                    .before(shape_starting_board),
+                (
+                    call_omens
+                        .before(grant_starting_decrees)
+                        .before(shape_starting_board),
+                    (seal_small_realm, grant_storm_powers)
+                        .after(call_omens)
+                        .after(shape_starting_board),
+                ),
             )
             .add_systems(
                 FixedUpdate,
-                its_turn(PendingDecision::Omen)
-                    .pipe(answer_omen)
+                (
+                    its_turn(PendingDecision::Omen).pipe(answer_omen),
+                    (seal_small_realm, grant_storm_powers).run_if(on_message::<OmenSettled>),
+                )
+                    .chain()
                     .in_set(AnswerOmenSet)
                     .in_set(GameSet::Orders),
             );
@@ -51,7 +63,16 @@ pub enum Omen {
 
 pub const OMEN_OPTIONS: usize = 3;
 const OMEN_RNG_SALT: u64 = 0xD1B5_4A32_D192_ED03;
-pub const OMENS_IN_PLAY: [Omen; 0] = [];
+const STORM_RNG_SALT: u64 = 0xA24B_AED4_963E_E407;
+pub const OMENS_IN_PLAY: [Omen; 7] = [
+    Omen::GoldRush,
+    Omen::Tide,
+    Omen::Firstborn,
+    Omen::NoReturn,
+    Omen::SecondLife,
+    Omen::SmallRealm,
+    Omen::Storm,
+];
 
 impl Omen {
     pub const ALL: [Self; 8] = [
@@ -209,7 +230,7 @@ pub fn draw_omens(mut pool: Vec<Omen>, rng: &mut GameRng) -> Vec<Omen> {
         .collect()
 }
 
-fn signed_percent(change: f32) -> String {
+pub fn signed_percent(change: f32) -> String {
     let sign = if change < 0.0 { '−' } else { '+' };
     format!("{sign}{}%", percent(change.abs()))
 }
@@ -341,10 +362,33 @@ fn answer_omen(
     }
 }
 
+fn seal_small_realm(loadout: Res<RunLoadout>, mut board: ResMut<Board>) {
+    if loadout.has_omen(Omen::SmallRealm) {
+        board.seal();
+    }
+}
+
+fn grant_storm_powers(
+    balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
+    rng: Res<GameRng>,
+    cards: Option<ResMut<PlayerCards>>,
+) {
+    let Some(mut cards) = cards.filter(|_| loadout.has_omen(Omen::Storm)) else {
+        return;
+    };
+    let powers = random_powers(balance.omens.storm_powers, &mut rng.branch(STORM_RNG_SALT));
+    for power in powers {
+        cards
+            .collection
+            .take_power(power, balance.cards.max_power_slots);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::Board;
+    use crate::cards::CardId;
     use crate::cards::hand::{Hand, RerollHand};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
@@ -504,6 +548,23 @@ mod tests {
                 omen_pool(&profile, &relics)
             );
         }
+    }
+
+    #[test]
+    fn a_small_realm_never_sees_an_expansion() {
+        let mut sim = Sim::new_run_offering(&[Omen::SmallRealm]);
+        sim.step();
+        send(&mut sim, OmenAnswer::Take(0));
+        sim.world_mut().resource_mut::<Treasury>().gold = 1_000_000;
+        for _ in 0..100 {
+            let hand = sim.resource::<Hand>();
+            assert!(hand.cards().all(|card| card != CardId::Expand));
+            send(&mut sim, RerollHand);
+        }
+        let mut board = sim.world_mut().resource_mut::<Board>();
+        assert!(!board.can_expand());
+        assert!(!board.expand());
+        assert_eq!(board.size(), Board::default().size());
     }
 
     #[test]

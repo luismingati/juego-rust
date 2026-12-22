@@ -1,4 +1,5 @@
 use crate::board::Board;
+use crate::board::raising::RaiseBalance;
 use crate::buildings::works::Works;
 use crate::cards::decrees::Decrees;
 use crate::cards::{CardCollection, CardId, Kingdom};
@@ -11,7 +12,8 @@ pub struct PlanningView {
     pub gold: u32,
     pub hand: Vec<Option<CardId>>,
     pub reserve: Vec<Option<CardId>>,
-    pub reroll_price: u32,
+    pub reroll_price: Option<u32>,
+    pub raising: RaiseBalance,
     pub board: Board,
     pub decrees: Decrees,
     pub powers: CardCollection,

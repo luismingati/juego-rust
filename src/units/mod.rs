@@ -36,6 +36,7 @@ pub mod shield;
 pub mod side;
 pub mod siege;
 pub mod spatial;
+pub mod tempo;
 pub mod troops;
 
 pub struct UnitsPlugin;
@@ -62,6 +63,7 @@ impl Plugin for UnitsPlugin {
             exhaustion::ExhaustionPlugin,
             shield::ShieldPlugin,
             kills::KillsPlugin,
+            tempo::TempoPlugin,
         ));
     }
 }

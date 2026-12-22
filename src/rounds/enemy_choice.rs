@@ -380,6 +380,7 @@ mod tests {
     use crate::economy::bounty::RoundGold;
     use crate::game::Scenario;
     use crate::meta::loadout::RunLoadout;
+    use crate::meta::omens::Omen;
     use crate::meta::relics::RelicId;
     use crate::rounds::traits::WaveTrait;
     use crate::rounds::waves::{WaveKind, wave_preview};
@@ -1050,6 +1051,23 @@ mod tests {
                 .find(|option| option.traits.len() == 2)
                 .unwrap();
             assert_eq!(risky.reward, FactionReward::FreeDecree, "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn in_a_small_realm_no_option_offers_an_expansion() {
+        for seed in 0..12 {
+            let mut sim = Sim::new_run_with(Omen::SmallRealm);
+            sim.step();
+            *sim.world_mut().resource_mut::<GameRng>() = GameRng::seeded(seed);
+            reach_spoils(&mut sim, 11);
+            let options = offered(&sim);
+            assert!(
+                options
+                    .iter()
+                    .all(|option| option.reward != FactionReward::FreeExpansion),
+                "seed {seed}"
+            );
         }
     }
 

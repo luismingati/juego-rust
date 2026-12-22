@@ -4,13 +4,14 @@ use crate::board::doctrines::Doctrine;
 use crate::board::levels::{MoveRefusal, Specialization};
 use crate::board::path_tree::path_tree;
 use crate::board::raising::{
-    RaiseConstruction, raise_gain, raise_price, raise_refusal, validate_raise,
+    RaiseConstruction, raise_gain, raise_price, raise_refusal, raise_terms, validate_raise,
 };
 use crate::board::view::{ChooseLotHighlights, LotHighlights, PaintLotHighlights};
 use crate::board::{Board, Construction, ConstructionKind, LOT_SIZE, Lot, lot_center};
 use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
+use crate::meta::loadout::RunLoadout;
 use crate::ui::action_panel::{
     ActionPanel, ActionPanelSet, ActionPressed, OpenPanel, PanelAction, PanelCommand, PanelContent,
     action_panel, close_stale_panel,
@@ -54,9 +55,15 @@ fn move_action(lot: Lot, price: u32, gold: u32) -> PanelAction {
     }
 }
 
-fn raise_action(board: &Board, lot: Lot, gold: u32, balance: &Balance) -> Option<PanelAction> {
+fn raise_action(
+    board: &Board,
+    lot: Lot,
+    gold: u32,
+    balance: &Balance,
+    loadout: &RunLoadout,
+) -> Option<PanelAction> {
     let construction = board.construction(lot)?;
-    let raising = &balance.constructions.raising;
+    let raising = &raise_terms(loadout, balance);
     let obstacle = validate_raise(board, lot, gold, raising)
         .err()
         .map(|refusal| refusal.text().to_string());
@@ -81,6 +88,7 @@ pub fn construction_actions(
     lot: Lot,
     gold: u32,
     balance: &Balance,
+    loadout: &RunLoadout,
 ) -> Option<PanelContent> {
     let construction = board.construction(lot)?;
     Some(PanelContent {
@@ -93,7 +101,7 @@ pub fn construction_actions(
         anchor: lot_center(board.size(), lot) + Vec2::new(LOT_SIZE, LOT_SIZE) / 2.0,
         actions: vec![
             move_action(lot, balance.constructions.move_price, gold),
-            raise_action(board, lot, gold, balance)?,
+            raise_action(board, lot, gold, balance, loadout)?,
         ],
     })
 }
@@ -125,11 +133,12 @@ fn fill_construction_panel(
     board: Res<Board>,
     treasury: Res<Treasury>,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     mut panel: Single<&mut ActionPanel, With<ConstructionPanel>>,
 ) {
     let content = open
         .construction()
-        .and_then(|lot| construction_actions(&board, lot, treasury.gold, &balance));
+        .and_then(|lot| construction_actions(&board, lot, treasury.gold, &balance, &loadout));
     panel.set_if_neq(ActionPanel(content));
 }
 
@@ -204,9 +213,15 @@ mod tests {
     fn actions(construction: Construction, gold: u32) -> Vec<PanelAction> {
         let mut board = Board::default();
         board.place(LOT, construction);
-        construction_actions(&board, LOT, gold, &Balance::default())
-            .unwrap()
-            .actions
+        construction_actions(
+            &board,
+            LOT,
+            gold,
+            &Balance::default(),
+            &RunLoadout::default(),
+        )
+        .unwrap()
+        .actions
     }
 
     #[test]
@@ -249,6 +264,22 @@ mod tests {
     }
 
     #[test]
+    fn in_a_small_realm_the_panel_shows_half_the_price_of_the_level() {
+        let mut board = Board::default();
+        let tower = Construction::specialized(ConstructionKind::Tower, Specialization::Catapult);
+        board.place(LOT, tower);
+        let loadout = RunLoadout {
+            omen: Some(Omen::SmallRealm),
+            ..RunLoadout::default()
+        };
+        let panel = construction_actions(&board, LOT, 50, &Balance::default(), &loadout).unwrap();
+        assert_eq!(panel.actions[RAISE_ACTION].label, "Subir nível (50)");
+        assert!(panel.actions[RAISE_ACTION].enabled());
+        let (_, normal) = (panel, actions(tower, 500));
+        assert_eq!(normal[RAISE_ACTION].label, "Subir nível (100)");
+    }
+
+    #[test]
     fn without_gold_the_move_is_blocked_too() {
         let poor = actions(Construction::new(ConstructionKind::Tower), 14);
         assert!(!poor[MOVE_ACTION].enabled());
@@ -258,7 +289,13 @@ mod tests {
     fn a_lot_without_a_building_has_no_panel() {
         let board = Board::default();
         assert_eq!(
-            construction_actions(&board, LOT, 500, &Balance::default()),
+            construction_actions(
+                &board,
+                LOT,
+                500,
+                &Balance::default(),
+                &RunLoadout::default()
+            ),
             None
         );
     }

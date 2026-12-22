@@ -232,6 +232,27 @@ fn badge_ribbon(asset_server: &AssetServer, width: f32, tint: &str) -> Sprite {
     }
 }
 
+pub fn ribbon_label<'a>(
+    commands: &'a mut Commands,
+    asset_server: &AssetServer,
+    label: &str,
+    tint: &str,
+) -> EntityCommands<'a> {
+    let layout = badge_layout(label);
+    let mut ribbon = commands.spawn(badge_ribbon(asset_server, layout.width, tint));
+    ribbon.with_child((
+        Text2d::new(label),
+        TextFont::from_font_size(layout.font),
+        TextColor(Color::WHITE),
+        Text2dShadow {
+            offset: Vec2::new(1.5, -1.5),
+            color: Color::BLACK.with_alpha(0.6),
+        },
+        Transform::from_xyz(0.0, 3.0, 0.01),
+    ));
+    ribbon
+}
+
 fn art_kind(kind: ConstructionKind) -> Option<BuildingKind> {
     match kind {
         ConstructionKind::Barracks => Some(BuildingKind::Barracks),
@@ -316,24 +337,9 @@ fn attach_board_building_sprites(
         entity.insert((sprite, anchor, YSort));
         if let Some(label) = board_badge(building.construction) {
             let tint = ribbon_tint(building.construction);
-            let layout = badge_layout(&label);
-            entity.with_children(|badge| {
-                badge
-                    .spawn((
-                        badge_ribbon(&asset_server, layout.width, tint),
-                        Transform::from_translation(BADGE_OFFSET),
-                    ))
-                    .with_child((
-                        Text2d::new(label),
-                        TextFont::from_font_size(layout.font),
-                        TextColor(Color::WHITE),
-                        Text2dShadow {
-                            offset: Vec2::new(1.5, -1.5),
-                            color: Color::BLACK.with_alpha(0.6),
-                        },
-                        Transform::from_xyz(0.0, 3.0, 0.01),
-                    ));
-            });
+            let building = entity.id();
+            ribbon_label(&mut commands, &asset_server, &label, tint)
+                .insert((Transform::from_translation(BADGE_OFFSET), ChildOf(building)));
         }
     }
 }

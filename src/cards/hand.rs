@@ -20,7 +20,7 @@ use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
-use crate::meta::omens::{AnswerOmenSet, OmenSettled, omen_settled};
+use crate::meta::omens::{AnswerOmenSet, Omen, OmenSettled, omen_settled};
 use crate::meta::relics::loadout_effects;
 use crate::rounds::decisions::PlanningOrders;
 use crate::rounds::{RunPhase, begin_planning};
@@ -84,13 +84,16 @@ impl Hand {
         self.cards().find(|card| Fusion::of_card(*card).is_some())
     }
 
-    pub fn reroll_price(&self, balance: &Balance, loadout: &RunLoadout) -> u32 {
-        match self.rerolls.checked_sub(self.free_rerolls) {
+    pub fn reroll_price(&self, balance: &Balance, loadout: &RunLoadout) -> Option<u32> {
+        if loadout.has_omen(Omen::NoReturn) {
+            return None;
+        }
+        Some(match self.rerolls.checked_sub(self.free_rerolls) {
             Some(paid) => {
                 reroll_price(paid, &balance.cards) * loadout.crest_rules(balance).reroll_price
             }
             None => 0,
-        }
+        })
     }
 }
 
@@ -163,9 +166,17 @@ impl Dealer<'_, '_> {
         };
         let deal = Deal {
             size: loadout_effects(&self.loadout, &self.balance).hand_size(HAND_SIZE)
-                + self.works.court_cards(&self.balance.works),
+                + self.works.court_cards(&self.balance.works)
+                + omen_cards(&self.loadout, &self.balance),
         };
         deal_hand(&mut self.rng, &kingdom, pity, deal, &self.balance.cards)
+    }
+}
+
+pub fn omen_cards(loadout: &RunLoadout, balance: &Balance) -> usize {
+    match loadout.has_omen(Omen::NoReturn) {
+        true => balance.omens.no_return_cards,
+        false => 0,
     }
 }
 
@@ -189,10 +200,12 @@ pub(crate) fn reroll_hand(
     mut treasury: ResMut<Treasury>,
 ) {
     for RerollHand in requests.read() {
-        let price = hand.reroll_price(&dealer.balance, &loadout);
-        if treasury.gold < price {
+        let Some(price) = hand
+            .reroll_price(&dealer.balance, &loadout)
+            .filter(|price| treasury.gold >= *price)
+        else {
             continue;
-        }
+        };
         treasury.gold -= price;
         let rerolls = hand.rerolls + 1;
         let kept = hand.legendary();
@@ -295,10 +308,13 @@ fn play_cards(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::influence::UpgradeKind;
     use crate::board::{Construction, ConstructionKind, MAX_SIZE, squads::SquadMember};
+    use crate::buildings::works::Work;
     use crate::cards::Rarity;
     use crate::cards::decrees::Decree;
     use crate::core::sim::Sim;
+    use crate::meta::relics::RelicId;
     use crate::rounds::StartBattle;
     use crate::units::{Team, UnitKind};
     use bevy::math::UVec2;
@@ -383,6 +399,40 @@ mod tests {
         let hand = sim.resource::<Hand>();
         assert_eq!(hand.cards().count(), HAND_SIZE);
         assert_eq!(hand.rerolls, 0);
+    }
+
+    #[test]
+    fn with_no_return_the_hand_has_one_more_card_and_cannot_be_rerolled() {
+        let mut sim = Sim::new_run_with(Omen::NoReturn);
+        sim.step();
+        let first = sim.resource::<Hand>();
+        assert_eq!(first.cards().count(), HAND_SIZE + 1);
+        for free_rerolls in [0, 1] {
+            sim.world_mut().resource_mut::<Hand>().free_rerolls = free_rerolls;
+            set_gold(&mut sim, 1_000);
+            send(&mut sim, RerollHand);
+            let kept = sim.resource::<Hand>();
+            assert_eq!((kept.slots, kept.rerolls), (first.slots.clone(), 0));
+            assert_eq!(gold(&sim), 1_000);
+        }
+    }
+
+    #[test]
+    fn the_fullest_hand_has_seven_cards() {
+        let mut sim = Sim::new_run_with(Omen::NoReturn);
+        sim.world_mut().resource_mut::<RunLoadout>().relics = vec![RelicId::GoldenChalice];
+        sim.world_mut().insert_resource(Works::with(&[Work::Court]));
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+        sim.world_mut()
+            .insert_resource(Decrees::with(&[Decree::ExplosiveDeath]));
+        sim.world_mut()
+            .run_system_cached(deal_new_hand)
+            .expect("nova Mão");
+        let hand = sim.resource::<Hand>();
+        assert_eq!(hand.cards().count(), 7);
+        assert!(hand.legendary().is_some());
     }
 
     #[test]
