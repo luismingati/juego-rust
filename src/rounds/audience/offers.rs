@@ -1,13 +1,15 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::board::{Board, Lot};
+use crate::board::raising::levels_left;
+use crate::board::{Board, ConstructionKind, Lot, MAX_CARD_LEVEL};
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::archetypes::{Archetypes, owned_archetypes};
 use crate::cards::decree_choice::decree_options;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::Fusion;
+use crate::cards::seals::Seal;
 use crate::cards::{CardCollection, CardId, Kingdom, draw_power, power_pool};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
@@ -48,6 +50,57 @@ impl Realm<'_> {
             decrees: self.decrees,
             castle_wounded: self.castle.is_wounded(),
         }
+    }
+
+    fn bare_constructions(&self) -> Vec<Target> {
+        self.board
+            .constructions()
+            .filter(|(lot, construction)| {
+                construction.legendary.is_none() && self.board.seal(*lot).is_none()
+            })
+            .map(|(lot, _)| Target::Building(lot))
+            .collect()
+    }
+
+    fn bare_upgrades(&self) -> Vec<Target> {
+        self.board
+            .placed_upgrades()
+            .filter(|(lot, placed)| placed.legendary.is_none() && self.board.seal(*lot).is_none())
+            .map(|(lot, _)| Target::Upgrade(lot))
+            .collect()
+    }
+
+    fn raisable(&self, levels: u8, doomed: Lot) -> Vec<Target> {
+        self.board
+            .constructions()
+            .filter(|(lot, construction)| {
+                *lot != doomed
+                    && construction.legendary.is_none()
+                    && levels_left(*construction) >= levels
+            })
+            .map(|(lot, _)| Target::Building(lot))
+            .collect()
+    }
+
+    fn doomable(&self, levels: u8) -> Vec<(Lot, ConstructionKind)> {
+        self.board
+            .constructions()
+            .filter(|(lot, _)| {
+                !self.board.is_rooted(*lot) && !self.raisable(levels, *lot).is_empty()
+            })
+            .map(|(lot, construction)| (lot, construction.kind))
+            .collect()
+    }
+
+    fn anvil_seals(&self, lot: Lot) -> Vec<Seal> {
+        let below_the_card_top = self
+            .board
+            .construction(lot)
+            .is_some_and(|construction| construction.level < MAX_CARD_LEVEL);
+        [Seal::Golden, Seal::Twin, Seal::Rooted]
+            .into_iter()
+            .filter(|seal| *seal != Seal::Rooted || below_the_card_top)
+            .collect()
     }
 
     fn squads(&self) -> Vec<Target> {
@@ -105,6 +158,10 @@ pub enum Drawn {
     Traits(Vec<WaveTrait>),
     Power(CardId),
     Lots(Vec<Lot>),
+    Doomed {
+        lot: [Lot; 1],
+        kind: ConstructionKind,
+    },
     Omen {
         traits: Vec<WaveTrait>,
         decrees: Vec<Decree>,
@@ -128,6 +185,7 @@ impl PactOffer {
     pub fn lots(&self) -> &[Lot] {
         match &self.drawn {
             Drawn::Lots(lots) => lots,
+            Drawn::Doomed { lot, .. } => lot,
             _ => &[],
         }
     }
@@ -136,6 +194,9 @@ impl PactOffer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
     Squad(Lot),
+    Building(Lot),
+    Upgrade(Lot),
+    Seal(Seal),
     Faction(Faction),
     Trait(WaveTrait),
     Decree(Decree),
@@ -144,8 +205,8 @@ pub enum Target {
 impl Target {
     pub fn lot(self) -> Option<Lot> {
         match self {
-            Self::Squad(lot) => Some(lot),
-            Self::Faction(_) | Self::Trait(_) | Self::Decree(_) => None,
+            Self::Squad(lot) | Self::Building(lot) | Self::Upgrade(lot) => Some(lot),
+            Self::Seal(_) | Self::Faction(_) | Self::Trait(_) | Self::Decree(_) => None,
         }
     }
 }
@@ -175,6 +236,12 @@ pub fn fits(pact: Pact, realm: &Realm) -> bool {
         Pact::QuickSale | Pact::Loan | Pact::MarkedLevels | Pact::MarkedSquad | Pact::HotTemper => {
             true
         }
+        Pact::TwinReflection => {
+            realm.castle.current > pacts.reflection_wound * realm.castle.max
+                && !realm.bare_upgrades().is_empty()
+        }
+        Pact::AnvilSeal => realm.gold >= pacts.seal_price && !realm.bare_constructions().is_empty(),
+        Pact::RaiseAndRaze => !realm.doomable(pacts.master_levels).is_empty(),
         Pact::WildDecree => !realm.wave.free_traits().is_empty(),
         Pact::RareShipment => realm.gold >= pacts.shipment_price,
         Pact::InterestDeed => {
@@ -209,6 +276,11 @@ pub fn draw_offer(pact: Pact, realm: &Realm, rng: &mut GameRng) -> Option<PactOf
     let pacts = &realm.balance.pacts;
     let drawn = match pact {
         Pact::WildDecree => Drawn::Traits(draw_extra_traits(1, realm.wave.free_traits(), rng)?),
+        Pact::RaiseAndRaze => {
+            let doomable = realm.doomable(pacts.master_levels);
+            let (lot, kind) = *doomable.get(rng.below(doomable.len()))?;
+            Drawn::Doomed { lot: [lot], kind }
+        }
         Pact::ProfaneAegis => Drawn::Traits(vec![WaveTrait::Profane]),
         Pact::Challenge => Drawn::Traits(draw_extra_traits(
             pacts.challenge_traits,
@@ -230,6 +302,8 @@ pub fn draw_offer(pact: Pact, realm: &Realm, rng: &mut GameRng) -> Option<PactOf
         | Pact::SwornTroops
         | Pact::Convalescence
         | Pact::Peace
+        | Pact::TwinReflection
+        | Pact::AnvilSeal
         | Pact::HotTemper => Drawn::Nothing,
     };
     Some(PactOffer { pact, drawn })
@@ -247,6 +321,25 @@ pub fn next_step(offer: &PactOffer, chosen: &[Target], realm: &Realm) -> Option<
         (Pact::SwornTroops, 0, _) => Some(Step::new(
             "Escolha o Esquadrão que recebe as tropas",
             realm.squads(),
+        )),
+        (Pact::TwinReflection, 0, _) => Some(Step::new(
+            "Escolha a Melhoria que fica Gêmea",
+            realm.bare_upgrades(),
+        )),
+        (Pact::AnvilSeal, 0, _) => Some(Step::new(
+            "Escolha a construção que recebe o Selo",
+            realm.bare_constructions(),
+        )),
+        (Pact::AnvilSeal, 1, _) => Some(Step::new(
+            "Escolha o Selo",
+            realm
+                .anvil_seals(chosen[0].lot()?)
+                .into_iter()
+                .map(Target::Seal),
+        )),
+        (Pact::RaiseAndRaze, 0, Drawn::Doomed { lot, .. }) => Some(Step::new(
+            "Escolha a construção que sobe 2 níveis",
+            realm.raisable(realm.balance.pacts.master_levels, lot[0]),
         )),
         (Pact::Peace, 0, _) => Some(Step::new(
             "Escolha a Facção que fica em Paz",
@@ -285,6 +378,7 @@ pub fn draw_targets(offer: &PactOffer, realm: &Realm, rng: &mut GameRng) -> Vec<
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use crate::board::influence::UpgradeKind;
     use crate::board::{Construction, ConstructionKind, MAX_SIZE};
     use crate::cards::CardType;
     use crate::rounds::audience::Visit;
@@ -547,6 +641,97 @@ pub mod tests {
         let sale = &court.visit(&[Pact::QuickSale]).offers[0];
         assert!(accepts(sale, &[], &realm));
         assert!(!accepts(sale, &[center], &realm));
+    }
+
+    #[test]
+    fn the_reflection_needs_a_bare_upgrade_and_a_castle_that_survives() {
+        let mut court = Court::default();
+        let lot = Lot::new(0, 0);
+        assert!(!court.fits(Pact::TwinReflection));
+        court.board.place_upgrade(lot, UpgradeKind::Forge);
+        assert!(court.fits(Pact::TwinReflection));
+        court.castle.current = 20.0;
+        assert!(!court.fits(Pact::TwinReflection));
+        court.castle.current = 21.0;
+        assert!(court.fits(Pact::TwinReflection));
+        court.board.grant_seal(lot, Some(Seal::Golden));
+        assert!(!court.fits(Pact::TwinReflection));
+    }
+
+    #[test]
+    fn the_anvil_needs_its_price_and_a_bare_building() {
+        let mut court = Court {
+            gold: 149,
+            ..Court::default()
+        };
+        assert!(!court.fits(Pact::AnvilSeal));
+        court.gold = 150;
+        assert!(court.fits(Pact::AnvilSeal));
+        court
+            .board
+            .grant_seal(court.board.center(), Some(Seal::Leased));
+        assert!(!court.fits(Pact::AnvilSeal));
+    }
+
+    #[test]
+    fn the_rooted_seal_is_only_offered_below_the_third_level() {
+        let mut court = Court::default();
+        let lot = Lot::new(0, 0);
+        let seals = |court: &Court| {
+            let offer = &court.visit(&[Pact::AnvilSeal]).offers[0];
+            next_step(offer, &[Target::Building(lot)], &court.realm())
+                .expect("Selos")
+                .targets
+        };
+        for (level, count) in [(1, 3), (2, 3), (3, 2), (6, 2)] {
+            let archery = Construction::at_level(ConstructionKind::Archery, level);
+            court.board.place(lot, archery);
+            let offered = seals(&court);
+            assert_eq!(offered.len(), count, "nível {level}");
+            assert_eq!(offered.contains(&Target::Seal(Seal::Rooted)), level < 3);
+        }
+    }
+
+    #[test]
+    fn the_master_needs_a_building_to_fall_and_another_to_rise() {
+        let mut court = Court::default();
+        let (center, lot) = (court.board.center(), Lot::new(0, 0));
+        assert!(!court.fits(Pact::RaiseAndRaze));
+        let house = |level| Construction::at_level(ConstructionKind::House, level);
+        court.board.place(lot, house(1));
+        assert!(court.fits(Pact::RaiseAndRaze));
+        court.board.grant_seal(lot, Some(Seal::Rooted));
+        court.board.grant_seal(center, Some(Seal::Rooted));
+        assert!(!court.fits(Pact::RaiseAndRaze));
+        court.board = Board::starting();
+        for corner in [lot, center] {
+            court.board.place(corner, house(2));
+        }
+        assert!(!court.fits(Pact::RaiseAndRaze));
+    }
+
+    #[test]
+    fn the_rooted_building_never_falls_and_the_legendary_never_rises() {
+        let mut court = Court::default();
+        let (rooted, legendary) = (Lot::new(0, 0), Lot::new(2, 2));
+        for (lot, level) in [(rooted, 1), (legendary, 3)] {
+            let archery = Construction::at_level(ConstructionKind::Archery, level);
+            court.board.place(lot, archery);
+        }
+        court.board.grant_seal(rooted, Some(Seal::Rooted));
+        court.board.transform(legendary, Fusion::EternalRain);
+        let mut fallen = Vec::new();
+        for seed in 0..100 {
+            let mut rng = GameRng::seeded(seed);
+            let offer = draw_offer(Pact::RaiseAndRaze, &court.realm(), &mut rng).expect("oferta");
+            let doomed = offer.lots()[0];
+            assert_ne!(doomed, rooted);
+            let step = next_step(&offer, &[], &court.realm()).expect("alvo");
+            assert!(!step.targets.contains(&Target::Building(legendary)));
+            assert!(!step.targets.contains(&Target::Building(doomed)));
+            fallen.push(doomed);
+        }
+        assert!(fallen.contains(&legendary) && fallen.contains(&court.board.center()));
     }
 
     #[test]

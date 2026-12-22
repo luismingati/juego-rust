@@ -4,6 +4,7 @@ use crate::board::Lot;
 use crate::board::view::LotHighlights;
 use crate::cards::CardId;
 use crate::cards::decrees::Decree;
+use crate::cards::seals::Seal;
 use crate::rounds::audience::offers::{Drawn, PactOffer, Realm, Step, Target, next_step};
 use crate::rounds::audience::visitors::{Pact, Visitor, pact_terms};
 use crate::rounds::audience::{AnswerAudience, Visit};
@@ -103,6 +104,17 @@ fn pact_art(offer: &PactOffer) -> CardArt {
         Pact::MarkedSquad => decree_art(Decree::Vanguard),
         Pact::Peace => faction_art(Faction::Red),
         Pact::HotTemper => decree_art(Decree::MercyBlow),
+        Pact::TwinReflection => card_art(CardId::Mirror),
+        Pact::AnvilSeal => card_art(CardId::Forge),
+        Pact::RaiseAndRaze => decree_art(Decree::Foundations),
+    }
+}
+
+fn seal_art(seal: Seal) -> CardArt {
+    match seal {
+        Seal::Golden | Seal::Leased => card_art(CardId::GoldChest),
+        Seal::Twin | Seal::Ephemeral => card_art(CardId::Mirror),
+        Seal::Rooted => card_art(CardId::Expand),
     }
 }
 
@@ -114,6 +126,17 @@ fn target_name(target: Target, realm: &Realm) -> String {
             .map_or(String::new(), |construction| {
                 format!("Esquadrão do Lote com {}", construction.kind.name())
             }),
+        Target::Building(lot) => realm
+            .board
+            .construction(lot)
+            .map_or(String::new(), |construction| {
+                construction.kind.name().to_string()
+            }),
+        Target::Upgrade(lot) => realm
+            .board
+            .upgrade(lot)
+            .map_or(String::new(), |upgrade| upgrade.name().to_string()),
+        Target::Seal(seal) => seal.name().to_string(),
         Target::Faction(faction) => format!("Facção {}", faction.name()),
         Target::Trait(wave_trait) => trait_label(wave_trait),
         Target::Decree(decree) => decree.name().to_string(),
@@ -122,7 +145,12 @@ fn target_name(target: Target, realm: &Realm) -> String {
 
 fn target_card(target: Target, realm: &Realm) -> Option<SceneCard> {
     let (badge, art, text) = match target {
-        Target::Squad(_) => return None,
+        Target::Squad(_) | Target::Building(_) | Target::Upgrade(_) => return None,
+        Target::Seal(seal) => (
+            "Selo",
+            seal_art(seal),
+            seal.rule(&realm.balance.cards.seals),
+        ),
         Target::Faction(faction) => (
             "Facção",
             faction_art(faction),
@@ -189,7 +217,7 @@ fn kingdom_title(visit: &Visit) -> String {
     }
 }
 
-fn step_scene(visitor: Visitor, step: &Step, realm: &Realm) -> Scene {
+fn step_scene(visitor: Visitor, offer: &PactOffer, step: &Step, realm: &Realm) -> Scene {
     let lots: Vec<Lot> = step
         .targets
         .iter()
@@ -211,6 +239,7 @@ fn step_scene(visitor: Visitor, step: &Step, realm: &Realm) -> Scene {
         targets: step.targets.clone(),
         highlights: LotHighlights {
             valid: lots,
+            marked: offer.lots().to_vec(),
             ..default()
         },
     }
@@ -265,7 +294,7 @@ pub fn scene(visit: &Visit, table: &AudienceTable, realm: &Realm) -> Scene {
         };
     };
     match next_step(offer, &table.targets, realm) {
-        Some(step) => step_scene(visitor, &step, realm),
+        Some(step) => step_scene(visitor, offer, &step, realm),
         None => confirm_scene(visitor, offer, &table.targets, realm),
     }
 }
