@@ -20,9 +20,9 @@ use crate::buildings::Building;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
-    Fusion, FusionHint, FusionRecord, Ingredient, fusion_hint, fusion_progress,
+    Fusion, FusionHint, FusionRecord, Ingredient, fusion_hint, fusion_progress, possible_fusions,
 };
-use crate::cards::gates::gates_refusal;
+use crate::cards::gates::{day_refusal, gates_refusal};
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
 use crate::cards::pyre::{BurnPair, burns, pyre_refund};
 use crate::cards::reserve::{CardSource, PlayReserved, Reserve, StashCard};
@@ -968,7 +968,7 @@ impl HandState<'_, '_> {
             rules: self.rules(),
             dawn: *self.dawn,
         };
-        if let Some(closed) = gates_refusal(self.embargo.get()) {
+        if let Some(closed) = day_refusal(self.embargo.get(), &kingdom.rules) {
             return Some(closed);
         }
         let refused =
@@ -1000,18 +1000,20 @@ impl HandState<'_, '_> {
     fn face(&self, card: Card, aimed: Option<Lot>, selected: bool, pose: CardPose) -> CardFace {
         let aimed = aimed.filter(|_| selected);
         let landing = self.landing(card, aimed);
-        let progress = fusion_progress(&self.board, &self.decrees, &self.cards.collection);
-        let discovered = &self.profile.discovered_fusions;
+        let rules = self.rules();
+        let progress =
+            fusion_progress(&self.board, &self.decrees, &self.cards.collection).within(&rules);
+        let discovered = possible_fusions(&self.profile.discovered_fusions, &rules);
         CardFace {
             card,
             seal_note: seal_note(card, landing, &self.balance.cards.seals),
             level_up: entry_note(card, aimed, &self.board, &self.decrees)
                 .or_else(|| level_up_note(card.id, &self.board)),
-            price: self.rules().price(card, landing, &self.balance.cards),
+            price: rules.price(card, landing, &self.balance.cards),
             refusal: self.refusal(card),
             selected,
             pose,
-            hint: fusion_hint(card.id, &progress, discovered, &self.fusions),
+            hint: fusion_hint(card.id, &progress, &discovered, &self.fusions),
         }
     }
 

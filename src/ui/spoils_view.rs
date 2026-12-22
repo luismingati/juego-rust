@@ -109,10 +109,13 @@ pub fn reward_label(reward: FactionReward, balance: &RoundBalance) -> Option<Str
     }
 }
 
-pub fn fixed_reward_label(kind: WaveKind, reigning: bool) -> Option<String> {
+pub fn fixed_reward_label(kind: WaveKind, reigning: bool, rules: &RunRules) -> Option<String> {
     let prize = day_prize(kind, reigning)?;
     let ark = if prize.ark { " · Arca" } else { "" };
-    Some(format!("Prêmio: 1 Decreto entre {DECREE_OPTIONS}{ark}"))
+    Some(match rules.decrees_open {
+        true => format!("Prêmio: 1 Decreto entre {DECREE_OPTIONS}{ark}"),
+        false => format!("Prêmio: carta rara na próxima Mão{ark}"),
+    })
 }
 
 pub fn reward_icon(reward: FactionReward) -> Icon {
@@ -226,8 +229,11 @@ impl NextDay<'_> {
                 .flatten(),
             rules,
             preview,
-            prize: reward_label(option.reward, self.rounds)
-                .or(fixed_reward_label(option.calendar.kind, self.reigning)),
+            prize: reward_label(option.reward, self.rounds).or(fixed_reward_label(
+                option.calendar.kind,
+                self.reigning,
+                self.rules,
+            )),
             prize_icon: reward_icon(option.reward),
             set: self.offered_set(option),
         }
@@ -730,10 +736,21 @@ mod tests {
     #[test]
     fn a_fixed_enemy_pays_a_decree() {
         assert_eq!(
-            fixed_reward_label(WaveKind::Boss, false).as_deref(),
+            fixed_reward_label(WaveKind::Boss, false, &RunRules::STANDARD).as_deref(),
             Some("Prêmio: 1 Decreto entre 3")
         );
-        assert_eq!(fixed_reward_label(WaveKind::Normal, true), None);
+        assert_eq!(
+            fixed_reward_label(WaveKind::Normal, true, &RunRules::STANDARD),
+            None
+        );
+        let lawless = RunRules {
+            decrees_open: false,
+            ..RunRules::STANDARD
+        };
+        assert_eq!(
+            fixed_reward_label(WaveKind::Elite, false, &lawless).as_deref(),
+            Some("Prêmio: carta rara na próxima Mão · Arca")
+        );
     }
 
     fn fixed_card(

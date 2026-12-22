@@ -9,9 +9,12 @@ use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_C
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::{CardPlayed, Hand};
+use crate::cards::run_rules::{RunRules, run_rules};
 use crate::cards::{CardCollection, CardDef, CardId, catalog};
+use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::restart::RunSetup;
 
@@ -259,6 +262,24 @@ pub struct FusionProgress {
     pub one_away: Vec<(Fusion, Ingredient)>,
 }
 
+impl FusionProgress {
+    pub fn within(mut self, rules: &RunRules) -> Self {
+        self.one_away
+            .retain(|(fusion, _)| fusion_is_possible(*fusion, rules));
+        self
+    }
+}
+
+pub fn fusion_is_possible(fusion: Fusion, rules: &RunRules) -> bool {
+    let mut ingredients = fusion.recipe().ingredients.iter();
+    ingredients.all(|ingredient| ingredient.card().is_none_or(|card| rules.allows(card)))
+}
+
+pub fn possible_fusions(fusions: &[Fusion], rules: &RunRules) -> Vec<Fusion> {
+    let possible = |fusion: &Fusion| fusion_is_possible(*fusion, rules);
+    fusions.iter().copied().filter(possible).collect()
+}
+
 pub fn fusion_progress(
     board: &Board,
     decrees: &Decrees,
@@ -412,9 +433,19 @@ pub struct FusionSight<'w> {
     cards: Res<'w, PlayerCards>,
     profile: Res<'w, Profile>,
     record: Res<'w, FusionRecord>,
+    loadout: Res<'w, RunLoadout>,
+    balance: Res<'w, Balance>,
 }
 
 impl FusionSight<'_> {
+    fn known(&self, board: &Board) -> (FusionProgress, Vec<Fusion>) {
+        let rules = run_rules(&self.loadout, &self.balance);
+        (
+            fusion_progress(board, &self.decrees, &self.cards.collection).within(&rules),
+            possible_fusions(&self.profile.discovered_fusions, &rules),
+        )
+    }
+
     pub fn changed(&self) -> bool {
         self.decrees.is_changed()
             || self.cards.is_changed()
@@ -423,15 +454,13 @@ impl FusionSight<'_> {
     }
 
     pub fn doctrine_hint(&self, doctrine: Doctrine, board: &Board) -> Option<FusionHint> {
-        let progress = fusion_progress(board, &self.decrees, &self.cards.collection);
-        let discovered = &self.profile.discovered_fusions;
-        doctrine_hint(doctrine, &progress, discovered, &self.record)
+        let (progress, discovered) = self.known(board);
+        doctrine_hint(doctrine, &progress, &discovered, &self.record)
     }
 
     pub fn plan_hint(&self, plan: PlanKind, board: &Board) -> PlanHint {
-        let progress = fusion_progress(board, &self.decrees, &self.cards.collection);
-        let discovered = &self.profile.discovered_fusions;
-        plan_hint(plan, &progress, discovered, &self.record)
+        let (progress, discovered) = self.known(board);
+        plan_hint(plan, &progress, &discovered, &self.record)
     }
 }
 
@@ -883,6 +912,41 @@ mod tests {
             &Decrees::default(),
             &CardCollection::default(),
         )
+    }
+
+    #[test]
+    fn a_fusion_whose_decree_is_out_of_the_run_gives_no_hint() {
+        let record = FusionRecord::default();
+        let lawless = RunRules {
+            decrees_open: false,
+            ..RunRules::STANDARD
+        };
+        let hints = |rules: &RunRules, card| {
+            let known = possible_fusions(&[Fusion::MartyrLegion], rules);
+            let progress = legion_one_away().within(rules);
+            [
+                fusion_hint(card, &progress, &[], &record),
+                fusion_hint(card, &progress, &known, &record),
+            ]
+        };
+        let legion = Some(FusionHint::CombinesWith(Fusion::MartyrLegion));
+        assert_eq!(
+            hints(&RunRules::STANDARD, CardId::ExplosiveDeath),
+            [Some(FusionHint::Glow), legion]
+        );
+        for card in [CardId::ExplosiveDeath, CardId::Graveyard, CardId::Barracks] {
+            assert_eq!(hints(&lawless, card), [None, None], "{card:?}");
+        }
+        let coin = RunRules {
+            interest: false,
+            ..RunRules::STANDARD
+        };
+        assert!(!fusion_is_possible(Fusion::KingsTreasure, &coin));
+        assert!(fusion_is_possible(
+            Fusion::KingsTreasure,
+            &RunRules::STANDARD
+        ));
+        assert!(fusion_is_possible(Fusion::MartyrLegion, &coin));
     }
 
     #[test]

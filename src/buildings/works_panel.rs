@@ -5,6 +5,7 @@ use crate::buildings::works::{
     work_price,
 };
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::run_rules::run_rules;
 use crate::core::balance::Balance;
 use crate::core::grid::{footprint_rect, tile_center};
 use crate::economy::Treasury;
@@ -163,6 +164,7 @@ fn fill_works_panel(
                 WorkDay {
                     round: round.round,
                     reigning: bosses.won(),
+                    without_decrees: !run_rules(&loadout, &balance).decrees_open,
                 },
                 treasury.gold,
                 &balance,
@@ -300,6 +302,7 @@ mod tests {
             WorkDay {
                 round: 20,
                 reigning: true,
+                ..default()
             },
             9_999,
             &balance,

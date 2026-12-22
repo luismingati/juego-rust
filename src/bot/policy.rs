@@ -10,6 +10,7 @@ use crate::board::{Board, ConstructionKind, Lot};
 use crate::bot::view::PlanningView;
 use crate::buildings::works::{Work, WorkDay, validate_work};
 use crate::cards::decrees::Decree;
+use crate::cards::gates::day_refusal;
 use crate::cards::reserve::CardSource;
 use crate::cards::seals::{Card, Landing};
 use crate::cards::{
@@ -137,6 +138,7 @@ fn price_of(view: &PlanningView, work: Work, budget: u32, balance: &Balance) -> 
     let day = WorkDay {
         round: view.round,
         reigning: view.reigning,
+        without_decrees: !view.rules.decrees_open,
     };
     validate_work(work, &view.works, day, budget, &balance.works).ok()
 }
@@ -303,7 +305,7 @@ fn cheapest_second_grade(view: &PlanningView, budget: u32, balance: &Balance) ->
 }
 
 fn reroll_move(view: &PlanningView, budget: u32) -> Option<Move> {
-    let playable = view.rules.refusal().is_none() && !view.gates_closed();
+    let playable = day_refusal(view.embargo, &view.rules).is_none();
     (playable && budget >= view.reroll_price).then_some(Move::Reroll)
 }
 
@@ -1000,6 +1002,9 @@ mod tests {
         assert_eq!(decide(Policy::Greedy, &state), Move::Buy(Work::Armory));
         state.works = after(&[(Work::Battlements, 2), (Work::Armory, 2)]);
         assert_eq!(decide(Policy::Greedy, &state), Move::Buy(Work::Chancery));
+        state.rules.decrees_open = false;
+        assert_ne!(decide(Policy::Greedy, &state), Move::Buy(Work::Chancery));
+        state.rules.decrees_open = true;
         state.reigning = false;
         assert_eq!(decide(Policy::Greedy, &state), Move::Reroll);
     }

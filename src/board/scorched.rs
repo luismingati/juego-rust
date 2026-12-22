@@ -96,6 +96,7 @@ mod tests {
     use crate::board::doctrines::{Doctrine, awaits_doctrine, has_apex};
     use crate::board::levels::{Specialization, awaits_specialization, pending_specialization};
     use crate::board::refinements::{Refinement, RefinementSlot, offer_refinement};
+    use crate::board::seniority::leading_lot;
     use crate::board::squads::SquadMember;
     use crate::core::rng::GameRng;
     use crate::core::sim::Sim;
@@ -146,6 +147,16 @@ mod tests {
         board.swap(FIRST, SECOND);
         assert_eq!(scorch(&mut board, 1).unwrap().lot, FIRST);
         assert_eq!(levels(&board), [2, 3]);
+    }
+
+    #[test]
+    fn the_fire_and_the_embargo_agree_on_who_came_first() {
+        let mut board = board_of(&[(SECOND, Barracks, 3), (FIRST, Barracks, 3)]);
+        for _ in 0..2 {
+            let burnt = scorch(&mut board.clone(), 1).map(|burnt| burnt.lot);
+            assert_eq!(burnt, leading_lot(&board, Barracks));
+            board.swap(FIRST, SECOND);
+        }
     }
 
     #[test]
