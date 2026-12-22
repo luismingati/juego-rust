@@ -476,8 +476,9 @@ mod tests {
             castle_wounded: true,
         };
         let pool = dealable_cards(&kingdom);
-        for decree in Decree::ALL.into_iter() {
-            assert!(pool.contains(&decree.card()), "{decree:?}");
+        for decree in Decree::ALL {
+            let drawable = Decree::drawable().contains(&decree);
+            assert_eq!(pool.contains(&decree.card()), drawable, "{decree:?}");
         }
     }
 
