@@ -1420,7 +1420,7 @@ mod tests {
 
     #[test]
     fn a_specialized_tower_rebuilt_in_consecutive_steps_is_equipped() {
-        let mut sim = Sim::at_council_on_one_thread();
+        let mut sim = Sim::at_council();
         sim.begin_run();
         for level in 3..9 {
             let tower = Construction {

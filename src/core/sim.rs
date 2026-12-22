@@ -26,6 +26,13 @@ impl Default for Sim {
     }
 }
 
+fn run_schedules_on_one_thread(app: &mut App) {
+    let mut schedules = app.world_mut().resource_mut::<Schedules>();
+    for (_, schedule) in schedules.iter_mut() {
+        schedule.set_executor(SingleThreadedExecutor::new());
+    }
+}
+
 impl Sim {
     pub fn new() -> Self {
         Self::build(Scenario::Blank, |_| {})
@@ -40,23 +47,14 @@ impl Sim {
     }
 
     pub fn at_council() -> Self {
-        Self::assemble(Scenario::NewRun, |_| {}, false, false)
-    }
-
-    pub fn at_council_on_one_thread() -> Self {
-        Self::assemble(Scenario::NewRun, |_| {}, false, true)
+        Self::assemble(Scenario::NewRun, |_| {}, false)
     }
 
     pub fn build(scenario: Scenario, edit: impl FnOnce(&mut Balance)) -> Self {
-        Self::assemble(scenario, edit, true, false)
+        Self::assemble(scenario, edit, true)
     }
 
-    fn assemble(
-        scenario: Scenario,
-        edit: impl FnOnce(&mut Balance),
-        skip_council: bool,
-        one_thread: bool,
-    ) -> Self {
+    fn assemble(scenario: Scenario, edit: impl FnOnce(&mut Balance), skip_council: bool) -> Self {
         let mut balance = Balance::default();
         edit(&mut balance);
         let mut app = App::new();
@@ -68,12 +66,7 @@ impl Sim {
             app.insert_resource(SkipCouncilAtStart);
         }
         app.add_plugins(GameLogicPlugin { scenario });
-        if one_thread {
-            let mut schedules = app.world_mut().resource_mut::<Schedules>();
-            for (_, schedule) in schedules.iter_mut() {
-                schedule.set_executor(SingleThreadedExecutor::new());
-            }
-        }
+        run_schedules_on_one_thread(&mut app);
         app.update();
         Self { app }
     }

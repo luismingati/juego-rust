@@ -169,7 +169,7 @@ impl BotRun {
     }
 
     fn start_with(config: RunConfig, edit: impl FnOnce(&mut Balance)) -> Self {
-        let mut sim = Sim::at_council_on_one_thread();
+        let mut sim = Sim::at_council();
         sim.step();
         sim.world_mut()
             .insert_resource(GameRng::seeded(config.seed));
