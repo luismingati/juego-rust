@@ -24,5 +24,5 @@
 
 - O Pátio dobra o que a carta dá, pela mesma `times_counted` das outras Melhorias; o contador só soma uma vez.
 - Um Celeiro no meio do Pátio conta 2 vezes na Ficha, com o acumulado sem dobrar ao lado.
-- Os Selos ainda não existem: o teste do Pátio junto com a Gêmea fica no ticket 13.
+- O teste do Pátio junto com a Gêmea está em `faction_seal_drill`, no ticket 13.
 - GDD, glossário e a lista de demos do CLAUDE.md são escritos de uma vez no fechamento da etapa; os itens de documento valem por essa entrega.
