@@ -1,4 +1,3 @@
-use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::game::GameSet;
@@ -18,6 +17,7 @@ impl Plugin for SpatialPlugin {
 
 const CELL_SIZE: f32 = 2.0 * TILE;
 pub const MAX_DRIFT: f32 = TILE;
+const MAX_CELLS: i64 = 1 << 16;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Neighbor {
@@ -29,9 +29,11 @@ pub struct Neighbor {
 
 #[derive(Resource, Clone, Debug)]
 pub struct SpatialGrid {
+    base_cell_size: f32,
     cell_size: f32,
     entries: Vec<Neighbor>,
-    cells: HashMap<IVec2, Vec<usize>>,
+    starts: Vec<usize>,
+    members: Vec<usize>,
     occupied: Option<IRect>,
 }
 
@@ -44,28 +46,56 @@ impl Default for SpatialGrid {
 impl SpatialGrid {
     pub fn new(cell_size: f32) -> Self {
         Self {
+            base_cell_size: cell_size,
             cell_size,
             entries: Vec::new(),
-            cells: HashMap::default(),
+            starts: Vec::new(),
+            members: Vec::new(),
             occupied: None,
         }
     }
 
     pub fn rebuild(&mut self, units: impl IntoIterator<Item = Neighbor>) {
         self.entries.clear();
-        self.cells.values_mut().for_each(Vec::clear);
-        self.occupied = None;
-        for unit in units {
-            let index = self.entries.len();
-            let cell = self.cell_of(unit.pos);
-            self.cells.entry(cell).or_default().push(index);
-            self.entries.push(unit);
-            self.occupied = Some(
-                self.occupied
-                    .map_or(IRect::from_corners(cell, cell), |area| {
-                        area.union_point(cell)
-                    }),
-            );
+        self.entries.extend(units);
+        self.cell_size = self.base_cell_size;
+        self.occupied = self.occupied_area();
+        while self.occupied.is_some_and(|area| cells_in(area) > MAX_CELLS) {
+            self.cell_size *= 2.0;
+            self.occupied = self.occupied_area();
+        }
+        self.index_members();
+    }
+
+    fn occupied_area(&self) -> Option<IRect> {
+        self.entries
+            .iter()
+            .map(|unit| self.cell_of(unit.pos))
+            .map(|cell| IRect::from_corners(cell, cell))
+            .reduce(|area, cell| area.union(cell))
+    }
+
+    fn index_members(&mut self) {
+        self.starts.clear();
+        self.members.clear();
+        let Some(area) = self.occupied else {
+            return;
+        };
+        self.starts.resize(cells_in(area) as usize + 1, 0);
+        self.members.resize(self.entries.len(), 0);
+        for unit in &self.entries {
+            let slot = slot_in(area, self.cell_of(unit.pos));
+            self.starts[slot] += 1;
+        }
+        let mut end = 0;
+        for start in &mut self.starts {
+            end += *start;
+            *start = end;
+        }
+        for (index, unit) in self.entries.iter().enumerate().rev() {
+            let slot = slot_in(area, self.cell_of(unit.pos));
+            self.starts[slot] -= 1;
+            self.members[self.starts[slot]] = index;
         }
     }
 
@@ -76,21 +106,21 @@ impl SpatialGrid {
     ) -> Option<Neighbor> {
         let area = self.occupied?;
         let origin = self.cell_of(center);
+        let first_ring = (area.min - origin)
+            .max(origin - area.max)
+            .max_element()
+            .max(0);
         let last_ring = (origin - area.min)
             .abs()
             .max((area.max - origin).abs())
             .max_element();
         let mut best: Option<(f32, usize)> = None;
-        for ring in 0..=last_ring {
+        for ring in first_ring..=last_ring {
             let closest_possible = (ring - 1).max(0) as f32 * self.cell_size;
             if best.is_some_and(|(d2, _)| d2 < closest_possible * closest_possible) {
                 break;
             }
-            for index in ring_cells(origin, ring)
-                .filter_map(|cell| self.cells.get(&cell))
-                .flatten()
-                .copied()
-            {
+            for &index in ring_runs(origin, ring).flat_map(|run| self.members_of(area, run)) {
                 let entry = &self.entries[index];
                 let d2 = entry.pos.distance_squared(center);
                 let better = best.is_none_or(|(best_d2, best_index)| {
@@ -112,16 +142,12 @@ impl SpatialGrid {
         self.entries.is_empty()
     }
 
+    pub fn entries(&self) -> &[Neighbor] {
+        &self.entries
+    }
+
     pub fn within(&self, center: Vec2, radius: f32) -> Vec<Neighbor> {
-        let inside =
-            |index: &usize| self.entries[*index].pos.distance_squared(center) <= radius * radius;
-        let mut found: Vec<usize> = self
-            .cells_around(center, radius)
-            .filter_map(|cell| self.cells.get(&cell))
-            .flatten()
-            .copied()
-            .filter(inside)
-            .collect();
+        let mut found: Vec<usize> = self.indices_within(center, radius).collect();
         found.sort_unstable();
         found.into_iter().map(|index| self.entries[index]).collect()
     }
@@ -130,29 +156,70 @@ impl SpatialGrid {
         self.within(center, radius + MAX_DRIFT)
     }
 
+    pub fn candidate_indices(&self, center: Vec2, radius: f32) -> impl Iterator<Item = usize> {
+        self.indices_within(center, radius + MAX_DRIFT)
+    }
+
+    fn indices_within(&self, center: Vec2, radius: f32) -> impl Iterator<Item = usize> {
+        self.runs_around(center, radius)
+            .flat_map(|(area, run)| self.members_of(area, run))
+            .copied()
+            .filter(move |index| {
+                self.entries[*index].pos.distance_squared(center) <= radius * radius
+            })
+    }
+
     fn cell_of(&self, pos: Vec2) -> IVec2 {
         (pos / self.cell_size).floor().as_ivec2()
     }
 
-    fn cells_around(&self, center: Vec2, radius: f32) -> impl Iterator<Item = IVec2> {
-        let reached = self.occupied.map(|occupied| {
-            let min = self.cell_of(center - Vec2::splat(radius));
-            let max = self.cell_of(center + Vec2::splat(radius));
-            (min.max(occupied.min), max.min(occupied.max))
-        });
-        reached.into_iter().flat_map(|(min, max)| {
-            (min.y..=max.y).flat_map(move |y| (min.x..=max.x).map(move |x| IVec2::new(x, y)))
+    fn members_of(&self, area: IRect, run: IRect) -> &[usize] {
+        let min = run.min.max(area.min);
+        let max = run.max.min(area.max);
+        if min.x > max.x || min.y > max.y {
+            return &[];
+        }
+        let first = self.starts[slot_in(area, min)];
+        let end = self.starts[slot_in(area, max) + 1];
+        &self.members[first..end]
+    }
+
+    fn runs_around(&self, center: Vec2, radius: f32) -> impl Iterator<Item = (IRect, IRect)> {
+        self.occupied.into_iter().flat_map(move |area| {
+            let min = self.cell_of(center - Vec2::splat(radius)).max(area.min);
+            let max = self.cell_of(center + Vec2::splat(radius)).min(area.max);
+            (min.y..=max.y).map(move |y| (area, row_run(y, min.x, max.x)))
         })
     }
 }
 
-fn ring_cells(origin: IVec2, ring: i32) -> impl Iterator<Item = IVec2> {
+fn cells_in(area: IRect) -> i64 {
+    let side = |min: i32, max: i32| i64::from(max) - i64::from(min) + 1;
+    side(area.min.x, area.max.x).saturating_mul(side(area.min.y, area.max.y))
+}
+
+fn slot_in(area: IRect, cell: IVec2) -> usize {
+    let offset = cell - area.min;
+    (offset.y * (area.max.x - area.min.x + 1) + offset.x) as usize
+}
+
+fn row_run(y: i32, from: i32, to: i32) -> IRect {
+    IRect {
+        min: IVec2::new(from, y),
+        max: IVec2::new(to, y),
+    }
+}
+
+fn ring_runs(origin: IVec2, ring: i32) -> impl Iterator<Item = IRect> {
     (-ring..=ring).flat_map(move |dy| {
-        let edge_row = dy.abs() == ring;
-        let step = if edge_row { 1 } else { (2 * ring).max(1) };
-        (-ring..=ring)
-            .step_by(step as usize)
-            .map(move |dx| origin + IVec2::new(dx, dy))
+        let y = origin.y + dy;
+        let (left, right) = (origin.x - ring, origin.x + ring);
+        let runs = if dy.abs() == ring {
+            [Some(row_run(y, left, right)), None]
+        } else {
+            [Some(row_run(y, left, left)), Some(row_run(y, right, right))]
+        };
+        runs.into_iter().flatten()
     })
 }
 
@@ -257,9 +324,9 @@ mod tests {
     #[test]
     fn a_reach_far_beyond_the_field_only_walks_the_occupied_cells() {
         let grid = grid_of(&[unit(1, -500.0, 0.0), unit(2, 900.0, 300.0)]);
-        assert_eq!(grid.cells_around(Vec2::ZERO, 1e9).count(), 15 * 4);
+        assert_eq!(grid.runs_around(Vec2::ZERO, 1e9).count(), 4);
         assert_eq!(entities(&grid.within(Vec2::ZERO, 1e9)), vec![1, 2]);
-        assert_eq!(grid_of(&[]).cells_around(Vec2::ZERO, 1e9).count(), 0);
+        assert_eq!(grid_of(&[]).runs_around(Vec2::ZERO, 1e9).count(), 0);
     }
 
     #[test]
@@ -279,17 +346,28 @@ mod tests {
     }
 
     #[test]
-    fn ring_cells_walk_the_border_of_a_square_once() {
-        assert_eq!(
-            ring_cells(IVec2::ZERO, 0).collect::<Vec<_>>(),
-            vec![IVec2::ZERO]
-        );
-        let ring: Vec<IVec2> = ring_cells(IVec2::new(5, 5), 2).collect();
+    fn ring_runs_walk_the_border_of_a_square_once() {
+        let cells = |origin: IVec2, ring: i32| -> Vec<IVec2> {
+            ring_runs(origin, ring)
+                .flat_map(|run| (run.min.x..=run.max.x).map(move |x| IVec2::new(x, run.min.y)))
+                .collect()
+        };
+        assert_eq!(cells(IVec2::ZERO, 0), vec![IVec2::ZERO]);
+        let ring = cells(IVec2::new(5, 5), 2);
         assert_eq!(ring.len(), 16);
         assert!(
             ring.iter()
                 .all(|c| (*c - IVec2::new(5, 5)).abs().max_element() == 2)
         );
+    }
+
+    #[test]
+    fn units_too_far_apart_share_bigger_cells_and_are_still_found() {
+        let grid = grid_of(&[unit(1, 1e8, 1e8), unit(2, -1e8, -1e8), unit(3, 5.0, 5.0)]);
+        assert!(cells_in(grid.occupied.unwrap()) <= MAX_CELLS);
+        assert_eq!(entities(&grid.within(Vec2::ZERO, 50.0)), vec![3]);
+        let closest = grid.nearest(Vec2::splat(9e7), |_| true).unwrap();
+        assert_eq!(closest.entity, entity(1));
     }
 
     #[test]

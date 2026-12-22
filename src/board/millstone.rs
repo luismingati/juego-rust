@@ -153,6 +153,8 @@ mod tests {
     use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::rounds::StartBattle;
+    use crate::rounds::embargo::Embargo;
+    use crate::rounds::embargo_drill::impose;
     use crate::rounds::enemy_choice::FactionReward;
     use crate::units::decree_effects::BloodPactTally;
 
@@ -236,6 +238,28 @@ mod tests {
         cry(&mut sim);
         assert_eq!(ground(&sim, MILL), 0);
         assert!(sacrifices(&yard(false)).is_empty());
+    }
+
+    #[test]
+    fn a_silent_squad_has_nobody_to_give_and_a_mute_tower_keeps_its_growth() {
+        let flank = Lot::new(2, 1);
+        let mut board = yard(true);
+        board.place(flank, Construction::new(ConstructionKind::Barracks));
+        let mut sim = planning(board.clone(), &[]);
+        impose(&mut sim, Embargo::ClosedFlank);
+        cry(&mut sim);
+        assert_eq!(squad(&mut sim, flank), 0);
+        assert_eq!(ground(&sim, MILL), 2);
+
+        board.feed_upgrade(MILL, 5);
+        let mut sim = planning(board, &[]);
+        impose(&mut sim, Embargo::MuteTowers);
+        sim.step();
+        assert!((tower_bonus(&mut sim) - 0.1).abs() < 1e-6);
+        cry(&mut sim);
+        sim.step();
+        assert_eq!(ground(&sim, MILL), 8);
+        assert!((tower_bonus(&mut sim) - 0.16).abs() < 1e-6);
     }
 
     #[test]

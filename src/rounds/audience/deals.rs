@@ -1,5 +1,8 @@
+use bevy::ecs::system::SystemState;
 use bevy::prelude::*;
 
+use crate::board::demolition::{Demolisher, Refund};
+use crate::board::raising::raise_on_board;
 use crate::board::{Board, Lot};
 use crate::buildings::{Building, BuildingKind, healed_castle};
 use crate::cards::CardId;
@@ -8,6 +11,7 @@ use crate::cards::decree_choice::draw_decree;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::run_rules::run_rules;
+use crate::cards::seals::{Seal, extra_levels};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
@@ -63,6 +67,34 @@ fn enact_drawn_decree(world: &mut World) {
             format!("A Bruxa deu o Decreto {}", decree.card().def().name),
         );
     });
+}
+
+fn seal(world: &mut World, lot: Lot, seal: Seal) {
+    world.resource_mut::<Board>().grant_seal(lot, Some(seal));
+}
+
+fn raise(world: &mut World, lot: Lot, levels: u8) {
+    let reached = world.resource_scope(|world, mut rng: Mut<GameRng>| {
+        raise_on_board(&mut world.resource_mut::<Board>(), lot, levels, &mut rng)
+    });
+    if let Some(reached) = reached {
+        world.write_message(reached);
+    }
+}
+
+fn raze(world: &mut World, lot: Lot) {
+    let mut yard = SystemState::<(ResMut<Board>, ResMut<Treasury>, Demolisher)>::new(world);
+    let (mut board, mut treasury, mut demolisher) = yard.get_mut(world).expect("canteiro");
+    demolisher.raze(&mut board, &mut treasury, lot, Refund::Nothing);
+}
+
+fn wound_castle(world: &mut World, fraction: f32) {
+    let mut buildings = world.query::<(&Building, &mut Health)>();
+    for (building, mut health) in buildings.iter_mut(world) {
+        if building.kind == BuildingKind::Castle {
+            health.current -= fraction * health.max;
+        }
+    }
 }
 
 fn heal_castle(world: &mut World) {
@@ -159,12 +191,38 @@ pub fn strike(world: &mut World, offer: &PactOffer, targets: &[Target]) {
                 world.resource_mut::<Decrees>().enact(*decree);
             }
         }
+        Pact::TwinReflection => {
+            if let [Target::Upgrade(lot)] = targets {
+                seal(world, *lot, Seal::Twin);
+            }
+            wound_castle(world, pacts.reflection_wound);
+        }
+        Pact::AnvilSeal => {
+            pay(world, pacts.seal_price);
+            if let [Target::Building(lot), Target::Seal(chosen)] = targets {
+                raise(world, *lot, extra_levels(Some(*chosen)));
+                seal(world, *lot, *chosen);
+            }
+        }
+        Pact::RaiseAndRaze => {
+            for lot in offer.lots() {
+                raze(world, *lot);
+            }
+            if let [Target::Building(lot)] = targets {
+                raise(world, *lot, pacts.master_levels);
+            }
+        }
         Pact::HotTemper => grant(world, RunEffect::HotTemper, Term::Forever),
         Pact::MarkedLevels => mark(world, offer.lots(), Promise::Level),
         Pact::MarkedSquad => mark(world, offer.lots(), Promise::Double),
         Pact::Peace => {
             if let [Target::Faction(faction)] = targets {
                 grant(world, RunEffect::Peace(*faction), Term::Forever);
+            }
+        }
+        Pact::War => {
+            if let [Target::Faction(faction)] = targets {
+                grant(world, RunEffect::War(*faction), Term::Forever);
             }
         }
     }
@@ -180,11 +238,14 @@ fn keep_permanent(world: &mut World, wave_trait: WaveTrait) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::demolition::Demolitions;
+    use crate::board::influence::UpgradeKind;
     use crate::board::levels::MoveConstruction;
     use crate::board::squads::fielded_squads;
     use crate::board::{Construction, ConstructionKind};
     use crate::bot::driver::castle_health;
     use crate::buildings::works::{BuyWork, Work, Works, work_price};
+    use crate::cards::fusions::{Fusion, FusionRecord};
     use crate::core::sim::Sim;
     use crate::economy::bounty::RoundGold;
     use crate::economy::interest::{InterestCap, InterestForecast, round_interest};
@@ -195,6 +256,7 @@ mod tests {
         DAY, choose_wave, plan_day, run_on, strike_deal, wave_points, wave_traits,
     };
     use crate::rounds::audience::{AnswerAudience, Audience, drill};
+    use crate::rounds::decisions::{PendingDecision, pending_decision};
     use crate::rounds::traits::WaveTraits;
     use crate::units::troops::TroopHealing;
 
@@ -247,6 +309,117 @@ mod tests {
         let ((health, damage), (tempered_health, tempered_damage)) = (troop(false), troop(true));
         assert!((tempered_health - 0.9 * health).abs() < 1e-3);
         assert!((tempered_damage - 1.1 * damage).abs() < 1e-3);
+    }
+
+    fn placed(lots: &[(Lot, Construction)]) -> Sim {
+        let mut sim = run_on(DAY);
+        for (lot, construction) in lots {
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .place(*lot, *construction);
+        }
+        sim
+    }
+
+    fn level_at(sim: &Sim, lot: Lot) -> Option<u8> {
+        sim.resource::<Board>()
+            .construction(lot)
+            .map(|construction| construction.level)
+    }
+
+    const CORNER: Lot = Lot::new(0, 0);
+    const SIDE: Lot = Lot::new(2, 2);
+
+    #[test]
+    fn the_reflection_doubles_the_upgrade_and_wounds_the_castle() {
+        let mut sim = run_on(DAY);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place_upgrade(CORNER, UpgradeKind::Forge);
+        let before = castle_health(&mut sim);
+        strike_deal(
+            &mut sim,
+            Pact::TwinReflection,
+            vec![Target::Upgrade(CORNER)],
+        );
+        assert_eq!(sim.resource::<Board>().seal(CORNER), Some(Seal::Twin));
+        assert_eq!(sim.resource::<Board>().copies(CORNER), 2);
+        let after = castle_health(&mut sim);
+        assert!((before.current - after.current - 0.2 * before.max).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_anvil_takes_the_gold_and_gives_the_chosen_seal() {
+        for seal in [Seal::Golden, Seal::Twin, Seal::Rooted] {
+            let mut sim = placed(&[(CORNER, Construction::new(ConstructionKind::Archery))]);
+            set_gold(&mut sim, 160);
+            let targets = vec![Target::Building(CORNER), Target::Seal(seal)];
+            strike_deal(&mut sim, Pact::AnvilSeal, targets);
+            assert_eq!(gold(&sim), 10);
+            assert_eq!(sim.resource::<Board>().seal(CORNER), Some(seal));
+            let rooted = seal == Seal::Rooted;
+            assert_eq!(level_at(&sim, CORNER), Some(1 + u8::from(rooted)));
+            assert_eq!(
+                pending_decision(sim.world()),
+                rooted.then_some(PendingDecision::Refinement)
+            );
+        }
+    }
+
+    #[test]
+    fn one_building_rises_two_levels_and_the_drawn_one_falls_without_gold_back() {
+        let mut sim = run_on(DAY);
+        let center = sim.resource::<Board>().center();
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(CORNER, Construction::new(ConstructionKind::Archery));
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .grant_seal(CORNER, Some(Seal::Rooted));
+        sim.world_mut().resource_mut::<Board>().count_battle();
+        sim.world_mut()
+            .resource_mut::<Decrees>()
+            .enact(Decree::RuinSpoils);
+        let saved = gold(&sim);
+        strike_deal(&mut sim, Pact::RaiseAndRaze, vec![Target::Building(CORNER)]);
+        assert_eq!(sim.resource::<Decrees>().growth(Decree::RuinSpoils), 1);
+        assert_eq!(level_at(&sim, CORNER), Some(3));
+        assert_eq!(level_at(&sim, center), None);
+        assert_eq!(gold(&sim), saved);
+        assert_eq!(sim.resource::<Demolitions>().counted, 1);
+        assert!(sim.resource::<Board>().is_ruined(center));
+        assert!(matches!(
+            pending_decision(sim.world()),
+            Some(PendingDecision::Refinement | PendingDecision::Specialization)
+        ));
+    }
+
+    #[test]
+    fn a_legendary_can_fall_and_never_returns() {
+        let mut sim = placed(&[
+            (CORNER, Construction::at_level(ConstructionKind::Archery, 3)),
+            (SIDE, Construction::new(ConstructionKind::Tower)),
+        ]);
+        let center = sim.resource::<Board>().center();
+        {
+            let world = sim.world_mut();
+            let mut board = world.resource_mut::<Board>();
+            board.transform(CORNER, Fusion::EternalRain);
+            for lot in [center, SIDE] {
+                board.grant_seal(lot, Some(Seal::Rooted));
+            }
+            world
+                .resource_mut::<FusionRecord>()
+                .mark_played(Fusion::EternalRain);
+        }
+        strike_deal(&mut sim, Pact::RaiseAndRaze, vec![Target::Building(SIDE)]);
+        assert_eq!(sim.resource::<Board>().legendary(CORNER), None);
+        assert_eq!(level_at(&sim, CORNER), None);
+        assert!(
+            sim.resource::<FusionRecord>()
+                .status(Fusion::EternalRain)
+                .played
+        );
     }
 
     #[test]
@@ -474,6 +647,32 @@ mod tests {
             let mut traits: Vec<usize> = options.iter().map(|option| option.traits.len()).collect();
             traits.sort_unstable();
             assert_eq!(traits, [0, most], "rodada {round}");
+        }
+    }
+
+    #[test]
+    fn war_adds_a_trait_from_the_next_spoils_on_and_leaves_today_alone() {
+        use crate::rounds::enemy_choice::{EnemyChoice, War};
+        use crate::units::Faction;
+        let mut sim = run_on(DAY);
+        let plan = wave_points(&sim);
+        let target = Target::Faction(Faction::Yellow);
+        strike_deal(&mut sim, Pact::War, vec![target]);
+        assert_eq!(wave_points(&sim), plan);
+        assert!(wave_traits(&sim).is_empty());
+        assert!(
+            sim.resource::<EnemyChoice>()
+                .chosen
+                .is_some_and(|today| today.war.is_none())
+        );
+        for round in [6, 7, 8] {
+            sim.world_mut().resource_mut::<RoundState>().round = round;
+            spoils_interest(&mut sim);
+            for option in sim.resource::<EnemyChoice>().options {
+                let enemy = option.faction == Faction::Yellow;
+                assert_eq!(option.war, enemy.then_some(War { extra_traits: 1 }));
+                assert!(!enemy || !option.traits.is_empty());
+            }
         }
     }
 

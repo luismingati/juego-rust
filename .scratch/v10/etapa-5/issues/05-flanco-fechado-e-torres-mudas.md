@@ -24,7 +24,7 @@
 - [x] A demo `embargo` mostra uma Batalha com Flanco fechado e o Tabuleiro marcado
 - [x] Cenários no `Sim`: cada Embargo cala o que deve no dia e volta ao normal no seguinte; uma construção movida a tempo luta
 - [x] Testes puros dos dois Embargos possíveis e de quem luta
-- [ ] GDD: as duas linhas vão para a tabela definitiva de Embargos. A demo entra no `CLAUDE.md` _(vai no commit de documentos da etapa)_
+- [x] GDD: as duas linhas vão para a tabela definitiva de Embargos. A demo entra no `CLAUDE.md` _(a frase está em `.scratch/v10/demos/`; o coordenador a junta ao `CLAUDE.md`)_
 
 ## Notas
 

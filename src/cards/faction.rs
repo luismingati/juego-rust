@@ -118,10 +118,14 @@ pub fn faction_card_chance(traits: usize, balance: &FactionCardBalance) -> f32 {
 pub fn faction_chance(
     faction: Faction,
     traits: usize,
+    at_war: bool,
     rules: &RunRules,
     balance: &FactionCardBalance,
 ) -> Option<f32> {
-    (!open_set(faction, rules).is_empty()).then(|| faction_card_chance(traits, balance))
+    (!open_set(faction, rules).is_empty()).then(|| match at_war {
+        true => 1.0,
+        false => faction_card_chance(traits, balance),
+    })
 }
 
 pub fn chance_label(chance: f32) -> String {
@@ -181,8 +185,13 @@ fn earn_faction_card(
     };
     let traits = option.traits.len();
     let rules = run_rules(&loadout, &balance);
-    let odds = &balance.cards.faction;
-    let Some(chance) = faction_chance(option.faction, traits, &rules, odds) else {
+    let Some(chance) = faction_chance(
+        option.faction,
+        traits,
+        option.war.is_some(),
+        &rules,
+        &balance.cards.faction,
+    ) else {
         return;
     };
     if rng.next_f32() < chance {
@@ -190,7 +199,7 @@ fn earn_faction_card(
     }
 }
 
-fn deliver_faction_card(
+pub fn deliver_faction_card(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     round: Res<RoundState>,
@@ -248,6 +257,7 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::meta::trials::Trial;
+    use crate::rounds::enemy_choice::War;
     use crate::rounds::traits::{WaveTrait, WaveTraits};
 
     const A: CardId = CardId::Forge;
@@ -270,11 +280,15 @@ mod tests {
             ["1 em 4", "1 em 2", "Certa"]
         );
         assert_eq!(
-            faction_chance(Faction::Yellow, 1, &RunRules::STANDARD, &balance),
+            faction_chance(Faction::Yellow, 1, false, &RunRules::STANDARD, &balance),
             Some(0.5)
         );
         assert_eq!(
-            faction_chance(Faction::Black, 1, &RunRules::STANDARD, &balance),
+            faction_chance(Faction::Yellow, 0, true, &RunRules::STANDARD, &balance),
+            Some(1.0)
+        );
+        assert_eq!(
+            faction_chance(Faction::Black, 1, true, &RunRules::STANDARD, &balance),
             None
         );
     }
@@ -335,7 +349,7 @@ mod tests {
     #[test]
     fn without_decrees_the_set_shows_what_is_barred_and_promises_nothing_empty() {
         let balance = FactionCardBalance::default();
-        let chance = |faction| faction_chance(faction, 2, &LAWLESS, &balance);
+        let chance = |faction| faction_chance(faction, 2, true, &LAWLESS, &balance);
         assert_eq!(chance(Faction::Red), None);
         assert_eq!(chance(Faction::Yellow), Some(1.0));
         assert_eq!(open_set(Faction::Yellow, &LAWLESS), [CardId::Granary]);
@@ -448,8 +462,27 @@ mod tests {
     }
 
     #[test]
+    fn beating_the_faction_at_war_always_brings_its_card_even_without_a_trait() {
+        for seed in 0..6 {
+            let mut sim = yellow_day(&[]);
+            declare_war(&mut sim);
+            *sim.world_mut().resource_mut::<GameRng>() = GameRng::seeded(seed);
+            days::end_battle(&mut sim);
+            days::next_day(&mut sim, FactionReward::Gold(1));
+            assert!(yellow_card(&sim).is_some(), "seed {seed}");
+        }
+    }
+
+    fn declare_war(sim: &mut Sim) {
+        let mut choice = sim.world_mut().resource_mut::<EnemyChoice>();
+        let chosen = choice.chosen.as_mut().expect("Onda escolhida");
+        chosen.war = Some(War { extra_traits: 0 });
+    }
+
+    #[test]
     fn a_leak_brings_no_faction_card() {
         let mut sim = yellow_day(&TWO_TRAITS);
+        declare_war(&mut sim);
         days::day_after(&mut sim);
         assert_eq!(yellow_card(&sim), None);
     }

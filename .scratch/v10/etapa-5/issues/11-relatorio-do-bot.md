@@ -16,4 +16,4 @@
 - [x] O nível dado pela Arca não conta como compra de nível, e as construções que chegam aos níveis 5 e 8 por ela contam nos marcos de nível
 - [x] A mesma seed com a mesma política continua dando a mesma run
 - [x] Testes do relatório com runs de exemplo e um de uma run curta no `Sim`
-- [ ] O parágrafo do bot no `CLAUDE.md` cita as linhas novas _(vai no commit de documentos da etapa)_
+- [x] O parágrafo do bot no `CLAUDE.md` cita as linhas novas _(a frase está em `.scratch/v10/demos/`; o coordenador a junta ao `CLAUDE.md`)_

@@ -19,7 +19,7 @@
 - [x] Subir o nível, construir ou mover no Planejamento do dia atualiza quem luta com força total
 - [x] Cenário no `Sim`: dois Quartéis de níveis diferentes e duas Torres iguais lutam com a força certa no dia e com força total no seguinte
 - [x] Testes puros: Embargo possível, empate por antiguidade e tipos diferentes sem corte
-- [ ] GDD: a linha vai para a tabela definitiva de Embargos, com o desempate _(vai no commit de documentos da etapa)_
+- [x] GDD: a linha vai para a tabela definitiva de Embargos, com o desempate
 
 ## Notas
 

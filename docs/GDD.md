@@ -31,7 +31,7 @@ Rodada = Planejamento → Batalha → Espólio
 - Trocar a Mão custa ouro, e o preço sobe a cada troca na mesma rodada.
 - A Reserva guarda 1 carta fora da Mão, ou 2 com a Obra Segunda Reserva. Guardar é grátis. A carta fica lá entre as rodadas e é jogada em qualquer Planejamento pelo preço normal, pago ao jogar.
 - O botão "Batalhar" descarta o que sobrou na Mão e começa a Batalha. A Reserva não é descartada.
-- A prévia da Onda (facção, composição, chefe ou elite) fica visível o tempo todo.
+- A prévia da Onda (facção, composição, chefe ou elite, e o Embargo anunciado) fica visível o tempo todo.
 
 **Batalha** (automática)
 - Cada construção de tropa gera seu Esquadrão ao lado do Tabuleiro. As tropas avançam para o campo à direita e lutam sozinhas.
@@ -57,19 +57,20 @@ Rodada = Planejamento → Batalha → Espólio
   - O prêmio vem do número de Traços: sem Traço, ouro pequeno (10 + 2 por rodada); com 1 Traço, um entre ouro maior (20 + 2 por rodada), carta Rara garantida na próxima Mão e reparo de 40% do castelo; com 2 Traços, um entre Decreto aleatório grátis e "Expandir território" grátis.
   - Um prêmio que não pode ser entregue não entra no sorteio (reparo com o castelo inteiro, expansão com o Tabuleiro 5×5).
   - O ouro é pago no Espólio da Onda escolhida. A Rara, o reparo, o Decreto e a expansão chegam no começo do Planejamento seguinte, antes da Onda escolhida. Se na entrega o prêmio não puder mais ser dado, vira o ouro maior. A Rara nunca ocupa o lugar de uma Lendária na Mão.
-- Nas rodadas 5 e 10 (elite), nas de chefe (15 e, no Reinado, a cada 5) e nas de revanche, a facção é fixa e não há escolha.
+- Nas rodadas 5 e 10 (elite), nas de chefe (15 e, no Reinado, a cada 5) e nas de revanche, a facção é fixa e não há escolha: a tela mostra uma carta só, com "Continuar" (ver [Embargo e Arca](#embargo-e-arca)).
 
 **Escolha pós-elite**
-- Vencer a Onda de elite das rodadas 5 e 10 (eliminar a Onda; sobreviver só com Vazamento não conta) dá 1 Decreto grátis, escolhido entre 3.
+- Vencer a Onda de elite das rodadas 5 e 10 (eliminar a Onda; sobreviver só com Vazamento não conta) dá 1 Decreto grátis, escolhido entre 3, e uma Arca (ver [Embargo e Arca](#embargo-e-arca)).
 - Os 3 Decretos são diferentes entre si e podem repetir um que o jogador já tem: Decretos acumulam.
 - A escolha abre no Planejamento seguinte (rodadas 6 e 11), com as opções desvirando como a Mão, e a Batalha fica bloqueada até ela ser feita. O Decreto escolhido vale na hora.
 - As opções são sorteadas uma vez, ao vencer, e não mudam se a tela for reaberta.
-- Se houver também um Aprimoramento ou uma Especialização pendente, a tela mostra primeiro o Decreto, depois o Aprimoramento e por fim a Especialização. Uma escolha fora da vez é recusada.
+- As escolhas pendentes abrem uma de cada vez: Decreto, Arca, Aprimoramento, Especialização e Doutrina. Uma escolha fora da vez é recusada. Até a Arca, nada mais pode ser feito no Planejamento; as outras só travam o "Batalhar".
 
 **Traço permanente e Decreto do chefe**
-- Derrotar um chefe e seguir reinando cobra um Traço e dá um Decreto. As opções são sorteadas ao entrar no Espólio do chefe e a escolha abre no Planejamento seguinte, bloqueado até tudo ser respondido, nesta ordem: Traço permanente, Decreto, Aprimoramento, Especialização. Encerrar na tela de Vitória não abre nenhuma.
+- Derrotar um chefe e seguir reinando cobra um Traço e dá um Decreto. As opções são sorteadas ao entrar no Espólio do chefe e a escolha abre no Planejamento seguinte, bloqueado até tudo ser respondido, nesta ordem: Traço permanente, Decreto, Arca, Aprimoramento, Especialização, Doutrina. Encerrar na tela de Vitória não abre nenhuma.
 - O Traço permanente é 1 entre 2 diferentes que ainda não são permanentes, e já vale para a Onda daquele Planejamento. A run guarda até 3; com 3, só o Decreto aparece.
 - O Decreto segue as regras da escolha pós-elite.
+- Os Chefes do Reinado, também numa revanche, dão ainda uma Arca. O primeiro Chefe não dá.
 
 **Vitória e Reinado**
 - Matar um chefe encerra a Batalha na hora, com o golpe final em câmera lenta. Durante a câmera lenta o castelo não cai, e a escolta que sobrou larga a luta e foge para leste: não ataca, não pode ser ferida, não paga ouro e não conta como abate.
@@ -84,15 +85,83 @@ Rodada = Planejamento → Batalha → Espólio
 
 **Pausa**: Esc pausa a qualquer momento.
 
+### Calendário da run
+
+| Dia | Onda | No começo do dia |
+|---|---|---|
+| 1 | Fixa | Presságio |
+| 2, 4, 7, 9 | Normal | Nada novo |
+| 3 | Normal | Audiência; anúncio do Embargo do dia 5 |
+| 5 | Elite | Embargo |
+| 6 | Respiro | Decreto e Arca |
+| 8 | Normal | Audiência; anúncio do Embargo do dia 10 |
+| 10 | Elite | Embargo; a marca da Vidente age |
+| 11 | Respiro | Decreto e Arca |
+| 12 | Normal | Anúncio do Chefe |
+| 13 | Normal | Audiência |
+| 14 | Respiro | Nada novo |
+| 15 | Chefe | Vitória, se ele cair |
+
+- **Reinado**, sem revanche, em ciclos de 5 dias: dia 16, respiro com Traço permanente e Decreto (a partir do 21, também a Arca); dia 17, anúncio do Chefe e do Embargo dele; dia 18, Audiência; dia 20, Chefe.
+- **Ordem no mesmo dia**: primeiro o automático (prêmios do Espólio, marca da Vidente e anúncios). Depois as escolhas, uma de cada vez: Presságio, Audiência com o que o Pacto pedir, Traço permanente, Decreto, Arca, Aprimoramento, Especialização, Doutrina.
+- **O que trava**: até a Arca, nada mais pode ser feito no Planejamento antes da resposta. Aprimoramento, Especialização e Doutrina só travam o "Batalhar".
+- **Duração**: a run até a Vitória fica em 15–25 min. Cada etapa da v10 pede uma run cronometrada por uma pessoa. Se passar de 25 min, a primeira a sair é a Audiência do dia 13.
+
 ## 3. Tabuleiro
 
 - O Tabuleiro é uma grade de Lotes à direita do castelo. Começa 3×3 e cresce com a carta "Expandir território", até 5×5.
-- Cada "Expandir território" alterna: primeiro uma coluna a leste, depois uma linha (3×3 → 4×3 → 4×4 → 5×4 → 5×5). As construções ficam nos seus Lotes.
+- Cada "Expandir território" alterna: primeiro uma coluna a leste, depois uma linha (3×3 → 4×3 → 4×4 → 5×4 → 5×5). As construções ficam nos seus Lotes, e a parte nova traz 2 Lotes com Terreno.
 - Cada Lote recebe uma construção ou uma Melhoria.
 - O campo de batalha fica à direita do Tabuleiro, e os inimigos entram pela borda leste.
 - Construções do Tabuleiro não bloqueiam a passagem nem são alvo de inimigos. O alvo inimigo são as tropas e o castelo.
 - **Painel da construção**: no Planejamento, sem carta selecionada, clicar numa construção abre um painel com "Mover", "Subir nível" e "Demolir", com preço e ganho. Clicar numa Melhoria abre um painel só com "Demolir". Clique direito, Esc ou um clique fora fecham. Com uma carta selecionada, o clique joga a carta.
 - **Mover**: uma construção pode ser trocada de Lote durante o Planejamento, pagando ouro, pelo painel ou arrastando.
+
+### Plantas do reino
+
+- Uma Planta é um desenho formado no Tabuleiro que dá um bônus a quem está nele. As quatro são visíveis desde a primeira run, num botão ao lado do Tabuleiro.
+
+| Planta | Desenho | Bônus |
+|---|---|---|
+| Fileira | 3 ou mais construções iguais seguidas na horizontal | +40% de dano nelas; o Monastério ganha cura no lugar |
+| Praça | 4 construções diferentes em 2×2 | +40% de vida nelas; a Torre ganha dano no lugar |
+| Guarnição | 1 construção com 4 iguais entre si na Cruz, diferentes dela | A do meio luta 2 níveis acima |
+| Pátio | 1 Melhoria com 4 construções diferentes na Cruz | A Melhoria do meio conta duas vezes |
+
+- **Sobreposição**: uma construção pode estar em Plantas diferentes e recebe todas. A mesma Planta conta uma vez só por construção.
+- **O que conta no desenho**: o tipo original da construção; nível, Selo e Lendária não mudam nada. Mercado e Alojamento contam. O Espelho não forma Pátio: ele copia a Melhoria da esquerda, e ali o Pátio pede uma construção.
+- **Conta**: Fileira e Praça entram na soma, junto da Forja e da Muralha. A Grande obra não as aumenta.
+- **Guarnição**: os níveis a mais dão só tropas e atributos, sem Aprimoramento, Especialização, Doutrina nem Ápice, e não mudam o preço do próximo nível. A Ficha mostra os dois números: o Nível pago e o nível em que a construção luta. O Mercado rende como se tivesse esses níveis. O Alojamento continua parando no 3.
+- **Pátio**: a Melhoria repete o efeito em toda a Área de influência, não só nas 4 do desenho. No Celeiro e na Moenda dobra o bônus, não o que elas acumulam.
+- **Mudanças**: o Tabuleiro é relido a cada jogada, movimento, Demolição ou expansão, e a Planta se forma ou se desfaz na hora. Demolir uma construção do desenho tira o bônus já na Batalha seguinte. Antes de confirmar, o Lote mostra o que vai se formar ou se desfazer.
+- **No Tabuleiro**: o contorno aparece ao formar e ao passar o mouse ou tocar; no resto do tempo, só uma marca de cor no canto do Lote.
+
+| Carta | Raridade e preço | Efeito |
+|---|---|---|
+| Traçado régio (Dádiva) | Incomum, 35 | Uma Planta formada, à escolha, sobe 1 nível até o fim da run: +20 pontos na Fileira ou na Praça, +1 nível na Guarnição, ou a Melhoria do Pátio conta mais uma vez |
+
+- A escolha usa a tela da Cópia régia, com uma opção por tipo de Planta formado e o bônus de antes e de depois. Nada é pago antes da escolha.
+- O nível é do tipo de Planta e não se perde quando o desenho se desfaz. Não tem teto. A carta não aparece sem Planta formada; guardada na Reserva sem nenhuma, fica apagada com o motivo.
+- **Bot de balanceamento**: não procura Plantas nem Terrenos, só ganha se acontecer, e usa o Traçado régio na Planta formada com mais Lotes. O relatório conta, até o primeiro Chefe cair, quantas runs formaram cada Planta e a vitória delas, e a vitória por quantidade de expansões.
+- **Selos**: a Melhoria Gêmea no Pátio conta quatro vezes, porque as duas contagens se multiplicam, e seis com o Pátio no nível 1. A Arena Gêmea no Pátio soma cada abate uma vez só. O Traçado régio Gêmeo sobe 2 níveis da Planta escolhida.
+
+### Terrenos
+
+- Cada expansão do Tabuleiro, comprada ou grátis, traz 2 Lotes com Terreno, de tipos diferentes entre si. São 8 no 5×5. O 3×3 inicial não tem nenhum.
+- Os Terrenos são sorteados no começo da run. Os da próxima expansão aparecem apagados, fora da borda do Tabuleiro.
+
+| Terreno | Efeito na construção que está nele |
+|---|---|
+| Bosque | Arqueiros e Torres com +20% de alcance |
+| Veio de ouro | Os abates dela pagam +50% de ouro; o Mercado rende +50% |
+| Pasto | +1 tropa no Esquadrão |
+
+- **Conta**: o Bosque entra na soma, junto do Farol. O Pasto soma como o Alojamento, antes do que dobra o Esquadrão, dentro do teto de tropas vivas. O Veio vale sobre tudo o que o abate paga, já com os bônus; com a Onda Miserável, não paga nada. A fração de ouro que sobra fica guardada no Lote e entra nos abates seguintes, até o fim da run. No Mercado, o +50% vale sobre a renda já com o nível de luta e o Aprimoramento, arredondada para o inteiro mais próximo.
+- **O que não combina**: uma Melhoria ou uma construção que não aproveita o Terreno ocupa o Lote normalmente e não ganha nada.
+- **O Terreno nunca some**: mover ou demolir só o libera, e a construção seguinte o aproveita. Um Lote vazio com Terreno conta como vazio para a Clareira.
+- **Plantas**: o Terreno não entra no desenho, e os dois bônus se somam.
+- No Tabuleiro, árvores, pedras de ouro ou ovelhas ficam no canto do Lote. A Ficha mostra o efeito, também com o Lote vazio.
+- **Selos**: "Expandir território" Gêmea revela os Terrenos das duas expansões, e os quatro aparecem apagados enquanto ela está selecionada. Na construção Gêmea, o Pasto soma antes de o Esquadrão dobrar, e o Mercado Gêmeo no Veio rende o dobro com o +50%. O Veio não muda o ouro da Dourada nem a cobrança da Arrendada.
 
 ### Demolição
 
@@ -139,6 +208,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
   - Cada nível pago multiplica por 1,25 a vida e o dano das tropas ou o dano da Torre. No Monastério, também a cura dos monges, incluindo a Cura em área e o Relicário. No Mercado, soma a mesma renda dos níveis anteriores.
   - O número de tropas para de crescer no nível 3, e o Alojamento não passa dele.
   - Uma construção com Aprimoramento, Especialização ou Doutrina pendente não sobe até a escolha ser feita. Uma construção Lendária sobe e mantém o efeito.
+- **Nível pago e nível de luta**: o nível pago é o que o jogador comprou, e dele dependem o preço, o Aprimoramento, a Especialização, a Doutrina e o Ápice. O nível de luta decide tropas, atributos e a renda do Mercado. Os dois são iguais, menos na construção do meio de uma Guarnição, que luta 2 níveis acima.
 - No nível 2, o jogador escolhe 1 entre 2 Aprimoramentos, sorteados de um conjunto de 3 da construção. São bônus pequenos de atributo, sem mudar o comportamento. Todas as construções têm Aprimoramento.
 - No nível 3, o jogador escolhe 1 entre 3 Especializações que mudam o comportamento da construção. A terceira opção de cada uma é uma ponte com outra mecânica do jogo. Mercado e Alojamento não têm Especialização.
 - As escolhas usam a mesma tela, e o Planejamento só continua depois da escolha.
@@ -288,10 +358,10 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Efeitos iguais se somam.
 
 **Ordem da conta**
-- Os atributos de uma construção são calculados em duas camadas. Primeiro a soma: todos os bônus do mesmo atributo se somam (Melhorias, Aprimoramento, Alojamento, Casa). Depois os multiplicadores, que multiplicam o resultado da soma e multiplicam entre si. Um Quartel com Forja e dois Arsenais bate `dano × (1 + 0,25) × 1,5 × 1,5`.
+- Os atributos de uma construção são calculados em duas camadas. Primeiro a soma: todos os bônus do mesmo atributo se somam (Melhorias, Aprimoramento, Alojamento, Casa, Fileira, Praça e Bosque). Depois os multiplicadores, que multiplicam o resultado da soma e multiplicam entre si. Um Quartel com Forja e dois Arsenais bate `dano × (1 + 0,25) × 1,5 × 1,5`.
 - Multiplicadores não têm teto de valor (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)); o que segura essas cartas é o preço e a Raridade Rara.
 - **Arsenal** é o multiplicador de dano: vale para as tropas e para a Torre na Cruz.
-- **Grande obra** multiplica por 1,5 a parte da soma que vem de Melhorias, só nos bônus em porcentagem (Forja, Estandarte, Muralha, Oficina, Farol e Santuário). Não mexe em bônus de Aprimoramento, Alojamento ou Casa, em valores que não são porcentagem (regeneração do Altar, retornos do Cemitério, ouro da Tesouraria, Troféus, Cofre-forte) nem em multiplicadores. Cópias do Decreto multiplicam entre si: duas valem ×2,25.
+- **Grande obra** multiplica por 1,5 a parte da soma que vem de Melhorias, só nos bônus em porcentagem (Forja, Estandarte, Muralha, Oficina, Farol e Santuário). Não mexe em bônus de Aprimoramento, Alojamento, Casa, Planta ou Terreno, em valores que não são porcentagem (regeneração do Altar, retornos do Cemitério, ouro da Tesouraria, Troféus, Cofre-forte) nem em multiplicadores. Cópias do Decreto multiplicam entre si: duas valem ×2,25.
 - Os fatores que já existiam fora dessa conta (nível, Grito de guerra, Fúria, Pacto de sangue, Mercenários, Santuário) continuam multiplicando o golpe depois dela.
 
 **Cópia**
@@ -352,7 +422,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Cartas de um Arquétipo que o jogador tem pesam o dobro. Os dois pesos se multiplicam: um Monastério no Tabuleiro faz a carta Monastério pesar 4 vezes.
 - O peso de Arquétipo vale também para o Decreto de prêmio do Espólio e para as 3 opções de Decreto depois da Onda de elite.
 - O peso muda só a chance entre cartas da mesma raridade; a chance de cada raridade não muda.
-- Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia. O Espelho só é sorteado com outra Melhoria, que não seja Espelho, no Tabuleiro; sem nenhuma, a carta guardada na Reserva fica apagada com "Nenhuma Melhoria para copiar". A Cópia régia só é sorteada com um Decreto ativo; sem nenhum, fica apagada com "Nenhum Decreto ativo". A Pira só é sorteada com um Lote que possa ser demolido.
+- Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia. O Espelho só é sorteado com outra Melhoria, que não seja Espelho, no Tabuleiro; sem nenhuma, a carta guardada na Reserva fica apagada com "Nenhuma Melhoria para copiar". A Cópia régia só é sorteada com um Decreto ativo; sem nenhum, fica apagada com "Nenhum Decreto ativo". A Pira só é sorteada com um Lote que possa ser demolido. O Traçado régio só é sorteado com uma Planta formada.
 - As raridades sorteadas são Comum, Incomum e Rara. A Lendária fica fora do sorteio e do contador de azar e só sai por Fusão (ver [ADR 0001](adr/0001-lendaria-so-por-fusao.md)).
 
 **Reserva**
@@ -412,7 +482,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Santuário (Coluna: tropas com Escudo causam +25% de dano), Troféus (Linha: abates das construções contam em dobro, para os efeitos de abate e para o ouro), Cofre-forte (Cruz: o ouro guardado conta em dobro em Mercenários e Soldo), Arsenal (Rara, Cruz: ×1,5 no dano, depois dos bônus somados), Espelho (Rara: repete a Melhoria do Lote à esquerda, a partir do próprio Lote), Arena (Rara, Cruz: a cada 10 abates das construções na área, +1% de dano para elas, para sempre) |
 | Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3), Grande obra (Rara: os bônus em porcentagem das Melhorias valem ×1,5), Crônica de guerra (Rara: +1% de dano das tropas, para sempre, a cada Onda eliminada sem Vazamento), Banco real (Rara: +1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto), Espólio das ruínas (Rara: cada Demolição dá +3% de dano às tropas, para sempre), Alicerces (Incomum: a construção jogada num Lote que já teve uma Demolição entra um nível acima) |
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
-| Dádivas | Reparo do castelo, Baú de ouro, Cópia régia (Rara: dá uma cópia de um Decreto ativo, à escolha), Pira (Incomum: demole um Lote à escolha e devolve 100% do ouro gasto nele) |
+| Dádivas | Reparo do castelo, Baú de ouro, Cópia régia (Rara: dá uma cópia de um Decreto ativo, à escolha), Traçado régio (Incomum: sobe 1 nível de uma Planta formada, à escolha), Pira (Incomum: demole um Lote à escolha e devolve 100% do ouro gasto nele) |
 
 **Cópia régia**
 - Jogar a carta abre a tela de escolha com os Decretos ativos, um de cada, com quantas cópias já valem. Escolher paga a carta e soma uma cópia, que vale na hora, como um Decreto jogado da Mão.
@@ -552,10 +622,42 @@ Uma Onda pode ter até 5 Traços diferentes, 2 da opção do Espólio e 3 perman
 | Profana | A cura recebida pelas tropas vale metade enquanto houver inimigo da Onda vivo, e o Escudo gerado por ela também. |
 | Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra, Aprimoramento do Mercado e Troféus. |
 
-- As elites das rodadas 5 e 10 vêm com 1 Traço sorteado, mostrado no Espólio da rodada anterior. O chefe nunca tem Traço. Nas outras rodadas os Traços vêm da opção escolhida no Espólio: nenhuma até a rodada 2, até 1 da rodada 3 à 8 e até 2 da 9 em diante.
+- As elites das rodadas 5 e 10 não têm Traço: têm um Embargo (ver [Embargo e Arca](#embargo-e-arca)). O chefe nunca tem Traço. Nas outras rodadas os Traços vêm da opção escolhida no Espólio: nenhuma até a rodada 2, até 1 da rodada 3 à 8 e até 2 da 9 em diante.
 - O Espólio nunca sorteia um Traço permanente. A opção sem Traço mostra "Só os permanentes" quando há algum, e o prêmio conta só os Traços da opção. Se o Traço escolhido como permanente já estiver na Onda seguinte, ele não se repete.
 - A prévia da Onda e a carta do Espólio mostram o ícone, o nome e a regra de cada Traço da opção. Na prévia, os permanentes aparecem só como ícones; o nome e a regra ficam no topo da tela, ao passar o mouse.
 - Os inimigos de uma Onda com Traço têm um tingimento próprio; com 2 Traços, as duas cores se misturam. Os permanentes não mudam o tingimento.
+
+### Embargo e Arca
+
+As elites das rodadas 5 e 10 e os Chefes do Reinado trazem um Embargo e, vencidos, dão uma Arca. O primeiro Chefe não tem nenhum dos dois.
+
+**Embargo**: uma proibição que vale só na Batalha daquele dia.
+
+| Embargo | Regra naquele dia | Só sai se houver |
+|---|---|---|
+| Flanco fechado | A coluna leste do Tabuleiro não luta: não gera Esquadrão nem atira | Construção de tropa ou Torre nela |
+| Silêncio | Sem Poderes | Um Poder |
+| Um de cada | De cada tipo de construção, só a de maior nível luta com força total; as outras têm metade da vida e do dano | Construções repetidas de um tipo que luta |
+| Torres mudas | As Torres não atiram | Uma Torre |
+| Jejum | Nenhuma cura funciona, e nenhum Escudo nasce dela | Uma fonte de cura |
+| Portões fechados | Nenhuma carta pode ser jogada, nem da Reserva | Sempre |
+
+- **Anúncio**: 2 dias antes da elite (dias 3 e 8) e, no Reinado, junto do anúncio do Chefe. Fica na prévia da Onda até o dia chegar.
+- **Sorteio**: entre os que atingem o jogador no dia do anúncio. Se ele escapar depois, o Embargo não muda. Nenhum repete até todos os possíveis terem saído.
+- Na elite, ocupa o lugar do Traço. No Chefe, soma aos Traços permanentes. Não vale na revanche. Nenhum Pacto o muda ou cancela.
+- Se o calendário atrasa depois do anúncio, o mesmo Embargo vai junto para o dia novo; antes dele, o anúncio também atrasa.
+- **Flanco fechado e Torres mudas**: o que não vai lutar aparece apagado no Tabuleiro, com o motivo na Ficha, e não ocupa vaga no teto de tropas. As Melhorias da coluna leste continuam valendo. Mover a construção a tempo a salva.
+- **Um de cada**: no empate de nível, luta inteira a construção mais antiga. A metade se multiplica com a Força extra e vale também para quem volta à luta.
+- **Jejum**: é fonte de cura tudo o que cura tropas durante a Batalha: monges, Altar, Cura divina, Mártires, a Catedral e as Especializações e Doutrinas que curam, inclusive a do Quartel que cura com o próprio dano. A recuperação do castelo no Espólio, da Casa da Fé, não conta e não é cortada. A Exaustão e o Profeta seguem como nos outros dias.
+- **Portões fechados**: níveis, Obras, mover, demolir pelo painel, guardar na Reserva e trocar a Mão continuam livres.
+
+**Arca**: níveis de graça para construções sorteadas.
+
+- Vem com a eliminação da Onda de elite, pela mesma regra da escolha pós-elite, ou com a queda de um Chefe do Reinado, junto do Decreto.
+- Dá +1 nível a 1, 3 ou 5 construções, com chances de 60%, 30% e 10%. Vale para qualquer construção que ainda possa subir, também acima do nível 3. Com menos construções que o sorteado, cada uma sobe uma vez só; sem nenhuma, a Arca se resolve sozinha.
+- Abre no Planejamento seguinte, depois do Decreto. A quantidade e as construções são sorteadas ao abrir.
+- Antes de confirmar, o jogador pode recusar o nível de cada construção.
+- As escolhas que os níveis abrem entram na fila, uma de cada vez. O nível não soma ao ouro pago no Lote: a Demolição não devolve nada por ele. Os Selos não mudam.
 
 ## 8. Interface
 
@@ -573,14 +675,19 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - a Reserva à esquerda da Mão, num quadro com o nome e um ou dois espaços;
   - quando a Mão e a Reserva não cabem na largura da tela, as cartas encolhem juntas; a maior Mão tem 6 cartas (3, Corte, Cálice e Lendária) ao lado de 2 espaços;
   - arrastar ou clicar para posicionar, com a Área de influência destacada no Tabuleiro;
+  - antes de confirmar uma jogada, um movimento, uma Demolição ou uma expansão, o Tabuleiro contorna as Plantas que vão se formar e, tracejadas, as que vão se desfazer;
+  - botão "Plantas do reino", acima do Tabuleiro, à esquerda. Abre os quatro desenhos com o bônus de cada um e, enquanto está aberto, todas as Plantas formadas ficam com o contorno;
+  - Terrenos da próxima expansão fora da borda, apagados e com borda tracejada. Tocar neles mostra o efeito na Ficha;
   - botões "Trocar Mão (preço)" e "Batalhar", com o aviso do teto de tropas embaixo quando ele corta;
   - Poderes numa grade 2×2 entre o Tabuleiro e a prévia da Onda, sem cobrir a prévia, a Mão nem o maior Tabuleiro.
 - **Cantos do Lote**: cada informação tem um lugar fixo no Tabuleiro.
   - em cima, à esquerda: Selo, com o efeito: "+5" na Dourada, "×2" na Gêmea, "−5" na Arrendada, um cadeado na Fincada e os dias que faltam na Efêmera;
+  - em cima, à direita: Terreno;
+  - embaixo, à esquerda, acima da fita: uma marca de cor por Planta; o contorno dela aparece ao formar e ao passar o mouse ou tocar;
   - à direita, acima da fita: marca dos Alicerces;
   - embaixo, no centro: nível, com o nome quando é Lendária;
   - o ícone da Melhoria copiada pelo Espelho não ocupa nenhum desses lugares;
-  - na Batalha, Selo e marcas somem, e ficam a construção e o nível;
+  - na Batalha, Selo, Planta e marcas somem, e ficam a construção, o nível e o Terreno;
   - nomes e regras de tudo ficam na Ficha.
 - **Batalha**: Poderes embaixo à direita e velocidade 1×/2×/4×.
 - **Espólio**:
@@ -588,7 +695,8 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - As cartas do conjunto que já saíram ficam apagadas, com "já saiu", até o ciclo recomeçar.
   - O resultado do dia vira uma barra no topo, com o ouro total, as maiores fontes e a melhor construção. "Ver tudo" abre uma gaveta com o ouro por fonte e o relatório de todas as construções.
   - Um clique na carta escolhe e segue.
-  - No dia de inimigo fixo há uma carta só, com o botão "Continuar". Na elite, o Embargo fica no lugar do Traço, e o Decreto e a Arca aparecem como prêmio.
+  - No dia de inimigo fixo há uma carta só, com "Continuar": o Embargo do dia ocupa o lugar do Traço, com a regra escrita, os Traços permanentes vêm nas linhas seguintes, e o Decreto e a Arca aparecem como prêmio.
+- **Arca**: abre com brilho dourado e a festa da Lendária, em velocidade normal mesmo com o jogo acelerado. O baú se abre, as construções aparecem uma a uma e os Lotes delas se acendem no Tabuleiro. Um toque pula a animação; depois dela, um toque na construção recusa ou aceita o nível, antes de confirmar.
 - **Telas finais**: Vitória, com "Continuar reinando" e "Encerrar"; Fim do reinado, que diz que o jogador venceu e até que dia reinou; Derrota. Todas mostram as estatísticas e as três Façanhas da run, com destaque nas que superaram o Perfil, e as duas últimas, o recorde e o Tributo.
 - **Pausa**: Continuar, Reiniciar, Sair e, depois da Vitória, "Encerrar reinado".
 
@@ -637,28 +745,6 @@ Implementada. As regras estão nas seções dos próprios assuntos: Doutrinas e 
 
 Decidido e ainda não implementado. As regras estão fechadas; as tabelas de conteúdo são propostas para revisão, e os números vão para o `Balance`.
 
-### Calendário da run
-
-| Dia | Onda | No começo do dia |
-|---|---|---|
-| 1 | Fixa | Presságio |
-| 2, 4, 7, 9 | Normal | Nada novo |
-| 3 | Normal | Audiência; anúncio do Embargo do dia 5 |
-| 5 | Elite | Embargo |
-| 6 | Respiro | Decreto e Arca |
-| 8 | Normal | Audiência; anúncio do Embargo do dia 10 |
-| 10 | Elite | Embargo; a marca da Vidente age |
-| 11 | Respiro | Decreto e Arca |
-| 12 | Normal | Anúncio do Chefe |
-| 13 | Normal | Audiência |
-| 14 | Respiro | Nada novo |
-| 15 | Chefe | Vitória, se ele cair |
-
-- **Reinado**, sem revanche, em ciclos de 5 dias: dia 16, respiro com Traço permanente e Decreto (a partir do 21, também a Arca); dia 17, anúncio do Chefe e do Embargo dele; dia 18, Audiência; dia 20, Chefe.
-- **Ordem no mesmo dia**: primeiro o automático (prêmios do Espólio, marca da Vidente e anúncios). Depois as escolhas, uma de cada vez: Presságio, Audiência com o que o Pacto pedir, Traço permanente, Decreto, Arca, Aprimoramento, Especialização, Doutrina.
-- **O que trava**: até a Arca, nada mais pode ser feito no Planejamento antes da resposta. Aprimoramento, Especialização e Doutrina só travam o "Batalhar".
-- **Duração**: a run até a Vitória fica em 15–25 min. Cada etapa da v10 pede uma run cronometrada por uma pessoa. Se passar de 25 min, a primeira a sair é a Audiência do dia 13.
-
 ### Presságios
 
 - No dia 1, antes da primeira Mão, o jogador escolhe 1 entre 3 Presságios sorteados dos liberados, ou recusa. É um por run, vale até o fim dela e fica no topo da tela, com a regra ao passar o mouse.
@@ -680,7 +766,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Sem volta:** a tela passa a aceitar 7 cartas na Mão. Não é oferecido com o Mapa do Batedor equipado, e o Pacto que encarece a troca de Mão não aparece.
 - **Olhos vendados:** continuam à mostra a Facção, a quantidade de Traços e o Embargo. Dobra o que a opção do Espólio promete: ouro, Raras, reparo, Decretos ou expansões.
 - **Segunda vida:** soma com o Cemitério.
-- **Reino pequeno:** "Expandir território" não sai em lugar nenhum. Não é oferecido com as Terras Férteis equipadas.
+- **Reino pequeno:** "Expandir território" não sai em lugar nenhum. Sem expansão, não há Terrenos. Não é oferecido com as Terras Férteis equipadas.
 - **Liberação:** os cinco primeiros já vêm liberados. Segunda vida abre na 1ª Vitória, Reino pequeno ao chegar ao dia 20 e Tempestade ao vencer no Brasão I, inclusive para quem já passou por isso no Perfil.
 
 ### Audiência
@@ -723,86 +809,15 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - A opção em Guerra leva uma faixa "Guerra: +1 Traço".
 - Com a Paz são duas cartas, centralizadas. Com Olhos vendados, a composição e os nomes dos Traços ficam escondidos.
 
-### Embargo e Arca
-
-- Valem para as elites dos dias 5 e 10 e para os Chefes do Reinado. O primeiro Chefe não tem Embargo nem Arca.
-
-**Embargo**
-- É uma proibição que vale só na Batalha daquele dia. É anunciado 2 dias antes da elite e, no Reinado, junto do anúncio do Chefe, na prévia da Onda.
-- Na elite, substitui o Traço sorteado. No Chefe, soma aos Traços permanentes. Não vale na revanche. Nenhum Pacto o muda ou cancela.
-- É sorteado entre os que atingem o jogador no dia do anúncio; se ele escapar depois, o Embargo não muda. Não repete até todos os possíveis terem saído.
-
-| Embargo | Regra naquele dia | Só sai se houver |
-|---|---|---|
-| Flanco fechado | A coluna leste do Tabuleiro não luta: não gera Esquadrão nem atira | Construção de tropa ou Torre nela |
-| Silêncio | Sem Poderes | Um Poder |
-| Um de cada | De cada tipo de construção, só a de maior nível luta com força total; as outras têm metade da vida e do dano | Construções repetidas |
-| Torres mudas | As Torres não atiram | Uma Torre |
-| Jejum | Nenhuma cura funciona, e nenhum Escudo nasce dela | Uma fonte de cura |
-| Portões fechados | Nenhuma carta pode ser jogada, nem da Reserva | Sempre |
-
-**Arca**
-- Eliminar a Onda de elite, pela mesma regra da escolha pós-elite, ou derrubar um Chefe do Reinado dá uma Arca, junto do Decreto.
-- Ela dá +1 nível a 1, 3 ou 5 construções sorteadas, com chances de 60%, 30% e 10%. Vale para qualquer construção, também acima do nível 3. Com menos construções que o sorteado, cada uma sobe uma vez só.
-- Abre no Planejamento seguinte, depois da escolha do Decreto, com brilho dourado e a mesma festa da Lendária. Antes de confirmar, o jogador pode recusar o nível de cada construção.
-- As escolhas que os níveis abrem entram na fila normal, uma de cada vez.
-
-### Plantas do reino
-
-- Uma Planta é um desenho formado no Tabuleiro que dá um bônus a quem está nele. As quatro são visíveis desde a primeira run, num botão ao lado do Tabuleiro.
-
-| Planta | Desenho | Bônus |
-|---|---|---|
-| Fileira | 3 ou mais construções iguais seguidas na horizontal | +40% de dano nelas; o Monastério ganha cura no lugar |
-| Praça | 4 construções diferentes em 2×2 | +40% de vida nelas; a Torre ganha dano no lugar |
-| Guarnição | 1 construção com 4 iguais entre si na Cruz, diferentes dela | A do meio luta 2 níveis acima |
-| Pátio | 1 Melhoria com 4 construções diferentes na Cruz | A Melhoria do meio conta duas vezes |
-
-- **Sobreposição**: uma construção pode estar em Plantas diferentes e recebe todas. A mesma Planta conta uma vez só por construção.
-- **O que conta no desenho**: o tipo original da construção; nível, Selo e Lendária não mudam nada. Mercado e Alojamento contam. O Espelho não forma Pátio: ele copia a Melhoria da esquerda, e ali o Pátio pede uma construção.
-- **Conta**: Fileira e Praça entram na soma, junto da Forja e da Muralha. A Grande obra não as aumenta.
-- **Guarnição**: os níveis a mais dão só tropas e atributos, sem Aprimoramento, Especialização, Doutrina nem Ápice, e não mudam o preço do próximo nível. O Mercado rende como se tivesse esses níveis. O Alojamento continua parando no 3.
-- **Pátio**: a Melhoria repete o efeito em toda a Área de influência, não só nas 4 do desenho. No Celeiro e na Moenda dobra o bônus, não o que elas acumulam.
-- **Mudanças**: o Tabuleiro é relido a cada jogada, movimento, demolição ou expansão, e a Planta se forma ou se desfaz na hora. Antes de confirmar, o Lote mostra o que vai se formar ou se desfazer.
-- **No Tabuleiro**: o contorno aparece ao formar e ao passar o mouse ou tocar; no resto do tempo, só uma marca de cor no canto do Lote.
-
-| Carta | Raridade e preço | Efeito |
-|---|---|---|
-| Traçado régio (Dádiva) | Incomum, 35 | Uma Planta formada, à escolha, sobe 1 nível até o fim da run: +20 pontos na Fileira ou na Praça, +1 nível na Guarnição, ou a Melhoria do Pátio conta mais uma vez |
-
-- O nível é do tipo de Planta e não se perde quando o desenho se desfaz. Não tem teto. A carta não aparece sem Planta formada.
-
-### Terrenos
-
-- Cada expansão do Tabuleiro, comprada ou grátis, traz 2 Lotes com Terreno, de tipos diferentes entre si. São 8 no 5×5. O 3×3 inicial não tem nenhum.
-- Os Terrenos são sorteados no começo da run. Os da próxima expansão aparecem apagados, fora da borda do Tabuleiro.
-
-| Terreno | Efeito na construção que está nele |
-|---|---|
-| Bosque | Arqueiros e Torres com +20% de alcance |
-| Veio de ouro | Os abates dela pagam +50% de ouro; o Mercado rende +50% |
-| Pasto | +1 tropa no Esquadrão |
-
-- **Conta**: o Bosque entra na soma, junto do Farol. O Pasto soma como o Alojamento, antes do que dobra o Esquadrão, dentro do teto de tropas vivas. O Veio vale sobre tudo o que o abate paga, já com os bônus; com a Onda Miserável, não paga nada.
-- **O que não combina**: uma Melhoria ou uma construção que não aproveita o Terreno ocupa o Lote normalmente e não ganha nada.
-- **O Terreno nunca some**: mover ou demolir só o libera. Um Lote vazio com Terreno conta como vazio para a Clareira.
-- **Plantas**: o Terreno não entra no desenho, e os dois bônus se somam.
-- No Tabuleiro, árvores, pedras de ouro ou ovelhas ficam no canto do Lote. A Ficha mostra o efeito, também com o Lote vazio.
-- Com o Presságio Reino pequeno, não há Terrenos.
-
 ### Informação no Tabuleiro
 
-- Os lugares que faltam ocupar, além dos que já estão na seção 8:
+- O lugar que falta ocupar, além dos que já estão na seção 8:
 
 | Lugar | O que mostra |
 |---|---|
-| Em cima, à direita | Terreno |
-| Embaixo, à esquerda, acima da fita | Marca de cor de cada Planta |
 | À direita, acima da fita | Marca da Vidente, ao lado da dos Alicerces |
 
-- **Na Batalha**: Planta e marca da Vidente somem. O Terreno fica.
-- **Terrenos da próxima expansão**: apagados, com borda tracejada, só no Planejamento. Tocar neles mostra o efeito na Ficha.
-- **Botão "Plantas do reino"**: acima do Tabuleiro, à esquerda. Abre os quatro desenhos com o bônus de cada um e, enquanto está aberto, todas as Plantas formadas ficam com o contorno.
+- **Na Batalha**: a marca da Vidente some.
 
 ### Fusões novas
 
@@ -901,7 +916,6 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Sistema | Aleatória | Gulosa e poupadora |
 |---|---|---|
 | Selos e cartas de Facção | Joga como qualquer carta | Joga como qualquer carta |
-| Plantas e Terrenos | Só ganha se acontecer | Só ganha se acontecer |
 | Demolição | Nunca | Nunca |
 | Presságio | Sorteia, com a recusa entre as opções | Recusa |
 | Audiência | Sorteia entre os dois Pactos e a recusa | Recusa |

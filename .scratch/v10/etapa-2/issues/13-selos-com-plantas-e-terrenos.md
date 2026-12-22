@@ -20,4 +20,4 @@
 - [x] Construção Gêmea: o Pasto soma antes de dobrar o Esquadrão, e o Mercado Gêmeo no Veio rende o dobro com o +50%
 - [x] A Dourada e a Arrendada não são afetadas pelo Veio: ele só vale em abates e na renda do Mercado
 - [x] Cenários no `Sim` para cada combinação acima
-- [ ] GDD: as combinações ficam escritas junto dos Selos, das Plantas e dos Terrenos _(documentos: feitos de uma vez no fim da etapa)_
+- [x] GDD: as combinações ficam escritas junto dos Selos, das Plantas e dos Terrenos

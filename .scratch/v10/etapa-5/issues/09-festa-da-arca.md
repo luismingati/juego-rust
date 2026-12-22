@@ -18,4 +18,4 @@
 - [x] A tela cabe com 5 construções de nomes longos, em nível alto e com Lendária, sem cobrir os Lotes delas mais do que o necessário
 - [x] A demo `ark` mostra as cinco construções reveladas, uma delas recusada
 - [x] Testes puros dos tempos da revelação com 1, 3 e 5 construções
-- [ ] A demo entra no `CLAUDE.md`, e o GDD descreve a abertura na seção de interface _(vai no commit de documentos da etapa)_
+- [x] A demo entra no `CLAUDE.md`, e o GDD descreve a abertura na seção de interface _(a frase está em `.scratch/v10/demos/`; o coordenador a junta ao `CLAUDE.md`)_

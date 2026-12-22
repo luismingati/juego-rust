@@ -46,6 +46,8 @@ const ARROW_BOB: f32 = 8.0;
 const ARROW_BOB_SPEED: f32 = 4.0;
 const ICON_CROP: f32 = 0.5;
 const TRAIT_ICON: f32 = 26.0;
+const PANEL_SIDE: f32 = 22.0;
+const ENTRY_GAP: f32 = 6.0;
 const PERCENT_SLACK: f32 = 0.01;
 
 pub fn faction_color(faction: Faction) -> Color {
@@ -237,11 +239,29 @@ pub fn spawn_rule_row(
         });
 }
 
-fn entry_icon_size(preview: &WavePreview) -> f32 {
-    if announced_boss(preview.highlight).is_some() {
-        SMALL_ICON_SIZE
-    } else {
-        ICON_SIZE
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct EntryStyle {
+    icon: f32,
+    label: f32,
+    min_width: Val,
+}
+
+const WIDE_ENTRIES: EntryStyle = EntryStyle {
+    icon: ICON_SIZE,
+    label: 15.0,
+    min_width: Val::Percent(100.0),
+};
+
+const PAIRED_ENTRIES: EntryStyle = EntryStyle {
+    icon: SMALL_ICON_SIZE,
+    label: 13.0,
+    min_width: Val::Px((PANEL_WIDTH - 2.0 * PANEL_SIDE - ENTRY_GAP) / 2.0),
+};
+
+fn entry_style(preview: &WavePreview) -> EntryStyle {
+    match announced_boss(preview.highlight) {
+        Some(_) => PAIRED_ENTRIES,
+        None => WIDE_ENTRIES,
     }
 }
 
@@ -294,7 +314,12 @@ fn spawn_preview_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
             width: Val::Px(PANEL_WIDTH),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(2.0),
-            padding: UiRect::new(Val::Px(22.0), Val::Px(22.0), Val::Px(16.0), Val::Px(20.0)),
+            padding: UiRect::new(
+                Val::Px(PANEL_SIDE),
+                Val::Px(PANEL_SIDE),
+                Val::Px(12.0),
+                Val::Px(16.0),
+            ),
             ..default()
         },
         skin_image(&asset_server, Skin::Paper),
@@ -363,30 +388,7 @@ fn fill_panel(
     if let Some(boss) = announced_boss(preview.highlight) {
         spawn_boss_rule(panel, boss, balance, asset_server, layouts);
     }
-    let icon_size = entry_icon_size(preview);
-    for (spec, label) in preview_rows(&preview.entries) {
-        panel
-            .spawn(Node {
-                align_items: AlignItems::Center,
-                column_gap: Val::Px(6.0),
-                ..default()
-            })
-            .with_children(|row| {
-                row.spawn((
-                    unit_icon(
-                        asset_server,
-                        layouts,
-                        &balance.looks.appearance(spec, preview.faction),
-                    ),
-                    Node {
-                        width: Val::Px(icon_size),
-                        height: Val::Px(icon_size),
-                        ..default()
-                    },
-                ));
-                row.spawn(text(label, 15.0, INK));
-            });
-    }
+    spawn_entries(panel, preview, balance, asset_server, layouts);
     if let Some(label) = empowerment_label(preview.empowerment) {
         panel.spawn(text(label, 14.0, ALERT_INK));
     }
@@ -402,6 +404,51 @@ fn fill_panel(
         spawn_rule_row(panel, asset_server, row, PREVIEW_TRAITS);
     }
     spawn_permanent_icons(panel, asset_server, preview.traits);
+}
+
+fn spawn_entries(
+    panel: &mut ChildSpawnerCommands,
+    preview: &WavePreview,
+    balance: &Balance,
+    asset_server: &AssetServer,
+    layouts: &mut Assets<TextureAtlasLayout>,
+) {
+    let style = entry_style(preview);
+    panel
+        .spawn(Node {
+            flex_direction: FlexDirection::Row,
+            flex_wrap: FlexWrap::Wrap,
+            column_gap: Val::Px(ENTRY_GAP),
+            row_gap: Val::Px(2.0),
+            ..default()
+        })
+        .with_children(|entries| {
+            for (spec, label) in preview_rows(&preview.entries) {
+                entries
+                    .spawn(Node {
+                        min_width: style.min_width,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(6.0),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn((
+                            unit_icon(
+                                asset_server,
+                                layouts,
+                                &balance.looks.appearance(spec, preview.faction),
+                            ),
+                            Node {
+                                width: Val::Px(style.icon),
+                                height: Val::Px(style.icon),
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                        ));
+                        row.spawn(text(label, style.label, INK));
+                    });
+            }
+        });
 }
 
 fn spawn_boss_rule(
@@ -436,7 +483,6 @@ fn spawn_boss_rule(
                 ..default()
             })
             .with_children(|lines| {
-                lines.spawn(text(boss.name(), 16.0, ALERT_INK));
                 lines.spawn(text(boss.rule(&balance.waves.bosses), 12.0, MUTED_INK));
             });
         });
