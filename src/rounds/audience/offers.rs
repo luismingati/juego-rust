@@ -12,13 +12,13 @@ use crate::cards::{CardCollection, CardId, Kingdom, draw_power, power_pool};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
-use crate::rounds::WaveSchedule;
 use crate::rounds::audience::seer::seer_day;
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::enemy_choice::CHOOSABLE_FACTIONS;
 use crate::rounds::run_effects::RunEffects;
 use crate::rounds::trait_choice::trait_options;
 use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits, draw_extra_traits};
+use crate::rounds::{RoundState, WaveSchedule};
 use crate::units::Faction;
 use crate::units::combat::Health;
 
@@ -63,6 +63,7 @@ impl Realm<'_> {
 pub struct Realms<'w, 's> {
     pub balance: Res<'w, Balance>,
     treasury: Res<'w, Treasury>,
+    round: Res<'w, RoundState>,
     board: Res<'w, Board>,
     cards: Res<'w, PlayerCards>,
     decrees: Res<'w, Decrees>,
@@ -81,7 +82,7 @@ impl Realms<'_, '_> {
             .map_or(Health::full(0.0), |(_, health)| *health);
         Realm {
             gold: self.treasury.gold,
-            seer_day: seer_day(self.balance.pacts.seer_position),
+            seer_day: seer_day(self.balance.pacts.seer_position, &self.round),
             castle,
             board: &self.board,
             collection: &self.cards.collection,

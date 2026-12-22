@@ -52,8 +52,8 @@ impl SeerMarks {
     }
 }
 
-pub fn seer_day(position: u32) -> u32 {
-    position
+pub fn seer_day(position: u32, state: &RoundState) -> u32 {
+    position + state.delay + state.postponed
 }
 
 fn fulfill(
@@ -92,7 +92,7 @@ pub fn fulfill_marks(
     mut apex: MessageWriter<ApexReached>,
     mut tidings: MessageWriter<Tidings>,
 ) {
-    if marks.is_empty() || round.round < seer_day(balance.pacts.seer_position) {
+    if marks.is_empty() || round.today().position < balance.pacts.seer_position {
         return;
     }
     for mark in std::mem::take(&mut marks.marks) {
@@ -150,6 +150,20 @@ mod tests {
             Some(PendingDecision::Specialization)
         );
         assert!(sim.resource::<SeerMarks>().is_empty());
+    }
+
+    #[test]
+    fn a_delayed_calendar_pushes_the_mark_and_the_day_it_announces() {
+        let archery = Construction::new(ConstructionKind::Archery);
+        let mut sim = marked(Promise::Level, Some(archery));
+        sim.world_mut().resource_mut::<RoundState>().postpone(1);
+        assert_eq!(seer_day(10, &sim.resource::<RoundState>()), 11);
+        sim.world_mut().resource_mut::<RoundState>().advance();
+        assert_eq!(seer_day(10, &sim.resource::<RoundState>()), 11);
+        plan_day(&mut sim, 10);
+        assert_eq!(built(&sim).map(|archery| archery.level), Some(1));
+        plan_day(&mut sim, 11);
+        assert_eq!(built(&sim).map(|archery| archery.level), Some(2));
     }
 
     #[test]

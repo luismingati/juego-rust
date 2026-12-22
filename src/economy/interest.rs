@@ -52,7 +52,7 @@ pub fn interest_limit(
         + round * rounds.interest_cap_per_round
         + usury_interest_cap(decrees, &balance.decrees)
         + refined_interest_cap(board, &balance.board.refinements)
-        + loadout.lineage.interest_cap_bonus(&balance.lineages)
+        + loadout.rule().interest_cap_bonus(&balance.lineages)
         + loadout_effects(loadout, balance).interest_cap
         + effects.interest_cap(&balance.effects)
 }

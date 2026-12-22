@@ -102,7 +102,7 @@ pub fn free_day(today: &CalendarRound, bosses: &BossHistory) -> bool {
 
 impl AudienceLog {
     pub fn opens(&mut self, today: &CalendarRound, bosses: &BossHistory) -> bool {
-        let position = today.round;
+        let position = today.position;
         if audience_due(position) && position > self.last_due {
             self.last_due = position;
             self.waiting = true;
@@ -194,7 +194,7 @@ fn open_audience(
     mut audience: ResMut<Audience>,
 ) {
     let balance: &Balance = &realms.balance;
-    let today = calendar(round.round, &bosses, &balance.waves);
+    let today = calendar(round.today(), &bosses, &balance.waves);
     if !log.opens(&today, &bosses) {
         return;
     }
@@ -246,6 +246,7 @@ mod tests {
     use crate::rounds::audience::drill::{DAY, answer, offer, plan_day, run_on, strike_deal};
     use crate::rounds::audience::offers::tests::Court;
     use crate::rounds::audience::visitors::Pact;
+    use crate::rounds::calendar::CalendarDay;
     use crate::rounds::waves::WaveBalance;
     use crate::rounds::{StartBattle, WaveSchedule};
 
@@ -271,10 +272,12 @@ mod tests {
     }
 
     fn falls(fallen: &[u32]) -> impl Fn(u32) -> BossHistory + '_ {
-        move |round| BossHistory {
-            first_fall: fallen.first().copied().filter(|fall| *fall < round),
-            last_fall: fallen.iter().copied().rfind(|fall| *fall < round),
-            ..BossHistory::default()
+        move |round| {
+            let mut bosses = BossHistory::default();
+            for fall in fallen.iter().filter(|fall| **fall < round) {
+                bosses.record_fall(CalendarDay::from(*fall));
+            }
+            bosses
         }
     }
 
@@ -310,15 +313,33 @@ mod tests {
         assert_eq!(open_days(14..=30, surviving(15, 24)), [26, 28]);
     }
 
-    #[test]
-    fn a_delayed_position_opens_the_same_audience_once() {
-        let bosses = BossHistory::default();
+    fn open_rounds(postponements: &[(u32, u32)], last: u32) -> Vec<u32> {
+        let mut state = RoundState::default();
         let mut log = AudienceLog::default();
-        let mut opens = |round| {
-            let today = calendar(round, &bosses, &WaveBalance::default());
-            log.opens(&today, &bosses)
-        };
-        assert_eq!([opens(3), opens(3), opens(8)], [true, false, true]);
+        let mut bosses = BossHistory::default();
+        let mut opened = Vec::new();
+        while state.round <= last {
+            let today = calendar(state.today(), &bosses, &WaveBalance::default());
+            if log.opens(&today, &bosses) {
+                opened.push(state.round);
+            }
+            for (_, days) in postponements.iter().filter(|(on, _)| *on == state.round) {
+                state.postpone(*days);
+            }
+            if today.kind.brings_a_boss() {
+                bosses.record_fall(state.today());
+            }
+            state.advance();
+        }
+        opened
+    }
+
+    #[test]
+    fn a_delay_only_pushes_the_audiences_that_have_not_opened() {
+        assert_eq!(open_rounds(&[], 24), [3, 8, 13, 18, 23]);
+        assert_eq!(open_rounds(&[(3, 1)], 24), [3, 9, 14, 19, 24]);
+        assert_eq!(open_rounds(&[(12, 1)], 24), [3, 8, 14, 19, 24]);
+        assert_eq!(open_rounds(&[(9, 2)], 25), [3, 8, 15, 20, 25]);
     }
 
     fn visitors(court: &Court, seed: u64, audiences: usize) -> Vec<Visitor> {

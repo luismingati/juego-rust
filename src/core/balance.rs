@@ -7,10 +7,12 @@ use crate::buildings::works::WorkBalance;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
 use crate::cards::growth::GrowthBalance;
+use crate::cards::seals::SealBalance;
 use crate::economy::hoard::HoardBalance;
 use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
 use crate::meta::relics::RelicBalance;
+use crate::meta::trials::TrialBalance;
 use crate::rounds::RoundBalance;
 use crate::rounds::audience::visitors::PactBalance;
 use crate::rounds::enemy_looks::EnemyLooks;
@@ -173,6 +175,7 @@ pub struct CardBalance {
     pub reroll_price_step: u32,
     pub legendary_return_chance: f32,
     pub prices: CardPrices,
+    pub seals: SealBalance,
 }
 
 impl Default for CardBalance {
@@ -193,6 +196,7 @@ impl Default for CardBalance {
             reroll_price_step: 10,
             legendary_return_chance: 0.3,
             prices: CardPrices::default(),
+            seals: SealBalance::default(),
         }
     }
 }
@@ -258,6 +262,7 @@ pub struct Balance {
     pub relics: RelicBalance,
     pub crests: CrestBalance,
     pub lineages: LineageBalance,
+    pub trials: TrialBalance,
     pub retarget_margin: f32,
     pub separation_rate: f32,
     pub runner_alarm_radius: f32,
@@ -360,6 +365,7 @@ impl Default for Balance {
             relics: RelicBalance::default(),
             crests: CrestBalance::default(),
             lineages: LineageBalance::default(),
+            trials: TrialBalance::default(),
             retarget_margin: 1.5 * TILE,
             separation_rate: 12.0,
             runner_alarm_radius: 10.0 * TILE,

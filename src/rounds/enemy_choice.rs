@@ -8,6 +8,7 @@ use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, castle_wounded, deal_new_hand};
+use crate::cards::seals::Card;
 use crate::cards::{CardId, Kingdom, Rarity, card_def, dealable_cards};
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
@@ -228,7 +229,7 @@ pub fn faction_options(
         return Vec::new();
     }
     let round = calendar.round;
-    let counts = shuffled(option_trait_counts(round, rounds), rng);
+    let counts = shuffled(option_trait_counts(calendar.position, rounds), rng);
     let factions: Vec<Faction> = CHOOSABLE_FACTIONS
         .into_iter()
         .filter(|faction| effects.at_peace().all(|friend| friend != *faction))
@@ -268,25 +269,20 @@ pub fn fixed_option(
     }
 }
 
-pub fn with_rares(
-    hand: &[CardId],
-    pool: &[CardId],
-    wanted: usize,
-    rng: &mut GameRng,
-) -> Vec<CardId> {
-    let is_rare = |card: &CardId| card_def(*card).rarity == Rarity::Rare;
+pub fn with_rares(hand: &[Card], pool: &[CardId], wanted: usize, rng: &mut GameRng) -> Vec<Card> {
+    let is_rare = |card: CardId| card_def(card).rarity == Rarity::Rare;
     let mut dealt = hand.to_vec();
     let mut rares: Vec<CardId> = pool
         .iter()
         .copied()
-        .filter(|card| is_rare(card) && !hand.contains(card))
+        .filter(|card| is_rare(*card) && hand.iter().all(|held| held.id != *card))
         .collect();
-    let missing = wanted.saturating_sub(hand.iter().filter(|card| is_rare(card)).count());
+    let missing = wanted.saturating_sub(hand.iter().filter(|card| is_rare(card.id)).count());
     for _ in 0..missing.min(rares.len()) {
-        let rare = rares.remove(rng.below(rares.len()));
+        let rare = Card::from(rares.remove(rng.below(rares.len())));
         match dealt
             .iter_mut()
-            .rfind(|card| Fusion::of_card(**card).is_none() && !is_rare(card))
+            .rfind(|card| Fusion::of_card(card.id).is_none() && !is_rare(card.id))
         {
             Some(last) => *last = rare,
             None => dealt.insert(0, rare),
@@ -307,8 +303,9 @@ pub fn offer_factions(
     mut rng: ResMut<GameRng>,
     mut choice: ResMut<EnemyChoice>,
 ) {
-    bosses.announce(round.round + 1, &balance.waves, &mut rng);
-    let next = calendar(round.round + 1, &bosses, &balance.waves);
+    let tomorrow = round.tomorrow();
+    bosses.announce(tomorrow, &balance.waves, &mut rng);
+    let next = calendar(tomorrow, &bosses, &balance.waves);
     let limits = RewardLimits {
         castle_wounded: castle_wounded(buildings.iter()),
         can_expand: board.can_expand(),
@@ -344,7 +341,7 @@ fn choose_faction(
 }
 
 pub fn guarantee_rares(hand: &mut Hand, kingdom: &Kingdom, wanted: usize, rng: &mut GameRng) {
-    let dealt: Vec<CardId> = hand.cards().collect();
+    let dealt: Vec<Card> = hand.cards().collect();
     hand.slots = with_rares(&dealt, &dealable_cards(kingdom), wanted, rng)
         .into_iter()
         .map(Some)
@@ -719,12 +716,12 @@ mod tests {
     fn a_hand_without_a_rare_gets_one_in_the_last_slot() {
         let pool = [CardId::Barracks, CardId::Tower, CardId::Market];
         let mut rng = GameRng::seeded(1);
-        let hand = [CardId::Barracks, CardId::Tower, CardId::House];
+        let hand = [CardId::Barracks, CardId::Tower, CardId::House].map(Card::from);
         assert_eq!(
             with_rares(&hand, &pool, 1, &mut rng),
-            vec![CardId::Barracks, CardId::Tower, CardId::Market]
+            [CardId::Barracks, CardId::Tower, CardId::Market].map(Card::from)
         );
-        let rare_already = [CardId::Market, CardId::Tower, CardId::House];
+        let rare_already = [CardId::Market, CardId::Tower, CardId::House].map(Card::from);
         assert_eq!(with_rares(&rare_already, &pool, 1, &mut rng), rare_already);
         let no_rares = [CardId::Barracks];
         assert_eq!(with_rares(&hand, &no_rares, 1, &mut rng), hand);
@@ -738,15 +735,17 @@ mod tests {
             CardId::Tower,
             CardId::House,
             CardId::MartyrLegion,
-        ];
+        ]
+        .map(Card::from);
         assert_eq!(
             with_rares(&hand, &pool, 1, &mut GameRng::seeded(1)),
-            vec![
+            [
                 CardId::Barracks,
                 CardId::Tower,
                 CardId::Market,
                 CardId::MartyrLegion
             ]
+            .map(Card::from)
         );
     }
 
@@ -979,7 +978,7 @@ mod tests {
         let hand = sim.resource::<Hand>();
         assert!(
             hand.cards()
-                .any(|card| card_def(card).rarity == Rarity::Rare),
+                .any(|card| card_def(card.id).rarity == Rarity::Rare),
             "{hand:?}"
         );
         assert!(hand.free_rerolls > 0);
