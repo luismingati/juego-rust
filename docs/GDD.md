@@ -510,15 +510,25 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 
 ### Selos
 
-- Cada carta da Mão que não é Lendária tem uma chance baixa (primeira estimativa: 8%) de vir com um Selo. No máximo um Selo por carta.
-- A construção ou Melhoria jogada com Selo o mantém no Lote para sempre.
-- Jogar uma carta com Selo em cima de uma construção, para subir o nível, passa o Selo para ela só se ela não tiver nenhum.
+- Cada carta da Mão que não é Lendária tem uma chance baixa (primeira estimativa: 8%) de vir com um Selo, sorteado por igual entre os que cabem nela. No máximo um Selo por carta. A Rara garantida e a carta de Facção também podem ter.
+- A construção ou Melhoria jogada com Selo o mantém para sempre, inclusive ao mudar de Lote. O Selo da carta guardada na Reserva não muda.
 
-| Selo | Preço | Efeito |
-|---|---|---|
-| Dourada | Normal | Rende ouro a cada Batalha |
-| Gêmea | +50% | O efeito vale duas vezes: a Construção gera dois Esquadrões, a Melhoria vale por duas, o Decreto conta como duas cópias, o Poder tem o dobro de usos e a Dádiva tem o efeito em dobro |
-| Efêmera | Metade | Some depois de 3 rodadas, sem devolver ouro. Não sai em Dádiva nem em "Expandir território" |
+| Selo | Preço | Efeito | Sai em |
+|---|---|---|---|
+| Dourada | Normal | Rende 5 de ouro em cada Espólio | Construção, Melhoria, Decreto, Poder |
+| Gêmea | +50% | O efeito vale duas vezes | Todos os tipos |
+| Efêmera | Metade | Some depois de 3 Batalhas, sem devolver ouro | Construção, Melhoria, Decreto, Poder |
+| Arrendada | Um terço | Cobra 5 de ouro em cada Espólio | Construção, Melhoria, Decreto, Poder |
+| Fincada | Normal | Vale um nível a mais, mas a construção não pode mudar de Lote nem ser demolida | Construção |
+
+- "Expandir território" só aceita Gêmea, e só se ainda couberem duas expansões.
+- **Subir o nível com uma carta com Selo**: o Selo passa para a construção que não tem nenhum, e vale o preço do Selo. Quando ele não passa, a carta é jogada como normal: preço normal, e só sobe o nível. A Efêmera nunca passa para uma construção que já estava no Lote.
+- **Gêmea**: a construção de tropa gera dois Esquadrões, a Torre solta duas flechas por disparo (em dois alvos, se houver), o Mercado rende em dobro e o Alojamento dá o dobro de tropas. A Melhoria vale por duas, o Decreto conta como duas cópias, o Poder tem o dobro de usos e a Dádiva tem o efeito em dobro. Soma com a Cidadela (quatro Esquadrões), dentro do teto de tropas vivas.
+- **Efêmera**: conta a Batalha do dia em que foi jogada e some no Espólio da terceira. Os níveis pagos vão junto. O painel e a Ficha mostram os dias que faltam. No Decreto, some uma cópia; o acumulado dele só fica se restar outra.
+- **Arrendada**: a cobrança vem depois dos Juros e o ouro para em zero, sem dívida. Acaba quando a construção ou Melhoria sai do Tabuleiro ou quando o Poder é descartado; no Decreto, nunca acaba.
+- **Fincada**: num Lote vazio, a construção entra no nível 2 e já abre o Aprimoramento. Em cima de uma de nível 1, vai ao nível 3 e abre as duas escolhas. O nível a mais não passa do 3. Também não troca de lugar com uma construção movida.
+- **Fusão**: a construção ou Melhoria transformada em Lendária mantém o Selo, menos a Efêmera, que perde o Selo e fica permanente.
+- **Cópias**: o Espelho copia o efeito em dobro da Gêmea, mas não o ouro da Dourada, a cobrança nem o prazo. Um Espelho Gêmeo dobra o que copia. A Cópia régia dá uma cópia sem Selo.
 
 ### Audiência
 

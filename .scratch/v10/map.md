@@ -25,6 +25,7 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 ## Decisions so far
 
 - [Despojos de Facção](issues/01-despojos-de-faccao.md): viram **cartas de Facção**; eliminar a Onda escolhida traz uma na Mão seguinte com chance de 1/4, 1/2 ou certeza conforme os Traços, em rodízio e sem outro caminho.
+- [Os cinco Selos](issues/02-os-cinco-selos.md): cada Selo só sai onde tem efeito; o que não passa vale como carta normal; a Fincada vale um nível a mais, a Arrendada cobra 5 por Espólio, e a Fusão torna a Efêmera permanente.
 
 ## Not yet specified
 

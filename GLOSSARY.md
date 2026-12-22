@@ -279,7 +279,7 @@ _Evitar_: conquista, achievement, recorde (que é só o maior dia alcançado)
 Termos já decididos e ainda não implementados; as regras estão na seção 12 do GDD.
 
 **Selo**:
-Uma marca sorteada numa carta da Mão que muda o que ela faz: Dourada, Gêmea ou Efêmera.
+Uma marca sorteada numa carta da Mão que muda o preço ou o efeito dela: Dourada, Gêmea, Efêmera, Arrendada ou Fincada.
 _Evitar_: edição, variante, encantamento
 
 **Audiência**:
