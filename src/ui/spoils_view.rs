@@ -727,6 +727,7 @@ mod tests {
             reward: FactionReward::Nothing,
             seed: 1,
             traits: WaveTraits::NONE,
+            war: None,
         };
         let choice = EnemyChoice {
             options: [Faction::Red, Faction::Black].map(option).to_vec(),

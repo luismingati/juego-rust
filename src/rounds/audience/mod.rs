@@ -274,7 +274,7 @@ mod tests {
     use crate::cards::hand::PlayCard;
     use crate::cards::hand::RerollHand;
     use crate::cards::seals::{Card, Seal};
-    use crate::cards::{Rarity, card_def};
+    use crate::cards::{CardId, Rarity, card_def};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::audience::drill::{DAY, answer, offer, plan_day, run_on, strike_deal};
