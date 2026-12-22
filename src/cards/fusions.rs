@@ -1575,16 +1575,6 @@ mod tests {
                 vec![INGREDIENT_LOT]
             );
             play(&mut sim, HAND_SIZE, Some(INGREDIENT_LOT));
-            assert_eq!(sim.resource::<Board>().legendary(INGREDIENT_LOT), None);
-            sim.world_mut().resource_mut::<Hand>().slots[0] = Some(CardId::WarCry.into());
-            send(
-                &mut sim,
-                ReplacePower {
-                    slot_in_hand: 0,
-                    discard: 0,
-                },
-            );
-            play(&mut sim, HAND_SIZE, Some(INGREDIENT_LOT));
             assert_eq!(
                 sim.resource::<Board>().legendary(INGREDIENT_LOT),
                 Some(Fusion::WarDrums)
@@ -1635,6 +1625,16 @@ mod tests {
             assert_eq!(hand(&sim).legendary(), Some(CardId::WarDrums.into()));
             send(&mut sim, RerollHand);
             assert_eq!(hand(&sim).legendary(), Some(CardId::WarDrums.into()));
+            play(&mut sim, HAND_SIZE, Some(INGREDIENT_LOT));
+            assert_eq!(sim.resource::<Board>().legendary(INGREDIENT_LOT), None);
+            sim.world_mut().resource_mut::<Hand>().slots[0] = Some(CardId::WarCry.into());
+            send(
+                &mut sim,
+                ReplacePower {
+                    slot_in_hand: 0,
+                    discard: 0,
+                },
+            );
             play(&mut sim, HAND_SIZE, Some(INGREDIENT_LOT));
             assert_eq!(
                 sim.resource::<Board>().legendary(INGREDIENT_LOT),
