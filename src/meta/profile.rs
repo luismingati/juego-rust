@@ -3,11 +3,16 @@ use bevy::prelude::*;
 use crate::cards::fusions::Fusion;
 use crate::meta::feats::{Feat, Feats, RunFeats};
 use crate::meta::lineage::Lineage;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::mastery::HouseWins;
 use crate::meta::relics::RelicId;
+use crate::meta::trials::{Trial, TrialMarks};
 use crate::rounds::reign::VictoryWon;
 use crate::rounds::{RoundState, RunPhase};
 
 pub const PROFILE_VERSION: u32 = 1;
+const HOUSE_WINS_PREFIX: &str = "house_wins_";
+const TRIAL_CREST_PREFIX: &str = "trial_crest_";
 
 pub struct ProfilePlugin;
 
@@ -33,6 +38,8 @@ pub struct Profile {
     pub last_lineage: Lineage,
     pub discovered_fusions: Vec<Fusion>,
     pub feats: Feats,
+    pub house_wins: HouseWins,
+    pub trial_marks: TrialMarks,
 }
 
 impl Profile {
@@ -40,6 +47,14 @@ impl Profile {
         self.runs_played += 1;
         self.best_round = self.best_round.max(round);
         self.feats.outdo(feats);
+    }
+
+    pub fn record_victory(&mut self, lineage: Lineage, trial: Option<Trial>, crest: u32) {
+        self.victories += 1;
+        self.house_wins.add(lineage);
+        if let Some(trial) = trial {
+            self.trial_marks.raise(trial, crest);
+        }
     }
 
     pub fn owns(&self, relic: RelicId) -> bool {
@@ -159,6 +174,18 @@ fn read_counter(profile: &mut Profile, key: &str, value: &str) {
         read_number(profile.feats.value_mut(feat), value);
         return;
     }
+    if let Some(house) = key.strip_prefix(HOUSE_WINS_PREFIX) {
+        if let Some(lineage) = Lineage::from_key(house) {
+            read_number(profile.house_wins.of_mut(lineage), value);
+        }
+        return;
+    }
+    if let Some(trial) = key.strip_prefix(TRIAL_CREST_PREFIX) {
+        if let (Some(trial), Ok(crest)) = (Trial::from_key(trial), value.parse()) {
+            profile.trial_marks.raise(trial, crest);
+        }
+        return;
+    }
     let field = match key {
         "runs_played" => &mut profile.runs_played,
         "victories" => &mut profile.victories,
@@ -213,10 +240,21 @@ pub fn serialize(profile: &Profile) -> String {
         .best_crest_won
         .map(|crest| ("best_crest_won", crest.to_string()));
     let feats = Feat::ALL.map(|feat| (feat.key(), profile.feats.value(feat).to_string()));
+    let wins = Lineage::ALL.map(|lineage| {
+        let key = format!("{HOUSE_WINS_PREFIX}{}", lineage.key());
+        (key, profile.house_wins.of(lineage).to_string())
+    });
+    let marks = profile.trial_marks.iter().map(|(trial, crest)| {
+        let key = format!("{TRIAL_CREST_PREFIX}{}", trial.key());
+        (key, crest.to_string())
+    });
     entries
         .into_iter()
         .chain(feats)
         .chain(crest)
+        .map(|(key, value)| (key.to_string(), value))
+        .chain(wins)
+        .chain(marks)
         .map(|(key, value)| format!("{key}={value}\n"))
         .collect()
 }
@@ -229,8 +267,8 @@ fn lineage_list(lineages: &[Lineage]) -> String {
         .join(",")
 }
 
-fn record_victory(mut profile: ResMut<Profile>) {
-    profile.victories += 1;
+fn record_victory(loadout: Res<RunLoadout>, mut profile: ResMut<Profile>) {
+    profile.record_victory(loadout.lineage, loadout.trial, loadout.crest);
 }
 
 pub fn record_run_end(round: Res<RoundState>, feats: Res<RunFeats>, mut profile: ResMut<Profile>) {
@@ -246,6 +284,11 @@ mod tests {
     use crate::units::combat::Health;
 
     fn veteran() -> Profile {
+        let mut house_wins = HouseWins::default();
+        house_wins.add(Lineage::Coin);
+        let mut trial_marks = TrialMarks::default();
+        trial_marks.raise(Trial::Inflation, 0);
+        trial_marks.raise(Trial::GlassRealm, 2);
         Profile {
             runs_played: 12,
             victories: 3,
@@ -258,6 +301,8 @@ mod tests {
             last_lineage: Lineage::Coin,
             discovered_fusions: vec![Fusion::MartyrLegion, Fusion::Cathedral],
             feats: Feats::new(870, 12, 240),
+            house_wins,
+            trial_marks,
         }
     }
 
@@ -284,6 +329,35 @@ mod tests {
         );
         let text = format!("{old}strongest_hit=muito\nlongest_chain=7\n");
         assert_eq!(parse(&text).feats, Feats::new(0, 7, 0));
+    }
+
+    #[test]
+    fn a_profile_from_before_the_mastery_opens_with_every_house_at_zero() {
+        let old: String = serialize(&veteran())
+            .lines()
+            .filter(|line| !line.starts_with("house_wins_") && !line.starts_with("trial_crest_"))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        assert_eq!(
+            parse(&old),
+            Profile {
+                house_wins: HouseWins::default(),
+                trial_marks: TrialMarks::default(),
+                ..veteran()
+            }
+        );
+        let text = format!(
+            "{old}house_wins_faith=2\nhouse_wins_lixo=9\ntrial_crest_lawless=4\ntrial_crest_lixo=1\ntrial_crest_inflation=x\n"
+        );
+        let profile = parse(&text);
+        assert_eq!(
+            Lineage::ALL.map(|lineage| profile.house_wins.of(lineage)),
+            [0, 0, 0, 2]
+        );
+        assert_eq!(
+            profile.trial_marks.iter().collect::<Vec<_>>(),
+            [(Trial::Lawless, 4)]
+        );
     }
 
     #[test]

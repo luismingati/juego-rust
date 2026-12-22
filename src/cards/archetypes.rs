@@ -171,8 +171,8 @@ mod tests {
     fn cards_of(archetype: Archetype) -> Vec<CardId> {
         catalog()
             .iter()
+            .filter(|def| def.faction.is_none() && def.archetype == Some(archetype))
             .map(|def| def.id)
-            .filter(|card| card_archetype(*card) == Some(archetype))
             .collect()
     }
 

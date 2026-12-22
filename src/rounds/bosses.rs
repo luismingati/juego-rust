@@ -325,7 +325,7 @@ mod tests {
         let enemy = sim.spawn_enemy(spec.kind, tile);
         sim.world_mut()
             .entity_mut(enemy)
-            .insert((WaveEnemy { spec, round: 15 }, spec.role));
+            .insert((WaveEnemy { spec, position: 15 }, spec.role));
         sim.edit::<Health>(enemy, |health| *health = Health::full(HUGE));
         enemy
     }

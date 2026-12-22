@@ -3,11 +3,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
-use crate::board::Board;
 use crate::board::doctrines::{ChooseDoctrine, pending_doctrine};
 use crate::board::levels::{ChooseSpecialization, pending_specialization, specialization_options};
+use crate::board::plans::formed_kinds;
 use crate::board::raising::{RaiseConstruction, raise_terms};
 use crate::board::refinements::{ChooseRefinement, pending_refinement};
+use crate::board::{Board, expansions};
 use crate::bot::policy::{Move, Policy, answer_omen, choose_doctrine, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
 use crate::bot::report::{
@@ -26,6 +27,7 @@ use crate::cards::reserve::{
     CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
 };
 use crate::cards::royal_copy::CopyDecree;
+use crate::cards::seals::Card;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::core::sim::{STEPS_PER_SEC, Sim};
@@ -37,6 +39,7 @@ use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
 use crate::rounds::reign::KeepReigning;
+use crate::rounds::run_effects::RunEffects;
 use crate::rounds::speed::{BattleSpeed, CycleBattleSpeed};
 use crate::rounds::trait_choice::{ChooseTrait, TRAIT_OPTIONS};
 use crate::rounds::waves::{WaveKind, wave_preview};
@@ -140,7 +143,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
         gold: world.resource::<Treasury>().gold,
         hand: hand.slots.clone(),
         reserve: world.resource::<Reserve>().spaces().to_vec(),
-        reroll_price: hand.reroll_price(balance, loadout),
+        reroll_price: hand.reroll_price(balance, loadout, world.resource::<RunEffects>()),
         raising: raise_terms(loadout, balance),
         board: board.clone(),
         decrees: decrees.clone(),
@@ -195,6 +198,8 @@ impl BotRun {
                 purchases: Vec::new(),
                 doctrines: Vec::new(),
                 milestones: Default::default(),
+                plans: Default::default(),
+                expansions: 0,
             },
             safety_round: SAFETY_ROUND,
             ended: false,
@@ -279,7 +284,7 @@ impl BotRun {
 
     fn plan(&mut self) {
         self.settle_choices();
-        let dealt: Vec<CardId> = self.hand().cards().collect();
+        let dealt: Vec<CardId> = self.hand().cards().map(|card| card.id).collect();
         self.record.offered.extend(dealt);
         for _ in 0..MAX_MOVES_PER_ROUND {
             self.settle_choices();
@@ -330,7 +335,18 @@ impl BotRun {
             exhausted: false,
         };
         self.record.rounds.push(record);
+        self.note_the_board();
         self.sim.world_mut().write_message(StartBattle);
+    }
+
+    fn note_the_board(&mut self) {
+        let world = self.sim.world();
+        if world.resource::<BossHistory>().first_fall.is_some() {
+            return;
+        }
+        let board = world.resource::<Board>();
+        self.record.plans.extend(formed_kinds(board));
+        self.record.expansions = expansions(board.size());
     }
 
     fn gold(&self) -> u32 {
@@ -356,7 +372,7 @@ impl BotRun {
         }
     }
 
-    fn card_at(&self, source: CardSource) -> Option<CardId> {
+    fn card_at(&self, source: CardSource) -> Option<Card> {
         let world = self.sim.world();
         source.card(world.resource::<Hand>(), world.resource::<Reserve>())
     }
@@ -367,7 +383,7 @@ impl BotRun {
         };
         self.send(message);
         if self.card_at(source).is_none() {
-            self.record.played.push(card);
+            self.record.played.push(card.id);
         }
     }
 
@@ -378,6 +394,7 @@ impl BotRun {
             .hand()
             .cards()
             .filter(|card| Some(*card) != kept)
+            .map(|card| card.id)
             .collect();
         self.record.offered.extend(dealt);
     }
@@ -512,10 +529,12 @@ impl BotRun {
 mod tests {
     use super::*;
     use crate::board::levels::Specialization;
-    use crate::board::{Construction, ConstructionKind};
+    use crate::board::plans::PlanKind;
+    use crate::board::{Construction, ConstructionKind, Lot};
     use crate::buildings::works::Work;
     use crate::cards::decree_choice::DecreeChoice;
     use crate::cards::decrees::Decree;
+    use crate::cards::seals::Landing;
     use crate::cards::{CardId, card_price};
     use crate::rounds::trait_choice::TraitChoice;
     use crate::rounds::traits::{PermanentTraits, WaveTrait};
@@ -548,7 +567,7 @@ mod tests {
         assert_eq!(view.round, 1);
         assert_eq!(view.gold, balance.starting_gold);
         assert_eq!(view.hand.iter().flatten().count(), 3);
-        assert_eq!(view.board, Board::starting());
+        assert_eq!(view.board.without_terrains(), Board::starting());
         assert!(!view.castle.is_wounded());
         assert_eq!(view.wave.map(|wave| wave.round), Some(1));
         assert_eq!(view.interest_goal, 60);
@@ -638,11 +657,18 @@ mod tests {
         *run.sim.world_mut().resource_mut::<Hand>() = Hand::dealt(vec![CardId::Tower]);
         run.advance();
         assert_eq!(phase(&run.sim), RunPhase::Battle);
-        assert_eq!(run.sim.resource::<Reserve>().card(0), Some(CardId::Tower));
-        assert_eq!(observe(&mut run.sim).reserve, [Some(CardId::Tower)]);
+        assert_eq!(
+            run.sim.resource::<Reserve>().card(0),
+            Some(CardId::Tower.into())
+        );
+        assert_eq!(observe(&mut run.sim).reserve, [Some(CardId::Tower.into())]);
         assert!(!run.record.played.contains(&CardId::Tower));
         advance_to(&mut run, RunPhase::Planning);
-        let price = card_price(CardId::Tower, &run.sim.resource::<Balance>().cards);
+        let price = card_price(
+            CardId::Tower,
+            Landing::Fresh,
+            &run.sim.resource::<Balance>().cards,
+        );
         run.sim.world_mut().resource_mut::<Treasury>().gold = price;
         *run.sim.world_mut().resource_mut::<Hand>() = Hand::default();
         run.advance();
@@ -719,6 +745,30 @@ mod tests {
                 return;
             }
         }
+    }
+
+    #[test]
+    fn the_record_notes_plans_and_expansions_only_until_the_first_boss_falls() {
+        let mut run = BotRun::start(config(Policy::Greedy, 6));
+        advance_to(&mut run, RunPhase::Planning);
+        let row = |run: &mut BotRun, y| {
+            let mut board = run.sim.world_mut().resource_mut::<Board>();
+            board.expand();
+            for x in 0..3 {
+                board.place(Lot::new(x, y), Construction::new(ConstructionKind::Tower));
+            }
+        };
+        row(&mut run, 0);
+        run.note_the_board();
+        assert_eq!(run.record.plans, [PlanKind::Row].into());
+        assert_eq!(run.record.expansions, 1);
+        run.sim
+            .world_mut()
+            .resource_mut::<BossHistory>()
+            .record_fall(6);
+        row(&mut run, 1);
+        run.note_the_board();
+        assert_eq!(run.record.expansions, 1);
     }
 
     #[test]
@@ -804,7 +854,7 @@ mod tests {
         assert_eq!(run.record.purchases, [Purchase::Work(Work::SecondReserve)]);
         assert_eq!(
             run.sim.resource::<Reserve>().spaces(),
-            [Some(CardId::Tower), Some(CardId::Monastery)]
+            [Some(CardId::Tower.into()), Some(CardId::Monastery.into())]
         );
     }
 

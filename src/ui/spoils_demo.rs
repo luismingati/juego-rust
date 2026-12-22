@@ -1,0 +1,134 @@
+use bevy::prelude::*;
+
+use crate::board::{Board, Construction, ConstructionKind};
+use crate::buildings::{Building, BuildingKind};
+use crate::core::rng::GameRng;
+use crate::economy::Treasury;
+use crate::economy::bounty::RoundGold;
+use crate::rounds::battle_report::{BattleReport, Hit};
+use crate::rounds::{RoundState, RunPhase};
+use crate::units::combat::Health;
+
+pub struct SpoilsDemoPlugin;
+
+impl Plugin for SpoilsDemoPlugin {
+    fn build(&self, app: &mut App) {
+        if std::env::var("JUEGO_SCREENSHOT").is_err() {
+            return;
+        }
+        let Some(demo) = std::env::var("JUEGO_DEMO")
+            .ok()
+            .and_then(|name| demo(&name))
+        else {
+            return;
+        };
+        app.insert_resource(demo).add_systems(Update, run_demo);
+    }
+}
+
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+struct SpoilsDemo {
+    round_won: u32,
+    seed: u64,
+    full_board: bool,
+    open: bool,
+}
+
+const DEMO: SpoilsDemo = SpoilsDemo {
+    round_won: 6,
+    seed: 1,
+    full_board: false,
+    open: false,
+};
+
+fn demo(name: &str) -> Option<SpoilsDemo> {
+    match name {
+        "spoils" => Some(DEMO),
+        "spoils-fixed" => Some(SpoilsDemo {
+            round_won: 4,
+            ..DEMO
+        }),
+        "spoils-drawer" => Some(SpoilsDemo {
+            full_board: true,
+            open: true,
+            ..DEMO
+        }),
+        "traits" => Some(SpoilsDemo {
+            round_won: 10,
+            ..DEMO
+        }),
+        "blindfold" => Some(DEMO),
+        _ => None,
+    }
+}
+
+const DEMO_FRAME: u32 = 30;
+const CASTLE_HEALTH: f32 = 0.6;
+const SAVED_GOLD: u32 = 85;
+const KILL_GOLD: u32 = 37;
+const LEAK: f32 = 45.0;
+const SHOWN_SECS: f32 = 6.0;
+const FIGHTERS: [ConstructionKind; 5] = [
+    ConstructionKind::Barracks,
+    ConstructionKind::Archery,
+    ConstructionKind::Lancery,
+    ConstructionKind::Monastery,
+    ConstructionKind::Tower,
+];
+
+#[allow(clippy::too_many_arguments)]
+fn run_demo(
+    demo: Res<SpoilsDemo>,
+    mut frame: Local<u32>,
+    mut round: ResMut<RoundState>,
+    mut rng: ResMut<GameRng>,
+    mut board: ResMut<Board>,
+    mut report: ResMut<BattleReport>,
+    mut gold: ResMut<RoundGold>,
+    mut treasury: ResMut<Treasury>,
+    mut buildings: Query<(&Building, &mut Health)>,
+    mut next: ResMut<NextState<RunPhase>>,
+) {
+    *frame += 1;
+    if *frame > DEMO_FRAME {
+        round.report_open = demo.open;
+        round.spoils_left = SHOWN_SECS;
+    }
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    if demo.full_board {
+        while board.expand() {}
+    }
+    fill_board(&mut board, &mut report);
+    round.round = demo.round_won;
+    round.last_leak = LEAK;
+    treasury.gold = SAVED_GOLD;
+    gold.from_kills = KILL_GOLD;
+    *rng = GameRng::seeded(demo.seed);
+    for (building, mut health) in &mut buildings {
+        if building.kind == BuildingKind::Castle {
+            health.current = health.max * CASTLE_HEALTH;
+        }
+    }
+    next.set(RunPhase::Spoils);
+}
+
+fn fill_board(board: &mut Board, report: &mut BattleReport) {
+    let lots: Vec<_> = board.lots().collect();
+    for (index, lot) in lots.into_iter().enumerate() {
+        let level = 1 + (index % 8) as u8;
+        let kind = FIGHTERS[index % FIGHTERS.len()];
+        board.place(lot, Construction::at_level(kind, level));
+        report.record(
+            lot,
+            Hit {
+                damage: 40.0 * (index as f32 + 1.5),
+                killed: true,
+            },
+        );
+        for _ in 0..index * 5 % 9 {
+            report.record_kill(lot);
+        }
+    }
+}

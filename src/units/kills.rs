@@ -244,9 +244,9 @@ pub fn credit_kills(
             claim.map(|claim| claim.source),
             attacker.map(|attacker| attackers.source(attacker)),
         );
-        let trophies = credit.lot().map_or(0, |lot| {
-            upgrade_boost(&board, lot, &balance.board.upgrades).trophies
-        });
+        let trophies = credit
+            .lot()
+            .map_or(0, |lot| upgrade_boost(&board, lot, &balance.board).trophies);
         let slayer = attacker.filter(|_| claim.is_none());
         let prize = slayer
             .filter(|_| !reinforcement)

@@ -254,7 +254,10 @@ fn spawn_option(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer, o
 }
 
 fn chosen_card(choice: &PlayChoice, hand: &Hand, reserve: &Reserve) -> Option<CardId> {
-    choice.0.and_then(|source| source.card(hand, reserve))
+    choice
+        .0
+        .and_then(|source| source.card(hand, reserve))
+        .map(|card| card.id)
 }
 
 fn forget_stale_choice(

@@ -14,10 +14,11 @@ use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
 use crate::economy::interest::round_interest;
+use crate::economy::pension::{FallenTroops, pension};
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
-use crate::rounds::calendar::{BossHistory, calendar};
+use crate::rounds::calendar::{BossHistory, CalendarDay, calendar};
 use crate::rounds::decisions::Decisions;
 use crate::rounds::enemy_choice::{EnemyChoice, reward_times};
 use crate::rounds::reign::VictoryWon;
@@ -42,6 +43,7 @@ pub mod permanent_traits_view;
 pub mod reign;
 pub mod reinforcements;
 pub mod restart;
+pub mod run_effects;
 pub mod run_stats;
 pub mod speed;
 pub mod trait_choice;
@@ -111,6 +113,7 @@ impl Plugin for RoundsPlugin {
                     .run_if(in_state(PauseState::Paused)),
             );
         app.add_plugins((
+            run_effects::RunEffectsPlugin,
             run_stats::RunStatsPlugin,
             bosses::BossesPlugin,
             reinforcements::ReinforcementsPlugin,
@@ -204,18 +207,52 @@ impl Default for RoundBalance {
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct RoundState {
     pub round: u32,
+    pub delay: u32,
+    pub postponed: u32,
     pub survived: u32,
     pub spoils_left: f32,
     pub last_leak: f32,
+    pub report_open: bool,
 }
 
 impl Default for RoundState {
     fn default() -> Self {
         Self {
             round: 1,
+            delay: 0,
+            postponed: 0,
             survived: 0,
             spoils_left: 0.0,
             last_leak: 0.0,
+            report_open: false,
+        }
+    }
+}
+
+impl RoundState {
+    pub fn today(&self) -> CalendarDay {
+        CalendarDay {
+            round: self.round,
+            position: self.round.saturating_sub(self.delay).max(1),
+            postponed: self.postponed,
+        }
+    }
+
+    pub fn tomorrow(&self) -> CalendarDay {
+        let mut next = self.clone();
+        next.advance();
+        next.today()
+    }
+
+    pub fn postpone(&mut self, days: u32) {
+        self.postponed += days;
+    }
+
+    fn advance(&mut self) {
+        self.round += 1;
+        if self.postponed > 0 {
+            self.postponed -= 1;
+            self.delay += 1;
         }
     }
 }
@@ -293,7 +330,7 @@ impl WaveArrived {
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct WaveEnemy {
     pub spec: EnemySpec,
-    pub round: u32,
+    pub position: u32,
 }
 
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -372,7 +409,7 @@ pub fn spawn_wave_enemies(
     balance: &Balance,
     faction: Faction,
     traits: WaveTraits,
-    round: u32,
+    position: u32,
     units: &[EnemySpec],
 ) -> WaveArrived {
     let center = entry_position(grid);
@@ -383,7 +420,7 @@ pub fn spawn_wave_enemies(
         .zip(offsets)
         .map(|(spec, offset)| {
             let pos = (center + offset).clamp(bounds.min, bounds.max);
-            let modifiers = enemy_modifiers(*spec, round, &balance.waves);
+            let modifiers = enemy_modifiers(*spec, position, &balance.waves);
             let appearance = balance.looks.appearance(*spec, faction);
             let faction = enemy_faction(*spec, faction);
             let traits = if spec.is_boss() {
@@ -394,7 +431,10 @@ pub fn spawn_wave_enemies(
             let enemy = spawn_unit(commands, spec.kind, Team::Enemy, faction, pos);
             commands.entity(enemy).insert((
                 spec.role,
-                WaveEnemy { spec: *spec, round },
+                WaveEnemy {
+                    spec: *spec,
+                    position,
+                },
                 traits,
                 UnscaledHealth,
                 DamageScale(modifiers.damage),
@@ -423,10 +463,10 @@ pub fn begin_planning(
     mut started: MessageWriter<PlanningStarted>,
 ) {
     let waves = loadout.crest_rules(&balance).waves(&balance.waves);
-    bosses.announce(round.round, &waves, &mut rng);
+    bosses.announce(round.today(), &waves, &mut rng);
     let plan = match choice.chosen_for(round.round) {
         Some(option) => option.plan(&waves),
-        None => plan_wave(calendar(round.round, &bosses, &waves), &waves, &mut rng),
+        None => plan_wave(calendar(round.today(), &bosses, &waves), &waves, &mut rng),
     };
     *schedule = WaveSchedule {
         plan: Some(plan.with_permanent_traits(*permanent)),
@@ -451,6 +491,7 @@ pub fn begin_spoils(
     choice: Res<EnemyChoice>,
     decrees: Res<Decrees>,
     loadout: Res<RunLoadout>,
+    fallen: Res<FallenTroops>,
     mut round: ResMut<RoundState>,
     mut treasury: ResMut<Treasury>,
     mut round_gold: ResMut<RoundGold>,
@@ -473,8 +514,10 @@ pub fn begin_spoils(
     round_gold.income = effects.fixed_income(income);
     round_gold.market = market_income(&board, &balance.board);
     round_gold.reward = choice.gold_reward_for(round.round, reward_times(&loadout, &balance.omens));
+    round_gold.pension = pension(*fallen, &decrees, &balance.pension);
     treasury.earn(round_gold.settled());
     round.spoils_left = rounds.spoils_secs;
+    round.report_open = false;
 }
 
 fn start_battle(
@@ -499,9 +542,11 @@ pub fn leave_spoils(
     if choice.awaiting() {
         return;
     }
-    round.spoils_left = (round.spoils_left - time.delta_secs()).max(0.0);
+    if !round.report_open {
+        round.spoils_left = (round.spoils_left - time.delta_secs()).max(0.0);
+    }
     if spoils_finished(round.spoils_left, requested) {
-        round.round += 1;
+        round.advance();
         next.set(RunPhase::Planning);
     }
 }
@@ -527,7 +572,7 @@ fn release_wave(
         &balance,
         plan.faction,
         plan.traits,
-        round.round,
+        round.today().position,
         &plan.enemies,
     );
     wave.empower(&mut commands, plan.empowerment);
@@ -552,7 +597,7 @@ pub fn scale_wave_enemies(
 ) {
     let crest_health = loadout.crest_rules(&balance).enemy_health;
     for (entity, enemy, empowered, mut health, mut damage) in &mut enemies {
-        let modifiers = enemy_modifiers(enemy.spec, enemy.round, &balance.waves)
+        let modifiers = enemy_modifiers(enemy.spec, enemy.position, &balance.waves)
             .empowered(empowerment_of(empowered));
         damage.0 = modifiers.damage;
         let fresh = Health::full(health.max * modifiers.health * crest_health);
@@ -675,7 +720,7 @@ fn detect_boss_defeat(
     if !bosses.won() {
         victory.write(VictoryWon);
     }
-    bosses.record_fall(round.round);
+    bosses.record_fall(round.today());
     round.survived = round.round;
     let field = walkable_rect();
     for (enemy, _, health, transform) in &enemies {
@@ -714,6 +759,7 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::rounds::bosses::Boss;
     use crate::rounds::enemy_choice::ChooseFaction;
+    use crate::rounds::waves::WaveKind;
     use crate::units::UnitKind;
     use crate::units::appearance::Appearance;
     use crate::world::map::TILE;
@@ -946,6 +992,51 @@ mod tests {
     }
 
     #[test]
+    fn a_postponed_day_repeats_the_position_and_keeps_the_real_round() {
+        let mut state = RoundState {
+            round: 9,
+            ..RoundState::default()
+        };
+        state.postpone(2);
+        assert_eq!(state.today().position, 9);
+        assert_eq!(state.today().round_of(10), 12);
+        let days: Vec<(u32, u32)> = (0..4)
+            .map(|_| {
+                state.advance();
+                (state.today().round, state.today().position)
+            })
+            .collect();
+        assert_eq!(days, [(10, 9), (11, 9), (12, 10), (13, 11)]);
+    }
+
+    #[test]
+    fn the_day_after_a_postponement_has_the_same_wave_strength_and_real_interest() {
+        let mut sim = rounds_sim_with(|b| b.castle.max_health = 1e6);
+        sim.world_mut().resource_mut::<RoundState>().round = 9;
+        sim.world_mut().resource_mut::<RoundState>().postpone(1);
+        battle(&mut sim);
+        sim.step();
+        let options = sim.resource::<EnemyChoice>().options;
+        assert_eq!(options.len(), 3, "a elite do dia 10 foi para o 11");
+        sim.world_mut().write_message(ChooseFaction { option: 0 });
+        sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning);
+        let calendar = sim.resource::<WaveSchedule>().plan.unwrap().calendar;
+        assert_eq!((calendar.round, calendar.position), (10, 9));
+        assert_eq!(calendar.boss_due, 16);
+        sim.world_mut().resource_mut::<Treasury>().gold = 10_000;
+        sim.hold_the_line();
+        battle(&mut sim);
+        sim.step();
+        let enemy = enemies(&mut sim)[0];
+        assert_eq!(sim.get::<WaveEnemy>(enemy).position, 9);
+        clear_round(&mut sim);
+        sim.step();
+        assert_eq!(sim.resource::<RoundGold>().interest, 5 + 10);
+        let next = sim.resource::<EnemyChoice>().chosen.unwrap().calendar;
+        assert_eq!((next.round, next.kind), (11, WaveKind::Elite));
+    }
+
+    #[test]
     fn continue_leaves_the_spoils_at_once_when_the_next_enemy_is_fixed() {
         let mut sim = rounds_sim();
         sim.world_mut().resource_mut::<RoundState>().round = 4;
@@ -959,6 +1050,24 @@ mod tests {
         sim.step();
         assert_eq!(phase(&sim), RunPhase::Planning);
         assert_eq!(round(&sim).round, 5);
+    }
+
+    #[test]
+    fn the_countdown_waits_while_the_report_is_open() {
+        let mut sim = rounds_sim();
+        sim.world_mut().resource_mut::<RoundState>().round = 4;
+        sim.hold_the_line();
+        battle(&mut sim);
+        clear_round(&mut sim);
+        sim.step();
+        sim.world_mut().resource_mut::<RoundState>().report_open = true;
+        let left = round(&sim).spoils_left;
+        sim.run_secs(left + 2.0);
+        assert_eq!(phase(&sim), RunPhase::Spoils);
+        assert_eq!(round(&sim).spoils_left, left);
+        sim.world_mut().resource_mut::<RoundState>().report_open = false;
+        assert!(sim.run_until(left + 1.0, |sim| phase(sim) == RunPhase::Planning));
+        assert!(!round(&sim).report_open);
     }
 
     #[test]

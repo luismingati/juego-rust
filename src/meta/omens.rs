@@ -559,7 +559,7 @@ mod tests {
         sim.world_mut().resource_mut::<Treasury>().gold = 1_000_000;
         for _ in 0..100 {
             let hand = sim.resource::<Hand>();
-            assert!(hand.cards().all(|card| card != CardId::Expand));
+            assert!(hand.cards().all(|card| card.id != CardId::Expand));
             send(&mut sim, RerollHand);
         }
         let mut board = sim.world_mut().resource_mut::<Board>();

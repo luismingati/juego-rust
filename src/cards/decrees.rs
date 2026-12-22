@@ -37,10 +37,11 @@ pub enum Decree {
     GreatWork,
     WarChronicle,
     RoyalBank,
+    Pension,
 }
 
 impl Decree {
-    pub const COUNT: usize = 17;
+    pub const COUNT: usize = 18;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -59,7 +60,15 @@ impl Decree {
         Self::GreatWork,
         Self::WarChronicle,
         Self::RoyalBank,
+        Self::Pension,
     ];
+
+    pub fn drawable() -> Vec<Decree> {
+        Self::ALL
+            .into_iter()
+            .filter(|decree| decree.card().def().faction.is_none())
+            .collect()
+    }
 
     pub fn card(self) -> CardId {
         match self {
@@ -80,6 +89,7 @@ impl Decree {
             Self::GreatWork => CardId::GreatWork,
             Self::WarChronicle => CardId::WarChronicle,
             Self::RoyalBank => CardId::RoyalBank,
+            Self::Pension => CardId::Pension,
         }
     }
 
@@ -247,7 +257,10 @@ pub fn repeal_decrees(mut decrees: ResMut<Decrees>) {
 }
 
 fn enact_decrees(mut played: MessageReader<CardPlayed>, mut decrees: ResMut<Decrees>) {
-    for decree in played.read().filter_map(|play| Decree::of_card(play.card)) {
+    for decree in played
+        .read()
+        .filter_map(|play| Decree::of_card(play.card.id))
+    {
         decrees.enact(decree);
     }
 }
@@ -259,6 +272,7 @@ mod tests {
     use crate::board::squads::SquadMember;
     use crate::board::{Board, squad_for};
     use crate::cards::hand::{Hand, PlayCard};
+    use crate::cards::seals::Landing;
     use crate::cards::{CardCollection, CardKind, CardType, Kingdom, card_price, dealable_cards};
     use crate::core::balance::Balance;
     use crate::core::sim::Sim;
@@ -431,7 +445,11 @@ mod tests {
         sim.world_mut().resource_mut::<Treasury>().gold = 500;
         play_from_hand(&mut sim, &[CardId::Fury, CardId::Fury], 0);
         play_from_hand(&mut sim, &[CardId::Fury], 0);
-        let price = card_price(CardId::Fury, &sim.resource::<Balance>().cards);
+        let price = card_price(
+            CardId::Fury,
+            Landing::Fresh,
+            &sim.resource::<Balance>().cards,
+        );
         assert_eq!(sim.resource::<Treasury>().gold, 500 - 2 * price);
         assert_eq!(decrees(&sim).count(Decree::Fury), 2);
         sim.world_mut()
@@ -458,8 +476,9 @@ mod tests {
             castle_wounded: true,
         };
         let pool = dealable_cards(&kingdom);
-        for decree in Decree::ALL.into_iter() {
-            assert!(pool.contains(&decree.card()), "{decree:?}");
+        for decree in Decree::ALL {
+            let drawable = Decree::drawable().contains(&decree);
+            assert_eq!(pool.contains(&decree.card()), drawable, "{decree:?}");
         }
     }
 
