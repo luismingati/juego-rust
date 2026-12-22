@@ -177,6 +177,7 @@ mod tests {
                 &RunLoadout::default(),
                 0,
                 &sim.resource::<Balance>(),
+                None,
             )
             .into_iter()
             .find(|(other, _)| *other == lot)
