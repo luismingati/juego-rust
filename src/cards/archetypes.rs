@@ -181,10 +181,13 @@ mod tests {
         assert_eq!(
             cards_of(Archetype::Death),
             [
+                CardId::Pyre,
                 CardId::Graveyard,
                 CardId::BloodPact,
                 CardId::ExplosiveDeath,
-                CardId::Martyrs
+                CardId::Martyrs,
+                CardId::RuinSpoils,
+                CardId::Foundations
             ]
         );
         assert_eq!(

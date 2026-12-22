@@ -53,6 +53,9 @@ impl Plugin for SheetViewPlugin {
                 Ok("multipliers") => {
                     app.add_systems(Update, run_multipliers_demo);
                 }
+                Ok("troop-cap") => {
+                    app.add_systems(Update, run_troop_cap_demo);
+                }
                 Ok("growth") => {
                     app.add_systems(Update, run_growth_demo);
                 }
@@ -122,10 +125,6 @@ impl SheetGate<'_> {
     }
 }
 
-pub fn has_sheet(board: &Board, lot: Lot) -> bool {
-    board.content(lot).is_some() || board.terrain(lot).is_some()
-}
-
 fn track_sheet_hover(
     time: Res<Time<Real>>,
     gate: SheetGate,
@@ -133,9 +132,7 @@ fn track_sheet_hover(
     cursor: Cursor,
     mut hover: ResMut<SheetHover>,
 ) {
-    let lot = cursor
-        .lot(&board)
-        .filter(|lot| gate.open() && has_sheet(&board, *lot));
+    let lot = cursor.lot(&board).filter(|_| gate.open());
     let wanted = hover_step(*hover, lot, time.elapsed_secs());
     if *hover != wanted {
         *hover = wanted;
@@ -418,6 +415,31 @@ fn run_multipliers_demo(
     board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));
     decrees.enact(Decree::GreatWork);
     decrees.enact(Decree::Fury);
+    fallback.0 = Some(lot_center(board.size(), DEMO_BUILDING));
+}
+
+const DEMO_SQUAD: u32 = 130;
+
+fn run_troop_cap_demo(
+    mut frame: Local<u32>,
+    mut balance: ResMut<Balance>,
+    mut board: ResMut<Board>,
+    mut fallback: ResMut<FallbackCursor>,
+) {
+    use crate::board::influence::UpgradeKind;
+    use crate::board::{Construction, ConstructionKind, lot_center};
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    balance.board.squad_sizes = [DEMO_SQUAD; 3];
+    board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Archery));
+    board.place(Lot::new(2, 0), Construction::new(ConstructionKind::Lancery));
+    board.place(
+        Lot::new(2, 2),
+        Construction::new(ConstructionKind::Barracks),
+    );
+    board.place_upgrade(Lot::new(1, 0), UpgradeKind::Forge);
     fallback.0 = Some(lot_center(board.size(), DEMO_BUILDING));
 }
 

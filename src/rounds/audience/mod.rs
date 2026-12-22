@@ -194,7 +194,13 @@ fn bring_rares(
         decrees: &decrees,
         castle_wounded: castle_wounded(buildings.iter()),
     };
-    guarantee_rares(&mut hand, &kingdom, balance.effects.hand_rares, &mut rng);
+    guarantee_rares(
+        &mut hand,
+        &kingdom,
+        balance.effects.hand_rares,
+        &balance.cards.seals,
+        &mut rng,
+    );
     effects.use_up(RunEffect::RareHand);
 }
 

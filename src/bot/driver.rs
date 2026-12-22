@@ -20,7 +20,6 @@ use crate::bot::report::{
 use crate::bot::view::PlanningView;
 use crate::buildings::works::{BuyWork, Works};
 use crate::buildings::{Building, BuildingKind};
-use crate::cards::CardId;
 use crate::cards::decree_choice::{ChooseDecree, DECREE_OPTIONS};
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
@@ -303,7 +302,7 @@ impl BotRun {
 
     fn plan(&mut self) {
         self.settle_choices();
-        let dealt: Vec<CardId> = self.hand().cards().map(|card| card.id).collect();
+        let dealt: Vec<Card> = self.hand().cards().collect();
         self.record.offered.extend(dealt);
         for _ in 0..MAX_MOVES_PER_ROUND {
             self.settle_choices();
@@ -402,18 +401,17 @@ impl BotRun {
         };
         self.send(message);
         if self.card_at(source).is_none() {
-            self.record.played.push(card.id);
+            self.record.played.push(card);
         }
     }
 
     fn reroll(&mut self) {
         let kept = self.hand().legendary();
         self.purchase(Purchase::Reroll, RerollHand);
-        let dealt: Vec<CardId> = self
+        let dealt: Vec<Card> = self
             .hand()
             .cards()
             .filter(|card| Some(*card) != kept)
-            .map(|card| card.id)
             .collect();
         self.record.offered.extend(dealt);
     }
@@ -624,6 +622,23 @@ mod tests {
     }
 
     #[test]
+    fn a_run_with_frequent_seals_offers_and_plays_them() {
+        let mut run = BotRun::start_with(config(Policy::Greedy, 5), |balance| {
+            balance.cards.seals.chance = 1.0;
+        });
+        run.safety_round = 4;
+        let record = played_out(run);
+        let sealed = |cards: &[Card]| cards.iter().any(|card| card.seal.is_some());
+        assert!(sealed(&record.offered) && sealed(&record.played));
+        assert!(
+            record
+                .played
+                .iter()
+                .all(|card| record.offered.contains(card))
+        );
+    }
+
+    #[test]
     fn the_same_seed_and_policy_give_the_same_run() {
         let run = config(Policy::Random, 11);
         assert_eq!(play_run(run), play_run(run));
@@ -770,7 +785,7 @@ mod tests {
             Some(CardId::Tower.into())
         );
         assert_eq!(observe(&mut run.sim).reserve, [Some(CardId::Tower.into())]);
-        assert!(!run.record.played.contains(&CardId::Tower));
+        assert!(!run.record.played.contains(&CardId::Tower.into()));
         advance_to(&mut run, RunPhase::Planning);
         let price = card_price(
             CardId::Tower,
@@ -781,7 +796,7 @@ mod tests {
         *run.sim.world_mut().resource_mut::<Hand>() = Hand::default();
         run.advance();
         assert_eq!(run.sim.resource::<Reserve>().card(0), None);
-        assert!(run.record.played.contains(&CardId::Tower));
+        assert!(run.record.played.contains(&CardId::Tower.into()));
     }
 
     #[test]

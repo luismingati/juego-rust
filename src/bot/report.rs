@@ -9,6 +9,7 @@ use crate::bot::policy::Policy;
 use crate::buildings::works::Work;
 use crate::cards::CardId;
 use crate::cards::fusions::Fusion;
+use crate::cards::seals::{Card, Seal};
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::bosses::Boss;
 use crate::units::combat::Health;
@@ -83,8 +84,8 @@ pub struct RunRecord {
     pub victory: Option<u32>,
     pub final_round: u32,
     pub rounds: Vec<RoundRecord>,
-    pub offered: Vec<CardId>,
-    pub played: Vec<CardId>,
+    pub offered: Vec<Card>,
+    pub played: Vec<Card>,
     pub purchases: Vec<Purchase>,
     pub doctrines: Vec<DoctrinePick>,
     pub audiences: Vec<PactAnswer>,
@@ -219,6 +220,15 @@ pub struct PactTally {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SealTally {
+    pub seal: Seal,
+    pub offered: u32,
+    pub played: u32,
+    pub runs: u32,
+    pub victories: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MilestoneTally {
     pub level: u8,
     pub constructions: u32,
@@ -269,6 +279,7 @@ pub struct PolicyReport {
     pub purchases: Vec<PurchaseTally>,
     pub rounds: Vec<RoundAverage>,
     pub cards: Vec<CardRate>,
+    pub seals: Vec<SealTally>,
     pub doctrines: Vec<DoctrineTally>,
     pub pacts: Vec<PactTally>,
     pub fusions: Vec<FusionTally>,
@@ -352,6 +363,7 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
             .collect(),
         rounds: round_averages(runs),
         cards: card_rates(runs),
+        seals: Seal::ALL.map(|seal| seal_tally(seal, runs)).to_vec(),
         doctrines: doctrine_tallies(runs),
         pacts: Pact::ALL.map(|pact| pact_tally(pact, runs)).to_vec(),
         fusions: Fusion::ALL
@@ -468,6 +480,20 @@ fn victories_among<'a>(runs: impl Iterator<Item = &'a RunRecord>) -> (u32, u32) 
     })
 }
 
+fn seal_tally(seal: Seal, runs: &[RunRecord]) -> SealTally {
+    let sealed =
+        |cards: &[Card]| cards.iter().filter(|card| card.seal == Some(seal)).count() as u32;
+    let (played_runs, victories) =
+        victories_among(runs.iter().filter(|run| sealed(&run.played) > 0));
+    SealTally {
+        seal,
+        offered: runs.iter().map(|run| sealed(&run.offered)).sum(),
+        played: runs.iter().map(|run| sealed(&run.played)).sum(),
+        runs: played_runs,
+        victories,
+    }
+}
+
 fn doctrine_tallies(runs: &[RunRecord]) -> Vec<DoctrineTally> {
     let mut tallies: BTreeMap<Doctrine, DoctrineTally> = BTreeMap::new();
     let mut tally_of = |doctrine: Doctrine, picked: bool| {
@@ -520,7 +546,7 @@ fn pact_tally(pact: Pact, runs: &[RunRecord]) -> PactTally {
 }
 
 fn fusion_tally(fusion: Fusion, runs: &[RunRecord]) -> FusionTally {
-    let card = fusion.card();
+    let card = Card::from(fusion.card());
     let (played, victories) = victories_among(runs.iter().filter(|run| run.played.contains(&card)));
     FusionTally {
         fusion,
@@ -608,10 +634,10 @@ fn card_rates(runs: &[RunRecord]) -> Vec<CardRate> {
     let mut rates: BTreeMap<CardId, CardRate> = BTreeMap::new();
     for run in runs {
         for card in &run.offered {
-            rate_of(&mut rates, *card).offered += 1;
+            rate_of(&mut rates, card.id).offered += 1;
         }
         for card in &run.played {
-            rate_of(&mut rates, *card).played += 1;
+            rate_of(&mut rates, card.id).played += 1;
         }
     }
     rates.into_values().collect()
@@ -849,6 +875,24 @@ fn render_pacts(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn render_seals(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nSelos (jogada/oferecida, taxa de escolha, runs que jogaram, vitórias dessas runs):"
+    );
+    for tally in &report.seals {
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>12} {:>5.1}% {:>5} {:>5.1}%",
+            tally.seal.name(),
+            format!("{}/{}", tally.played, tally.offered),
+            ratio(tally.played, tally.offered) * 100.0,
+            tally.runs,
+            ratio(tally.victories, tally.runs) * 100.0
+        );
+    }
+}
+
 fn render_fusions(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(
         text,
@@ -926,6 +970,7 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
     render_doctrines(text, report);
     render_pacts(text, report);
     render_fusions(text, report);
+    render_seals(text, report);
     render_plans(text, report);
     render_expansions(text, report);
     let _ = writeln!(
@@ -998,6 +1043,37 @@ mod tests {
         }
     }
 
+    fn plain(cards: &[CardId]) -> Vec<Card> {
+        cards.iter().map(|card| Card::from(*card)).collect()
+    }
+
+    #[test]
+    fn every_seal_has_a_line_with_its_picks_and_wins() {
+        let golden = Card::sealed(CardId::Tower, Seal::Golden);
+        let mut runs = sample();
+        runs[0].offered.extend([golden, golden]);
+        runs[0].played.push(golden);
+        runs[1].offered.push(golden);
+        runs[1].played.push(golden);
+        let report = aggregate(Policy::Greedy, &runs);
+        assert_eq!(report.seals.len(), Seal::ALL.len());
+        let tally = report.seals.iter().find(|tally| tally.seal == Seal::Golden);
+        assert_eq!(
+            tally,
+            Some(&SealTally {
+                seal: Seal::Golden,
+                offered: 3,
+                played: 2,
+                runs: 2,
+                victories: 1,
+            })
+        );
+        let text = render("teste", &[report]);
+        for seal in Seal::ALL {
+            assert!(text.contains(seal.name()));
+        }
+    }
+
     #[test]
     fn the_comparison_shows_both_rates_and_the_difference_in_points() {
         let forced = aggregate(Policy::Greedy, &sample()[1..]);
@@ -1022,11 +1098,11 @@ mod tests {
             vec![round(1, 200.0, 10), round(2, 100.0, 30)],
         );
         winner.victory = Some(1);
-        winner.offered = vec![CardId::Barracks, CardId::Tower, CardId::Barracks];
-        winner.played = vec![CardId::Barracks];
+        winner.offered = plain(&[CardId::Barracks, CardId::Tower, CardId::Barracks]);
+        winner.played = plain(&[CardId::Barracks]);
         let mut loser = run(RunEnding::Fallen, vec![round(1, 100.0, 20)]);
-        loser.offered = vec![CardId::Barracks, CardId::Forge];
-        loser.played = vec![CardId::Barracks, CardId::Forge];
+        loser.offered = plain(&[CardId::Barracks, CardId::Forge]);
+        loser.played = plain(&[CardId::Barracks, CardId::Forge]);
         let late = run(RunEnding::Fallen, vec![round(1, 0.0, 0), round(2, 50.0, 0)]);
         let mut stuck = run(RunEnding::Stalled, Vec::new());
         stuck.seed = 9;
@@ -1122,7 +1198,7 @@ mod tests {
 
     #[test]
     fn each_fusion_counts_a_run_once_when_it_arrives_and_when_it_is_played() {
-        let legion = CardId::MartyrLegion;
+        let legion = Card::from(CardId::MartyrLegion);
         let mut runs = sample();
         runs[0].offered = vec![legion, legion];
         runs[0].played = vec![legion];

@@ -294,7 +294,7 @@ pub(crate) fn replace_power(
     if allowed.is_err() {
         return false;
     }
-    cards.collection.replace_power(discard, card.id);
+    cards.collection.replace_power(discard, card);
     treasury.gold -= card_price(card, Landing::Fresh, balance);
     true
 }

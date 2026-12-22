@@ -715,7 +715,7 @@ mod tests {
         balance.limits.max_allied_troops = 10;
         let fielded: u32 = fielded_squads(&board, &decrees, &loadout, 0, &balance)
             .into_iter()
-            .map(|(_, squad)| squad.size)
+            .map(|fielded| fielded.squad.size)
             .sum();
         assert_eq!(fielded, 10);
     }

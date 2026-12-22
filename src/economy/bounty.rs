@@ -40,6 +40,8 @@ pub struct RoundGold {
     pub from_kills: u32,
     pub interest: u32,
     pub reward: u32,
+    pub golden: u32,
+    pub leased: u32,
     pub pension: u32,
     pub interest_capped: bool,
 }
@@ -55,6 +57,7 @@ impl RoundGold {
             self.market,
             self.interest,
             self.reward,
+            self.golden,
             self.pension,
         ]
         .into_iter()

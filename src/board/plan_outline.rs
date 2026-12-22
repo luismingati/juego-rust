@@ -344,7 +344,7 @@ fn choose_plan_outlines(
     {
         foreseen_outlines(changes, |plan| sight.plan_hint(plan, &board))
     } else {
-        let inspected = panel.construction().or(sheet_lot(*hover, now));
+        let inspected = panel.lot().or(sheet_lot(*hover, now));
         let guide_open = *panel == OpenPanel::Plans;
         standing_outlines(&board, guide_open, inspected, fresh.shown(now))
     };

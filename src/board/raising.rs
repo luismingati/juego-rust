@@ -176,6 +176,7 @@ fn raise_constructions(
         if let Ok(price) = price {
             treasury.gold -= price;
             reached.write_batch(raise_on_board(&mut board, lot, 1, &mut rng));
+            board.pay(lot, price);
         }
     }
 }

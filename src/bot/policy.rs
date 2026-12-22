@@ -12,7 +12,8 @@ use crate::cards::decrees::Decree;
 use crate::cards::reserve::CardSource;
 use crate::cards::seals::{Card, Landing};
 use crate::cards::{
-    CardId, CardKind, Construct, Refusal, card_def, card_price, validate_play, validate_replacement,
+    CardId, CardKind, Construct, Refusal, card_def, card_price, landing, validate_play,
+    validate_replacement,
 };
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
@@ -166,6 +167,9 @@ fn source_moves(
     let Some(card) = source_card(source, view) else {
         return Vec::new();
     };
+    if card.id == CardId::Pyre {
+        return Vec::new();
+    }
     let kingdom = view.kingdom();
     let fits = |lot| validate_play(card, lot, budget, &kingdom, cards);
     if card_def(card.id).needs_lot() {
@@ -213,22 +217,31 @@ fn greedy_move(view: &PlanningView, budget: u32, balance: &Balance) -> Move {
 }
 
 fn card_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Option<Move> {
-    let mut best: Option<((bool, u32), Vec<Move>)> = None;
+    let mut best: Option<((bool, u32), Move)> = None;
     for source in sources(view) {
         let Some(card) = source_card(source, view) else {
             continue;
         };
         let moves = source_moves(view, source, budget, cards);
-        let rank = (
-            trains_troops(card.id),
-            card_price(card, Landing::Fresh, cards),
-        );
-        let better = best.as_ref().is_none_or(|(top, _)| rank > *top);
-        if !moves.is_empty() && better {
-            best = Some((rank, moves));
+        if moves.is_empty() {
+            continue;
+        }
+        let step = best_placed(view, &moves);
+        let rank = (trains_troops(card.id), move_price(view, card, step, cards));
+        if best.is_none_or(|(top, _)| rank > top) {
+            best = Some((rank, step));
         }
     }
-    best.map(|(_, moves)| best_placed(view, &moves))
+    best.map(|(_, step)| step)
+}
+
+fn move_price(view: &PlanningView, card: Card, step: Move, cards: &CardBalance) -> u32 {
+    let lot = match step {
+        Move::Play { lot, .. } => lot,
+        _ => None,
+    };
+    let landing = landing(card.id, lot, &view.board, &view.powers);
+    card_price(card, landing, cards)
 }
 
 fn raise_move(view: &PlanningView, budget: u32, balance: &Balance) -> Option<Move> {
@@ -302,6 +315,7 @@ fn stash_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Option<M
     for slot in 0..view.hand.len() {
         let Some(price) = view
             .card(slot)
+            .filter(|card| card.id != CardId::Pyre)
             .map(|card| card_price(card, Landing::Fresh, cards))
         else {
             continue;
@@ -387,6 +401,7 @@ mod tests {
     use crate::board::{Board, Construction, ConstructionKind};
     use crate::buildings::works::Works;
     use crate::cards::decrees::Decrees;
+    use crate::cards::seals::Seal;
     use crate::cards::{CardCollection, CardId, card_price};
     use crate::units::combat::Health;
 
@@ -518,6 +533,35 @@ mod tests {
             played(Policy::Greedy, &view(monastery - 1, &hand)),
             Some(CardId::Barracks)
         );
+    }
+
+    #[test]
+    fn a_seal_discount_only_counts_where_the_seal_passes() {
+        let prices = cards();
+        let ephemeral = Card::sealed(CardId::Tower, Seal::Ephemeral);
+        let discounted = card_price(ephemeral, Landing::Fresh, &prices);
+        assert!(discounted < card_price(CardId::Tower, Landing::Fresh, &prices));
+        let mut state = view(discounted, &[CardId::Tower]);
+        let ranked = Lot::new(0, 0);
+        state.board = Board::starting();
+        state
+            .board
+            .place(ranked, Construction::new(ConstructionKind::Tower));
+        state.hand = vec![Some(ephemeral)];
+        let moves = slot_moves(&state, 0, state.gold, &prices);
+        assert!(!moves.is_empty());
+        assert!(moves.iter().all(|step| !matches!(
+            step,
+            Move::Play { lot: Some(lot), .. } if *lot == ranked
+        )));
+    }
+
+    #[test]
+    fn the_bot_neither_plays_nor_stashes_the_pyre() {
+        let state = view(1_000, &[CardId::Pyre]);
+        assert!(slot_moves(&state, 0, state.gold, &cards()).is_empty());
+        let poor = view(0, &[CardId::Pyre]);
+        assert_eq!(stash_move(&poor, 0, &cards()), None);
     }
 
     #[test]
