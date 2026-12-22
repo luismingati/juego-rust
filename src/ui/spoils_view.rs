@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::Board;
+use crate::board::scorched::{ScorchedEarth, scorch_the_strongest};
 use crate::board::view::level_label;
 use crate::buildings::works::{Work, Works};
 use crate::buildings::{Building, BuildingKind};
@@ -36,7 +37,10 @@ impl Plugin for SpoilsViewPlugin {
             .add_observer(press_faction_card)
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                show_spoils.after(begin_spoils).after(offer_factions),
+                show_spoils
+                    .after(begin_spoils)
+                    .after(offer_factions)
+                    .after(scorch_the_strongest),
             )
             .add_systems(OnExit(RunPhase::Spoils), hide_spoils)
             .add_systems(
@@ -199,6 +203,7 @@ struct SpoilsData<'w> {
     board: Res<'w, Board>,
     report: Res<'w, BattleReport>,
     works: Res<'w, Works>,
+    scorched: Res<'w, ScorchedEarth>,
     choice: Res<'w, EnemyChoice>,
     permanent: Res<'w, PermanentTraits>,
 }
@@ -210,12 +215,15 @@ fn show_spoils(
     data: SpoilsData,
 ) {
     let lines = spoils_lines(&data.gold, !data.loadout.rule().without_interest());
-    let leak = leak_line(data.round.last_leak);
-    let rows: Vec<[String; 3]> =
-        report_lines(&data.board, &data.report, data.works.has(Work::Keep))
-            .iter()
-            .map(report_row)
-            .collect();
+    let losses: Vec<String> = leak_line(data.round.last_leak)
+        .into_iter()
+        .chain(data.scorched.0.map(|scorched| scorched.line()))
+        .collect();
+    let fought = data.scorched.board_in_battle(&data.board);
+    let rows: Vec<[String; 3]> = report_lines(&fought, &data.report, data.works.has(Work::Keep))
+        .iter()
+        .map(report_row)
+        .collect();
     let next_round = data.round.round + 1;
     let waves = data
         .loadout
@@ -283,7 +291,7 @@ fn show_spoils(
                             ..default()
                         })
                         .with_children(|columns| {
-                            spawn_gold_column(columns, &lines, leak.as_deref());
+                            spawn_gold_column(columns, &lines, &losses);
                             spawn_report_column(columns, &rows);
                         });
                     panel.spawn(text(
@@ -319,7 +327,7 @@ fn show_spoils(
 fn spawn_gold_column(
     parent: &mut ChildSpawnerCommands,
     lines: &[(&'static str, String)],
-    leak: Option<&str>,
+    losses: &[String],
 ) {
     parent
         .spawn(Node {
@@ -342,8 +350,8 @@ fn spawn_gold_column(
                         row.spawn(text(value.clone(), LINE_SIZE, VALUE_INK));
                     });
             }
-            if let Some(leak) = leak {
-                column.spawn(text(leak, 15.0, ALERT_INK));
+            for loss in losses {
+                column.spawn(text(loss.clone(), 15.0, ALERT_INK));
             }
         });
 }

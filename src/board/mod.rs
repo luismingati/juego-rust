@@ -35,6 +35,7 @@ pub mod path_tree;
 pub mod raising;
 pub mod refinement_view;
 pub mod refinements;
+pub mod scorched;
 pub mod seniority;
 pub mod sheet;
 pub mod sheet_view;
@@ -61,6 +62,7 @@ impl Plugin for BoardPlugin {
             influence::InfluencePlugin,
             levels::LevelsPlugin,
             raising::RaisingPlugin,
+            scorched::ScorchedPlugin,
             refinements::RefinementsPlugin,
             specializations::SpecializationsPlugin,
             doctrines::DoctrinesPlugin,

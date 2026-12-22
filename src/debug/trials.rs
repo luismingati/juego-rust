@@ -1,6 +1,9 @@
 use bevy::prelude::*;
 
 use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::hand::Hand;
+use crate::cards::run_rules::CardTally;
+use crate::economy::Treasury;
 use crate::meta::council::{ChooseCouncilTab, CouncilTab};
 use crate::meta::crests::MAX_CREST;
 use crate::meta::house_rules::{ChooseRuleVariant, RuleVariant};
@@ -14,6 +17,7 @@ use crate::meta::victory_news::VictoryNews;
 
 use super::{COMBAT_DEMO_FRAME, ScreenshotPlan, chronicles_demo_profile};
 
+const CARDS_DEMO_GOLD: u32 = 90;
 const UNLOCK_DEMO_DECREES: usize = 10;
 const UNLOCK_DEMO_NEWS: VictoryNews = VictoryNews {
     milestone: Some((Lineage::Iron, MasteryMilestone::AlternativeRule)),
@@ -36,6 +40,12 @@ pub fn prepare_trial_demo(app: &mut App) {
     match demo_name().as_deref() {
         Some("trial-weight") => {
             app.insert_resource(facing(Trial::GoldWeight));
+        }
+        Some("trial-scorched") => {
+            app.insert_resource(facing(Trial::ScorchedEarth));
+        }
+        Some("trial-cards") => {
+            app.insert_resource(facing(Trial::SingleHand));
         }
         Some("mastery-unlock") => {
             app.insert_resource(facing(Trial::GlassRealm))
@@ -95,6 +105,21 @@ pub fn run_council_demo(
             tabs.write(ChooseCouncilTab(CouncilTab::Trials));
         }
         _ => {}
+    }
+}
+
+pub fn run_trial_cards_demo(
+    plan: Res<ScreenshotPlan>,
+    mut hand: ResMut<Hand>,
+    mut treasury: ResMut<Treasury>,
+    mut tally: ResMut<CardTally>,
+    mut decrees: ResMut<Decrees>,
+) {
+    if plan.frame == COMBAT_DEMO_FRAME && demo_name().as_deref() == Some("trial-cards") {
+        *hand = Hand::dealt(Lineage::ALL.map(Lineage::exclusive_card).to_vec());
+        *decrees = Decrees::with(&[Decree::Allowance, Decree::Allowance]);
+        treasury.gold = CARDS_DEMO_GOLD;
+        tally.count();
     }
 }
 
