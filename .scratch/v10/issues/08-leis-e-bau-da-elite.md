@@ -1,7 +1,7 @@
 # Leis de elite e Baú da elite
 
 Type: grilling
-Status: open
+Status: claimed
 Blocked by: —
 
 ## Question
