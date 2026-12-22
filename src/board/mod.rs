@@ -8,7 +8,9 @@ use crate::board::plans::{PlanBalance, PlanKind, PlanLevels};
 use crate::board::refinements::{
     RefinementBalance, RefinementSlot, construction_boost, housing_troops, refinement_troops,
 };
-use crate::board::terrain::{Terrain, TerrainBalance, Terrains, roll_terrains, terrain_troops};
+use crate::board::terrain::{
+    Terrain, TerrainBalance, Terrains, VeinDust, roll_terrains, terrain_troops, vein_income,
+};
 use crate::buildings::tower::TowerGun;
 use crate::cards::fusions::Fusion;
 use crate::core::rng::GameRng;
@@ -53,6 +55,7 @@ pub struct BoardPlugin;
 impl Plugin for BoardPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Board>()
+            .init_resource::<VeinDust>()
             .add_systems(RunSetup, set_starting_board)
             .add_systems(
                 FixedUpdate,
@@ -473,15 +476,20 @@ pub fn cross(board: &Board, lot: Lot) -> impl Iterator<Item = Lot> + '_ {
     })
 }
 
+fn income_of_market(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<u32> {
+    let market = board
+        .construction(lot)
+        .filter(|construction| construction.kind == ConstructionKind::Market)?;
+    let level = fighting_level(board, lot, &balance.plans)?;
+    let income = u32::from(level) * balance.market_income
+        + refinements::refinement_income(market, &balance.refinements);
+    Some(vein_income(board, lot, income, &balance.terrains))
+}
+
 pub fn market_income(board: &Board, balance: &BoardBalance) -> u32 {
     board
-        .constructions()
-        .filter(|(_, c)| c.kind == ConstructionKind::Market)
-        .filter_map(|(lot, c)| Some((c, fighting_level(board, lot, &balance.plans)?)))
-        .map(|(c, level)| {
-            u32::from(level) * balance.market_income
-                + refinements::refinement_income(c, &balance.refinements)
-        })
+        .lots()
+        .filter_map(|lot| income_of_market(board, lot, balance))
         .sum()
 }
 

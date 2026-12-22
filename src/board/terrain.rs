@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 
-use crate::board::{Board, Lot, STARTING_SIZE, expanded_size};
+use crate::board::influence::UpgradeBoost;
+use crate::board::{Board, ConstructionKind, Lot, STARTING_SIZE, expanded_size};
 use crate::core::rng::GameRng;
 use crate::core::text::percent;
 
@@ -92,8 +93,68 @@ pub fn next_terrains(board: &Board) -> Vec<(Lot, Terrain)> {
         .collect()
 }
 
+pub fn serves(terrain: Terrain, kind: ConstructionKind) -> bool {
+    match terrain {
+        Terrain::Grove => matches!(kind, ConstructionKind::Archery | ConstructionKind::Tower),
+        Terrain::GoldVein => kind != ConstructionKind::House,
+        Terrain::Pasture => kind.troop().is_some(),
+    }
+}
+
+pub fn served_by(board: &Board, lot: Lot) -> Option<Terrain> {
+    let kind = board.construction(lot)?.kind;
+    board.terrain(lot).filter(|terrain| serves(*terrain, kind))
+}
+
+pub fn terrain_boost(board: &Board, lot: Lot, balance: &TerrainBalance) -> UpgradeBoost {
+    let range = match served_by(board, lot) {
+        Some(Terrain::Grove) => balance.grove_range,
+        _ => 0.0,
+    };
+    UpgradeBoost {
+        range,
+        ..UpgradeBoost::default()
+    }
+}
+
+pub fn vein_income(board: &Board, lot: Lot, income: u32, balance: &TerrainBalance) -> u32 {
+    match served_by(board, lot) {
+        Some(Terrain::GoldVein) => (income as f32 * (1.0 + balance.vein_gold)).round() as u32,
+        _ => income,
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VeinYield {
+    pub gold: u32,
+    pub dust: u32,
+}
+
+pub fn vein_yield(amount: u32, dust: u32, balance: &TerrainBalance) -> VeinYield {
+    let hundredths = u64::from(amount) * u64::from(percent(balance.vein_gold)) + u64::from(dust);
+    VeinYield {
+        gold: u32::try_from(hundredths / 100).unwrap_or(u32::MAX),
+        dust: (hundredths % 100) as u32,
+    }
+}
+
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct VeinDust(BTreeMap<Lot, u32>);
+
+impl VeinDust {
+    pub fn mined(&mut self, board: &Board, lot: Lot, amount: u32, balance: &TerrainBalance) -> u32 {
+        if served_by(board, lot) != Some(Terrain::GoldVein) {
+            return 0;
+        }
+        let dust = self.0.entry(lot).or_default();
+        let mined = vein_yield(amount, *dust, balance);
+        *dust = mined.dust;
+        mined.gold
+    }
+}
+
 pub fn terrain_troops(board: &Board, lot: Lot, balance: &TerrainBalance) -> u32 {
-    match board.terrain(lot) {
+    match served_by(board, lot) {
         Some(Terrain::Pasture) => balance.pasture_troops,
         _ => 0,
     }
@@ -297,5 +358,171 @@ mod tests {
             seen.push(known(&sim));
         }
         assert!(seen.iter().any(|terrains| *terrains != seen[0]));
+    }
+
+    #[test]
+    fn the_vein_keeps_the_fraction_for_the_next_kills() {
+        let balance = TerrainBalance::default();
+        assert_eq!(vein_yield(1, 0, &balance), VeinYield { gold: 0, dust: 50 });
+        assert_eq!(vein_yield(1, 50, &balance), VeinYield { gold: 1, dust: 0 });
+        assert_eq!(vein_yield(7, 50, &balance), VeinYield { gold: 4, dust: 0 });
+        let mut dust = 0;
+        let paid: u32 = (0..9)
+            .map(|_| {
+                let mined = vein_yield(1, dust, &balance);
+                dust = mined.dust;
+                1 + mined.gold
+            })
+            .sum();
+        assert_eq!((paid, dust), (13, 50));
+    }
+
+    fn at_the_edge(terrain: Terrain, kind: ConstructionKind) -> Board {
+        let lot = Lot::new(3, 1);
+        let mut board = Board::new(MAX_SIZE);
+        board.set_terrains(Terrains::from([(lot, terrain)]));
+        board.place(lot, Construction::new(kind));
+        board
+    }
+
+    #[test]
+    fn the_market_on_a_vein_rounds_half_up() {
+        let balance = Balance::default().board;
+        let market = at_the_edge(Terrain::GoldVein, ConstructionKind::Market);
+        assert_eq!(crate::board::market_income(&market, &balance), 23);
+        let moved = {
+            let mut board = market.clone();
+            board.swap(Lot::new(3, 1), Lot::new(0, 0));
+            board
+        };
+        assert_eq!(crate::board::market_income(&moved, &balance), 15);
+    }
+
+    #[test]
+    fn the_grove_only_stretches_archers_and_towers() {
+        let balance = TerrainBalance::default();
+        for kind in ConstructionKind::ALL {
+            let shoots = matches!(kind, ConstructionKind::Archery | ConstructionKind::Tower);
+            let boost = terrain_boost(&at_the_edge(Terrain::Grove, kind), Lot::new(3, 1), &balance);
+            assert_eq!(boost.range > 0.0, shoots, "{kind:?}");
+        }
+    }
+
+    mod battle {
+        use super::*;
+        use crate::board::doctrine_drill::{idle_foe, lost, still, sturdy, wave_foe};
+        use crate::board::influence::UpgradeBoost;
+        use crate::board::squads::SquadMember;
+        use crate::board::{BoardBuilding, lot_center};
+        use crate::core::grid::world_to_tile;
+        use crate::rounds::traits::{WaveTrait, WaveTraits};
+        use crate::rounds::waves::EnemySpec;
+        use crate::units::UnitKind;
+        use crate::units::combat::{Health, LastAttacker};
+        use crate::world::map::TILE;
+
+        const LOT: Lot = Lot::new(3, 1);
+
+        fn field(terrain: Option<Terrain>, kind: ConstructionKind) -> Sim {
+            let mut sim = Sim::with_balance(|balance| {
+                still(balance);
+                balance.detection_radius = 0.0;
+                balance.waves.gold_per_point = 0.0;
+            });
+            let mut board = Board::new(MAX_SIZE);
+            if let Some(terrain) = terrain {
+                board.set_terrains(Terrains::from([(LOT, terrain)]));
+            }
+            board.place(LOT, Construction::new(kind));
+            sim.world_mut().insert_resource(board);
+            sim.step();
+            sim
+        }
+
+        fn far_tower_hits(terrain: Option<Terrain>) -> bool {
+            let mut sim = field(terrain, ConstructionKind::Tower);
+            let reach = sim.resource::<Balance>().tower_attack.range / TILE;
+            let tower = world_to_tile(lot_center(MAX_SIZE, LOT));
+            let foe = idle_foe(
+                &mut sim,
+                UnitKind::Warrior,
+                tower + IVec2::new(reach as i32 + 1, 0),
+            );
+            sturdy(&mut sim, foe);
+            sim.run_until(4.0, |sim| lost(sim, foe) > 0.0)
+        }
+
+        #[test]
+        fn a_tower_in_the_grove_reaches_farther() {
+            assert!(!far_tower_hits(None));
+            assert!(far_tower_hits(Some(Terrain::Grove)));
+        }
+
+        fn far_archer_hits(terrain: Option<Terrain>) -> bool {
+            let mut sim = field(terrain, ConstructionKind::Archery);
+            let balance = sim.resource::<Balance>();
+            let board = sim.resource::<Board>();
+            let boost = squad_for(&board, LOT, &balance.board).map(|squad| squad.boost);
+            let from = IVec2::new(16, 10);
+            let archer = sim.spawn_player(UnitKind::Archer, from);
+            sim.world_mut()
+                .entity_mut(archer)
+                .insert((SquadMember { lot: LOT }, boost.unwrap_or_default()));
+            let reach = (balance.archer_combat.range / TILE).ceil() as i32;
+            let foe = idle_foe(&mut sim, UnitKind::Warrior, from + IVec2::new(reach, 0));
+            sturdy(&mut sim, foe);
+            sim.run_until(4.0, |sim| lost(sim, foe) > 0.0)
+        }
+
+        #[test]
+        fn an_archer_from_the_grove_reaches_farther() {
+            assert!(!far_archer_hits(None));
+            assert!(far_archer_hits(Some(Terrain::Grove)));
+        }
+
+        fn gold_of_kills(sim: &mut Sim, kills: u32, traits: Option<WaveTrait>) -> u32 {
+            let killer = sim
+                .world_mut()
+                .query_filtered::<Entity, With<BoardBuilding>>()
+                .iter(sim.world())
+                .next()
+                .expect("tower");
+            let before = sim.resource::<Treasury>().gold;
+            for _ in 0..kills {
+                let spec = EnemySpec::regular(UnitKind::Warrior);
+                let foe = wave_foe(sim, spec, IVec2::new(22, 4));
+                sim.world_mut().entity_mut(foe).insert(LastAttacker(killer));
+                if let Some(wave_trait) = traits {
+                    sim.world_mut()
+                        .entity_mut(foe)
+                        .insert(WaveTraits::one(wave_trait));
+                }
+                sim.edit::<Health>(foe, |health| health.current = 0.0);
+                sim.step();
+            }
+            sim.resource::<Treasury>().gold - before
+        }
+
+        #[test]
+        fn two_kills_of_one_gold_pay_three_on_a_vein() {
+            let mut plain = field(None, ConstructionKind::Tower);
+            assert_eq!(gold_of_kills(&mut plain, 2, None), 2);
+            let mut sim = field(Some(Terrain::GoldVein), ConstructionKind::Tower);
+            assert_eq!(gold_of_kills(&mut sim, 2, None), 3);
+            assert_eq!(gold_of_kills(&mut sim, 4, Some(WaveTrait::Miserly)), 0);
+        }
+
+        #[test]
+        fn the_boost_of_the_grove_leaves_with_the_tower() {
+            let mut sim = field(Some(Terrain::Grove), ConstructionKind::Tower);
+            sim.step();
+            assert_eq!(sim.count::<UpgradeBoost>(), 1);
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .swap(LOT, Lot::new(0, 0));
+            sim.step();
+            sim.step();
+            assert_eq!(sim.count::<UpgradeBoost>(), 0);
+        }
     }
 }

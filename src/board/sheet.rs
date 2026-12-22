@@ -11,7 +11,7 @@ use crate::board::refinements::{
     Refinement, RefinementBalance, amplified_construction_boost, house_area, houses_affecting,
 };
 use crate::board::squads::fielded_squads;
-use crate::board::terrain::{Terrain, TerrainBalance, terrain_text};
+use crate::board::terrain::{Terrain, TerrainBalance, served_by, terrain_text};
 use crate::board::{Board, BoardBalance, ConstructionKind, Lot, PlacedUpgrade};
 use crate::cards::decrees::{
     Decree, DecreeBalance, Decrees, aegis_cap, blood_pact_factor, explosion_damage,
@@ -181,6 +181,8 @@ pub enum SheetAttribute {
     Regen,
     Revives,
     Bounty,
+    KillGold,
+    Income,
     KillCount,
     ArrowDamage,
     Healing,
@@ -221,6 +223,8 @@ impl SheetAttribute {
             Self::Regen => "Regeneração",
             Self::Revives => "Retornos",
             Self::Bounty => "Ouro por abate",
+            Self::KillGold => "Ouro dos abates",
+            Self::Income => "Renda",
             Self::KillCount => "Abates",
             Self::ArrowDamage => "Dano de flechas",
             Self::Healing => "Cura",
@@ -250,6 +254,8 @@ impl SheetAttribute {
             | Self::Speed
             | Self::Cadence
             | Self::Range
+            | Self::KillGold
+            | Self::Income
             | Self::Healing
             | Self::LeaderHealth
             | Self::WoundedDamage
@@ -475,9 +481,26 @@ fn add_housing(list: &mut EffectList, board: &Board, lot: Lot) {
     }
 }
 
-fn add_pasture(list: &mut EffectList, board: &Board, lot: Lot) {
-    if board.terrain(lot) == Some(Terrain::Pasture) {
-        list.add(SheetAttribute::Troops, Terrain::Pasture.name(), None);
+fn terrain_attribute(terrain: Terrain, kind: ConstructionKind) -> SheetAttribute {
+    match terrain {
+        Terrain::Grove => SheetAttribute::Range,
+        Terrain::GoldVein if kind == ConstructionKind::Market => SheetAttribute::Income,
+        Terrain::GoldVein => SheetAttribute::KillGold,
+        Terrain::Pasture => SheetAttribute::Troops,
+    }
+}
+
+fn add_terrain(
+    list: &mut EffectList,
+    board: &Board,
+    lot: Lot,
+    kind: ConstructionKind,
+    balance: &TerrainBalance,
+) {
+    if let Some(terrain) = served_by(board, lot) {
+        list.add(terrain_attribute(terrain, kind), terrain.name(), None);
+        list.set_total(SheetAttribute::KillGold, balance.vein_gold);
+        list.set_total(SheetAttribute::Income, balance.vein_gold);
     }
 }
 
@@ -853,7 +876,6 @@ pub fn battle_building_sheet(
     if let Some(troop) = construction.kind.troop() {
         let vaults = upgrade_boost(board, lot, &balance.board).vaults;
         add_housing(&mut list, board, lot);
-        add_pasture(&mut list, board, lot);
         add_decrees(&mut list, decrees, troop);
         add_hoard(&mut list, decrees, vaults, gold, balance);
         add_relics(&mut list, loadout, balance);
@@ -877,6 +899,13 @@ pub fn battle_building_sheet(
         &balance.board.plans,
     );
     add_plans(&mut list, board, lot, construction.kind);
+    add_terrain(
+        &mut list,
+        board,
+        lot,
+        construction.kind,
+        &balance.board.terrains,
+    );
     add_great_work(&mut list, board, decrees, lot, construction.kind);
     add_refinement(&mut list, construction.refinement.chosen());
     add_tower_doctrine(&mut list, construction.doctrine, tally.heat);
@@ -2629,5 +2658,29 @@ mod tests {
             lines_at(&board, Lot::new(1, 1))[0],
             "Forja · Cruz · +25% de dano · conta 2 vezes (Pátio)"
         );
+    }
+
+    #[test]
+    fn only_the_building_that_uses_the_terrain_shows_its_bonus() {
+        let lines = |terrain, kind| {
+            let mut board = Board::new(UVec2::new(5, 5));
+            let lot = Lot::new(3, 3);
+            board.set_terrains([(lot, terrain)].into());
+            board.place(lot, Construction::new(kind));
+            sheet_under(&board, &[], lot).effect_lines()
+        };
+        use ConstructionKind::{Archery, Barracks, Market, Tower};
+        for kind in [Archery, Tower] {
+            assert_eq!(lines(Terrain::Grove, kind), vec!["Alcance +20% Bosque"]);
+        }
+        assert!(lines(Terrain::Grove, Barracks).is_empty());
+        let vein = Terrain::GoldVein;
+        assert_eq!(
+            lines(vein, Barracks),
+            vec!["Ouro dos abates +50% Veio de ouro"]
+        );
+        assert_eq!(lines(vein, Market), vec!["Renda +50% Veio de ouro"]);
+        assert!(lines(vein, ConstructionKind::House).is_empty());
+        assert!(lines(Terrain::Pasture, Tower).is_empty());
     }
 }

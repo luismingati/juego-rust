@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::board::influence::{AreaShape, UpgradeBoost, area_lots, upgrade_boost};
 use crate::board::levels::fighting_level;
 use crate::board::plans::plan_boost;
+use crate::board::terrain::terrain_boost;
 use crate::board::tower_doctrines::lookout_boost;
 use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot, raised};
 use crate::core::rng::GameRng;
@@ -341,6 +342,7 @@ pub fn amplified_construction_boost(
             .plus(refinement_boost(construction, &balance.refinements))
             .plus(housing)
             .plus(plan_boost(board, lot, &balance.plans))
+            .plus(terrain_boost(board, lot, &balance.terrains))
             .plus(lookout_boost(construction, &balance.doctrines.tower))
     })
 }

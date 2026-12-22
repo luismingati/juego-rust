@@ -719,8 +719,10 @@ mod tests {
             assert!((tower_damage(&mut sim) - 1.4 * plain).abs() < 1e-3);
             battle(&mut sim);
             let (_, _, health) = fielded(&mut sim, Lot::new(0, 0))[0];
-            let base = sim.resource::<Balance>().warrior_combat.max_health;
-            assert!((health.max - 1.4 * base).abs() < 1e-2);
+            let balance = sim.resource::<Balance>();
+            let bonus = 1.4 + balance.lineages.iron_melee_health;
+            let base = balance.warrior_combat.max_health;
+            assert!((health.max - bonus * base).abs() < 1e-2);
         }
 
         #[test]
