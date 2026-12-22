@@ -641,7 +641,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Vira-casaca**: o convertido volta com metade da vida máxima e o mesmo dano, com a Força extra da Onda, mas sem Traços nem Papel. Luta como tropa comum até morrer ou a Batalha acabar.
   - A conversão vem depois do abate, que vale normal, com ouro e reações. O Chefe não é convertido; os Reforços podem ser.
   - O convertido é do Esquadrão que o converteu: os abates dele contam para esse Esquadrão, inclusive para a próxima conversão. A contagem zera a cada Batalha.
-  - Conta como tropa no teto de tropas vivas, no Pacto de sangue, na Morte explosiva e na Pensão. Com o teto cheio, a conversão se perde. Não recebe Melhorias, não volta pelo Cemitério nem pela Legião e não entra na Mesma lâmina.
+  - Conta como tropa no Pacto de sangue, na Morte explosiva e na Pensão, e tem vagas próprias (ver "Teto de tropas vivas"). Não recebe Melhorias, não volta pelo Cemitério nem pela Legião e não entra na Mesma lâmina.
 - **Milícia**: vale enquanto a construção está no nível 1; ao subir, perde o bônus. Só é oferecida com uma construção de tropa no nível 1.
 - **Décimo golpe**: a contagem é do Esquadrão inteiro e zera a cada Batalha. Cada golpe ou disparo conta um ataque, mesmo com vários alvos, e a rajada da Chuva eterna conta um só. Monges e Torres ficam de fora. Vale para a Façanha de maior golpe.
 - **Pensão**: a tropa que volta e morre de novo conta outra vez; a que morre de Exaustão, não. O ouro entra no Espólio numa linha própria e a Onda Miserável não o corta.
@@ -785,6 +785,17 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Dica da carta de Facção**: quando ela é o único Ingrediente que falta, o brilho roxo aparece na carta na Mão e também no conjunto mostrado no Espólio.
 - **Dica da Planta**: quando só falta a Fileira, o contorno dela fica roxo na prévia, antes de confirmar a jogada. Se ela se desfizer com a Lendária na Mão, a carta fica apagada até a Fileira voltar.
 - **Códice**: passa a 6 colunas por 3 fileiras, para 17 Fusões. Cada espaço mostra o nome e os Ingredientes, e o efeito aparece ao passar o mouse.
+
+### Teto de tropas vivas
+
+- O teto passa de 80 para **250 tropas**, igual ao dos inimigos.
+- **O que não cabe vira Força extra**: se o Tabuleiro geraria 500 tropas, entram 250 com o dobro de vida, de dano e de cura. Nenhuma tropa comprada se perde.
+- **Corte**: todos os Esquadrões na mesma proporção, com pelo menos 1 tropa cada um. A Força extra de cada Esquadrão compensa o que ele perdeu. A ordem dos Lotes não importa.
+- **Quem volta à vida** ocupa o lugar que deixou, então sempre cabe, e mantém a Força extra.
+- **Convertidos** da Vira-casaca e dos Renegados têm 50 vagas próprias, fora das 250. Com elas cheias, a conversão se perde.
+- Efeitos contados por tropa, como Pacto de sangue, Morte explosiva e Pensão, contam as que estão em campo.
+- **Na tela**: só acima do teto, perto do "Batalhar": "Tropas 500 de 250 · Força extra +100%". A Ficha mostra o mesmo por Esquadrão.
+- **Verificação**: a etapa mede o FPS da demo `horde` com 250 tropas, 50 convertidos e 250 inimigos. Se cair demais, o teto desce, e a Força extra mantém o poder. Se o Reinado ficar longo demais, as Ondas dele crescem mais rápido.
 
 ### Obras de segundo grau
 

@@ -109,7 +109,7 @@ Os inimigos que o Profeta chama durante a Batalha; são só isso, nunca a força
 _Evitar_: invocação, leva, reforçados
 
 **Força extra**:
-A vida e o dano a mais que todos os inimigos de uma Onda recebem quando o orçamento dela passa do limite de 250 inimigos.
+A vida e o dano a mais que um lado recebe quando teria mais unidades do que o limite de 250 em campo; nas tropas, vale também para a cura.
 _Evitar_: reforço, reforçados, fortalecimento
 
 **Papel**:

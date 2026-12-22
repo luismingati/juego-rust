@@ -20,7 +20,7 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - **Dificuldade:** a taxa de vitória do bot no Brasão 0 fica perto da v9 (`.scratch/v9/relatorio-final.txt`: aleatória 3,2%, gulosa 42,8%, poupadora 29,8%). Ajusta-se primeiro o conteúdo novo e, se não bastar, as Ondas.
 - **Duração:** a run até a Vitória continua em 15–25 min, com no máximo uma escolha grande nova por dia (Presságio, Audiência, Arca).
 - **Primeira run:** tudo aparece, menos as Provações, que abrem na primeira Vitória, e parte dos Presságios, que o Perfil libera. A Maestria segue os marcos já decididos.
-- Fatos do código: o teto de tropas vivas é 80 (`src/units/decree_effects.rs`), as elites são só as rodadas 5 e 10 (`src/rounds/waves.rs`) e a fila de escolhas tem 5 tipos (`src/rounds/decisions.rs`).
+- Fatos do código: o teto de tropas vivas é 80 (`src/units/decree_effects.rs`; a v10 sobe para 250), as elites são só as rodadas 5 e 10 (`src/rounds/waves.rs`) e a fila de escolhas tem 5 tipos (`src/rounds/decisions.rs`).
 
 ## Decisions so far
 
@@ -41,6 +41,7 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - [Calendário da run](issues/16-calendario-da-run.md): no máximo uma escolha grande nova por dia, ordem fixa da fila, Audiência que espera a revanche acabar e atraso do Segundo amanhecer até o fim da run; as 15 Batalhas somam uns 5 min, então 15–25 min continua valendo.
 - [Protótipo da tela do Conselho](issues/18-prototipo-da-tela-do-conselho.md): a versão C, com uma aba nova para Provações e Presságios, as Casas em cartões grandes e o título Coroa Inabalável.
 - [Fusões com o conteúdo novo](issues/19-fusoes-com-o-conteudo-novo.md): cinco Lendárias novas (uma por Facção, uma da Demolição e uma das Plantas), a Planta formada vira Ingrediente, e o Espelho deixa de formar Pátio.
+- [Teto de tropas vivas](issues/20-teto-de-tropas-vivas.md): sobe de 80 para 250, a sobra vira Força extra por Esquadrão em vez de se perder, e os convertidos ganham 50 vagas próprias.
 
 ## Not yet specified
 
