@@ -8,6 +8,7 @@ use bevy::window::PrimaryWindow;
 use crate::board::doctrines::doctrine_home;
 use crate::board::influence::{AreaShape, UpgradeKind, area_lots, played_upgrade};
 use crate::board::levels::can_level_up;
+use crate::board::multipliers::RunState;
 use crate::board::refinements::{entry_level, house_shape};
 use crate::board::ruins::lot_entry_extra;
 use crate::board::seal_marks::seal_color;
@@ -1207,7 +1208,7 @@ fn shake_on_legendary(
 
 fn show_crowd(
     board: Res<Board>,
-    decrees: Res<Decrees>,
+    run: RunState,
     loadout: Res<RunLoadout>,
     treasury: Res<Treasury>,
     balance: Res<Balance>,
@@ -1215,14 +1216,14 @@ fn show_crowd(
     mut label: Single<&mut Text, With<CrowdLabel>>,
 ) {
     let changed = board.is_changed()
-        || decrees.is_changed()
+        || run.changed()
         || loadout.is_changed()
         || treasury.is_changed()
         || balance.is_changed();
     if !changed {
         return;
     }
-    let squads = fielded_squads(&board, &decrees, &loadout, treasury.gold, &balance);
+    let squads = fielded_squads(&board, run.sources(), &loadout, treasury.gold, &balance);
     let notice = Crowd::of(&squads).notice();
     set_display(&mut plate, notice.is_some());
     set_text(&mut label, notice.unwrap_or_default());

@@ -160,6 +160,7 @@ pub fn lot_actions(
                 raise_action(board, lot, gold, balance)?,
                 demolish,
             ],
+            beside: Vec::new(),
         }),
         LotContent::Upgrade(placed) => Some(PanelContent {
             title: sealed_title(
@@ -174,6 +175,7 @@ pub fn lot_actions(
             tree: Vec::new(),
             anchor,
             actions: vec![demolish],
+            beside: Vec::new(),
         }),
     }
 }

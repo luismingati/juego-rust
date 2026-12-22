@@ -24,6 +24,7 @@ use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{AnswerOmenSet, OmenSettled, omen_settled};
 use crate::meta::relics::loadout_effects;
 use crate::rounds::decisions::PlanningOrders;
 use crate::rounds::run_effects::RunEffects;
@@ -40,9 +41,16 @@ impl Plugin for HandPlugin {
             .add_message::<CardPlayed>()
             .add_systems(
                 OnEnter(RunPhase::Planning),
-                deal_new_hand.after(begin_planning),
+                deal_new_hand.after(begin_planning).run_if(omen_settled),
             )
             .add_systems(OnEnter(RunPhase::Battle), discard_hand)
+            .add_systems(
+                FixedUpdate,
+                deal_new_hand
+                    .in_set(GameSet::Orders)
+                    .after(AnswerOmenSet)
+                    .run_if(on_message::<OmenSettled>),
+            )
             .add_systems(
                 FixedUpdate,
                 (play_cards, reroll_hand)

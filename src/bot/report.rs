@@ -7,6 +7,7 @@ use crate::board::{MAX_SIZE, expansions};
 use crate::bot::policy::Policy;
 use crate::buildings::works::Work;
 use crate::cards::CardId;
+use crate::cards::fusions::Fusion;
 use crate::cards::seals::{Card, Seal};
 use crate::rounds::bosses::Boss;
 use crate::units::combat::Health;
@@ -212,6 +213,14 @@ pub struct MilestoneTally {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FusionTally {
+    pub fusion: Fusion,
+    pub arrived: u32,
+    pub played: u32,
+    pub victories: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlanTally {
     pub plan: PlanKind,
     pub runs: u32,
@@ -248,6 +257,7 @@ pub struct PolicyReport {
     pub cards: Vec<CardRate>,
     pub seals: Vec<SealTally>,
     pub doctrines: Vec<DoctrineTally>,
+    pub fusions: Vec<FusionTally>,
     pub milestones: Vec<MilestoneTally>,
     pub plans: Vec<PlanTally>,
     pub expansions: Vec<ExpansionTally>,
@@ -330,6 +340,9 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
         cards: card_rates(runs),
         seals: Seal::ALL.map(|seal| seal_tally(seal, runs)).to_vec(),
         doctrines: doctrine_tallies(runs),
+        fusions: Fusion::ALL
+            .map(|fusion| fusion_tally(fusion, runs))
+            .to_vec(),
         milestones: milestone_tallies(runs),
         plans: PlanKind::ALL.map(|plan| plan_tally(plan, runs)).to_vec(),
         expansions: expansion_tallies(runs),
@@ -490,6 +503,20 @@ fn doctrine_tallies(runs: &[RunRecord]) -> Vec<DoctrineTally> {
         .collect()
 }
 
+fn fusion_tally(fusion: Fusion, runs: &[RunRecord]) -> FusionTally {
+    let card = Card::from(fusion.card());
+    let (played, victories) = victories_among(runs.iter().filter(|run| run.played.contains(&card)));
+    FusionTally {
+        fusion,
+        arrived: runs
+            .iter()
+            .filter(|run| run.offered.contains(&card))
+            .count() as u32,
+        played,
+        victories,
+    }
+}
+
 fn milestone_tallies(runs: &[RunRecord]) -> Vec<MilestoneTally> {
     MILESTONE_LEVELS
         .into_iter()
@@ -593,6 +620,27 @@ pub fn render(title: &str, reports: &[PolicyReport]) -> String {
     let mut text = format!("{title}\n");
     for report in reports {
         render_policy(&mut text, report);
+    }
+    text
+}
+
+pub fn render_comparison(forced: &str, with: &[PolicyReport], without: &[PolicyReport]) -> String {
+    let mut text = format!("\nForçado: {forced}, comparado com as mesmas seeds sem forçar\n");
+    for (with, without) in with.iter().zip(without) {
+        let _ = writeln!(
+            text,
+            "  {:<10} com {}/{} ({:.1}%), sem {}/{} ({:.1}%), diferença {:+.1} pontos; rodada final média {:.1} contra {:.1}",
+            with.policy.name(),
+            with.victories,
+            with.runs,
+            with.win_rate() * 100.0,
+            without.victories,
+            without.runs,
+            without.win_rate() * 100.0,
+            (with.win_rate() - without.win_rate()) * 100.0,
+            with.final_round.mean,
+            without.final_round.mean,
+        );
     }
     text
 }
@@ -767,6 +815,24 @@ fn render_seals(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn render_fusions(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nFusões (runs em que chegou à Mão, runs em que foi jogada, % das runs, vitórias das que jogaram):"
+    );
+    for tally in &report.fusions {
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>5} {:>5} {:>5.1}% {:>5.1}%",
+            tally.fusion.name(),
+            tally.arrived,
+            tally.played,
+            ratio(tally.played, report.runs) * 100.0,
+            ratio(tally.victories, tally.played) * 100.0
+        );
+    }
+}
+
 fn render_policy(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(text, "\n== {} ==", report.policy.name());
     let _ = writeln!(
@@ -824,6 +890,7 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
     render_purchases(text, report);
     render_milestones(text, report);
     render_doctrines(text, report);
+    render_fusions(text, report);
     render_seals(text, report);
     render_plans(text, report);
     render_expansions(text, report);
@@ -861,6 +928,7 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::slice::from_ref;
 
     fn round(round: u32, castle: f32, gold_saved: u32) -> RoundRecord {
         RoundRecord {
@@ -923,6 +991,20 @@ mod tests {
         for seal in Seal::ALL {
             assert!(text.contains(seal.name()));
         }
+    }
+
+    #[test]
+    fn the_comparison_shows_both_rates_and_the_difference_in_points() {
+        let forced = aggregate(Policy::Greedy, &sample()[1..]);
+        let common = aggregate(Policy::Greedy, &sample());
+        let text = render_comparison("Provação Sem lei", from_ref(&forced), from_ref(&common));
+        assert!(text.contains("Forçado: Provação Sem lei"));
+        let difference = (forced.win_rate() - common.win_rate()) * 100.0;
+        assert!(difference < 0.0);
+        assert!(
+            text.contains(&format!("diferença {difference:+.1} pontos")),
+            "{text}"
+        );
     }
 
     fn sample() -> Vec<RunRecord> {
@@ -1027,6 +1109,51 @@ mod tests {
         assert!(text.contains("Brasa"));
         assert!(text.contains("3/4  75.0%     2  50.0%"), "{text}");
         assert!(text.contains("nível 8"));
+    }
+
+    #[test]
+    fn each_fusion_counts_a_run_once_when_it_arrives_and_when_it_is_played() {
+        let legion = Card::from(CardId::MartyrLegion);
+        let mut runs = sample();
+        runs[0].offered = vec![legion, legion];
+        runs[0].played = vec![legion];
+        runs[1].offered = vec![legion];
+        runs[1].played = vec![legion];
+        runs[2].offered = vec![legion];
+        let report = aggregate(Policy::Greedy, &runs);
+        let fusions: Vec<Fusion> = report.fusions.iter().map(|tally| tally.fusion).collect();
+        assert_eq!(fusions, Fusion::ALL);
+        assert_eq!(
+            report.fusions[0],
+            FusionTally {
+                fusion: Fusion::MartyrLegion,
+                arrived: 3,
+                played: 2,
+                victories: 1,
+            }
+        );
+        assert!(report.fusions[1..].iter().all(|tally| (
+            tally.arrived,
+            tally.played,
+            tally.victories
+        ) == (0, 0, 0)));
+        let text = render("Bot", &[report]);
+        assert!(text.contains("Legião dos Mártires"), "{text}");
+        assert!(text.contains("3     2  50.0%  50.0%"), "{text}");
+    }
+
+    #[test]
+    fn the_purchases_follow_the_list_of_works() {
+        let report = aggregate(Policy::Greedy, &sample());
+        let works: Vec<Work> = report
+            .purchases
+            .iter()
+            .filter_map(|tally| match tally.purchase {
+                Purchase::Work(work) => Some(work),
+                Purchase::Level | Purchase::Reroll => None,
+            })
+            .collect();
+        assert_eq!(works, Work::ALL);
     }
 
     #[test]
