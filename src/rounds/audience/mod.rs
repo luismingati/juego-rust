@@ -323,7 +323,8 @@ mod tests {
             if log.opens(&today, &bosses) {
                 opened.push(state.round);
             }
-            for (_, days) in postponements.iter().filter(|(on, _)| *on == state.round) {
+            let round = state.round;
+            for (_, days) in postponements.iter().filter(|(on, _)| *on == round) {
                 state.postpone(*days);
             }
             if today.kind.brings_a_boss() {
@@ -461,7 +462,7 @@ mod tests {
     fn rares(sim: &Sim) -> usize {
         sim.resource::<Hand>()
             .cards()
-            .filter(|card| card_def(*card).rarity == Rarity::Rare)
+            .filter(|card| card_def(card.id).rarity == Rarity::Rare)
             .count()
     }
 

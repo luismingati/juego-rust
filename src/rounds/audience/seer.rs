@@ -53,7 +53,7 @@ impl SeerMarks {
 }
 
 pub fn seer_day(position: u32, state: &RoundState) -> u32 {
-    position + state.delay + state.postponed
+    state.today().round_of(position)
 }
 
 fn fulfill(
