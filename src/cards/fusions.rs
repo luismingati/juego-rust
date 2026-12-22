@@ -1016,6 +1016,7 @@ mod tests {
                 balance.cards.legendary_return_chance = return_chance;
             });
             sim.step();
+            sim.close_the_court();
             sim.world_mut().resource_mut::<Treasury>().gold = 10_000;
             sim
         }
