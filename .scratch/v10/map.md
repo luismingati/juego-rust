@@ -1,0 +1,38 @@
+# Mapa v10: variedade
+
+**Label:** wayfinder:map
+
+## Destination
+
+A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 (o plano atual mais todas as ideias de [Juego: ideias depois da v9](https://claude.ai/artifact/FPj669bXFsD3fJARBQZANR)), a ordem das etapas de implementação, e o `GLOSSARY.md` e os ADRs atualizados. As specs vêm depois, uma por etapa.
+
+## Notes
+
+- Só planejamento, em pt-BR. Nenhum código do jogo sai deste mapa; protótipos são descartáveis.
+- Skills em toda sessão: `grilling` e `domain-modeling`. Nos tickets de protótipo, `prototype`.
+- Tracker: markdown local. O tipo do ticket fica em `Type:`, a dependência em `Blocked by:` e o estado em `Status:` (`open`, `claimed`, `resolved`).
+- Ao resolver um ticket, atualizar também a seção 12 do GDD e o glossário. Um termo novo passa antes pelas listas "Evitar" do `GLOSSARY.md`.
+- **Uma v10 só**, sem v11 nem v12, dividida em quantas etapas forem precisas. Cada etapa deixa o jogo jogável, com testes e bot rodando. A coluna "Encaixe no plano da v10" do documento de ideias não vale mais: a Maestria fica na v10.
+- **Todas as ideias entram.** Nenhuma é cortada, mas a regra pode mudar bastante em relação ao documento, inclusive por causa de um protótipo.
+- **Detalhe:** regras e casos de borda fechados. Os números são primeira estimativa, e o bot ajusta em cada etapa.
+- **Plano atual da seção 12:** só reabre onde uma ideia nova encosta nele.
+- **Critério de ordem:** dependência, depois o que mais muda as decisões dentro da run, depois esforço.
+- **Dificuldade:** a taxa de vitória do bot no Brasão 0 fica perto da v9 (`.scratch/v9/relatorio-final.txt`: aleatória 3,2%, gulosa 42,8%, poupadora 29,8%). Ajusta-se primeiro o conteúdo novo e, se não bastar, as Ondas.
+- **Duração:** a run até a Vitória continua em 15–25 min, com no máximo uma escolha grande nova por dia (Presságio, Audiência, Baú).
+- **Primeira run:** tudo aparece, menos as Provações, que abrem na primeira Vitória, e parte dos Presságios, que o Perfil libera. A Maestria segue os marcos já decididos.
+- Fatos do código: o teto de tropas vivas é 80 (`src/units/decree_effects.rs`), as elites são só as rodadas 5 e 10 (`src/rounds/waves.rs`) e a fila de escolhas tem 5 tipos (`src/rounds/decisions.rs`).
+
+## Decisions so far
+
+## Not yet specified
+
+- **Tela do Conselho:** como Maestria, Provações e o que o Perfil libera de Presságios cabem na aba Reino e nas Crônicas. Depende das regras de cada um.
+- **Fusões com o conteúdo novo:** se as cartas novas, as Plantas ou os Selos viram Ingredientes, e quais Lendárias sairiam daí.
+- **Teto de 80 tropas vivas:** Gêmea, Celeiro, Vira-casaca, Pasto, Primogênitos e a Vidente disputam o mesmo limite. Falta ver se ele aguenta ou se precisa mudar.
+- **Informação no Tabuleiro:** Selo, Terreno, marca da Vidente, Planta, Área de influência e fita da Lendária no mesmo Lote, e o que vai para a Ficha.
+
+## Out of scope
+
+- **Specs das etapas e implementação:** começam depois deste mapa.
+- **Desafio diário, PvP assíncrono, som e música, mais combinações de inimigos** (seção 13 do GDD): ficam para depois da v10. As Provações não precisam deixar nada pronto para o desafio diário.
+- **A tabela "O que ficou de fora" do documento de ideias:** continua fora, pelos motivos escritos lá.

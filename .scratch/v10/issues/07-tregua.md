@@ -1,0 +1,16 @@
+# Trégua
+
+Type: grilling
+Status: open
+Blocked by: 01
+
+## Question
+
+Quais são as regras da Trégua, a opção de pular uma Batalha no Espólio?
+
+- O que conta como dia pulado: a rodada avança, a Onda cresce, a Trégua adia algum evento?
+- O que não acontece no dia: Mão, renda, Juros, Despojos, crescimento de Crônica de guerra, Banco real e Celeiro, Obras, contagem da Efêmera, da Arrendada e dos Juros suspensos do Agiota.
+- Em que dias não aparece: antes de elite, de Chefe e de revanche; e antes de Audiência ou do dia da Vidente?
+- Vale no Reinado? O limite de 2 por run inclui ele?
+- Como o prêmio é sorteado, e se os +30% de orçamento somam com os do Desertor.
+- A run encurta: ainda cabe em 15 rodadas e conta para o recorde de dia?
