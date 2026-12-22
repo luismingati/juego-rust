@@ -75,7 +75,6 @@ impl Plugin for BoardPlugin {
             squads::SquadsPlugin,
             influence::InfluencePlugin,
             levels::LevelsPlugin,
-            demolition::DemolitionPlugin,
             raising::RaisingPlugin,
             refinements::RefinementsPlugin,
             specializations::SpecializationsPlugin,
@@ -89,6 +88,7 @@ impl Plugin for BoardPlugin {
             legendaries::LegendariesPlugin,
             cathedral::CathedralPlugin,
         ));
+        app.add_plugins(demolition::DemolitionPlugin);
     }
 }
 
