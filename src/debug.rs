@@ -19,6 +19,7 @@ use crate::meta::council::{ChooseCouncilTab, CouncilTab, SkipCouncilAtStart};
 use crate::meta::feats::{Feats, RunFeats};
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{Omen, OmenStart};
 use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
 use crate::rounds::bosses::Boss;
@@ -40,6 +41,7 @@ use crate::world::map::{TILE, tile_to_world};
 mod boss_preview;
 mod exhaustion;
 mod horde;
+mod trials;
 
 pub struct DebugPlugin;
 
@@ -49,11 +51,14 @@ impl Plugin for DebugPlugin {
         let Ok(path) = std::env::var("JUEGO_SCREENSHOT") else {
             return;
         };
+        let demo_name = std::env::var("JUEGO_DEMO").ok();
         let demo = match std::env::var("JUEGO_DEMO").as_deref() {
             Ok("combat") => Some(Demo::Combat),
             Ok("units") => Some(Demo::Units),
             Ok("tower") => Some(Demo::Tower),
             Ok("wave") => Some(Demo::Wave),
+            Ok("trial-weight") => Some(Demo::Battle),
+            Ok("mastery-unlock") => Some(Demo::End(VICTORY_DEMO)),
             Ok("battle") => Some(Demo::Battle),
             Ok("turncoats") => Some(Demo::Turncoats),
             Ok("charge") => Some(Demo::Charge),
@@ -87,6 +92,7 @@ impl Plugin for DebugPlugin {
         if std::env::var("JUEGO_DEMO").as_deref() == Ok("feats") {
             app.insert_resource(chronicles_demo_profile());
         }
+        trials::prepare_trial_demo(app);
         if demo == Some(Demo::Council) {
             app.insert_resource(council_demo_profile());
         } else if demo == Some(Demo::Chronicles) {
@@ -95,6 +101,7 @@ impl Plugin for DebugPlugin {
             app.insert_resource(codex_demo_profile());
         } else {
             app.insert_resource(SkipCouncilAtStart);
+            app.insert_resource(omen_start_of(demo_name.as_deref()));
         }
         let capture_frame = std::env::var("JUEGO_CAPTURE_FRAME")
             .ok()
@@ -142,7 +149,7 @@ impl Plugin for DebugPlugin {
                     run_wave_demo,
                     boss_preview::run_boss_preview_demo,
                     run_empowered_demo,
-                    run_end_demo,
+                    (run_end_demo, trials::run_mastery_unlock_demo).chain(),
                     run_boss_demo,
                     run_battle_demo,
                     time_battle_capture,
@@ -205,6 +212,15 @@ const REIGN_END_DEMO: EndDemo = EndDemo {
     round: 23,
     boss_fall: Some(15),
 };
+
+const OMEN_DEMO: [Omen; 3] = [Omen::GoldRush, Omen::Storm, Omen::Tide];
+
+fn omen_start_of(demo: Option<&str>) -> OmenStart {
+    match demo {
+        Some("omen") => OmenStart::Offered(OMEN_DEMO.to_vec()),
+        _ => OmenStart::Declined,
+    }
+}
 
 fn council_demo_profile() -> Profile {
     Profile {

@@ -10,22 +10,29 @@
 
 **Área de código:** rounds, cards, meta, core, bot, debug
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Existe o catálogo dos oito Presságios, com nome, regra em texto e chave: Febre do ouro, Maré, Primogênitos, Sem volta, Olhos vendados, Segunda vida, Reino pequeno e Tempestade
-- [ ] O catálogo marca quais já têm efeito, e só esses podem ser oferecidos. Neste ticket nenhum tem, então o dia 1 do jogo não pergunta nada; cada ticket de efeito liga o seu
-- [ ] O Presságio escolhido fica no estado da run, junto da Casa e das Relíquias, para os sistemas consultarem pelo mesmo caminho
-- [ ] A escolha do Presságio é a primeira da fila e, pendente, recusa qualquer ordem do Planejamento e o "Batalhar", com a dica própria
-- [ ] No `Sim`: com três opções pendentes no dia 1 não há Mão; escolher guarda o Presságio e distribui a Mão; recusar distribui a Mão sem Presságio. Pedido de opção inexistente é ignorado
-- [ ] A primeira Mão é sorteada depois da resposta, já lendo o Presságio escolhido. Nos outros dias a Mão sai na entrada do Planejamento, como hoje
+- [x] Existe o catálogo dos oito Presságios, com nome, regra em texto e chave: Febre do ouro, Maré, Primogênitos, Sem volta, Olhos vendados, Segunda vida, Reino pequeno e Tempestade
+- [x] O catálogo marca quais já têm efeito, e só esses podem ser oferecidos. Neste ticket nenhum tem, então o dia 1 do jogo não pergunta nada; cada ticket de efeito liga o seu
+- [x] O Presságio escolhido fica no estado da run, junto da Casa e das Relíquias, para os sistemas consultarem pelo mesmo caminho
+- [x] A escolha do Presságio é a primeira da fila e, pendente, recusa qualquer ordem do Planejamento e o "Batalhar", com a dica própria
+- [x] No `Sim`: com três opções pendentes no dia 1 não há Mão; escolher guarda o Presságio e distribui a Mão; recusar distribui a Mão sem Presságio. Pedido de opção inexistente é ignorado
+- [x] A primeira Mão é sorteada depois da resposta, já lendo o Presságio escolhido. Nos outros dias a Mão sai na entrada do Planejamento, como hoje
 - [ ] Recusar deixa a run igual à de hoje: nada do Presságio consome o sorteio principal da run, e a mesma seed com a gulosa dá o mesmo relatório de antes da mudança (comparar 100 runs)
-- [ ] O `Sim` tem três começos: o normal, que já recusa o Presságio (os testes atuais continuam sem edição em massa), um que começa com um Presságio dado e um que para na escolha
-- [ ] A run nova começa sem Presságio, com cenário no `Sim`
-- [ ] O bot responde à escolha com a recusa em todas as políticas, e conta as cartas oferecidas do dia 1 só depois da resposta
-- [ ] As demos que começam direto na run recusam o Presságio e continuam funcionando
+- [x] O `Sim` tem três começos: o normal, que já recusa o Presságio (os testes atuais continuam sem edição em massa), um que começa com um Presságio dado e um que para na escolha
+- [x] A run nova começa sem Presságio, com cenário no `Sim`
+- [x] O bot responde à escolha com a recusa em todas as políticas, e conta as cartas oferecidas do dia 1 só depois da resposta
+- [x] As demos que começam direto na run recusam o Presságio e continuam funcionando
 - [ ] GDD e glossário: "Presságio" passa para a forma definitiva, com a regra da escolha e a tabela, que cada ticket de efeito completa
 
 ## Notas para quem implementa
 
 - Hoje a Mão é distribuída ao entrar no Planejamento e a entrega do prêmio do Espólio vem logo depois. O prefactor é separar a distribuição da entrada da fase, sem mudar essa ordem nos outros dias.
 - O bot anota as cartas oferecidas antes de responder às escolhas. Sem a inversão, a primeira Mão sumiria do relatório.
+
+## Notas
+
+- O sorteio dos Presságios usa um ramo próprio da seed (`GameRng::branch`), então nada dele consome o sorteio principal da run.
+- O `Sim` normal recusa sozinho. `new_run_with` começa com um Presságio dado, e `new_run_offering` para na escolha.
+- A comparação de 100 runs da gulosa antes e depois ainda não rodou; ela entra na entrega dos efeitos.
+- GDD e glossário fecham juntos no fim da etapa.

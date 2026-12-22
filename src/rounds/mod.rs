@@ -1,7 +1,7 @@
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
-use crate::board::{Board, market_income};
+use crate::board::{Board, ConstructionKind, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::decrees::Decrees;
@@ -365,14 +365,19 @@ pub fn battle_outcome(
     pending_enemies: usize,
     alive_enemies: usize,
     alive_troops: usize,
+    towers_alone: bool,
 ) -> Option<BattleOutcome> {
     if pending_enemies == 0 && alive_enemies == 0 {
         Some(BattleOutcome::WaveDefeated)
-    } else if alive_troops == 0 {
+    } else if alive_troops == 0 && !towers_alone {
         Some(BattleOutcome::TroopsDefeated)
     } else {
         None
     }
+}
+
+pub fn towers_stand_alone(board: &Board) -> bool {
+    !board.has_troop_construction() && board.count(ConstructionKind::Tower) > 0
 }
 
 pub fn spoils_finished(secs_left: f32, continue_requested: bool) -> bool {
@@ -627,6 +632,7 @@ pub struct Battlefield<'w, 's> {
         With<Unit>,
     >,
     buildings: Query<'w, 's, (&'static Building, &'static mut Health), Without<Unit>>,
+    board: Res<'w, Board>,
 }
 
 impl Battlefield<'_, '_> {
@@ -673,7 +679,9 @@ pub fn conclude_battle(
         .map(|(entity, enemy)| (entity, enemy.map(|e| e.spec)))
         .collect();
     let troops = field.alive(Team::Player).count();
-    let Some(outcome) = battle_outcome(schedule.pending_units(), enemies.len(), troops) else {
+    let alone = towers_stand_alone(&field.board);
+    let outcome = battle_outcome(schedule.pending_units(), enemies.len(), troops, alone);
+    let Some(outcome) = outcome else {
         return;
     };
     let mut leak = 0.0;
@@ -760,6 +768,7 @@ fn discard<M: Message>(mut messages: ResMut<Messages<M>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::{Construction, Lot};
     use crate::core::sim::Sim;
     use crate::rounds::bosses::Boss;
     use crate::rounds::enemy_choice::ChooseFaction;
@@ -786,12 +795,43 @@ mod tests {
 
     #[test]
     fn battle_ends_when_one_side_is_gone() {
-        assert_eq!(battle_outcome(3, 0, 4), None);
-        assert_eq!(battle_outcome(0, 2, 4), None);
-        assert_eq!(battle_outcome(0, 0, 4), Some(BattleOutcome::WaveDefeated));
-        assert_eq!(battle_outcome(0, 0, 0), Some(BattleOutcome::WaveDefeated));
-        assert_eq!(battle_outcome(0, 2, 0), Some(BattleOutcome::TroopsDefeated));
-        assert_eq!(battle_outcome(5, 0, 0), Some(BattleOutcome::TroopsDefeated));
+        assert_eq!(battle_outcome(3, 0, 4, false), None);
+        assert_eq!(battle_outcome(0, 2, 4, false), None);
+        assert_eq!(
+            battle_outcome(0, 0, 4, false),
+            Some(BattleOutcome::WaveDefeated)
+        );
+        assert_eq!(
+            battle_outcome(0, 0, 0, false),
+            Some(BattleOutcome::WaveDefeated)
+        );
+        assert_eq!(
+            battle_outcome(0, 2, 0, false),
+            Some(BattleOutcome::TroopsDefeated)
+        );
+        assert_eq!(
+            battle_outcome(5, 0, 0, false),
+            Some(BattleOutcome::TroopsDefeated)
+        );
+        assert_eq!(battle_outcome(5, 2, 0, true), None);
+        assert_eq!(
+            battle_outcome(0, 0, 0, true),
+            Some(BattleOutcome::WaveDefeated)
+        );
+    }
+
+    #[test]
+    fn only_a_board_of_towers_without_squads_fights_alone() {
+        let mut board = Board::starting_with(ConstructionKind::Tower);
+        assert!(towers_stand_alone(&board));
+        board.place(
+            Lot::new(0, 0),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        assert!(!towers_stand_alone(&board));
+        assert!(!towers_stand_alone(&Board::starting_with(
+            ConstructionKind::Market
+        )));
     }
 
     #[test]
@@ -864,7 +904,6 @@ mod tests {
     #[test]
     fn battle_waits_for_a_pending_specialization() {
         use crate::board::levels::{ChooseSpecialization, Specialization};
-        use crate::board::{Construction, ConstructionKind, Lot};
         let mut sim = Sim::new_run();
         sim.step();
         let lot = Lot::new(0, 0);
