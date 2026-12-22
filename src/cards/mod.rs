@@ -924,7 +924,8 @@ mod tests {
             }
             let placed = def.id.building().is_some()
                 || def.id.upgrade().is_some()
-                || Fusion::of_card(def.id).is_some();
+                || Fusion::of_card(def.id).is_some()
+                || def.id == CardId::Pyre;
             assert_eq!(def.needs_lot(), placed);
         }
     }

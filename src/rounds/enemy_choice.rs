@@ -387,7 +387,7 @@ mod tests {
         card.into()
     }
     use crate::board::{Construction, ConstructionKind, Lot};
-    use crate::cards::archetypes::Archetype;
+    use crate::cards::archetypes::{Archetype, card_archetype};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::economy::bounty::RoundGold;
@@ -633,19 +633,14 @@ mod tests {
             let mut rng = GameRng::seeded(42);
             let deadly = (0..20_000)
                 .map(|_| draw_reward_decree(owned, &cards, &mut rng))
-                .filter(|decree| {
-                    matches!(
-                        decree,
-                        Decree::BloodPact | Decree::ExplosiveDeath | Decree::Martyrs
-                    )
-                })
+                .filter(|decree| card_archetype(decree.card()) == Some(Archetype::Death))
                 .count();
             deadly as f32 / 20_000.0
         };
         let decrees = Decree::COUNT as f32;
-        assert!((death_share(Archetypes::default()) - 3.0 / decrees).abs() < 0.015);
+        assert!((death_share(Archetypes::default()) - 5.0 / decrees).abs() < 0.015);
         let owning = death_share(Archetypes::with(&[Archetype::Death]));
-        assert!((owning - 6.0 / (decrees + 3.0)).abs() < 0.015, "{owning}");
+        assert!((owning - 10.0 / (decrees + 5.0)).abs() < 0.015, "{owning}");
     }
 
     #[test]
@@ -998,7 +993,12 @@ mod tests {
             .place(Lot::new(0, 0), Construction::new(ConstructionKind::Market));
         reach_spoils(&mut sim, 1);
         choose_with_reward(&mut sim, FactionReward::FreeDecree);
-        assert_eq!(sim.resource::<Decrees>(), Decrees::with(&[Decree::Usury]));
+        let decrees = sim.resource::<Decrees>();
+        let rewarded: Vec<Option<Archetype>> = decrees
+            .active()
+            .map(|(decree, _)| card_archetype(decree.card()))
+            .collect();
+        assert_eq!(rewarded, [Some(Archetype::Gold)]);
     }
 
     #[test]

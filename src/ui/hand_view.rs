@@ -463,7 +463,6 @@ pub const HAND_HEIGHT: f32 = CARD_SIZE.y + BAR_BOTTOM + SELECTED_LIFT;
 const CARD_GAP: f32 = 14.0;
 const CARDS_RIGHT: f32 = 20.0;
 const ART_HEIGHT: f32 = 66.0;
-const SEALED_ART_HEIGHT: f32 = 38.0;
 const SEAL_NAME_SIZE: f32 = 12.0;
 const SEAL_RULE_SIZE: f32 = 10.5;
 const HOVER_LIFT: f32 = 10.0;
@@ -608,13 +607,14 @@ fn spawn_action_button(
     }
 }
 
-fn art_node(asset_server: &AssetServer, art: CardArt, tint: Color, height: f32) -> impl Bundle {
+fn art_node(asset_server: &AssetServer, art: CardArt, tint: Color) -> impl Bundle {
     let mut image = ImageNode::new(asset_server.load(art.path)).with_color(tint);
     image.rect = art.frame.map(|[x0, y0, x1, y1]| Rect::new(x0, y0, x1, y1));
     (
         image,
         Node {
-            height: Val::Px(height),
+            height: Val::Percent(100.0),
+            max_height: Val::Px(ART_HEIGHT),
             max_width: Val::Px(CARD_SIZE.x - 40.0),
             ..default()
         },
@@ -835,10 +835,6 @@ fn spawn_card(
     now: f32,
 ) {
     let def = card_def(face.card.id);
-    let art_height = match face.seal_note {
-        Some(_) => SEALED_ART_HEIGHT,
-        None => ART_HEIGHT,
-    };
     let enabled = face.refusal.is_none();
     let tint = if enabled { Color::WHITE } else { DISABLED_TINT };
     let glowing = (enabled && !face.selected).then_some(def.rarity);
@@ -907,18 +903,13 @@ fn spawn_card(
         .with_child(bold_text(def.card_type().label(), 14.0));
         body.spawn(Node {
             width: Val::Percent(100.0),
-            height: Val::Px(art_height + 4.0),
-            flex_shrink: 0.0,
+            height: Val::Px(ART_HEIGHT + 4.0),
+            min_height: Val::Px(0.0),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
         })
-        .with_child(art_node(
-            asset_server,
-            card_art(face.card.id),
-            tint,
-            art_height,
-        ));
+        .with_child(art_node(asset_server, card_art(face.card.id), tint));
         body.spawn(centered_text(def.name, 17.0, text_color));
         body.spawn(centered_text(def.text, 12.0, text_color));
         if let (Some(note), Some(seal)) = (face.seal_note, face.card.seal) {

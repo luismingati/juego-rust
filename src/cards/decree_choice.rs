@@ -159,7 +159,7 @@ mod tests {
     use crate::board::levels::{ChooseSpecialization, MoveConstruction, Specialization};
     use crate::board::refinements::{ChooseRefinement, Refinement, RefinementSlot};
     use crate::board::{Construction, ConstructionKind, Lot};
-    use crate::cards::archetypes::Archetype;
+    use crate::cards::archetypes::{Archetype, card_archetype};
     use crate::cards::hand::{Hand, PlayCard, RerollHand};
     use crate::cards::powers::ReplacePower;
     use crate::cards::reserve::{PlayReserved, ReplacePowerWithReserved, Reserve, StashCard};
@@ -735,11 +735,13 @@ mod tests {
             .cards
             .archetype_weight = 1e9;
         win_round(&mut sim, 5);
-        let mut options = offered(&sim).expect("escolha pendente").to_vec();
-        options.sort_by_key(|decree| *decree as u8);
-        assert_eq!(
-            options,
-            [Decree::BloodPact, Decree::ExplosiveDeath, Decree::Martyrs]
+        let options = offered(&sim).expect("escolha pendente");
+        let archetype = |decree: Decree| card_archetype(decree.card());
+        assert!(
+            options
+                .iter()
+                .all(|decree| archetype(*decree) == Some(Archetype::Death)),
+            "{options:?}"
         );
     }
 }

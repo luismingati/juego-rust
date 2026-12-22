@@ -404,7 +404,12 @@ mod tests {
                 .any(|card| card.def().rarity == Rarity::Uncommon)
             {
                 with_uncommons += 1;
-                let deadly = [CardId::BloodPact, CardId::Martyrs];
+                let deadly = [
+                    CardId::BloodPact,
+                    CardId::Martyrs,
+                    CardId::Foundations,
+                    CardId::Pyre,
+                ];
                 assert!(hand.iter().any(|card| deadly.contains(card)), "{hand:?}");
             }
         }

@@ -501,8 +501,8 @@ mod tests {
     #[test]
     fn a_seal_discount_only_counts_where_the_seal_passes() {
         let prices = cards();
-        let leased = Card::sealed(CardId::Tower, Seal::Leased);
-        let discounted = card_price(leased, Landing::Fresh, &prices);
+        let ephemeral = Card::sealed(CardId::Tower, Seal::Ephemeral);
+        let discounted = card_price(ephemeral, Landing::Fresh, &prices);
         assert!(discounted < card_price(CardId::Tower, Landing::Fresh, &prices));
         let mut state = view(discounted, &[CardId::Tower]);
         let ranked = Lot::new(0, 0);
@@ -510,7 +510,7 @@ mod tests {
         state
             .board
             .place(ranked, Construction::new(ConstructionKind::Tower));
-        state.hand = vec![Some(leased)];
+        state.hand = vec![Some(ephemeral)];
         let moves = slot_moves(&state, 0, state.gold, &prices);
         assert!(!moves.is_empty());
         assert!(moves.iter().all(|step| !matches!(

@@ -387,16 +387,15 @@ mod tests {
             .world()
             .resource::<Messages<Demolished>>()
             .get_cursor_current();
-        send(&mut sim, Demolish { lot: OTHER });
-        assert_eq!(sim.resource::<Demolitions>().counted, 0);
-        send(&mut sim, Demolish { lot: CORNER });
-        assert_eq!(sim.resource::<Demolitions>().counted, 1);
-        let told: Vec<Demolished> = cursor
-            .read(sim.world().resource::<Messages<Demolished>>())
-            .copied()
-            .collect();
-        let demolished = |lot, fought| Demolished { lot, fought };
-        assert_eq!(told, [demolished(OTHER, false), demolished(CORNER, true)]);
+        for (lot, fought, counted) in [(OTHER, false, 0), (CORNER, true, 1)] {
+            send(&mut sim, Demolish { lot });
+            assert_eq!(sim.resource::<Demolitions>().counted, counted);
+            let told: Vec<Demolished> = cursor
+                .read(sim.world().resource::<Messages<Demolished>>())
+                .copied()
+                .collect();
+            assert_eq!(told, [Demolished { lot, fought }]);
+        }
         send(&mut sim, RestartRun);
         sim.begin_run();
         assert_eq!(sim.resource::<Demolitions>().counted, 0);

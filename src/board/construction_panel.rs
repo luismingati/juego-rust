@@ -305,6 +305,7 @@ fn run_demolish_demo(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::demolition::DemolishRefusal;
     use crate::board::raising::RaiseRefusal;
 
     const MOVE_ACTION: usize = 0;
@@ -403,8 +404,9 @@ mod tests {
             content.title,
             "Torre · Nível 1 · Fincada: +1 nível, preso ao Lote"
         );
-        let blocked: Vec<bool> = content.actions.iter().map(|a| !a.enabled()).collect();
-        assert_eq!(blocked, [true, false, true]);
+        let obstacle = |index: usize| content.actions[index].obstacle.as_deref();
+        assert_eq!(obstacle(0), Some(MoveRefusal::Rooted.text()));
+        assert_eq!(obstacle(2), Some(DemolishRefusal::Rooted.text()));
     }
 
     #[test]
