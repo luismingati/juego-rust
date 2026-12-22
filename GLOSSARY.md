@@ -39,7 +39,7 @@ A construção central do jogador; sua vida persiste entre rodadas, não se recu
 _Evitar_: base, fortaleza, núcleo
 
 **Obra**:
-Melhoria permanente do Castelo para a run, comprada direto com ouro no Planejamento, sem passar pela Mão.
+Melhoria permanente do Castelo para a run, comprada direto com ouro no Planejamento, sem passar pela Mão; as de segundo grau só abrem no Reinado.
 _Evitar_: upgrade do castelo, Melhoria, Construção
 
 **Tabuleiro**:
