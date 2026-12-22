@@ -8,12 +8,12 @@
 
 **Área de código:** board
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Cada construção nova recebe a próxima posição na ordem; a inicial é a mais antiga
-- [ ] Subir de nível, escolher Aprimoramento, Especialização ou Doutrina e virar Lendária não mudam a ordem
-- [ ] Mover e trocar de Lote levam a ordem junto; expandir o Tabuleiro não a altera
-- [ ] Uma função pura devolve, para cada tipo de construção, o Lote da que tem o maior nível pago; no empate, o da mais antiga
-- [ ] Comparar duas construções ou dois Tabuleiros continua ignorando a ordem, para não quebrar os testes atuais
-- [ ] A ordem recomeça na run nova e não aparece em nenhuma tela
-- [ ] Testes puros com empate, com troca de Lote depois de construir e com expansão
+- [x] Cada construção nova recebe a próxima posição na ordem; a inicial é a mais antiga
+- [x] Subir de nível, escolher Aprimoramento, Especialização ou Doutrina e virar Lendária não mudam a ordem
+- [x] Mover e trocar de Lote levam a ordem junto; expandir o Tabuleiro não a altera
+- [x] Uma função pura devolve, para cada tipo de construção, o Lote da que tem o maior nível pago; no empate, o da mais antiga
+- [x] Comparar duas construções ou dois Tabuleiros continua ignorando a ordem, para não quebrar os testes atuais
+- [x] A ordem recomeça na run nova e não aparece em nenhuma tela
+- [x] Testes puros com empate, com troca de Lote depois de construir e com expansão
