@@ -13,3 +13,11 @@ Variações descartáveis do Tabuleiro 5×5 para comparar, no caso extremo: Selo
 - O que fica sempre à vista, o que aparece ao passar o mouse e o que só a Ficha diz.
 - Onde ficam os Terrenos apagados da próxima expansão, fora da borda.
 - Onde fica o botão com os quatro desenhos das Plantas.
+
+## Protótipo
+
+[Protótipo da informação no Tabuleiro](https://claude.ai/artifact/8Nj46F6NMyLgya4zKoSfqU), com cópia em [`prototipos/tabuleiro.html`](../prototipos/tabuleiro.html). Lotes de 107 px, o tamanho deles no zoom inicial em 1280×720, em quatro situações (5×5 cheio, 4×4 antes de expandir, jogando uma carta e começo da run):
+
+- **A**: um canto fixo para cada coisa. Selo em cima à esquerda, Terreno em cima à direita, Planta embaixo à esquerda e marcas à direita.
+- **B**: o Terreno pinta o chão do Lote, e o Selo fica ao lado do nível.
+- **C**: Tabuleiro limpo, com botões que acendem Selos, Plantas ou Marcas.
