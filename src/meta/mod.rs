@@ -12,6 +12,7 @@ pub mod feats_view;
 pub mod house_section_view;
 pub mod lineage;
 pub mod loadout;
+pub mod omen_view;
 pub mod omens;
 pub mod profile;
 pub mod profile_file;
@@ -52,6 +53,7 @@ impl Plugin for MetaViewPlugin {
             relics_section_view::RelicsSectionViewPlugin,
             tribute_view::TributeViewPlugin,
             crest_hud_view::CrestHudViewPlugin,
+            omen_view::OmenViewPlugin,
         ));
     }
 }

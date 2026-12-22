@@ -1,8 +1,12 @@
 use bevy::prelude::*;
 
+use crate::core::rng::GameRng;
 use crate::core::text::percent;
 use crate::game::GameSet;
+use crate::meta::crests::crest_name;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::profile::Profile;
+use crate::meta::relics::{RelicId, grant_starting_decrees, shape_starting_board};
 use crate::rounds::decisions::{PendingDecision, its_turn};
 use crate::rounds::restart::RunSetup;
 
@@ -14,7 +18,12 @@ impl Plugin for OmensPlugin {
             .init_resource::<OmenChoice>()
             .add_message::<OmenAnswer>()
             .add_message::<OmenSettled>()
-            .add_systems(RunSetup, call_omens)
+            .add_systems(
+                RunSetup,
+                call_omens
+                    .before(grant_starting_decrees)
+                    .before(shape_starting_board),
+            )
             .add_systems(
                 FixedUpdate,
                 its_turn(PendingDecision::Omen)
@@ -40,6 +49,8 @@ pub enum Omen {
     Storm,
 }
 
+pub const OMEN_OPTIONS: usize = 3;
+const OMEN_RNG_SALT: u64 = 0xD1B5_4A32_D192_ED03;
 pub const OMENS_IN_PLAY: [Omen; 0] = [];
 
 impl Omen {
@@ -128,9 +139,74 @@ impl Omen {
         }
     }
 
+    pub fn milestone(self) -> Option<OmenMilestone> {
+        match self {
+            Self::SecondLife => Some(OmenMilestone::FirstVictory),
+            Self::SmallRealm => Some(OmenMilestone::LongReign),
+            Self::Storm => Some(OmenMilestone::CrestVictory),
+            Self::GoldRush | Self::Tide | Self::Firstborn | Self::NoReturn | Self::Blindfold => {
+                None
+            }
+        }
+    }
+
+    pub fn unlocked(self, profile: &Profile) -> bool {
+        self.milestone()
+            .is_none_or(|milestone| milestone.reached(profile))
+    }
+
+    pub fn clashes_with(self, relic: RelicId) -> bool {
+        matches!(
+            (self, relic),
+            (Self::NoReturn, RelicId::ScoutMap) | (Self::SmallRealm, RelicId::FertileLands)
+        )
+    }
+
     pub fn in_play(self) -> bool {
         OMENS_IN_PLAY.contains(&self)
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OmenMilestone {
+    FirstVictory,
+    LongReign,
+    CrestVictory,
+}
+
+const LONG_REIGN_ROUND: u32 = 20;
+const VICTORY_CREST: u32 = 1;
+
+impl OmenMilestone {
+    pub fn reached(self, profile: &Profile) -> bool {
+        match self {
+            Self::FirstVictory => profile.victories > 0,
+            Self::LongReign => profile.best_round >= LONG_REIGN_ROUND,
+            Self::CrestVictory => profile.best_crest_won >= Some(VICTORY_CREST),
+        }
+    }
+
+    pub fn condition(self) -> String {
+        match self {
+            Self::FirstVictory => "Vença uma run".to_string(),
+            Self::LongReign => format!("Chegue ao dia {LONG_REIGN_ROUND}"),
+            Self::CrestVictory => format!("Vença no {}", crest_name(VICTORY_CREST)),
+        }
+    }
+}
+
+pub fn omen_pool(profile: &Profile, relics: &[RelicId]) -> Vec<Omen> {
+    Omen::ALL
+        .into_iter()
+        .filter(|omen| omen.in_play() && omen.unlocked(profile))
+        .filter(|omen| !relics.iter().any(|relic| omen.clashes_with(*relic)))
+        .collect()
+}
+
+pub fn draw_omens(mut pool: Vec<Omen>, rng: &mut GameRng) -> Vec<Omen> {
+    (0..OMEN_OPTIONS.min(pool.len()))
+        .map(|_| pool.swap_remove(rng.below(pool.len())))
+        .collect()
 }
 
 fn signed_percent(change: f32) -> String {
@@ -232,13 +308,19 @@ pub fn omen_settled(choice: Res<OmenChoice>) -> bool {
 
 fn call_omens(
     start: Res<OmenStart>,
+    profile: Res<Profile>,
+    rng: Res<GameRng>,
     mut loadout: ResMut<RunLoadout>,
     mut choice: ResMut<OmenChoice>,
 ) {
     loadout.omen = None;
     choice.options.clear();
     match &*start {
-        OmenStart::Drawn | OmenStart::Declined => {}
+        OmenStart::Drawn => {
+            let pool = omen_pool(&profile, &loadout.relics);
+            choice.options = draw_omens(pool, &mut rng.branch(OMEN_RNG_SALT));
+        }
+        OmenStart::Declined => {}
         OmenStart::Offered(options) => choice.options.clone_from(options),
         OmenStart::Given(omen) => loadout.omen = Some(*omen),
     }
@@ -264,7 +346,6 @@ mod tests {
     use super::*;
     use crate::board::Board;
     use crate::cards::hand::{Hand, RerollHand};
-    use crate::core::rng::GameRng;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::decisions::pending_decision;
@@ -314,6 +395,115 @@ mod tests {
             Omen::SmallRealm.rule(&balance),
             "O Tabuleiro fica em 3×3 até o fim da run. Os níveis pagos custam 50% do preço."
         );
+    }
+
+    fn milestones(victories: u32, best_round: u32, best_crest_won: Option<u32>) -> Profile {
+        Profile {
+            victories,
+            best_round,
+            best_crest_won,
+            ..Profile::default()
+        }
+    }
+
+    fn unlocked(profile: &Profile) -> Vec<Omen> {
+        Omen::ALL
+            .into_iter()
+            .filter(|omen| omen.unlocked(profile))
+            .collect()
+    }
+
+    #[test]
+    fn five_omens_come_unlocked_and_three_open_with_the_milestones_of_the_profile() {
+        use Omen::{SecondLife, SmallRealm, Storm};
+        let first_five = Omen::ALL[..5].to_vec();
+        let with = |extra: &[Omen]| [first_five.as_slice(), extra].concat();
+        assert_eq!(unlocked(&Profile::default()), first_five);
+        assert_eq!(unlocked(&milestones(0, 19, None)), first_five);
+        assert_eq!(unlocked(&milestones(1, 15, Some(0))), with(&[SecondLife]));
+        assert_eq!(
+            unlocked(&milestones(1, 20, Some(0))),
+            with(&[SecondLife, SmallRealm])
+        );
+        assert_eq!(
+            unlocked(&milestones(2, 15, Some(1))),
+            with(&[SecondLife, Storm])
+        );
+        assert_eq!(unlocked(&milestones(9, 40, Some(5))), Omen::ALL);
+    }
+
+    #[test]
+    fn each_locked_omen_says_what_opens_it() {
+        let conditions: Vec<String> = Omen::ALL
+            .into_iter()
+            .filter_map(Omen::milestone)
+            .map(OmenMilestone::condition)
+            .collect();
+        assert_eq!(
+            conditions,
+            ["Vença uma run", "Chegue ao dia 20", "Vença no Brasão I"]
+        );
+    }
+
+    #[test]
+    fn only_two_relics_clash_with_an_omen() {
+        let clashes: Vec<(Omen, RelicId)> = Omen::ALL
+            .into_iter()
+            .flat_map(|omen| RelicId::ALL.map(|relic| (omen, relic)))
+            .filter(|(omen, relic)| omen.clashes_with(*relic))
+            .collect();
+        assert_eq!(
+            clashes,
+            [
+                (Omen::NoReturn, RelicId::ScoutMap),
+                (Omen::SmallRealm, RelicId::FertileLands)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_draw_brings_three_different_omens_or_all_there_are() {
+        for seed in 0..100 {
+            let drawn = draw_omens(Omen::ALL.to_vec(), &mut GameRng::seeded(seed));
+            assert_eq!(drawn.len(), OMEN_OPTIONS);
+            assert!(drawn[0] != drawn[1] && drawn[1] != drawn[2] && drawn[0] != drawn[2]);
+        }
+        let two = vec![Omen::Tide, Omen::Storm];
+        assert_eq!(draw_omens(two, &mut GameRng::seeded(1)).len(), 2);
+        assert!(draw_omens(Vec::new(), &mut GameRng::seeded(1)).is_empty());
+    }
+
+    fn offered_over_many_seeds(profile: &Profile, relics: &[RelicId]) -> Vec<Omen> {
+        let mut offered = Vec::new();
+        for seed in 0..60 {
+            let mut sim = Sim::at_council();
+            sim.world_mut().insert_resource(OmenStart::Drawn);
+            sim.world_mut().insert_resource(GameRng::seeded(seed));
+            sim.world_mut().insert_resource(profile.clone());
+            sim.world_mut().resource_mut::<RunLoadout>().relics = relics.to_vec();
+            sim.begin_run();
+            offered.extend(sim.resource::<OmenChoice>().options);
+        }
+        Omen::ALL
+            .into_iter()
+            .filter(|omen| offered.contains(omen))
+            .collect()
+    }
+
+    #[test]
+    fn the_run_only_offers_what_the_profile_opened_and_the_relics_allow() {
+        let veteran = milestones(9, 40, Some(5));
+        for (profile, relics) in [
+            (Profile::default(), vec![]),
+            (veteran.clone(), vec![]),
+            (veteran.clone(), vec![RelicId::ScoutMap]),
+            (veteran, vec![RelicId::FertileLands, RelicId::Cornerstone]),
+        ] {
+            assert_eq!(
+                offered_over_many_seeds(&profile, &relics),
+                omen_pool(&profile, &relics)
+            );
+        }
     }
 
     #[test]

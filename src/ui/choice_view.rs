@@ -9,8 +9,8 @@ use crate::ui::hand_reveal::{
 };
 use crate::ui::hand_view::{CardArt, FUSION_NOTE_COLOR, card_glows, fusion_note, glows_shadow};
 use crate::ui::kit::{
-    ALERT_INK, CREAM, Icon, MUTED_INK, Skin, Tint, bold_text, centered_text, full_screen_shade,
-    icon, set_display, set_text, skin_image,
+    ALERT_INK, CREAM, Icon, MUTED_INK, Skin, Tint, Tone, bold_text, centered_text,
+    full_screen_shade, icon, kit_button, set_display, set_text, skin_image,
 };
 use crate::ui::pointer::BlocksWorldPointer;
 
@@ -21,7 +21,9 @@ impl Plugin for ChoiceViewPlugin {
         app.init_resource::<PendingChoice>()
             .init_resource::<ChoiceReveal>()
             .add_message::<ChoiceMade>()
+            .add_message::<ChoiceDeclined>()
             .add_observer(press_choice)
+            .add_observer(press_decline)
             .add_systems(Startup, spawn_choice_screen)
             .add_systems(
                 Update,
@@ -110,6 +112,42 @@ impl ChoiceMade {
     }
 }
 
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChoiceDeclined(pub PendingDecision);
+
+pub fn decline_label(origin: PendingDecision) -> Option<&'static str> {
+    (origin == PendingDecision::Omen).then_some("Recusar")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChoicePlace {
+    Middle,
+    Foot,
+}
+
+impl ChoicePlace {
+    fn of(origin: PendingDecision) -> Self {
+        match origin {
+            PendingDecision::Omen => Self::Foot,
+            _ => Self::Middle,
+        }
+    }
+
+    fn justify(self) -> JustifyContent {
+        match self {
+            Self::Middle => JustifyContent::Center,
+            Self::Foot => JustifyContent::FlexEnd,
+        }
+    }
+
+    fn backdrop(self) -> Color {
+        match self {
+            Self::Middle => BACKDROP,
+            Self::Foot => Color::NONE,
+        }
+    }
+}
+
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct ChoiceReveal {
     shown: Option<ChoiceOffer>,
@@ -167,6 +205,12 @@ struct ChoiceTitle;
 #[derive(Component)]
 struct ChoiceHint;
 
+#[derive(Component)]
+struct DeclineButton;
+
+#[derive(Component)]
+struct DeclineLabel;
+
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct ChoiceButton(usize);
 
@@ -175,6 +219,8 @@ struct ChoiceBack(usize);
 
 const RIBBON_SIZE: Vec2 = Vec2::new(420.0, 72.0);
 const CHOICE_SIZE: Vec2 = Vec2::new(230.0, 250.0);
+const DECLINE_SIZE: Vec2 = Vec2::new(150.0, 44.0);
+const FOOT_MARGIN: f32 = 10.0;
 const ART_HEIGHT: f32 = 80.0;
 const NOTE_COLOR: Color = Color::srgb(1.0, 0.82, 0.35);
 const BADGE_RISE: f32 = 14.0;
@@ -188,7 +234,10 @@ fn spawn_choice_screen(mut commands: Commands, asset_server: Res<AssetServer>) {
             ChoiceScreen,
             BlocksWorldPointer,
             Hovered::default(),
-            full_screen_shade(),
+            Node {
+                padding: UiRect::bottom(Val::Px(FOOT_MARGIN)),
+                ..full_screen_shade()
+            },
             BackgroundColor(BACKDROP),
             GlobalZIndex(7),
         ))
@@ -233,9 +282,28 @@ fn spawn_choice_screen(mut commands: Commands, asset_server: Res<AssetServer>) {
                             ..default()
                         },
                     ));
+                    spawn_decline_button(panel, &asset_server);
                     panel.spawn((ChoiceHint, centered_text("", 15.0, ALERT_INK)));
                 });
         });
+}
+
+fn spawn_decline_button(panel: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
+    panel
+        .spawn((
+            DeclineButton,
+            kit_button(asset_server, Tone::Red),
+            Node {
+                display: Display::None,
+                width: Val::Px(DECLINE_SIZE.x),
+                height: Val::Px(DECLINE_SIZE.y),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                padding: UiRect::bottom(Val::Px(5.0)),
+                ..default()
+            },
+        ))
+        .with_child((DeclineLabel, bold_text("", 16.0)));
 }
 
 fn track_reveal(
@@ -250,9 +318,25 @@ fn track_reveal(
 
 fn show_choice_screen(
     pending: Res<PendingChoice>,
-    mut screen: Single<&mut Node, With<ChoiceScreen>>,
+    screen: Single<(&mut Node, &mut BackgroundColor), With<ChoiceScreen>>,
+    mut decline: Single<&mut Node, (With<DeclineButton>, Without<ChoiceScreen>)>,
+    mut label: Single<&mut Text, With<DeclineLabel>>,
 ) {
-    set_display(&mut screen, pending.shown().is_some());
+    if !pending.is_changed() {
+        return;
+    }
+    let shown = pending.shown().map(|(origin, _)| origin);
+    let (mut node, mut backdrop) = screen.into_inner();
+    set_display(&mut node, shown.is_some());
+    let Some(origin) = shown else {
+        return;
+    };
+    let place = ChoicePlace::of(origin);
+    node.justify_content = place.justify();
+    backdrop.set_if_neq(BackgroundColor(place.backdrop()));
+    let refusal = decline_label(origin);
+    set_display(&mut decline, refusal.is_some());
+    set_text(&mut label, refusal.unwrap_or_default());
 }
 
 #[allow(clippy::type_complexity)]
@@ -441,6 +525,20 @@ fn press_choice(
     }
 }
 
+fn press_decline(
+    activate: On<Activate>,
+    buttons: Query<(), With<DeclineButton>>,
+    pending: Res<PendingChoice>,
+    mut declined: MessageWriter<ChoiceDeclined>,
+) {
+    if !buttons.contains(activate.event().entity) {
+        return;
+    }
+    if let Some((origin, _)) = pending.shown() {
+        declined.write(ChoiceDeclined(origin));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -505,6 +603,14 @@ mod tests {
             pending.set(origin, Some(offer(&["A", "B"])));
             assert_eq!(pending.shown().map(|(shown, _)| shown), Some(origin));
         }
+    }
+
+    #[test]
+    fn only_the_omen_can_be_declined() {
+        let declinable: Vec<PendingDecision> = PendingDecision::in_order()
+            .filter(|origin| decline_label(*origin).is_some())
+            .collect();
+        assert_eq!(declinable, [PendingDecision::Omen]);
     }
 
     #[test]
