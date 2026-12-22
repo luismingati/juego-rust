@@ -15,9 +15,11 @@ use crate::cards::powers::ReplacePower;
 use crate::cards::reserve::{CardSource, ReplacePowerWithReserved, Reserve};
 use crate::cards::royal_copy::CopyDecree;
 use crate::cards::royal_design::RaisePlan;
+use crate::cards::run_rules::{CardTally, RunRules, day_rules};
 use crate::cards::seals::{Card, Landing, Seal, SealRoom, effect_copies};
-use crate::cards::{CardId, PowerSlot, card_def, card_price};
+use crate::cards::{CardId, PowerSlot, card_def};
 use crate::core::balance::{Balance, CardBalance};
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::RunPhase;
 use crate::ui::decrees_view::count_label;
 use crate::ui::hand_view::card_art;
@@ -278,7 +280,12 @@ pub fn panel_size(options: usize, option: Vec2) -> Vec2 {
     )
 }
 
-fn seal_choices(reserve: &Reserve, room: SealRoom, balance: &CardBalance) -> Vec<PlayOption> {
+fn seal_choices(
+    reserve: &Reserve,
+    room: SealRoom,
+    rules: RunRules,
+    balance: &CardBalance,
+) -> Vec<PlayOption> {
     seal_targets(reserve, room)
         .into_iter()
         .filter_map(|target| {
@@ -291,7 +298,7 @@ fn seal_choices(reserve: &Reserve, room: SealRoom, balance: &CardBalance) -> Vec
                     "{}\n{}\nCarta por {}",
                     target.seal.name(),
                     target.seal.rule(&balance.seals),
-                    card_price(sealed, Landing::Fresh, balance)
+                    rules.price(sealed, Landing::Fresh, balance)
                 ),
             })
         })
@@ -375,6 +382,8 @@ struct ChoiceTable<'w> {
     decrees: Res<'w, Decrees>,
     board: Res<'w, Board>,
     works: Res<'w, Works>,
+    loadout: Res<'w, RunLoadout>,
+    tally: Res<'w, CardTally>,
     balance: Res<'w, Balance>,
 }
 
@@ -389,7 +398,8 @@ impl ChoiceTable<'_> {
     fn offer(&self, choice: &PlayChoice) -> Option<(String, Vec<PlayOption>)> {
         if choice.0? == ChoiceMatter::Seal {
             let room = SealRoom::of(&self.board);
-            let options = seal_choices(&self.reserve, room, &self.balance.cards);
+            let rules = day_rules(&self.loadout, *self.tally, &self.decrees, &self.balance);
+            let options = seal_choices(&self.reserve, room, rules, &self.balance.cards);
             let price = work_price(Work::SealHouse, &self.works, &self.balance.works);
             return (!options.is_empty()).then(|| (seal_title(price), options));
         }
@@ -619,8 +629,12 @@ mod tests {
             expansions: 0,
             burnable: 0,
         };
-        let offered = seal_choices(&reserve, room, &balance);
-        let price = card_price(
+        let rules = RunRules {
+            surcharge: 7,
+            ..RunRules::STANDARD
+        };
+        let offered = seal_choices(&reserve, room, rules, &balance);
+        let price = rules.price(
             Card::sealed(CardId::Forge, Seal::Twin),
             Landing::Fresh,
             &balance,

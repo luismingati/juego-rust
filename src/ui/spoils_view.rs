@@ -4,6 +4,7 @@ use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::Board;
 use crate::board::plan_outline::FUSION_LABEL;
+use crate::board::scorched::{ScorchedEarth, scorch_the_strongest};
 use crate::buildings::works::{Work, Works};
 use crate::cards::decree_choice::DECREE_OPTIONS;
 use crate::cards::faction::{
@@ -51,6 +52,7 @@ impl Plugin for SpoilsViewPlugin {
                 show_spoils
                     .after(begin_spoils)
                     .after(offer_factions)
+                    .after(scorch_the_strongest)
                     .after(stage_offers),
             )
             .add_systems(OnExit(RunPhase::Spoils), hide_spoils)
@@ -254,6 +256,7 @@ struct SpoilsData<'w> {
     board: Res<'w, Board>,
     report: Res<'w, BattleReport>,
     works: Res<'w, Works>,
+    scorched: Res<'w, ScorchedEarth>,
     choice: Res<'w, EnemyChoice>,
     permanent: Res<'w, PermanentTraits>,
     faction_cards: Res<'w, FactionCards>,
@@ -268,8 +271,13 @@ fn show_spoils(
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     data: SpoilsData,
 ) {
-    let leak = leak_line(data.round.last_leak);
-    let lines = report_lines(&data.board, &data.report, data.works.has(Work::Keep));
+    let losses: Vec<String> = leak_line(data.round.last_leak)
+        .into_iter()
+        .chain(data.scorched.0.map(|scorched| scorched.line()))
+        .collect();
+    let pays_interest = !data.loadout.rule().without_interest();
+    let fought = data.scorched.board_in_battle(&data.board);
+    let lines = report_lines(&fought, &data.report, data.works.has(Work::Keep));
     let next_round = data.round.round + 1;
     let waves = data
         .loadout
@@ -310,7 +318,7 @@ fn show_spoils(
             GlobalZIndex(5),
         ))
         .with_children(|screen| {
-            spawn_result_bar(screen, &asset_server, &data.gold, &lines, leak.as_deref());
+            spawn_result_bar(screen, &asset_server, &data.gold, &lines, &losses);
             screen.spawn(bold_text(enemy_title(next_round, awaiting), 28.0));
             screen
                 .spawn(Node {
@@ -333,7 +341,14 @@ fn show_spoils(
             if !awaiting {
                 spawn_continue(screen, &asset_server);
             }
-            spawn_drawer(screen, &asset_server, &data.gold, &lines, leak.as_deref());
+            spawn_drawer(
+                screen,
+                &asset_server,
+                &data.gold,
+                pays_interest,
+                &lines,
+                &losses,
+            );
         });
 }
 

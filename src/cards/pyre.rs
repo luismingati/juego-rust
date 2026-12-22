@@ -4,7 +4,7 @@ use crate::board::demolition::{DemolitionBalance, Refund, validate_demolition};
 use crate::board::{Board, Lot};
 use crate::cards::CardId;
 use crate::cards::gates::CardOrders;
-use crate::cards::hand::{CardPlayed, Hand, Kingdoms, reroll_hand};
+use crate::cards::hand::{Hand, Kingdoms, reroll_hand};
 use crate::cards::reserve::{CardSource, Reserve};
 use crate::cards::seals::{Card, effect_copies};
 use crate::core::balance::Balance;
@@ -56,7 +56,6 @@ fn burn_pairs(
     mut hand: ResMut<Hand>,
     mut reserve: ResMut<Reserve>,
     mut kingdoms: Kingdoms,
-    mut played: MessageWriter<CardPlayed>,
 ) {
     for &BurnPair { source, lots } in requests.read() {
         let Some(card) = source.card(&hand, &reserve) else {
@@ -66,10 +65,6 @@ fn burn_pairs(
             continue;
         }
         source.spend(&mut hand, &mut reserve);
-        played.write(CardPlayed {
-            card,
-            lot: Some(lots[0]),
-        });
     }
 }
 
@@ -223,6 +218,7 @@ mod tests {
                 collection: &collection,
                 decrees: &decrees,
                 castle_wounded: false,
+                rules: crate::cards::run_rules::RunRules::STANDARD,
                 dawn: crate::rounds::second_dawn::SecondDawn::default(),
             };
             (

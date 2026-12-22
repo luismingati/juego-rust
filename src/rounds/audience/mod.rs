@@ -6,9 +6,11 @@ use crate::cards::Kingdom;
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::{Hand, castle_wounded};
+use crate::cards::run_rules::run_rules;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::audience::deals::strike;
 use crate::rounds::audience::offers::{PactOffer, Realm, Realms, Target, accepts, draw_offer};
 use crate::rounds::audience::visitors::{Pact, PactBalance, Visitor};
@@ -117,16 +119,19 @@ impl AudienceLog {
         opens
     }
 
-    fn candidates(&self) -> Vec<Visitor> {
-        let left: Vec<Visitor> = Visitor::ALL
+    fn candidates(&self, realm: &Realm) -> Vec<Visitor> {
+        let able: Vec<Visitor> = Visitor::ALL
             .into_iter()
-            .filter(|visitor| *visitor != Visitor::Seer && !self.came.contains(visitor))
+            .filter(|visitor| *visitor != Visitor::Seer)
+            .filter(|visitor| visitor.pacts().any(|pact| offers::fits(pact, realm)))
+            .collect();
+        let left: Vec<Visitor> = able
+            .iter()
+            .copied()
+            .filter(|visitor| !self.came.contains(visitor))
             .collect();
         match left.is_empty() {
-            true => Visitor::ALL
-                .into_iter()
-                .filter(|visitor| *visitor != Visitor::Seer)
-                .collect(),
+            true => able,
             false => left,
         }
     }
@@ -164,19 +169,17 @@ pub fn draw_visit(
     } else if first && rng.below(balance.seer_chance) == 0 {
         Visitor::Seer
     } else {
-        let possible: Vec<Visitor> = log
-            .candidates()
-            .into_iter()
-            .filter(|visitor| visitor.pacts().any(|pact| offers::fits(pact, realm)))
-            .collect();
+        let possible = log.candidates(realm);
         *possible.get(rng.below(possible.len()))?
     };
     let offers = offers_of(visitor, realm, rng);
     (!offers.is_empty()).then_some(Visit { visitor, offers })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bring_rares(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     board: Res<Board>,
     cards: Res<PlayerCards>,
     decrees: Res<Decrees>,
@@ -194,6 +197,7 @@ fn bring_rares(
         collection: &cards.collection,
         decrees: &decrees,
         castle_wounded: castle_wounded(buildings.iter()),
+        rules: run_rules(&loadout, &balance),
         dawn: *dawn,
     };
     guarantee_rares(
@@ -272,6 +276,9 @@ mod tests {
     use crate::cards::{Rarity, card_def};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::meta::house_rules::RuleVariant;
+    use crate::meta::lineage::Lineage;
+    use crate::meta::trials::Trial;
     use crate::rounds::audience::drill::{DAY, answer, offer, plan_day, run_on, strike_deal};
     use crate::rounds::audience::offers::tests::Court;
     use crate::rounds::calendar::CalendarDay;
@@ -369,6 +376,85 @@ mod tests {
         assert_eq!(open_rounds(&[(3, 1)], 24), [3, 9, 14, 19, 24]);
         assert_eq!(open_rounds(&[(12, 1)], 24), [3, 8, 14, 19, 24]);
         assert_eq!(open_rounds(&[(9, 2)], 25), [3, 8, 15, 20, 25]);
+    }
+
+    fn generous(loadout: RunLoadout) -> Court {
+        Court {
+            loadout,
+            gold: 2000,
+            castle: Health {
+                current: 40.0,
+                max: 100.0,
+            },
+            ..Court::default()
+        }
+    }
+
+    fn facing(trial: Trial) -> RunLoadout {
+        RunLoadout {
+            trial: Some(trial),
+            ..RunLoadout::default()
+        }
+    }
+
+    #[test]
+    fn a_house_or_trial_rule_never_brings_a_pact_it_forbids() {
+        let coin = RunLoadout {
+            lineage: Lineage::Coin,
+            variant: RuleVariant::Alternative,
+            ..RunLoadout::default()
+        };
+        let cases = [
+            (coin, vec![Pact::Loan, Pact::InterestDeed]),
+            (
+                facing(Trial::Lawless),
+                vec![Pact::WildDecree, Pact::ProfaneAegis, Pact::LastingOmen],
+            ),
+            (facing(Trial::GlassRealm), vec![Pact::Convalescence]),
+        ];
+        for (loadout, forbidden) in cases {
+            let court = generous(loadout);
+            let mut seen = Vec::new();
+            for seed in 0..100 {
+                let mut rng = GameRng::seeded(seed);
+                let mut log = AudienceLog::default();
+                for _ in 0..20 {
+                    let visit =
+                        draw_visit(&log, &court.realm(), &court.balance.pacts, None, &mut rng)
+                            .expect("sempre há quem visite");
+                    log.held += 1;
+                    log.receive(visit.visitor);
+                    seen.extend(visit.offers.iter().map(|offer| offer.pact));
+                }
+            }
+            assert!(seen.iter().all(|pact| !forbidden.contains(pact)));
+            assert!(seen.contains(&Pact::SwornTroops));
+        }
+    }
+
+    #[test]
+    fn a_visitor_without_pacts_is_not_counted_as_seen() {
+        let coin = RunLoadout {
+            lineage: Lineage::Coin,
+            variant: RuleVariant::Alternative,
+            ..RunLoadout::default()
+        };
+        let court = generous(coin);
+        let came = visitors(&court, 5, 40);
+        assert!(!came.contains(&Visitor::Usurer));
+        let log = AudienceLog {
+            held: 1,
+            came: Visitor::ALL
+                .into_iter()
+                .filter(|visitor| *visitor != Visitor::Usurer)
+                .collect(),
+            ..AudienceLog::default()
+        };
+        assert!(!log.candidates(&court.realm()).contains(&Visitor::Usurer));
+        assert_eq!(
+            log.candidates(&generous(RunLoadout::default()).realm()),
+            [Visitor::Usurer]
+        );
     }
 
     fn visitors(court: &Court, seed: u64, audiences: usize) -> Vec<Visitor> {

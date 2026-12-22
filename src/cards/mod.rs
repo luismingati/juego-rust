@@ -12,11 +12,11 @@ use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::faction_decrees::has_militia;
 use crate::cards::fusions::{Fusion, Ingredient, missing_ingredients, transformable_lots};
 use crate::cards::pyre::{burnable_lots, burns};
-use crate::cards::seals::{
-    Card, Landing, Seal, SealRoom, effect_copies, passed_seal, roll_seal, sealed_price,
-};
+use crate::cards::run_rules::RunRules;
+use crate::cards::seals::{Card, Landing, Seal, SealRoom, effect_copies, passed_seal, roll_seal};
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
+use crate::meta::lineage::Lineage;
 use crate::rounds::second_dawn::SecondDawn;
 use crate::units::Faction;
 
@@ -35,6 +35,7 @@ pub mod gale;
 pub mod gates;
 pub mod growth;
 pub mod hand;
+pub mod house_cards;
 #[cfg(test)]
 mod legendary_drill;
 pub mod powers;
@@ -42,6 +43,7 @@ pub mod pyre;
 pub mod reserve;
 pub mod royal_copy;
 pub mod royal_design;
+pub mod run_rules;
 #[cfg(test)]
 mod seal_drill;
 pub mod seals;
@@ -58,11 +60,13 @@ impl Plugin for CardsPlugin {
             expiry::ExpiryPlugin,
             reserve::ReservePlugin,
             royal_copy::RoyalCopyPlugin,
+            run_rules::RunRulesPlugin,
             royal_design::RoyalDesignPlugin,
             pyre::PyrePlugin,
             decrees::DecreesPlugin,
             decree_choice::DecreeChoicePlugin,
             fusions::FusionsPlugin,
+            house_cards::HouseCardsPlugin,
             faction::FactionCardsPlugin,
         ));
     }
@@ -127,6 +131,10 @@ pub enum CardId {
     Militia,
     TenthBlow,
     Pension,
+    LivingWall,
+    EagleEye,
+    Allowance,
+    Procession,
     Clearing,
     Granary,
     Millstone,
@@ -308,10 +316,18 @@ pub struct CardDef {
     pub text: &'static str,
     pub values: EffectValues,
     pub archetype: Option<Archetype>,
+    pub house: Option<Lineage>,
     pub faction: Option<Faction>,
 }
 
 impl CardDef {
+    pub const fn exclusive_to(self, house: Lineage) -> Self {
+        Self {
+            house: Some(house),
+            ..self
+        }
+    }
+
     pub const fn marked(self, archetype: Archetype) -> Self {
         Self {
             archetype: Some(archetype),
@@ -503,6 +519,7 @@ pub struct Kingdom<'a> {
     pub collection: &'a CardCollection,
     pub decrees: &'a Decrees,
     pub castle_wounded: bool,
+    pub rules: RunRules,
     pub dawn: SecondDawn,
 }
 
@@ -530,6 +547,7 @@ pub enum Refusal {
     RowTransformed,
     NoActiveDecree,
     NeedsDecree,
+    DayIsFull,
     ClosedGates,
     NoFormedPlan,
     NeedsPlan,
@@ -565,6 +583,7 @@ impl Refusal {
             Self::RowTransformed => "A Fileira já tem Lendária",
             Self::NoActiveDecree => "Nenhum Decreto ativo",
             Self::NeedsDecree => "Escolha um Decreto",
+            Self::DayIsFull => "Limite de cartas do dia",
             Self::ClosedGates => "Portões fechados: nenhuma carta hoje",
             Self::NoFormedPlan => "Nenhuma Planta formada",
             Self::NeedsPlan => "Escolha uma Planta",
@@ -602,10 +621,9 @@ pub fn landing(
     existing.map_or(Landing::Fresh, Landing::Over)
 }
 
+#[cfg(test)]
 pub fn card_price(card: impl Into<Card>, landing: Landing, balance: &CardBalance) -> u32 {
-    let Card { id, seal } = card.into();
-    let price = balance.prices.of(id);
-    sealed_price(price, passed_seal(seal, landing), &balance.seals)
+    RunRules::STANDARD.price(card, landing, balance)
 }
 
 pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal> {
@@ -776,7 +794,10 @@ pub fn validate_play(
     let sealed = card.into();
     let card = sealed.id;
     let landing = landing(card, lot, kingdom.board, kingdom.collection);
-    if gold < card_price(sealed, landing, balance) {
+    if let Some(refusal) = kingdom.rules.refusal() {
+        return Err(refusal);
+    }
+    if gold < kingdom.rules.price(sealed, landing, balance) {
         return Err(Refusal::NotEnoughGold);
     }
     playable_somewhere(card, kingdom)?;
@@ -811,9 +832,13 @@ pub fn validate_replacement(
     discard: usize,
     gold: u32,
     collection: &CardCollection,
+    rules: RunRules,
     balance: &CardBalance,
 ) -> Result<(), Refusal> {
-    if gold < card_price(card, Landing::Fresh, balance) {
+    if let Some(refusal) = rules.refusal() {
+        return Err(refusal);
+    }
+    if gold < rules.price(card, Landing::Fresh, balance) {
         return Err(Refusal::NotEnoughGold);
     }
     let fits = needs_discard(card.id, collection, balance) && discard < collection.powers().len();
@@ -859,7 +884,7 @@ pub fn dealable_cards(kingdom: &Kingdom) -> Vec<CardId> {
         .iter()
         .filter(|def| def.faction.is_none())
         .map(|def| def.id)
-        .filter(|id| playable_somewhere(*id, kingdom).is_ok())
+        .filter(|id| kingdom.rules.allows(*id) && playable_somewhere(*id, kingdom).is_ok())
         .collect()
 }
 
@@ -963,6 +988,7 @@ mod tests {
             collection,
             decrees: &NO_DECREES,
             castle_wounded: true,
+            rules: RunRules::STANDARD,
             dawn: SecondDawn::default(),
         }
     }
@@ -1051,7 +1077,7 @@ mod tests {
             catalog()
                 .iter()
                 .filter(common)
-                .filter(|d| d.card_type() == t)
+                .filter(|d| d.house.is_none() && d.card_type() == t)
                 .count()
         };
         assert_eq!(count(CardType::Construction), 8);
@@ -1449,6 +1475,7 @@ mod tests {
             collection: &full_powers,
             decrees: &NO_DECREES,
             castle_wounded: false,
+            rules: RunRules::STANDARD,
             dawn: SecondDawn::default(),
         };
         let cases = [
@@ -1487,16 +1514,53 @@ mod tests {
         assert!(!needs_discard(CardId::WarCry, &full, &b));
         assert!(!needs_discard(CardId::Explosion, &powers(&[]), &b));
         assert_eq!(
-            validate_replacement(CardId::Explosion.into(), 3, 1000, &full, &b),
+            validate_replacement(
+                CardId::Explosion.into(),
+                3,
+                1000,
+                &full,
+                RunRules::STANDARD,
+                &b
+            ),
             Ok(())
         );
         assert_eq!(
-            validate_replacement(CardId::Explosion.into(), 0, 0, &full, &b),
+            validate_replacement(
+                CardId::Explosion.into(),
+                0,
+                0,
+                &full,
+                RunRules::STANDARD,
+                &b
+            ),
             Err(Refusal::NotEnoughGold)
         );
-        assert!(validate_replacement(CardId::Explosion.into(), 4, 1000, &full, &b).is_err());
-        assert!(validate_replacement(CardId::WarCry.into(), 0, 1000, &full, &b).is_err());
-        assert!(validate_replacement(CardId::Tower.into(), 0, 1000, &full, &b).is_err());
+        assert!(
+            validate_replacement(
+                CardId::Explosion.into(),
+                4,
+                1000,
+                &full,
+                RunRules::STANDARD,
+                &b
+            )
+            .is_err()
+        );
+        assert!(
+            validate_replacement(
+                CardId::WarCry.into(),
+                0,
+                1000,
+                &full,
+                RunRules::STANDARD,
+                &b
+            )
+            .is_err()
+        );
+        assert!(
+            validate_replacement(CardId::Tower.into(), 0, 1000, &full, RunRules::STANDARD, &b)
+                .is_err()
+        );
     }
 
     #[test]

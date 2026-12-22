@@ -4,6 +4,7 @@ use crate::cards::{CardDef, CardId, CardKind, Construct, EffectValues, Rarity};
 
 use crate::cards::archetypes::Archetype;
 use crate::cards::fusions::Fusion;
+use crate::meta::lineage::Lineage;
 use crate::units::Faction;
 
 use Rarity::{Common, Legendary, Rare, Uncommon};
@@ -23,6 +24,7 @@ const fn building(
         text,
         values: EffectValues::NONE,
         archetype: None,
+        house: None,
         faction: None,
     }
 }
@@ -42,6 +44,7 @@ const fn power(
         text,
         values,
         archetype: None,
+        house: None,
         faction: None,
     }
 }
@@ -61,6 +64,7 @@ const fn boon(
         text,
         values: EffectValues::amount(amount),
         archetype: None,
+        house: None,
         faction: None,
     }
 }
@@ -74,6 +78,7 @@ const fn upgrade(id: CardId, kind: UpgradeKind, rarity: Rarity, text: &'static s
         text,
         values: EffectValues::NONE,
         archetype: None,
+        house: None,
         faction: None,
     }
 }
@@ -87,6 +92,7 @@ const fn decree(id: CardId, rarity: Rarity, name: &'static str, text: &'static s
         text,
         values: EffectValues::NONE,
         archetype: None,
+        house: None,
         faction: None,
     }
 }
@@ -100,6 +106,7 @@ const fn legendary(id: CardId, fusion: Fusion, name: &'static str, text: &'stati
         text,
         values: EffectValues::NONE,
         archetype: None,
+        house: None,
         faction: None,
     }
 }
@@ -164,6 +171,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         text: "+1 coluna ou linha de Lotes, até 5×5",
         values: EffectValues::NONE,
         archetype: None,
+        house: None,
         faction: None,
     },
     power(
@@ -481,6 +489,34 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
     )
     .marked(Archetype::Death)
     .of_faction(Faction::Yellow),
+    decree(
+        CardId::LivingWall,
+        Rare,
+        "Muralha viva",
+        "Guerreiros e lanceiros somam 10% da vida máxima do castelo à deles",
+    )
+    .exclusive_to(Lineage::Iron),
+    decree(
+        CardId::EagleEye,
+        Rare,
+        "Olho de águia",
+        "Flecha de arqueiro bate mais quanto mais longe o alvo, até +50%",
+    )
+    .exclusive_to(Lineage::Bow),
+    decree(
+        CardId::Allowance,
+        Uncommon,
+        "Mesada",
+        "A primeira carta jogada em cada dia custa metade",
+    )
+    .exclusive_to(Lineage::Coin),
+    decree(
+        CardId::Procession,
+        Uncommon,
+        "Procissão",
+        "No fim da Batalha, cada monge vivo cura 1% da vida do castelo",
+    )
+    .exclusive_to(Lineage::Faith),
     decree(
         CardId::Clearing,
         Uncommon,

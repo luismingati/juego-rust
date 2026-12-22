@@ -9,9 +9,11 @@ use crate::meta::council_view::{
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::meta::relic_card::{rarity_color, rarity_ink, relic_art};
-use crate::meta::relics::{RelicId, SlotMilestone, ToggleRelic, relic_slots};
+use crate::meta::relics::{
+    RelicBalance, RelicId, SlotMilestone, ToggleRelic, relic_conflict, relic_slots,
+};
 use crate::rounds::RunPhase;
-use crate::ui::kit::{INK, MUTED_INK, centered_text, slot_image};
+use crate::ui::kit::{INK, MUTED_INK, centered_text, set_text, slot_image};
 
 pub struct RelicsSectionViewPlugin;
 
@@ -22,12 +24,15 @@ impl Plugin for RelicsSectionViewPlugin {
                 OnEnter(RunPhase::Council),
                 fill_relics_section.in_set(CouncilViewSet::Sections),
             )
-            .add_systems(Update, fill_relic_shelf);
+            .add_systems(Update, (fill_relic_shelf, describe_pointed_relic).chain());
     }
 }
 
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct RelicShelf;
+
+#[derive(Component)]
+struct RelicDetail;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct RelicTile(RelicId);
@@ -37,6 +42,10 @@ const TILE_ART: f32 = 32.0;
 const SLOT_WIDTH: f32 = 80.0;
 const COLLECTION_TILE: f32 = 36.0;
 const COLLECTION_ART: f32 = 24.0;
+const SLOTS_WIDTH: f32 = 256.0;
+const COLLECTION_WIDTH: f32 = 420.0;
+const DETAIL_HEIGHT: f32 = 34.0;
+const UNFIT_TINT: Color = Color::srgba(0.25, 0.22, 0.2, 0.45);
 const LOCKED_TINT: Color = Color::srgba(0.6, 0.6, 0.6, 0.7);
 const EQUIPPED_GLOW: Color = Color::srgb(1.0, 0.86, 0.35);
 const STAT_INK: Color = Color::srgb(0.45, 0.22, 0.08);
@@ -67,7 +76,6 @@ fn fill_relics_section(mut commands: Commands, sections: Query<(Entity, &Council
 fn fill_relic_shelf(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
-    balance: Res<Balance>,
     profile: Res<Profile>,
     loadout: Res<RunLoadout>,
     shelves: Query<(Entity, Ref<RelicShelf>)>,
@@ -81,7 +89,7 @@ fn fill_relic_shelf(
             if profile.relics.is_empty() {
                 spawn_empty_collection(shelf, &asset_server, relic_slots(&profile));
             } else {
-                spawn_collection(shelf, &asset_server, &balance, &profile, &loadout);
+                spawn_collection(shelf, &asset_server, &profile, &loadout);
             }
         });
     }
@@ -137,54 +145,105 @@ pub fn owned_in_catalog_order(profile: &Profile) -> Vec<RelicId> {
 fn spawn_collection(
     shelf: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
-    balance: &Balance,
     profile: &Profile,
     loadout: &RunLoadout,
 ) {
-    shelf.spawn(centered_text(
-        slots_line(loadout.relics.len(), relic_slots(profile)),
-        15.0,
-        STAT_INK,
-    ));
     shelf
         .spawn(Node {
-            justify_content: JustifyContent::Center,
-            column_gap: Val::Px(6.0),
-            width: Val::Percent(100.0),
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(14.0),
             ..default()
         })
         .with_children(|row| {
-            for slot in slot_views(profile, &loadout.relics) {
-                spawn_slot(row, asset_server, slot);
-            }
+            row.spawn(shelf_column(SLOTS_WIDTH)).with_children(|slots| {
+                slots.spawn(centered_text(
+                    slots_line(loadout.relics.len(), relic_slots(profile)),
+                    15.0,
+                    STAT_INK,
+                ));
+                slots
+                    .spawn(Node {
+                        column_gap: Val::Px(6.0),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        for slot in slot_views(profile, &loadout.relics) {
+                            spawn_slot(row, asset_server, slot);
+                        }
+                    });
+            });
+            row.spawn(shelf_column(COLLECTION_WIDTH))
+                .with_children(|collection| {
+                    collection
+                        .spawn(Node {
+                            flex_wrap: FlexWrap::Wrap,
+                            justify_content: JustifyContent::Center,
+                            column_gap: Val::Px(5.0),
+                            row_gap: Val::Px(5.0),
+                            ..default()
+                        })
+                        .with_children(|grid| {
+                            for relic in owned_in_catalog_order(profile) {
+                                let equipped = loadout.relics.contains(&relic);
+                                let fits = relic_conflict(relic, loadout).is_none();
+                                spawn_tile(grid, asset_server, relic, equipped, fits);
+                            }
+                        });
+                    collection
+                        .spawn(Node {
+                            height: Val::Px(DETAIL_HEIGHT),
+                            ..default()
+                        })
+                        .with_child((RelicDetail, centered_text("", 13.0, STAT_INK)));
+                });
         });
-    shelf
-        .spawn(Node {
-            flex_wrap: FlexWrap::Wrap,
-            justify_content: JustifyContent::Center,
-            column_gap: Val::Px(5.0),
-            row_gap: Val::Px(5.0),
-            width: Val::Percent(100.0),
-            margin: UiRect::top(Val::Px(2.0)),
-            ..default()
-        })
-        .with_children(|grid| {
-            for relic in owned_in_catalog_order(profile) {
-                spawn_tile(grid, asset_server, relic, loadout.relics.contains(&relic));
-            }
-        });
-    if let Some(relic) = loadout.relics.last() {
-        shelf.spawn(centered_text(
-            relic.description(&balance.relics),
-            13.0,
-            STAT_INK,
-        ));
+}
+
+fn shelf_column(width: f32) -> Node {
+    Node {
+        width: Val::Px(width),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        row_gap: Val::Px(5.0),
+        ..default()
     }
-    shelf.spawn(centered_text(
-        "Clique numa Relíquia para equipar ou guardar.",
-        12.0,
-        MUTED_INK,
-    ));
+}
+
+pub fn relic_detail(
+    pointed: Option<RelicId>,
+    owned: &[RelicId],
+    loadout: &RunLoadout,
+    balance: &RelicBalance,
+) -> String {
+    let unfit = |relic: &RelicId| relic_conflict(*relic, loadout).is_some();
+    let shown = pointed
+        .or_else(|| owned.iter().copied().find(unfit))
+        .or_else(|| loadout.relics.last().copied());
+    let Some(relic) = shown else {
+        return "Clique numa Relíquia para equipar ou guardar.".to_string();
+    };
+    match relic_conflict(relic, loadout) {
+        Some(reason) => format!("{} fica de fora: {reason}.", relic.name()),
+        None => format!("{}: {}", relic.name(), relic.description(balance)),
+    }
+}
+
+fn describe_pointed_relic(
+    balance: Res<Balance>,
+    profile: Res<Profile>,
+    loadout: Res<RunLoadout>,
+    tiles: Query<(&RelicTile, &Hovered)>,
+    mut details: Query<&mut Text, With<RelicDetail>>,
+) {
+    let pointed = tiles
+        .iter()
+        .find(|(_, hovered)| hovered.get())
+        .map(|(tile, _)| tile.0);
+    let owned = owned_in_catalog_order(&profile);
+    for mut detail in &mut details {
+        let wanted = relic_detail(pointed, &owned, &loadout, &balance.relics);
+        set_text(&mut detail, wanted);
+    }
 }
 
 fn spawn_slot(row: &mut ChildSpawnerCommands, asset_server: &AssetServer, slot: SlotView) {
@@ -239,8 +298,11 @@ fn spawn_tile(
     asset_server: &AssetServer,
     relic: RelicId,
     equipped: bool,
+    fits: bool,
 ) {
-    let tint = if equipped {
+    let tint = if !fits {
+        UNFIT_TINT
+    } else if equipped {
         Color::WHITE
     } else {
         Color::srgba(1.0, 1.0, 1.0, 0.55)
@@ -289,6 +351,7 @@ fn press_relic_tile(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::meta::trials::Trial;
 
     #[test]
     fn slots_line_counts_equipped_relics() {
@@ -319,6 +382,25 @@ mod tests {
                 SlotView::Locked("Vença no Brasão III"),
             ]
         );
+    }
+
+    #[test]
+    fn the_detail_answers_the_pointer_then_what_does_not_fit_then_what_is_equipped() {
+        let balance = RelicBalance::default();
+        let owned = [RelicId::Mill, RelicId::RoyalSeal];
+        let mut loadout = RunLoadout::default();
+        let detail =
+            |pointed, loadout: &RunLoadout| relic_detail(pointed, &owned, loadout, &balance);
+        assert!(detail(None, &loadout).starts_with("Clique"));
+        loadout.relics = vec![RelicId::Mill];
+        assert!(detail(None, &loadout).starts_with("Moinho: "));
+        assert!(detail(Some(RelicId::RoyalSeal), &loadout).starts_with("Selo Real: "));
+        loadout.trial = Some(Trial::Lawless);
+        assert_eq!(
+            detail(None, &loadout),
+            "Selo Real fica de fora: esta Provação não tem Decretos."
+        );
+        assert!(detail(Some(RelicId::Mill), &loadout).starts_with("Moinho: "));
     }
 
     #[test]
