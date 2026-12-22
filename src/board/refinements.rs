@@ -8,8 +8,7 @@ use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot};
 use crate::core::rng::GameRng;
 use crate::core::text::percent;
 use crate::game::GameSet;
-use crate::rounds::RunPhase;
-use crate::rounds::decisions::{Decisions, PendingDecision};
+use crate::rounds::decisions::{PendingDecision, its_turn};
 
 pub struct RefinementsPlugin;
 
@@ -17,9 +16,9 @@ impl Plugin for RefinementsPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ChooseRefinement>().add_systems(
             FixedUpdate,
-            choose_refinements
-                .in_set(GameSet::Orders)
-                .run_if(in_state(RunPhase::Planning)),
+            its_turn(PendingDecision::Refinement)
+                .pipe(choose_refinements)
+                .in_set(GameSet::Orders),
         );
     }
 }
@@ -354,14 +353,11 @@ pub struct ChooseRefinement {
 }
 
 fn choose_refinements(
-    decisions: Decisions,
+    In(its_turn): In<bool>,
     mut requests: MessageReader<ChooseRefinement>,
     mut board: ResMut<Board>,
 ) {
-    for &ChooseRefinement { lot, refinement } in requests.read() {
-        if decisions.next(&board) != Some(PendingDecision::Refinement) {
-            continue;
-        }
+    for &ChooseRefinement { lot, refinement } in requests.read().filter(|_| its_turn) {
         let chosen = board
             .construction(lot)
             .and_then(|current| refine(current, refinement));
@@ -375,6 +371,7 @@ fn choose_refinements(
 mod tests {
     use super::*;
     use crate::board::{Board, MAX_CARD_LEVEL, STARTING_SIZE};
+    use crate::rounds::RunPhase;
 
     #[test]
     fn troop_buildings_and_the_tower_have_three_refinements_each() {

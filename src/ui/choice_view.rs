@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
 use crate::cards::fusions::FusionHint;
+use crate::rounds::decisions::PendingDecision;
 use crate::ui::hand_reveal::{
     CardPose, Flourish, back_display, pose_transform, reveal_end, reveal_pose,
 };
@@ -39,26 +40,6 @@ impl Plugin for ChoiceViewPlugin {
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ChoiceScreenSet;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ChoiceOrigin {
-    Trait,
-    Decree,
-    Refinement,
-    Specialization,
-    Doctrine,
-}
-
-impl ChoiceOrigin {
-    pub const COUNT: usize = 5;
-    pub const BY_PRIORITY: [ChoiceOrigin; Self::COUNT] = [
-        Self::Trait,
-        Self::Decree,
-        Self::Refinement,
-        Self::Specialization,
-        Self::Doctrine,
-    ];
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChoiceOption {
     pub name: String,
@@ -85,21 +66,20 @@ pub struct ChoiceOffer {
 
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct PendingChoice {
-    offers: [Option<ChoiceOffer>; ChoiceOrigin::COUNT],
+    offers: [Option<ChoiceOffer>; PendingDecision::COUNT],
 }
 
 impl PendingChoice {
-    pub fn offer(&self, origin: ChoiceOrigin) -> Option<&ChoiceOffer> {
+    pub fn offer(&self, origin: PendingDecision) -> Option<&ChoiceOffer> {
         self.offers[origin as usize].as_ref()
     }
 
-    pub fn set(&mut self, origin: ChoiceOrigin, offer: Option<ChoiceOffer>) {
+    pub fn set(&mut self, origin: PendingDecision, offer: Option<ChoiceOffer>) {
         self.offers[origin as usize] = offer;
     }
 
-    pub fn shown(&self) -> Option<(ChoiceOrigin, &ChoiceOffer)> {
-        ChoiceOrigin::BY_PRIORITY
-            .into_iter()
+    pub fn shown(&self) -> Option<(PendingDecision, &ChoiceOffer)> {
+        PendingDecision::in_order()
             .find_map(|origin| self.offer(origin).map(|offer| (origin, offer)))
     }
 
@@ -110,7 +90,7 @@ impl PendingChoice {
 
 pub fn offer_choice(
     pending: &mut ResMut<PendingChoice>,
-    origin: ChoiceOrigin,
+    origin: PendingDecision,
     offer: Option<ChoiceOffer>,
 ) {
     if pending.offer(origin) != offer.as_ref() {
@@ -120,12 +100,12 @@ pub fn offer_choice(
 
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChoiceMade {
-    pub origin: ChoiceOrigin,
+    pub origin: PendingDecision,
     pub option: usize,
 }
 
 impl ChoiceMade {
-    pub fn option_of(self, origin: ChoiceOrigin) -> Option<usize> {
+    pub fn option_of(self, origin: PendingDecision) -> Option<usize> {
         (self.origin == origin).then_some(self.option)
     }
 }
@@ -490,19 +470,25 @@ mod tests {
         let decree = offer(&["A", "B", "C"]);
         let specialization = offer(&["D", "E", "F"]);
         let mut pending = PendingChoice::default();
-        pending.set(ChoiceOrigin::Decree, Some(decree.clone()));
-        pending.set(ChoiceOrigin::Specialization, Some(specialization.clone()));
-        pending.set(ChoiceOrigin::Refinement, None);
-        assert_eq!(pending.shown(), Some((ChoiceOrigin::Decree, &decree)));
-        pending.set(ChoiceOrigin::Specialization, None);
-        assert_eq!(pending.shown(), Some((ChoiceOrigin::Decree, &decree)));
-        pending.set(ChoiceOrigin::Specialization, Some(specialization.clone()));
-        pending.set(ChoiceOrigin::Decree, None);
+        pending.set(PendingDecision::Decree, Some(decree.clone()));
+        pending.set(
+            PendingDecision::Specialization,
+            Some(specialization.clone()),
+        );
+        pending.set(PendingDecision::Refinement, None);
+        assert_eq!(pending.shown(), Some((PendingDecision::Decree, &decree)));
+        pending.set(PendingDecision::Specialization, None);
+        assert_eq!(pending.shown(), Some((PendingDecision::Decree, &decree)));
+        pending.set(
+            PendingDecision::Specialization,
+            Some(specialization.clone()),
+        );
+        pending.set(PendingDecision::Decree, None);
         assert_eq!(
             pending.shown(),
-            Some((ChoiceOrigin::Specialization, &specialization))
+            Some((PendingDecision::Specialization, &specialization))
         );
-        pending.set(ChoiceOrigin::Specialization, None);
+        pending.set(PendingDecision::Specialization, None);
         assert_eq!(pending.shown(), None);
     }
 
@@ -510,11 +496,11 @@ mod tests {
     fn the_trait_comes_first_then_decree_refinement_specialization_and_doctrine() {
         let mut pending = PendingChoice::default();
         for origin in [
-            ChoiceOrigin::Doctrine,
-            ChoiceOrigin::Specialization,
-            ChoiceOrigin::Refinement,
-            ChoiceOrigin::Decree,
-            ChoiceOrigin::Trait,
+            PendingDecision::Doctrine,
+            PendingDecision::Specialization,
+            PendingDecision::Refinement,
+            PendingDecision::Decree,
+            PendingDecision::Trait,
         ] {
             pending.set(origin, Some(offer(&["A", "B"])));
             assert_eq!(pending.shown().map(|(shown, _)| shown), Some(origin));
@@ -524,12 +510,12 @@ mod tests {
     #[test]
     fn an_answer_is_only_read_by_the_origin_that_was_on_screen() {
         let made = ChoiceMade {
-            origin: ChoiceOrigin::Decree,
+            origin: PendingDecision::Decree,
             option: 2,
         };
-        assert_eq!(made.option_of(ChoiceOrigin::Decree), Some(2));
-        assert_eq!(made.option_of(ChoiceOrigin::Refinement), None);
-        assert_eq!(made.option_of(ChoiceOrigin::Specialization), None);
+        assert_eq!(made.option_of(PendingDecision::Decree), Some(2));
+        assert_eq!(made.option_of(PendingDecision::Refinement), None);
+        assert_eq!(made.option_of(PendingDecision::Specialization), None);
     }
 
     #[test]

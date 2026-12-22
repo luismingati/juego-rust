@@ -7,7 +7,7 @@ use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
-use crate::rounds::decisions::{Decisions, PendingDecision, PlanningOrders};
+use crate::rounds::decisions::{PendingDecision, PlanningOrders, its_turn};
 use crate::world::map::TILE;
 
 pub struct LevelsPlugin;
@@ -18,10 +18,12 @@ impl Plugin for LevelsPlugin {
             .add_message::<MoveConstruction>()
             .add_systems(
                 FixedUpdate,
-                (choose_specializations, move_constructions)
+                (
+                    its_turn(PendingDecision::Specialization).pipe(choose_specializations),
+                    move_constructions.run_if(in_state(RunPhase::Planning)),
+                )
                     .chain()
-                    .in_set(GameSet::Orders)
-                    .run_if(in_state(RunPhase::Planning)),
+                    .in_set(GameSet::Orders),
             );
     }
 }
@@ -310,18 +312,15 @@ pub struct MoveConstruction {
 }
 
 fn choose_specializations(
-    decisions: Decisions,
+    In(its_turn): In<bool>,
     mut requests: MessageReader<ChooseSpecialization>,
     mut board: ResMut<Board>,
 ) {
     for &ChooseSpecialization {
         lot,
         specialization,
-    } in requests.read()
+    } in requests.read().filter(|_| its_turn)
     {
-        if decisions.next(&board) != Some(PendingDecision::Specialization) {
-            continue;
-        }
         let chosen = board
             .construction(lot)
             .and_then(|current| specialize(current, specialization));
