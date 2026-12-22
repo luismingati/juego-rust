@@ -2,10 +2,11 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
+use crate::cards::fusions::FusionHint;
 use crate::ui::hand_reveal::{
     CardPose, Flourish, back_display, pose_transform, reveal_end, reveal_pose,
 };
-use crate::ui::hand_view::CardArt;
+use crate::ui::hand_view::{CardArt, FUSION_NOTE_COLOR, card_glows, fusion_note, glows_shadow};
 use crate::ui::kit::{
     ALERT_INK, CREAM, Icon, MUTED_INK, Skin, Tint, bold_text, centered_text, full_screen_shade,
     icon, set_display, set_text, skin_image,
@@ -44,15 +45,17 @@ pub enum ChoiceOrigin {
     Decree,
     Refinement,
     Specialization,
+    Doctrine,
 }
 
 impl ChoiceOrigin {
-    pub const COUNT: usize = 4;
+    pub const COUNT: usize = 5;
     pub const BY_PRIORITY: [ChoiceOrigin; Self::COUNT] = [
         Self::Trait,
         Self::Decree,
         Self::Refinement,
         Self::Specialization,
+        Self::Doctrine,
     ];
 }
 
@@ -61,6 +64,14 @@ pub struct ChoiceOption {
     pub name: String,
     pub text: String,
     pub art: CardArt,
+    pub notes: Vec<ChoiceNote>,
+    pub hint: Option<FusionHint>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChoiceNote {
+    pub title: String,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -185,6 +196,7 @@ struct ChoiceBack(usize);
 const RIBBON_SIZE: Vec2 = Vec2::new(420.0, 72.0);
 const CHOICE_SIZE: Vec2 = Vec2::new(230.0, 250.0);
 const ART_HEIGHT: f32 = 80.0;
+const NOTE_COLOR: Color = Color::srgb(1.0, 0.82, 0.35);
 const BADGE_RISE: f32 = 14.0;
 const BACK_CREST_SIZE: f32 = 64.0;
 const BACKDROP: Color = Color::srgba(0.04, 0.05, 0.07, 0.55);
@@ -314,7 +326,7 @@ fn spawn_choice(
             ChoiceButton(index),
             Node {
                 width: Val::Px(CHOICE_SIZE.x),
-                height: Val::Px(CHOICE_SIZE.y),
+                min_height: Val::Px(CHOICE_SIZE.y),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 row_gap: Val::Px(8.0),
@@ -323,6 +335,7 @@ fn spawn_choice(
             },
             pose_transform(pose, now),
             skin_image(asset_server, Skin::SpecialPaper),
+            glows_shadow(card_glows(None, option.hint == Some(FusionHint::Glow), 1.0)),
         ))
         .with_children(|body| {
             body.spawn((
@@ -354,8 +367,26 @@ fn spawn_choice(
             ));
             body.spawn(centered_text(option.name.clone(), 20.0, CREAM));
             body.spawn(centered_text(option.text.clone(), 14.0, CREAM));
+            for note in &option.notes {
+                spawn_note(body, note);
+            }
+            if let Some(note) = fusion_note(option.hint) {
+                body.spawn(centered_text(note, 13.0, FUSION_NOTE_COLOR));
+            }
             spawn_choice_back(body, asset_server, index, pose);
         });
+}
+
+fn spawn_note(body: &mut ChildSpawnerCommands, note: &ChoiceNote) {
+    body.spawn(Node {
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        ..default()
+    })
+    .with_children(|column| {
+        column.spawn(centered_text(note.title.clone(), 13.0, NOTE_COLOR));
+        column.spawn(centered_text(note.text.clone(), 12.0, CREAM));
+    });
 }
 
 fn spawn_choice_back(
@@ -444,9 +475,11 @@ mod tests {
             options: names
                 .iter()
                 .map(|name| ChoiceOption {
+                    hint: None,
                     name: (*name).into(),
                     text: format!("{name} faz algo"),
                     art: CardArt::image("tiny_swords/arte.png"),
+                    notes: Vec::new(),
                 })
                 .collect(),
         }
@@ -474,9 +507,10 @@ mod tests {
     }
 
     #[test]
-    fn the_trait_comes_first_then_the_decree_the_refinement_and_the_specialization() {
+    fn the_trait_comes_first_then_decree_refinement_specialization_and_doctrine() {
         let mut pending = PendingChoice::default();
         for origin in [
+            ChoiceOrigin::Doctrine,
             ChoiceOrigin::Specialization,
             ChoiceOrigin::Refinement,
             ChoiceOrigin::Decree,

@@ -4,9 +4,10 @@ use bevy::ui_widgets::Activate;
 
 use crate::cards::decrees::Decrees;
 use crate::meta::crests::crest_name;
+use crate::meta::feats::{Feat, FeatLine, RunFeats, feat_lines};
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
-use crate::meta::profile::{Profile, record_label};
+use crate::meta::profile::{Profile, record_label, record_run_end};
 use crate::meta::tribute::Tribute;
 use crate::meta::tribute_view::TributeSlot;
 use crate::rounds::calendar::BossHistory;
@@ -16,7 +17,7 @@ use crate::rounds::run_stats::{RunStats, TopDamage, format_play_time};
 use crate::rounds::{RoundState, RunPhase};
 use crate::ui::kit::{
     CREAM, INK, KitButton, MUTED_INK, SHADE, Skin, Tint, Tone, bold_text, centered_text,
-    full_screen_shade, kit_button, set_button_enabled, skin_image, text,
+    full_screen_shade, kit_button, set_button_enabled, skin_image, skin_image_scaled, text,
 };
 use crate::ui::pointer::BlocksWorldPointer;
 
@@ -26,8 +27,14 @@ impl Plugin for EndScreenPlugin {
     fn build(&self, app: &mut App) {
         app.add_observer(press_end_button)
             .add_systems(OnEnter(RunPhase::Victory), show_end_screen)
-            .add_systems(OnEnter(RunPhase::Retired), show_end_screen)
-            .add_systems(OnEnter(RunPhase::Defeat), show_end_screen)
+            .add_systems(
+                OnEnter(RunPhase::Retired),
+                show_end_screen.before(record_run_end),
+            )
+            .add_systems(
+                OnEnter(RunPhase::Defeat),
+                show_end_screen.before(record_run_end),
+            )
             .add_systems(OnExit(RunPhase::Victory), hide_end_screen)
             .add_systems(OnExit(RunPhase::Retired), hide_end_screen)
             .add_systems(OnExit(RunPhase::Defeat), hide_end_screen)
@@ -56,6 +63,12 @@ enum EndButton {
 
 const RIBBON_SIZE: Vec2 = Vec2::new(480.0, 84.0);
 const VALUE_INK: Color = Color::srgb(0.45, 0.22, 0.08);
+
+const FEAT_WIDTH: f32 = 190.0;
+const FEAT_CORNER_SCALE: f32 = 0.18;
+const FEAT_PLATE: Color = Color::srgb(0.94, 0.9, 0.82);
+const BEATEN_PLATE: Color = Color::srgb(1.0, 0.86, 0.45);
+const BEATEN_INK: Color = Color::srgb(0.62, 0.24, 0.05);
 
 const VICTORY_HINT: &str = "A Vitória já está gravada. Encerrar entrega o Tributo agora.";
 
@@ -131,6 +144,7 @@ struct EndContext<'a> {
     round: RoundState,
     record: u32,
     crest: u32,
+    feats: [FeatLine; Feat::COUNT],
 }
 
 fn show_end_screen(
@@ -143,6 +157,7 @@ fn show_end_screen(
     round: Res<RoundState>,
     profile: Res<Profile>,
     loadout: Res<RunLoadout>,
+    feats: Res<RunFeats>,
 ) {
     let context = EndContext {
         outcome: end_outcome(*phase.get(), bosses.won()),
@@ -152,6 +167,7 @@ fn show_end_screen(
         round: round.clone(),
         record: profile.best_round.max(round.round),
         crest: loadout.crest,
+        feats: feat_lines(&feats.0, &profile.feats),
     };
     spawn_end_screen(commands, &asset_server, context);
 }
@@ -178,6 +194,7 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
         round,
         record,
         crest,
+        feats,
     } = context;
     let run_is_over = outcome != Outcome::Victory;
     let lines = stat_lines(stats, round.survived);
@@ -209,7 +226,7 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         padding: UiRect::bottom(Val::Px(12.0)),
-                        margin: UiRect::bottom(Val::Px(-14.0)),
+                        margin: UiRect::bottom(Val::Px(-24.0)),
                         ..default()
                     },
                     skin_image(asset_server, Skin::Ribbon(ribbon_tint(outcome))),
@@ -221,12 +238,12 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                     Node {
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
-                        row_gap: Val::Px(14.0),
+                        row_gap: Val::Px(8.0),
                         padding: UiRect::new(
                             Val::Px(48.0),
                             Val::Px(48.0),
-                            Val::Px(40.0),
-                            Val::Px(32.0),
+                            Val::Px(34.0),
+                            Val::Px(20.0),
                         ),
                         ..default()
                     },
@@ -243,6 +260,7 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                             spawn_stat_column(columns, left);
                             spawn_stat_column(columns, right);
                         });
+                    spawn_feats(panel, asset_server, &feats);
                     panel
                         .spawn(Node {
                             max_width: Val::Px(600.0),
@@ -283,7 +301,6 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                     panel
                         .spawn(Node {
                             column_gap: Val::Px(24.0),
-                            margin: UiRect::top(Val::Px(8.0)),
                             ..default()
                         })
                         .with_children(|buttons| {
@@ -293,6 +310,59 @@ fn spawn_end_screen(mut commands: Commands, asset_server: &AssetServer, context:
                         });
                 });
         });
+}
+
+pub fn feat_note(line: &FeatLine) -> Option<&'static str> {
+    line.beaten.then_some("novo!")
+}
+
+fn spawn_feats(panel: &mut ChildSpawnerCommands, asset_server: &AssetServer, feats: &[FeatLine]) {
+    panel
+        .spawn(Node {
+            column_gap: Val::Px(12.0),
+            align_items: AlignItems::Stretch,
+            ..default()
+        })
+        .with_children(|row| {
+            for line in feats {
+                spawn_feat(row, asset_server, line);
+            }
+        });
+}
+
+fn spawn_feat(row: &mut ChildSpawnerCommands, asset_server: &AssetServer, line: &FeatLine) {
+    let mut plate = skin_image_scaled(asset_server, Skin::Paper, FEAT_CORNER_SCALE);
+    plate.color = if line.beaten {
+        BEATEN_PLATE
+    } else {
+        FEAT_PLATE
+    };
+    row.spawn((
+        Name::new(line.name),
+        Node {
+            min_width: Val::Px(FEAT_WIDTH),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+            ..default()
+        },
+        plate,
+    ))
+    .with_children(|plate| {
+        plate.spawn(text(line.name, 15.0, MUTED_INK));
+        plate
+            .spawn(Node {
+                column_gap: Val::Px(8.0),
+                align_items: AlignItems::Baseline,
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn(text(line.amount.clone(), 19.0, VALUE_INK));
+                if let Some(note) = feat_note(line) {
+                    row.spawn(text(note, 15.0, BEATEN_INK));
+                }
+            });
+    });
 }
 
 fn end_buttons(run_is_over: bool) -> [(EndButton, Tone, &'static str); 2] {
@@ -346,7 +416,7 @@ fn spawn_button(
             action,
             Node {
                 min_width: Val::Px(210.0),
-                height: Val::Px(64.0),
+                height: Val::Px(56.0),
                 padding: UiRect::new(Val::Px(28.0), Val::Px(28.0), Val::Px(0.0), Val::Px(8.0)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,

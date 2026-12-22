@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::barracks_doctrines::Gasping;
 use crate::board::influence::{UpgradeBoost, boosted};
 use crate::board::levels::{TroopRank, rank_healing};
 use crate::core::balance::Balance;
@@ -12,6 +13,7 @@ use crate::units::combat::{
     AttackCooldown, AttackStyle, CombatStep, EffectLifetime, Health, Strike, Swing, Target,
     are_enemies, attack_style, in_range, strike_point,
 };
+use crate::units::control::Stunned;
 use crate::units::flight::Fleeing;
 use crate::units::fx_budget::{HEAL_PRIORITY, ImpactFx, admit_impacts};
 use crate::units::shield::{Shield, mended, takes_healing};
@@ -407,6 +409,7 @@ fn guide_monks(
     regions: Res<Regions>,
     monks: Query<MonkBrain, Without<Fleeing>>,
     units: Query<(&UnitKind, &Health, &Shield), With<Unit>>,
+    gasping: Query<(), With<Gasping>>,
     healing: Res<TroopHealing>,
 ) {
     let range = balance.combat(UnitKind::Monk).range;
@@ -418,16 +421,17 @@ fn guide_monks(
         let move_target = move_target.map(|m| m.0);
         let ally =
             |n: &Neighbor| n.team == *team && n.entity != entity && regions.connected(pos, n.pos);
+        let treatable = |n: &Neighbor| ally(n) && !gasping.contains(n.entity);
         let healing = healing.of(*team);
         let wounded = spatial.nearest(pos, |n| {
-            ally(n)
+            treatable(n)
                 && units
                     .get(n.entity)
                     .is_ok_and(|(_, health, _)| health.is_wounded() && !health.is_dead())
         });
         let patient = wounded.or_else(|| {
             spatial.nearest(pos, |n| {
-                ally(n)
+                treatable(n)
                     && units
                         .get(n.entity)
                         .is_ok_and(|(_, health, shield)| healing.reaches(*health, *shield))
@@ -467,17 +471,23 @@ fn guide_monks(
 
 fn heal_allies(
     balance: Res<Balance>,
-    mut monks: Query<(
-        Entity,
-        &Team,
-        &Transform,
-        &HealTarget,
-        &mut AttackCooldown,
-        &mut Facing,
-        Option<&UpgradeBoost>,
-        Option<&TroopRank>,
-    )>,
-    mut patients: Query<(&Team, &Transform, &mut Health, &mut Shield), With<Unit>>,
+    mut monks: Query<
+        (
+            Entity,
+            &Team,
+            &Transform,
+            &HealTarget,
+            &mut AttackCooldown,
+            &mut Facing,
+            Option<&UpgradeBoost>,
+            Option<&TroopRank>,
+        ),
+        Without<Stunned>,
+    >,
+    mut patients: Query<
+        (&Team, &Transform, &mut Health, &mut Shield),
+        (With<Unit>, Without<Gasping>),
+    >,
     healing: Res<TroopHealing>,
     mut heals: MessageWriter<Healed>,
 ) {

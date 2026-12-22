@@ -18,6 +18,15 @@ pub struct InterestForecast {
     pub ceiling: InterestCap,
 }
 
+impl InterestForecast {
+    pub fn reaches_cap(self) -> bool {
+        match self.ceiling {
+            InterestCap::Limit(limit) => limit > 0 && self.amount >= limit,
+            InterestCap::NoLimit => false,
+        }
+    }
+}
+
 pub fn interest(gold: u32, step: u32, cap: InterestCap) -> u32 {
     let earned = gold.checked_div(step).unwrap_or(0);
     match cap {

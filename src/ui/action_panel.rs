@@ -5,7 +5,7 @@ use bevy::ui_widgets::Activate;
 use crate::board::Lot;
 use crate::buildings::works::Work;
 use crate::ui::kit::{
-    ALERT_INK, INK, KitButton, MUTED_INK, Skin, Tone, bold_text, kit_button, set_display,
+    ALERT_INK, CREAM, INK, KitButton, MUTED_INK, Skin, Tone, bold_text, kit_button, set_display,
     skin_image_scaled, text,
 };
 use crate::ui::move_view::PlanningHands;
@@ -76,9 +76,39 @@ impl PanelAction {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TreeBranch {
+    pub name: String,
+    pub lit: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TreeStep {
+    pub level: u8,
+    pub name: &'static str,
+    pub next: bool,
+    pub branches: Vec<TreeBranch>,
+}
+
+impl TreeStep {
+    pub fn walked(&self) -> bool {
+        self.branches.iter().any(|branch| branch.lit)
+    }
+
+    pub fn heading(&self) -> String {
+        let next = if self.next {
+            " · próxima escolha"
+        } else {
+            ""
+        };
+        format!("{}{next}", self.name)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PanelContent {
     pub title: String,
+    pub tree: Vec<TreeStep>,
     pub anchor: Vec2,
     pub actions: Vec<PanelAction>,
 }
@@ -99,6 +129,10 @@ const PANEL_CORNER_SCALE: f32 = 0.3;
 const TITLE_SIZE: f32 = 19.0;
 const LABEL_SIZE: f32 = 17.0;
 const DETAIL_SIZE: f32 = 14.0;
+const BRANCH_SIZE: f32 = 12.5;
+const SEAL_SIZE: f32 = 26.0;
+const LIT_COLOR: Color = Color::srgb(0.24, 0.45, 0.6);
+const DIM_COLOR: Color = Color::srgba(0.35, 0.28, 0.2, 0.16);
 
 pub fn action_panel() -> impl Bundle {
     (
@@ -162,11 +196,79 @@ fn rebuild_panels(
         ))
         .with_children(|root| {
             root.spawn(text(content.title.clone(), TITLE_SIZE, INK));
+            for step in &content.tree {
+                spawn_tree_step(root, step);
+            }
             for action in &content.actions {
                 spawn_action(root, &asset_server, action);
             }
         });
     }
+}
+
+fn spawn_tree_step(root: &mut ChildSpawnerCommands, step: &TreeStep) {
+    let (seal, seal_ink) = match step.walked() {
+        true => (LIT_COLOR, CREAM),
+        false => (DIM_COLOR, MUTED_INK),
+    };
+    root.spawn(Node {
+        column_gap: Val::Px(8.0),
+        align_items: AlignItems::Center,
+        ..default()
+    })
+    .with_children(|row| {
+        row.spawn((
+            Node {
+                width: Val::Px(SEAL_SIZE),
+                height: Val::Px(SEAL_SIZE),
+                flex_shrink: 0.0,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(seal),
+        ))
+        .with_child(text(step.level.to_string(), DETAIL_SIZE, seal_ink));
+        row.spawn(Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(2.0),
+            flex_shrink: 1.0,
+            ..default()
+        })
+        .with_children(|column| {
+            column.spawn(text(step.heading(), BRANCH_SIZE, MUTED_INK));
+            column
+                .spawn(Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: Val::Px(4.0),
+                    row_gap: Val::Px(3.0),
+                    ..default()
+                })
+                .with_children(|branches| {
+                    for branch in &step.branches {
+                        spawn_branch(branches, branch);
+                    }
+                });
+        });
+    });
+}
+
+fn spawn_branch(parent: &mut ChildSpawnerCommands, branch: &TreeBranch) {
+    let (back, ink) = match branch.lit {
+        true => (LIT_COLOR, CREAM),
+        false => (DIM_COLOR, MUTED_INK),
+    };
+    parent
+        .spawn((
+            Node {
+                padding: UiRect::axes(Val::Px(7.0), Val::Px(2.0)),
+                border_radius: BorderRadius::all(Val::Px(5.0)),
+                ..default()
+            },
+            BackgroundColor(back),
+        ))
+        .with_child(text(branch.name.clone(), BRANCH_SIZE, ink));
 }
 
 fn spawn_action(root: &mut ChildSpawnerCommands, asset_server: &AssetServer, action: &PanelAction) {

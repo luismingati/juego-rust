@@ -89,6 +89,7 @@ pub fn works_content(
 ) -> PanelContent {
     PanelContent {
         title: "Obras do Castelo".to_string(),
+        tree: Vec::new(),
         anchor,
         actions: Work::ALL
             .map(|work| work_action(work, works, gold, balance, loadout))

@@ -1,10 +1,14 @@
 use bevy::prelude::*;
 
+pub mod codex;
+pub mod codex_view;
 pub mod council;
 pub mod council_view;
 pub mod crest_hud_view;
 pub mod crest_section_view;
 pub mod crests;
+pub mod feats;
+pub mod feats_view;
 pub mod house_section_view;
 pub mod lineage;
 pub mod loadout;
@@ -22,6 +26,7 @@ impl Plugin for MetaPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             profile::ProfilePlugin,
+            feats::FeatsPlugin,
             loadout::LoadoutPlugin,
             council::CouncilPlugin,
             relics::RelicsPlugin,
@@ -38,6 +43,8 @@ impl Plugin for MetaViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             council_view::CouncilViewPlugin,
+            codex_view::CodexViewPlugin,
+            feats_view::FeatsViewPlugin,
             house_section_view::HouseSectionViewPlugin,
             crest_section_view::CrestSectionViewPlugin,
             relics_section_view::RelicsSectionViewPlugin,

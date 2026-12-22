@@ -1,23 +1,21 @@
-use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::board::Lot;
 use crate::board::influence::{UpgradeBoost, boosted};
-use crate::board::specializations::{DamageBlock, unblocked};
 use crate::board::squads::SquadMember;
 use crate::cards::powers::{WarCryBuff, damage_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::footprint_rect;
 use crate::game::GameSet;
 use crate::units::appearance::{Appearance, AttackPose};
-use crate::units::damage_guard::{
-    ArrowGuard, Attackers, DamageGuard, DamageSource, guarded_damage,
-};
+use crate::units::control::Stunned;
+use crate::units::damage::{Defenses, HitLedger};
+use crate::units::damage_guard::Attackers;
 use crate::units::decree_effects::{DecreeDamage, decree_damage};
 use crate::units::exhaustion::UnitWithered;
 use crate::units::fx_budget::{DEATH_PRIORITY, ImpactFx, admit_impacts};
-use crate::units::shield::{Shield, ShieldBroken, shield_blow};
+use crate::units::shield::Shield;
 use crate::units::{Facing, Team, Unit, UnitKind};
 use crate::world::map::Footprint;
 use crate::world::sprites::Sheet;
@@ -28,6 +26,7 @@ impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Swing>()
             .add_message::<Strike>()
+            .add_message::<StrikeLanded>()
             .add_message::<UnitDied>()
             .add_observer(equip_new_unit)
             .configure_sets(
@@ -151,6 +150,12 @@ pub struct Strike {
 }
 
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct StrikeLanded {
+    pub attacker: Entity,
+    pub damage: f32,
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub struct UnitDied {
     pub entity: Entity,
     pub team: Team,
@@ -214,19 +219,22 @@ fn tick_cooldowns(time: Res<Time>, mut query: Query<&mut AttackCooldown>) {
 
 fn resolve_attacks(
     balance: Res<Balance>,
-    mut attackers: Query<(
-        Entity,
-        &UnitKind,
-        &Team,
-        &Target,
-        &Transform,
-        &mut AttackCooldown,
-        &mut Facing,
-        Option<&WarCryBuff>,
-        Option<&DamageScale>,
-        Option<&UpgradeBoost>,
-        Option<&DecreeDamage>,
-    )>,
+    mut attackers: Query<
+        (
+            Entity,
+            &UnitKind,
+            &Team,
+            &Target,
+            &Transform,
+            &mut AttackCooldown,
+            &mut Facing,
+            Option<&WarCryBuff>,
+            Option<&DamageScale>,
+            Option<&UpgradeBoost>,
+            Option<&DecreeDamage>,
+        ),
+        Without<Stunned>,
+    >,
     targets: Query<(&Team, &Transform, Option<&Footprint>), With<Health>>,
     mut swings: MessageWriter<Swing>,
 ) {
@@ -286,44 +294,23 @@ fn deliver_melee(mut swings: MessageReader<Swing>, mut strikes: MessageWriter<St
     strikes.write_batch(hits);
 }
 
-#[derive(QueryData)]
-#[query_data(mutable)]
-pub struct Defenses {
-    pub health: &'static mut Health,
-    shield: Option<&'static mut Shield>,
-    guard: Option<&'static DamageGuard>,
-    arrow_guard: Option<&'static ArrowGuard>,
-    block: Option<&'static DamageBlock>,
-}
-
-impl DefensesItem<'_, '_> {
-    pub fn suffer(
-        &mut self,
-        victim: Entity,
-        damage: f32,
-        source: DamageSource,
-        broken: &mut MessageWriter<ShieldBroken>,
-    ) {
-        let guarded = guarded_damage(damage, source, self.guard, self.arrow_guard);
-        let received = unblocked(guarded, self.block);
-        self.health.current -= match &mut self.shield {
-            Some(shield) => shield_blow(victim, shield, received, broken),
-            None => received,
-        };
-    }
-}
-
 pub fn apply_strikes(
     mut commands: Commands,
     mut strikes: MessageReader<Strike>,
     attackers: Attackers,
     mut victims: Query<Defenses>,
-    mut broken: MessageWriter<ShieldBroken>,
+    mut ledger: HitLedger,
+    mut landed: MessageWriter<StrikeLanded>,
 ) {
     for strike in strikes.read() {
         if let Ok(mut victim) = victims.get_mut(strike.target) {
-            let source = attackers.source(strike.attacker);
-            victim.suffer(strike.target, strike.damage, source, &mut broken);
+            let hit = attackers.strike(strike.attacker, strike.damage);
+            let life = victim.health.current.max(0.0);
+            let taken = victim.suffer(strike.target, hit, &mut ledger);
+            landed.write(StrikeLanded {
+                attacker: strike.attacker,
+                damage: taken.min(life),
+            });
             commands
                 .entity(strike.target)
                 .insert(LastAttacker(strike.attacker));
@@ -679,7 +666,7 @@ mod tests {
         let bare = Shield::default();
         let shielded = Shield {
             amount: 20.0,
-            absorbed: 0.0,
+            ..Shield::default()
         };
         assert_eq!(bar_change(&full, &bare, false), BarChange::Keep);
         assert_eq!(bar_change(&hurt, &bare, false), BarChange::Show);
@@ -693,7 +680,7 @@ mod tests {
     fn the_shield_is_a_stretch_at_the_tip_of_the_health_bar() {
         let shielded = Shield {
             amount: 20.0,
-            absorbed: 0.0,
+            ..Shield::default()
         };
         let hurt = Health {
             current: 60.0,

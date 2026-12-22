@@ -192,6 +192,7 @@ mod tests {
             from_kills: 14,
             interest: 3,
             reward: 10,
+            ..default()
         };
         assert_eq!(spoils_gold(&gold), 58);
     }

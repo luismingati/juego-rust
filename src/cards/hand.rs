@@ -131,12 +131,13 @@ impl Dealer<'_, '_> {
     }
 
     fn offer_legendary(&mut self) -> Option<CardId> {
-        let complete: Vec<Fusion> = fusion_progress(&self.board, &self.decrees)
-            .complete
-            .into_iter()
-            .filter(|fusion| !legendary_on_board(*fusion, &self.board))
-            .filter(|fusion| !self.reserve.holds(fusion.card()))
-            .collect();
+        let complete: Vec<Fusion> =
+            fusion_progress(&self.board, &self.decrees, &self.cards.collection)
+                .complete
+                .into_iter()
+                .filter(|fusion| !legendary_on_board(*fusion, &self.board))
+                .filter(|fusion| !self.reserve.holds(fusion.card()))
+                .collect();
         let chance = self.balance.cards.legendary_return_chance;
         let fusion = legendary_offer(&complete, &self.fusions, chance, &mut self.rng)?;
         self.fusions.mark_offered(fusion);

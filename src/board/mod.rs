@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::cathedral::CathedralBalance;
+use crate::board::doctrines::{Doctrine, DoctrineBalance};
 use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind};
 use crate::board::levels::Specialization;
 use crate::board::refinements::{
@@ -16,11 +17,21 @@ use crate::units::UnitKind;
 use crate::units::combat::AttackCooldown;
 use crate::world::map::{TILE, tile_to_world};
 
+pub mod archery_doctrines;
+pub mod barracks_doctrines;
 pub mod cathedral;
 pub mod construction_panel;
+#[cfg(test)]
+pub mod doctrine_drill;
+pub mod doctrine_view;
+pub mod doctrines;
+pub mod exposure;
 pub mod influence;
+pub mod lancery_doctrines;
 pub mod legendaries;
 pub mod levels;
+pub mod monastery_doctrines;
+pub mod path_tree;
 pub mod raising;
 pub mod refinement_view;
 pub mod refinements;
@@ -29,6 +40,7 @@ pub mod sheet_view;
 pub mod specialization_view;
 pub mod specializations;
 pub mod squads;
+pub mod tower_doctrines;
 pub mod view;
 
 pub struct BoardPlugin;
@@ -50,6 +62,13 @@ impl Plugin for BoardPlugin {
             raising::RaisingPlugin,
             refinements::RefinementsPlugin,
             specializations::SpecializationsPlugin,
+            doctrines::DoctrinesPlugin,
+            exposure::ExposurePlugin,
+            archery_doctrines::ArcheryDoctrinesPlugin,
+            tower_doctrines::TowerDoctrinesPlugin,
+            monastery_doctrines::MonasteryDoctrinesPlugin,
+            lancery_doctrines::LanceryDoctrinesPlugin,
+            barracks_doctrines::BarracksDoctrinesPlugin,
             legendaries::LegendariesPlugin,
             cathedral::CathedralPlugin,
         ));
@@ -68,6 +87,9 @@ impl Plugin for BoardViewPlugin {
             sheet_view::SheetViewPlugin,
             specialization_view::SpecializationViewPlugin,
             refinement_view::RefinementViewPlugin,
+            doctrine_view::DoctrineViewPlugin,
+            tower_doctrines::TowerDoctrinesViewPlugin,
+            monastery_doctrines::MonasteryDoctrinesViewPlugin,
         ));
     }
 }
@@ -143,6 +165,7 @@ pub struct Construction {
     pub kind: ConstructionKind,
     pub level: u8,
     pub specialization: Option<Specialization>,
+    pub doctrine: Option<Doctrine>,
     pub legendary: Option<Fusion>,
     pub refinement: RefinementSlot,
 }
@@ -157,6 +180,7 @@ impl Construction {
             kind,
             level,
             specialization: None,
+            doctrine: None,
             legendary: None,
             refinement: RefinementSlot::Unoffered,
         }
@@ -167,6 +191,7 @@ impl Construction {
             kind,
             level: MAX_CARD_LEVEL,
             specialization: Some(specialization),
+            doctrine: None,
             legendary: None,
             refinement: RefinementSlot::Unoffered,
         }
@@ -177,6 +202,7 @@ impl Construction {
 pub struct PlacedUpgrade {
     pub kind: UpgradeKind,
     pub legendary: Option<Fusion>,
+    pub kills: u32,
 }
 
 impl PlacedUpgrade {
@@ -184,6 +210,7 @@ impl PlacedUpgrade {
         Self {
             kind,
             legendary: None,
+            kills: 0,
         }
     }
 }
@@ -274,6 +301,13 @@ impl Board {
         true
     }
 
+    pub fn feed_upgrade(&mut self, lot: Lot, kills: u32) {
+        let content = self.index(lot).and_then(|i| self.lots[i].as_mut());
+        if let Some(LotContent::Upgrade(placed)) = content {
+            placed.kills = placed.kills.saturating_add(kills);
+        }
+    }
+
     pub fn upgrades(&self) -> impl Iterator<Item = (Lot, UpgradeKind)> + '_ {
         self.lots()
             .filter_map(|lot| self.upgrade(lot).map(|kind| (lot, kind)))
@@ -299,6 +333,9 @@ impl Board {
         let Some(i) = self.index(lot) else {
             return false;
         };
+        if self.legendary(lot).is_some() {
+            return false;
+        }
         match &mut self.lots[i] {
             Some(LotContent::Upgrade(placed)) => placed.legendary = Some(fusion),
             Some(LotContent::Construction(construction)) => construction.legendary = Some(fusion),
@@ -455,6 +492,7 @@ pub struct BoardBalance {
     pub market_income: u32,
     pub upgrades: UpgradeBalance,
     pub refinements: RefinementBalance,
+    pub doctrines: DoctrineBalance,
     pub cathedral: CathedralBalance,
 }
 
@@ -467,6 +505,7 @@ impl Default for BoardBalance {
             market_income: 15,
             upgrades: UpgradeBalance::default(),
             refinements: RefinementBalance::default(),
+            doctrines: DoctrineBalance::default(),
             cathedral: CathedralBalance::default(),
         }
     }

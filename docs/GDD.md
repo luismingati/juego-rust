@@ -126,10 +126,10 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Do nível 4 em diante, o nível é pago com ouro no painel da construção, sem carta: 100 para o nível 4 e ×1,35 a cada nível seguinte (100, 135, 180, 245, 330...), por construção. O nível só para no 255, onde o painel mostra "Já está no nível máximo".
   - Cada nível pago multiplica por 1,25 a vida e o dano das tropas ou o dano da Torre. No Monastério, também a cura dos monges, incluindo a Cura em área e o Relicário. No Mercado, soma a mesma renda dos níveis anteriores.
   - O número de tropas para de crescer no nível 3, e o Alojamento não passa dele.
-  - Uma construção com Aprimoramento ou Especialização pendente não sobe até a escolha ser feita. Uma construção Lendária sobe e mantém o efeito.
+  - Uma construção com Aprimoramento, Especialização ou Doutrina pendente não sobe até a escolha ser feita. Uma construção Lendária sobe e mantém o efeito.
 - No nível 2, o jogador escolhe 1 entre 2 Aprimoramentos, sorteados de um conjunto de 3 da construção. São bônus pequenos de atributo, sem mudar o comportamento. Todas as construções têm Aprimoramento.
 - No nível 3, o jogador escolhe 1 entre 3 Especializações que mudam o comportamento da construção. A terceira opção de cada uma é uma ponte com outra mecânica do jogo. Mercado e Alojamento não têm Especialização.
-- As duas escolhas usam a mesma tela, e o Planejamento só continua depois da escolha.
+- As escolhas usam a mesma tela, e o Planejamento só continua depois da escolha.
 
 | Construção | Aprimoramentos (nível 2) | Especializações (nível 3) |
 |---|---|---|
@@ -140,6 +140,81 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Torre | +20% dano · +20% cadência · +20% alcance | Torre incendiária · Torre rápida · Torre de vigia (dano dobrado em Sitiantes) |
 | Mercado | +renda · +2 no teto de Juros · +1 ouro por abate | — |
 | Alojamento | +1 tropa a mais · área em Anel no lugar da Cruz · vizinhos +10% vida | — |
+
+### Doutrina e Ápice
+
+- As construções com Especialização têm dois níveis-marco pagos com ouro. Mercado e Alojamento ficam de fora.
+- **Nível 5, Doutrina**: o jogador escolhe 1 entre as 2 Doutrinas da Especialização daquela construção.
+- **Nível 8, Ápice**: a construção ganha o remate da Doutrina escolhida, sem escolha. O Ápice só amplifica a Doutrina; não traz comportamento novo. Um aviso sobe da construção e a fita dela no Tabuleiro fica vermelha.
+- Os níveis 5 e 8 custam o preço normal do nível e dão também o ×1,25 de sempre.
+- A Doutrina usa a mesma tela da Especialização e é a última da fila de escolhas do Planejamento. A construção com Doutrina pendente não sobe de nível até a escolha.
+- A tela de Especialização mostra, embaixo de cada opção, as duas Doutrinas dela. O painel da construção desenha a árvore inteira, com o caminho percorrido aceso, o nível de cada marco e a próxima escolha.
+- A construção Lendária também escolhe Doutrina e soma tudo.
+- A Ficha mostra a Doutrina e o Ápice junto do Aprimoramento e da Especialização.
+- **Em chamas**: marca de alguns segundos que o dano de fogo (Flechas de fogo, Torre incendiária e o Poder Incêndio) deixa no inimigo, com um tom próprio. Não causa dano sozinha, e por isso não muda as cartas antigas; as Doutrinas de fogo leem a marca. O Chefe também fica em chamas.
+
+| Construção | Especialização | Doutrina | Efeito | Ápice |
+|---|---|---|---|---|
+| Arquearia | Flechas de fogo | Brasa | O inimigo que morre em chamas causa o dano de fogo da flecha em 1 inimigo próximo, que fica em chamas | Em 3 |
+| | | Fornalha | Inimigos em chamas recebem +25% de dano de todas as fontes | +50% |
+| | Flechas perfurantes | Ricochete | Depois do último alvo, a flecha volta para o inimigo mais próximo | Ricocheteia 3 vezes |
+| | | Ponta pesada | Cada inimigo atravessado aumenta em 20% o dano da flecha no seguinte | 40% |
+| | Flechas de caça | Cabeça a prêmio | O primeiro abate de cada arqueiro na Batalha rende ouro em triplo | Os 3 primeiros |
+| | | Abate limpo | O inimigo atingido com menos de 15% de vida morre na hora | 30% |
+| Quartel | Escudeiros | Parede | O guerreiro com outro guerreiro ao lado bloqueia o dobro | O triplo |
+| | | Contragolpe | Cada bloqueio devolve ao atacante o dano bloqueado | Devolve o dobro |
+| | Berserkers | Sede | Os guerreiros recuperam 10% do dano que causam | 25% |
+| | | Último fôlego | Ao chegar a zero de vida, o guerreiro luta mais 3 s antes de cair | 6 s |
+| | Guarda real | Provocação | Inimigos a até 2 tiles preferem atacar a Guarda | 4 tiles |
+| | | Juramento | Com um guarda vivo, a Retaguarda recebe 20% menos dano | 40% |
+| Lançaria | Lanças longas | Falange | +15% de dano por lanceiro ao lado, até 2 | +30% |
+| | | Estocada | O golpe em linha empurra os inimigos atingidos para trás | Empurra o dobro |
+| | Investida | Nova carga | Cada abate recarrega a Investida | O golpe da carga causa dano quíntuplo |
+| | | Impacto | O golpe da carga atordoa por 1,5 s quem for atingido | 3 s |
+| | Caçadores | Emboscada | O dano dobrado vale também em Sitiantes | Triplo nos dois |
+| | | Rastro | Cada Corredor abatido dá +5% de dano aos Caçadores até o fim da Batalha | +10% |
+| Monastério | Cura em área | Purificação | A cura em área fere os inimigos dentro dela pelo valor curado | Pelo dobro |
+| | | Vigília | A tropa curada ganha +10% de cadência por 3 s | +25% |
+| | Bênção | Fervor | A Bênção aumenta também a cadência | O dobro do bônus |
+| | | Unção | A Bênção alcança o dobro da distância | Alcança todas as tropas |
+| | Relicário | Relíquia caída | O monge morto deixa no chão uma relíquia que cura em volta por 5 s | 10 s |
+| | | Entrega | Abaixo de 25% de vida, o monge morre e cura por inteiro o aliado mais ferido | Os 2 mais feridos |
+| Torre | Torre incendiária | Chão em chamas | O chão atingido queima por 3 s: fere e deixa em chamas quem passa | 6 s |
+| | | Estopim | O inimigo que morre em chamas explode em área | Explosão com o dobro do raio |
+| | Torre rápida | Saraivada | A cada 10 disparos, o seguinte atinge 3 alvos | A cada 5 |
+| | | Aquecimento | Cada disparo seguido no mesmo alvo causa +5% de dano, até trocar de alvo | +10% |
+| | Torre de vigia | Alarme | Corredores e Sitiantes no alcance recebem +25% de dano de todas as fontes | +50% |
+| | | Sentinela | +50% de alcance, e o dano dobrado vale também em Corredores | +100% de alcance |
+
+- **Brasa**: vale para qualquer morte em chamas, também a causada por outra construção, por um Poder ou por outra brasa. Cada Arquearia com Brasa solta a sua, com o fogo da flecha dela, e o abate é dela. A morte por Exaustão não solta brasa.
+- **Fornalha**: vale enquanto a Arquearia estiver no Tabuleiro, para quem queima por qualquer fogo. Duas Fornalhas somam os bônus.
+- **Ricochete**: sai do último inimigo atravessado, procura o mais próximo dele a até 4 tiles e causa o mesmo dano da flecha que atravessa.
+- **Ponta pesada**: o aumento é composto e conta o alvo como o primeiro atravessado.
+- **Cabeça a prêmio**: triplica todo o ouro do abate, incluindo o das Flechas de caça. Um Reforço, que não rende ouro, não gasta o prêmio.
+- **Abate limpo**: a conta é depois do dano do golpe, e ignora o Escudo. O Chefe é imune.
+- As brasas e os ricochetes entram na mesma fila de reações da Morte explosiva e respeitam o teto dela por quadro.
+- **Parede**: vale para guerreiros do mesmo lado, de qualquer Quartel. O bloqueio aumentado nunca passa de 90%.
+- **Contragolpe**: o dano devolvido ignora o bloqueio do atacante e o abate é do Quartel.
+- **Sede**: conta como cura. Gera Escudo com a Égide, vale metade na Onda Profana e para na Exaustão.
+- **Último fôlego**: o guerreiro continua batendo e não pode ser curado; cai ao fim do tempo, com os efeitos normais de morte. Só acontece uma vez por vida.
+- **Provocação**: vale também para os Sitiantes. O Chefe e os Corredores mantêm o alvo deles.
+- **Juramento**: vale para arqueiros e monges enquanto houver um guarda daquele Quartel de pé. Dois Quartéis com Juramento multiplicam as reduções.
+- **Falange**: conta lanceiros do mesmo lado, de qualquer Lançaria.
+- **Estocada**: empurra para o leste, meio tile por golpe (1 tile no Ápice), sem tirar ninguém do campo. Depois do empurrão, o inimigo fica 1 s sem poder ser empurrado de novo.
+- **Impacto**: o inimigo atordoado não anda, não ataca e não cura, e tem estrelas em volta da cabeça. Um novo atordoamento renova o tempo, sem somar.
+- O Chefe é imune a atordoamento e a empurrão; a escolta e os Reforços não são.
+- **Emboscada**: vale para Corredores e Sitiantes, com o mesmo multiplicador.
+- **Rastro**: conta todo Corredor que cai na Batalha, seja quem for o autor. O bônus zera na Batalha seguinte.
+- **Purificação**: fere pelo valor da cura em área, já com o nível do Monastério e com o corte da Onda Profana. Escudo e bloqueio do inimigo valem.
+- **Vigília**: vale para quem recebe a cura direta e a em área.
+- **Relíquia caída**: cura toda tropa a até 2 tiles, 6 de vida por segundo vezes a cura do nível do Monastério.
+- **Entrega**: só acontece se houver aliado ferido e se a cura estiver valendo. Conta como morte de monge.
+- As curas das Doutrinas seguem as regras de cura: geram Escudo com a Égide, valem metade na Onda Profana e param na Exaustão.
+- **Chão em chamas**: queima num raio de 1 tile e fere a cada meio segundo por 15% do dano do disparo. Um disparo novo da mesma Torre no mesmo lugar renova o fogo em vez de somar.
+- **Estopim**: a explosão causa o dano de um disparo da Torre num raio de 1,25 tile. Ela não põe fogo em ninguém; só explode de novo quem já estava em chamas. Vale para qualquer morte em chamas, e cada Torre com Estopim solta a sua.
+- **Aquecimento**: o acúmulo zera ao trocar de alvo e no fim da Batalha. A Ficha o mostra durante a luta.
+- **Alarme e Fornalha** no mesmo inimigo multiplicam: (1 + soma das Fornalhas) × (1 + soma dos Alarmes no alcance).
+- A Blindada reduz também o dano do Chão em chamas e do Estopim. O Torreão não tem Doutrina.
 
 ## 5. Unidades
 
@@ -189,10 +264,29 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Ao posicionar uma carta, o Tabuleiro destaca a área.
 - Efeitos iguais se somam.
 
+**Ordem da conta**
+- Os atributos de uma construção são calculados em duas camadas. Primeiro a soma: todos os bônus do mesmo atributo se somam (Melhorias, Aprimoramento, Alojamento, Casa). Depois os multiplicadores, que multiplicam o resultado da soma e multiplicam entre si. Um Quartel com Forja e dois Arsenais bate `dano × (1 + 0,25) × 1,5 × 1,5`.
+- Multiplicadores não têm teto de valor (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)); o que segura essas cartas é o preço e a Raridade Rara.
+- **Arsenal** é o multiplicador de dano: vale para as tropas e para a Torre na Cruz.
+- **Grande obra** multiplica por 1,5 a parte da soma que vem de Melhorias, só nos bônus em porcentagem (Forja, Estandarte, Muralha, Oficina, Farol e Santuário). Não mexe em bônus de Aprimoramento, Alojamento ou Casa, em valores que não são porcentagem (regeneração do Altar, retornos do Cemitério, ouro da Tesouraria, Troféus, Cofre-forte) nem em multiplicadores. Cópias do Decreto multiplicam entre si: duas valem ×2,25.
+- Os fatores que já existiam fora dessa conta (nível, Grito de guerra, Fúria, Pacto de sangue, Mercenários, Santuário) continuam multiplicando o golpe depois dela.
+
+**Cópia**
+- O **Espelho** é uma Melhoria sem efeito nem formato próprios: repete a Melhoria do Lote imediatamente à esquerda, com o formato da copiada contado a partir do Lote do Espelho. Uma Forja com um Espelho à direita vale por duas Forjas, uma em cada Lote.
+- Sem Melhoria à esquerda (borda do Tabuleiro, Lote vazio ou construção), o Espelho não faz nada: aparece apagado no Tabuleiro e a Ficha diz "sem Melhoria à esquerda para copiar".
+- Espelho copia Espelho: a fila Forja, Espelho, Espelho aplica a Forja três vezes. A fila se quebra no primeiro Lote que não tem Melhoria.
+- A cópia é inteira: vale para multiplicadores (um Espelho ao lado do Arsenal é outro ×1,5), para a Grande obra, que amplia a cópia como amplia a original, e para Melhoria Lendária (um Espelho ao lado da Legião dos Mártires dá os 3 retornos na própria área).
+- O efeito é sempre o do Tabuleiro do momento: muda quando uma Melhoria é jogada ou transformada à esquerda e quando uma construção movida troca de Lote com a Melhoria copiada ou com o próprio Espelho.
+- O Espelho não é Ingrediente de Fusão, não recebe a carta Lendária da Melhoria copiada e não conta como carta de Arquétipo dela.
+- Ao posicionar o Espelho, o Tabuleiro destaca a área que a cópia teria naquele Lote; num Lote sem Melhoria à esquerda, nada é destacado.
+- No Tabuleiro, o Espelho que copia mostra no canto o ícone da Melhoria copiada.
+
 **Ficha**
 - Aparece ao passar o mouse num Lote ocupado, com um pequeno atraso, no Planejamento e na Batalha. O clique abre o painel da construção, e a Ficha some enquanto ele está aberto.
 - **Melhoria**: destaca a Área de influência, contorna as construções afetadas e mostra nome, formato, efeito e quantas construções afeta.
-- **Construção**: mostra nome, Nível, Aprimoramento, Especialização e Lendária. Lista os efeitos recebidos somados por atributo, com a origem de cada um (Melhorias e Decretos que mudam o Esquadrão ou a construção), e destaca no Tabuleiro os Lotes de origem. Decretos de economia ficam de fora.
+  - A do Espelho mostra o nome da copiada, o formato, o efeito e as construções afetadas a partir do Lote dele: "Espelho · Forja · Cruz · +25% de dano". Na Ficha da construção, a origem da cópia aparece como "Espelho".
+- **Construção**: mostra nome, Nível, Aprimoramento, Especialização, Doutrina, Ápice e Lendária. Lista os efeitos recebidos somados por atributo, com a origem de cada um (Melhorias e Decretos que mudam o Esquadrão ou a construção), e destaca no Tabuleiro os Lotes de origem. Decretos de economia ficam de fora.
+  - Os multiplicadores vêm depois dos bônus somados, em linhas próprias e com outra cor: "Multiplicador de dano ×2,25 Arsenal ×2" e, quando a construção recebe algum bônus em porcentagem de Melhoria, "Multiplicador das Melhorias ×1,5 Grande obra". A linha do bônus somado já mostra o valor com a Grande obra.
   - O total de Tropas é o que o Esquadrão ganha de fato ao sair: Alojamento, Aprimoramento, Recrutamento, Soldo e a Trombeta de Guerra, já dentro do teto de tropas vivas.
   - Os bônus do ouro guardado (Mercenários, Soldo e Cofre-forte) aparecem com o ouro do momento no Planejamento e com o ouro medido no começo durante a Batalha.
   - Com a Sede de sangue, mostra a cadência por abate e, durante a Batalha, a cadência acumulada pelos abates daquela construção; com os Troféus, mostra por quanto os abates contam.
@@ -202,14 +296,14 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Uma construção que já está no Tabuleiro e ainda pode subir de nível por carta pesa o dobro.
 - Cada carta pode ter a marca de um Arquétipo: Morte, Abate, Cura ou Ouro. A marca não aparece para o jogador.
   - Morte: Pacto de sangue, Morte explosiva, Mártires e Cemitério.
-  - Abate: Espólio de guerra, Tesouraria, Sede de sangue, Troféus e Golpe de misericórdia.
+  - Abate: Espólio de guerra, Tesouraria, Sede de sangue, Troféus, Golpe de misericórdia e Arena.
   - Cura: Monastério, Altar, Cura divina, Égide, Santuário e Retribuição.
-  - Ouro: Mercado, Usura, Mercenários, Cofre-forte e Soldo.
+  - Ouro: Mercado, Usura, Mercenários, Cofre-forte, Soldo e Banco real.
 - O jogador tem um Arquétipo quando tem uma carta dele: construção ou Melhoria no Tabuleiro, Decreto ativo ou Poder num espaço.
 - Cartas de um Arquétipo que o jogador tem pesam o dobro. Os dois pesos se multiplicam: um Monastério no Tabuleiro faz a carta Monastério pesar 4 vezes.
 - O peso de Arquétipo vale também para o Decreto de prêmio do Espólio e para as 3 opções de Decreto depois da Onda de elite.
 - O peso muda só a chance entre cartas da mesma raridade; a chance de cada raridade não muda.
-- Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia.
+- Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia. O Espelho só é sorteado com outra Melhoria, que não seja Espelho, no Tabuleiro; sem nenhuma, a carta guardada na Reserva fica apagada com "Nenhuma Melhoria para copiar". A Cópia régia só é sorteada com um Decreto ativo; sem nenhum, fica apagada com "Nenhum Decreto ativo".
 - As raridades sorteadas são Comum, Incomum e Rara. A Lendária fica fora do sorteio e do contador de azar e só sai por Fusão (ver [ADR 0001](adr/0001-lendaria-so-por-fusao.md)).
 
 **Reserva**
@@ -232,8 +326,11 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Ao completar os Ingredientes, a próxima Mão traz a Lendária garantida como uma 4ª carta. Ela continua na Mão se o jogador trocar a Mão. Se a Batalha começar sem ela ser jogada, passa a ter chance alta de voltar em cada Mão seguinte. Guardada em qualquer espaço da Reserva, ela não é oferecida de novo enquanto estiver lá.
 - A Lendária é de um dos tipos existentes, custa mais que uma Rara e cabe no ouro típico da fase. Ao ser jogada sobre o Ingrediente do Tabuleiro, transforma esse Ingrediente: a construção mantém Nível e Especialização e soma o efeito Lendário. Com mais de um Ingrediente igual, o jogador escolhe o Lote entre os destacados. Decretos usados como Ingrediente continuam ativos.
 - Uma construção como Ingrediente pede nível 3 ou mais e, se tiver Especialização, qualquer uma delas.
+- Um Poder é Ingrediente enquanto ocupa um espaço de Poder. Depois da Fusão ele continua no espaço, com os mesmos usos. Se o Poder for descartado com a Lendária já na Mão, ela continua na Mão e pode ser jogada; nas Mãos seguintes ela só volta se o Poder voltar a um espaço.
+- Uma Doutrina é Ingrediente quando alguma construção do Tabuleiro a escolheu, em qualquer nível a partir do 5. A Lendária transforma essa construção, que mantém Nível, Especialização, Doutrina e Ápice. A dica da Fusão aparece na opção da Doutrina, na tela de escolha.
 - Cada Lendária sai no máximo uma vez por run.
-- As receitas são secretas. Na primeira vez, quando falta só um Ingrediente, a carta dele aparece na Mão com um leve brilho roxo, sem texto. Depois de descoberta, a Fusão fica no Perfil e as cartas de Ingrediente passam a mostrar a dica.
+- Cada Lote aceita uma só transformação Lendária. O Ingrediente transformado continua contando pelo seu tipo original em outras Fusões.
+- As receitas são secretas. Na primeira vez, quando falta só um Ingrediente, a carta dele aparece na Mão com um leve brilho roxo, sem texto. Depois de descoberta, a Fusão fica no Perfil e as cartas de Ingrediente passam a mostrar a dica. Vale também para a carta de Poder na Mão.
 
 | Lendária | Ingredientes | Efeito |
 |---|---|---|
@@ -242,16 +339,46 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Fortaleza de ferro (Construção) | Quartel nv 3 + Muralha | Guerreiros devolvem parte do dano recebido |
 | Catedral (Construção) | Monastério nv 3 + Altar | Pulso periódico que cura todas as tropas |
 | Tesouro do Rei (Construção) | Mercado nv 3 + Tesouraria + Usura | Juros sem teto |
+| Lanças do horizonte (Construção) | Lançaria nv 3 + Estandarte | O golpe em linha atravessa a Onda inteira na direção do golpe |
+| Bastilha (Construção) | Torre nv 3 + Oficina | A Torre atira ao mesmo tempo em todos os inimigos ao alcance |
+| Cidadela (Construção) | Alojamento nv 3 + Recrutamento | As construções na área geram o Esquadrão em dobro |
+| Baluarte sagrado (Melhoria) | Santuário + Égide + Retribuição | O Escudo das tropas na Coluna não tem limite de tamanho |
+| Tambores de guerra (Melhoria) | Estandarte + Grito de guerra | As tropas da Linha lutam a Batalha inteira sob o Grito de guerra |
+| Inferno (Construção) | Arquearia com Fornalha + Incêndio | A marca de em chamas não apaga, e cada flecha a mais no mesmo inimigo aumenta em 10% o dano que ele recebe, sem teto |
+| Olho da tormenta (Construção) | Torre com Aquecimento + Sede de sangue | O acúmulo do Aquecimento não se perde ao trocar de alvo |
+
+- **Lanças do horizonte**: o golpe continua saindo do alcance normal do lanceiro; o que muda é até onde ele fere. Com as Lanças longas, nenhum inimigo leva o mesmo golpe duas vezes.
+- **Bastilha**: cada disparo solta uma flecha por inimigo ao alcance, com o dano, a cadência e a Especialização da Torre.
+- **Cidadela**: o dobro vale depois do Alojamento, do Aprimoramento, do Recrutamento, do Soldo e da Trombeta de Guerra, e dentro do teto de tropas vivas. O Alojamento transformado continua somando as suas tropas.
+- **Baluarte sagrado**: mantém o bônus de dano do Santuário. O limite do Escudo é tirado por tropa: vale para as tropas das construções na Coluna, e as outras seguem o limite da Égide.
+- **Tambores de guerra**: mantêm o bônus de velocidade do Estandarte. O Grito de guerra começa no Grito e não acaba: vale também para a tropa que entra ou volta durante a luta. Usar o Poder não soma nem encurta o efeito nessas tropas. Um Espelho que copia os Tambores leva o efeito para a Linha dele.
+- **Inferno**: só as flechas daquela Arquearia contam, e a primeira só marca. O aumento soma com o da Fornalha e multiplica com o do Alarme. Vale também no Chefe.
+- **Olho da tormenta**: o acúmulo ainda zera no fim da Batalha.
 
 **Catálogo inicial**
 
 | Tipo | Cartas |
 |---|---|
 | Construções | Quartel, Lançaria, Arquearia, Monastério, Torre, Mercado, Alojamento, Expandir território |
-| Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Santuário (Coluna: tropas com Escudo causam +25% de dano), Troféus (Linha: abates das construções contam em dobro, para os efeitos de abate e para o ouro), Cofre-forte (Cruz: o ouro guardado conta em dobro em Mercenários e Soldo) |
-| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3) |
+| Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Santuário (Coluna: tropas com Escudo causam +25% de dano), Troféus (Linha: abates das construções contam em dobro, para os efeitos de abate e para o ouro), Cofre-forte (Cruz: o ouro guardado conta em dobro em Mercenários e Soldo), Arsenal (Rara, Cruz: ×1,5 no dano, depois dos bônus somados), Espelho (Rara: repete a Melhoria do Lote à esquerda, a partir do próprio Lote), Arena (Rara, Cruz: a cada 10 abates das construções na área, +1% de dano para elas, para sempre) |
+| Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3), Grande obra (Rara: os bônus em porcentagem das Melhorias valem ×1,5), Crônica de guerra (Rara: +1% de dano das tropas, para sempre, a cada Onda eliminada sem Vazamento), Banco real (Rara: +1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto) |
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
-| Dádivas | Reparo do castelo, Baú de ouro |
+| Dádivas | Reparo do castelo, Baú de ouro, Cópia régia (Rara: dá uma cópia de um Decreto ativo, à escolha) |
+
+**Cópia régia**
+- Jogar a carta abre a tela de escolha com os Decretos ativos, um de cada, com quantas cópias já valem. Escolher paga a carta e soma uma cópia, que vale na hora, como um Decreto jogado da Mão.
+- Nada é pago antes da escolha: fechar a tela deixa a carta onde ela estava, na Mão ou na Reserva.
+- Só é sorteada com pelo menos um Decreto ativo. Guardada na Reserva sem Decreto, fica apagada.
+
+**Cartas que crescem**
+- Arena, Crônica de guerra e Banco real acumulam valor durante a run inteira. Nenhuma tem teto de valor (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)), e o acumulado zera na run nova.
+- O acumulado fica guardado na carta. O da Arena acompanha a carta quando uma construção movida troca de Lote com ela; o de um Decreto nunca se perde.
+- **Crônica de guerra**: cresce no fim da Batalha em que a Onda foi eliminada sem Vazamento, inclusive quando a Exaustão derruba os dois lados ao mesmo tempo. Com Vazamento, não cresce. Multiplica o dano das tropas junto dos outros Decretos; Torres não recebem.
+- **Arena**: conta os abates das tropas e das Torres na Cruz, pela mesma regra de autoria do ouro e da Sede de sangue. Com Troféus, cada abate conta em dobro. Os abates da Batalha entram na Arena quando ela acaba, e o dano novo vale da Batalha seguinte em diante. O bônus é somado com o das outras Melhorias, e a Grande obra o amplia.
+- **Arena e Espelho**: o Espelho dá o mesmo dano na própria Cruz, e os abates das construções dele também contam na Arena copiada.
+- **Banco real**: cresce no Espólio em que os Juros pagos chegam ao teto da rodada, e a renda a mais entra a partir do Espólio seguinte. Com o Tesouro do Rei não há teto, então não cresce. Sem renda fixa (Relíquia Pacto do Avarento), a dele também não entra.
+- Cópias do mesmo Decreto crescem juntas: cada gatilho soma uma vez por cópia ativa naquele momento. Uma cópia nova não multiplica o que já foi acumulado.
+- A Ficha da Arena mostra os abates acumulados e o dano que ela dá; a lista de Decretos ativos mostra o acumulado da Crônica de guerra e do Banco real.
 
 **Ouro guardado na Batalha**
 - O ouro guardado é medido uma vez, quando a Batalha começa, e nada é gasto. Ouro ganho durante a Batalha só conta na próxima.
@@ -333,7 +460,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - ouro ganho, separado por fonte;
   - relatório por construção, com dano e abates;
   - três facções para escolher, cada carta com composição, Traços e prêmio.
-- **Telas finais**: Vitória, com "Continuar reinando" e "Encerrar"; Fim do reinado, que diz que o jogador venceu e até que dia reinou; Derrota. Todas mostram as estatísticas da run, e as duas últimas, o recorde e o Tributo.
+- **Telas finais**: Vitória, com "Continuar reinando" e "Encerrar"; Fim do reinado, que diz que o jogador venceu e até que dia reinou; Derrota. Todas mostram as estatísticas e as três Façanhas da run, com destaque nas que superaram o Perfil, e as duas últimas, o recorde e o Tributo.
 - **Pausa**: Continuar, Reiniciar, Sair e, depois da Vitória, "Encerrar reinado".
 
 ## 9. Controles
@@ -359,24 +486,101 @@ O loop entre runs dá variedade e um objetivo de longo prazo sem virar grind: o 
 Conselho → Run → Tributo → Conselho
 ```
 
-- **Perfil**: salvo em disco; guarda Relíquias conquistadas, Casas liberadas, Fusões descobertas, maior Brasão vencido, recorde (maior dia alcançado) e contadores de marcos.
-- **Conselho**: antes de cada run, o jogador escolhe a Casa, o Brasão (até o maior liberado) e as Relíquias que cabem nos Espaços.
+- **Perfil**: salvo em disco; guarda Relíquias conquistadas, Casas liberadas, Fusões descobertas, maior Brasão vencido, recorde (maior dia alcançado), Façanhas e contadores de marcos.
+- **Conselho**: antes de cada run, o jogador escolhe a Casa, o Brasão (até o maior liberado) e as Relíquias que cabem nos Espaços. A tela tem duas abas, Reino e Crônicas, e "Começar" fica visível nas duas. O Conselho abre sempre na aba Reino: a aba escolhida não é guardada no Perfil.
+- **Crônicas**: a segunda aba do Conselho. Mostra as Façanhas e o Códice.
+- **Códice**: um espaço para cada Fusão do jogo, na ordem do catálogo, com a contagem de descobertas sobre o total. A Fusão descoberta mostra a carta, os Ingredientes e o efeito. A não descoberta mostra uma silhueta com "?", sem nome, Ingrediente nem pista. O Códice só lê o catálogo de Fusões e o Perfil; as Fusões descobertas antes de ele existir já aparecem.
+- **Façanhas**: três recordes de feito, numa tabela só para qualquer Brasão. A tela final mostra os valores da run e destaca os que superaram o Perfil; eles são gravados junto com o recorde de dia, no fim de verdade da run, então fechar o jogo no meio do Reinado perde as duas coisas.
+  - **Maior golpe**: o dano de um único acerto de tropa, Torre, Torreão ou Poder num inimigo, depois das reduções e do Escudo e sem cortar pela vida que restava. Reações (explosões, Golpe de misericórdia, Brasas) e a Exaustão não contam.
+  - **Maior cadeia**: quantos abates as reações de um mesmo gatilho causaram, mesmo espalhados por vários quadros. O gatilho é um abate, a morte de uma tropa com Morte explosiva ou um Escudo quebrado com Retribuição, e ele próprio não entra na conta. A morte de uma tropa abre sempre uma cadeia nova. A reação descartada pelo teto de pendentes só encerra a cadeia.
+  - **Mais ouro num Espólio**: o total recebido num só Espólio, somando todas as fontes.
 - **Tributo**: uma vez por run, no fim de verdade (derrota, ou ao encerrar depois da Vitória), o jogador escolhe 1 entre 3 Relíquias que ainda não tem. O desempenho (rodadas vencidas, inclusive as do Reinado, vitória e Brasão) aumenta a chance de opções raras e lendárias.
 - **Relíquias**: comuns, raras e lendárias. A maioria muda o começo ou o ritmo da run; algumas são trocas (ganha algo, perde algo). Repetidas não saem.
 - **Espaços de Relíquia**: 1 no início; +1 na primeira vitória; +1 na primeira vitória no Brasão III.
 - **Brasões**: do 0 ao V, cumulativos. Vencer no Brasão N libera o N+1. Cada Brasão soma uma regra adversa: inimigos mais resistentes, castelo mais frágil, entradas extras desde o início, Ondas maiores, trocas de Mão mais caras.
 - **Casas**: cada uma define a construção inicial e uma regra própria. A Casa do Ferro começa liberada; as outras são liberadas por marcos do Perfil.
 
-## 11. Depois do MVP
+## 11. v9: profundidade da run
 
-- Eventos a cada 5 rodadas.
+Implementada. As regras estão nas seções dos próprios assuntos: Doutrinas e Ápice com as construções, Fusões e cartas que multiplicam, copiam e crescem com as cartas, Códice e Façanhas em "Entre runs". O bot de balanceamento está descrito no `CLAUDE.md`.
+
+## 12. v10: variedade (planejado)
+
+Decidido e ainda não implementado. As regras estão fechadas; as tabelas de conteúdo são propostas para revisão, e os números vão para o `Balance`.
+
+### Selos
+
+- Cada carta da Mão que não é Lendária tem uma chance baixa (primeira estimativa: 8%) de vir com um Selo. No máximo um Selo por carta.
+- A construção ou Melhoria jogada com Selo o mantém no Lote para sempre.
+- Jogar uma carta com Selo em cima de uma construção, para subir o nível, passa o Selo para ela só se ela não tiver nenhum.
+
+| Selo | Preço | Efeito |
+|---|---|---|
+| Dourada | Normal | Rende ouro a cada Batalha |
+| Gêmea | +50% | O efeito vale duas vezes: a Construção gera dois Esquadrões, a Melhoria vale por duas, o Decreto conta como duas cópias, o Poder tem o dobro de usos e a Dádiva tem o efeito em dobro |
+| Efêmera | Metade | Some depois de 3 rodadas, sem devolver ouro. Não sai em Dádiva nem em "Expandir território" |
+
+### Audiência
+
+- Abre no começo do Planejamento das rodadas 3, 8 e 13 e, no Reinado, a cada 5 rodadas a partir da 18. Bloqueia a Batalha até ser respondida e vem antes das outras escolhas da fila.
+- Um visitante, sorteado entre 8, oferece 2 Pactos. O jogador aceita um ou recusa; recusar não custa nada.
+- O mesmo visitante não volta na mesma run.
+- Um Pacto que não pode ser cumprido não é oferecido (por exemplo, Traço permanente com 3 já escolhidos).
+
+| Visitante | Pacto 1 | Pacto 2 |
+|---|---|---|
+| A Bruxa | Uma Melhoria à escolha vale em dobro; o castelo perde 20% da vida máxima | Decreto aleatório grátis; a próxima Onda ganha 1 Traço |
+| O Mercador | Paga 60 de ouro; a próxima Mão traz 2 Raras | Recebe 80 de ouro; trocar a Mão custa o dobro por 3 rodadas |
+| O Agiota | Recebe 150 de ouro; sem Juros por 3 rodadas | Entrega todo o ouro; +10 no teto de Juros, para sempre |
+| O Mestre de obras | Uma construção à escolha sobe 2 níveis; outra, sorteada, é demolida sem devolução | "Expandir território" grátis; a próxima Obra custa o dobro |
+| O Desertor | +2 tropas num Esquadrão à escolha, para sempre; a próxima Onda vem com +30% de orçamento | Poder aleatório grátis; todos os Poderes têm 1 uso a menos na próxima Batalha |
+| A Abadessa | Cura o castelo inteiro; os monges não curam na próxima Batalha | Égide grátis; a próxima Onda é Profana |
+| O Ferreiro | Paga 100 de ouro; uma construção ganha um Selo à escolha | Tropas com +10% de dano e −10% de vida, para sempre |
+| O Arauto | A próxima Onda ganha 2 Traços e paga ouro em triplo | Escolhe um Traço permanente agora e ganha 1 Decreto entre 3 |
+
+### Demolição
+
+- No Planejamento, o painel da construção ganha "Demolir", ao lado de "Mover" e "Subir nível". Vale para qualquer Lote ocupado: construção, Melhoria, construção inicial e Lendária.
+- Demolir libera o Lote e devolve 50% do ouro gasto nele (carta e níveis pagos).
+- A Lendária demolida não volta: cada uma sai uma vez por run.
+- A carta Efêmera que some conta como Demolição para as cartas que reagem a ela, sem devolver ouro.
+- As cartas de Demolição são do Arquétipo de Morte.
+
+| Carta | Efeito |
+|---|---|
+| Espólio das ruínas (Decreto) | Cada Demolição dá +3% de dano às tropas, para sempre |
+| Alicerces (Decreto) | A construção jogada num Lote que já teve uma Demolição começa no nível 2 |
+| Pira (Dádiva) | Demole um Lote à escolha e devolve 100% do ouro gasto nele |
+
+### Maestria de Casa
+
+- O Perfil conta as vitórias com cada Casa, em qualquer Brasão. A contagem começa do zero.
+- Os marcos liberam só variedade (ver [ADR 0003](adr/0003-progresso-entre-runs-so-variedade.md)).
+  - **1ª vitória**: a regra alternativa da Casa. No Conselho, o jogador escolhe uma das duas; a alternativa substitui a original.
+  - **3ª vitória**: a carta exclusiva da Casa, que só entra no sorteio quando ela é a Casa jogada.
+- A Maestria e a escolha da regra aparecem no cartão da própria Casa, no Conselho.
+
+| Casa | Regra alternativa | Carta exclusiva |
+|---|---|---|
+| Ferro | Quartel e Lançaria custam metade; Arquearia e Monastério custam o dobro | Muralha viva (Decreto): a Linha de frente ganha vida igual a 10% da vida do castelo |
+| Arco | Começa com uma Torre no lugar da Arquearia; Torres com +20% de alcance | Olho de águia (Decreto): a flecha causa mais dano quanto mais longe o alvo |
+| Moeda | Abates pagam ouro em dobro; não há Juros | Mesada (Decreto): a primeira carta jogada em cada Planejamento custa metade |
+| Fé | A Égide vale desde o início; os monges curam 25% menos | Procissão (Decreto): cada monge vivo no fim da Batalha cura 1% do castelo |
+
+### Bot
+
+- As três políticas respondem à Audiência: a aleatória sorteia entre os dois Pactos e a recusa; a gulosa e a poupadora sempre recusam. Nenhuma demole.
+- O relatório ganha a taxa de escolha de cada Pacto.
+
+## 13. Depois do MVP
+
 - Mais combinações de inimigos (variações dentro das Facções).
 - Desafio diário com seed fixa.
 - PvP assíncrono.
 - Terrenos com propriedades.
 - Som e música.
 
-## 12. Fora do escopo
+## 14. Fora do escopo
 
 - Controle direto de tropas.
 - Coleta de recursos.

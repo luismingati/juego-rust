@@ -208,6 +208,13 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Ganha 35 de ouro",
         35.0,
     ),
+    boon(
+        CardId::RoyalCopy,
+        Rare,
+        "Cópia régia",
+        "Copia um Decreto ativo à escolha",
+        0.0,
+    ),
     upgrade(
         CardId::Forge,
         UpgradeKind::Forge,
@@ -280,6 +287,25 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Ouro guardado conta em dobro em Mercenários e Soldo na Cruz",
     )
     .marked(Archetype::Gold),
+    upgrade(
+        CardId::Arsenal,
+        UpgradeKind::Arsenal,
+        Rare,
+        "Multiplica por 1,5 o dano das construções na Cruz",
+    ),
+    upgrade(
+        CardId::Mirror,
+        UpgradeKind::Mirror,
+        Rare,
+        "Repete a Melhoria do Lote à esquerda, a partir daqui",
+    ),
+    upgrade(
+        CardId::Arena,
+        UpgradeKind::Arena,
+        Rare,
+        "A cada 10 abates das construções na Cruz, +1% de dano para elas, para sempre",
+    )
+    .marked(Archetype::Kill),
     decree(
         CardId::BloodPact,
         Uncommon,
@@ -369,6 +395,25 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3",
     )
     .marked(Archetype::Gold),
+    decree(
+        CardId::GreatWork,
+        Rare,
+        "Grande obra",
+        "Os bônus em % das Melhorias valem 1,5 vez mais",
+    ),
+    decree(
+        CardId::WarChronicle,
+        Rare,
+        "Crônica de guerra",
+        "+1% de dano das tropas, para sempre, a cada Onda eliminada sem Vazamento",
+    ),
+    decree(
+        CardId::RoyalBank,
+        Rare,
+        "Banco real",
+        "+1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto",
+    )
+    .marked(Archetype::Gold),
     legendary(
         CardId::MartyrLegion,
         Fusion::MartyrLegion,
@@ -398,5 +443,47 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Fusion::KingsTreasure,
         "Tesouro do Rei",
         "Os Juros ficam sem teto",
+    ),
+    legendary(
+        CardId::HorizonSpears,
+        Fusion::HorizonSpears,
+        "Lanças do horizonte",
+        "O golpe em linha da Lançaria atravessa a Onda inteira",
+    ),
+    legendary(
+        CardId::Bastille,
+        Fusion::Bastille,
+        "Bastilha",
+        "A Torre atira ao mesmo tempo em todos os inimigos ao alcance",
+    ),
+    legendary(
+        CardId::Citadel,
+        Fusion::Citadel,
+        "Cidadela",
+        "As construções na área do Alojamento geram o Esquadrão em dobro",
+    ),
+    legendary(
+        CardId::HolyBulwark,
+        Fusion::HolyBulwark,
+        "Baluarte sagrado",
+        "O Escudo das tropas na Coluna do Santuário não tem limite",
+    ),
+    legendary(
+        CardId::WarDrums,
+        Fusion::WarDrums,
+        "Tambores de guerra",
+        "As tropas na Linha do Estandarte lutam a Batalha inteira sob o Grito de guerra",
+    ),
+    legendary(
+        CardId::Inferno,
+        Fusion::Inferno,
+        "Inferno",
+        "O fogo da Arquearia não apaga; cada flecha a mais aumenta em 10% o dano que o alvo recebe",
+    ),
+    legendary(
+        CardId::StormEye,
+        Fusion::StormEye,
+        "Olho da tormenta",
+        "O Aquecimento da Torre não se perde ao trocar de alvo",
     ),
 ];

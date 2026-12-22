@@ -38,6 +38,7 @@ pub struct RoundGold {
     pub from_kills: u32,
     pub interest: u32,
     pub reward: u32,
+    pub interest_capped: bool,
 }
 
 impl RoundGold {
@@ -97,7 +98,7 @@ impl KillGold<'_, '_> {
         traits: Option<&WaveTraits>,
         lift: f32,
     ) {
-        let amount = kill_payout(per_kill, kill.count, traits);
+        let amount = kill_payout(per_kill, kill.count.saturating_mul(kill.prize), traits);
         if amount == 0 || self.reinforcements.contains(kill.enemy) {
             return;
         }

@@ -8,10 +8,9 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::decisions::PlanningOrders;
 use crate::rounds::{PlanningStarted, RunPhase};
-use crate::units::combat::Health;
-use crate::units::damage_guard::{DamageGuard, withstood};
+use crate::units::burning::{Burning, kindle};
+use crate::units::damage::{Defenses, Hit, HitLedger};
 use crate::units::kills::{Blow, KillClaim, kill_credit, slain};
-use crate::units::shield::Shield;
 use crate::units::troops::TroopHealing;
 use crate::units::{Team, Unit};
 
@@ -133,6 +132,17 @@ impl WarCryBuff {
             speed_factor: 1.0 + values.secondary,
         }
     }
+
+    pub fn lasting(values: EffectValues) -> Self {
+        Self {
+            remaining: f32::INFINITY,
+            ..Self::from_values(values)
+        }
+    }
+
+    pub fn wears_off(self) -> bool {
+        self.remaining.is_finite()
+    }
 }
 
 pub fn damage_factor(buff: Option<&WarCryBuff>) -> f32 {
@@ -170,18 +180,8 @@ pub fn remaining_after(remaining: f32, dt: f32) -> f32 {
     (remaining - dt).max(0.0)
 }
 
-type PowerTargets<'w, 's> = Query<
-    'w,
-    's,
-    (
-        Entity,
-        &'static Team,
-        &'static Transform,
-        &'static mut Health,
-        Option<&'static DamageGuard>,
-    ),
-    With<Unit>,
->;
+type PowerTargets<'w, 's> =
+    Query<'w, 's, (Entity, &'static Team, &'static Transform, Defenses), With<Unit>>;
 
 fn recharge_powers(
     mut recharges: MessageReader<RechargePowers>,
@@ -199,7 +199,7 @@ fn use_powers(
     mut charges: ResMut<PowerCharges>,
     healing: Res<TroopHealing>,
     mut units: PowerTargets,
-    mut shields: Query<&mut Shield>,
+    mut ledger: HitLedger,
     mut used: MessageWriter<PowerUsed>,
 ) {
     for &UsePower { slot, target } in requests.read() {
@@ -219,14 +219,14 @@ fn use_powers(
                 damage_enemies_in_area(
                     &mut commands,
                     &mut units,
+                    &mut ledger,
                     center,
                     values.secondary,
                     values.amount,
+                    None,
                 );
             }
-            CardId::DivineHeal => {
-                heal_allies_in_area(&mut units, center, values, &healing, &mut shields)
-            }
+            CardId::DivineHeal => heal_allies_in_area(&mut units, center, values, &healing),
             CardId::WarCry => rally_troops(&mut commands, &units, values),
             CardId::Wildfire => {
                 commands.spawn((
@@ -288,15 +288,20 @@ pub(crate) fn replace_power(
 fn damage_enemies_in_area(
     commands: &mut Commands,
     units: &mut PowerTargets,
+    ledger: &mut HitLedger,
     center: Vec2,
     radius: f32,
     damage: f32,
+    flames: Option<Burning>,
 ) {
-    for (entity, team, transform, mut health, guard) in units.iter_mut() {
+    for (entity, team, transform, mut defenses) in units.iter_mut() {
         if *team == Team::Enemy && in_area(center, radius, transform.translation.truncate()) {
-            let before = *health;
-            health.current -= withstood(damage, guard);
-            if slain(before, *health) {
+            if let Some(burning) = flames {
+                kindle(&mut commands.entity(entity), burning);
+            }
+            let before = *defenses.health;
+            defenses.suffer(entity, Hit::power(damage), ledger);
+            if slain(before, *defenses.health) {
                 commands
                     .entity(entity)
                     .insert(KillClaim::new(kill_credit(Blow::Power)));
@@ -310,15 +315,14 @@ fn heal_allies_in_area(
     center: Vec2,
     values: EffectValues,
     healing: &TroopHealing,
-    shields: &mut Query<&mut Shield>,
 ) {
-    for (entity, team, transform, mut health, _) in units.iter_mut() {
+    for (_, team, transform, mut defenses) in units.iter_mut() {
         let inside = in_area(center, values.secondary, transform.translation.truncate());
-        let Ok(mut shield) = shields.get_mut(entity) else {
+        let Some(shield) = defenses.shield.as_mut() else {
             continue;
         };
-        if *team == Team::Player && inside && healing.reaches(*health, *shield) {
-            healing.mend(&mut health, &mut shield, values.amount);
+        if *team == Team::Player && inside && healing.reaches(*defenses.health, **shield) {
+            healing.mend(&mut defenses.health, shield, values.amount);
         }
     }
 }
@@ -349,9 +353,11 @@ fn tick_war_cry(
 
 fn burn_wildfires(
     mut commands: Commands,
+    balance: Res<Balance>,
     time: Res<Time>,
     mut fires: Query<(Entity, &mut Wildfire, &Transform)>,
     mut units: PowerTargets,
+    mut ledger: HitLedger,
 ) {
     let dt = time.delta_secs();
     for (entity, mut fire, transform) in &mut fires {
@@ -359,9 +365,11 @@ fn burn_wildfires(
         damage_enemies_in_area(
             &mut commands,
             &mut units,
+            &mut ledger,
             transform.translation.truncate(),
             fire.radius,
             burn,
+            Some(balance.burning.mark()),
         );
         fire.remaining = remaining_after(fire.remaining, dt);
         if fire.remaining <= 0.0 {
@@ -377,6 +385,7 @@ mod tests {
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
     use crate::units::UnitKind;
+    use crate::units::combat::Health;
 
     const ENEMY_TILE: IVec2 = IVec2::new(12, 8);
     const FAR_TILE: IVec2 = IVec2::new(3, 3);
@@ -469,6 +478,18 @@ mod tests {
         assert!((damage_factor(Some(&buff)) - 1.3).abs() < 1e-6);
         assert!((speed_factor(Some(&buff)) - 1.3).abs() < 1e-6);
         assert_eq!(buff.remaining, 10.0);
+    }
+
+    #[test]
+    fn a_lasting_war_cry_has_the_same_factors_and_never_wears_off() {
+        let values = CardId::WarCry.def().values;
+        let cast = WarCryBuff::from_values(values);
+        let lasting = WarCryBuff::lasting(values);
+        assert_eq!(lasting.damage_factor, cast.damage_factor);
+        assert_eq!(lasting.speed_factor, cast.speed_factor);
+        assert!(cast.wears_off());
+        assert!(!lasting.wears_off());
+        assert!(remaining_after(lasting.remaining, 1_000.0) > 0.0);
     }
 
     #[test]
@@ -803,5 +824,29 @@ mod tests {
             shield_from_divine_heal(&[crate::cards::decrees::Decree::Aegis]),
             heal
         );
+    }
+
+    #[test]
+    fn the_wildfire_leaves_enemies_and_the_boss_in_flames_but_not_the_explosion() {
+        use crate::rounds::WaveEnemy;
+        use crate::rounds::bosses::Boss;
+        use crate::rounds::waves::EnemySpec;
+        for (power, ablaze) in [(CardId::Wildfire, true), (CardId::Explosion, false)] {
+            let mut sim = sim_with_powers(&[power]);
+            let enemy = sim.spawn_enemy(UnitKind::Warrior, ENEMY_TILE);
+            sim.edit::<Health>(enemy, |health| *health = Health::full(10_000.0));
+            let spec = EnemySpec::boss(Boss::Conqueror);
+            sim.world_mut()
+                .entity_mut(enemy)
+                .insert(WaveEnemy { spec, round: 1 });
+            let ally = sim.spawn_player(UnitKind::Warrior, ENEMY_TILE + IVec2::Y);
+            sim.world_mut().write_message(UsePower {
+                slot: 0,
+                target: Some(tile_center(ENEMY_TILE)),
+            });
+            sim.run_secs(0.2);
+            assert_eq!(sim.has::<Burning>(enemy), ablaze, "{power:?}");
+            assert!(!sim.has::<Burning>(ally));
+        }
     }
 }

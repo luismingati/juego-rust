@@ -1,10 +1,14 @@
-use crate::board::influence::{AreaShape, area_lots, placed_upgrades_affecting};
+use crate::board::doctrines::Doctrine;
+use crate::board::influence::{
+    AreaShape, UpgradeKind, area_lots, placed_upgrades_affecting, played_upgrade,
+};
 use crate::board::raising::{raise_refusal, validate_raise};
 use crate::board::refinements::{house_shape, houses_affecting};
 use crate::board::sheet::benefits_from;
 use crate::board::{Board, ConstructionKind, Lot};
 use crate::bot::view::PlanningView;
 use crate::buildings::works::{Work, validate_work};
+use crate::cards::decrees::Decree;
 use crate::cards::reserve::CardSource;
 use crate::cards::{
     CardId, CardKind, Construct, Refusal, card_def, card_price, validate_play, validate_replacement,
@@ -45,6 +49,10 @@ pub enum Move {
         source: CardSource,
         discard: usize,
     },
+    CopyDecree {
+        source: CardSource,
+        decree: Decree,
+    },
     Stash {
         slot: usize,
         space: usize,
@@ -67,6 +75,13 @@ pub fn next_move(
         Policy::Random => random_move(view, balance, rng),
         Policy::Greedy => greedy_move(view, view.gold, balance),
         Policy::Saver => greedy_move(view, spendable(view.gold, view.interest_goal), balance),
+    }
+}
+
+pub fn choose_doctrine(policy: Policy, offered: [Doctrine; 2], rng: &mut GameRng) -> Doctrine {
+    match policy {
+        Policy::Random => offered[rng.below(offered.len())],
+        Policy::Greedy | Policy::Saver => offered[0],
     }
 }
 
@@ -144,6 +159,11 @@ fn source_moves(
                 validate_replacement(card, *discard, budget, &view.powers, cards).is_ok()
             })
             .map(|discard| Move::ReplacePower { source, discard })
+            .collect(),
+        Err(Refusal::NeedsDecree) => view
+            .decrees
+            .active()
+            .map(|(decree, _)| Move::CopyDecree { source, decree })
             .collect(),
         Err(_) => Vec::new(),
     }
@@ -277,11 +297,7 @@ fn move_reach(view: &PlanningView, step: Move) -> usize {
 
 pub fn lot_reach(card: CardId, lot: Lot, board: &Board) -> usize {
     match card_def(card).kind {
-        CardKind::Upgrade(upgrade) => area_lots(upgrade.shape(), lot, board.size())
-            .into_iter()
-            .filter_map(|reached| board.construction(reached))
-            .filter(|construction| benefits_from(construction.kind, upgrade))
-            .count(),
+        CardKind::Upgrade(upgrade) => upgrade_reach(upgrade, lot, board),
         CardKind::Construction(Construct::Building(ConstructionKind::House)) => {
             let shape = board
                 .construction(lot)
@@ -295,6 +311,18 @@ pub fn lot_reach(card: CardId, lot: Lot, board: &Board) -> usize {
         CardKind::Construction(Construct::Building(kind)) => construction_reach(kind, lot, board),
         _ => 0,
     }
+}
+
+fn upgrade_reach(upgrade: UpgradeKind, lot: Lot, board: &Board) -> usize {
+    let Some(played) = played_upgrade(board, lot, upgrade) else {
+        return 0;
+    };
+    played
+        .area(lot, board.size())
+        .into_iter()
+        .filter_map(|reached| board.construction(reached))
+        .filter(|construction| benefits_from(construction.kind, played))
+        .count()
 }
 
 fn construction_reach(kind: ConstructionKind, lot: Lot, board: &Board) -> usize {
@@ -312,7 +340,6 @@ fn construction_reach(kind: ConstructionKind, lot: Lot, board: &Board) -> usize 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::influence::UpgradeKind;
     use crate::board::levels::Specialization;
     use crate::board::{Board, Construction, ConstructionKind};
     use crate::buildings::works::Works;
@@ -356,6 +383,32 @@ mod tests {
             powers.take_power(card, cards().max_power_slots);
         }
         powers
+    }
+
+    #[test]
+    fn greedy_and_saver_take_the_first_doctrine_without_drawing() {
+        let offered = [Doctrine::Ricochet, Doctrine::HeavyTip];
+        for policy in [Policy::Greedy, Policy::Saver] {
+            let mut rng = GameRng::seeded(3);
+            assert_eq!(
+                choose_doctrine(policy, offered, &mut rng),
+                Doctrine::Ricochet
+            );
+            assert_eq!(rng.below(1_000), GameRng::seeded(3).below(1_000));
+        }
+    }
+
+    #[test]
+    fn the_random_policy_draws_both_doctrines() {
+        let offered = [Doctrine::Taunt, Doctrine::Oath];
+        let mut rng = GameRng::seeded(3);
+        let picks: Vec<Doctrine> = (0..200)
+            .map(|_| choose_doctrine(Policy::Random, offered, &mut rng))
+            .collect();
+        for doctrine in offered {
+            let taken = picks.iter().filter(|pick| **pick == doctrine).count();
+            assert!((70..=130).contains(&taken), "{doctrine:?}: {taken}");
+        }
     }
 
     #[test]
@@ -587,6 +640,15 @@ mod tests {
     }
 
     #[test]
+    fn a_mirror_reaches_what_its_copy_would_reach_from_the_lot() {
+        let mut board = Board::starting();
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Forge);
+        assert_eq!(lot_reach(CardId::Mirror, Lot::new(1, 0), &board), 1);
+        assert_eq!(lot_reach(CardId::Mirror, Lot::new(0, 1), &board), 0);
+        assert_eq!(lot_reach(CardId::Mirror, Lot::new(2, 2), &board), 0);
+    }
+
+    #[test]
     fn a_tower_does_not_count_upgrades_that_ignore_it() {
         let mut board = Board::starting();
         board.place_upgrade(Lot::new(0, 0), UpgradeKind::Banner);
@@ -767,6 +829,25 @@ mod tests {
         assert_eq!(decide(Policy::Greedy, &state), Move::Reroll);
         state.gold = 4;
         assert_eq!(decide(Policy::Greedy, &state), Move::Battle);
+    }
+
+    #[test]
+    fn a_royal_copy_becomes_one_move_for_each_active_decree() {
+        let mut state = view(1_000, &[CardId::RoyalCopy]);
+        let copies = |state: &PlanningView| {
+            valid_moves(state, &Balance::default())
+                .into_iter()
+                .filter_map(|step| match step {
+                    Move::CopyDecree { decree, .. } => Some(decree),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(copies(&state), []);
+        state.decrees = Decrees::with(&[Decree::Fury, Decree::Usury, Decree::Fury]);
+        assert_eq!(copies(&state), [Decree::Fury, Decree::Usury]);
+        state.gold = 59;
+        assert_eq!(copies(&state), []);
     }
 
     #[test]

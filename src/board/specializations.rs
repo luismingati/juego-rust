@@ -1,9 +1,14 @@
 use bevy::prelude::*;
 
+use crate::board::archery_doctrines::{HeavyTip, Ricochet, finish_the_weak, tip_damage};
+use crate::board::doctrines::equip_doctrine;
 use crate::board::influence::revive_fallen_troops;
+use crate::board::lancery_doctrines::{Phalanx, Trail};
+use crate::board::legendaries::Inferno;
 use crate::board::levels::{
     Specialization, SpecializationBalance, TroopRank, rank_healing, tower_damage_factor, troop_rank,
 };
+use crate::board::monastery_doctrines::{Vigil, Watched};
 use crate::board::refinements::Refinement;
 use crate::board::squads::SquadMember;
 use crate::board::{Board, BoardBuilding, sync_board_buildings};
@@ -14,16 +19,18 @@ use crate::economy::bounty::KillGold;
 use crate::game::GameSet;
 use crate::rounds::WaveEnemy;
 use crate::rounds::traits::WaveTraits;
+use crate::units::burning::{Burning, kindle};
 use crate::units::combat::{
-    AttackCooldown, CombatStep, DamageScale, Defenses, Health, LastAttacker, Strike, Swing,
-    are_enemies, despawn_dead, in_range,
+    AttackCooldown, CombatStep, DamageScale, Health, LastAttacker, Strike, Swing, are_enemies,
+    despawn_dead, in_range,
 };
-use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard, withstood};
-use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
-use crate::units::kills::{EnemyKilled, credit_kills};
+use crate::units::damage::{Defenses, Hit, HitLedger};
+use crate::units::damage_guard::{ArrowGuard, Attackers, DamageGuard};
+use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue, RicochetArrow};
+use crate::units::kills::{Blow, EnemyKilled, credit_kills, kill_credit};
 use crate::units::role::Role;
 use crate::units::runner::RunnerHunter;
-use crate::units::shield::{Shield, ShieldBroken, queue_retributions};
+use crate::units::shield::{Shield, queue_retributions};
 use crate::units::troops::{
     Healed, Projectile, TroopHealing, in_sweep, splash_victims, sweep_victims,
 };
@@ -60,6 +67,7 @@ impl Plugin for SpecializationsPlugin {
                     pierce_behind_hits,
                     spread_heals,
                     bane_hits,
+                    finish_the_weak,
                 )
                     .chain()
                     .in_set(GameSet::Combat)
@@ -119,6 +127,20 @@ pub struct ChargeAttack {
     pub remaining: f32,
 }
 
+impl ChargeAttack {
+    pub fn ready(balance: &SpecializationBalance) -> Self {
+        Self {
+            factor: balance.charge_damage,
+            cooldown: balance.charge_cooldown_secs,
+            remaining: 0.0,
+        }
+    }
+
+    pub fn just_spent(&self) -> bool {
+        self.remaining >= self.cooldown
+    }
+}
+
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct AreaHeal {
     pub radius: f32,
@@ -131,6 +153,15 @@ pub struct Blessing {
     pub bonus: f32,
 }
 
+impl Blessing {
+    pub fn given(balance: &SpecializationBalance) -> Self {
+        Self {
+            radius: balance.blessing_radius,
+            bonus: balance.blessing_damage,
+        }
+    }
+}
+
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct RapidFire {
     pub interval: f32,
@@ -141,8 +172,18 @@ pub struct TowerRank(pub f32);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct RoleBane {
-    pub role: Role,
-    pub factor: f32,
+    pub runners: f32,
+    pub besiegers: f32,
+}
+
+impl RoleBane {
+    pub fn factor(&self, role: Role) -> f32 {
+        match role {
+            Role::Common => 1.0,
+            Role::Runner => self.runners,
+            Role::Besieger => self.besiegers,
+        }
+    }
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -175,11 +216,7 @@ pub fn blessing_factor(pos: Vec2, team: Team, blessers: &[(Team, Vec2, Blessing)
 }
 
 pub fn bane_damage(damage: f32, bane: RoleBane, target: Role) -> f32 {
-    if bane.role == target {
-        damage * (bane.factor - 1.0)
-    } else {
-        0.0
-    }
+    damage * (bane.factor(target) - 1.0).max(0.0)
 }
 
 pub fn reliquary_trigger(
@@ -242,11 +279,7 @@ pub fn equip_specialization(
             });
         }
         Specialization::Charge => {
-            troop.insert(ChargeAttack {
-                factor: s.charge_damage,
-                cooldown: s.charge_cooldown_secs,
-                remaining: 0.0,
-            });
+            troop.insert(ChargeAttack::ready(s));
         }
         Specialization::AreaHeal => {
             troop.insert(AreaHeal {
@@ -255,10 +288,7 @@ pub fn equip_specialization(
             });
         }
         Specialization::Blessing => {
-            troop.insert(Blessing {
-                radius: s.blessing_radius,
-                bonus: s.blessing_damage,
-            });
+            troop.insert(Blessing::given(s));
         }
         Specialization::Incendiary => {
             troop.insert(SplashShots {
@@ -278,8 +308,8 @@ pub fn equip_specialization(
             troop.insert((
                 RunnerHunter,
                 RoleBane {
-                    role: Role::Runner,
-                    factor: s.hunter_runner_damage,
+                    runners: s.hunter_runner_damage,
+                    besiegers: 1.0,
                 },
             ));
         }
@@ -294,8 +324,8 @@ pub fn equip_specialization(
         }
         Specialization::Watchtower => {
             troop.insert(RoleBane {
-                role: Role::Besieger,
-                factor: s.watchtower_besieger_damage,
+                runners: 1.0,
+                besiegers: s.watchtower_besieger_damage,
             });
         }
     }
@@ -318,6 +348,7 @@ fn equip_squad_members(
         if let Some(specialization) = construction.specialization {
             equip_specialization(&mut troop, specialization, &balance);
         }
+        equip_doctrine(&mut troop, construction, &balance);
         if construction.refinement.chosen() == Some(Refinement::ShieldWall) {
             troop.insert(ArrowGuard(
                 balance.board.refinements.shield_wall_arrow_reduction,
@@ -341,6 +372,7 @@ fn equip_board_towers(
         if let Some(specialization) = construction.specialization {
             equip_specialization(&mut tower, specialization, &balance);
         }
+        equip_doctrine(&mut tower, construction, &balance);
     }
 }
 
@@ -351,10 +383,12 @@ type Fighter<'a> = (
     &'a Health,
     Option<&'a Berserk>,
     Option<&'a mut ChargeAttack>,
+    Option<&'a Phalanx>,
+    Option<&'a Trail>,
     &'a mut DamageScale,
 );
 
-fn refresh_troop_damage(
+pub fn refresh_troop_damage(
     time: Res<Time>,
     mut troops: Query<Fighter>,
     blessers: Query<(&Team, &Transform, &Blessing)>,
@@ -364,13 +398,16 @@ fn refresh_troop_damage(
         .map(|(team, t, blessing)| (*team, t.translation.truncate(), *blessing))
         .collect();
     let dt = time.delta_secs();
-    for (rank, team, transform, health, berserk, mut charge, mut scale) in &mut troops {
+    for (rank, team, transform, health, berserk, mut charge, phalanx, trail, mut scale) in
+        &mut troops
+    {
         if let Some(charge) = charge.as_deref_mut() {
             charge.remaining = (charge.remaining - dt).max(0.0);
         }
         let rage = berserk.map_or(1.0, |b| berserk_factor(b.max_bonus, health.fraction()));
         let blessing = blessing_factor(transform.translation.truncate(), *team, &blessers);
-        let wanted = rank.damage * rage * blessing * charge_factor(charge.as_deref());
+        let doctrine = phalanx.map_or(1.0, Phalanx::factor) * trail.map_or(1.0, Trail::factor);
+        let wanted = rank.damage * rage * blessing * charge_factor(charge.as_deref()) * doctrine;
         if scale.0 != wanted {
             scale.0 = wanted;
         }
@@ -454,15 +491,18 @@ fn wound(
     attackers: &Attackers,
     attacker: Entity,
     hits: &[(Entity, f32)],
-    broken: &mut MessageWriter<ShieldBroken>,
+    ledger: &mut HitLedger,
 ) {
-    let source = attackers.source(attacker);
     for &(victim, damage) in hits {
         if let Ok((.., mut defenses)) = victims.get_mut(victim) {
-            defenses.suffer(victim, damage, source, broken);
+            defenses.suffer(victim, attackers.strike(attacker, damage), ledger);
             commands.entity(victim).insert(LastAttacker(attacker));
         }
     }
+}
+
+pub fn living_health_share(health: Health) -> Option<f32> {
+    (!health.is_dead()).then(|| health.fraction())
 }
 
 fn target_pos(victims: &Victims, target: Entity) -> Option<Vec2> {
@@ -474,14 +514,15 @@ fn target_pos(victims: &Victims, target: Entity) -> Option<Vec2> {
 
 fn burn_around_hits(
     mut commands: Commands,
+    balance: Res<Balance>,
     mut strikes: MessageReader<Strike>,
-    shooters: Query<(&Team, &SplashShots)>,
+    shooters: Query<(&Team, &SplashShots, Has<Inferno>)>,
     attackers: Attackers,
     mut victims: Victims,
-    mut broken: MessageWriter<ShieldBroken>,
+    mut ledger: HitLedger,
 ) {
     for strike in strikes.read() {
-        let Ok((team, splash)) = shooters.get(strike.attacker) else {
+        let Ok((team, splash, endless)) = shooters.get(strike.attacker) else {
             continue;
         };
         let Some(center) = target_pos(&victims, strike.target) else {
@@ -492,28 +533,68 @@ fn burn_around_hits(
             .into_iter()
             .map(|victim| (victim, strike.damage * splash.fraction))
             .collect();
+        let mark = match endless {
+            true => Burning::ENDLESS,
+            false => balance.burning.mark(),
+        };
+        for victim in hits
+            .iter()
+            .map(|(victim, _)| *victim)
+            .chain([strike.target])
+        {
+            kindle(&mut commands.entity(victim), mark);
+        }
         wound(
             &mut commands,
             &mut victims,
             &attackers,
             strike.attacker,
             &hits,
-            &mut broken,
+            &mut ledger,
         );
     }
 }
 
+type PiercingShooter<'a> = (
+    &'a Team,
+    &'a Transform,
+    &'a PiercingShots,
+    Option<&'a HeavyTip>,
+    Option<&'a Ricochet>,
+    Option<&'a SquadMember>,
+);
+
+fn along_the_shot(
+    hit: Vec2,
+    heading: Vec2,
+    pierce: &PiercingShots,
+    behind: Vec<(Entity, Vec2)>,
+) -> Vec<(Entity, Vec2)> {
+    let mut crossed: Vec<(Entity, Vec2)> = behind
+        .into_iter()
+        .filter(|(_, pos)| in_sweep(hit, hit + heading, pierce.reach, pierce.half_width, *pos))
+        .collect();
+    crossed.sort_by(|a, b| {
+        let along = |pos: Vec2| (pos - hit).dot(heading);
+        along(a.1).total_cmp(&along(b.1)).then(a.0.cmp(&b.0))
+    });
+    crossed
+}
+
 fn pierce_behind_hits(
     mut commands: Commands,
+    balance: Res<Balance>,
     mut strikes: MessageReader<Strike>,
-    shooters: Query<(&Team, &Transform, &PiercingShots)>,
+    shooters: Query<PiercingShooter>,
     attackers: Attackers,
     mut victims: Victims,
-    mut broken: MessageWriter<ShieldBroken>,
+    mut ledger: HitLedger,
     mut pierced: MessageWriter<Pierced>,
+    mut queue: ResMut<DeathTriggerQueue>,
 ) {
     for strike in strikes.read() {
-        let Ok((team, shooter, pierce)) = shooters.get(strike.attacker) else {
+        let Ok((team, shooter, pierce, tip, ricochet, member)) = shooters.get(strike.attacker)
+        else {
             continue;
         };
         let Some(hit) = target_pos(&victims, strike.target) else {
@@ -527,41 +608,73 @@ fn pierce_behind_hits(
             reach: pierce.reach,
         });
         let behind = living_enemies(&victims, *team, strike.target);
-        let hits: Vec<(Entity, f32)> =
-            sweep_victims(hit, hit + heading, pierce.reach, pierce.half_width, behind)
-                .into_iter()
-                .map(|victim| (victim, strike.damage * pierce.fraction))
-                .collect();
+        let crossed = along_the_shot(hit, heading, pierce, behind);
+        let through = strike.damage * pierce.fraction;
+        let hits: Vec<(Entity, f32)> = (1..)
+            .zip(&crossed)
+            .map(|(crossed_before, (victim, _))| {
+                (*victim, tip_damage(through, crossed_before, tip))
+            })
+            .collect();
         wound(
             &mut commands,
             &mut victims,
             &attackers,
             strike.attacker,
             &hits,
-            &mut broken,
+            &mut ledger,
         );
+        if let Some(ricochet) = ricochet {
+            let (last, at) = crossed.last().copied().unwrap_or((strike.target, hit));
+            let arrow = RicochetArrow {
+                shooter: strike.attacker,
+                last,
+                damage: through,
+                reach: ricochet.reach,
+                bounces: ricochet.bounces,
+                credit: kill_credit(Blow::Troop(member.map(|member| member.lot))),
+                source: attackers.source(strike.attacker),
+            };
+            queue.push(DeathTrigger::Ricochet { at, arrow }, &balance.limits);
+        }
     }
 }
 
+type Patient<'a> = (
+    Entity,
+    &'a Team,
+    &'a Transform,
+    &'a mut Health,
+    &'a mut Shield,
+    Option<&'a Watched>,
+);
+
 fn spread_heals(
+    mut commands: Commands,
     balance: Res<Balance>,
     mut heals: MessageReader<Healed>,
-    healers: Query<(&Team, &AreaHeal, Option<&TroopRank>)>,
+    healers: Query<(&Team, &AreaHeal, Option<&Vigil>, Option<&TroopRank>)>,
     healing: Res<TroopHealing>,
-    mut patients: Query<(Entity, &Team, &Transform, &mut Health, &mut Shield), With<Unit>>,
+    mut patients: Query<Patient, With<Unit>>,
 ) {
     for heal in heals.read() {
-        let Ok((team, area, rank)) = healers.get(heal.healer) else {
+        let Ok((team, area, vigil, rank)) = healers.get(heal.healer) else {
             continue;
         };
         let healing = healing.of(*team);
         let amount = balance.monk_heal * area.fraction * rank_healing(rank);
-        for (entity, other, transform, mut health, mut shield) in &mut patients {
+        for (entity, other, transform, mut health, mut shield, watched) in &mut patients {
             let near = in_range(heal.to, transform.translation.truncate(), area.radius);
-            if entity == heal.target || other != team || !near || health.is_dead() {
+            let healed = entity == heal.target || healing.reaches(*health, *shield);
+            if other != team || !near || health.is_dead() {
                 continue;
             }
-            healing.mend(&mut health, &mut shield, amount);
+            if entity != heal.target {
+                healing.mend(&mut health, &mut shield, amount);
+            }
+            if let Some(vigil) = vigil.filter(|_| healed) {
+                commands.entity(entity).insert(vigil.over(watched));
+            }
         }
     }
 }
@@ -569,14 +682,18 @@ fn spread_heals(
 fn bane_hits(
     mut strikes: MessageReader<Strike>,
     banes: Query<&RoleBane>,
-    mut targets: Query<(&Role, &mut Health, Option<&DamageGuard>)>,
+    attackers: Attackers,
+    mut targets: Query<(&Role, Defenses)>,
+    mut ledger: HitLedger,
 ) {
     for strike in strikes.read() {
         let Ok(bane) = banes.get(strike.attacker) else {
             continue;
         };
-        if let Ok((role, mut health, guard)) = targets.get_mut(strike.target) {
-            health.current -= withstood(bane_damage(strike.damage, *bane, *role), guard);
+        if let Ok((role, mut defenses)) = targets.get_mut(strike.target) {
+            let extra = bane_damage(strike.damage, *bane, *role);
+            let hit = Hit::piercing(extra, attackers.origin(strike.attacker));
+            defenses.suffer(strike.target, hit, &mut ledger);
         }
     }
 }
@@ -717,8 +834,8 @@ mod tests {
     #[test]
     fn bane_adds_the_extra_share_only_against_its_role() {
         let bane = RoleBane {
-            role: Role::Besieger,
-            factor: 2.0,
+            runners: 1.0,
+            besiegers: 2.0,
         };
         assert_eq!(bane_damage(10.0, bane, Role::Besieger), 10.0);
         assert_eq!(bane_damage(10.0, bane, Role::Common), 0.0);

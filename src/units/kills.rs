@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 
+use crate::board::archery_doctrines::PrizeHunter;
 use crate::board::influence::{kill_count, upgrade_boost};
 use crate::board::squads::SquadMember;
 use crate::board::{Board, BoardBuilding, Lot};
@@ -10,6 +11,8 @@ use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::rounds::battle_report::{BattleReport, ReportSource};
+use crate::rounds::reinforcements::Reinforcement;
+use crate::units::chains::{ChainId, KillChains};
 use crate::units::combat::{AttackCooldown, CombatStep, Health, LastAttacker, despawn_dead};
 use crate::units::damage_guard::{Attackers, DamageSource};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
@@ -126,6 +129,7 @@ pub fn kill_source(claimed: Option<DamageSource>, striker: Option<DamageSource>)
 pub struct KillClaim {
     pub credit: KillCredit,
     pub source: DamageSource,
+    pub chain: Option<ChainId>,
 }
 
 impl KillClaim {
@@ -134,7 +138,15 @@ impl KillClaim {
     }
 
     pub fn carrying(credit: KillCredit, source: DamageSource) -> Self {
-        Self { credit, source }
+        Self {
+            credit,
+            source,
+            chain: None,
+        }
+    }
+
+    pub fn linked(self, chain: Option<ChainId>) -> Self {
+        Self { chain, ..self }
     }
 }
 
@@ -145,8 +157,10 @@ pub struct EnemyKilled {
     pub credit: KillCredit,
     pub attacker: Option<Entity>,
     pub count: u32,
+    pub prize: u32,
     pub excess: f32,
     pub source: DamageSource,
+    pub chain: ChainId,
 }
 
 pub fn slain(before: Health, after: Health) -> bool {
@@ -202,15 +216,18 @@ pub fn credit_kills(
             &Transform,
             Option<&LastAttacker>,
             Option<&KillClaim>,
+            Has<Reinforcement>,
         ),
         With<Unit>,
     >,
+    mut prize_hunters: Query<&mut PrizeHunter>,
     members: Query<&SquadMember>,
     buildings: Query<&BoardBuilding>,
     attackers: Attackers,
+    mut chains: ResMut<KillChains>,
     mut killed: MessageWriter<EnemyKilled>,
 ) {
-    for (enemy, team, health, transform, attacker, claim) in &fallen {
+    for (enemy, team, health, transform, attacker, claim, reinforcement) in &fallen {
         if *team != Team::Enemy || !health.is_dead() {
             continue;
         }
@@ -230,14 +247,21 @@ pub fn credit_kills(
         let trophies = credit.lot().map_or(0, |lot| {
             upgrade_boost(&board, lot, &balance.board.upgrades).trophies
         });
+        let slayer = attacker.filter(|_| claim.is_none());
+        let prize = slayer
+            .filter(|_| !reinforcement)
+            .and_then(|slayer| prize_hunters.get_mut(slayer).ok())
+            .map_or(1, |mut hunter| hunter.claim());
         killed.write(EnemyKilled {
             enemy,
             position: transform.translation.truncate(),
             credit,
-            attacker: attacker.filter(|_| claim.is_none()),
+            attacker: slayer,
             count: kill_count(trophies, &balance.board.upgrades),
+            prize,
             excess: excess_damage(*health),
             source,
+            chain: chains.follow(claim.and_then(|claim| claim.chain)),
         });
     }
 }
@@ -266,7 +290,7 @@ fn queue_mercy_blows(
                 credit: kill.credit,
                 source: kill.source,
             };
-            queue.push(blow, &balance.limits);
+            queue.push_linked(blow, Some(kill.chain), &balance.limits);
         }
     }
 }

@@ -4,7 +4,8 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
-use crate::board::influence::{AreaShape, UpgradeKind, area_lots};
+use crate::board::doctrines::doctrine_home;
+use crate::board::influence::{AreaShape, UpgradeKind, area_lots, played_upgrade};
 use crate::board::levels::can_level_up;
 use crate::board::refinements::house_shape;
 use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_path};
@@ -36,10 +37,10 @@ use crate::ui::kit::{
     centered_text, hint_plate, icon, kit_button, set_button_enabled, set_display, set_text,
     skin_image, text,
 };
+use crate::ui::play_choice_view::PlayChoice;
 use crate::ui::pointer::{
     BlocksWorldPointer, FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world,
 };
-use crate::ui::power_discard_view::DiscardChoice;
 use crate::units::combat::Health;
 use crate::world::camera::MainCamera;
 use crate::world::camera_shake::CameraShake;
@@ -144,6 +145,10 @@ const EXPLOSION: CardArt = CardArt::frame(
     [576.0, 0.0, 768.0, 192.0],
 );
 const SWORD_ICON: CardArt = CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_05.png");
+const SCROLL: CardArt = CardArt::frame(
+    "tiny_swords/UI Elements/UI Elements/Banners/Banner.png",
+    [24.0, 318.0, 130.0, 428.0],
+);
 const GOLD: CardArt =
     CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png");
 const CASTLE: CardArt = CardArt::image("tiny_swords/Buildings/Blue Buildings/Castle.png");
@@ -152,9 +157,21 @@ const LAND: CardArt = CardArt::frame(
     [0.0, 0.0, 192.0, 192.0],
 );
 
+fn ingredient_art(ingredient: Ingredient) -> CardArt {
+    let home = match ingredient {
+        Ingredient::Doctrine(doctrine) => doctrine_home(doctrine),
+        _ => None,
+    };
+    match (home, ingredient.card()) {
+        (Some((kind, _)), _) => CardArt::image(construction_image_path(kind)),
+        (None, Some(card)) => card_art(card),
+        (None, None) => SWORD_ICON,
+    }
+}
+
 pub fn card_art(card: CardId) -> CardArt {
     if let Some(fusion) = Fusion::of_card(card) {
-        return card_art(fusion.recipe().transformed.card());
+        return ingredient_art(fusion.recipe().transformed);
     }
     if let Some(kind) = card.building() {
         return CardArt::image(construction_image_path(kind));
@@ -173,6 +190,7 @@ pub fn card_art(card: CardId) -> CardArt {
         CardId::WarCry => SWORD_ICON,
         CardId::Explosion => EXPLOSION,
         CardId::CastleRepair => CASTLE,
+        CardId::RoyalCopy => SCROLL,
         _ => GOLD,
     }
 }
@@ -320,7 +338,9 @@ pub fn hovered_area(card: CardId, hovered: Option<Lot>, valid: &[Lot], board: &B
                 .filter(|current| current.kind == ConstructionKind::House)
                 .map_or(AreaShape::Cross, house_shape),
         ),
-        _ => shaped.map(UpgradeKind::shape),
+        _ => shaped
+            .and_then(|kind| played_upgrade(board, lot, kind))
+            .and_then(UpgradeKind::shape),
     };
     match hovered.and_then(|lot| Some((lot, shape(lot)?))) {
         Some((lot, shape)) if valid.contains(&lot) => area_lots(shape, lot, board.size()),
@@ -394,7 +414,7 @@ const HINT_MAX_WIDTH: f32 = 204.0;
 const CARDS_LEFT: f32 = BUTTONS_LEFT + HINT_MAX_WIDTH + 6.0;
 const HINT_SIZE: f32 = 13.0;
 const LEVEL_UP_COLOR: Color = Color::srgb(0.55, 0.88, 1.0);
-const FUSION_NOTE_COLOR: Color = Color::srgb(0.84, 0.66, 1.0);
+pub const FUSION_NOTE_COLOR: Color = Color::srgb(0.84, 0.66, 1.0);
 pub const LEGENDARY_PURPLE: Color = Color::srgb(0.68, 0.36, 0.9);
 const HINT_ALPHA: f32 = 0.8;
 const HINT_BLUR: f32 = 20.0;
@@ -527,7 +547,7 @@ struct CardFace {
     hint: Option<FusionHint>,
 }
 
-fn glows_shadow(glows: Vec<(Color, f32)>) -> BoxShadow {
+pub fn glows_shadow(glows: Vec<(Color, f32)>) -> BoxShadow {
     BoxShadow(
         glows
             .into_iter()
@@ -866,7 +886,7 @@ impl HandState<'_, '_> {
             .flatten();
         validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards)
             .err()
-            .filter(|refusal| *refusal != Refusal::PowerSlotsFull)
+            .filter(|refusal| !refusal.opens_choice())
     }
 
     fn card(&self, source: CardSource) -> Option<CardId> {
@@ -881,7 +901,7 @@ impl HandState<'_, '_> {
     }
 
     fn face(&self, card: CardId, selected: bool, pose: CardPose) -> CardFace {
-        let progress = fusion_progress(&self.board, &self.decrees);
+        let progress = fusion_progress(&self.board, &self.decrees, &self.cards.collection);
         let discovered = &self.profile.discovered_fusions;
         CardFace {
             card,
@@ -1285,7 +1305,7 @@ fn press_hand_button(
     pause: Res<State<PauseState>>,
     state: HandState,
     mut selection: ResMut<HandSelection>,
-    mut discard: ResMut<DiscardChoice>,
+    mut play_choice: ResMut<PlayChoice>,
     mut orders: Orders,
 ) {
     let Ok(button) = buttons.get(activate.event().entity) else {
@@ -1301,7 +1321,7 @@ fn press_hand_button(
                     CardSource::Hand(index),
                     &state,
                     &mut selection,
-                    &mut discard,
+                    &mut play_choice,
                     &mut orders,
                 );
             }
@@ -1311,7 +1331,7 @@ fn press_hand_button(
                 CardSource::Reserve(space),
                 &state,
                 &mut selection,
-                &mut discard,
+                &mut play_choice,
                 &mut orders,
             );
         }
@@ -1330,7 +1350,7 @@ fn press_card(
     source: CardSource,
     state: &HandState,
     selection: &mut HandSelection,
-    discard: &mut DiscardChoice,
+    choice: &mut PlayChoice,
     orders: &mut Orders,
 ) {
     let click = card_click(source, state.clicked(source), selection.0);
@@ -1348,11 +1368,12 @@ fn press_card(
             });
         }
         CardClick::Play => {
-            let needs_discard = state.card(source).is_some_and(|card| {
-                needs_discard(card, &state.cards.collection, &state.balance.cards)
+            let opens_choice = state.card(source).is_some_and(|card| {
+                card == CardId::RoyalCopy
+                    || needs_discard(card, &state.cards.collection, &state.balance.cards)
             });
-            if needs_discard {
-                discard.0 = Some(source);
+            if opens_choice {
+                choice.0 = Some(source);
             } else {
                 orders.play(source, None);
             }
@@ -1447,7 +1468,7 @@ fn run_legendary_demo(
 }
 
 const FUSION_HINT_DEMO_HAND: [CardId; 3] =
-    [CardId::ExplosiveDeath, CardId::Lighthouse, CardId::Barracks];
+    [CardId::ExplosiveDeath, CardId::Lighthouse, CardId::WarCry];
 
 fn run_fusion_hint_demo(
     mut frame: Local<u32>,
@@ -1465,6 +1486,7 @@ fn run_fusion_hint_demo(
         Lot::new(0, 0),
         crate::board::influence::UpgradeKind::Graveyard,
     );
+    board.place_upgrade(Lot::new(2, 0), crate::board::influence::UpgradeKind::Banner);
     profile.discover(Fusion::EternalRain);
     *hand = Hand::dealt(FUSION_HINT_DEMO_HAND.to_vec());
     *reveal = HandReveal::settled(&hand);
@@ -1691,6 +1713,10 @@ mod tests {
             hand_hint(Some(PendingDecision::Specialization)),
             "Escolha a Especialização antes de batalhar"
         );
+        assert_eq!(
+            hand_hint(Some(PendingDecision::Doctrine)),
+            "Escolha a Doutrina antes de batalhar"
+        );
     }
 
     #[test]
@@ -1793,6 +1819,28 @@ mod tests {
         let lots = valid_lots(CardId::Tower, &board);
         assert_eq!(lots.len(), 8);
         assert!(!lots.contains(&board.center()));
+    }
+
+    #[test]
+    fn hovering_a_lot_with_the_mirror_shows_the_area_the_copy_would_take_there() {
+        let mut board = Board::new(UVec2::new(5, 5));
+        board.place_upgrade(Lot::new(0, 2), UpgradeKind::Wall);
+        board.place_upgrade(Lot::new(1, 2), UpgradeKind::Mirror);
+        let valid = valid_lots(CardId::Mirror, &board);
+        let mut column = hovered_area(CardId::Mirror, Some(Lot::new(2, 2)), &valid, &board);
+        column.sort();
+        assert_eq!(
+            column,
+            vec![
+                Lot::new(2, 0),
+                Lot::new(2, 1),
+                Lot::new(2, 3),
+                Lot::new(2, 4)
+            ]
+        );
+        assert!(hovered_area(CardId::Mirror, Some(Lot::new(4, 2)), &valid, &board).is_empty());
+        assert!(hovered_area(CardId::Mirror, Some(Lot::new(0, 0)), &valid, &board).is_empty());
+        assert!(hovered_area(CardId::Mirror, Some(Lot::new(1, 2)), &valid, &board).is_empty());
     }
 
     #[test]

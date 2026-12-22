@@ -2,9 +2,10 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::board::sheet::{LotSheet, battle_lot_sheet};
+use crate::board::sheet::{BattleTally, LotSheet, SheetLayer, battle_lot_sheet};
+use crate::board::tower_doctrines::HeatedAim;
 use crate::board::view::{ChooseLotHighlights, LotHighlights, PaintLotHighlights};
-use crate::board::{Board, Lot, lot_at};
+use crate::board::{Board, BoardBuilding, Lot, lot_at};
 use crate::cards::decrees::Decrees;
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
@@ -44,6 +45,12 @@ impl Plugin for SheetViewPlugin {
                 }
                 Ok("sheet-building") => {
                     app.add_systems(Update, run_building_sheet_demo);
+                }
+                Ok("multipliers") => {
+                    app.add_systems(Update, run_multipliers_demo);
+                }
+                Ok("growth") => {
+                    app.add_systems(Update, run_growth_demo);
                 }
                 _ => {}
             }
@@ -128,7 +135,7 @@ fn track_sheet_hover(
 }
 
 #[derive(SystemParam)]
-struct SheetSource<'w> {
+struct SheetSource<'w, 's> {
     hover: Res<'w, SheetHover>,
     time: Res<'w, Time<Real>>,
     board: Res<'w, Board>,
@@ -139,11 +146,19 @@ struct SheetSource<'w> {
     treasury: Res<'w, Treasury>,
     hoard: Res<'w, Hoard>,
     phase: Res<'w, State<RunPhase>>,
+    towers: Query<'w, 's, (&'static BoardBuilding, &'static HeatedAim)>,
 }
 
-impl SheetSource<'_> {
+impl SheetSource<'_, '_> {
     fn gold(&self) -> u32 {
         hoard_in_effect(*self.phase.get(), self.treasury.gold, self.hoard.gold)
+    }
+
+    fn heat(&self, lot: Lot) -> f32 {
+        self.towers
+            .iter()
+            .find(|(building, _)| building.lot == lot)
+            .map_or(0.0, |(_, aim)| aim.built_up())
     }
 
     fn shown(&self) -> Option<LotSheet> {
@@ -155,7 +170,10 @@ impl SheetSource<'_> {
                 &self.balance,
                 &self.loadout,
                 self.gold(),
-                self.thirst.kills(lot),
+                BattleTally {
+                    kills: self.thirst.kills(lot),
+                    heat: self.heat(lot),
+                },
             )
         })
     }
@@ -193,17 +211,29 @@ pub fn missing_lines(spawned: usize, needed: usize) -> std::ops::Range<usize> {
     spawned..needed.max(spawned)
 }
 
-fn line_style(index: usize) -> (f32, Color) {
-    if index == 0 {
-        (TITLE_SIZE, INK)
-    } else {
-        (DETAIL_SIZE, MUTED_INK)
+const MULTIPLIER_INK: Color = Color::srgb(0.16, 0.3, 0.55);
+
+pub fn layer_ink(layer: SheetLayer) -> Color {
+    match layer {
+        SheetLayer::Title => INK,
+        SheetLayer::Sum => MUTED_INK,
+        SheetLayer::Multiplier => MULTIPLIER_INK,
+    }
+}
+
+fn line_size(index: usize) -> f32 {
+    match index {
+        0 => TITLE_SIZE,
+        _ => DETAIL_SIZE,
     }
 }
 
 fn sheet_line(index: usize) -> impl Bundle {
-    let (size, color) = line_style(index);
-    (SheetLine(index), text("", size, color), Pickable::IGNORE)
+    (
+        SheetLine(index),
+        text("", line_size(index), MUTED_INK),
+        Pickable::IGNORE,
+    )
 }
 
 fn spawn_sheet_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
@@ -241,13 +271,13 @@ fn show_sheet_panel(
     source: SheetSource,
     plates: Query<Entity, With<SheetPlate>>,
     mut panels: Query<&mut Node, With<SheetPanel>>,
-    mut lines: Query<(&SheetLine, &mut Text, &mut Node), Without<SheetPanel>>,
+    mut lines: Query<(&SheetLine, &mut Text, &mut TextColor, &mut Node), Without<SheetPanel>>,
 ) {
-    let content = source.shown().map(|sheet| sheet.lines());
+    let content = source.shown().map(|sheet| (sheet.lines(), sheet.layers()));
     for mut panel in &mut panels {
         set_display(&mut panel, content.is_some());
     }
-    let Some(content) = content else {
+    let Some((content, layers)) = content else {
         return;
     };
     for plate in &plates {
@@ -255,10 +285,14 @@ fn show_sheet_panel(
             commands.spawn((sheet_line(index), ChildOf(plate)));
         }
     }
-    for (line, mut text, mut node) in &mut lines {
+    for (line, mut text, mut color, mut node) in &mut lines {
         let wanted = content.get(line.0);
         set_display(&mut node, wanted.is_some());
         set_text(&mut text, wanted.cloned().unwrap_or_default());
+        let ink = layer_ink(layers.get(line.0).copied().unwrap_or(SheetLayer::Sum));
+        if color.0 != ink {
+            color.0 = ink;
+        }
     }
 }
 
@@ -311,9 +345,85 @@ fn run_building_sheet_demo(
     fallback.0 = Some(lot_center(board.size(), DEMO_BUILDING));
 }
 
+fn run_multipliers_demo(
+    mut frame: Local<u32>,
+    mut board: ResMut<Board>,
+    mut decrees: ResMut<Decrees>,
+    mut fallback: ResMut<FallbackCursor>,
+) {
+    use crate::board::influence::UpgradeKind;
+    use crate::board::{Construction, ConstructionKind, lot_center};
+    use crate::cards::decrees::Decree;
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    board.place(
+        DEMO_BUILDING,
+        Construction::at_level(ConstructionKind::Barracks, 2),
+    );
+    board.place_upgrade(Lot::new(0, 1), UpgradeKind::Arsenal);
+    board.place_upgrade(Lot::new(2, 1), UpgradeKind::Arsenal);
+    board.place_upgrade(Lot::new(1, 0), UpgradeKind::Forge);
+    board.place_upgrade(Lot::new(1, 2), UpgradeKind::Wall);
+    board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));
+    decrees.enact(Decree::GreatWork);
+    decrees.enact(Decree::Fury);
+    fallback.0 = Some(lot_center(board.size(), DEMO_BUILDING));
+}
+
+const DEMO_ARENA_KILLS: u32 = 237;
+const DEMO_HELD_WAVES: u32 = 14;
+const DEMO_CAPPED_SPOILS: u32 = 9;
+
+fn run_growth_demo(
+    mut frame: Local<u32>,
+    mut board: ResMut<Board>,
+    mut decrees: ResMut<Decrees>,
+    mut fallback: ResMut<FallbackCursor>,
+) {
+    use crate::board::influence::UpgradeKind;
+    use crate::board::{Construction, ConstructionKind, lot_center};
+    use crate::cards::decrees::Decree;
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    let arena = Lot::new(0, 1);
+    board.place(
+        DEMO_BUILDING,
+        Construction::at_level(ConstructionKind::Barracks, 2),
+    );
+    board.place_upgrade(arena, UpgradeKind::Arena);
+    board.feed_upgrade(arena, DEMO_ARENA_KILLS);
+    board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));
+    for (decree, triggers) in [
+        (Decree::WarChronicle, DEMO_HELD_WAVES),
+        (Decree::RoyalBank, DEMO_CAPPED_SPOILS),
+    ] {
+        decrees.enact(decree);
+        for _ in 0..triggers {
+            decrees.grow(decree);
+        }
+    }
+    fallback.0 = Some(lot_center(board.size(), DEMO_BUILDING));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_multipliers_are_inked_apart_from_the_summed_bonuses() {
+        assert_ne!(
+            layer_ink(SheetLayer::Multiplier),
+            layer_ink(SheetLayer::Sum)
+        );
+        assert_ne!(
+            layer_ink(SheetLayer::Multiplier),
+            layer_ink(SheetLayer::Title)
+        );
+    }
 
     #[test]
     fn the_sheet_waits_a_moment_on_the_same_lot() {

@@ -97,6 +97,25 @@ mod tests {
     }
 
     #[test]
+    fn a_mirror_copying_a_graveyard_does_not_own_its_archetype() {
+        let mut board = Board::starting();
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Mirror);
+        assert!(owned_with(&board, &[], &[]).has(Archetype::Death));
+        board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Market));
+        board.place_upgrade(Lot::new(0, 2), UpgradeKind::Graveyard);
+        board.place(
+            Lot::new(0, 2),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        assert!(!owned_with(&board, &[], &[]).has(Archetype::Death));
+        let mut mirrored = Board::new(bevy::math::UVec2::new(3, 3));
+        mirrored.place_upgrade(Lot::new(1, 0), UpgradeKind::Mirror);
+        assert_eq!(owned_with(&mirrored, &[], &[]), Archetypes::default());
+        assert_eq!(card_archetype(CardId::Mirror), None);
+    }
+
+    #[test]
     fn a_kingdom_without_marked_cards_has_no_archetype() {
         let mut board = Board::starting();
         board.place_upgrade(Lot::new(0, 0), UpgradeKind::Forge);
@@ -173,6 +192,7 @@ mod tests {
             [
                 CardId::Treasury,
                 CardId::Trophies,
+                CardId::Arena,
                 CardId::WarSpoils,
                 CardId::Bloodthirst,
                 CardId::MercyBlow
@@ -196,7 +216,8 @@ mod tests {
                 CardId::Vault,
                 CardId::Usury,
                 CardId::Mercenaries,
-                CardId::Pay
+                CardId::Pay,
+                CardId::RoyalBank
             ]
         );
     }

@@ -6,6 +6,7 @@ use crate::buildings::BuildingKind;
 use crate::buildings::works::WorkBalance;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
+use crate::cards::growth::GrowthBalance;
 use crate::economy::hoard::HoardBalance;
 use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
@@ -16,6 +17,8 @@ use crate::rounds::speed::SpeedBalance;
 use crate::rounds::traits::TraitBalance;
 use crate::rounds::waves::WaveBalance;
 use crate::units::UnitKind;
+use crate::units::burning::BurningBalance;
+use crate::units::control::ControlBalance;
 use crate::units::decree_effects::BattleLimits;
 use crate::units::exhaustion::ExhaustionBalance;
 use crate::units::kills::KillBalance;
@@ -54,9 +57,14 @@ pub struct CardPrices {
     pub power: u32,
     pub castle_repair: u32,
     pub gold_chest: u32,
+    pub royal_copy: u32,
     pub upgrade: u32,
     pub rare_upgrade: u32,
+    pub arsenal: u32,
+    pub mirror: u32,
+    pub growing: u32,
     pub decree: u32,
+    pub great_work: u32,
     pub legendary: u32,
 }
 
@@ -74,9 +82,14 @@ impl Default for CardPrices {
             power: 40,
             castle_repair: 25,
             gold_chest: 0,
+            royal_copy: 60,
             upgrade: 35,
             rare_upgrade: 50,
+            arsenal: 60,
+            mirror: 60,
+            growing: 60,
             decree: 35,
+            great_work: 60,
             legendary: 80,
         }
     }
@@ -100,7 +113,12 @@ impl CardPrices {
             | CardId::Explosion => self.power,
             CardId::CastleRepair => self.castle_repair,
             CardId::GoldChest => self.gold_chest,
+            CardId::RoyalCopy => self.royal_copy,
             CardId::Graveyard | CardId::Treasury => self.rare_upgrade,
+            CardId::Arsenal => self.arsenal,
+            CardId::Mirror => self.mirror,
+            CardId::GreatWork => self.great_work,
+            CardId::Arena | CardId::WarChronicle | CardId::RoyalBank => self.growing,
             CardId::Forge
             | CardId::Banner
             | CardId::Altar
@@ -128,7 +146,14 @@ impl CardPrices {
             | CardId::EternalRain
             | CardId::IronFortress
             | CardId::Cathedral
-            | CardId::KingsTreasure => self.legendary,
+            | CardId::KingsTreasure
+            | CardId::HorizonSpears
+            | CardId::Bastille
+            | CardId::Citadel
+            | CardId::HolyBulwark
+            | CardId::WarDrums
+            | CardId::Inferno
+            | CardId::StormEye => self.legendary,
         }
     }
 }
@@ -206,6 +231,8 @@ pub struct Balance {
     pub rounds: RoundBalance,
     pub board: BoardBalance,
     pub constructions: ConstructionBalance,
+    pub burning: BurningBalance,
+    pub control: ControlBalance,
     pub cards: CardBalance,
     pub works: WorkBalance,
     pub castle: BuildingStats,
@@ -218,6 +245,7 @@ pub struct Balance {
     pub breach_cost_per_health: f32,
     pub enemy_replan_secs: f32,
     pub decrees: DecreeBalance,
+    pub growth: GrowthBalance,
     pub limits: BattleLimits,
     pub kills: KillBalance,
     pub exhaustion: ExhaustionBalance,
@@ -281,6 +309,8 @@ impl Default for Balance {
             rounds: RoundBalance::default(),
             board: BoardBalance::default(),
             constructions: ConstructionBalance::default(),
+            burning: BurningBalance::default(),
+            control: ControlBalance::default(),
             cards: CardBalance::default(),
             works: WorkBalance::default(),
             castle: BuildingStats {
@@ -315,6 +345,7 @@ impl Default for Balance {
             breach_cost_per_health: 0.05,
             enemy_replan_secs: 0.5,
             decrees: DecreeBalance::default(),
+            growth: GrowthBalance::default(),
             limits: BattleLimits::default(),
             kills: KillBalance::default(),
             exhaustion: ExhaustionBalance::default(),

@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::doctrines::{ApexReached, apex_reached, awaits_doctrine};
 use crate::board::levels::awaits_specialization;
 use crate::board::refinements::RefinementSlot;
 use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL};
@@ -51,6 +52,7 @@ pub enum RaiseRefusal {
     NothingToRaise,
     AwaitsRefinement,
     AwaitsSpecialization,
+    AwaitsDoctrine,
     NeedsCard,
     HouseCapped,
     Topped,
@@ -63,6 +65,7 @@ impl RaiseRefusal {
             Self::NothingToRaise => "Não há construção neste Lote",
             Self::AwaitsRefinement => "Escolha antes o Aprimoramento",
             Self::AwaitsSpecialization => "Escolha antes a Especialização",
+            Self::AwaitsDoctrine => "Escolha antes a Doutrina",
             Self::NeedsCard => "Até o nível 3, sobe com a carta da construção",
             Self::HouseCapped => "O Alojamento não passa do nível 3",
             Self::Topped => "Já está no nível máximo",
@@ -81,6 +84,8 @@ pub fn raise_refusal(construction: Construction) -> Option<RaiseRefusal> {
         Some(RaiseRefusal::AwaitsRefinement)
     } else if awaits_specialization(construction) {
         Some(RaiseRefusal::AwaitsSpecialization)
+    } else if awaits_doctrine(construction) {
+        Some(RaiseRefusal::AwaitsDoctrine)
     } else if construction.level < MAX_CARD_LEVEL {
         Some(RaiseRefusal::NeedsCard)
     } else if construction.kind == ConstructionKind::House {
@@ -131,6 +136,7 @@ fn raise_constructions(
     mut requests: PlanningOrders<RaiseConstruction>,
     mut board: ResMut<Board>,
     mut treasury: ResMut<Treasury>,
+    mut reached: MessageWriter<ApexReached>,
 ) {
     for &RaiseConstruction { lot } in requests.read() {
         let price = validate_raise(&board, lot, treasury.gold, &balance.constructions.raising);
@@ -138,19 +144,19 @@ fn raise_constructions(
             continue;
         };
         treasury.gold -= price;
-        board.place(
-            lot,
-            Construction {
-                level: construction.level + 1,
-                ..construction
-            },
-        );
+        let raised = Construction {
+            level: construction.level + 1,
+            ..construction
+        };
+        board.place(lot, raised);
+        reached.write_batch(apex_reached(lot, construction, raised));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::doctrines::Doctrine;
     use crate::board::levels::Specialization;
     use crate::board::refinements::Refinement;
     use crate::board::squads::SquadMember;
@@ -289,6 +295,7 @@ mod tests {
     fn the_highest_level_there_is_refuses_to_charge() {
         let topped = Construction {
             level: u8::MAX,
+            doctrine: Some(Doctrine::Thirst),
             ..berserkers()
         };
         let mut sim = planning_with(topped, u32::MAX);

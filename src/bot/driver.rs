@@ -4,12 +4,15 @@ use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
 use crate::board::Board;
+use crate::board::doctrines::{ChooseDoctrine, pending_doctrine};
 use crate::board::levels::{ChooseSpecialization, pending_specialization, specialization_options};
 use crate::board::raising::RaiseConstruction;
 use crate::board::refinements::{ChooseRefinement, pending_refinement};
-use crate::bot::policy::{Move, Policy, next_move};
+use crate::bot::policy::{Move, Policy, choose_doctrine, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
-use crate::bot::report::{BossBattle, Purchase, RoundRecord, RunEnding, RunRecord};
+use crate::bot::report::{
+    BossBattle, DoctrinePick, MILESTONE_LEVELS, Purchase, RoundRecord, RunEnding, RunRecord,
+};
 use crate::bot::view::PlanningView;
 use crate::buildings::works::{BuyWork, Works};
 use crate::buildings::{Building, BuildingKind};
@@ -22,6 +25,7 @@ use crate::cards::powers::{PowerCharges, ReplacePower};
 use crate::cards::reserve::{
     CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
 };
+use crate::cards::royal_copy::CopyDecree;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::core::sim::{STEPS_PER_SEC, Sim};
@@ -186,6 +190,8 @@ impl BotRun {
                 offered: Vec::new(),
                 played: Vec::new(),
                 purchases: Vec::new(),
+                doctrines: Vec::new(),
+                milestones: Default::default(),
             },
             safety_round: SAFETY_ROUND,
             ended: false,
@@ -239,9 +245,29 @@ impl BotRun {
     }
 
     fn send<M: Message>(&mut self, message: M) {
+        let before = self.constructions_past_milestones();
         self.sim.world_mut().write_message(message);
         self.sim.step();
         self.sim.step();
+        let after = self.constructions_past_milestones();
+        for (reached, (after, before)) in self
+            .record
+            .milestones
+            .iter_mut()
+            .zip(after.into_iter().zip(before))
+        {
+            *reached += after.saturating_sub(before);
+        }
+    }
+
+    fn constructions_past_milestones(&self) -> [u32; MILESTONE_LEVELS.len()] {
+        let board = self.sim.world().resource::<Board>();
+        MILESTONE_LEVELS.map(|level| {
+            board
+                .constructions()
+                .filter(|(_, construction)| construction.level >= level)
+                .count() as u32
+        })
     }
 
     fn hand(&self) -> Hand {
@@ -282,6 +308,9 @@ impl BotRun {
                         self.play(source, ReplacePowerWithReserved { space, discard });
                     }
                 },
+                Move::CopyDecree { source, decree } => {
+                    self.play(source, CopyDecree { source, decree });
+                }
                 Move::Stash { slot, space } => self.send(StashCard {
                     slot_in_hand: slot,
                     space,
@@ -388,6 +417,16 @@ impl BotRun {
                     });
                 }
             }
+            PendingDecision::Doctrine => {
+                let pending = pending_doctrine(self.sim.world().resource::<Board>());
+                if let Some((lot, _, offered)) = pending {
+                    let doctrine = choose_doctrine(self.record.policy, offered, &mut self.rng);
+                    self.send(ChooseDoctrine { lot, doctrine });
+                    self.record
+                        .doctrines
+                        .push(DoctrinePick { doctrine, offered });
+                }
+            }
         }
     }
 
@@ -457,6 +496,8 @@ impl BotRun {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::levels::Specialization;
+    use crate::board::{Construction, ConstructionKind};
     use crate::buildings::works::Work;
     use crate::cards::decree_choice::DecreeChoice;
     use crate::cards::decrees::Decree;
@@ -610,6 +651,46 @@ mod tests {
         assert_eq!(active.len(), 1);
         assert!(options.contains(&active[0].0));
         assert_eq!(active[0].1, 1);
+    }
+
+    #[test]
+    fn the_bot_answers_the_doctrine_choice_and_records_it() {
+        for policy in Policy::ALL {
+            let mut run = BotRun::start(config(policy, 4));
+            advance_to(&mut run, RunPhase::Planning);
+            let lot = {
+                let mut board = run.sim.world_mut().resource_mut::<Board>();
+                let lot = board
+                    .lots()
+                    .find(|lot| board.construction(*lot).is_none())
+                    .unwrap();
+                let archery = Construction {
+                    level: 4,
+                    ..Construction::specialized(
+                        ConstructionKind::Archery,
+                        Specialization::FireArrows,
+                    )
+                };
+                assert!(board.place(lot, archery));
+                lot
+            };
+            run.sim.world_mut().resource_mut::<Treasury>().gold = 10_000;
+            run.purchase(Purchase::Level, RaiseConstruction { lot });
+            assert_eq!(run.record.milestones, [1, 0], "{policy:?}");
+            run.settle_choices();
+            let pick = run.record.doctrines[0];
+            assert_eq!(run.record.doctrines.len(), 1);
+            assert!(pick.offered.contains(&pick.doctrine));
+            if policy != Policy::Random {
+                assert_eq!(pick.doctrine, pick.offered[0]);
+            }
+            let board = run.sim.world().resource::<Board>();
+            assert_eq!(
+                board.construction(lot).unwrap().doctrine,
+                Some(pick.doctrine)
+            );
+            assert!(pending_decision(run.sim.world()).is_none());
+        }
     }
 
     #[test]

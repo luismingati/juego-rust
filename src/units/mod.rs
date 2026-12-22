@@ -7,6 +7,7 @@ use crate::core::grid::{Grid, tile_center, world_to_tile};
 use crate::game::GameSet;
 use crate::units::appearance::{Appearance, Look};
 use crate::units::combat::in_range;
+use crate::units::control::Stunned;
 use crate::world::map::TILE;
 
 pub mod ai;
@@ -15,7 +16,11 @@ pub mod arrow_view;
 pub mod battle_cry;
 pub mod battle_cry_view;
 pub mod battle_fx;
+pub mod burning;
+pub mod chains;
 pub mod combat;
+pub mod control;
+pub mod damage;
 pub mod damage_guard;
 pub mod decree_effects;
 pub mod exhaustion;
@@ -45,6 +50,10 @@ impl Plugin for UnitsPlugin {
         );
         app.add_plugins((
             combat::CombatPlugin,
+            damage::DamagePlugin,
+            burning::BurningPlugin,
+            chains::ChainsPlugin,
+            control::ControlPlugin,
             ai::AiPlugin,
             troops::TroopsPlugin,
             decree_effects::DecreeEffectsPlugin,
@@ -65,6 +74,8 @@ impl Plugin for UnitsViewPlugin {
             appearance::AppearanceViewPlugin,
             combat::CombatViewPlugin,
             battle_fx::BattleFxPlugin,
+            burning::BurningViewPlugin,
+            control::ControlViewPlugin,
             troops::TroopsViewPlugin,
             arrow_view::ArrowViewPlugin,
             decree_effects::DecreeEffectsViewPlugin,
@@ -284,19 +295,22 @@ fn plan_paths(
     }
 }
 
-fn follow_paths(
+pub fn follow_paths(
     mut commands: Commands,
     time: Res<Time>,
     balance: Res<Balance>,
-    mut query: Query<(
-        Entity,
-        &UnitKind,
-        &mut Path,
-        &mut Transform,
-        &mut Facing,
-        Option<&WarCryBuff>,
-        Option<&UpgradeBoost>,
-    )>,
+    mut query: Query<
+        (
+            Entity,
+            &UnitKind,
+            &mut Path,
+            &mut Transform,
+            &mut Facing,
+            Option<&WarCryBuff>,
+            Option<&UpgradeBoost>,
+        ),
+        Without<Stunned>,
+    >,
 ) {
     for (entity, kind, mut path, mut transform, mut facing, buff, boost) in &mut query {
         let speed = balance.unit(*kind).speed * speed_factor(buff) * upgrade_speed_factor(boost);

@@ -55,7 +55,7 @@ Estrutura posicionada num Lote; as de tropa geram um Esquadrão a cada Batalha, 
 _Evitar_: prédio, edifício, estrutura
 
 **Nível**:
-O grau de uma construção, sem limite; o nível 2 traz um Aprimoramento, o nível 3 uma Especialização e os seguintes só atributos.
+O grau de uma construção, sem limite; o nível 2 traz um Aprimoramento, o 3 uma Especialização, o 5 uma Doutrina e o 8 o Ápice dela; os outros só atributos.
 _Evitar_: tier, rank, estrela
 
 **Aprimoramento**:
@@ -65,6 +65,14 @@ _Evitar_: perk, upgrade, Melhoria
 **Especialização**:
 A escolha, entre três opções, que uma construção ganha ao chegar ao nível 3 e que muda o comportamento dela.
 _Evitar_: evolução, classe, ramo
+
+**Doutrina**:
+A escolha, entre duas opções próprias da Especialização, que uma construção ganha ao chegar ao nível 5.
+_Evitar_: ramo, talento, evolução, perk
+
+**Ápice**:
+O remate sem escolha que uma construção ganha no nível 8 e que amplifica a Doutrina dela.
+_Evitar_: ultimate, forma final, capstone
 
 **Ficha**:
 O painel que aparece ao passar o mouse num Lote ocupado: mostra o que há nele e, numa construção, os efeitos que ela recebe somados por atributo e com a origem de cada um.
@@ -140,6 +148,10 @@ _Evitar_: preparação, posicionamento, setup
 O sinal que encerra a Formação e libera a luta.
 _Evitar_: largada, início, "ao ataque" (é só o texto mostrado)
 
+**Em chamas**:
+A marca temporária que o dano de fogo deixa num inimigo; não causa dano sozinha e serve de gatilho para as Doutrinas de fogo.
+_Evitar_: queimadura, queimando, veneno
+
 **Exaustão**:
 O estado que toma conta da Batalha longa demais: a cura para e todos, menos o Chefe, perdem vida cada vez mais rápido.
 _Evitar_: morte súbita, fadiga, timeout
@@ -184,6 +196,10 @@ _Evitar_: banco, congelar, travar
 Carta posicionada num Lote vazio que afeta as construções na sua Área de influência.
 _Evitar_: buff, aura, passiva
 
+**Espelho**:
+Melhoria que repete a Melhoria do Lote imediatamente à esquerda, com a Área de influência da copiada contada a partir do próprio Lote; sem Melhoria à esquerda, não faz nada.
+_Evitar_: clone, duplicador, reflexo
+
 **Decreto**:
 Carta de regra global e permanente para a run (ex.: aliados explodem ao morrer).
 _Evitar_: lei, passiva, relíquia
@@ -209,7 +225,7 @@ A receita que combina Ingredientes que o jogador já tem e libera uma carta Lend
 _Evitar_: evolução, combo, receita (como termo solto)
 
 **Ingrediente**:
-Uma construção, Melhoria, Decreto ou Poder exigido por uma Fusão.
+Uma construção, Doutrina, Melhoria, Decreto ou Poder exigido por uma Fusão.
 _Evitar_: requisito, componente
 
 **Lendária**:
@@ -219,7 +235,7 @@ _Evitar_: épica, mítica, fusionada
 ## Entre runs
 
 **Perfil**:
-O progresso guardado entre runs: Relíquias conquistadas, Casas liberadas, Fusões descobertas e o maior Brasão vencido.
+O progresso guardado entre runs: Relíquias conquistadas, Casas liberadas, Fusões descobertas, Façanhas e o maior Brasão vencido.
 _Evitar_: save, conta, progresso
 
 **Conselho**:
@@ -246,7 +262,45 @@ _Evitar_: recompensa, drop, loot
 Nível de dificuldade escolhido no Conselho; cada Brasão soma uma regra adversa às anteriores e é liberado ao vencer uma run no Brasão anterior.
 _Evitar_: dificuldade, ascensão, coroa, heat
 
+**Crônicas**:
+A aba do Conselho que reúne o Códice e as Façanhas; a outra aba, Reino, é a das escolhas da run.
+_Evitar_: estatísticas, histórico, coleção
+
+**Códice**:
+A lista de todas as Fusões na aba Crônicas; as descobertas aparecem inteiras e as outras, como silhuetas.
+_Evitar_: coleção, enciclopédia, bestiário
+
+**Façanha**:
+Um recorde de feito guardado no Perfil: maior golpe, maior cadeia ou mais ouro num Espólio.
+_Evitar_: conquista, achievement, recorde (que é só o maior dia alcançado)
+
+## Planejado para a v10
+
+Termos já decididos e ainda não implementados; as regras estão na seção 12 do GDD.
+
+**Selo**:
+Uma marca sorteada numa carta da Mão que muda o que ela faz: Dourada, Gêmea ou Efêmera.
+_Evitar_: edição, variante, encantamento
+
+**Audiência**:
+O momento do Planejamento em que um visitante oferece dois Pactos e o jogador aceita um ou recusa.
+_Evitar_: evento, encontro, mercador
+
+**Pacto**:
+A oferta de um visitante numa Audiência, com um ganho e um custo.
+_Evitar_: barganha, contrato, maldição
+
+**Demolição**:
+A retirada de uma construção ou Melhoria do Tabuleiro pelo jogador, que libera o Lote e devolve parte do ouro gasto nele.
+_Evitar_: venda, sacrifício, destruição
+
+**Maestria**:
+O progresso de uma Casa no Perfil, contado em vitórias com ela, que libera uma regra alternativa e uma carta exclusiva.
+_Evitar_: nível da Casa, experiência, árvore
+
 ## Ambiguidades resolvidas
+
+- "Pacto" é só a oferta de uma Audiência. "Pacto de sangue" (Decreto) e "Pacto do Avarento" (Relíquia) são nomes de cartas e não são Pactos.
 
 - "Casa" é só a linhagem escolhida no Conselho. A construção que dá +1 tropa aos vizinhos se chama **Alojamento**.
 - "Horda" é a Onda, que entra inteira de uma vez.

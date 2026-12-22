@@ -10,12 +10,14 @@ use crate::board::refinements::level_up;
 use crate::board::{Board, Construction, ConstructionKind, Lot, lot_at};
 use crate::buildings::{BuildingKind, spawn_building};
 use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 use crate::core::grid::Grid;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
-use crate::meta::council::SkipCouncilAtStart;
+use crate::meta::council::{ChooseCouncilTab, CouncilTab, SkipCouncilAtStart};
+use crate::meta::feats::{Feats, RunFeats};
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
@@ -69,8 +71,9 @@ impl Plugin for DebugPlugin {
             Ok("pause") => Some(Demo::Pause),
             Ok("chain") => Some(Demo::Chain),
             Ok("council") => Some(Demo::Council),
+            Ok("chronicles") => Some(Demo::Chronicles),
             Ok("tribute") => Some(Demo::End(DEFEAT_DEMO)),
-            Ok("reign-end") => Some(Demo::End(REIGN_END_DEMO)),
+            Ok("reign-end" | "feats") => Some(Demo::End(REIGN_END_DEMO)),
             Ok("rematch") => Some(Demo::Rematch),
             Ok("crowded-rematch") => Some(Demo::CrowdedRematch),
             Ok("crowded-notice") => Some(Demo::CrowdedNotice),
@@ -82,8 +85,13 @@ impl Plugin for DebugPlugin {
         if std::env::var("JUEGO_DEMO").as_deref() == Ok("tribute") {
             app.insert_resource(tribute_demo_profile());
         }
+        if std::env::var("JUEGO_DEMO").as_deref() == Ok("feats") {
+            app.insert_resource(chronicles_demo_profile());
+        }
         if demo == Some(Demo::Council) {
             app.insert_resource(council_demo_profile());
+        } else if demo == Some(Demo::Chronicles) {
+            app.insert_resource(chronicles_demo_profile());
         } else {
             app.insert_resource(SkipCouncilAtStart);
         }
@@ -135,6 +143,7 @@ impl Plugin for DebugPlugin {
                     exhaustion::run_exhaustion_demo,
                     run_spoils_demo,
                     run_chain_demo,
+                    run_chronicles_demo,
                 ),
             )
                 .chain(),
@@ -160,6 +169,7 @@ enum Demo {
     ReignPause,
     Chain,
     Council,
+    Chronicles,
     Charge,
     Shield,
     Exhaustion,
@@ -208,6 +218,20 @@ fn council_demo_profile() -> Profile {
         last_crest: 2,
         last_lineage: Lineage::Bow,
         ..Profile::default()
+    }
+}
+
+fn chronicles_demo_profile() -> Profile {
+    Profile {
+        discovered_fusions: vec![Fusion::EternalRain, Fusion::MartyrLegion, Fusion::Cathedral],
+        feats: Feats::new(870, 12, 240),
+        ..council_demo_profile()
+    }
+}
+
+fn run_chronicles_demo(plan: Res<ScreenshotPlan>, mut choose: MessageWriter<ChooseCouncilTab>) {
+    if plan.demo == Some(Demo::Chronicles) && plan.frame == COMBAT_DEMO_FRAME {
+        choose.write(ChooseCouncilTab(CouncilTab::Chronicles));
     }
 }
 
@@ -300,6 +324,7 @@ const END_DEMO_STATS: RunStats = RunStats {
     }),
     play_secs: 1694.0,
 };
+const END_DEMO_FEATS: Feats = Feats::new(640, 17, 212);
 const END_DEMO_DECREES: [Decree; 4] = [
     Decree::ExplosiveDeath,
     Decree::ExplosiveDeath,
@@ -627,6 +652,7 @@ fn run_end_demo(
     plan: Res<ScreenshotPlan>,
     mut bosses: ResMut<BossHistory>,
     mut stats: ResMut<RunStats>,
+    mut feats: ResMut<RunFeats>,
     mut decrees: ResMut<Decrees>,
     mut round: ResMut<RoundState>,
     mut loadout: ResMut<RunLoadout>,
@@ -639,6 +665,7 @@ fn run_end_demo(
         return;
     }
     *stats = END_DEMO_STATS;
+    feats.0 = END_DEMO_FEATS;
     *decrees = Decrees::with(&END_DEMO_DECREES);
     loadout.crest = END_DEMO_CREST;
     if let Some(fall) = end.boss_fall {

@@ -234,6 +234,21 @@ mod tests {
     }
 
     #[test]
+    fn the_drain_of_exhaustion_is_not_a_published_hit() {
+        use crate::units::damage::DamageDealt;
+        let wave = [regular(UnitKind::Monk); 2];
+        let mut sim = battle_of(&[UnitKind::Monk; 2], &wave, WaveTraits::NONE);
+        let mut hits = sim.world().resource::<Messages<DamageDealt>>().get_cursor();
+        tire(&mut sim);
+        sim.run_secs(2.0);
+        for unit in units(&mut sim, Team::Enemy) {
+            assert!(sim.get::<Health>(unit).is_wounded());
+        }
+        let messages = sim.world().resource::<Messages<DamageDealt>>();
+        assert_eq!(hits.read(messages).count(), 0);
+    }
+
+    #[test]
     fn the_boss_does_not_tire_while_everyone_else_does() {
         let wave = [EnemySpec::boss(Boss::Guardian), regular(UnitKind::Monk)];
         let mut sim = battle_of(&[UnitKind::Monk], &wave, WaveTraits::NONE);

@@ -16,9 +16,11 @@ pub mod decree_choice;
 pub mod decrees;
 pub mod effects;
 pub mod fusions;
+pub mod growth;
 pub mod hand;
 pub mod powers;
 pub mod reserve;
+pub mod royal_copy;
 
 pub struct CardsPlugin;
 
@@ -28,7 +30,9 @@ impl Plugin for CardsPlugin {
             effects::CardEffectsPlugin,
             hand::HandPlugin,
             powers::PowersPlugin,
+            growth::GrowthPlugin,
             reserve::ReservePlugin,
+            royal_copy::RoyalCopyPlugin,
             decrees::DecreesPlugin,
             decree_choice::DecreeChoicePlugin,
             fusions::FusionsPlugin,
@@ -55,6 +59,7 @@ pub enum CardId {
     Explosion,
     CastleRepair,
     GoldChest,
+    RoyalCopy,
     Forge,
     Banner,
     Altar,
@@ -66,6 +71,9 @@ pub enum CardId {
     Sanctuary,
     Trophies,
     Vault,
+    Arsenal,
+    Mirror,
+    Arena,
     BloodPact,
     ExplosiveDeath,
     Recruitment,
@@ -80,15 +88,25 @@ pub enum CardId {
     MercyBlow,
     Mercenaries,
     Pay,
+    GreatWork,
+    WarChronicle,
+    RoyalBank,
     MartyrLegion,
     EternalRain,
     IronFortress,
     Cathedral,
     KingsTreasure,
+    HorizonSpears,
+    Bastille,
+    Citadel,
+    HolyBulwark,
+    WarDrums,
+    Inferno,
+    StormEye,
 }
 
 impl CardId {
-    pub const COUNT: usize = 45;
+    pub const COUNT: usize = 59;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -163,9 +181,10 @@ impl CardKind {
             Self::Power => CardType::Power,
             Self::Boon => CardType::Boon,
             Self::Legendary(fusion) => match fusion.recipe().transformed {
-                Ingredient::Construction(_) => CardType::Construction,
+                Ingredient::Construction(_) | Ingredient::Doctrine(_) => CardType::Construction,
                 Ingredient::Upgrade(_) => CardType::Upgrade,
                 Ingredient::Decree(_) => CardType::Decree,
+                Ingredient::Power(_) => CardType::Power,
             },
         }
     }
@@ -404,7 +423,10 @@ pub enum Refusal {
     CastleUnhurt,
     NotYetPlayable,
     NothingToUpgrade,
+    NothingToMirror,
     NeedsIngredient,
+    NoActiveDecree,
+    NeedsDecree,
 }
 
 impl Refusal {
@@ -421,8 +443,15 @@ impl Refusal {
             Self::CastleUnhurt => "Castelo com vida cheia",
             Self::NotYetPlayable => "Ainda não disponível",
             Self::NothingToUpgrade => "Nenhuma tropa para melhorar",
+            Self::NothingToMirror => "Nenhuma Melhoria para copiar",
             Self::NeedsIngredient => "Jogue sobre o Ingrediente",
+            Self::NoActiveDecree => "Nenhum Decreto ativo",
+            Self::NeedsDecree => "Escolha um Decreto",
         }
+    }
+
+    pub fn opens_choice(self) -> bool {
+        matches!(self, Self::PowerSlotsFull | Self::NeedsDecree)
     }
 }
 
@@ -447,7 +476,11 @@ pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal
         CardKind::Boon if card == CardId::CastleRepair && !kingdom.castle_wounded => {
             Err(Refusal::CastleUnhurt)
         }
+        CardKind::Boon if card == CardId::RoyalCopy && kingdom.decrees.is_empty() => {
+            Err(Refusal::NoActiveDecree)
+        }
         CardKind::Boon => Ok(()),
+        CardKind::Upgrade(UpgradeKind::Mirror) => mirror_playable(kingdom.board),
         CardKind::Upgrade(_) => upgrade_playable(kingdom.board),
         CardKind::Decree if decrees::decree_dealable(card) => Ok(()),
         CardKind::Decree => Err(Refusal::NotYetPlayable),
@@ -465,6 +498,17 @@ pub fn upgrade_playable(board: &Board) -> Result<(), Refusal> {
         Err(Refusal::NothingToUpgrade)
     } else {
         Ok(())
+    }
+}
+
+pub fn mirror_playable(board: &Board) -> Result<(), Refusal> {
+    upgrade_playable(board)?;
+    match board
+        .upgrades()
+        .any(|(_, kind)| kind != UpgradeKind::Mirror)
+    {
+        true => Ok(()),
+        false => Err(Refusal::NothingToMirror),
     }
 }
 
@@ -518,6 +562,9 @@ pub fn validate_play(
     playable_somewhere(card, kingdom)?;
     if needs_discard(card, kingdom.collection, balance) {
         return Err(Refusal::PowerSlotsFull);
+    }
+    if card == CardId::RoyalCopy {
+        return Err(Refusal::NeedsDecree);
     }
     lot_refusal(card, lot, kingdom.board).map_or(Ok(()), Err)
 }
@@ -735,11 +782,11 @@ mod tests {
     #[test]
     fn catalog_has_the_constructions_powers_boons_and_decrees() {
         let count = |t| catalog().iter().filter(|d| d.card_type() == t).count();
-        assert_eq!(count(CardType::Construction), 12);
+        assert_eq!(count(CardType::Construction), 17);
         assert_eq!(count(CardType::Power), 5);
-        assert_eq!(count(CardType::Boon), 2);
-        assert_eq!(count(CardType::Upgrade), 12);
-        assert_eq!(count(CardType::Decree), 14);
+        assert_eq!(count(CardType::Boon), 3);
+        assert_eq!(count(CardType::Upgrade), 17);
+        assert_eq!(count(CardType::Decree), 17);
         let legendaries = catalog()
             .iter()
             .filter(|d| d.rarity == Rarity::Legendary)
@@ -756,7 +803,7 @@ mod tests {
             assert!(!def.name.is_empty() && !def.text.is_empty());
             match def.card_type() {
                 CardType::Power => assert!(def.values.uses_per_round >= 1),
-                CardType::Boon => assert!(def.values.amount > 0.0),
+                CardType::Boon => assert!(def.values.amount >= 0.0),
                 _ => {}
             }
             let placed = def.id.building().is_some()
@@ -785,6 +832,88 @@ mod tests {
         assert!(cheapest_build > 0);
         assert!(starting >= priciest_build);
         assert!(starting / cheapest_build <= 2);
+    }
+
+    #[test]
+    fn the_cards_that_multiply_are_rare_and_cost_more_than_the_other_rares() {
+        let b = balance();
+        for card in [CardId::Arsenal, CardId::GreatWork] {
+            assert_eq!(card.def().rarity, Rarity::Rare);
+            assert_eq!(card_price(card, &b), 60);
+            assert!(card_price(card, &b) > card_price(CardId::Graveyard, &b));
+            assert!(card_price(card, &b) > card_price(CardId::Pay, &b));
+        }
+        assert_eq!(CardId::Arsenal.upgrade(), Some(UpgradeKind::Arsenal));
+        assert_eq!(CardId::GreatWork.def().card_type(), CardType::Decree);
+        let board = Board::starting();
+        let dealable = dealable_cards(&kingdom(&board, &CardCollection::default()));
+        assert!(dealable.contains(&CardId::Arsenal));
+        assert!(dealable.contains(&CardId::GreatWork));
+    }
+
+    #[test]
+    fn the_mirror_is_rare_and_only_dealt_with_an_upgrade_to_copy_on_the_board() {
+        let b = balance();
+        assert_eq!(CardId::Mirror.def().rarity, Rarity::Rare);
+        assert_eq!(CardId::Mirror.upgrade(), Some(UpgradeKind::Mirror));
+        assert_eq!(card_price(CardId::Mirror, &b), 60);
+        let collection = CardCollection::default();
+        let mut board = Board::starting();
+        let dealt =
+            |board: &Board| dealable_cards(&kingdom(board, &collection)).contains(&CardId::Mirror);
+        assert!(!dealt(&board));
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Mirror);
+        assert!(!dealt(&board));
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Forge);
+        assert!(dealt(&board));
+        assert_eq!(
+            playable_somewhere(CardId::Mirror, &kingdom(&Board::starting(), &collection)),
+            Err(Refusal::NothingToMirror)
+        );
+        assert_eq!(
+            lot_refusal(CardId::Mirror, Some(Lot::new(2, 2)), &Board::starting()),
+            None
+        );
+    }
+
+    #[test]
+    fn the_royal_copy_is_rare_and_needs_an_active_decree() {
+        let b = balance();
+        let copy = CardId::RoyalCopy;
+        assert_eq!(copy.def().rarity, Rarity::Rare);
+        assert_eq!(card_price(copy, &b), 60);
+        let board = Board::starting();
+        let collection = CardCollection::default();
+        let without = kingdom(&board, &collection);
+        assert!(!dealable_cards(&without).contains(&copy));
+        assert_eq!(
+            validate_play(copy, None, 100, &without, &b),
+            Err(Refusal::NoActiveDecree)
+        );
+        let decrees = Decrees::with(&[decrees::Decree::Fury]);
+        let with = Kingdom {
+            decrees: &decrees,
+            ..without
+        };
+        assert!(dealable_cards(&with).contains(&copy));
+        assert_eq!(
+            validate_play(copy, None, 100, &with, &b),
+            Err(Refusal::NeedsDecree)
+        );
+        assert!(Refusal::NeedsDecree.opens_choice());
+        assert!(!Refusal::NoActiveDecree.opens_choice());
+    }
+
+    #[test]
+    fn the_cards_that_grow_are_rare_and_cost_as_much_as_the_ones_that_multiply() {
+        let b = balance();
+        for card in [CardId::Arena, CardId::WarChronicle, CardId::RoyalBank] {
+            assert_eq!(card.def().rarity, Rarity::Rare);
+            assert_eq!(card_price(card, &b), 60);
+        }
+        assert_eq!(CardId::Arena.upgrade(), Some(UpgradeKind::Arena));
+        assert_eq!(CardId::WarChronicle.def().card_type(), CardType::Decree);
+        assert_eq!(CardId::RoyalBank.def().card_type(), CardType::Decree);
     }
 
     #[test]

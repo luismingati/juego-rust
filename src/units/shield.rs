@@ -6,6 +6,7 @@ use crate::cards::decrees::{Decrees, aegis_cap, retribution_damage};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::units::Team;
+use crate::units::chains::KillChains;
 use crate::units::combat::{CombatStep, Health};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue, fire_death_triggers};
 use crate::units::troops::TroopHealing;
@@ -15,7 +16,10 @@ pub struct ShieldPlugin;
 impl Plugin for ShieldPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ShieldBroken>()
-            .add_systems(FixedUpdate, raise_aegis.before(GameSet::Ai))
+            .add_systems(
+                FixedUpdate,
+                (raise_aegis, unbind_bulwark_shields).before(GameSet::Ai),
+            )
             .add_systems(
                 FixedUpdate,
                 queue_retributions
@@ -31,6 +35,7 @@ pub fn queue_retributions(
     decrees: Res<Decrees>,
     mut broken: MessageReader<ShieldBroken>,
     troops: Query<(&Transform, Option<&SquadMember>)>,
+    mut chains: ResMut<KillChains>,
     mut queue: ResMut<DeathTriggerQueue>,
 ) {
     for shield in broken.read() {
@@ -46,7 +51,7 @@ pub fn queue_retributions(
                 target: Team::Enemy,
                 origin: member.map(|member| member.lot),
             };
-            queue.push(blast, &balance.limits);
+            queue.push_linked(blast, Some(chains.open()), &balance.limits);
         }
     }
 }
@@ -65,10 +70,28 @@ fn raise_aegis(balance: Res<Balance>, decrees: Res<Decrees>, mut healing: ResMut
     }
 }
 
+fn unbind_bulwark_shields(mut troops: Query<(&UpgradeBoost, &mut Shield), Added<UpgradeBoost>>) {
+    for (boost, mut shield) in &mut troops {
+        if boost.boundless_shield {
+            shield.boundless = true;
+        }
+    }
+}
+
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Shield {
     pub amount: f32,
     pub absorbed: f32,
+    pub boundless: bool,
+}
+
+impl Shield {
+    pub fn emptied(self) -> Self {
+        Self {
+            boundless: self.boundless,
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
@@ -99,13 +122,14 @@ pub fn absorb(shield: Shield, damage: f32) -> Absorption {
             shield: Shield {
                 amount: shield.amount - taken,
                 absorbed,
+                ..shield
             },
             to_health: 0.0,
             broken: None,
         };
     }
     Absorption {
-        shield: Shield::default(),
+        shield: shield.emptied(),
         to_health: damage - taken,
         broken: Some(absorbed),
     }
@@ -129,23 +153,30 @@ pub fn shield_cap(health: Health, cap: f32) -> f32 {
     health.max * cap.max(0.0)
 }
 
+pub fn shield_limit(health: Health, shield: Shield, cap: f32) -> f32 {
+    match shield.boundless {
+        true => f32::INFINITY,
+        false => shield_cap(health, cap),
+    }
+}
+
 pub fn mended(health: Health, shield: Shield, amount: f32, cap: f32) -> (Health, Shield) {
     let total = health.current + amount.max(0.0);
     let mended = Health {
         current: total.min(health.max),
         max: health.max,
     };
-    let room = (shield_cap(health, cap) - shield.amount).max(0.0);
+    let room = (shield_limit(health, shield, cap) - shield.amount).max(0.0);
     let gained = (total - health.max).clamp(0.0, room);
     let shield = Shield {
         amount: shield.amount + gained,
-        absorbed: shield.absorbed,
+        ..shield
     };
     (mended, shield)
 }
 
 pub fn takes_healing(health: Health, shield: Shield, cap: f32) -> bool {
-    !health.is_dead() && (health.is_wounded() || shield.amount < shield_cap(health, cap))
+    !health.is_dead() && (health.is_wounded() || shield.amount < shield_limit(health, shield, cap))
 }
 
 #[cfg(test)]
@@ -165,8 +196,40 @@ mod tests {
     fn shield(amount: f32) -> Shield {
         Shield {
             amount,
-            absorbed: 0.0,
+            ..Shield::default()
         }
+    }
+
+    #[test]
+    fn a_boundless_shield_takes_all_the_healing_that_is_left_over() {
+        let boundless = Shield {
+            boundless: true,
+            ..Shield::default()
+        };
+        let full = Health::full(100.0);
+        let (_, capped) = mended(full, Shield::default(), 400.0, 0.5);
+        assert_eq!(capped.amount, 50.0);
+        let (health, grown) = mended(full, boundless, 400.0, 0.5);
+        assert_eq!(health, full);
+        assert_eq!(grown.amount, 400.0);
+        assert!(grown.boundless);
+        assert!(!takes_healing(full, capped, 0.5));
+        assert!(takes_healing(full, grown, 0.5));
+    }
+
+    #[test]
+    fn a_boundless_shield_stays_boundless_after_it_breaks() {
+        let boundless = Shield {
+            amount: 30.0,
+            boundless: true,
+            ..Shield::default()
+        };
+        let blow = absorb(boundless, 10.0);
+        assert!(blow.shield.boundless);
+        let broken = absorb(blow.shield, 50.0);
+        assert_eq!(broken.broken, Some(30.0));
+        assert_eq!(broken.shield.amount, 0.0);
+        assert!(broken.shield.boundless);
     }
 
     #[test]
@@ -223,6 +286,7 @@ mod tests {
         let worn = Shield {
             amount: 5.0,
             absorbed: 12.0,
+            ..Shield::default()
         };
         let (_, topped) = mended(Health::full(100.0), worn, 10.0, 0.5);
         assert_eq!(topped.amount, 15.0);
@@ -422,6 +486,34 @@ mod tests {
         assert_eq!(sanctuary_factor(Shield::default(), Some(&boost)), 1.0);
         assert_eq!(sanctuary_factor(shield(1.0), Some(&boost)), 1.5);
         assert_eq!(sanctuary_factor(shield(1.0), None), 1.0);
+    }
+
+    fn shield_after_healing(boost: UpgradeBoost) -> f32 {
+        let mut sim = Sim::with_balance(|b| {
+            b.warrior_combat.max_health = 20.0;
+            b.unit_mut(UnitKind::Warrior).speed = 0.0;
+        });
+        enact(&mut sim, &[Decree::Aegis]);
+        sim.spawn_player(UnitKind::Monk, IVec2::new(6, 10));
+        let full = sim.spawn_player(UnitKind::Warrior, IVec2::new(7, 10));
+        sim.world_mut().entity_mut(full).insert(boost);
+        sim.run_secs(20.0);
+        shield_of(&sim, full)
+    }
+
+    #[test]
+    fn a_troop_of_the_holy_bulwark_column_grows_its_shield_past_the_aegis_cap() {
+        let balance = Balance::default();
+        let bulwark = crate::board::PlacedUpgrade {
+            legendary: Some(crate::cards::fusions::Fusion::HolyBulwark),
+            ..crate::board::PlacedUpgrade::new(UpgradeKind::Sanctuary)
+        };
+        let sanctuary =
+            UpgradeBoost::default().with(UpgradeKind::Sanctuary, &balance.board.upgrades);
+        let boundless = UpgradeBoost::default().with_placed(bulwark, &balance.board.upgrades);
+        assert_eq!(boundless.shield_damage, sanctuary.shield_damage);
+        assert_eq!(shield_after_healing(sanctuary), 10.0);
+        assert!(shield_after_healing(boundless) > 10.0);
     }
 
     #[test]
