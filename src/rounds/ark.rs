@@ -288,6 +288,7 @@ mod tests {
     fn beating_the_elite_opens_the_decree_and_then_the_ark() {
         let mut sim = planning_on(5);
         *sim.world_mut().resource_mut::<Board>() = kingdom_of(&[(ConstructionKind::Market, 1)]);
+        sim.hold_the_line();
         start_battle(&mut sim);
         win_battle(&mut sim);
         next_planning(&mut sim);
