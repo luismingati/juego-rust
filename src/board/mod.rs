@@ -548,7 +548,7 @@ pub struct BoardBuilding {
 }
 
 pub fn set_starting_board(mut board: ResMut<Board>, loadout: Res<RunLoadout>) {
-    *board = Board::starting_with(loadout.lineage.starting_construction());
+    *board = Board::starting_with(loadout.rule().starting_construction());
 }
 
 pub fn sync_board_buildings(
