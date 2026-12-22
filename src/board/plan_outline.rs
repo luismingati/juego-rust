@@ -173,7 +173,7 @@ const LABEL_CHAR_WIDTH: f32 = 12.5;
 const LABEL_PADDING: f32 = 20.0;
 const LABEL_BACK: Color = Color::srgba(0.07, 0.07, 0.1, 0.88);
 const LABEL_Z: f32 = 21.0;
-const FUSION_LABEL: Color = Color::srgb(0.86, 0.66, 1.0);
+pub const FUSION_LABEL: Color = Color::srgb(0.86, 0.66, 1.0);
 
 fn inset(kind: PlanKind) -> f32 {
     FIRST_INSET + INSET_STEP * kind as usize as f32

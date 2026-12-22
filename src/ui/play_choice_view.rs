@@ -1,3 +1,4 @@
+use bevy::ecs::system::SystemParam;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
@@ -5,6 +6,8 @@ use bevy::ui_widgets::Activate;
 use crate::board::Board;
 use crate::board::plans::{PlanBalance, PlanKind, formed_kinds, plan_step_text};
 use crate::board::plans_panel::spawn_drawing;
+use crate::buildings::seal_house::{SealReserved, seal_targets};
+use crate::buildings::works::{Work, Works, work_price};
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::Hand;
@@ -12,9 +15,11 @@ use crate::cards::powers::ReplacePower;
 use crate::cards::reserve::{CardSource, ReplacePowerWithReserved, Reserve};
 use crate::cards::royal_copy::CopyDecree;
 use crate::cards::royal_design::RaisePlan;
-use crate::cards::seals::{Card, effect_copies};
+use crate::cards::run_rules::{CardTally, RunRules, day_rules};
+use crate::cards::seals::{Card, Landing, Seal, SealRoom, effect_copies};
 use crate::cards::{CardId, PowerSlot, card_def};
-use crate::core::balance::Balance;
+use crate::core::balance::{Balance, CardBalance};
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::RunPhase;
 use crate::ui::decrees_view::count_label;
 use crate::ui::hand_view::card_art;
@@ -50,6 +55,11 @@ impl Plugin for PlayChoiceViewPlugin {
             app.add_systems(Update, run_royal_copy_demo);
         }
         if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("seal-house")
+        {
+            app.add_systems(Update, run_seal_house_demo);
+        }
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("royal-design")
         {
             app.add_systems(Update, run_royal_design_demo);
@@ -58,12 +68,19 @@ impl Plugin for PlayChoiceViewPlugin {
 }
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PlayChoice(pub Option<CardSource>);
+pub struct PlayChoice(pub Option<ChoiceMatter>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChoiceMatter {
+    Play(CardSource),
+    Seal,
+}
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 enum PlayChoiceButton {
     Discard(usize),
     Copy(Decree),
+    Seal(SealReserved),
     Design(PlanKind),
     Cancel,
 }
@@ -108,6 +125,7 @@ struct PlayChoiceTitle;
 const OVERLAY_SHADE: Color = Color::srgba(0.04, 0.05, 0.07, 0.55);
 const PANEL_SIZE: Vec2 = Vec2::new(560.0, 330.0);
 const OPTION_SIZE: Vec2 = Vec2::new(104.0, 120.0);
+const SEAL_OPTION_SIZE: Vec2 = Vec2::new(136.0, 172.0);
 const OPTION_GAP: f32 = 10.0;
 const OPTIONS_PER_ROW: usize = 8;
 const PANEL_SIDE: f32 = 46.0;
@@ -245,14 +263,50 @@ fn play_options(card: CardId, powers: &[PowerSlot], decrees: &Decrees) -> Vec<Pl
         .collect()
 }
 
-pub fn panel_size(options: usize) -> Vec2 {
+fn option_size(matter: ChoiceMatter) -> Vec2 {
+    match matter {
+        ChoiceMatter::Play(_) => OPTION_SIZE,
+        ChoiceMatter::Seal => SEAL_OPTION_SIZE,
+    }
+}
+
+pub fn panel_size(options: usize, option: Vec2) -> Vec2 {
     let columns = options.clamp(1, OPTIONS_PER_ROW) as f32;
     let extra_rows = options.div_ceil(OPTIONS_PER_ROW).max(1) - 1;
-    let row_width = columns * OPTION_SIZE.x + (columns - 1.0) * OPTION_GAP;
+    let row_width = columns * option.x + (columns - 1.0) * OPTION_GAP;
     Vec2::new(
         PANEL_SIZE.x.max(row_width + 2.0 * PANEL_SIDE),
-        PANEL_SIZE.y + extra_rows as f32 * (OPTION_SIZE.y + OPTION_GAP),
+        PANEL_SIZE.y + option.y - OPTION_SIZE.y + extra_rows as f32 * (option.y + OPTION_GAP),
     )
+}
+
+fn seal_choices(
+    reserve: &Reserve,
+    room: SealRoom,
+    rules: RunRules,
+    balance: &CardBalance,
+) -> Vec<PlayOption> {
+    seal_targets(reserve, room)
+        .into_iter()
+        .filter_map(|target| {
+            let sealed = Card::sealed(reserve.card(target.space)?.id, target.seal);
+            Some(PlayOption {
+                button: PlayChoiceButton::Seal(target),
+                art: OptionArt::Card(sealed.id),
+                name: card_def(sealed.id).name,
+                detail: format!(
+                    "{}\n{}\nCarta por {}",
+                    target.seal.name(),
+                    target.seal.rule(&balance.seals),
+                    rules.price(sealed, Landing::Fresh, balance)
+                ),
+            })
+        })
+        .collect()
+}
+
+pub fn seal_title(price: u32) -> String {
+    format!("Casa dos selos: escolha a carta e o Selo ({price})")
 }
 
 fn spawn_option_art(
@@ -278,7 +332,12 @@ fn spawn_option_art(
     ));
 }
 
-fn spawn_option(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer, option: PlayOption) {
+fn spawn_option(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    option: PlayOption,
+    size: Vec2,
+) {
     let tone = match option.button {
         PlayChoiceButton::Discard(_) => Tone::Red,
         _ => Tone::Blue,
@@ -288,8 +347,8 @@ fn spawn_option(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer, o
             option.button,
             kit_button(asset_server, tone),
             Node {
-                width: Val::Px(OPTION_SIZE.x),
-                height: Val::Px(OPTION_SIZE.y),
+                width: Val::Px(size.x),
+                height: Val::Px(size.y),
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -309,18 +368,62 @@ fn spawn_option(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer, o
 }
 
 fn chosen_card(choice: &PlayChoice, hand: &Hand, reserve: &Reserve) -> Option<Card> {
-    choice.0?.card(hand, reserve)
+    match choice.0? {
+        ChoiceMatter::Play(source) => source.card(hand, reserve),
+        ChoiceMatter::Seal => None,
+    }
+}
+
+#[derive(SystemParam)]
+struct ChoiceTable<'w> {
+    hand: Res<'w, Hand>,
+    reserve: Res<'w, Reserve>,
+    cards: Res<'w, PlayerCards>,
+    decrees: Res<'w, Decrees>,
+    board: Res<'w, Board>,
+    works: Res<'w, Works>,
+    loadout: Res<'w, RunLoadout>,
+    tally: Res<'w, CardTally>,
+    balance: Res<'w, Balance>,
+}
+
+impl ChoiceTable<'_> {
+    fn changed(&self) -> bool {
+        self.cards.is_changed()
+            || self.decrees.is_changed()
+            || self.reserve.is_changed()
+            || self.board.is_changed()
+    }
+
+    fn offer(&self, choice: &PlayChoice) -> Option<(String, Vec<PlayOption>)> {
+        if choice.0? == ChoiceMatter::Seal {
+            let room = SealRoom::of(&self.board);
+            let rules = day_rules(&self.loadout, *self.tally, &self.decrees, &self.balance);
+            let options = seal_choices(&self.reserve, room, rules, &self.balance.cards);
+            let price = work_price(Work::SealHouse, &self.works, &self.balance.works);
+            return (!options.is_empty()).then(|| (seal_title(price), options));
+        }
+        let card = chosen_card(choice, &self.hand, &self.reserve)?;
+        let options = match card.id {
+            CardId::RoyalDesign => {
+                let copies = effect_copies(card.seal);
+                plan_options(copies, &self.board, &self.balance.board.plans)
+            }
+            _ => play_options(card.id, self.cards.collection.powers(), &self.decrees),
+        };
+        Some((choice_title(card), options))
+    }
 }
 
 fn forget_stale_choice(
     phase: Res<State<RunPhase>>,
-    hand: Res<Hand>,
-    reserve: Res<Reserve>,
+    table: ChoiceTable,
     mut choice: ResMut<PlayChoice>,
 ) {
-    let stale =
-        *phase.get() != RunPhase::Planning || chosen_card(&choice, &hand, &reserve).is_none();
-    if stale && choice.0.is_some() {
+    if choice.0.is_none() {
+        return;
+    }
+    if *phase.get() != RunPhase::Planning || table.offer(&choice).is_none() {
         choice.0 = None;
     }
 }
@@ -329,30 +432,20 @@ fn rebuild_options(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     choice: Res<PlayChoice>,
-    hand: Res<Hand>,
-    reserve: Res<Reserve>,
-    cards: Res<PlayerCards>,
-    decrees: Res<Decrees>,
-    plans: (Res<Board>, Res<Balance>),
+    table: ChoiceTable,
     row: Single<Entity, With<PlayChoiceOptions>>,
     mut panel: Single<&mut Node, With<PlayChoicePanel>>,
     mut title: Single<&mut Text, With<PlayChoiceTitle>>,
 ) {
-    if !choice.is_changed() && !cards.is_changed() && !decrees.is_changed() && !plans.0.is_changed()
-    {
+    if !choice.is_changed() && !table.changed() {
         return;
     }
-    let Some(card) = chosen_card(&choice, &hand, &reserve) else {
+    let (Some(matter), Some((heading, options))) = (choice.0, table.offer(&choice)) else {
         return;
     };
-    title.0 = choice_title(card);
-    let options = match card.id {
-        CardId::RoyalDesign => {
-            plan_options(effect_copies(card.seal), &plans.0, &plans.1.board.plans)
-        }
-        _ => play_options(card.id, cards.collection.powers(), &decrees),
-    };
-    let size = panel_size(options.len());
+    title.0 = heading;
+    let option = option_size(matter);
+    let size = panel_size(options.len(), option);
     panel.width = Val::Px(size.x);
     panel.height = Val::Px(size.y);
     let server = asset_server.clone();
@@ -360,8 +453,8 @@ fn rebuild_options(
         .entity(*row)
         .despawn_children()
         .with_children(|row| {
-            for option in options {
-                spawn_option(row, &server, option);
+            for choice in options {
+                spawn_option(row, &server, choice, option);
             }
         });
 }
@@ -390,31 +483,38 @@ fn press_choice_button(
     mut replacements: MessageWriter<ReplacePower>,
     mut reserved: MessageWriter<ReplacePowerWithReserved>,
     mut copies: MessageWriter<CopyDecree>,
+    mut seals: MessageWriter<SealReserved>,
     mut designs: MessageWriter<RaisePlan>,
 ) {
     let Ok(button) = buttons.get(activate.event().entity) else {
         return;
     };
-    let Some(source) = choice.0.take() else {
+    let Some(matter) = choice.0.take() else {
         return;
     };
-    match (*button, source) {
-        (PlayChoiceButton::Discard(discard), CardSource::Hand(slot_in_hand)) => {
+    match (*button, matter) {
+        (
+            PlayChoiceButton::Discard(discard),
+            ChoiceMatter::Play(CardSource::Hand(slot_in_hand)),
+        ) => {
             replacements.write(ReplacePower {
                 slot_in_hand,
                 discard,
             });
         }
-        (PlayChoiceButton::Discard(discard), CardSource::Reserve(space)) => {
+        (PlayChoiceButton::Discard(discard), ChoiceMatter::Play(CardSource::Reserve(space))) => {
             reserved.write(ReplacePowerWithReserved { space, discard });
         }
-        (PlayChoiceButton::Copy(decree), source) => {
+        (PlayChoiceButton::Copy(decree), ChoiceMatter::Play(source)) => {
             copies.write(CopyDecree { source, decree });
         }
-        (PlayChoiceButton::Design(plan), source) => {
+        (PlayChoiceButton::Design(plan), ChoiceMatter::Play(source)) => {
             designs.write(RaisePlan { source, plan });
         }
-        (PlayChoiceButton::Cancel, _) => {}
+        (PlayChoiceButton::Seal(order), ChoiceMatter::Seal) => {
+            seals.write(order);
+        }
+        _ => {}
     }
 }
 
@@ -445,7 +545,7 @@ fn run_discard_demo(
     }
     *hand = Hand::dealt(vec![CardId::Explosion, CardId::Archery, CardId::GoldChest]);
     *reveal = crate::ui::hand_reveal::HandReveal::settled(&hand);
-    choice.0 = Some(CardSource::Hand(0));
+    choice.0 = Some(ChoiceMatter::Play(CardSource::Hand(0)));
 }
 
 const COPY_DEMO_REPEATED: [Decree; 3] = [Decree::Fury, Decree::Usury, Decree::Usury];
@@ -469,7 +569,30 @@ fn run_royal_copy_demo(
     treasury.gold = 200;
     *hand = Hand::dealt(vec![CardId::RoyalCopy, CardId::Archery, CardId::GoldChest]);
     *reveal = crate::ui::hand_reveal::HandReveal::settled(&hand);
-    choice.0 = Some(CardSource::Hand(0));
+    choice.0 = Some(ChoiceMatter::Play(CardSource::Hand(0)));
+}
+
+const SEAL_DEMO_RESERVE: [Option<Card>; 2] = [
+    Some(Card {
+        id: CardId::Tower,
+        seal: None,
+    }),
+    Some(Card::sealed(CardId::Barracks, Seal::Leased)),
+];
+
+fn run_seal_house_demo(
+    mut frame: Local<u32>,
+    mut reserve: ResMut<Reserve>,
+    mut treasury: ResMut<crate::economy::Treasury>,
+    mut choice: ResMut<PlayChoice>,
+) {
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    treasury.gold = 900;
+    *reserve = Reserve::holding(&SEAL_DEMO_RESERVE);
+    choice.0 = Some(ChoiceMatter::Seal);
 }
 
 fn run_royal_design_demo(
@@ -491,12 +614,39 @@ fn run_royal_design_demo(
         CardId::GoldChest,
     ]);
     *reveal = crate::ui::hand_reveal::HandReveal::settled(&hand);
-    choice.0 = Some(CardSource::Hand(0));
+    choice.0 = Some(ChoiceMatter::Play(CardSource::Hand(0)));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_seal_house_offers_each_seal_with_its_rule_and_the_new_price() {
+        let reserve = Reserve::holding(&[Some(Card::sealed(CardId::Forge, Seal::Golden))]);
+        let balance = CardBalance::default();
+        let room = SealRoom {
+            expansions: 0,
+            burnable: 0,
+        };
+        let rules = RunRules {
+            surcharge: 7,
+            ..RunRules::STANDARD
+        };
+        let offered = seal_choices(&reserve, room, rules, &balance);
+        let price = rules.price(
+            Card::sealed(CardId::Forge, Seal::Twin),
+            Landing::Fresh,
+            &balance,
+        );
+        assert_eq!(offered.len(), 1);
+        assert_eq!(
+            offered[0].detail,
+            format!("Gêmea\nEfeito vale duas vezes\nCarta por {price}")
+        );
+        let size = panel_size(6, SEAL_OPTION_SIZE);
+        assert!(size.x < 1_280.0 && size.y < 720.0);
+    }
 
     #[test]
     fn the_royal_copy_offers_each_active_decree_once() {
@@ -530,12 +680,12 @@ mod tests {
 
     #[test]
     fn the_panel_grows_with_the_options() {
-        assert_eq!(panel_size(0), PANEL_SIZE);
-        assert_eq!(panel_size(4), PANEL_SIZE);
-        assert!(panel_size(6).x > PANEL_SIZE.x);
-        assert_eq!(panel_size(6).y, PANEL_SIZE.y);
-        assert_eq!(panel_size(9).x, panel_size(8).x);
-        assert!(panel_size(17).y > panel_size(16).y);
+        assert_eq!(panel_size(0, OPTION_SIZE), PANEL_SIZE);
+        assert_eq!(panel_size(4, OPTION_SIZE), PANEL_SIZE);
+        assert!(panel_size(6, OPTION_SIZE).x > PANEL_SIZE.x);
+        assert_eq!(panel_size(6, OPTION_SIZE).y, PANEL_SIZE.y);
+        assert_eq!(panel_size(9, OPTION_SIZE).x, panel_size(8, OPTION_SIZE).x);
+        assert!(panel_size(17, OPTION_SIZE).y > panel_size(16, OPTION_SIZE).y);
     }
 
     #[test]
@@ -557,13 +707,16 @@ mod tests {
     fn choice_without_its_card_has_nothing_to_play() {
         let hand = Hand::dealt(vec![CardId::Explosion]);
         let reserve = Reserve::holding(&[None, Some(CardId::WarCry)]);
-        let chosen = |source| chosen_card(&PlayChoice(source), &hand, &reserve).map(|card| card.id);
+        let chosen = |source: Option<CardSource>| {
+            chosen_card(&PlayChoice(source.map(ChoiceMatter::Play)), &hand, &reserve)
+                .map(|card| card.id)
+        };
         assert_eq!(chosen(Some(CardSource::Hand(0))), Some(CardId::Explosion));
         assert_eq!(chosen(Some(CardSource::Hand(2))), None);
         assert_eq!(chosen(Some(CardSource::Reserve(1))), Some(CardId::WarCry));
         assert_eq!(chosen(None), None);
         let empty = Reserve::default();
-        let source = PlayChoice(Some(CardSource::Reserve(0)));
+        let source = PlayChoice(Some(ChoiceMatter::Play(CardSource::Reserve(0))));
         assert_eq!(chosen_card(&source, &hand, &empty), None);
     }
 
