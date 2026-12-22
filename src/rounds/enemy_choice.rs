@@ -744,7 +744,7 @@ mod tests {
         let pool = [
             CardId::Barracks,
             CardId::Market,
-            CardId::Mercenaries,
+            CardId::RoyalCopy,
             CardId::Tower,
         ];
         let rares = pool.into_iter().filter(|card| is_rare(*card)).count();

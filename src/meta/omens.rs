@@ -373,11 +373,11 @@ fn grant_storm_powers(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     rng: Res<GameRng>,
-    cards: Option<ResMut<PlayerCards>>,
+    mut cards: ResMut<PlayerCards>,
 ) {
-    let Some(mut cards) = cards.filter(|_| loadout.has_omen(Omen::Storm)) else {
+    if !loadout.has_omen(Omen::Storm) {
         return;
-    };
+    }
     let powers = random_powers(balance.omens.storm_powers, &mut rng.branch(STORM_RNG_SALT));
     for power in powers {
         cards

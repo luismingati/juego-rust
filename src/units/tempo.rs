@@ -234,6 +234,7 @@ mod tests {
         sim.world_mut()
             .resource_mut::<Board>()
             .place(LOT, Construction::new(kind));
+        sim.hold_the_line();
         sim.step();
         start_battle(&mut sim);
         sim
@@ -358,6 +359,7 @@ mod tests {
     fn the_gold_of_the_kills_doubles_the_cadence_for_a_while() {
         let mut sim = rush_battle(&[], WaveTraits::NONE);
         let warrior = troop(&mut sim);
+        sim.edit::<Health>(warrior, |health| *health = Health::full(1_000_000.0));
         assert_near(recovered_in_a_second(&mut sim, warrior), 1.0);
         assert!(slay_until_the_rush(&mut sim) < usize::MAX);
         assert_near(recovered_in_a_second(&mut sim, warrior), 2.0);

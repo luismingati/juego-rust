@@ -83,6 +83,8 @@ fn mark_firstborns(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::levels::Specialization;
+    use crate::board::refinements::{Refinement, RefinementSlot};
     use crate::board::squads::SquadMember;
     use crate::board::{Construction, ConstructionKind};
     use crate::cards::fusions::Fusion;
@@ -96,6 +98,14 @@ mod tests {
 
     fn barracks(level: u8) -> Construction {
         Construction::at_level(ConstructionKind::Barracks, level)
+    }
+
+    fn settled(level: u8) -> Construction {
+        Construction {
+            specialization: (level >= 3).then_some(Specialization::Berserkers),
+            refinement: RefinementSlot::Chosen(Refinement::Health),
+            ..barracks(level)
+        }
     }
 
     fn board_of(built: &[(Lot, Construction)]) -> Board {
@@ -140,8 +150,7 @@ mod tests {
         *sim.world_mut().resource_mut::<Board>() = board;
         sim.step();
         sim.world_mut().write_message(StartBattle);
-        sim.step();
-        sim.step();
+        assert!(sim.run_until(1.0, |sim| sim.count::<SquadMember>() > 0));
         let members: Vec<Lot> = sim
             .world_mut()
             .query::<&SquadMember>()
@@ -159,11 +168,12 @@ mod tests {
     #[test]
     fn three_barracks_field_double_half_and_half() {
         let board = board_of(&[
-            (FIRST, barracks(1)),
-            (SECOND, barracks(3)),
-            (THIRD, barracks(2)),
+            (FIRST, settled(1)),
+            (SECOND, settled(3)),
+            (THIRD, settled(2)),
         ]);
         let [first, second, third] = fielded(None, |_| {}, board.clone());
+        assert!(first > 0 && second > 0 && third > 0);
         assert_eq!(
             fielded(Some(Omen::Firstborn), |_| {}, board),
             [halved(first), 2 * second, halved(third)]
@@ -172,15 +182,23 @@ mod tests {
 
     #[test]
     fn the_citadel_multiplies_before_and_the_cap_still_holds() {
-        let mut board = board_of(&[(FIRST, barracks(1)), (SECOND, barracks(1))]);
-        board.place(CENTER, Construction::at_level(ConstructionKind::House, 3));
-        board.place(Lot::new(1, 0), barracks(3));
+        let mut board = board_of(&[(FIRST, settled(1)), (SECOND, settled(1))]);
+        board.place(
+            CENTER,
+            Construction {
+                specialization: Some(Specialization::RoyalGuard),
+                refinement: RefinementSlot::Chosen(Refinement::Bunks),
+                ..Construction::at_level(ConstructionKind::House, 3)
+            },
+        );
+        board.place(Lot::new(1, 0), settled(3));
         assert!(board.transform(CENTER, Fusion::Citadel));
         let plain = fielded(None, |_| {}, board.clone());
+        assert!(plain[0] > 0 && plain[1] > 0);
         let doubled = fielded(Some(Omen::Firstborn), |_| {}, board.clone());
         assert_eq!(doubled[..2], [halved(plain[0]), halved(plain[1])]);
         let capped = |balance: &mut Balance| balance.limits.max_allied_troops = 3;
-        let board = board_of(&[(FIRST, barracks(3))]);
+        let board = board_of(&[(FIRST, settled(3))]);
         assert_eq!(fielded(Some(Omen::Firstborn), capped, board)[0], 3);
     }
 }
