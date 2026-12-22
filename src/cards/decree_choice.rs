@@ -175,6 +175,7 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::ark::Ark;
+    use crate::rounds::calendar::BossHistory;
     use crate::rounds::decisions::pending_decision;
     use crate::rounds::enemy_choice::ChooseFaction;
     use crate::rounds::trait_choice::{ChooseTrait, TraitChoice};
