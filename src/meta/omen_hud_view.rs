@@ -5,6 +5,7 @@ use crate::core::text::percent;
 use crate::economy::bounty::RoundGold;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::omens::{Omen, OmenBalance, signed_percent};
+use crate::meta::trial_hud_view::attach_trial_badge;
 use crate::rounds::{RunPhase, WaveSchedule};
 use crate::ui::hud::HudBadgeSlot;
 use crate::ui::hud_note::{HudNote, PinnedNote};
@@ -19,7 +20,12 @@ impl Plugin for OmenHudViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (attach_omen_badge, name_the_omen, note_the_tempo).chain(),
+            (
+                attach_omen_badge.after(attach_trial_badge),
+                name_the_omen,
+                note_the_tempo,
+            )
+                .chain(),
         );
         if std::env::var("JUEGO_SCREENSHOT").is_ok()
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("omen-hud")

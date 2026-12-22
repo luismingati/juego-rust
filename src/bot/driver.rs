@@ -35,7 +35,7 @@ use crate::core::sim::{STEPS_PER_SEC, Sim};
 use crate::economy::Treasury;
 use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
-use crate::meta::omens::{Omen, OmenChoice, OmenStart};
+use crate::meta::omens::{Omen, OmenChoice};
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
@@ -187,7 +187,6 @@ impl BotRun {
         sim.step();
         sim.world_mut()
             .insert_resource(GameRng::seeded(config.seed));
-        sim.world_mut().insert_resource(OmenStart::Drawn);
         sim.world_mut().resource_mut::<RunLoadout>().crest = config.crest;
         config.forced.set_up(sim.world_mut());
         edit(&mut sim.world_mut().resource_mut::<Balance>());
@@ -640,9 +639,31 @@ mod tests {
     }
 
     #[test]
+    fn a_forced_omen_rules_the_run_from_its_first_hand_to_the_end() {
+        for omen in Omen::ALL {
+            let config = RunConfig {
+                forced: Forced {
+                    omen: Some(omen),
+                    ..Forced::default()
+                },
+                ..config(Policy::Greedy, 9)
+            };
+            let run = BotRun::start(config);
+            assert!(run.sim.resource::<RunLoadout>().has_omen(omen));
+            assert!(pending_decision(run.sim.world()).is_none());
+            let record = played_out(run);
+            assert_ne!(record.ending, RunEnding::Stalled, "{omen:?}");
+            assert_eq!(record, play_run(config), "{omen:?}");
+        }
+    }
+
+    #[test]
     fn a_forced_trial_rules_the_run_without_asking_for_a_victory() {
         for trial in Trial::ALL {
-            let forced = Forced { trial: Some(trial) };
+            let forced = Forced {
+                trial: Some(trial),
+                ..Forced::default()
+            };
             let config = RunConfig {
                 forced,
                 ..config(Policy::Greedy, 3)
