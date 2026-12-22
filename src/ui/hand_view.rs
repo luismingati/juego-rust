@@ -28,6 +28,7 @@ use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::decisions::{Decisions, PendingDecision};
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::{PauseState, RunPhase, StartBattle};
 use crate::ui::decrees_view::decree_art;
 use crate::ui::hand_reveal::{
@@ -153,6 +154,7 @@ const SCROLL: CardArt = CardArt::frame(
 const GOLD: CardArt =
     CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png");
 const CASTLE: CardArt = CardArt::image("tiny_swords/Buildings/Blue Buildings/Castle.png");
+const DAWN: CardArt = CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_10.png");
 const LAND: CardArt = CardArt::frame(
     "tiny_swords/Terrain/Tileset/Tilemap_color1.png",
     [0.0, 0.0, 192.0, 192.0],
@@ -191,6 +193,7 @@ pub fn card_art(card: CardId) -> CardArt {
         CardId::WarCry => SWORD_ICON,
         CardId::Explosion => EXPLOSION,
         CardId::CastleRepair => CASTLE,
+        CardId::SecondDawn => DAWN,
         CardId::RoyalCopy => SCROLL,
         _ => GOLD,
     }
@@ -350,7 +353,7 @@ pub fn hovered_area(card: CardId, hovered: Option<Lot>, valid: &[Lot], board: &B
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-enum HandButton {
+pub enum HandButton {
     Card(usize),
     Reserve(usize),
     Reroll,
@@ -847,6 +850,7 @@ struct HandState<'w, 's> {
     cards: Res<'w, PlayerCards>,
     treasury: Res<'w, Treasury>,
     decrees: Res<'w, Decrees>,
+    dawn: Res<'w, SecondDawn>,
     fusions: Res<'w, FusionRecord>,
     profile: Res<'w, Profile>,
     reveal: Res<'w, HandReveal>,
@@ -880,6 +884,7 @@ impl HandState<'_, '_> {
             collection: &self.cards.collection,
             decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
+            dawn: *self.dawn,
         };
         let refused =
             |lot| validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards).err();
@@ -1161,6 +1166,21 @@ fn selected_card(selection: &HandSelection, hand: &Hand, reserve: &Reserve) -> O
         .0
         .and_then(|source| source.card(hand, reserve))
         .map(|card| card.id)
+}
+
+pub fn focused_card(
+    selection: &HandSelection,
+    buttons: &Query<(&HandButton, &Hovered)>,
+    hand: &Hand,
+    reserve: &Reserve,
+) -> Option<CardId> {
+    let hovered = buttons
+        .iter()
+        .find(|(_, hovered)| hovered.get())
+        .and_then(|(button, _)| button.source())
+        .and_then(|source| source.card(hand, reserve))
+        .map(|card| card.id);
+    hovered.or_else(|| selected_card(selection, hand, reserve))
 }
 
 pub fn stale_selection(selection: Option<CardSource>, hand: &Hand) -> bool {

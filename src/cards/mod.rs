@@ -5,11 +5,13 @@ use crate::board::levels::{can_level_up, has_upgradable};
 use crate::board::{Board, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
 use crate::cards::archetypes::{Archetype, Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::catalog::CATALOG;
-use crate::cards::decrees::Decrees;
+use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::faction_decrees::has_militia;
 use crate::cards::fusions::{Fusion, Ingredient, transformable_lots};
 use crate::cards::seals::{Card, Landing, passed_seal, sealed_price};
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::units::Faction;
 
 pub mod archetypes;
@@ -18,6 +20,7 @@ pub mod decree_choice;
 pub mod decrees;
 pub mod effects;
 pub mod faction;
+pub mod faction_decrees;
 pub mod fusions;
 pub mod growth;
 pub mod hand;
@@ -96,7 +99,12 @@ pub enum CardId {
     GreatWork,
     WarChronicle,
     RoyalBank,
+    Militia,
+    TenthBlow,
     Pension,
+    Clearing,
+    SameBlade,
+    SecondDawn,
     MartyrLegion,
     EternalRain,
     IronFortress,
@@ -112,7 +120,7 @@ pub enum CardId {
 }
 
 impl CardId {
-    pub const COUNT: usize = 60;
+    pub const COUNT: usize = 65;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -422,6 +430,7 @@ pub struct Kingdom<'a> {
     pub collection: &'a CardCollection,
     pub decrees: &'a Decrees,
     pub castle_wounded: bool,
+    pub dawn: SecondDawn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -441,6 +450,10 @@ pub enum Refusal {
     NeedsIngredient,
     NoActiveDecree,
     NeedsDecree,
+    NoMilitia,
+    BladeAlreadyShared,
+    DawnBarredToday,
+    DawnAlreadyUsed,
 }
 
 impl Refusal {
@@ -461,6 +474,10 @@ impl Refusal {
             Self::NeedsIngredient => "Jogue sobre o Ingrediente",
             Self::NoActiveDecree => "Nenhum Decreto ativo",
             Self::NeedsDecree => "Escolha um Decreto",
+            Self::NoMilitia => "Nenhuma construção de tropa no nível 1",
+            Self::BladeAlreadyShared => "Mesma lâmina já ativa",
+            Self::DawnBarredToday => "Não em dia de elite ou de Chefe",
+            Self::DawnAlreadyUsed => "Já usado nesta run",
         }
     }
 
@@ -511,12 +528,21 @@ pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal
         CardKind::Boon if card == CardId::CastleRepair && !kingdom.castle_wounded => {
             Err(Refusal::CastleUnhurt)
         }
-        CardKind::Boon if card == CardId::RoyalCopy && kingdom.decrees.is_empty() => {
+        CardKind::Boon
+            if card == CardId::RoyalCopy && kingdom.decrees.copyable().next().is_none() =>
+        {
             Err(Refusal::NoActiveDecree)
         }
+        CardKind::Boon if card == CardId::SecondDawn => kingdom.dawn.refusal().map_or(Ok(()), Err),
         CardKind::Boon => Ok(()),
         CardKind::Upgrade(UpgradeKind::Mirror) => mirror_playable(kingdom.board),
         CardKind::Upgrade(_) => upgrade_playable(kingdom.board),
+        CardKind::Decree if card == CardId::Militia && !has_militia(kingdom.board) => {
+            Err(Refusal::NoMilitia)
+        }
+        CardKind::Decree if card == CardId::SameBlade && kingdom.decrees.has(Decree::SameBlade) => {
+            Err(Refusal::BladeAlreadyShared)
+        }
         CardKind::Decree if decrees::decree_dealable(card) => Ok(()),
         CardKind::Decree => Err(Refusal::NotYetPlayable),
         CardKind::Legendary(fusion) => match transformable_lots(fusion, kingdom.board).is_empty() {
@@ -746,6 +772,7 @@ mod tests {
             collection,
             decrees: &NO_DECREES,
             castle_wounded: true,
+            dawn: SecondDawn::default(),
         }
     }
 
@@ -828,16 +855,7 @@ mod tests {
 
     #[test]
     fn catalog_has_the_constructions_powers_boons_and_decrees() {
-<<<<<<< HEAD
-        let count = |t| {
-            catalog()
-                .iter()
-                .filter(|d| d.faction.is_none() && d.card_type() == t)
-                .count()
-        };
-        assert_eq!(count(CardType::Construction), 17);
-=======
-        let common = |d: &&CardDef| d.rarity != Rarity::Legendary;
+        let common = |d: &&CardDef| d.rarity != Rarity::Legendary && d.faction.is_none();
         let count = |t| {
             catalog()
                 .iter()
@@ -846,7 +864,6 @@ mod tests {
                 .count()
         };
         assert_eq!(count(CardType::Construction), 8);
->>>>>>> v10/e7-01
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 3);
         assert_eq!(count(CardType::Upgrade), 14);
@@ -1220,6 +1237,7 @@ mod tests {
             collection: &full_powers,
             decrees: &NO_DECREES,
             castle_wounded: false,
+            dawn: SecondDawn::default(),
         };
         let cases = [
             (CardId::Expand, Refusal::BoardAtMaxSize),

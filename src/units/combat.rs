@@ -217,7 +217,7 @@ fn tick_cooldowns(time: Res<Time>, mut query: Query<&mut AttackCooldown>) {
     }
 }
 
-fn resolve_attacks(
+pub fn resolve_attacks(
     balance: Res<Balance>,
     mut attackers: Query<
         (

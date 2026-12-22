@@ -7,7 +7,8 @@ use crate::board::influence::{
 use crate::board::refinements::amplified_construction_boost;
 use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
 use crate::buildings::works::{Work, WorkBalance, Works};
-use crate::cards::decrees::{Decrees, great_work_factor};
+use crate::cards::decrees::{Decree, Decrees, great_work_factor};
+use crate::cards::faction_decrees::{clearing_boost, militia_multipliers};
 use crate::core::balance::Balance;
 
 #[derive(Clone, Copy, Debug)]
@@ -91,6 +92,11 @@ pub fn multiplier_sources(
     else {
         return Vec::new();
     };
+    let militia = MultiplierSource {
+        name: Decree::Militia.name(),
+        lot: None,
+        gives: militia_multipliers(board, lot, run.decrees, &balance.cards.faction_decrees),
+    };
     let works = Work::ALL.into_iter().flat_map(|work| {
         let source = MultiplierSource {
             name: work.name(),
@@ -107,6 +113,7 @@ pub fn multiplier_sources(
             gives: upgrade_multipliers(placed, &balance.board.upgrades),
         })
         .chain(works)
+        .chain(std::iter::once(militia))
         .filter(|source| source.gives != Multipliers::default())
         .collect()
 }
@@ -119,7 +126,12 @@ pub fn fielded_boost(board: &Board, lot: Lot, run: RunSources, balance: &Balance
             .fold(Multipliers::default(), |total, source| {
                 total.times(source.gives)
             }),
-        ..amplified_construction_boost(board, lot, &balance.board, works)
+        ..amplified_construction_boost(board, lot, &balance.board, works).plus(clearing_boost(
+            board,
+            lot,
+            run.decrees,
+            &balance.cards.faction_decrees,
+        ))
     }
 }
 
@@ -128,7 +140,6 @@ mod tests {
     use super::*;
     use crate::board::Construction;
     use crate::board::influence::boosted_health;
-    use crate::cards::decrees::Decree;
 
     fn armed(kind: ConstructionKind) -> Board {
         let mut board = Board::new(UVec2::new(3, 3));

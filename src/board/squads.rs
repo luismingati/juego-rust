@@ -43,15 +43,9 @@ pub fn mustered_squad<'a>(
         boost: fielded_boost(board, lot, run, balance),
         ..squad
     };
-<<<<<<< HEAD
-    let squad = recruited(squad, decrees, &balance.decrees);
-    let squad = paid(squad, gold, decrees, &balance.hoard);
-    let squad = ruled_squad(squad, loadout.rule(), &balance.lineages);
-=======
     let squad = recruited(squad, run.decrees, &balance.decrees);
     let squad = paid(squad, gold, run.decrees, &balance.hoard);
-    let squad = lineage_squad(squad, loadout.lineage, &balance.lineages);
->>>>>>> v10/e7-01
+    let squad = ruled_squad(squad, loadout.rule(), &balance.lineages);
     let squad = loadout_effects(loadout, balance).reinforced(squad);
     Some(citadel_squad(
         squad,

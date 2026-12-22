@@ -3,6 +3,7 @@ use crate::buildings::works::Works;
 use crate::cards::decrees::Decrees;
 use crate::cards::seals::Card;
 use crate::cards::{CardCollection, Kingdom};
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::waves::WavePreview;
 use crate::units::combat::Health;
 
@@ -21,6 +22,7 @@ pub struct PlanningView {
     pub interest_goal: u32,
     pub works: Works,
     pub reigning: bool,
+    pub dawn: SecondDawn,
 }
 
 impl PlanningView {
@@ -30,6 +32,7 @@ impl PlanningView {
             collection: &self.powers,
             decrees: &self.decrees,
             castle_wounded: self.castle.is_wounded(),
+            dawn: self.dawn,
         }
     }
 

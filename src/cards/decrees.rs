@@ -38,10 +38,14 @@ pub enum Decree {
     WarChronicle,
     RoyalBank,
     Pension,
+    Militia,
+    Clearing,
+    TenthBlow,
+    SameBlade,
 }
 
 impl Decree {
-    pub const COUNT: usize = 18;
+    pub const COUNT: usize = 22;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -61,6 +65,10 @@ impl Decree {
         Self::WarChronicle,
         Self::RoyalBank,
         Self::Pension,
+        Self::Militia,
+        Self::Clearing,
+        Self::TenthBlow,
+        Self::SameBlade,
     ];
 
     pub fn drawable() -> Vec<Decree> {
@@ -90,7 +98,15 @@ impl Decree {
             Self::WarChronicle => CardId::WarChronicle,
             Self::RoyalBank => CardId::RoyalBank,
             Self::Pension => CardId::Pension,
+            Self::Militia => CardId::Militia,
+            Self::Clearing => CardId::Clearing,
+            Self::TenthBlow => CardId::TenthBlow,
+            Self::SameBlade => CardId::SameBlade,
         }
+    }
+
+    pub fn stacks(self) -> bool {
+        self != Self::SameBlade
     }
 
     pub fn of_card(card: CardId) -> Option<Decree> {
@@ -140,6 +156,10 @@ impl Decrees {
     pub fn grow(&mut self, decree: Decree) {
         let grown = &mut self.growth[decree as usize];
         *grown = grown.saturating_add(self.counts[decree as usize]);
+    }
+
+    pub fn copyable(&self) -> impl Iterator<Item = (Decree, u32)> + '_ {
+        self.active().filter(|(decree, _)| decree.stacks())
     }
 
     pub fn active(&self) -> impl Iterator<Item = (Decree, u32)> + '_ {
@@ -474,10 +494,12 @@ mod tests {
             collection: &collection,
             decrees: &Decrees::default(),
             castle_wounded: true,
+            dawn: Default::default(),
         };
         let pool = dealable_cards(&kingdom);
-        for decree in Decree::ALL.into_iter() {
-            assert!(pool.contains(&decree.card()), "{decree:?}");
+        for decree in Decree::ALL {
+            let drawable = Decree::drawable().contains(&decree);
+            assert_eq!(pool.contains(&decree.card()), drawable, "{decree:?}");
         }
     }
 

@@ -37,6 +37,7 @@ use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
 use crate::rounds::reign::KeepReigning;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::speed::{BattleSpeed, CycleBattleSpeed};
 use crate::rounds::trait_choice::{ChooseTrait, TRAIT_OPTIONS};
 use crate::rounds::waves::{WaveKind, wave_preview};
@@ -153,6 +154,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
         interest_goal: balance.rounds.interest_step.saturating_mul(cap),
         works: world.resource::<Works>().clone(),
         reigning: world.resource::<BossHistory>().won(),
+        dawn: *world.resource::<SecondDawn>(),
     }
 }
 

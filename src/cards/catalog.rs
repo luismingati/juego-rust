@@ -423,6 +423,20 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
     )
     .marked(Archetype::Gold),
     decree(
+        CardId::Militia,
+        Uncommon,
+        "Milícia",
+        "Tropas de construções de nível 1 têm vida e dano em dobro",
+    )
+    .of_faction(Faction::Red),
+    decree(
+        CardId::TenthBlow,
+        Uncommon,
+        "Décimo golpe",
+        "O décimo ataque de cada Esquadrão causa 5× de dano",
+    )
+    .of_faction(Faction::Red),
+    decree(
         CardId::Pension,
         Common,
         "Pensão",
@@ -430,6 +444,28 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
     )
     .marked(Archetype::Death)
     .of_faction(Faction::Yellow),
+    decree(
+        CardId::Clearing,
+        Uncommon,
+        "Clareira",
+        "+8% de vida e dano por Lote vazio na Cruz da construção",
+    )
+    .of_faction(Faction::Yellow),
+    decree(
+        CardId::SameBlade,
+        Rare,
+        "Mesma lâmina",
+        "Todas as tropas que atacam usam o dano do Esquadrão mais forte",
+    )
+    .of_faction(Faction::Purple),
+    boon(
+        CardId::SecondDawn,
+        Rare,
+        "Segundo amanhecer",
+        "O calendário dos inimigos atrasa um dia",
+        0.0,
+    )
+    .of_faction(Faction::Purple),
     legendary(
         CardId::MartyrLegion,
         Fusion::MartyrLegion,

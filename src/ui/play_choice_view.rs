@@ -79,7 +79,7 @@ const OVERLAY_SHADE: Color = Color::srgba(0.04, 0.05, 0.07, 0.55);
 const PANEL_SIZE: Vec2 = Vec2::new(560.0, 330.0);
 const OPTION_SIZE: Vec2 = Vec2::new(104.0, 120.0);
 const OPTION_GAP: f32 = 10.0;
-const OPTIONS_PER_ROW: usize = 6;
+const OPTIONS_PER_ROW: usize = 8;
 const PANEL_SIDE: f32 = 46.0;
 const OPTION_ART: f32 = 44.0;
 
@@ -183,7 +183,7 @@ fn spawn_choice_overlay(mut commands: Commands, asset_server: Res<AssetServer>) 
 fn play_options(card: CardId, powers: &[PowerSlot], decrees: &Decrees) -> Vec<PlayOption> {
     if card == CardId::RoyalCopy {
         return decrees
-            .active()
+            .copyable()
             .map(|(decree, count)| PlayOption {
                 button: PlayChoiceButton::Copy(decree),
                 card: decree.card(),
@@ -415,7 +415,12 @@ mod tests {
 
     #[test]
     fn the_royal_copy_offers_each_active_decree_once() {
-        let decrees = Decrees::with(&[Decree::Usury, Decree::Fury, Decree::Usury]);
+        let decrees = Decrees::with(&[
+            Decree::Usury,
+            Decree::Fury,
+            Decree::Usury,
+            Decree::SameBlade,
+        ]);
         let offered: Vec<_> = play_options(CardId::RoyalCopy, &[], &decrees)
             .into_iter()
             .map(|option| (option.button, option.detail))

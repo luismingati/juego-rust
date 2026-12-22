@@ -14,6 +14,7 @@ use crate::cards::decrees::{
     Decree, DecreeBalance, Decrees, aegis_cap, blood_pact_factor, explosion_damage,
     great_work_factor, martyr_heal, retribution_damage,
 };
+use crate::cards::faction_decrees::{clearing_boost, empty_lots_around};
 use crate::cards::fusions::Fusion;
 use crate::cards::growth::chronicle_bonus;
 use crate::core::balance::Balance;
@@ -22,6 +23,7 @@ use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::{RelicId, loadout_effects};
 use crate::units::UnitKind;
 use crate::units::kills::{KillBalance, bloodthirst_cadence};
+use crate::units::squad_blows::{blade_damage, strong_blow, strongest_blade};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum LotSheet {
@@ -149,6 +151,8 @@ pub enum SheetAttribute {
     CadencePerKill,
     KillCadence,
     HeatedAim,
+    TenthBlow,
+    SharedBlade,
     HoardWeight,
     DamageMultiplier,
     HealthMultiplier,
@@ -191,6 +195,8 @@ impl SheetAttribute {
             Self::CadencePerKill => "Cadência por abate",
             Self::KillCadence => "Cadência acumulada",
             Self::HeatedAim => "Dano no mesmo alvo",
+            Self::TenthBlow => "A cada 10 ataques",
+            Self::SharedBlade => "Dano de cada golpe",
             Self::HoardDamage => "Dano do ouro guardado",
             Self::GrownDamage => "Dano acumulado",
             Self::HoardWeight => "Ouro guardado",
@@ -225,6 +231,8 @@ impl SheetAttribute {
             Self::DamageMultiplier | Self::HealthMultiplier | Self::UpgradeMultiplier => {
                 times(total)
             }
+            Self::TenthBlow => format!("{} de dano", times(total)),
+            Self::SharedBlade => format!("{}", total.round() as i32),
             Self::Regen => format!("+{}/s", total.round() as i32),
             Self::ArrowDamage => format!("-{}%", (total * 100.0).round() as i32),
             Self::DeathBlast | Self::DeathHeal => format!("{}", total.round() as i32),
@@ -422,6 +430,27 @@ fn add_upgrades(list: &mut EffectList, board: &Board, lot: Lot, kind: Constructi
     }
 }
 
+fn add_clearing(
+    list: &mut EffectList,
+    board: &Board,
+    decrees: &Decrees,
+    lot: Lot,
+    balance: &Balance,
+) {
+    let boost = clearing_boost(board, lot, decrees, &balance.cards.faction_decrees);
+    for (attribute, bonus) in [
+        (SheetAttribute::Damage, boost.damage),
+        (SheetAttribute::Health, boost.health),
+    ] {
+        if bonus <= 0.0 {
+            continue;
+        }
+        for empty in empty_lots_around(board, lot) {
+            list.add(attribute, Decree::Clearing.name(), Some(empty));
+        }
+    }
+}
+
 fn add_multipliers(
     list: &mut EffectList,
     board: &Board,
@@ -563,6 +592,45 @@ fn add_hoard(list: &mut EffectList, decrees: &Decrees, vaults: u32, gold: u32, b
         for _ in 0..decrees.count(Decree::Pay) {
             list.add(SheetAttribute::Troops, Decree::Pay.name(), None);
         }
+    }
+}
+
+fn add_faction_blows(
+    list: &mut EffectList,
+    board: &Board,
+    run: RunSources,
+    lot: Lot,
+    balance: &Balance,
+    loadout: &RunLoadout,
+    gold: u32,
+) {
+    let copies = run.decrees.count(Decree::TenthBlow);
+    for _ in 0..copies {
+        list.add(SheetAttribute::TenthBlow, Decree::TenthBlow.name(), None);
+    }
+    list.set_total(
+        SheetAttribute::TenthBlow,
+        strong_blow(copies, &balance.squad_blows),
+    );
+    if !run.decrees.has(Decree::SameBlade) {
+        return;
+    }
+    let blades = fielded_squads(board, run, loadout, gold, balance)
+        .into_iter()
+        .filter(|(_, squad)| squad.size > 0)
+        .map(|(origin, squad)| {
+            (
+                origin,
+                blade_damage(squad.kind, Some(&squad.boost), balance),
+            )
+        });
+    if let Some((origin, damage)) = strongest_blade(blades).filter(|(origin, _)| *origin != lot) {
+        list.add(
+            SheetAttribute::SharedBlade,
+            Decree::SameBlade.name(),
+            Some(origin),
+        );
+        list.set_total(SheetAttribute::SharedBlade, damage);
     }
 }
 
@@ -731,11 +799,15 @@ pub fn battle_building_sheet<'a>(
         add_decrees(&mut list, decrees, troop);
         add_hoard(&mut list, decrees, vaults, gold, balance);
         add_relics(&mut list, loadout, balance);
+        if troop != UnitKind::Monk {
+            add_faction_blows(&mut list, board, run, lot, balance, loadout, gold);
+        }
     }
     if kills_enemies(construction.kind) {
         add_bloodthirst(&mut list, decrees, tally.kills, &balance.kills);
     }
     add_upgrades(&mut list, board, lot, construction.kind);
+    add_clearing(&mut list, board, decrees, lot, balance);
     add_multipliers(&mut list, board, lot, run, balance);
     add_great_work(&mut list, board, decrees, lot, construction.kind);
     add_refinement(&mut list, construction.refinement.chosen());

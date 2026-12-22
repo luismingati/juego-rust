@@ -171,7 +171,7 @@ fn source_moves(
             .collect(),
         Err(Refusal::NeedsDecree) => view
             .decrees
-            .active()
+            .copyable()
             .map(|(decree, _)| Move::CopyDecree { source, decree })
             .collect(),
         Err(_) => Vec::new(),
@@ -391,6 +391,7 @@ mod tests {
             interest_goal: 50,
             works: Works::default(),
             reigning: false,
+            dawn: Default::default(),
         }
     }
 

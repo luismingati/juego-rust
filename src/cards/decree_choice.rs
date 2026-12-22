@@ -24,15 +24,12 @@ impl Plugin for DecreeChoicePlugin {
             .add_systems(OnEnter(RunPhase::Spoils), offer_decree_choice)
             .add_systems(
                 FixedUpdate,
-<<<<<<< HEAD
-                its_turn(PendingDecision::Decree)
-                    .pipe(choose_decrees)
-=======
                 (
-                    choose_decrees.before(buy_works),
+                    its_turn(PendingDecision::Decree)
+                        .pipe(choose_decrees)
+                        .before(buy_works),
                     open_chancery.after(buy_works),
                 )
->>>>>>> v10/e7-01
                     .in_set(GameSet::Orders),
             );
     }
@@ -138,15 +135,9 @@ pub fn offer_decree_choice(
 ) {
     let elite_fell = ended
         .read()
-<<<<<<< HEAD
         .any(|ended| elite_won(*ended, round.today(), &bosses, &balance.waves));
-    let rival = if bosses.just_fell(round.round) {
-        FallenRival::Boss
-=======
-        .any(|ended| elite_won(*ended, &bosses, &balance.waves));
     let origin = if bosses.just_fell(round.round) {
         DecreeOrigin::Boss
->>>>>>> v10/e7-01
     } else if elite_fell {
         DecreeOrigin::Elite
     } else {

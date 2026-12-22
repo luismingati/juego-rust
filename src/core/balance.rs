@@ -7,6 +7,7 @@ use crate::buildings::works::WorkBalance;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
 use crate::cards::faction::FactionCardBalance;
+use crate::cards::faction_decrees::FactionDecreeBalance;
 use crate::cards::growth::GrowthBalance;
 use crate::cards::seals::SealBalance;
 use crate::economy::hoard::HoardBalance;
@@ -26,6 +27,7 @@ use crate::units::control::ControlBalance;
 use crate::units::decree_effects::BattleLimits;
 use crate::units::exhaustion::ExhaustionBalance;
 use crate::units::kills::KillBalance;
+use crate::units::squad_blows::SquadBlowBalance;
 use crate::world::map::TILE;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -69,6 +71,7 @@ pub struct CardPrices {
     pub growing: u32,
     pub decree: u32,
     pub great_work: u32,
+    pub rare_faction: u32,
     pub legendary: u32,
 }
 
@@ -94,6 +97,7 @@ impl Default for CardPrices {
             growing: 60,
             decree: 35,
             great_work: 60,
+            rare_faction: 60,
             legendary: 80,
         }
     }
@@ -146,7 +150,11 @@ impl CardPrices {
             | CardId::MercyBlow
             | CardId::Mercenaries
             | CardId::Pay
-            | CardId::Pension => self.decree,
+            | CardId::Militia
+            | CardId::Pension
+            | CardId::Clearing
+            | CardId::TenthBlow => self.decree,
+            CardId::SameBlade | CardId::SecondDawn => self.rare_faction,
             CardId::MartyrLegion
             | CardId::EternalRain
             | CardId::IronFortress
@@ -178,6 +186,7 @@ pub struct CardBalance {
     pub prices: CardPrices,
     pub seals: SealBalance,
     pub faction: FactionCardBalance,
+    pub faction_decrees: FactionDecreeBalance,
 }
 
 impl Default for CardBalance {
@@ -200,6 +209,7 @@ impl Default for CardBalance {
             prices: CardPrices::default(),
             seals: SealBalance::default(),
             faction: FactionCardBalance::default(),
+            faction_decrees: FactionDecreeBalance::default(),
         }
     }
 }
@@ -260,6 +270,7 @@ pub struct Balance {
     pub exhaustion: ExhaustionBalance,
     pub hoard: HoardBalance,
     pub pension: PensionBalance,
+    pub squad_blows: SquadBlowBalance,
     pub speed: SpeedBalance,
     pub relics: RelicBalance,
     pub crests: CrestBalance,
@@ -362,6 +373,7 @@ impl Default for Balance {
             exhaustion: ExhaustionBalance::default(),
             hoard: HoardBalance::default(),
             pension: PensionBalance::default(),
+            squad_blows: SquadBlowBalance::default(),
             speed: SpeedBalance::default(),
             relics: RelicBalance::default(),
             crests: CrestBalance::default(),

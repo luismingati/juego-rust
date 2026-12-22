@@ -4,6 +4,10 @@ use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::Board;
 use crate::buildings::works::{Work, Works};
+use crate::cards::Rarity;
+use crate::cards::faction::{
+    FactionCardBalance, FactionCards, ShownCard, chance_label, faction_chance, shown_set,
+};
 use crate::core::balance::Balance;
 use crate::economy::bounty::RoundGold;
 use crate::meta::loadout::RunLoadout;
@@ -14,11 +18,12 @@ use crate::rounds::enemy_choice::{
 use crate::rounds::traits::{PermanentTraits, WaveTraits};
 use crate::rounds::waves::{PreviewEntry, WaveBalance, WaveKind, WavePreview, wave_preview};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, begin_spoils};
+use crate::ui::hand_view::rarity_glow;
 use crate::ui::kit::{
     CREAM, Icon, SHADE, Skin, Tint, Tone, bold_text, icon, kit_button, set_text, skin_image, text,
 };
 use crate::ui::pointer::BlocksWorldPointer;
-use crate::ui::spoils_demo::SpoilsDemoPlugin;
+use crate::ui::spoils_demo::{SpoilsDemoPlugin, stage_offers};
 use crate::ui::spoils_drawer::{
     BELOW_BAR, SpoilsDrawerPlugin, leak_line, spawn_drawer, spawn_result_bar,
 };
@@ -36,7 +41,10 @@ impl Plugin for SpoilsViewPlugin {
             .add_observer(press_faction_card)
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                show_spoils.after(begin_spoils).after(offer_factions),
+                show_spoils
+                    .after(begin_spoils)
+                    .after(offer_factions)
+                    .after(stage_offers),
             )
             .add_systems(OnExit(RunPhase::Spoils), hide_spoils)
             .add_systems(
@@ -130,6 +138,28 @@ struct Offer {
     preview: WavePreview,
     prize: Option<String>,
     prize_icon: Icon,
+    set: Option<OfferedSet>,
+}
+
+struct OfferedSet {
+    chance: f32,
+    cards: Vec<ShownCard>,
+}
+
+pub fn faction_set_title(chance: f32) -> String {
+    format!("Carta da Facção: {}", chance_label(chance))
+}
+
+pub fn set_card_name(shown: ShownCard) -> String {
+    let name = shown.id.def().name;
+    match shown.offered {
+        true => format!("{name} (já saiu): "),
+        false => format!("{name}: "),
+    }
+}
+
+pub fn rarity_ink(rarity: Rarity) -> Color {
+    rarity_glow(rarity).map_or(Color::WHITE, |(color, _)| color.with_alpha(1.0))
 }
 
 fn offers(
@@ -137,6 +167,7 @@ fn offers(
     next_round: u32,
     waves: &WaveBalance,
     rounds: &RoundBalance,
+    faction_cards: (&FactionCards, &FactionCardBalance),
 ) -> Vec<Offer> {
     let offer = |index: Option<usize>, option: &FactionOption| Offer {
         index,
@@ -144,6 +175,12 @@ fn offers(
         prize: reward_label(option.reward, rounds)
             .or(fixed_reward_label(option.calendar.kind).map(str::to_string)),
         prize_icon: reward_icon(option.reward),
+        set: faction_chance(option.faction, option.traits.len(), faction_cards.1).map(|chance| {
+            OfferedSet {
+                chance,
+                cards: shown_set(option.faction, faction_cards.0),
+            }
+        }),
     };
     if choice.awaiting() {
         return choice
@@ -171,6 +208,7 @@ struct SpoilsData<'w> {
     works: Res<'w, Works>,
     choice: Res<'w, EnemyChoice>,
     permanent: Res<'w, PermanentTraits>,
+    faction_cards: Res<'w, FactionCards>,
 }
 
 fn show_spoils(
@@ -186,7 +224,13 @@ fn show_spoils(
         .loadout
         .crest_rules(&data.balance)
         .waves(&data.balance.waves);
-    let offers = offers(&data.choice, next_round, &waves, &data.balance.rounds);
+    let offers = offers(
+        &data.choice,
+        next_round,
+        &waves,
+        &data.balance.rounds,
+        (&data.faction_cards, &data.balance.cards.faction),
+    );
     let awaiting = data.choice.awaiting();
     commands
         .spawn((
@@ -339,9 +383,44 @@ fn spawn_faction_card(
                 ));
             });
         }
+        if let Some(set) = &offer.set {
+            spawn_faction_set(body, set);
+        }
     });
 }
 
+fn spawn_faction_set(body: &mut ChildSpawnerCommands, set: &OfferedSet) {
+    let line = || Node {
+        width: Val::Percent(100.0),
+        ..default()
+    };
+    body.spawn((
+        text(faction_set_title(set.chance), 17.0, REWARD_INK),
+        line(),
+        Pickable::IGNORE,
+    ));
+    for shown in &set.cards {
+        let def = shown.id.def();
+        let alpha = if shown.offered { OFFERED_ALPHA } else { 1.0 };
+        body.spawn((
+            text(
+                set_card_name(*shown),
+                SET_SIZE,
+                rarity_ink(def.rarity).with_alpha(alpha),
+            ),
+            line(),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            TextSpan::new(def.text),
+            TextFont::from_font_size(SET_SIZE),
+            TextColor(CREAM.with_alpha(alpha)),
+        ));
+    }
+}
+
+const SET_SIZE: f32 = 14.0;
+const OFFERED_ALPHA: f32 = 0.45;
 const REWARD_TEXT_WIDTH: f32 = CARD_SIZE.x - 90.0;
 const REWARD_INK: Color = Color::srgb(1.0, 0.86, 0.35);
 const CARD_TRAITS: TraitRowStyle = TraitRowStyle {
@@ -460,6 +539,8 @@ fn press_faction_card(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cards::CardId;
+    use crate::rounds::calendar::{BossHistory, calendar};
     use crate::rounds::traits::WaveTrait;
 
     #[test]
@@ -512,6 +593,42 @@ mod tests {
             Some("Sem Traço\nSó os permanentes")
         );
         assert_eq!(no_traits_label(&swift, &permanent), None);
+    }
+
+    #[test]
+    fn a_card_that_already_came_says_so() {
+        let name = |offered| {
+            set_card_name(ShownCard {
+                id: CardId::Militia,
+                offered,
+            })
+        };
+        assert_eq!(name(false), "Milícia: ");
+        assert_eq!(name(true), "Milícia (já saiu): ");
+        assert_eq!(faction_set_title(0.5), "Carta da Facção: 1 em 2");
+    }
+
+    #[test]
+    fn only_a_faction_with_cards_shows_its_set() {
+        let option = |faction| FactionOption {
+            calendar: calendar(7, &BossHistory::default(), &WaveBalance::default()),
+            faction,
+            reward: FactionReward::Nothing,
+            seed: 1,
+            traits: WaveTraits::NONE,
+        };
+        let choice = EnemyChoice {
+            options: [Faction::Red, Faction::Black].map(option).to_vec(),
+            chosen: None,
+        };
+        let shown = offers(
+            &choice,
+            7,
+            &WaveBalance::default(),
+            &RoundBalance::default(),
+            (&FactionCards::default(), &FactionCardBalance::default()),
+        );
+        assert!(shown[0].set.is_some() && shown[1].set.is_none());
     }
 
     #[test]

@@ -14,6 +14,7 @@ use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::rounds::calendar::{BossHistory, CalendarRound, calendar};
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::traits::{
     PermanentTraits, TraitBalance, WaveTraits, draw_traits, fixed_wave_traits,
 };
@@ -317,6 +318,7 @@ pub fn deliver_reward(
     balance: Res<Balance>,
     round: Res<RoundState>,
     cards: Res<PlayerCards>,
+    dawn: Res<SecondDawn>,
     mut choice: ResMut<EnemyChoice>,
     mut board: ResMut<Board>,
     mut decrees: ResMut<Decrees>,
@@ -347,6 +349,7 @@ pub fn deliver_reward(
                 collection: &cards.collection,
                 decrees: &decrees,
                 castle_wounded: limits.castle_wounded,
+                dawn: *dawn,
             };
             let pool = dealable_cards(&kingdom);
             let dealt: Vec<Card> = hand.cards().collect();

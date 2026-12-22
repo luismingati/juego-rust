@@ -2,10 +2,14 @@ use bevy::prelude::*;
 
 use crate::board::{Board, Construction, ConstructionKind};
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::CardId;
+use crate::cards::faction::FactionCards;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
 use crate::rounds::battle_report::{BattleReport, Hit};
+use crate::rounds::enemy_choice::{EnemyChoice, FactionReward, offer_factions};
+use crate::rounds::traits::{WaveTrait, WaveTraits};
 use crate::rounds::{RoundState, RunPhase};
 use crate::units::combat::Health;
 
@@ -22,16 +26,23 @@ impl Plugin for SpoilsDemoPlugin {
         else {
             return;
         };
-        app.insert_resource(demo).add_systems(Update, run_demo);
+        app.insert_resource(demo)
+            .add_systems(Update, run_demo)
+            .add_systems(
+                OnEnter(RunPhase::Spoils),
+                stage_offers.after(offer_factions),
+            );
     }
 }
 
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
-struct SpoilsDemo {
+pub struct SpoilsDemo {
     round_won: u32,
     seed: u64,
     full_board: bool,
     open: bool,
+    offered: &'static [CardId],
+    wide: bool,
 }
 
 const DEMO: SpoilsDemo = SpoilsDemo {
@@ -39,6 +50,8 @@ const DEMO: SpoilsDemo = SpoilsDemo {
     seed: 1,
     full_board: false,
     open: false,
+    offered: &[],
+    wide: false,
 };
 
 fn demo(name: &str) -> Option<SpoilsDemo> {
@@ -51,6 +64,15 @@ fn demo(name: &str) -> Option<SpoilsDemo> {
         "spoils-drawer" => Some(SpoilsDemo {
             full_board: true,
             open: true,
+            ..DEMO
+        }),
+        "faction-cards" => Some(SpoilsDemo {
+            offered: &[CardId::Militia],
+            ..DEMO
+        }),
+        "wide-spoils" => Some(SpoilsDemo {
+            round_won: 26,
+            wide: true,
             ..DEMO
         }),
         "traits" => Some(SpoilsDemo {
@@ -111,6 +133,25 @@ fn run_demo(
         }
     }
     next.set(RunPhase::Spoils);
+}
+
+const LONG_TRAITS: [WaveTrait; 3] = [WaveTrait::Armored, WaveTrait::Vengeful, WaveTrait::Swift];
+
+pub fn stage_offers(
+    demo: Res<SpoilsDemo>,
+    mut choice: ResMut<EnemyChoice>,
+    mut faction_cards: ResMut<FactionCards>,
+) {
+    *faction_cards = FactionCards::having_offered(demo.offered);
+    if !demo.wide {
+        return;
+    }
+    for option in &mut choice.options {
+        option.traits = LONG_TRAITS
+            .into_iter()
+            .fold(option.traits, WaveTraits::with);
+        option.reward = FactionReward::RareCard;
+    }
 }
 
 fn fill_board(board: &mut Board, report: &mut BattleReport) {
