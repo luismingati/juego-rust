@@ -472,11 +472,11 @@ mod tests {
 
     #[test]
     fn a_demolition_does_not_pay_for_the_level_of_the_ark() {
-        let mut sim = with_ark_of(1, kingdom_of(&[(ConstructionKind::Market, 1)]));
+        let mut sim = with_ark_of(1, kingdom_of(&[(ConstructionKind::Market, 4)]));
         let lot = gifts(&sim)[0];
         sim.world_mut().resource_mut::<Board>().pay(lot, 40);
         send(&mut sim, ConfirmArk);
-        assert_eq!(levels(&sim), [2]);
+        assert_eq!(levels(&sim), [5]);
         let before = sim.resource::<Treasury>().gold;
         send(&mut sim, Demolish { lot });
         assert!(levels(&sim).is_empty());
