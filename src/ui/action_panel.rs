@@ -40,6 +40,7 @@ pub enum OpenPanel {
     Closed,
     Construction(Lot),
     Works,
+    Plans,
 }
 
 impl OpenPanel {
@@ -50,7 +51,7 @@ impl OpenPanel {
     pub fn construction(self) -> Option<Lot> {
         match self {
             Self::Construction(lot) => Some(lot),
-            Self::Closed | Self::Works => None,
+            Self::Closed | Self::Works | Self::Plans => None,
         }
     }
 }
@@ -398,7 +399,11 @@ mod tests {
 
     #[test]
     fn cancelling_closes_whichever_panel_is_open_and_uses_up_the_input() {
-        for panel in [OpenPanel::Works, OpenPanel::Construction(Lot::new(0, 0))] {
+        for panel in [
+            OpenPanel::Works,
+            OpenPanel::Plans,
+            OpenPanel::Construction(Lot::new(0, 0)),
+        ] {
             let mut app = App::new();
             app.insert_resource(panel)
                 .init_resource::<ButtonInput<MouseButton>>()

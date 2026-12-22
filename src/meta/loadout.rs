@@ -51,7 +51,10 @@ mod tests {
         sim.step();
         assert_eq!(sim.resource::<RunLoadout>(), RunLoadout::default());
         sim.begin_run();
-        assert_eq!(sim.resource::<Board>(), Board::starting());
+        assert_eq!(
+            sim.resource::<Board>().without_terrains(),
+            Board::starting()
+        );
         let balance = sim.resource::<Balance>();
         assert_eq!(sim.resource::<Treasury>().gold, balance.starting_gold);
     }

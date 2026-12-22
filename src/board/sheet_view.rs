@@ -119,6 +119,10 @@ impl SheetGate<'_> {
     }
 }
 
+pub fn has_sheet(board: &Board, lot: Lot) -> bool {
+    board.content(lot).is_some() || board.terrain(lot).is_some()
+}
+
 fn track_sheet_hover(
     time: Res<Time<Real>>,
     gate: SheetGate,
@@ -128,7 +132,7 @@ fn track_sheet_hover(
 ) {
     let lot = cursor
         .lot(&board)
-        .filter(|lot| gate.open() && board.content(*lot).is_some());
+        .filter(|lot| gate.open() && has_sheet(&board, *lot));
     let wanted = hover_step(*hover, lot, time.elapsed_secs());
     if *hover != wanted {
         *hover = wanted;
