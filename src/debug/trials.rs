@@ -44,6 +44,9 @@ pub fn prepare_trial_demo(app: &mut App) {
         Some("trial-scorched") => {
             app.insert_resource(facing(Trial::ScorchedEarth));
         }
+        Some("trial-lawless" | "trial-lawless-elite") => {
+            app.insert_resource(facing(Trial::Lawless));
+        }
         Some("trial-cards") => {
             app.insert_resource(facing(Trial::SingleHand));
         }
