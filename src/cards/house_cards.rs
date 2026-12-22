@@ -304,6 +304,7 @@ mod tests {
                 health.current = left;
             }
         }
+        sim.spawn_player(UnitKind::Warrior, IVec2::new(6, 6));
         sim.world_mut()
             .resource_mut::<NextState<RunPhase>>()
             .set(RunPhase::Battle);

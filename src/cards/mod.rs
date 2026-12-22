@@ -874,7 +874,7 @@ mod tests {
         let count = |t| {
             catalog()
                 .iter()
-                .filter(|d| d.faction.is_none() && d.card_type() == t)
+                .filter(|d| d.faction.is_none() && d.house.is_none() && d.card_type() == t)
                 .count()
         };
         assert_eq!(count(CardType::Construction), 17);

@@ -725,8 +725,8 @@ mod tests {
             equipped_relics: vec![RelicId::RoyalSeal, RelicId::Mill],
             ..Profile::default()
         };
-        sim.world_mut().insert_resource(profile.clone());
-        sim.step();
+        sim.world_mut().resource_mut::<RunLoadout>().relics = profile.equipped_relics.clone();
+        sim.world_mut().insert_resource(profile);
         sim.world_mut()
             .write_message(ChooseTrial(Some(Trial::Lawless)));
         sim.step();
