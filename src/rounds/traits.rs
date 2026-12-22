@@ -12,6 +12,7 @@ use crate::units::burning::Burning;
 use crate::units::combat::{Health, despawn_dead};
 use crate::units::damage_guard::ArrowGuard;
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
+use crate::units::shield::Shield;
 use crate::units::troops::TroopHealing;
 use crate::world::map::TILE;
 
@@ -270,16 +271,6 @@ pub fn trait_guard(traits: WaveTraits, balance: &TraitBalance) -> Option<ArrowGu
         .then_some(ArrowGuard(balance.armored_reduction))
 }
 
-pub fn trait_regenerated(health: Health, per_sec: f32, dt: f32) -> Health {
-    if health.is_dead() {
-        return health;
-    }
-    Health {
-        current: (health.current + health.max * per_sec * dt).min(health.max),
-        max: health.max,
-    }
-}
-
 pub fn vengeful_blast(at: Vec2, balance: &TraitBalance) -> DeathTrigger {
     DeathTrigger::Explosion {
         at,
@@ -348,16 +339,15 @@ fn regenerate_bearers(
     time: Res<Time>,
     balance: Res<Balance>,
     healing: Res<TroopHealing>,
-    mut bearers: Query<(&WaveTraits, &mut Health)>,
+    mut bearers: Query<(&WaveTraits, &mut Health, &mut Shield)>,
 ) {
-    if healing.halted {
-        return;
-    }
+    let healing = healing.of(Team::Enemy);
     let per_sec = balance.traits.regenerating_per_sec;
     let dt = time.delta_secs();
-    for (traits, mut health) in &mut bearers {
-        if traits.has(WaveTrait::Regenerating) && health.is_wounded() && !health.is_dead() {
-            *health = trait_regenerated(*health, per_sec, dt);
+    for (traits, mut health, mut shield) in &mut bearers {
+        if traits.has(WaveTrait::Regenerating) && healing.reaches(*health, *shield) {
+            let amount = health.max * per_sec * dt;
+            healing.mend(&mut health, &mut shield, amount);
         }
     }
 }

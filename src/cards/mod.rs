@@ -317,6 +317,10 @@ impl CardCollection {
         &self.powers
     }
 
+    pub fn has_power(&self, card: CardId) -> bool {
+        self.powers.iter().any(|power| power.card == card)
+    }
+
     pub fn set_bonus_uses(&mut self, bonus_uses: u32) {
         self.bonus_uses = bonus_uses;
     }

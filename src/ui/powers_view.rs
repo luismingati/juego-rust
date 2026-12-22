@@ -6,11 +6,11 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
-use crate::cards::CardId;
 use crate::cards::effects::PlayerCards;
 use crate::cards::powers::{
     PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, area_radius, in_area, needs_target,
 };
+use crate::cards::{CardCollection, CardId};
 use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
 use crate::rounds::embargo::{Embargo, TodaysEmbargo};
@@ -101,6 +101,7 @@ pub fn short_name(card: CardId) -> &'static str {
 
 pub const RECHARGE_LABEL: &str = "recarrega próx. dia";
 pub const SILENCE_LABEL: &str = "Silêncio: sem Poderes hoje";
+pub const FASTING_LABEL: &str = "Jejum: Cura divina sem efeito hoje";
 pub const PANEL_HINT: &str = "Teclas 1–4 · clique no mapa para o alvo";
 
 pub fn cover_label(power: Option<(CardId, u32)>, silenced: bool) -> Option<&'static str> {
@@ -111,9 +112,10 @@ pub fn cover_label(power: Option<(CardId, u32)>, silenced: bool) -> Option<&'sta
     }
 }
 
-pub fn panel_hint(embargo: Option<Embargo>) -> &'static str {
+pub fn panel_hint(embargo: Option<Embargo>, collection: &CardCollection) -> &'static str {
     match embargo {
         Some(Embargo::Silence) => SILENCE_LABEL,
+        Some(Embargo::Fasting) if collection.has_power(CardId::DivineHeal) => FASTING_LABEL,
         _ => PANEL_HINT,
     }
 }
@@ -526,7 +528,7 @@ fn cover_slots(
     for (cover, mut content) in &mut labels {
         set_text(&mut content, label(cover.0).unwrap_or_default());
     }
-    set_text(&mut hint, panel_hint(embargo.get()));
+    set_text(&mut hint, panel_hint(embargo.get(), &cards.collection));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -943,7 +945,20 @@ mod tests {
             Some(RECHARGE_LABEL)
         );
         assert_eq!(cover_label(None, true), None);
-        assert_eq!(panel_hint(Some(Embargo::Silence)), SILENCE_LABEL);
-        assert_eq!(panel_hint(None), PANEL_HINT);
+    }
+
+    #[test]
+    fn the_panel_explains_the_embargo_that_touches_the_powers() {
+        let with = |power| {
+            let mut collection = CardCollection::default();
+            collection.take_power(power, 4);
+            collection
+        };
+        let healer = with(CardId::DivineHeal);
+        assert_eq!(panel_hint(Some(Embargo::Silence), &healer), SILENCE_LABEL);
+        assert_eq!(panel_hint(Some(Embargo::Fasting), &healer), FASTING_LABEL);
+        let crier = with(CardId::WarCry);
+        assert_eq!(panel_hint(Some(Embargo::Fasting), &crier), PANEL_HINT);
+        assert_eq!(panel_hint(None, &healer), PANEL_HINT);
     }
 }

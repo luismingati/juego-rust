@@ -41,6 +41,7 @@ pub mod embargo;
 pub mod embargo_drill;
 pub mod enemy_choice;
 pub mod enemy_looks;
+pub mod fasting;
 pub mod permanent_traits_view;
 pub mod reign;
 pub mod reinforcements;
@@ -121,7 +122,7 @@ impl Plugin for RoundsPlugin {
             restart::RestartPlugin,
             battle_report::BattleReportPlugin,
             enemy_choice::EnemyChoicePlugin,
-            embargo::EmbargoPlugin,
+            (embargo::EmbargoPlugin, fasting::FastingPlugin),
             speed::SpeedPlugin,
             traits::TraitsPlugin,
             trait_choice::TraitChoicePlugin,

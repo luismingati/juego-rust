@@ -861,7 +861,7 @@ mod tests {
         use crate::rounds::embargo_drill::{
             impose, next_planning, planning_on, start_battle, win_battle,
         };
-        let mut sim = planning_on(4);
+        let mut sim = planning_on(3);
         for card in [CardId::Wildfire, CardId::WarCry] {
             pick(&mut sim, card);
         }

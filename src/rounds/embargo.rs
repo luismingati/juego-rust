@@ -10,6 +10,7 @@ use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::rounds::calendar::{BossHistory, calendar};
 use crate::rounds::enemy_choice::deliver_reward;
+use crate::rounds::fasting::can_heal;
 use crate::rounds::waves::{WaveBalance, WaveKind};
 use crate::rounds::{RoundState, RunPhase};
 
@@ -59,11 +60,12 @@ impl Embargo {
         Self::ClosedGates,
     ];
 
-    pub const ENABLED: [Self; 5] = [
+    pub const ENABLED: [Self; 6] = [
         Self::ClosedFlank,
         Self::Silence,
         Self::OneOfEach,
         Self::MuteTowers,
+        Self::Fasting,
         Self::ClosedGates,
     ];
 
@@ -109,7 +111,7 @@ impl Embargo {
             Self::Silence => !kingdom.collection.powers().is_empty(),
             Self::ClosedGates => true,
             Self::OneOfEach => has_duplicates(kingdom.board),
-            Self::Fasting => false,
+            Self::Fasting => can_heal(kingdom),
         }
     }
 }

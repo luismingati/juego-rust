@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     fn a_closed_flank_lasts_one_day_and_moving_out_of_it_in_time_works() {
-        let mut sim = planning_on(4);
+        let mut sim = planning_on(3);
         let monks = Lot::new(2, 1);
         *sim.world_mut().resource_mut::<Board>() = board_with(&[
             (WEST, ConstructionKind::Barracks),
@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn mute_towers_do_not_shoot_that_day_and_shoot_the_next() {
-        let mut sim = planning_on(4);
+        let mut sim = planning_on(3);
         far_reaching(&mut sim);
         *sim.world_mut().resource_mut::<Board>() = board_with(&[
             (WEST, ConstructionKind::Tower),
@@ -320,7 +320,7 @@ mod tests {
         const NEWER_TOWER: Lot = Lot::new(1, 2);
         const OLDER_TOWER: Lot = Lot::new(0, 2);
         let day = |embargo: Option<Embargo>| {
-            let mut sim = planning_on(4);
+            let mut sim = planning_on(3);
             far_reaching(&mut sim);
             let mut board = board_with(&[
                 (EAST, ConstructionKind::Barracks),
@@ -359,7 +359,7 @@ mod tests {
 
     #[test]
     fn who_comes_back_to_life_comes_back_with_the_same_half() {
-        let mut sim = planning_on(4);
+        let mut sim = planning_on(3);
         let mut board = board_with(&[
             (WEST, ConstructionKind::Barracks),
             (EAST, ConstructionKind::Barracks),
