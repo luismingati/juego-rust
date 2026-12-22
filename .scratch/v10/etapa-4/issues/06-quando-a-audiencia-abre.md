@@ -19,9 +19,8 @@
 - [x] Num Reinado longo, depois de todos os visitantes, a lista recomeça, e a Vidente fica fora dela
 - [x] Cenários no `Sim`: revanche no dia 18 adia a Audiência; duas vencidas abrem uma; no dia 16, com recompensa do Chefe, não abre
 - [x] Testes puros cobrem a queda do Chefe nas rodadas 15, 17, 18 e 19 e um Chefe que sobrevive até a 24
-- [ ] GDD: os dias da Audiência vão para a seção definitiva, com o calendário
+- [x] GDD: os dias da Audiência vão para a seção definitiva, com o calendário
 
 ## Notas
 
 - Uma Audiência vencida em dia ocupado fica guardada como "esperando" e abre no primeiro dia livre. A conta usa a posição no calendário.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

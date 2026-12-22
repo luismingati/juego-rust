@@ -635,6 +635,30 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "O Aquecimento da Torre não se perde ao trocar de alvo",
     ),
     legendary(
+        CardId::Renegades,
+        Fusion::Renegades,
+        "Renegados",
+        "Todo inimigo morto pelos guerreiros deste Quartel volta lutando do seu lado",
+    ),
+    legendary(
+        CardId::WildsTower,
+        Fusion::WildsTower,
+        "Torre do ermo",
+        "O dano da Torre é multiplicado por 1,15 para cada Lote vazio do Tabuleiro inteiro",
+    ),
+    legendary(
+        CardId::BoneEngine,
+        Fusion::BoneEngine,
+        "Engenho de ossos",
+        "O dano que a Moenda acumula vale também para as tropas na Cruz",
+    ),
+    legendary(
+        CardId::RuinForge,
+        Fusion::RuinForge,
+        "Forja das ruínas",
+        "Cada Demolição da run soma +10% a um multiplicador de dano na Cruz da Forja",
+    ),
+    legendary(
         CardId::BrothersInArms,
         Fusion::BrothersInArms,
         "Irmandade de armas",

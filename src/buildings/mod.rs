@@ -14,6 +14,7 @@ use crate::world::map::{CASTLE_TILE, Footprint, footprint_for};
 use crate::world::sprites::YSort;
 
 pub mod destruction;
+pub mod seal_house;
 pub mod tower;
 pub mod works;
 pub mod works_panel;

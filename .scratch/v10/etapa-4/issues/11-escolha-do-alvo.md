@@ -20,10 +20,9 @@
 - [x] Elas somam junto do Alojamento, antes de a Cidadela dobrar, dentro do limite de tropas em campo, e a Ficha as mostra com a origem
 - [x] Cenários no `Sim`: aceitar, voltar e recusar sem efeito; aceitar com alvo e ver o Esquadrão maior e a Onda maior; mover a construção e manter as tropas; no dia seguinte a Onda vem com o orçamento normal
 - [x] Demo `audience-target`, com a escolha do alvo no Tabuleiro, entra na lista do `CLAUDE.md`
-- [ ] GDD: os passos da Audiência e a oferta do Desertor vão para a seção definitiva
+- [x] GDD: os passos da Audiência e a oferta do Desertor vão para a seção definitiva
 
 ## Notas
 
 - Os alvos de construção, Melhoria e Selo entram com os tickets 15 e 16, que são os que usam.
 - As 2 tropas ficam em `Construction.sworn_troops` e somam antes de a Cidadela dobrar.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

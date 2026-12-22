@@ -107,6 +107,48 @@ Rodada = Planejamento → Batalha → Espólio
 - **O que trava**: até a Arca, nada mais pode ser feito no Planejamento antes da resposta. Aprimoramento, Especialização e Doutrina só travam o "Batalhar".
 - **Duração**: a run até a Vitória fica em 15–25 min. Cada etapa da v10 pede uma run cronometrada por uma pessoa. Se passar de 25 min, a primeira a sair é a Audiência do dia 13.
 
+### Audiência
+
+Um visitante oferece dois Pactos, cada um com um ganho e um custo, e o jogador aceita um ou recusa.
+
+- Abre no começo do Planejamento das rodadas 3, 8 e 13 e, no Reinado, a cada 5 rodadas a partir da 18. O Segundo amanhecer empurra só as que ainda não abriram.
+- Não abre em dia de revanche nem no dia da recompensa de um Chefe: espera o primeiro dia livre. Se outra vencer enquanto isso, as duas viram uma só. Assim, nunca cai em dia de Chefe.
+- Um visitante, sorteado entre 10, oferece 2 Pactos. O jogador aceita um ou recusa; recusar não custa nada.
+- O mesmo visitante não volta na mesma run. Se todos já tiverem vindo, num Reinado longo, a lista recomeça sem a Vidente.
+- A Vidente só pode vir na primeira Audiência, com 1 chance em 3. Os outros podem vir em qualquer uma.
+- Um Pacto que não pode ser cumprido não é oferecido (por exemplo, Traço permanente com 3 já escolhidos), e o visitante aparece só com o outro. Se nenhum dos dois couber, ele não é sorteado e continua disponível.
+- A tela mostra o ganho e o custo de cada Pacto. "Ver o reino" a guarda para olhar o Tabuleiro e a Onda, sem jogar nada, e "Voltar à Audiência" a traz de volta.
+- O Pacto sem alvo vale no clique. O que pede alvo mostra os passos no Tabuleiro ou em cartas, um de cada vez, e só vale depois de "Confirmar"; "Voltar" desfaz um passo e mostra a mesma oferta.
+- O que o Pacto muda por um tempo ou para sempre fica numa lista na tela, com o visitante, o efeito e o prazo.
+- "Próxima Onda" e "próxima Batalha" são as do próprio dia, já escolhidas. "Próxima Mão" é a do Planejamento seguinte.
+- Uma Onda continua com no máximo 5 Traços. Um Pacto que soma Traço só é oferecido se houver Traço para somar.
+
+| Visitante | Pacto 1 | Pacto 2 |
+|---|---|---|
+| A Bruxa | Uma Melhoria sem Selo, à escolha, ganha o Selo Gêmea; o castelo perde 20% da vida máxima | Decreto aleatório grátis; a próxima Onda ganha 1 Traço |
+| O Mercador | Paga 60 de ouro; a próxima Mão traz 2 Raras | Recebe 80 de ouro; trocar a Mão custa o dobro por 3 rodadas |
+| O Agiota | Recebe 150 de ouro; sem Juros por 3 rodadas | Entrega todo o ouro; +10 no teto de Juros, para sempre |
+| O Mestre de obras | Uma construção à escolha sobe 2 níveis; outra, sorteada, é demolida sem devolução | "Expandir território" grátis; a próxima Obra custa o dobro |
+| O Desertor | +2 tropas num Esquadrão à escolha, para sempre; a próxima Onda vem com +30% de orçamento | Poder aleatório grátis; todos os Poderes têm 1 uso a menos na próxima Batalha |
+| A Abadessa | Cura o castelo inteiro; os monges não curam na próxima Batalha | Égide grátis; a próxima Onda é Profana |
+| O Ferreiro | Paga 150 de ouro; uma construção sem Selo ganha Dourada, Gêmea ou Fincada, à escolha | Tropas com +10% de dano e −10% de vida, para sempre |
+| O Arauto | A próxima Onda ganha 2 Traços e paga ouro em triplo | Escolhe um Traço permanente agora e ganha 1 Decreto entre 3 |
+| A Vidente | Marca 2 Lotes; no dia 10, a construção que estiver em cada um sobe 1 nível | Marca 1 Lote; no dia 10, a construção que estiver nele tem o dobro de tropas, para sempre |
+| O Embaixador | Paz: uma Facção à escolha não aparece mais, nem as cartas do conjunto dela | Guerra: uma Facção à escolha vem sempre com 1 Traço a mais, e vencê-la sempre dá uma carta do conjunto dela |
+
+- **Vidente**: ela sorteia os Lotes e os mostra antes de o jogador aceitar. A marca age no começo do Planejamento do dia 10, antes da elite, e se perde se o Lote estiver vazio ou com Melhoria.
+  - O nível a mais vale de graça também acima do 3 e abre as escolhas daquele nível.
+  - O dobro de tropas fica na construção, mesmo que ela mude de Lote, dentro do teto de tropas vivas. Não faz nada numa construção sem tropas.
+- **Bruxa**: o Selo Gêmea pede uma Melhoria sem Selo e um castelo com mais de 20% da vida máxima, então o Pacto nunca o derruba.
+- **Embaixador**: com a Paz, o Espólio passa a ter duas opções, a sem Traço e a de mais Traços. As cartas daquela Facção que o jogador já tem continuam valendo. Na Guerra, o Traço a mais conta para o prêmio, e três valem como dois; ele nunca repete um Traço permanente nem o de outra opção, e, sem Traço livre, não entra naquele dia. A carta fica garantida mesmo assim. A Guerra vale do próximo Espólio em diante; Vazamento continua sem dar carta. Uma Facção em Guerra não pode entrar em Paz, nem o contrário.
+- **Mestre de obras**: a construção sorteada para demolir aparece antes de o jogador aceitar, e ele escolhe outra para subir. O sorteio pula a Fincada e pode cair numa Lendária. Conta como Demolição para as cartas que reagem a ela. Pede pelo menos duas construções, e uma delas precisa poder ganhar os 2 níveis inteiros.
+- **Ferreiro**: a Fincada só é oferecida para uma construção abaixo do nível 3, e sobe o nível na hora.
+- **Mercador**: as 2 Raras seguem a regra da Rara garantida e somem na troca de Mão. A carta de Facção ocupa o lugar dela antes e não é substituída.
+- **Agiota**: entregar todo o ouro pede pelo menos 50 guardados e não é oferecido com o Tesouro do Rei.
+- **Abadessa**: curar o castelo só é oferecido com ele ferido. Os monges sem cura também deixam sem efeito a Relíquia caída, o Ofertório e o Relicário daquela Batalha.
+- **Arauto**: os 2 Traços da Onda nunca incluem Miserável.
+- **Bot de balanceamento**: a política aleatória sorteia entre os dois Pactos e a recusa, e também o alvo; a gulosa e a poupadora recusam. O relatório mostra, por Pacto, quantas vezes foi oferecido e aceito e a vitória das runs que o aceitaram. Com um Pacto forçado, o visitante dele vem na primeira Audiência em que ele cabe, a política o aceita, e a comparação diz em quantas runs ele aconteceu.
+
 ## 3. Tabuleiro
 
 - O Tabuleiro é uma grade de Lotes à direita do castelo. Começa 3×3 e cresce com a carta "Expandir território", até 5×5.
@@ -188,7 +230,21 @@ Melhorias permanentes na run, compradas direto com ouro desde a rodada 1. No Pla
 
 Os preços que crescem são compostos e arredondados para múltiplos de 5.
 
-- O Torreão usa o alcance e a cadência da Torre, medidos do centro do castelo, e a mesma prioridade de alvos. Só atira depois do Grito e não recebe Melhorias. A Blindada reduz o dano dele como o de uma Torre.
+**Obras de segundo grau**: quatro Obras que só abrem no Reinado, cada uma para quem já comprou ao menos uma vez a Obra correspondente, que continua à venda. Nenhuma tem limite de compras.
+
+| Obra | Abre com | Efeito por compra | Preço |
+|---|---|---|---|
+| Ameias | Muralhas reforçadas | Vida das tropas ×1,1 | 400, ×1,4 a cada compra |
+| Armaria | Torreão | Dano das tropas, das Torres e do Torreão ×1,1 | 400, ×1,4 a cada compra |
+| Casa dos selos | Segunda Reserva | Uma carta da Reserva ganha o Selo Dourada, Gêmea ou Fincada, à escolha | 500, ×1,4 a cada compra |
+| Chancelaria | Corte ampliada | 1 Decreto entre 3, na hora; uma vez por dia | 600, ×1,5 a cada compra |
+
+- No painel, cada uma fica ao lado da que a abre. Antes da Vitória aparece apagada, com "Abre no Reinado"; depois, sem a Obra que a abre, com "Abre com" e o nome dela.
+- **Ameias e Armaria**: entram na camada dos multiplicadores, junto do Arsenal, sem teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)). Não valem para os convertidos, como as Melhorias.
+- **Casa dos selos**: a tela mostra cada par de carta e Selo, com a regra e o preço novo da carta. Só oferece os Selos que cabem na carta, e o novo substitui o que ela tem. O ouro só sai na escolha; cancelar não cobra. Sem carta que aceite Selo, o botão fica apagado com o motivo.
+- **Chancelaria**: os Decretos são os do sorteio normal, sem os de Facção.
+- "A próxima Obra custa o dobro", do Mestre de obras, vale também para estas.
+- O Torreão usa o alcance e a cadência da Torre, medidos do centro do castelo, e a mesma prioridade de alvos. Só atira depois do Grito e não recebe Melhorias, só a Armaria. A Blindada reduz o dano dele como o de uma Torre.
 - Os abates do Torreão são do Castelo. Golpe de misericórdia encadeia a partir deles; efeitos por construção, como Sede de sangue e Troféus, não valem.
 
 ## 4. Construções e níveis
@@ -447,9 +503,11 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Uma construção como Ingrediente pede nível 3 ou mais e, se tiver Especialização, qualquer uma delas.
 - Um Poder é Ingrediente enquanto ocupa um espaço de Poder. Depois da Fusão ele continua no espaço, com os mesmos usos. Se o Poder for descartado com a Lendária já na Mão, ela continua na Mão e pode ser jogada; nas Mãos seguintes ela só volta se o Poder voltar a um espaço.
 - Uma Doutrina é Ingrediente quando alguma construção do Tabuleiro a escolheu, em qualquer nível a partir do 5. A Lendária transforma essa construção, que mantém Nível, Especialização, Doutrina e Ápice. A dica da Fusão aparece na opção da Doutrina, na tela de escolha.
+- Cartas de Facção, cartas de Demolição e uma Planta formada podem ser Ingredientes. Selo, Terreno e Traçado régio, não. Se a Planta se desfizer com a Lendária na Mão, a carta fica apagada até ela voltar.
 - Cada Lendária sai no máximo uma vez por run.
 - Cada Lote aceita uma só transformação Lendária. O Ingrediente transformado continua contando pelo seu tipo original em outras Fusões.
-- As receitas são secretas. Na primeira vez, quando falta só um Ingrediente, a carta dele aparece na Mão com um leve brilho roxo, sem texto. Depois de descoberta, a Fusão fica no Perfil e as cartas de Ingrediente passam a mostrar a dica. Vale também para a carta de Poder na Mão.
+- As receitas são secretas. Na primeira vez, quando falta só um Ingrediente, a carta dele aparece na Mão com um leve brilho roxo, sem texto. Depois de descoberta, a Fusão fica no Perfil e as cartas de Ingrediente passam a mostrar a dica. Vale também para a carta de Poder na Mão e para a carta de Facção, na Mão e no conjunto mostrado no Espólio.
+- Quando só falta a Fileira, o contorno dela fica roxo na prévia, antes de confirmar a jogada.
 
 | Lendária | Ingredientes | Efeito |
 |---|---|---|
@@ -465,6 +523,17 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Tambores de guerra (Melhoria) | Estandarte + Grito de guerra | As tropas da Linha lutam a Batalha inteira sob o Grito de guerra |
 | Inferno (Construção) | Arquearia com Fornalha + Incêndio | A marca de em chamas não apaga, e cada flecha a mais no mesmo inimigo aumenta em 10% o dano que ele recebe, sem teto |
 | Olho da tormenta (Construção) | Torre com Aquecimento + Sede de sangue | O acúmulo do Aquecimento não se perde ao trocar de alvo |
+| Renegados (Construção) | Quartel nv 3 + Vira-casaca | Todo inimigo morto pelos guerreiros deste Quartel volta lutando do seu lado |
+| Torre do ermo (Construção) | Torre nv 3 + Clareira | Dano ×1,15 para cada Lote vazio do Tabuleiro inteiro |
+| Engenho de ossos (Melhoria) | Moenda + Pacto de sangue | O dano que a Moenda acumula vale também para as tropas na Cruz |
+| Forja das ruínas (Melhoria) | Forja + Espólio das ruínas | Cada Demolição dá +10% a um multiplicador próprio de dano das construções na Cruz, Torres também |
+| Irmandade de armas (Construção) | Fileira formada + Vanguarda | As construções daquela Fileira lutam com o nível da maior delas |
+
+- **Renegados**: o convertido segue as regras da Vira-casaca, com as mesmas 50 vagas, e o efeito continua mesmo sem o Decreto. Só o golpe direto de um guerreiro converte: explosão, fogo e Golpe de misericórdia não. O que o convertido mata não converte ninguém pelos Renegados, mas conta para o Esquadrão e pode ser a conversão da Vira-casaca. O mesmo inimigo nunca volta duas vezes.
+- **Torre do ermo**: conta os Lotes sem nada, sem a borda, e muda na hora ao jogar, demolir ou expandir. É um multiplicador só da própria Torre, sem teto, ao lado do bônus somado da Clareira.
+- **Engenho de ossos**: mantém o acumulado de antes da Fusão. O sacrifício no Grito segue igual, e o ganho vale para as tropas já naquela Batalha. Entra na camada somada, então a Grande obra e o Espelho valem para os dois.
+- **Forja das ruínas**: os 10% se somam: dez Demolições dão ×2, e cem dão ×11. Contam as Demolições da run toda, inclusive as de antes da Fusão, menos a do que foi jogado no mesmo dia. Mantém o bônus da Forja, o único que a Grande obra amplia. Sem teto, como a Torre do ermo (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
+- **Irmandade de armas**: transforma uma construção da Fileira, à escolha. O nível emprestado dá só tropas e atributos, como na Guarnição, e vale enquanto a Fileira existir.
 
 - **Lanças do horizonte**: o golpe continua saindo do alcance normal do lanceiro; o que muda é até onde ele fere. Com as Lanças longas, nenhum inimigo leva o mesmo golpe duas vezes.
 - **Bastilha**: cada disparo solta uma flecha por inimigo ao alcance, com o dano, a cadência e a Especialização da Torre.
@@ -519,7 +588,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 
 - Vermelha, Amarela e Roxa têm cada uma um conjunto próprio de cartas, que nunca sai no sorteio normal da Mão. A Facção Preta não tem conjunto: elites, Chefes e revanches não dão carta de Facção.
 - Eliminar uma Onda escolhida no Espólio pode trazer uma carta do conjunto daquela Facção na Mão do Planejamento seguinte. A Exaustão que derruba os dois lados conta; Vazamento não. O dia 1, de Onda fixa, não dá carta.
-- A chance vem dos Traços da opção escolhida, sem contar os permanentes: 1 em 4 sem Traço, 1 em 2 com um e certeza com dois.
+- A chance vem dos Traços da opção escolhida, sem contar os permanentes: 1 em 4 sem Traço, 1 em 2 com um e certeza com dois. Na Guerra do Embaixador, é sempre certeza.
 - A carta tem a mesma chance de Selo das outras e substitui uma carta da Mão, sem dar carta a mais. Nunca ocupa o lugar da Lendária nem o da Rara garantida. Some se o jogador trocar a Mão e pode ser guardada na Reserva.
 - O sorteio é entre as cartas úteis do conjunto, sem olhar a Raridade, com o peso dobrado de Arquétipo. O contador de azar não muda. A Raridade vale para o preço e o brilho. Sem carta útil, a Mão vem normal.
 - Uma carta já oferecida só volta depois que todas as úteis do conjunto tiverem saído. Então o ciclo recomeça, também no Reinado. O registro zera na run nova.
@@ -684,7 +753,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - em cima, à esquerda: Selo, com o efeito: "+5" na Dourada, "×2" na Gêmea, "−5" na Arrendada, um cadeado na Fincada e os dias que faltam na Efêmera;
   - em cima, à direita: Terreno;
   - embaixo, à esquerda, acima da fita: uma marca de cor por Planta; o contorno dela aparece ao formar e ao passar o mouse ou tocar;
-  - à direita, acima da fita: marca dos Alicerces;
+  - à direita, acima da fita: marca dos Alicerces e, em cima dela, a da Vidente, com "+1" ou "×2"; a Ficha do Lote, mesmo vazio, diz a promessa e o dia;
   - embaixo, no centro: nível, com o nome quando é Lendária;
   - o ícone da Melhoria copiada pelo Espelho não ocupa nenhum desses lugares;
   - na Batalha, Selo, Planta e marcas somem, e ficam a construção, o nível e o Terreno;
@@ -694,6 +763,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - A escolha do inimigo ocupa a tela, com uma carta grande por Facção. Cada uma mostra, de cima para baixo: composição, Traços com a regra escrita, prêmio, chance da carta de Facção e o conjunto com o efeito de cada carta.
   - As cartas do conjunto que já saíram ficam apagadas, com "já saiu", até o ciclo recomeçar.
   - O resultado do dia vira uma barra no topo, com o ouro total, as maiores fontes e a melhor construção. "Ver tudo" abre uma gaveta com o ouro por fonte e o relatório de todas as construções.
+  - A opção em Guerra leva uma faixa "Guerra: +1 Traço". Com a Paz são duas cartas, centralizadas.
   - Um clique na carta escolhe e segue.
   - No dia de inimigo fixo há uma carta só, com "Continuar": o Embargo do dia ocupa o lugar do Traço, com a regra escrita, os Traços permanentes vêm nas linhas seguintes, e o Decreto e a Arca aparecem como prêmio.
 - **Arca**: abre com brilho dourado e a festa da Lendária, em velocidade normal mesmo com o jogo acelerado. O baú se abre, as construções aparecem uma a uma e os Lotes delas se acendem no Tabuleiro. Um toque pula a animação; depois dela, um toque na construção recusa ou aceita o nível, antes de confirmar.
@@ -726,7 +796,7 @@ Conselho → Run → Tributo → Conselho
 - **Perfil**: salvo em disco; guarda Relíquias conquistadas, Casas liberadas, Fusões descobertas, maior Brasão vencido, recorde (maior dia alcançado), Façanhas e contadores de marcos.
 - **Conselho**: antes de cada run, o jogador escolhe a Casa, o Brasão (até o maior liberado) e as Relíquias que cabem nos Espaços. A tela tem duas abas, Reino e Crônicas, e "Começar" fica visível nas duas. O Conselho abre sempre na aba Reino: a aba escolhida não é guardada no Perfil.
 - **Crônicas**: a segunda aba do Conselho. Mostra as Façanhas e o Códice.
-- **Códice**: um espaço para cada Fusão do jogo, na ordem do catálogo, com a contagem de descobertas sobre o total. A Fusão descoberta mostra a carta, os Ingredientes e o efeito. A não descoberta mostra uma silhueta com "?", sem nome, Ingrediente nem pista. O Códice só lê o catálogo de Fusões e o Perfil; as Fusões descobertas antes de ele existir já aparecem.
+- **Códice**: um espaço para cada Fusão do jogo, na ordem do catálogo, em 6 colunas, com a contagem de descobertas sobre o total. A Fusão descoberta mostra a carta e os Ingredientes, e o efeito aparece ao passar o mouse. A não descoberta mostra uma silhueta com "?", sem nome, Ingrediente nem pista. O Códice só lê o catálogo de Fusões e o Perfil; as Fusões descobertas antes de ele existir já aparecem.
 - **Façanhas**: três recordes de feito, numa tabela só para qualquer Brasão. A tela final mostra os valores da run e destaca os que superaram o Perfil; eles são gravados junto com o recorde de dia, no fim de verdade da run, então fechar o jogo no meio do Reinado perde as duas coisas.
   - **Maior golpe**: o dano de um único acerto de tropa, Torre, Torreão ou Poder num inimigo, depois das reduções e do Escudo e sem cortar pela vida que restava. Reações (explosões, Golpe de misericórdia, Brasas) e a Exaustão não contam.
   - **Maior cadeia**: quantos abates as reações de um mesmo gatilho causaram, mesmo espalhados por vários quadros. O gatilho é um abate, a morte de uma tropa com Morte explosiva ou um Escudo quebrado com Retribuição, e ele próprio não entra na conta. A morte de uma tropa abre sempre uma cadeia nova. A reação descartada pelo teto de pendentes só encerra a cadeia.
@@ -769,96 +839,14 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Reino pequeno:** "Expandir território" não sai em lugar nenhum. Sem expansão, não há Terrenos. Não é oferecido com as Terras Férteis equipadas.
 - **Liberação:** os cinco primeiros já vêm liberados. Segunda vida abre na 1ª Vitória, Reino pequeno ao chegar ao dia 20 e Tempestade ao vencer no Brasão I, inclusive para quem já passou por isso no Perfil.
 
-### Audiência
-
-- Abre no começo do Planejamento das rodadas 3, 8 e 13 e, no Reinado, a cada 5 rodadas a partir da 18. A ordem na fila está em "Calendário da run".
-- Não abre em dia de revanche nem no dia da recompensa de um Chefe: espera o primeiro dia livre. Se outra vencer enquanto isso, as duas viram uma só. Assim, nunca cai em dia de Chefe.
-- Um visitante, sorteado entre 10, oferece 2 Pactos. O jogador aceita um ou recusa; recusar não custa nada.
-- O mesmo visitante não volta na mesma run. Se todos já tiverem vindo, num Reinado longo, a lista recomeça sem a Vidente.
-- A Vidente só pode vir na primeira Audiência, com 1 chance em 3. Os outros podem vir em qualquer uma.
-- Um Pacto que não pode ser cumprido não é oferecido (por exemplo, Traço permanente com 3 já escolhidos), e o visitante aparece só com o outro. Se nenhum dos dois couber, ele não é sorteado e continua disponível.
-- "Próxima Onda" e "próxima Batalha" são as do próprio dia, já escolhidas. "Próxima Mão" é a do Planejamento seguinte.
-- Uma Onda continua com no máximo 5 Traços. Um Pacto que soma Traço só é oferecido se houver Traço para somar.
-
-| Visitante | Pacto 1 | Pacto 2 |
-|---|---|---|
-| A Bruxa | Uma Melhoria sem Selo, à escolha, ganha o Selo Gêmea; o castelo perde 20% da vida máxima | Decreto aleatório grátis; a próxima Onda ganha 1 Traço |
-| O Mercador | Paga 60 de ouro; a próxima Mão traz 2 Raras | Recebe 80 de ouro; trocar a Mão custa o dobro por 3 rodadas |
-| O Agiota | Recebe 150 de ouro; sem Juros por 3 rodadas | Entrega todo o ouro; +10 no teto de Juros, para sempre |
-| O Mestre de obras | Uma construção à escolha sobe 2 níveis; outra, sorteada, é demolida sem devolução | "Expandir território" grátis; a próxima Obra custa o dobro |
-| O Desertor | +2 tropas num Esquadrão à escolha, para sempre; a próxima Onda vem com +30% de orçamento | Poder aleatório grátis; todos os Poderes têm 1 uso a menos na próxima Batalha |
-| A Abadessa | Cura o castelo inteiro; os monges não curam na próxima Batalha | Égide grátis; a próxima Onda é Profana |
-| O Ferreiro | Paga 150 de ouro; uma construção sem Selo ganha Dourada, Gêmea ou Fincada, à escolha | Tropas com +10% de dano e −10% de vida, para sempre |
-| O Arauto | A próxima Onda ganha 2 Traços e paga ouro em triplo | Escolhe um Traço permanente agora e ganha 1 Decreto entre 3 |
-| A Vidente | Marca 2 Lotes; no dia 10, a construção que estiver em cada um sobe 1 nível | Marca 1 Lote; no dia 10, a construção que estiver nele tem o dobro de tropas, para sempre |
-| O Embaixador | Paz: uma Facção à escolha não aparece mais, nem as cartas do conjunto dela | Guerra: uma Facção à escolha vem sempre com 1 Traço a mais, e vencê-la sempre dá uma carta do conjunto dela |
-
-- **Vidente**: ela sorteia os Lotes e os mostra antes de o jogador aceitar. A marca age no começo do Planejamento do dia 10, antes da elite, e se perde se o Lote estiver vazio ou com Melhoria.
-  - O nível a mais vale de graça também acima do 3 e abre as escolhas daquele nível.
-  - O dobro de tropas fica na construção, mesmo que ela mude de Lote, dentro do teto de tropas vivas. Não faz nada numa construção sem tropas.
-- **Embaixador**: com a Paz, o Espólio passa a ter duas opções, a sem Traço e a de mais Traços. As cartas daquela Facção que o jogador já tem continuam valendo. Na Guerra, o Traço a mais conta para o prêmio, e três valem como dois; se não houver Traço livre, ele não entra naquele dia.
-- **Mestre de obras**: a construção sorteada para demolir aparece antes de o jogador aceitar, e ele escolhe outra para subir. O sorteio pula a Fincada e pode cair numa Lendária. Conta como Demolição para as cartas que reagem a ela. Pede pelo menos duas construções.
-- **Ferreiro**: a Fincada só é oferecida para uma construção abaixo do nível 3, e sobe o nível na hora.
-- **Mercador**: as 2 Raras seguem a regra da Rara garantida e somem na troca de Mão. A carta de Facção ocupa o lugar dela antes.
-- **Agiota**: entregar todo o ouro pede pelo menos 50 guardados e não é oferecido com o Tesouro do Rei.
-- **Abadessa**: curar o castelo só é oferecido com ele ferido.
-- **Arauto**: os 2 Traços da Onda nunca incluem Miserável.
-
 ### Tela do Espólio: o que falta
 
-- A opção em Guerra leva uma faixa "Guerra: +1 Traço".
-- Com a Paz são duas cartas, centralizadas. Com Olhos vendados, a composição e os nomes dos Traços ficam escondidos.
-
-### Informação no Tabuleiro
-
-- O lugar que falta ocupar, além dos que já estão na seção 8:
-
-| Lugar | O que mostra |
-|---|---|
-| À direita, acima da fita | Marca da Vidente, ao lado da dos Alicerces |
-
-- **Na Batalha**: a marca da Vidente some.
-
-### Fusões novas
-
-- Cartas de Facção, cartas de Demolição e uma Planta formada podem ser Ingredientes. Selo, Terreno e Traçado régio, não. O resto segue as regras das Fusões de hoje, com o mesmo preço das outras Lendárias.
-
-| Lendária | Ingredientes | Efeito |
-|---|---|---|
-| Renegados (Construção) | Quartel nv 3 + Vira-casaca | Todo inimigo morto pelos guerreiros deste Quartel volta lutando do seu lado |
-| Torre do ermo (Construção) | Torre nv 3 + Clareira | Dano ×1,15 para cada Lote vazio do Tabuleiro inteiro |
-| Engenho de ossos (Melhoria) | Moenda + Pacto de sangue | O dano que a Moenda acumula vale também para as tropas na Cruz |
-| Forja das ruínas (Melhoria) | Forja + Espólio das ruínas | Cada Demolição dá +10% a um multiplicador próprio de dano das construções na Cruz, Torres também |
-| Irmandade de armas (Construção) | Fileira formada + Vanguarda | As construções daquela Fileira lutam com o nível da maior delas |
-
-- **Renegados**: o convertido segue as regras da Vira-casaca. O que ele mata não converte ninguém pelos Renegados.
-- **Forja das ruínas**: os 10% se somam: dez Demolições dão ×2, e cem dão ×11. Mantém o bônus da Forja. Sem teto, como a Torre do ermo (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
-- **Irmandade de armas**: transforma uma construção da Fileira, à escolha. O nível emprestado dá só tropas e atributos, como na Guarnição, e vale enquanto a Fileira existir.
-- **Dica da carta de Facção**: quando ela é o único Ingrediente que falta, o brilho roxo aparece na carta na Mão e também no conjunto mostrado no Espólio.
-- **Dica da Planta**: quando só falta a Fileira, o contorno dela fica roxo na prévia, antes de confirmar a jogada. Se ela se desfizer com a Lendária na Mão, a carta fica apagada até a Fileira voltar.
-- **Códice**: passa a 6 colunas por 3 fileiras, para 17 Fusões. Cada espaço mostra o nome e os Ingredientes, e o efeito aparece ao passar o mouse.
+- Com Olhos vendados, a composição e os nomes dos Traços ficam escondidos.
 
 ### Verificação do desempenho
 
 - Os Renegados usam as mesmas 50 vagas da Vira-casaca.
 - Medir o FPS da demo `horde` com 250 tropas, 50 convertidos e 250 inimigos. Se cair demais, o teto desce, e a Força extra mantém o poder. Se o Reinado ficar longo demais, as Ondas dele crescem mais rápido.
-
-### Obras de segundo grau
-
-- Quatro Obras novas, compradas no painel do Castelo só no Reinado. Cada uma abre para quem já comprou ao menos uma vez a Obra correspondente, que continua à venda. Nenhuma tem limite de compras.
-
-| Obra | Abre com | Efeito por compra | Preço |
-|---|---|---|---|
-| Ameias | Muralhas reforçadas | Vida das tropas ×1,1 | 400, ×1,4 a cada compra |
-| Armaria | Torreão | Dano das tropas, das Torres e do Torreão ×1,1 | 400, ×1,4 a cada compra |
-| Casa dos selos | Segunda Reserva | Uma carta da Reserva ganha o Selo Dourada, Gêmea ou Fincada, à escolha | 500, ×1,4 a cada compra |
-| Chancelaria | Corte ampliada | 1 Decreto entre 3, na hora; uma vez por dia | 600, ×1,5 a cada compra |
-
-- **Ameias e Armaria**: entram na camada dos multiplicadores, junto do Arsenal, sem teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
-- **Casa dos selos**: só oferece os Selos que cabem na carta, e o novo substitui o que ela tem. Sem carta que aceite Selo, o botão fica apagado com o motivo.
-- **Chancelaria**: os Decretos são os do sorteio normal, sem os de Facção. Não abre na Provação Sem lei.
-- "A próxima Obra custa o dobro", do Mestre de obras, vale também para estas.
-- No painel, cada uma fica ao lado da que a abre. Antes da Vitória aparece apagada, com "Abre no Reinado".
 
 ### Tela do Conselho
 
@@ -866,7 +854,6 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Reino**: as quatro Casas em cartões grandes, cada uma com a contagem de vitórias, o próximo marco e as duas regras lado a lado. Embaixo, Brasão e Relíquias.
 - **Provações**: à esquerda, "Nenhuma" e as seis Provações, com a regra e a marca do maior Brasão de cada uma. À direita, os oito Presságios, só para consulta; o bloqueado mostra o nome e o marco que o libera, sem a regra.
   - Antes da 1ª Vitória, a aba já existe, com "Fechadas" e "Vença uma run para abrir as Provações", sem os nomes nem as regras delas.
-- **Crônicas**: só o Códice muda, para caber as Fusões novas.
 - Um resumo da run (Casa e regra, Brasão, Provação e Relíquias) fica ao lado de "Começar" em todas as abas.
 - Ao abrir o Conselho, a Provação volta para "Nenhuma" e a regra da Casa, para a original.
 - Quem venceu as seis Provações ganha o título **Coroa Inabalável**, em dourado, embaixo de "Conselho", em todas as abas.
@@ -905,7 +892,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Vitória**: derrubar o primeiro Chefe grava a marca da Provação no Perfil, com o maior Brasão em que ela foi vencida. A run conta como qualquer outra para Maestria, Brasão, recorde, Façanhas e Tributo. A regra continua valendo no Reinado.
 - **Prêmio**: só a marca (ver [ADR 0003](adr/0003-progresso-entre-runs-so-variedade.md)). Vencer as seis dá o título Coroa Inabalável no Conselho.
 - **Peso do ouro**: vale para tropas, Torres, Torreão e Poderes; reações em cadeia ficam de fora. O ouro dos abates sobe o limite durante a Batalha, com o número à mostra.
-- **Sem lei**: Decretos não saem em lugar nenhum, nem os de Facção e os exclusivos das Casas. O prêmio de Decreto do Espólio vira expansão ou, com o Tabuleiro cheio, 1 Rara; a escolha pós-elite, também a do Reinado, vira 1 Rara garantida. Pactos que dão Decreto e o Selo Real não são oferecidos. A Égide da regra da Casa da Fé continua.
+- **Sem lei**: Decretos não saem em lugar nenhum, nem os de Facção e os exclusivos das Casas. O prêmio de Decreto do Espólio vira expansão ou, com o Tabuleiro cheio, 1 Rara; a escolha pós-elite, também a do Reinado, vira 1 Rara garantida. Pactos que dão Decreto e o Selo Real não são oferecidos. A Chancelaria não abre. A Égide da regra da Casa da Fé continua.
 - **Reino de vidro**: o Reparo e as outras cartas que só curam o castelo não saem, e a cura da Abadessa não é oferecida. O prêmio de reparo vira ouro. A recuperação da Casa da Fé não funciona.
 - As outras combinações ficam livres, mesmo as muito difíceis.
 
@@ -918,13 +905,11 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Selos e cartas de Facção | Joga como qualquer carta | Joga como qualquer carta |
 | Demolição | Nunca | Nunca |
 | Presságio | Sorteia, com a recusa entre as opções | Recusa |
-| Audiência | Sorteia entre os dois Pactos e a recusa | Recusa |
 | Arca | Aceita todos os níveis | Aceita todos os níveis |
-| Obras de segundo grau | Sorteia entre as compras possíveis | Compra a mais barata que couber, depois das Obras atuais |
+| Obras de segundo grau | Sorteia entre as compras possíveis | Compra a mais barata que couber, depois das Obras atuais; na Casa dos selos, Gêmea na carta mais cara da Reserva que aceita |
 
 - **Opção de forçar**: o comando ganha um argumento que obriga o bot a usar um Presságio, um Pacto ou uma Provação. A gulosa joga 200 runs com cada um, e o relatório compara a taxa de vitória com a da run comum. Diferença acima de 15 pontos vira ajuste, menos nas Provações, que são difíceis de propósito.
 - O relatório mostra, por carta de Facção, quantas vezes foi oferecida e comprada e a vitória das runs que a compraram, e, por Facção e número de Traços, quantas Ondas vencidas trouxeram carta.
-- O relatório ganha a taxa de escolha de cada Pacto e a comparação das opções forçadas.
 
 ### Dificuldade
 
@@ -951,7 +936,7 @@ Cada etapa termina com o jogo jogável, e as que mais mudam as decisões da run 
 | 4 | Audiência e a ordem das escolhas | 1, 3 |
 | 5 | Embargo e Arca | 4 |
 | 6 | Presságios | 2, 4 |
-| 7 | Fusões novas, Códice e Obras de segundo grau | 1, 2, 3 |
+| 7 | Fusões novas, Códice e Obras de segundo grau (pronta) | 1, 2, 3 |
 | 8 | Maestria, Provações e a Tela do Conselho | 4, 5, 6, 7 |
 | 9 | Acerto final dos números e da duração | todas |
 

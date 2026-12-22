@@ -4,14 +4,16 @@ use crate::board::doctrines::{Doctrine, has_apex};
 use crate::board::granary::{granary_troops, waves_to_next_troop};
 use crate::board::influence::{
     AreaShape, Multipliers, UpgradeBalance, UpgradeBoost, UpgradeKind, arena_damage, boosted,
-    boosted_tower, effective_upgrade, kill_count, source_name, times_counted, upgrade_boost,
-    upgrade_sources,
+    boosted_tower, effective_upgrade, kill_count, placed_upgrades_affecting, source_name,
+    times_counted, upgrade_boost,
 };
 use crate::board::levels::{
     Specialization, brotherhood_of, fighting_level, tower_damage_factor, troop_rank,
 };
 use crate::board::millstone::millstone_damage;
-use crate::board::multipliers::{RunSources, fielded_boost, multiplier_sources};
+use crate::board::multipliers::{
+    Because, MultiplierSource, RunSources, fielded_boost, multiplier_sources, ruin_forge_damage,
+};
 use crate::board::plans::{PlanBalance, PlanKind, plans_of};
 use crate::board::refinements::{Refinement, RefinementBalance, house_area, houses_affecting};
 use crate::board::ruins::foundation_note;
@@ -164,6 +166,7 @@ pub fn battle_lot_sheet<'a>(
         .map(|sheet| UpgradeSheet {
             notes: seal_note(board, lot, "vale por duas", balance)
                 .into_iter()
+                .chain(ruin_forge_note(board, lot, run, balance))
                 .chain(foundation_note(board, lot, run.decrees))
                 .collect(),
             ..sheet
@@ -337,6 +340,7 @@ impl SheetAttribute {
             }
             Self::FarDamage => format!("até {}", percent(total)),
             Self::TenthBlow => format!("{} de dano", times(total)),
+            Self::TurnedFoes if total <= 1.0 => "todo abate".to_string(),
             Self::TurnedFoes => format!("1 a cada {} abates", total.round() as u32),
             Self::SharedBlade => format!("{}", total.round() as i32),
             Self::Regen => format!("+{}/s", total.round() as i32),
@@ -372,7 +376,7 @@ pub struct EffectSource {
     pub name: &'static str,
     pub count: u32,
     pub lots: Vec<Lot>,
-    pub note: Option<&'static str>,
+    pub note: Option<String>,
 }
 
 impl EffectSource {
@@ -381,7 +385,7 @@ impl EffectSource {
             1 => self.name.to_string(),
             count => format!("{} ×{count}", self.name),
         };
-        match self.note {
+        match &self.note {
             Some(note) => format!("{counted} ({note})"),
             None => counted,
         }
@@ -421,7 +425,7 @@ impl ReceivedEffect {
         let source = &mut self.sources[index];
         source.count += added.count;
         source.lots.extend(added.lots);
-        source.note = source.note.or(added.note);
+        source.note = source.note.take().or(added.note);
     }
 }
 
@@ -640,9 +644,9 @@ fn add_upgrades(
     kind: ConstructionKind,
     balance: &PlanBalance,
 ) {
-    for (origin, upgrade) in upgrade_sources(board, lot) {
-        let (true, Some(attribute)) = (benefits_from(kind, upgrade), upgrade_attribute(upgrade))
-        else {
+    for (origin, placed) in placed_upgrades_affecting(board, lot) {
+        let upgrade = placed.kind;
+        let (true, Some(attribute)) = (gains_from(kind, placed), upgrade_attribute(upgrade)) else {
             continue;
         };
         let name = source_name(board, origin, upgrade);
@@ -653,7 +657,7 @@ fn add_upgrades(
                 name,
                 count,
                 lots: vec![origin],
-                note: courtyard_note(count),
+                note: courtyard_note(count).map(str::to_string),
             },
         );
         match effective_upgrade(board, origin).and_then(|placed| placed.legendary) {
@@ -689,6 +693,38 @@ fn courtyard_note(count: u32) -> Option<&'static str> {
     (count > 1).then_some(PlanKind::Courtyard.name())
 }
 
+pub fn demolitions_label(demolitions: u32) -> String {
+    match demolitions {
+        1 => "1 Demolição".to_string(),
+        demolitions => format!("{demolitions} Demolições"),
+    }
+}
+
+fn multiplier_note(source: MultiplierSource) -> Option<String> {
+    let courtyard = source.lot.and_then(|_| courtyard_note(source.count));
+    let parts: Vec<String> = source
+        .because
+        .map(|because| match because {
+            Because::Demolitions(demolitions) => demolitions_label(demolitions),
+            Because::EmptyLots => "Lotes vazios".to_string(),
+        })
+        .into_iter()
+        .chain(courtyard.map(str::to_string))
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(", "))
+}
+
+fn ruin_forge_note(board: &Board, lot: Lot, run: RunSources, balance: &Balance) -> Option<String> {
+    let placed = effective_upgrade(board, lot)?;
+    (placed.legendary == Some(Fusion::RuinForge)).then(|| {
+        format!(
+            "Multiplicador de dano hoje: {} ({})",
+            times(ruin_forge_damage(run.demolitions, &balance.board.upgrades)),
+            demolitions_label(run.demolitions)
+        )
+    })
+}
+
 fn add_multipliers(
     list: &mut EffectList,
     board: &Board,
@@ -701,7 +737,7 @@ fn add_multipliers(
             name: source.name,
             count: source.count,
             lots: source.lot.into_iter().collect(),
-            note: source.lot.and_then(|_| courtyard_note(source.count)),
+            note: multiplier_note(source),
         };
         if source.gives.damage != Multipliers::default().damage {
             list.add_counted(SheetAttribute::DamageMultiplier, shown.clone());
@@ -719,9 +755,9 @@ fn add_great_work(
     lot: Lot,
     kind: ConstructionKind,
 ) {
-    let amplifies = upgrade_sources(board, lot)
+    let amplifies = placed_upgrades_affecting(board, lot)
         .into_iter()
-        .any(|(_, upgrade)| upgrade.is_percentage() && benefits_from(kind, upgrade));
+        .any(|(_, placed)| placed.kind.is_percentage() && gains_from(kind, placed));
     if !amplifies {
         return;
     }
@@ -877,10 +913,23 @@ fn add_faction_blows(
     }
 }
 
-fn add_turncoats(list: &mut EffectList, decrees: &Decrees, balance: &TurncoatBalance) {
-    let Some(needed) = kills_needed(decrees, balance) else {
+fn add_turncoats(
+    list: &mut EffectList,
+    legendary: Option<Fusion>,
+    decrees: &Decrees,
+    balance: &TurncoatBalance,
+) {
+    let renegades = legendary == Some(Fusion::Renegades);
+    let needed = match renegades {
+        true => Some(1),
+        false => kills_needed(decrees, balance),
+    };
+    let Some(needed) = needed else {
         return;
     };
+    if renegades {
+        list.add(SheetAttribute::TurnedFoes, Fusion::Renegades.name(), None);
+    }
     for _ in 0..decrees.count(Decree::Turncoat) {
         list.add(SheetAttribute::TurnedFoes, Decree::Turncoat.name(), None);
     }
@@ -1208,7 +1257,12 @@ pub fn battle_building_sheet<'a>(
         add_relics(&mut list, loadout, balance);
         if troop != UnitKind::Monk {
             add_faction_blows(&mut list, board, run, lot, balance, loadout, gold);
-            add_turncoats(&mut list, decrees, &balance.turncoats);
+            add_turncoats(
+                &mut list,
+                construction.legendary,
+                decrees,
+                &balance.turncoats,
+            );
         }
         add_pacts(&mut list, construction);
     }
@@ -1413,6 +1467,11 @@ pub fn placed_upgrade_effect(placed: PlacedUpgrade, balance: &UpgradeBalance) ->
             percent(arena_damage(placed.growth, balance)),
             kills_label(placed.growth)
         ),
+        (UpgradeKind::Millstone, Some(Fusion::BoneEngine)) => format!(
+            "{} de dano, {}",
+            percent(millstone_damage(placed.growth, balance)),
+            ground_label(placed.growth)
+        ),
         (UpgradeKind::Millstone, _) => format!(
             "{} de dano das Torres, {}",
             percent(millstone_damage(placed.growth, balance)),
@@ -1443,6 +1502,11 @@ pub fn benefits_from(construction: ConstructionKind, upgrade: UpgradeKind) -> bo
     }
 }
 
+pub fn gains_from(construction: ConstructionKind, placed: PlacedUpgrade) -> bool {
+    let feeds_troops = placed.legendary == Some(Fusion::BoneEngine);
+    benefits_from(construction, placed.kind) || (feeds_troops && construction.troop().is_some())
+}
+
 pub fn upgrade_sheet(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<UpgradeSheet> {
     let kind = board.upgrade(lot)?;
     let effective = effective_upgrade(board, lot);
@@ -1452,7 +1516,7 @@ pub fn upgrade_sheet(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<
         .copied()
         .filter(|lot| {
             board.construction(*lot).is_some_and(|construction| {
-                effective.is_some_and(|placed| benefits_from(construction.kind, placed.kind))
+                effective.is_some_and(|placed| gains_from(construction.kind, placed))
             })
         })
         .collect();
@@ -1628,6 +1692,44 @@ mod tests {
             SheetAttribute::HealthMultiplier.layer(),
             SheetAttribute::DamageMultiplier.layer()
         );
+    }
+
+    #[test]
+    fn the_ruin_forge_tells_its_multiplier_and_the_demolitions_behind_it() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place(
+            Lot::new(1, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.place_upgrade(Lot::new(0, 1), UpgradeKind::Forge);
+        board.transform(Lot::new(0, 1), Fusion::RuinForge);
+        let decrees = Decrees::default();
+        let balance = Balance::default();
+        let lines = |lot, demolitions| {
+            let run = RunSources {
+                demolitions,
+                ..(&decrees).into()
+            };
+            lot_sheet(&board, run, lot, &balance, &RunLoadout::default(), 0)
+                .expect("ficha")
+                .lines()
+                .join("\n")
+        };
+        let barracks = lines(Lot::new(1, 1), 7);
+        assert!(
+            barracks.contains("Dano +25% Forja das ruínas"),
+            "{barracks}"
+        );
+        assert!(
+            barracks.contains("Multiplicador de dano ×1,7 Forja das ruínas (7 Demolições)"),
+            "{barracks}"
+        );
+        let forge = lines(Lot::new(0, 1), 1);
+        assert!(
+            forge.contains("Multiplicador de dano hoje: ×1,1 (1 Demolição)"),
+            "{forge}"
+        );
+        assert!(!lines(Lot::new(1, 1), 0).contains("Multiplicador"));
     }
 
     #[test]
@@ -3095,6 +3197,70 @@ mod tests {
         assert!(sheet.source_lots().contains(&Lot::new(1, 2)));
         let strongest = faction_lines(Lot::new(1, 2), &decrees).join("\n");
         assert!(!strongest.contains("Dano de cada golpe"), "{strongest}");
+    }
+
+    #[test]
+    fn the_bone_engine_shows_the_millstone_damage_to_the_troops_too() {
+        let mill = Lot::new(1, 1);
+        let mut board = faction_yard();
+        board.transform(mill, Fusion::BoneEngine);
+        let lines = |lot| {
+            building_sheet(
+                &board,
+                &decreed(&[]),
+                lot,
+                &Balance::default(),
+                &RunLoadout::default(),
+                0,
+            )
+            .expect("Ficha")
+            .effect_lines()
+            .join("\n")
+        };
+        let troop = lines(Lot::new(0, 1));
+        assert!(troop.contains("Dano +14% Engenho de ossos"), "{troop}");
+        let tower = lines(Lot::new(2, 1));
+        assert!(
+            tower.contains("Dano +39% Engenho de ossos, Forja"),
+            "{tower}"
+        );
+        let sheet = upgrade_sheet(&board, mill, &BoardBalance::default()).expect("Melhoria");
+        assert_eq!(
+            sheet.title(),
+            "Engenho de ossos · Cruz · +14% de dano, 7 tropas sacrificadas"
+        );
+        assert_eq!(sheet.affected.len(), 3);
+    }
+
+    #[test]
+    fn the_renegades_and_the_wilds_tower_explain_themselves() {
+        let mut board = faction_yard();
+        let (barracks, tower) = (Lot::new(1, 2), Lot::new(2, 1));
+        board.transform(barracks, Fusion::Renegades);
+        board.transform(tower, Fusion::WildsTower);
+        let lines = |lot, decrees: &[Decree]| {
+            building_sheet(
+                &board,
+                &decreed(decrees),
+                lot,
+                &Balance::default(),
+                &RunLoadout::default(),
+                0,
+            )
+            .expect("Ficha")
+            .effect_lines()
+            .join("\n")
+        };
+        let turned = lines(barracks, &[]);
+        assert!(
+            turned.contains("Convertidos todo abate Renegados"),
+            "{turned}"
+        );
+        let wild = lines(tower, &[]);
+        assert!(
+            wild.contains("Multiplicador de dano ×1,52 Torre do ermo ×3 (Lotes vazios)"),
+            "{wild}"
+        );
     }
 
     #[test]

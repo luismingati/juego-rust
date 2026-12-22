@@ -19,11 +19,10 @@
 - [x] Demolir o conteúdo do Lote não tira a marca, com um cenário no `Sim`
 - [x] A marca não cobre o nível, a fita de nome nem o ícone do Espelho
 - [x] Demo `seer-marks`, com marca em construção, em Lote vazio e junto dos Alicerces, entra na lista do `CLAUDE.md`
-- [ ] GDD: a linha da marca da Vidente vai para a parte definitiva de "Informação no Tabuleiro"
+- [x] GDD: a linha da marca da Vidente vai para a parte definitiva de "Informação no Tabuleiro"
 
 ## Notas
 
 - A marca é uma placa roxa: `+1` para o nível e `×2` para o dobro de tropas. Fica na metade de cima do canto, e a dos Alicerces na de baixo.
 - A Ficha ganha uma linha com a promessa, os dias que faltam e o dia. Num Lote vazio sem outra informação, ela abre com o título "Marca da Vidente".
 - A frase da demo está em `.scratch/v10/demos/seer-marks.md`.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

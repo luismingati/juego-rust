@@ -20,10 +20,9 @@
 - [x] A queda conta como Demolição para Espólio das ruínas e Alicerces, pela mesma regra de já ter passado por uma Batalha
 - [x] Cenários no `Sim`: ganho e custo juntos, sem ouro de volta; a Fincada nunca cai em muitas seeds; o Espólio das ruínas cresce; Lendária que cai não volta
 - [x] Testes puros: quando o Pacto cabe, com uma construção, com todas Fincadas e com alvos no teto
-- [ ] GDD: a oferta e a regra do Mestre de obras vão para a seção definitiva
+- [x] GDD: a oferta e a regra do Mestre de obras vão para a seção definitiva
 
 ## Notas
 
 - O sorteio só considera quedas que ainda deixam outra construção capaz de ganhar os 2 níveis inteiros; assim a construção que cai nunca trava a escolha.
 - A construção que cai continua contornada enquanto o jogador escolhe a que sobe.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

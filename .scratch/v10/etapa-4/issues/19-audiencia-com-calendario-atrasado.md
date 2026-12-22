@@ -19,9 +19,8 @@
 - [x] Os prazos dos Pactos continuam contando rodadas de verdade
 - [x] O texto da Vidente e a Ficha mostram o dia certo depois do atraso
 - [x] Cenários no `Sim`: com o Segundo amanhecer jogado antes do dia 13, a Audiência abre no 14; a marca age no 11, antes da elite; um Pacto de 3 rodadas não ganha um dia
-- [ ] GDD: a frase do atraso sobre Audiências e Vidente vai para a seção definitiva
+- [x] GDD: a frase do atraso sobre Audiências e Vidente vai para a seção definitiva
 
 ## Notas
 
 - A regra já estava no ticket 06 e no 14, que contam pela posição no calendário; aqui entraram os cenários com a carta, inclusive a Gêmea.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

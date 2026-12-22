@@ -1,10 +1,13 @@
 use bevy::prelude::*;
 
+use crate::board::Board;
 use crate::buildings::works::{
     BuyWork, Work, WorkDay, WorkRefusal, Works, validate_work, work_completed, work_gain,
     work_price,
 };
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::CardId;
+use crate::cards::reserve::Reserve;
 use crate::core::balance::Balance;
 use crate::core::grid::{footprint_rect, tile_center};
 use crate::economy::Treasury;
@@ -16,6 +19,7 @@ use crate::ui::action_panel::{
     action_panel, close_stale_panel,
 };
 use crate::ui::move_view::{Cursor, PlanningHands, grab_and_drop};
+use crate::ui::play_choice_view::{ChoiceMatter, PlayChoice};
 use crate::ui::pointer::{FallbackCursor, PointerOverUi, WorldInput};
 use crate::world::map::{CASTLE_TILE, Footprint, TILE};
 
@@ -149,6 +153,8 @@ fn fill_works_panel(
     loadout: Res<RunLoadout>,
     bosses: Res<BossHistory>,
     round: Res<RoundState>,
+    reserve: Res<Reserve>,
+    board: Res<Board>,
     buildings: Query<(&Building, &Footprint)>,
     mut panel: Single<&mut ActionPanel, With<WorksPanel>>,
 ) {
@@ -160,10 +166,7 @@ fn fill_works_panel(
             works_content(
                 anchor,
                 &works,
-                WorkDay {
-                    round: round.round,
-                    reigning: bosses.won(),
-                },
+                WorkDay::of(&round, &bosses, &reserve, &board),
                 treasury.gold,
                 &balance,
                 &loadout,
@@ -172,9 +175,21 @@ fn fill_works_panel(
     panel.set_if_neq(ActionPanel(content));
 }
 
-fn press_work(pressed: On<ActionPressed>, mut purchases: MessageWriter<BuyWork>) {
-    if let PanelCommand::Buy(work) = pressed.0 {
-        purchases.write(BuyWork(work));
+fn press_work(
+    pressed: On<ActionPressed>,
+    mut purchases: MessageWriter<BuyWork>,
+    mut choice: ResMut<PlayChoice>,
+    mut open: ResMut<OpenPanel>,
+) {
+    match pressed.0 {
+        PanelCommand::Buy(Work::SealHouse) => {
+            choice.0 = Some(ChoiceMatter::Seal);
+            *open = OpenPanel::Closed;
+        }
+        PanelCommand::Buy(work) => {
+            purchases.write(BuyWork(work));
+        }
+        _ => {}
     }
 }
 
@@ -218,6 +233,7 @@ fn run_reign_works_demo(
     mut round: ResMut<RoundState>,
     mut bosses: ResMut<BossHistory>,
     mut treasury: ResMut<Treasury>,
+    mut reserve: ResMut<Reserve>,
     mut purchases: MessageWriter<BuyWork>,
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut fallback: ResMut<FallbackCursor>,
@@ -229,6 +245,7 @@ fn run_reign_works_demo(
     round.round = REIGN_DEMO_DAY;
     bosses.first_fall = Some(15);
     treasury.gold = REIGN_DEMO_GOLD;
+    *reserve = Reserve::holding(&[Some(CardId::Tower)]);
     purchases.write_batch(REIGN_DEMO_WORKS.map(BuyWork));
     fallback.0 = Some(tile_center(CASTLE_TILE));
     mouse.press(MouseButton::Left);
@@ -300,6 +317,7 @@ mod tests {
             WorkDay {
                 round: 20,
                 reigning: true,
+                sealable: true,
             },
             9_999,
             &balance,

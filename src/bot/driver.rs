@@ -18,7 +18,7 @@ use crate::bot::report::{
     RoundRecord, RunEnding, RunRecord,
 };
 use crate::bot::view::PlanningView;
-use crate::buildings::works::{BuyWork, Works};
+use crate::buildings::works::{BuyWork, Work, Works};
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::decree_choice::{ChooseDecree, DecreeChoice};
 use crate::cards::decrees::Decrees;
@@ -328,6 +328,7 @@ impl BotRun {
                     self.purchase(Purchase::Level, RaiseConstruction { lot });
                 }
                 Move::Buy(work) => self.purchase(Purchase::Work(work), BuyWork(work)),
+                Move::Seal(order) => self.purchase(Purchase::Work(Work::SealHouse), order),
                 Move::Play { source, lot } => match source {
                     CardSource::Hand(slot_in_hand) => {
                         self.play(source, PlayCard { slot_in_hand, lot });
@@ -648,11 +649,12 @@ impl BotRun {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::LazyLock;
+
     use super::*;
     use crate::board::levels::Specialization;
     use crate::board::plans::PlanKind;
     use crate::board::{Construction, ConstructionKind, Lot};
-    use crate::buildings::works::Work;
     use crate::cards::decrees::Decree;
     use crate::cards::seals::Landing;
     use crate::cards::{CardId, card_price};
@@ -718,9 +720,14 @@ mod tests {
         assert_eq!(play_run(run), play_run(run));
     }
 
+    fn greedy_run_of_seed_five() -> &'static RunRecord {
+        static RUN: LazyLock<RunRecord> = LazyLock::new(|| play_run(config(Policy::Greedy, 5)));
+        &RUN
+    }
+
     #[test]
     fn a_run_with_a_fixed_seed_goes_on_until_the_castle_falls() {
-        let record = play_run(config(Policy::Greedy, 5));
+        let record = greedy_run_of_seed_five();
         assert_eq!(record.ending, RunEnding::Fallen);
         let rounds: Vec<u32> = record.rounds.iter().map(|round| round.round).collect();
         assert_eq!(rounds, (1..=record.final_round).collect::<Vec<u32>>());
@@ -736,9 +743,7 @@ mod tests {
 
     #[test]
     fn some_run_receives_a_faction_card_and_plays_on_until_the_end() {
-        let runs: Vec<RunRecord> = (1..=4)
-            .map(|seed| play_run(config(Policy::Greedy, seed)))
-            .collect();
+        let runs = play_runs(Policy::Greedy, 0, Forced::default(), &[1, 2, 3, 4], 4);
         assert!(runs.iter().all(|run| run.ending != RunEnding::Stalled));
         let offered = runs.iter().flat_map(|run| &run.offered);
         assert!(offered.clone().any(|card| card.id.def().faction.is_some()));
@@ -840,7 +845,12 @@ mod tests {
             .constructions()
             .any(|(_, construction)| construction.sworn_troops == 2);
         assert!(sworn);
-        assert_eq!(play_run(config), play_run(config));
+        let until_the_first_boss = || {
+            let mut run = BotRun::start(config);
+            run.safety_round = 15;
+            played_out(run)
+        };
+        assert_eq!(until_the_first_boss(), until_the_first_boss());
     }
 
     #[test]
@@ -1112,6 +1122,41 @@ mod tests {
     }
 
     #[test]
+    fn a_rich_reign_buys_the_four_second_grade_works_without_stalling() {
+        for policy in Policy::ALL {
+            let mut run = BotRun::start(config(policy, 5));
+            advance_to(&mut run, RunPhase::Planning);
+            let world = run.sim.world_mut();
+            world.resource_mut::<BossHistory>().record_fall(1);
+            world.resource_mut::<Treasury>().gold = 60_000;
+            world.insert_resource(Works::owning(&[
+                (Work::Walls, 1),
+                (Work::Keep, 1),
+                (Work::SecondReserve, 1),
+                (Work::WiderCourt, 1),
+            ]));
+            world.insert_resource(Reserve::holding(&[
+                Some(CardId::CastleRepair),
+                Some(CardId::CastleRepair),
+            ]));
+            run.plan();
+            let chanceries = run.sim.resource::<Works>().count(Work::Chancery);
+            assert!(chanceries <= 1, "{policy:?}");
+            if policy != Policy::Random {
+                for work in [
+                    Work::Battlements,
+                    Work::Armory,
+                    Work::SealHouse,
+                    Work::Chancery,
+                ] {
+                    assert!(run.sim.resource::<Works>().has(work), "{policy:?} {work:?}");
+                }
+            }
+            assert!(run.record.purchases.len() > 1, "{policy:?}");
+        }
+    }
+
+    #[test]
     fn a_run_past_the_safety_round_is_capped() {
         let mut run = BotRun::start(config(Policy::Greedy, 5));
         run.safety_round = 1;
@@ -1189,7 +1234,7 @@ mod tests {
 
     #[test]
     fn a_run_past_the_first_elite_records_its_embargo() {
-        let run = play_run(config(Policy::Greedy, 5));
+        let run = greedy_run_of_seed_five();
         let first = run.rounds.iter().find(|record| record.round == 5);
         assert!(first.expect("dia 5").embargo.is_some());
         let victory = run.victory.unwrap_or(u32::MAX);

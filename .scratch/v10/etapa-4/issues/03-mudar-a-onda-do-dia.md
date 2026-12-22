@@ -23,4 +23,3 @@
 ## Notas
 
 - O orçamento, os Traços a mais e o ouro em dobro ou triplo são efeitos do registro da run, com prazo "nesta Batalha". A Onda do dia é refeita da mesma opção e da mesma semente, em `wave_of_the_day`.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

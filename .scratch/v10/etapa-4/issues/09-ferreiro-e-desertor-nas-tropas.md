@@ -18,10 +18,9 @@
 - [x] O Poder nasce do mesmo sorteio e das mesmas regras de carta útil da Mão, sem Selo
 - [x] Cenários no `Sim`: dano e vida das tropas antes e depois do Pacto; Poder novo, usos a menos na Batalha e usos normais na seguinte
 - [x] Teste puro: com os espaços cheios, o sorteio só traz um Poder que o jogador já tem
-- [ ] GDD: as duas ofertas vão para a tabela definitiva
+- [x] GDD: as duas ofertas vão para a tabela definitiva
 
 ## Notas
 
 - A Têmpera quente é uma fonte da camada de multiplicadores, ao lado das Obras, com o nome do Pacto na Ficha. Torres não recebem.
 - O Poder roubado e o uso a menos entraram junto da Audiência, no lote do ticket 05.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

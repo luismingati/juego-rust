@@ -20,11 +20,10 @@
 - [x] Os textos dos Selos na escolha são os mesmos da carta
 - [x] Cenários no `Sim`: Melhoria com efeito em dobro e castelo ferido; cada Selo do Ferreiro com o efeito dele; Fincada no nível 1 que abre o Aprimoramento; Fincada que não aparece no nível 3
 - [x] Testes puros: quando cada Pacto cabe, sem Melhoria livre, com castelo quase caindo e com 149 de ouro
-- [ ] GDD: as duas ofertas vão para a tabela definitiva
+- [x] GDD: as duas ofertas vão para a tabela definitiva
 
 ## Notas
 
 - O Reflexo da Bruxa só cabe se o castelo tiver mais de 20% da vida máxima.
 - Uma Lendária não entra como alvo de nenhum dos dois Pactos.
 - Depois de escolher a construção, a tela abre os Selos em cartas, com o mesmo texto da carta.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.
