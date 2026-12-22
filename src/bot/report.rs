@@ -1487,7 +1487,7 @@ mod tests {
             pact: Some(Pact::Loan),
             ..Forced::default()
         };
-        let text = render_comparison(forced, &[report.clone()], &[report]);
+        let text = render_comparison(forced, from_ref(&report), from_ref(&report));
         assert!(text.contains("o Pacto aconteceu em 2 de 4 runs"), "{text}");
     }
 }
