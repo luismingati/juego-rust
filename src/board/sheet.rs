@@ -422,8 +422,14 @@ fn add_upgrades(list: &mut EffectList, board: &Board, lot: Lot, kind: Constructi
     }
 }
 
-fn add_multipliers(list: &mut EffectList, board: &Board, lot: Lot, balance: &Balance) {
-    for source in multiplier_sources(board, lot, balance) {
+fn add_multipliers(
+    list: &mut EffectList,
+    board: &Board,
+    lot: Lot,
+    run: RunSources,
+    balance: &Balance,
+) {
+    for source in multiplier_sources(board, lot, run, balance) {
         if source.gives.damage != Multipliers::default().damage {
             list.add(SheetAttribute::DamageMultiplier, source.name, source.lot);
         }
@@ -730,7 +736,7 @@ pub fn battle_building_sheet<'a>(
         add_bloodthirst(&mut list, decrees, tally.kills, &balance.kills);
     }
     add_upgrades(&mut list, board, lot, construction.kind);
-    add_multipliers(&mut list, board, lot, balance);
+    add_multipliers(&mut list, board, lot, run, balance);
     add_great_work(&mut list, board, decrees, lot, construction.kind);
     add_refinement(&mut list, construction.refinement.chosen());
     add_tower_doctrine(&mut list, construction.doctrine, tally.heat);
@@ -912,6 +918,7 @@ mod tests {
     use crate::board::levels::Specialization;
     use crate::board::refinements::{Refinement, RefinementSlot};
     use crate::board::{Construction, ConstructionKind, squad_for};
+    use crate::buildings::works::{Work, Works};
     use crate::cards::decrees::{Decree, recruited};
     use crate::units::UnitKind;
 
@@ -983,6 +990,38 @@ mod tests {
         assert_eq!(
             sheet.source_lots(),
             vec![Lot::new(0, 1), Lot::new(1, 0), Lot::new(2, 1)]
+        );
+    }
+
+    #[test]
+    fn the_works_of_the_reign_multiply_health_and_damage_in_the_sheet() {
+        let board = barracks_with_a_forge_and_two_arsenals();
+        let decrees = Decrees::default();
+        let works = Works::owning(&[(Work::Battlements, 2), (Work::Armory, 1)]);
+        let run = RunSources {
+            decrees: &decrees,
+            works: &works,
+        };
+        let sheet = building_sheet(
+            &board,
+            run,
+            Lot::new(1, 1),
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("ficha do Quartel");
+        assert_eq!(
+            sheet.effect_lines(),
+            vec![
+                "Dano +25% Forja",
+                "Multiplicador de dano ×2,48 Arsenal ×2, Armaria",
+                "Multiplicador de vida ×1,21 Ameias ×2",
+            ]
+        );
+        assert_eq!(
+            SheetAttribute::HealthMultiplier.layer(),
+            SheetAttribute::DamageMultiplier.layer()
         );
     }
 

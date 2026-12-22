@@ -6,7 +6,7 @@ use crate::board::Lot;
 use crate::buildings::works::Work;
 use crate::ui::kit::{
     ALERT_INK, CREAM, INK, KitButton, MUTED_INK, Skin, Tone, bold_text, kit_button, set_display,
-    skin_image_scaled, text,
+    set_width, skin_image_scaled, text,
 };
 use crate::ui::move_view::PlanningHands;
 use crate::ui::pointer::{BlocksWorldPointer, PauseInput, WorldInput, take_cancel};
@@ -111,6 +111,7 @@ pub struct PanelContent {
     pub tree: Vec<TreeStep>,
     pub anchor: Vec2,
     pub actions: Vec<PanelAction>,
+    pub columns: usize,
 }
 
 #[derive(Component, Clone, Debug, Default, PartialEq)]
@@ -122,7 +123,9 @@ pub struct ActionPressed(pub PanelCommand);
 #[derive(Component, Clone, Copy, Debug)]
 struct ActionButton(PanelCommand);
 
-const PANEL_WIDTH: f32 = 330.0;
+const COLUMN_WIDTH: f32 = 298.0;
+const COLUMN_GAP: f32 = 14.0;
+const PANEL_PADDING: f32 = 16.0;
 const PANEL_MARGIN: f32 = 8.0;
 const PANEL_Z: i32 = 4;
 const PANEL_CORNER_SCALE: f32 = 0.3;
@@ -140,16 +143,26 @@ pub fn action_panel() -> impl Bundle {
         Node {
             display: Display::None,
             position_type: PositionType::Absolute,
-            width: Val::Px(PANEL_WIDTH),
+            width: Val::Px(panel_width(1)),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(6.0),
-            padding: UiRect::new(Val::Px(16.0), Val::Px(16.0), Val::Px(12.0), Val::Px(16.0)),
+            padding: UiRect::new(
+                Val::Px(PANEL_PADDING),
+                Val::Px(PANEL_PADDING),
+                Val::Px(12.0),
+                Val::Px(PANEL_PADDING),
+            ),
             ..default()
         },
         Hovered::default(),
         BlocksWorldPointer,
         GlobalZIndex(PANEL_Z),
     )
+}
+
+pub fn panel_width(columns: usize) -> f32 {
+    let columns = columns.max(1) as f32;
+    columns * (COLUMN_WIDTH + COLUMN_GAP) - COLUMN_GAP + 2.0 * PANEL_PADDING
 }
 
 pub fn panel_position(anchor: Vec2, size: Vec2, viewport: Vec2) -> Vec2 {
@@ -184,6 +197,8 @@ fn rebuild_panels(
 ) {
     for (entity, panel, mut node) in &mut panels {
         set_display(&mut node, panel.0.is_some());
+        let columns = panel.0.as_ref().map_or(1, |content| content.columns);
+        set_width(&mut node, Val::Px(panel_width(columns)));
         let mut root = commands.entity(entity);
         root.despawn_children();
         let Some(content) = &panel.0 else {
@@ -199,8 +214,8 @@ fn rebuild_panels(
             for step in &content.tree {
                 spawn_tree_step(root, step);
             }
-            for action in &content.actions {
-                spawn_action(root, &asset_server, action);
+            for actions in content.actions.chunks(content.columns.max(1)) {
+                spawn_actions(root, &asset_server, actions);
             }
         });
     }
@@ -269,6 +284,28 @@ fn spawn_branch(parent: &mut ChildSpawnerCommands, branch: &TreeBranch) {
             BackgroundColor(back),
         ))
         .with_child(text(branch.name.clone(), BRANCH_SIZE, ink));
+}
+
+fn spawn_actions(
+    root: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    actions: &[PanelAction],
+) {
+    root.spawn(Node {
+        column_gap: Val::Px(COLUMN_GAP),
+        ..default()
+    })
+    .with_children(|row| {
+        for action in actions {
+            row.spawn(Node {
+                width: Val::Px(COLUMN_WIDTH),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(4.0),
+                ..default()
+            })
+            .with_children(|cell| spawn_action(cell, asset_server, action));
+        }
+    });
 }
 
 fn spawn_action(root: &mut ChildSpawnerCommands, asset_server: &AssetServer, action: &PanelAction) {

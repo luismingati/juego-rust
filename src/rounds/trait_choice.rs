@@ -103,7 +103,7 @@ mod tests {
     use super::*;
     use crate::board::levels::{ChooseSpecialization, Specialization};
     use crate::board::{Board, Construction, ConstructionKind, Lot};
-    use crate::cards::decree_choice::{ChooseDecree, DecreeChoice, FallenRival};
+    use crate::cards::decree_choice::{ChooseDecree, DecreeChoice, DecreeOrigin};
     use crate::cards::decrees::Decrees;
     use crate::cards::hand::{Hand, RerollHand};
     use crate::core::sim::Sim;
@@ -212,7 +212,7 @@ mod tests {
             .resource_mut::<Board>()
             .place(lot, Construction::at_level(ConstructionKind::Archery, 3));
         assert_eq!(pending(&sim), Some(PendingDecision::Trait));
-        assert_eq!(sim.resource::<DecreeChoice>().rival, FallenRival::Boss);
+        assert_eq!(sim.resource::<DecreeChoice>().origin, DecreeOrigin::Boss);
         let decrees = sim.resource::<DecreeChoice>().options.expect("3 Decretos");
         send(&mut sim, StartBattle);
         assert_eq!(phase(&sim), RunPhase::Planning);

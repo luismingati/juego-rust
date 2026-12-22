@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::cards::decree_choice::{ChooseDecree, DecreeChoice, FallenRival};
+use crate::cards::decree_choice::{ChooseDecree, DecreeChoice, DecreeOrigin};
 use crate::cards::decrees::Decree;
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PendingDecision;
@@ -23,10 +23,18 @@ impl Plugin for DecreeChoiceViewPlugin {
     }
 }
 
-pub fn decree_choice_title(rival: FallenRival) -> &'static str {
-    match rival {
-        FallenRival::Elite => "Vitória sobre a elite: escolha um Decreto",
-        FallenRival::Boss => "Vitória sobre o chefe: escolha um Decreto",
+pub fn decree_choice_title(origin: DecreeOrigin) -> &'static str {
+    match origin {
+        DecreeOrigin::Elite => "Vitória sobre a elite: escolha um Decreto",
+        DecreeOrigin::Boss => "Vitória sobre o chefe: escolha um Decreto",
+        DecreeOrigin::Chancery => "Chancelaria: escolha um Decreto",
+    }
+}
+
+fn decree_choice_badge(origin: DecreeOrigin) -> &'static str {
+    match origin {
+        DecreeOrigin::Elite | DecreeOrigin::Boss => "Grátis",
+        DecreeOrigin::Chancery => "Pago",
     }
 }
 
@@ -34,8 +42,8 @@ pub fn decree_offer(phase: RunPhase, choice: &DecreeChoice) -> Option<ChoiceOffe
     let options = choice.options.filter(|_| phase == RunPhase::Planning)?;
     Some(ChoiceOffer {
         ribbon: "Decreto".into(),
-        title: decree_choice_title(choice.rival).into(),
-        badge: "Grátis".into(),
+        title: decree_choice_title(choice.origin).into(),
+        badge: decree_choice_badge(choice.origin).into(),
         hint: PendingDecision::Decree.hint().into(),
         options: options
             .iter()
@@ -147,7 +155,7 @@ mod tests {
             "Vitória sobre a elite: escolha um Decreto"
         );
         assert_eq!(
-            title(pending().earned_from(FallenRival::Boss)),
+            title(pending().from(DecreeOrigin::Boss)),
             "Vitória sobre o chefe: escolha um Decreto"
         );
     }

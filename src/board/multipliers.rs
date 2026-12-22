@@ -5,36 +5,46 @@ use crate::board::influence::{
     Multipliers, UpgradeBalance, UpgradeBoost, UpgradeKind, placed_upgrades_affecting, source_name,
 };
 use crate::board::refinements::amplified_construction_boost;
-use crate::board::{Board, Lot, PlacedUpgrade};
+use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
+use crate::buildings::works::{Work, WorkBalance, Works};
 use crate::cards::decrees::{Decrees, great_work_factor};
 use crate::core::balance::Balance;
 
 #[derive(Clone, Copy, Debug)]
 pub struct RunSources<'a> {
     pub decrees: &'a Decrees,
+    pub works: &'a Works,
 }
+
+#[cfg(test)]
+static NO_WORKS: Works = Works::new();
 
 #[cfg(test)]
 impl<'a> From<&'a Decrees> for RunSources<'a> {
     fn from(decrees: &'a Decrees) -> Self {
-        Self { decrees }
+        Self {
+            decrees,
+            works: &NO_WORKS,
+        }
     }
 }
 
 #[derive(SystemParam)]
 pub struct RunState<'w> {
     decrees: Res<'w, Decrees>,
+    works: Res<'w, Works>,
 }
 
 impl RunState<'_> {
     pub fn sources(&self) -> RunSources<'_> {
         RunSources {
             decrees: &self.decrees,
+            works: &self.works,
         }
     }
 
     pub fn changed(&self) -> bool {
-        self.decrees.is_changed()
+        self.decrees.is_changed() || self.works.is_changed()
     }
 }
 
@@ -55,13 +65,40 @@ fn upgrade_multipliers(placed: PlacedUpgrade, balance: &UpgradeBalance) -> Multi
     }
 }
 
-pub fn multiplier_sources(board: &Board, lot: Lot, balance: &Balance) -> Vec<MultiplierSource> {
-    let fights = board
-        .construction(lot)
-        .is_some_and(|construction| construction.kind.fights());
-    if !fights {
-        return Vec::new();
+fn work_multipliers(work: Work, kind: ConstructionKind, balance: &WorkBalance) -> Multipliers {
+    match work {
+        Work::Battlements if kind.troop().is_some() => Multipliers {
+            health: balance.battlements_health,
+            ..Multipliers::default()
+        },
+        Work::Armory => Multipliers {
+            damage: balance.armory_damage,
+            ..Multipliers::default()
+        },
+        _ => Multipliers::default(),
     }
+}
+
+pub fn multiplier_sources(
+    board: &Board,
+    lot: Lot,
+    run: RunSources,
+    balance: &Balance,
+) -> Vec<MultiplierSource> {
+    let Some(construction) = board
+        .construction(lot)
+        .filter(|construction| construction.kind.fights())
+    else {
+        return Vec::new();
+    };
+    let works = Work::ALL.into_iter().flat_map(|work| {
+        let source = MultiplierSource {
+            name: work.name(),
+            lot: None,
+            gives: work_multipliers(work, construction.kind, &balance.works),
+        };
+        std::iter::repeat_n(source, run.works.count(work) as usize)
+    });
     placed_upgrades_affecting(board, lot)
         .into_iter()
         .map(|(origin, placed)| MultiplierSource {
@@ -69,6 +106,7 @@ pub fn multiplier_sources(board: &Board, lot: Lot, balance: &Balance) -> Vec<Mul
             lot: Some(origin),
             gives: upgrade_multipliers(placed, &balance.board.upgrades),
         })
+        .chain(works)
         .filter(|source| source.gives != Multipliers::default())
         .collect()
 }
@@ -76,7 +114,7 @@ pub fn multiplier_sources(board: &Board, lot: Lot, balance: &Balance) -> Vec<Mul
 pub fn fielded_boost(board: &Board, lot: Lot, run: RunSources, balance: &Balance) -> UpgradeBoost {
     let works = great_work_factor(run.decrees, &balance.decrees);
     UpgradeBoost {
-        multipliers: multiplier_sources(board, lot, balance)
+        multipliers: multiplier_sources(board, lot, run, balance)
             .into_iter()
             .fold(Multipliers::default(), |total, source| {
                 total.times(source.gives)
@@ -88,8 +126,8 @@ pub fn fielded_boost(board: &Board, lot: Lot, run: RunSources, balance: &Balance
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::Construction;
     use crate::board::influence::boosted_health;
-    use crate::board::{Construction, ConstructionKind};
     use crate::cards::decrees::Decree;
 
     fn armed(kind: ConstructionKind) -> Board {
@@ -101,7 +139,12 @@ mod tests {
     }
 
     fn sources(kind: ConstructionKind) -> Vec<MultiplierSource> {
-        multiplier_sources(&armed(kind), Lot::new(1, 1), &Balance::default())
+        multiplier_sources(
+            &armed(kind),
+            Lot::new(1, 1),
+            (&Decrees::default()).into(),
+            &Balance::default(),
+        )
     }
 
     #[test]
@@ -152,5 +195,27 @@ mod tests {
         assert_eq!(boosted_health(100.0, &multiplied), 300.0);
         let twice = multiplied.multipliers.times(multiplied.multipliers);
         assert_eq!((twice.health, twice.damage), (4.0, 1.0));
+    }
+
+    #[test]
+    fn every_purchase_of_a_work_is_a_source_and_battlements_skip_the_towers() {
+        let works = Works::owning(&[(Work::Battlements, 2), (Work::Armory, 1), (Work::Walls, 3)]);
+        let decrees = Decrees::default();
+        let run = RunSources {
+            decrees: &decrees,
+            works: &works,
+        };
+        let names = |kind| -> Vec<&'static str> {
+            multiplier_sources(&armed(kind), Lot::new(1, 1), run, &Balance::default())
+                .into_iter()
+                .map(|source| source.name)
+                .collect()
+        };
+        assert_eq!(
+            names(ConstructionKind::Barracks),
+            ["Arsenal", "Ameias", "Ameias", "Armaria"]
+        );
+        assert_eq!(names(ConstructionKind::Tower), ["Arsenal", "Armaria"]);
+        assert!(names(ConstructionKind::Market).is_empty());
     }
 }

@@ -7,7 +7,7 @@ use crate::board::refinements::{house_shape, houses_affecting};
 use crate::board::sheet::benefits_from;
 use crate::board::{Board, ConstructionKind, Lot};
 use crate::bot::view::PlanningView;
-use crate::buildings::works::{Work, validate_work};
+use crate::buildings::works::{Work, WorkDay, validate_work};
 use crate::cards::decrees::Decree;
 use crate::cards::reserve::CardSource;
 use crate::cards::{
@@ -110,7 +110,11 @@ fn can_raise(view: &PlanningView, lot: Lot, budget: u32, balance: &Balance) -> b
 }
 
 fn can_buy(view: &PlanningView, work: Work, budget: u32, balance: &Balance) -> bool {
-    validate_work(view.works.count(work), budget, balance.works.terms(work)).is_ok()
+    let day = WorkDay {
+        round: view.round,
+        reigning: view.reigning,
+    };
+    validate_work(work, &view.works, day, budget, &balance.works).is_ok()
 }
 
 fn source_card(source: CardSource, view: &PlanningView) -> Option<CardId> {
@@ -365,6 +369,7 @@ mod tests {
             wave: None,
             interest_goal: 50,
             works: Works::default(),
+            reigning: false,
         }
     }
 
