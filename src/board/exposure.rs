@@ -13,7 +13,6 @@ use crate::board::squads::{SquadMember, mustered_squad};
 use crate::board::stance::{Stance, stance};
 use crate::board::tower_doctrines::{RingingTower, alarm_at, ringing_alarms};
 use crate::board::{Board, Lot};
-use crate::buildings::tower::TowerGun;
 use crate::core::balance::Balance;
 use crate::economy::hoard::Hoard;
 use crate::game::GameSet;
