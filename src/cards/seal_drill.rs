@@ -437,6 +437,32 @@ fn ephemeral_cards_leave_in_the_spoils_of_the_third_battle() {
 }
 
 #[test]
+fn the_seals_settle_in_order_after_the_interest_in_the_same_spoils() {
+    let settle = |sealed: bool| {
+        let mut sim = planning();
+        set_gold(&mut sim, 100);
+        edit_board(&mut sim, |board| {
+            for (x, seal) in (0..).zip([Seal::Golden, Seal::Leased, Seal::Ephemeral]) {
+                let lot = Lot::new(x, 2);
+                board.place_upgrade(lot, UpgradeKind::Workshop);
+                board.grant_seal(lot, sealed.then_some(seal));
+            }
+            board.count_battle();
+            board.count_battle();
+        });
+        let day = fight(&mut sim);
+        (day, gold(&sim), board(&sim).upgrades().count())
+    };
+    let (plain, plain_gold, plain_lots) = settle(false);
+    let (day, sealed_gold, lots) = settle(true);
+    assert!(plain.interest > 0);
+    assert_eq!(day.interest, plain.interest);
+    assert_eq!((day.golden, day.leased), (5, 5));
+    assert_eq!(sealed_gold, plain_gold);
+    assert_eq!((plain_lots, lots), (3, 2));
+}
+
+#[test]
 fn an_ephemeral_card_never_passes_its_seal_and_costs_the_full_price() {
     let mut sim = planning();
     let paid = play(
