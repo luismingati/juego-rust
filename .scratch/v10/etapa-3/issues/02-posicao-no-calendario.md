@@ -25,3 +25,4 @@
 ## Notas
 
 - O estado da run guarda o atraso já valendo e os dias ainda por atrasar. Um atraso de dois dias repete a posição de hoje por dois dias, em vez de voltar a uma posição anterior.
+- Conferido depois: 6 runs por política, seeds 1 a 6, terminam iguais com e sem este ticket (1439b3b e bcc846a).

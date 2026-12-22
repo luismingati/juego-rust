@@ -198,7 +198,7 @@ fn source_moves(
             .collect(),
         Err(Refusal::NeedsDecree) => view
             .decrees
-            .active()
+            .copyable()
             .map(|(decree, _)| Move::CopyDecree { source, decree })
             .collect(),
         Err(Refusal::NeedsPlan) => widest_plan(&view.board)
@@ -439,6 +439,7 @@ mod tests {
             rules: RunRules::STANDARD,
             embargo: None,
             reigning: false,
+            dawn: Default::default(),
         }
     }
 

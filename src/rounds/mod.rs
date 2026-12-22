@@ -57,6 +57,7 @@ pub mod reinforcements;
 pub mod restart;
 pub mod run_effects;
 pub mod run_stats;
+pub mod second_dawn;
 pub mod speed;
 pub mod trait_choice;
 pub mod trait_choice_view;
@@ -149,6 +150,7 @@ impl Plugin for RoundsPlugin {
             speed::SpeedPlugin,
             traits::TraitsPlugin,
             trait_choice::TraitChoicePlugin,
+            second_dawn::SecondDawnPlugin,
         ));
     }
 }
@@ -212,6 +214,7 @@ pub struct RoundBalance {
     pub first_trait_round: u32,
     pub two_trait_round: u32,
     pub reward_gold_per_round: u32,
+    pub second_dawn_days: u32,
 }
 
 impl Default for RoundBalance {
@@ -229,6 +232,7 @@ impl Default for RoundBalance {
             first_trait_round: 3,
             two_trait_round: 9,
             reward_gold_per_round: 2,
+            second_dawn_days: 1,
         }
     }
 }
@@ -673,7 +677,7 @@ pub fn scale_wave_enemies(
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
-struct Battlefield<'w, 's> {
+pub struct Battlefield<'w, 's> {
     units: Query<
         'w,
         's,
@@ -718,7 +722,7 @@ impl Battlefield<'_, '_> {
     }
 }
 
-fn conclude_battle(
+pub fn conclude_battle(
     mut commands: Commands,
     balance: Res<Balance>,
     mut round: ResMut<RoundState>,

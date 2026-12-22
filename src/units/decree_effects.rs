@@ -8,8 +8,8 @@ use crate::board::specializations::{Pierced, equip_squad_members};
 use crate::board::squads::{SquadMember, field_squads};
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::decrees::{
-    DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor, living_wall_health,
-    martyr_heal, vanguard_health,
+    Decree, DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor,
+    living_wall_health, martyr_heal, vanguard_health,
 };
 use crate::cards::growth::{chronicle_factor, ruin_factor};
 use crate::core::balance::Balance;
@@ -26,6 +26,7 @@ use crate::units::fx_budget::{ImpactFx, admit_impacts};
 use crate::units::kills::{Blow, KillClaim, KillCredit, kill_credit};
 use crate::units::shield::{Shield, sanctuary_factor};
 use crate::units::spatial::SpatialGrid;
+use crate::units::squad_blows::{blade_damage, blade_factor, strongest_blade};
 use crate::units::troops::TroopHealing;
 use crate::units::{Team, Unit, UnitKind};
 use crate::world::sprites::{Sheet, y_sort_z};
@@ -315,7 +316,7 @@ fn crown_vanguards(
     decrees: Res<Decrees>,
     mut troops: Query<(Entity, &SquadMember, &Transform, &mut Health)>,
 ) {
-    if decrees.count(crate::cards::decrees::Decree::Vanguard) == 0 {
+    if decrees.count(Decree::Vanguard) == 0 {
         return;
     }
     let leaders =
@@ -358,13 +359,16 @@ fn empower_troops(
     decrees: Res<Decrees>,
     tally: Res<BloodPactTally>,
     hoard: Res<Hoard>,
+    squads: Query<(&UnitKind, Option<&UpgradeBoost>, &Health), With<SquadMember>>,
     mut troops: Query<
         (
             Entity,
             &Team,
+            &UnitKind,
             &Health,
             &Shield,
             Option<&UpgradeBoost>,
+            Option<&SquadMember>,
             Option<&mut DecreeDamage>,
         ),
         With<Unit>,
@@ -373,13 +377,21 @@ fn empower_troops(
     let pact = blood_pact_factor(tally.allied_deaths, &decrees, &balance.decrees);
     let chronicle = chronicle_factor(&decrees, &balance.growth);
     let ruins = ruin_factor(&decrees, &balance.growth);
-    for (entity, team, health, shield, boost, bonus) in &mut troops {
+    let own_blade =
+        |kind: &UnitKind, boost: Option<&UpgradeBoost>| blade_damage(*kind, boost, &balance);
+    let standing = squads
+        .iter()
+        .filter(|(_, _, health)| decrees.has(Decree::SameBlade) && !health.is_dead())
+        .map(|(kind, boost, _)| ((), own_blade(kind, boost)));
+    let strongest = strongest_blade(standing).map(|(_, damage)| damage);
+    for (entity, team, kind, health, shield, boost, member, bonus) in &mut troops {
         if *team != Team::Player {
             continue;
         }
         let vaults = boost.map_or(0, |boost| boost.vaults);
         let factor = pact
             * chronicle
+            * member.map_or(1.0, |_| blade_factor(own_blade(kind, boost), strongest))
             * ruins
             * fury_factor(*health, &decrees, &balance.decrees)
             * sanctuary_factor(*shield, boost)
@@ -745,7 +757,6 @@ fn show_death_triggers(
 mod tests {
     use super::*;
     use crate::board::Board;
-    use crate::cards::decrees::Decree;
     use crate::core::sim::Sim;
     use crate::game::Scenario;
     use crate::rounds::StartBattle;

@@ -108,6 +108,7 @@ mod tests {
             decrees: &Decrees::with(decrees),
             castle_wounded: false,
             rules: RunRules::STANDARD,
+            dawn: Default::default(),
         })
     }
 

@@ -6,6 +6,7 @@ use crate::cards::run_rules::RunRules;
 use crate::cards::seals::Card;
 use crate::cards::{CardCollection, Kingdom};
 use crate::rounds::embargo::Embargo;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::waves::WavePreview;
 use crate::units::combat::Health;
 
@@ -26,6 +27,7 @@ pub struct PlanningView {
     pub rules: RunRules,
     pub embargo: Option<Embargo>,
     pub reigning: bool,
+    pub dawn: SecondDawn,
 }
 
 impl PlanningView {
@@ -36,6 +38,7 @@ impl PlanningView {
             decrees: &self.decrees,
             castle_wounded: self.castle.is_wounded(),
             rules: self.rules,
+            dawn: self.dawn,
         }
     }
 

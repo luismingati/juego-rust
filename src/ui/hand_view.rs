@@ -39,6 +39,7 @@ use crate::meta::profile::Profile;
 use crate::rounds::decisions::{Decisions, PendingDecision};
 use crate::rounds::embargo::TodaysEmbargo;
 use crate::rounds::run_effects::RunEffects;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::{PauseState, RunPhase, StartBattle};
 use crate::ui::beam::Beam;
 use crate::ui::decrees_view::decree_art;
@@ -179,6 +180,11 @@ const SCROLL: CardArt = CardArt::frame(
 const GOLD: CardArt =
     CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png");
 const CASTLE: CardArt = CardArt::image("tiny_swords/Buildings/Blue Buildings/Castle.png");
+const WIND: CardArt = CardArt::frame(
+    "tiny_swords/Particle FX/Dust_02.png",
+    [192.0, 0.0, 256.0, 64.0],
+);
+const DAWN: CardArt = CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_10.png");
 const LAND: CardArt = CardArt::frame(
     "tiny_swords/Terrain/Tileset/Tilemap_color1.png",
     [0.0, 0.0, 192.0, 192.0],
@@ -217,6 +223,8 @@ pub fn card_art(card: CardId) -> CardArt {
         CardId::WarCry => SWORD_ICON,
         CardId::Explosion => EXPLOSION,
         CardId::CastleRepair => CASTLE,
+        CardId::SecondDawn => DAWN,
+        CardId::Gale => WIND,
         CardId::RoyalCopy | CardId::RoyalDesign => SCROLL,
         CardId::Pyre => FIRE,
         _ => GOLD,
@@ -416,7 +424,7 @@ pub fn hovered_area(card: CardId, hovered: Option<Lot>, valid: &[Lot], board: &B
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-enum HandButton {
+pub enum HandButton {
     Card(usize),
     Reserve(usize),
     Reroll,
@@ -915,6 +923,7 @@ struct HandState<'w, 's> {
     cards: Res<'w, PlayerCards>,
     treasury: Res<'w, Treasury>,
     decrees: Res<'w, Decrees>,
+    dawn: Res<'w, SecondDawn>,
     fusions: Res<'w, FusionRecord>,
     profile: Res<'w, Profile>,
     embargo: TodaysEmbargo<'w>,
@@ -957,6 +966,7 @@ impl HandState<'_, '_> {
             decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
             rules: self.rules(),
+            dawn: *self.dawn,
         };
         if let Some(closed) = gates_refusal(self.embargo.get()) {
             return Some(closed);
@@ -1283,6 +1293,21 @@ fn lift_cards(
 
 fn selected_card(selection: &HandSelection, hand: &Hand, reserve: &Reserve) -> Option<Card> {
     selection.0.and_then(|source| source.card(hand, reserve))
+}
+
+pub fn focused_card(
+    selection: &HandSelection,
+    buttons: &Query<(&HandButton, &Hovered)>,
+    hand: &Hand,
+    reserve: &Reserve,
+) -> Option<Card> {
+    let hovered = buttons
+        .iter()
+        .find(|(_, hovered)| hovered.get())
+        .and_then(|(button, _)| button.source());
+    hovered
+        .and_then(|source| source.card(hand, reserve))
+        .or_else(|| selected_card(selection, hand, reserve))
 }
 
 pub fn stale_selection(selection: Option<CardSource>, hand: &Hand) -> bool {

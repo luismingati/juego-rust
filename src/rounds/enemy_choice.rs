@@ -17,6 +17,7 @@ use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::calendar::{BossHistory, CalendarRound, calendar};
 use crate::rounds::run_effects::RunEffects;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::traits::{PermanentTraits, WaveTraits, draw_traits};
 use crate::rounds::waves::{WaveBalance, WavePlan, faction_for_round, plan_wave_for};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, leave_spoils};
@@ -375,6 +376,7 @@ pub fn deliver_reward(
     loadout: Res<RunLoadout>,
     round: Res<RoundState>,
     cards: Res<PlayerCards>,
+    dawn: Res<SecondDawn>,
     mut choice: ResMut<EnemyChoice>,
     mut owed: ResMut<RareOwed>,
     mut board: ResMut<Board>,
@@ -405,6 +407,7 @@ pub fn deliver_reward(
             decrees: &decrees,
             castle_wounded: limits.castle_wounded,
             rules,
+            dawn: *dawn,
         };
         guarantee_rares(&mut hand, &kingdom, rares, &balance.cards.seals, &mut rng);
     }

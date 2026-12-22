@@ -18,6 +18,7 @@ use crate::rounds::audience::seer::seer_day;
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::enemy_choice::CHOOSABLE_FACTIONS;
 use crate::rounds::run_effects::RunEffects;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::trait_choice::trait_options;
 use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits, draw_extra_traits};
 use crate::rounds::{RoundState, WaveSchedule};
@@ -55,6 +56,7 @@ impl Realm<'_> {
             decrees: self.decrees,
             castle_wounded: self.castle.is_wounded(),
             rules: self.rules(),
+            dawn: SecondDawn::default(),
         }
     }
 

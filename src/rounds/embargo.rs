@@ -10,9 +10,10 @@ use crate::cards::run_rules::run_rules;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::meta::loadout::RunLoadout;
-use crate::rounds::calendar::{BossHistory, calendar};
+use crate::rounds::calendar::{BossHistory, CalendarDay, calendar};
 use crate::rounds::enemy_choice::deliver_reward;
 use crate::rounds::fasting::can_heal;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::waves::{WaveBalance, WaveKind};
 use crate::rounds::{RoundState, RunPhase};
 
@@ -155,7 +156,7 @@ impl Embargoes {
             .map(|notice| notice.embargo)
     }
 
-    fn reschedule(&mut self, day: u32) {
+    pub fn reschedule(&mut self, day: u32) {
         if let Some(notice) = &mut self.notice {
             notice.day = day;
         }
@@ -192,18 +193,22 @@ impl MarkedDay {
 }
 
 pub fn next_marked_day(
-    round: u32,
+    today: impl Into<CalendarDay>,
     bosses: &BossHistory,
     balance: &WaveBalance,
 ) -> Option<MarkedDay> {
-    let horizon = round + balance.boss_interval + balance.boss_rest_rounds;
-    (round..=horizon).find_map(|day| {
-        let notice_rounds = match calendar(day, bosses, balance).kind {
+    let today = today.into();
+    let horizon = today.position + balance.boss_interval + balance.boss_rest_rounds;
+    (today.position..=horizon).find_map(|position| {
+        let notice_rounds = match calendar(position, bosses, balance).kind {
             WaveKind::Elite => balance.elite_notice_rounds,
             WaveKind::Boss if bosses.won() => balance.boss_notice_rounds,
             _ => return None,
         };
-        Some(MarkedDay { day, notice_rounds })
+        Some(MarkedDay {
+            day: today.round_of(position),
+            notice_rounds,
+        })
     })
 }
 
@@ -245,7 +250,7 @@ fn announce_embargo(
     mut embargoes: ResMut<Embargoes>,
     mut rng: ResMut<GameRng>,
 ) {
-    let Some(marked) = next_marked_day(round.round, &bosses, &balance.waves) else {
+    let Some(marked) = next_marked_day(round.today(), &bosses, &balance.waves) else {
         return;
     };
     embargoes.reschedule(marked.day);
@@ -258,6 +263,7 @@ fn announce_embargo(
         decrees: &decrees,
         castle_wounded: false,
         rules: run_rules(&loadout, &balance),
+        dawn: SecondDawn::default(),
     });
     embargoes.notice = embargoes
         .draw(&possible, &mut rng)
@@ -341,6 +347,7 @@ mod tests {
             decrees: &Decrees::default(),
             castle_wounded: false,
             rules: RunRules::STANDARD,
+            dawn: SecondDawn::default(),
         })
     }
 

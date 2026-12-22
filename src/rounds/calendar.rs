@@ -121,6 +121,35 @@ pub fn calendar(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PushedDay {
+    pub kind: WaveKind,
+    pub from: u32,
+    pub to: u32,
+}
+
+pub fn pushed_days(
+    day: impl Into<CalendarDay>,
+    days: u32,
+    bosses: &BossHistory,
+    balance: &WaveBalance,
+) -> Vec<PushedDay> {
+    let day = day.into();
+    let later = CalendarDay {
+        postponed: day.postponed + days,
+        ..day
+    };
+    let due = boss_position(day.position, bosses, balance);
+    (day.position + 1..=due)
+        .map(|position| PushedDay {
+            kind: calendar(position, bosses, balance).kind,
+            from: day.round_of(position),
+            to: later.round_of(position),
+        })
+        .filter(|pushed| pushed.kind != WaveKind::Normal)
+        .collect()
+}
+
 fn boss_position(position: u32, bosses: &BossHistory, balance: &WaveBalance) -> u32 {
     if bosses.survivor.is_some() {
         return position;
@@ -258,6 +287,31 @@ mod tests {
         assert_eq!(calendar(postponed, &bosses, &balance()).boss_due, 16);
         assert_eq!(postponed.round_of(13), 13);
         assert_eq!(postponed.round_of(10), 10);
+    }
+
+    #[test]
+    fn a_push_lists_only_the_special_days_still_ahead() {
+        use WaveKind::{Boss, Breather, Elite};
+        let pushed = |day: CalendarDay, days, bosses| -> Vec<(WaveKind, u32, u32)> {
+            pushed_days(day, days, &bosses, &balance())
+                .into_iter()
+                .map(|pushed| (pushed.kind, pushed.from, pushed.to))
+                .collect()
+        };
+        assert_eq!(
+            pushed(9.into(), 1, BossHistory::default()),
+            [
+                (Elite, 10, 11),
+                (Breather, 11, 12),
+                (Breather, 14, 15),
+                (Boss, 15, 16)
+            ]
+        );
+        assert_eq!(pushed(17.into(), 2, fell_at(15)), [(Boss, 20, 22)]);
+        assert_eq!(
+            pushed(delayed(13, 1), 1, BossHistory::default()),
+            [(Breather, 15, 16), (Boss, 16, 17)]
+        );
     }
 
     #[test]

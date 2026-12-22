@@ -96,6 +96,22 @@ pub fn decree_art(decree: Decree) -> CardArt {
         Decree::RoyalBank => CardArt::image("tiny_swords/Buildings/Yellow Buildings/Castle.png"),
         Decree::RuinSpoils => CardArt::image("tiny_swords/Buildings/Black Buildings/Tower.png"),
         Decree::Foundations => CardArt::image("tiny_swords/Terrain/Decorations/Rocks/Rock4.png"),
+        Decree::Militia => CardArt::frame(
+            "tiny_swords/Units/Red Units/Warrior/Warrior_Idle.png",
+            UNIT_CROP,
+        ),
+        Decree::Turncoat => CardArt::frame(
+            "tiny_swords/Units/Black Units/Warrior/Warrior_Run.png",
+            UNIT_CROP,
+        ),
+        Decree::TenthBlow => CardArt::frame(
+            "tiny_swords/Units/Red Units/Warrior/Warrior_Attack1.png",
+            UNIT_CROP,
+        ),
+        Decree::SameBlade => {
+            CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_05.png")
+        }
+        Decree::Clearing => CardArt::image("tiny_swords/Terrain/Decorations/Bushes/Bushe1.png"),
         Decree::Pension => {
             CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 5.png")
         }

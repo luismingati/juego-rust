@@ -8,13 +8,16 @@ use crate::board::{
 };
 use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
+use crate::core::formation::formation_offsets;
 use crate::rounds::calendar::CalendarRound;
 use crate::rounds::traits::WaveTraits;
 use crate::rounds::waves::{EnemySpec, WaveBalance, WaveKind, WavePlan, empowerment, enemy_points};
 use crate::rounds::{RoundState, StartBattle, WaveSchedule};
 use crate::ui::kit::{CREAM, shadowed_text};
 use crate::units::battle_cry::BattleCry;
-use crate::units::{Faction, Unit, UnitKind};
+use crate::units::turncoats::Turncoat;
+use crate::units::{Faction, Unit, UnitKind, spawn_player_unit};
+use crate::world::map::walkable_rect;
 
 use super::{COMBAT_DEMO_FRAME, Demo, ScreenshotPlan};
 
@@ -100,6 +103,7 @@ fn spawn_fps_label(mut commands: Commands) {
 }
 
 fn run_horde_demo(
+    mut commands: Commands,
     plan: Res<ScreenshotPlan>,
     mut balance: ResMut<Balance>,
     mut board: ResMut<Board>,
@@ -112,6 +116,11 @@ fn run_horde_demo(
     }
     horde_squads(&mut balance.board);
     *board = horde_board();
+    muster_turncoats(
+        &mut commands,
+        balance.turncoats.slots,
+        balance.formation_spacing,
+    );
     round.round = HORDE_ROUND;
     schedule.plan = Some(horde_wave(HORDE_SIZE, &balance.waves));
     start_battle.write(StartBattle);
@@ -148,6 +157,18 @@ pub fn horde_board() -> Board {
 pub fn horde_squads(balance: &mut BoardBalance) {
     balance.squad_sizes = [HORDE_SQUAD; MAX_CARD_LEVEL as usize];
     balance.healer_squad_sizes = [HORDE_SQUAD; MAX_CARD_LEVEL as usize];
+}
+
+fn muster_turncoats(commands: &mut Commands, count: usize, spacing: f32) {
+    let field = walkable_rect();
+    let offsets = formation_offsets(count, spacing);
+    for (kind, offset) in horde_kinds(count).into_iter().zip(offsets) {
+        let position = (field.center() + offset).clamp(field.min, field.max);
+        let turncoat = spawn_player_unit(commands, kind, position);
+        commands.entity(turncoat).insert(Turncoat {
+            lot: Lot::new(0, 0),
+        });
+    }
 }
 
 pub fn horde_wave(count: usize, balance: &WaveBalance) -> WavePlan {

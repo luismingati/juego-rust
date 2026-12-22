@@ -1,5 +1,5 @@
 use crate::board::Board;
-use crate::cards::decrees::Decrees;
+use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::pyre::burnable_lots;
 use crate::cards::{CardCollection, CardId, CardKind, Construct};
 use crate::core::rng::GameRng;
@@ -113,7 +113,11 @@ pub fn possible_seals(card: CardId, room: SealRoom) -> Vec<Seal> {
         CardKind::Boon if card == CardId::Pyre && room.burnable < 2 => Vec::new(),
         CardKind::Construction(Construct::Expand) | CardKind::Boon => vec![Seal::Twin],
         CardKind::Upgrade(_) | CardKind::Power | CardKind::Decree => {
-            vec![Seal::Golden, Seal::Twin, Seal::Ephemeral, Seal::Leased]
+            let doubles = Decree::of_card(card).is_none_or(Decree::stacks);
+            [Seal::Golden, Seal::Twin, Seal::Ephemeral, Seal::Leased]
+                .into_iter()
+                .filter(|seal| doubles || *seal != Seal::Twin)
+                .collect()
         }
     }
 }
@@ -235,6 +239,10 @@ mod tests {
         }
         assert_eq!(seals(CardId::GoldChest, 0), vec![Seal::Twin]);
         assert!(seals(CardId::Bastille, 4).is_empty());
+        assert_eq!(
+            seals(CardId::SameBlade, 4),
+            vec![Seal::Golden, Seal::Ephemeral, Seal::Leased]
+        );
     }
 
     #[test]

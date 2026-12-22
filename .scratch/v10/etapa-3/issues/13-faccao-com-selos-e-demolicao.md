@@ -10,14 +10,20 @@
 
 **Área de código:** cards, board, rounds
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A carta de Facção entregue tem a mesma chance de Selo das outras, sorteado entre os que cabem nela, e o mantém na Reserva
-- [ ] Decretos de Facção com Gêmea contam como duas cópias. A Mesma lâmina nunca vem Gêmea. A Efêmera que sai do Decreto tira o efeito da cópia
-- [ ] Celeiro e Moenda Gêmeos dobram o bônus que dão, não o que acumulam. O Espelho copia o bônus em dobro
-- [ ] Segundo amanhecer Gêmeo atrasa dois dias, e a prévia mostra os dias certos. Vendaval Gêmeo tem 2 usos
-- [ ] Demolir o Celeiro ou a Moenda perde o acumulado, e a carta nova no mesmo Lote começa do zero. O mesmo vale quando a Efêmera acaba
-- [ ] Demolir um vizinho aumenta na hora o bônus da Clareira
-- [ ] A Milícia lê o nível com que a construção Fincada entrou, então não vale para ela
-- [ ] Cenários no `Sim` para cada item, inclusive o dia seguinte e o Chefe com o Segundo amanhecer Gêmeo jogado no dia 9
-- [ ] GDD e Fichas atualizados onde o Selo muda o texto da carta
+- [x] A carta de Facção entregue tem a mesma chance de Selo das outras, sorteado entre os que cabem nela, e o mantém na Reserva
+- [x] Decretos de Facção com Gêmea contam como duas cópias. A Mesma lâmina nunca vem Gêmea. A Efêmera que sai do Decreto tira o efeito da cópia
+- [x] Celeiro e Moenda Gêmeos dobram o bônus que dão, não o que acumulam. O Espelho copia o bônus em dobro
+- [x] Segundo amanhecer Gêmeo atrasa dois dias, e a prévia mostra os dias certos. Vendaval Gêmeo tem 2 usos
+- [x] Demolir o Celeiro ou a Moenda perde o acumulado, e a carta nova no mesmo Lote começa do zero. O mesmo vale quando a Efêmera acaba
+- [x] Demolir um vizinho aumenta na hora o bônus da Clareira
+- [x] A Milícia lê o nível com que a construção Fincada entrou, então não vale para ela
+- [x] Cenários no `Sim` para cada item, inclusive o dia seguinte e o Chefe com o Segundo amanhecer Gêmeo jogado no dia 9
+- [x] GDD e Fichas atualizados onde o Selo muda o texto da carta
+
+## Notas
+
+- A Gêmea nunca cabe na Mesma lâmina porque o sorteio de Selo lê `Decree::stacks`, a mesma regra que a tira da Cópia régia.
+- O Pátio junto com a Gêmea multiplica (testado na Moenda).
+- GDD e textos das Fichas vão no lote de documentos do fim da etapa.

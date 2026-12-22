@@ -218,6 +218,7 @@ mod tests {
             collection: &CardCollection::default(),
             decrees: &Decrees::default(),
             castle_wounded: true,
+            dawn: Default::default(),
             rules,
         };
         (0..100)
@@ -353,6 +354,7 @@ mod tests {
             collection: &CardCollection::default(),
             decrees: &Decrees::default(),
             castle_wounded: true,
+            dawn: Default::default(),
             rules: DEARER,
         };
         assert!(!dealable_cards(&kingdom).contains(&CardId::Usury));
