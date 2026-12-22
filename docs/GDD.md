@@ -533,20 +533,36 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 ### Audiência
 
 - Abre no começo do Planejamento das rodadas 3, 8 e 13 e, no Reinado, a cada 5 rodadas a partir da 18. Bloqueia a Batalha até ser respondida e vem antes das outras escolhas da fila.
-- Um visitante, sorteado entre 8, oferece 2 Pactos. O jogador aceita um ou recusa; recusar não custa nada.
-- O mesmo visitante não volta na mesma run.
-- Um Pacto que não pode ser cumprido não é oferecido (por exemplo, Traço permanente com 3 já escolhidos).
+- Um visitante, sorteado entre 10, oferece 2 Pactos. O jogador aceita um ou recusa; recusar não custa nada.
+- O mesmo visitante não volta na mesma run. Se todos já tiverem vindo, num Reinado longo, a lista recomeça sem a Vidente.
+- A Vidente só pode vir na primeira Audiência, com 1 chance em 3. Os outros podem vir em qualquer uma.
+- Um Pacto que não pode ser cumprido não é oferecido (por exemplo, Traço permanente com 3 já escolhidos), e o visitante aparece só com o outro. Se nenhum dos dois couber, ele não é sorteado e continua disponível.
+- "Próxima Onda" e "próxima Batalha" são as do próprio dia, já escolhidas. "Próxima Mão" é a do Planejamento seguinte.
+- Uma Onda continua com no máximo 5 Traços. Um Pacto que soma Traço só é oferecido se houver Traço para somar.
 
 | Visitante | Pacto 1 | Pacto 2 |
 |---|---|---|
-| A Bruxa | Uma Melhoria à escolha vale em dobro; o castelo perde 20% da vida máxima | Decreto aleatório grátis; a próxima Onda ganha 1 Traço |
+| A Bruxa | Uma Melhoria sem Selo, à escolha, ganha o Selo Gêmea; o castelo perde 20% da vida máxima | Decreto aleatório grátis; a próxima Onda ganha 1 Traço |
 | O Mercador | Paga 60 de ouro; a próxima Mão traz 2 Raras | Recebe 80 de ouro; trocar a Mão custa o dobro por 3 rodadas |
 | O Agiota | Recebe 150 de ouro; sem Juros por 3 rodadas | Entrega todo o ouro; +10 no teto de Juros, para sempre |
 | O Mestre de obras | Uma construção à escolha sobe 2 níveis; outra, sorteada, é demolida sem devolução | "Expandir território" grátis; a próxima Obra custa o dobro |
 | O Desertor | +2 tropas num Esquadrão à escolha, para sempre; a próxima Onda vem com +30% de orçamento | Poder aleatório grátis; todos os Poderes têm 1 uso a menos na próxima Batalha |
 | A Abadessa | Cura o castelo inteiro; os monges não curam na próxima Batalha | Égide grátis; a próxima Onda é Profana |
-| O Ferreiro | Paga 100 de ouro; uma construção ganha um Selo à escolha | Tropas com +10% de dano e −10% de vida, para sempre |
+| O Ferreiro | Paga 150 de ouro; uma construção sem Selo ganha Dourada, Gêmea ou Fincada, à escolha | Tropas com +10% de dano e −10% de vida, para sempre |
 | O Arauto | A próxima Onda ganha 2 Traços e paga ouro em triplo | Escolhe um Traço permanente agora e ganha 1 Decreto entre 3 |
+| A Vidente | Marca 2 Lotes; no dia 10, a construção que estiver em cada um sobe 1 nível | Marca 1 Lote; no dia 10, a construção que estiver nele tem o dobro de tropas, para sempre |
+| O Embaixador | Paz: uma Facção à escolha não aparece mais, nem as cartas do conjunto dela | Guerra: uma Facção à escolha vem sempre com 1 Traço a mais, e vencê-la sempre dá uma carta do conjunto dela |
+
+- **Vidente**: ela sorteia os Lotes e os mostra antes de o jogador aceitar. A marca age no começo do Planejamento do dia 10, antes da elite, e se perde se o Lote estiver vazio ou com Melhoria.
+  - O nível a mais vale de graça também acima do 3 e abre as escolhas daquele nível.
+  - O dobro de tropas fica na construção, mesmo que ela mude de Lote, dentro do teto de tropas vivas. Não faz nada numa construção sem tropas.
+- **Embaixador**: com a Paz, o Espólio passa a ter duas opções, a sem Traço e a de mais Traços. As cartas daquela Facção que o jogador já tem continuam valendo. Na Guerra, o Traço a mais conta para o prêmio, e três valem como dois; se não houver Traço livre, ele não entra naquele dia.
+- **Mestre de obras**: a construção sorteada para demolir aparece antes de o jogador aceitar, e ele escolhe outra para subir. O sorteio pula a Fincada e pode cair numa Lendária. Conta como Demolição para as cartas que reagem a ela. Pede pelo menos duas construções.
+- **Ferreiro**: a Fincada só é oferecida para uma construção abaixo do nível 3, e sobe o nível na hora.
+- **Mercador**: as 2 Raras seguem a regra da Rara garantida e somem na troca de Mão. A carta de Facção ocupa o lugar dela antes.
+- **Agiota**: entregar todo o ouro pede pelo menos 50 guardados e não é oferecido com o Tesouro do Rei.
+- **Abadessa**: curar o castelo só é oferecido com ele ferido.
+- **Arauto**: os 2 Traços da Onda nunca incluem Miserável.
 
 ### Cartas de Facção
 

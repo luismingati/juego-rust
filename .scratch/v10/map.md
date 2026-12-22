@@ -29,6 +29,7 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - [Demolição junto das ideias novas](issues/03-demolicao-e-as-ideias-novas.md): devolve metade do ouro pago de fato, nada tira a Fincada, e as cartas de Demolição só contam o que já passou por uma Batalha.
 - [Os seis Decretos novos](issues/04-os-seis-decretos-novos.md): cópias somam; o convertido da Vira-casaca é tropa do Esquadrão que o converteu, a Milícia só vale no nível 1, e a Mesma lâmina dura enquanto o Esquadrão mais forte tiver alguém vivo.
 - [Celeiro, Moenda, Segundo amanhecer e Vendaval](issues/05-celeiro-moenda-segundo-amanhecer-e-vendaval.md): o Celeiro afeta o Lote de cima, ele e a Moenda guardam o ganho na carta, o sacrifício é morte de verdade, e o Segundo amanhecer atrasa o calendário inteiro em um dia.
+- [Audiência com dez visitantes](issues/06-audiencia-com-dez-visitantes.md): dias 3, 8 e 13 mantidos; a Vidente só vem na primeira, com 1 chance em 3; a Paz deixa duas opções no Espólio, a Guerra garante a carta, e o Ferreiro custa 150.
 
 ## Not yet specified
 
