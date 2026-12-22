@@ -11,15 +11,21 @@ use crate::buildings::works::{Work, WorkBalance, Works};
 use crate::cards::decrees::{Decree, Decrees, great_work_factor};
 use crate::cards::faction_decrees::{clearing_boost, militia_multipliers};
 use crate::core::balance::Balance;
+use crate::rounds::audience::visitors::Pact;
+use crate::rounds::run_effects::{RunEffect, RunEffects};
 
 #[derive(Clone, Copy, Debug)]
 pub struct RunSources<'a> {
     pub decrees: &'a Decrees,
     pub works: &'a Works,
+    pub effects: &'a RunEffects,
 }
 
 #[cfg(test)]
 static NO_WORKS: Works = Works::new();
+
+#[cfg(test)]
+static NO_EFFECTS: RunEffects = RunEffects::new();
 
 #[cfg(test)]
 impl<'a> From<&'a Decrees> for RunSources<'a> {
@@ -27,6 +33,7 @@ impl<'a> From<&'a Decrees> for RunSources<'a> {
         Self {
             decrees,
             works: &NO_WORKS,
+            effects: &NO_EFFECTS,
         }
     }
 }
@@ -35,6 +42,7 @@ impl<'a> From<&'a Decrees> for RunSources<'a> {
 pub struct RunState<'w> {
     decrees: Res<'w, Decrees>,
     works: Res<'w, Works>,
+    effects: Res<'w, RunEffects>,
 }
 
 impl RunState<'_> {
@@ -42,11 +50,12 @@ impl RunState<'_> {
         RunSources {
             decrees: &self.decrees,
             works: &self.works,
+            effects: &self.effects,
         }
     }
 
     pub fn changed(&self) -> bool {
-        self.decrees.is_changed() || self.works.is_changed()
+        self.decrees.is_changed() || self.works.is_changed() || self.effects.is_changed()
     }
 }
 
@@ -92,6 +101,22 @@ fn work_multipliers(work: Work, kind: ConstructionKind, balance: &WorkBalance) -
     }
 }
 
+fn temper_source(run: RunSources, kind: ConstructionKind, balance: &Balance) -> MultiplierSource {
+    let gives = match kind.troop() {
+        Some(_) => Multipliers {
+            damage: balance.effects.temper_damage,
+            health: balance.effects.temper_health,
+        },
+        None => Multipliers::default(),
+    };
+    MultiplierSource {
+        name: Pact::HotTemper.name(),
+        lot: None,
+        count: run.effects.count(RunEffect::HotTemper),
+        gives,
+    }
+}
+
 pub fn multiplier_sources(
     board: &Board,
     lot: Lot,
@@ -125,7 +150,7 @@ pub fn multiplier_sources(
             gives: upgrade_multipliers(placed, &balance.board.upgrades),
         })
         .chain(works)
-        .chain(std::iter::once(militia))
+        .chain([militia, temper_source(run, construction.kind, balance)])
         .filter(|source| source.count > 0 && source.gives != Multipliers::default())
         .collect()
 }
@@ -222,12 +247,37 @@ mod tests {
     }
 
     #[test]
+    fn the_hot_temper_multiplies_troops_and_never_the_towers() {
+        use crate::rounds::run_effects::Term;
+        let decrees = Decrees::default();
+        let mut effects = RunEffects::default();
+        effects.grant(RunEffect::HotTemper, Term::Forever);
+        let run = RunSources {
+            effects: &effects,
+            ..(&decrees).into()
+        };
+        let temper = |kind| {
+            multiplier_sources(&armed(kind), Lot::new(1, 1), run, &Balance::default())
+                .into_iter()
+                .find(|source| source.name == Pact::HotTemper.name())
+                .map(|source| source.gives)
+        };
+        let gives = Multipliers {
+            damage: 1.1,
+            health: 0.9,
+        };
+        assert_eq!(temper(ConstructionKind::Barracks), Some(gives));
+        assert_eq!(temper(ConstructionKind::Tower), None);
+        assert_eq!(temper(ConstructionKind::Market), None);
+    }
+
+    #[test]
     fn every_purchase_of_a_work_is_a_source_and_battlements_skip_the_towers() {
         let works = Works::owning(&[(Work::Battlements, 2), (Work::Armory, 1), (Work::Walls, 3)]);
         let decrees = Decrees::default();
         let run = RunSources {
-            decrees: &decrees,
             works: &works,
+            ..(&decrees).into()
         };
         let names = |kind| -> Vec<(&'static str, u32)> {
             multiplier_sources(&armed(kind), Lot::new(1, 1), run, &Balance::default())

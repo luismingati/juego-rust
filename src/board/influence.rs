@@ -2,7 +2,9 @@ use bevy::prelude::*;
 
 use crate::board::millstone::millstone_damage;
 use crate::board::multipliers::{RunState, fielded_boost};
+use crate::board::muster::{TroopStrength, strength_of};
 use crate::board::plans::{PlanBalance, courtyard_at, courtyard_counts};
+use crate::board::slots::LotSlot;
 use crate::board::squads::SquadMember;
 use crate::board::{
     Board, BoardBalance, BoardBuilding, LOT_SIZE, Lot, PlacedUpgrade, lot_center,
@@ -455,8 +457,7 @@ pub fn copied_lot(board: &Board, lot: Lot) -> Option<Lot> {
 }
 
 pub fn arenas_reaching(board: &Board, lot: Lot) -> Vec<Lot> {
-    placed_upgrades_affecting(board, lot)
-        .into_iter()
+    upgrades_reaching(board, lot)
         .filter(|(_, placed)| placed.kind == UpgradeKind::Arena)
         .filter_map(|(origin, _)| copied_lot(board, origin))
         .collect()
@@ -486,9 +487,26 @@ pub fn effective_upgrades(board: &Board) -> impl Iterator<Item = (Lot, PlacedUpg
         .filter_map(|lot| effective_upgrade(board, lot).map(|placed| (lot, placed)))
 }
 
-pub fn placed_upgrades_affecting(board: &Board, lot: Lot) -> Vec<(Lot, PlacedUpgrade)> {
+pub fn upgrade_copies(board: &Board, lot: Lot) -> u32 {
+    let copied = match board.upgrade(lot) {
+        Some(UpgradeKind::Mirror) => {
+            shifted(lot, IVec2::NEG_X).map_or(1, |left| upgrade_copies(board, left))
+        }
+        _ => 1,
+    };
+    copied * board.copies(lot)
+}
+
+fn upgrades_reaching(board: &Board, lot: Lot) -> impl Iterator<Item = (Lot, PlacedUpgrade)> + '_ {
     effective_upgrades(board)
-        .filter(|(origin, placed)| placed.kind.area(*origin, board.size()).contains(&lot))
+        .filter(move |(origin, placed)| placed.kind.area(*origin, board.size()).contains(&lot))
+}
+
+pub fn placed_upgrades_affecting(board: &Board, lot: Lot) -> Vec<(Lot, PlacedUpgrade)> {
+    upgrades_reaching(board, lot)
+        .flat_map(|(origin, placed)| {
+            std::iter::repeat_n((origin, placed), upgrade_copies(board, origin) as usize)
+        })
         .collect()
 }
 
@@ -626,12 +644,21 @@ fn fortify_new_troops(mut troops: Query<(&UpgradeBoost, &mut Health), Added<Upgr
 fn regenerate_troops(
     time: Res<Time>,
     healing: Res<TroopHealing>,
-    mut troops: Query<(&UpgradeBoost, &mut Health, &mut Shield)>,
+    mut troops: Query<(
+        &UpgradeBoost,
+        &mut Health,
+        &mut Shield,
+        Option<&TroopStrength>,
+    )>,
 ) {
     let dt = time.delta_secs();
-    for (boost, mut health, mut shield) in &mut troops {
+    for (boost, mut health, mut shield, strength) in &mut troops {
         if boost.regen > 0.0 && healing.reaches(*health, *shield) {
-            healing.mend(&mut health, &mut shield, boost.regen * dt);
+            healing.mend(
+                &mut health,
+                &mut shield,
+                boost.regen * strength_of(strength) * dt,
+            );
         }
     }
 }
@@ -690,7 +717,6 @@ const BOUNTY_TEXT_LIFT: f32 = 24.0;
 const UPGRADE_Z: f32 = 3.5;
 const UPGRADE_ICON_SIZE: f32 = 0.45 * LOT_SIZE;
 const UPGRADE_ICON_LIFT: f32 = 0.08 * LOT_SIZE;
-const UPGRADE_LABEL_DROP: f32 = 0.3 * LOT_SIZE;
 const UPGRADE_LABEL_SIZE: f32 = 17.0;
 const UPGRADE_LABEL_COLOR: Color = Color::srgb(1.0, 0.95, 0.78);
 const UPGRADE_PLATE_COLOR: Color = Color::srgba(0.24, 0.16, 0.08, 0.55);
@@ -699,7 +725,7 @@ const MIRROR_PLATE_COLOR: Color = Color::srgba(0.3, 0.5, 0.62, 0.75);
 const IDLE_MIRROR_PLATE_COLOR: Color = Color::srgba(0.2, 0.22, 0.25, 0.3);
 const IDLE_MIRROR_INK: Color = Color::srgba(0.7, 0.7, 0.7, 0.4);
 const COPIED_ICON_SIZE: f32 = 0.26 * LOT_SIZE;
-const COPIED_ICON_OFFSET: Vec2 = Vec2::new(0.2 * LOT_SIZE, 0.2 * LOT_SIZE);
+const COPIED_ICON_OFFSET: Vec2 = Vec2::new(0.12 * LOT_SIZE, 0.12 * LOT_SIZE);
 const UPGRADE_PLATE_SIZE: f32 = 0.62 * LOT_SIZE;
 const REVIVE_PATH: &str = "tiny_swords/Particle FX/Dust_02.png";
 const REVIVE_FRAME: u32 = 64;
@@ -789,7 +815,8 @@ fn draw_upgrades(
                     Text2d::new(look.name),
                     TextFont::from_font_size(UPGRADE_LABEL_SIZE),
                     TextColor(UPGRADE_LABEL_COLOR.with_alpha(look.ink.alpha())),
-                    Transform::from_xyz(0.0, -UPGRADE_LABEL_DROP, 0.02),
+                    LotSlot::Level,
+                    Transform::from_translation(LotSlot::Level.center().extend(0.02)),
                 ));
             });
     }
@@ -904,6 +931,14 @@ mod tests {
     use super::*;
     use crate::board::{Construction, ConstructionKind};
     use crate::cards::decrees::Decrees;
+
+    #[test]
+    fn the_copied_icon_stays_out_of_every_reserved_slot() {
+        let icon = Rect::from_center_size(COPIED_ICON_OFFSET, Vec2::splat(COPIED_ICON_SIZE));
+        for slot in LotSlot::ALL {
+            assert!(slot.rect().intersect(icon).is_empty(), "{slot:?}");
+        }
+    }
 
     fn upgrade_boost(board: &Board, lot: Lot, upgrades: &UpgradeBalance) -> UpgradeBoost {
         let balance = BoardBalance {

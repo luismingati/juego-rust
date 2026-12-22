@@ -326,7 +326,7 @@ fn run_doctrine_demo(
                     ..archery
                 },
             );
-            *open = OpenPanel::Construction(TREE_LOT);
+            *open = OpenPanel::Lot(TREE_LOT);
             None
         }
         DoctrineDemo::Marks => {

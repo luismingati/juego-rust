@@ -199,6 +199,7 @@ mod tests {
             board.place(Lot::new(2, 1), Construction::new(fourth));
             let mut sim = Sim::new_run();
             sim.step();
+            sim.close_the_court();
             *sim.world_mut().resource_mut::<Board>() = board;
             sim.step();
             let before = size(&sim.resource::<Board>(), above);
@@ -213,6 +214,7 @@ mod tests {
     fn three_held_waves_give_a_troop_a_leak_gives_none_and_moving_keeps_them() {
         let mut sim = Sim::new_run();
         sim.step();
+        sim.close_the_court();
         let to = Lot::new(2, 0);
         let mut board = farm(0);
         board.place(to, Construction::new(ConstructionKind::House));

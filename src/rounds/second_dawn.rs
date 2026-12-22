@@ -1,12 +1,13 @@
 use bevy::prelude::*;
 
 use crate::cards::hand::CardPlayed;
+use crate::cards::seals::{Card, effect_copies};
 use crate::cards::{CardId, Refusal};
 use crate::core::balance::Balance;
 use crate::rounds::calendar::{BossHistory, calendar};
 use crate::rounds::restart::RunSetup;
 use crate::rounds::waves::WaveKind;
-use crate::rounds::{RoundState, RunPhase, WaveSchedule, begin_planning};
+use crate::rounds::{RoundBalance, RoundState, RunPhase, WaveSchedule, begin_planning};
 
 pub struct SecondDawnPlugin;
 
@@ -47,6 +48,10 @@ pub fn bars_the_dawn(kind: WaveKind) -> bool {
     matches!(kind, WaveKind::Elite | WaveKind::Boss | WaveKind::Rematch)
 }
 
+pub fn dawn_days(card: Card, balance: &RoundBalance) -> u32 {
+    balance.second_dawn_days * effect_copies(card.seal)
+}
+
 fn forget_the_dawn(mut dawn: ResMut<SecondDawn>) {
     *dawn = SecondDawn::default();
 }
@@ -71,7 +76,7 @@ fn postpone_the_enemies(
             continue;
         }
         dawn.used = true;
-        round.postpone(balance.rounds.second_dawn_days);
+        round.postpone(dawn_days(play.card, &balance.rounds));
         if let Some(plan) = &mut schedule.plan {
             plan.calendar.boss_due = calendar(round.today(), &bosses, &balance.waves).boss_due;
         }

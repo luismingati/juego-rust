@@ -8,6 +8,7 @@ use crate::core::balance::{Balance, CardBalance};
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::decisions::PlanningOrders;
+use crate::rounds::run_effects::{RunEffect, RunEffects};
 use crate::rounds::{PlanningStarted, RunPhase};
 use crate::units::burning::{Burning, kindle};
 use crate::units::damage::{Defenses, Hit, HitLedger};
@@ -39,6 +40,12 @@ impl Plugin for PowersPlugin {
                 replace_powers
                     .in_set(GameSet::Orders)
                     .run_if(in_state(RunPhase::Planning)),
+            )
+            .add_systems(
+                FixedUpdate,
+                dock_powers
+                    .in_set(GameSet::Economy)
+                    .run_if(resource_changed::<RunEffects>),
             )
             .add_systems(FixedUpdate, tick_war_cry.in_set(GameSet::Economy))
             .add_systems(FixedUpdate, burn_wildfires.in_set(GameSet::Combat));
@@ -82,6 +89,7 @@ pub struct PowerUsed {
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct PowerCharges {
     spent: Vec<(CardId, u32)>,
+    pub docked: u32,
 }
 
 impl PowerCharges {
@@ -96,6 +104,7 @@ impl PowerCharges {
         collection.powers().get(slot).map_or(0, |power| {
             power
                 .uses_per_round
+                .saturating_sub(self.docked)
                 .saturating_sub(self.spent_on(slot, power.card))
         })
     }
@@ -183,6 +192,10 @@ pub fn remaining_after(remaining: f32, dt: f32) -> f32 {
 
 type PowerTargets<'w, 's> =
     Query<'w, 's, (Entity, &'static Team, &'static Transform, Defenses), With<Unit>>;
+
+fn dock_powers(effects: Res<RunEffects>, mut charges: ResMut<PowerCharges>) {
+    charges.docked = effects.count(RunEffect::FewerPowerUses);
+}
 
 fn recharge_powers(
     mut recharges: MessageReader<RechargePowers>,
@@ -282,7 +295,7 @@ pub(crate) fn replace_power(
     if allowed.is_err() {
         return false;
     }
-    cards.collection.replace_power(discard, card.id);
+    cards.collection.replace_power(discard, card);
     treasury.gold -= card_price(card, Landing::Fresh, balance);
     true
 }

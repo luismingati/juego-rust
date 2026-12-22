@@ -115,15 +115,31 @@ pub fn horizon_victims(
     sweep_victims(from, to, f32::INFINITY, half_width, beyond)
 }
 
-pub fn citadel_squad(squad: Squad, board: &Board, lot: Lot, balance: &LegendaryBalance) -> Squad {
+fn citadel_copies(board: &Board, lot: Lot, balance: &LegendaryBalance) -> u32 {
     let in_citadel =
         houses_affecting(board, lot).any(|(_, house)| house.legendary == Some(Fusion::Citadel));
     match in_citadel {
-        true => Squad {
-            size: squad.size * balance.citadel_squads,
-            ..squad
-        },
-        false => squad,
+        true => balance.citadel_squads - 1,
+        false => 0,
+    }
+}
+
+fn promised_copies(board: &Board, lot: Lot) -> u32 {
+    board
+        .construction(lot)
+        .map_or(0, |construction| u32::from(construction.doubled))
+}
+
+pub fn multiplied_squad(
+    squad: Squad,
+    board: &Board,
+    lot: Lot,
+    balance: &LegendaryBalance,
+) -> Squad {
+    let copies = 1 + citadel_copies(board, lot, balance) + promised_copies(board, lot);
+    Squad {
+        size: squad.size * copies,
+        ..squad
     }
 }
 
@@ -185,7 +201,8 @@ pub fn equip_legendary(troop: &mut EntityCommands, fusion: Fusion, balance: &Leg
         | Fusion::KingsTreasure
         | Fusion::Citadel
         | Fusion::HolyBulwark
-        | Fusion::WarDrums => {}
+        | Fusion::WarDrums
+        | Fusion::BrothersInArms => {}
     }
 }
 
@@ -698,7 +715,7 @@ mod tests {
         balance.limits.max_allied_troops = 10;
         let fielded: u32 = fielded_squads(&board, &decrees, &loadout, 0, &balance)
             .into_iter()
-            .map(|(_, squad)| squad.size)
+            .map(|fielded| fielded.squad.size)
             .sum();
         assert_eq!(fielded, 10);
     }
@@ -781,9 +798,9 @@ mod tests {
     fn the_iron_fortress_keeps_level_refinement_and_specialization() {
         let mut sim = planning();
         let barracks = ripe(ConstructionKind::Barracks, Specialization::Berserkers);
-        sim.world_mut()
-            .resource_mut::<Board>()
-            .place(FIRST, barracks);
+        let mut board = sim.world_mut().resource_mut::<Board>();
+        board.place(FIRST, barracks);
+        board.place_upgrade(LIGHTHOUSE, crate::board::influence::UpgradeKind::Wall);
         play(&mut sim, CardId::IronFortress, FIRST);
         assert_eq!(
             sim.resource::<Board>().construction(FIRST),

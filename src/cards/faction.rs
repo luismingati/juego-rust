@@ -6,7 +6,7 @@ use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, castle_wounded};
-use crate::cards::seals::Card;
+use crate::cards::seals::{Card, SealRoom, roll_seal};
 use crate::cards::{CardId, Kingdom, Rarity, catalog, playable_somewhere};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
@@ -200,6 +200,7 @@ fn deliver_faction_card(
         castle_wounded: castle_wounded(buildings.iter()),
         dawn: *dawn,
     };
+    let room = SealRoom::of(&board);
     let set = faction_set(faction);
     let useful: Vec<CardId> = set
         .iter()
@@ -219,7 +220,8 @@ fn deliver_faction_card(
         .chosen_for(round.round)
         .is_some_and(|option| option.reward == FactionReward::RareCard);
     let held: Vec<Card> = hand.cards().collect();
-    if let Some(dealt) = with_faction_card(&held, card.into(), rare_guaranteed) {
+    let sealed = roll_seal(card, room, &balance.cards.seals, &mut rng);
+    if let Some(dealt) = with_faction_card(&held, sealed, rare_guaranteed) {
         hand.slots = dealt.into_iter().map(Some).collect();
         faction_cards.mark_offered(card, &set, &useful);
     }
@@ -412,6 +414,22 @@ mod tests {
     }
 
     #[test]
+    fn the_delivered_card_takes_a_seal_with_the_common_chance() {
+        for (chance, sealed) in [(0.0, false), (1.0, true)] {
+            let mut sim = yellow_day(&TWO_TRAITS);
+            sim.world_mut().resource_mut::<Balance>().cards.seals.chance = chance;
+            days::end_battle(&mut sim);
+            days::next_day(&mut sim, FactionReward::Gold(1));
+            let card = sim
+                .resource::<Hand>()
+                .cards()
+                .find(|card| card.id.def().faction == Some(Faction::Yellow))
+                .expect("carta da Amarela");
+            assert_eq!(card.seal.is_some(), sealed);
+        }
+    }
+
+    #[test]
     fn changing_the_hand_loses_the_faction_card() {
         let (mut sim, _) = with_a_yellow_card();
         sim.world_mut().resource_mut::<Treasury>().gold = 1000;
@@ -453,6 +471,7 @@ pub(crate) mod days {
     pub fn planning_day(round: u32) -> Sim {
         let mut sim = Sim::build(Scenario::NewRun, |b| b.castle.max_health = 1e6);
         sim.step();
+        sim.close_the_court();
         sim.world_mut().resource_mut::<RoundState>().round = round - 1;
         day_after(&mut sim);
         sim

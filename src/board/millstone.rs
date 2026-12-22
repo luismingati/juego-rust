@@ -175,6 +175,7 @@ mod tests {
     fn planning(board: Board, decrees: &[Decree]) -> Sim {
         let mut sim = Sim::new_run();
         sim.step();
+        sim.close_the_court();
         *sim.world_mut().resource_mut::<Board>() = board;
         sim.world_mut().insert_resource(Decrees::with(decrees));
         sim.step();

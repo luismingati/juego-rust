@@ -2,9 +2,10 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 
+use crate::board::demolition::Demolished;
 use crate::board::influence::arenas_reaching;
 use crate::board::{Board, Lot};
-use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::decrees::{Decree, Decrees, enact_decrees};
 use crate::economy::bounty::RoundGold;
 use crate::game::GameSet;
 use crate::rounds::{BattleEnded, BattleOutcome, RunPhase, begin_spoils};
@@ -26,6 +27,13 @@ impl Plugin for GrowthPlugin {
             )
             .add_systems(
                 FixedUpdate,
+                grow_ruin_spoils
+                    .in_set(GameSet::Economy)
+                    .before(enact_decrees)
+                    .run_if(in_state(RunPhase::Planning)),
+            )
+            .add_systems(
+                FixedUpdate,
                 count_arena_kills
                     .in_set(GameSet::Cleanup)
                     .after(credit_kills)
@@ -39,6 +47,7 @@ impl Plugin for GrowthPlugin {
 pub struct GrowthBalance {
     pub chronicle_damage_per_wave: f32,
     pub bank_income_per_spoils: u32,
+    pub ruin_damage_per_demolition: f32,
 }
 
 impl Default for GrowthBalance {
@@ -46,6 +55,7 @@ impl Default for GrowthBalance {
         Self {
             chronicle_damage_per_wave: 0.01,
             bank_income_per_spoils: 1,
+            ruin_damage_per_demolition: 0.03,
         }
     }
 }
@@ -69,6 +79,14 @@ pub fn chronicle_factor(decrees: &Decrees, balance: &GrowthBalance) -> f32 {
     1.0 + chronicle_bonus(decrees, balance)
 }
 
+pub fn ruin_bonus(decrees: &Decrees, balance: &GrowthBalance) -> f32 {
+    decrees.growth(Decree::RuinSpoils) as f32 * balance.ruin_damage_per_demolition
+}
+
+pub fn ruin_factor(decrees: &Decrees, balance: &GrowthBalance) -> f32 {
+    1.0 + ruin_bonus(decrees, balance)
+}
+
 pub fn bank_income(decrees: &Decrees, balance: &GrowthBalance) -> u32 {
     decrees
         .growth(Decree::RoyalBank)
@@ -88,7 +106,16 @@ fn write_chronicle(mut ended: MessageReader<BattleEnded>, mut decrees: ResMut<De
     }
 }
 
-fn grow_royal_bank(gold: Res<RoundGold>, mut decrees: ResMut<Decrees>) {
+fn grow_ruin_spoils(mut demolished: MessageReader<Demolished>, mut decrees: ResMut<Decrees>) {
+    let fought = demolished.read().filter(|razed| razed.fought).count();
+    if decrees.has(Decree::RuinSpoils) {
+        for _ in 0..fought {
+            decrees.grow(Decree::RuinSpoils);
+        }
+    }
+}
+
+pub fn grow_royal_bank(gold: Res<RoundGold>, mut decrees: ResMut<Decrees>) {
     if gold.interest_capped && decrees.has(Decree::RoyalBank) {
         decrees.grow(Decree::RoyalBank);
     }
@@ -123,6 +150,7 @@ fn settle_arena_kills(mut arenas: ResMut<ArenaKills>, mut board: ResMut<Board>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::demolition::Demolish;
     use crate::board::influence::{UpgradeKind, upgrade_boost};
     use crate::board::levels::MoveConstruction;
     use crate::board::squads::SquadMember;
@@ -429,5 +457,36 @@ mod tests {
             assert_eq!(board.upgrade(LOT), Some(UpgradeKind::Arena));
             assert_eq!(kills(&sim, LOT), 42);
         }
+    }
+
+    fn razed(decrees: Decrees, fought: bool) -> (Decrees, u32) {
+        let mut sim = Sim::new_run();
+        sim.step();
+        let lot = Lot::new(0, 0);
+        let mut board = Board::starting();
+        board.place(lot, Construction::new(ConstructionKind::Tower));
+        if fought {
+            board.count_battle();
+        }
+        sim.world_mut().insert_resource(board);
+        sim.world_mut().insert_resource(decrees);
+        sim.world_mut().write_message(Demolish { lot });
+        sim.step();
+        sim.step();
+        let decrees = sim.resource::<Decrees>();
+        let growth = decrees.growth(Decree::RuinSpoils);
+        (decrees, growth)
+    }
+
+    #[test]
+    fn the_ruin_spoils_grow_per_copy_with_each_demolition_that_fought() {
+        let copies = |count: usize| Decrees::with(&vec![Decree::RuinSpoils; count]);
+        assert_eq!(razed(copies(1), true).1, 1);
+        assert_eq!(razed(copies(2), true).1, 2);
+        assert_eq!(razed(copies(1), false).1, 0);
+        assert_eq!(razed(copies(0), true).1, 0);
+        let balance = GrowthBalance::default();
+        let (decrees, _) = razed(copies(2), true);
+        assert!((ruin_factor(&decrees, &balance) - 1.06).abs() < 1e-6);
     }
 }

@@ -249,6 +249,7 @@ mod tests {
     fn the_next_battle_starts_counting_again() {
         let mut sim = Sim::new_run();
         sim.step();
+        sim.close_the_court();
         sim.world_mut().resource_mut::<SquadBlows>().strike(WEAK);
         sim.world_mut().write_message(StartBattle);
         sim.step();
@@ -294,6 +295,7 @@ mod tests {
     fn the_same_blade_never_comes_twice() {
         let mut sim = Sim::new_run();
         sim.step();
+        sim.close_the_court();
         sim.world_mut()
             .insert_resource(Decrees::with(&[Decree::SameBlade]));
         *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(vec![CardId::SameBlade]);

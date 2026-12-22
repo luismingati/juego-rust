@@ -10,7 +10,7 @@ use crate::cards::decrees::{
     Decree, DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor, martyr_heal,
     vanguard_health,
 };
-use crate::cards::growth::chronicle_factor;
+use crate::cards::growth::{chronicle_factor, ruin_factor};
 use crate::core::balance::Balance;
 use crate::economy::hoard::{Hoard, mercenary_factor};
 use crate::game::GameSet;
@@ -71,15 +71,11 @@ pub struct BattleLimits {
 impl Default for BattleLimits {
     fn default() -> Self {
         Self {
-            max_allied_troops: 80,
+            max_allied_troops: 250,
             max_death_triggers_per_step: 6,
             max_queued_death_triggers: 256,
         }
     }
-}
-
-pub fn troop_room(alive: u32, limits: &BattleLimits) -> u32 {
-    limits.max_allied_troops.saturating_sub(alive)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -349,6 +345,7 @@ fn empower_troops(
 ) {
     let pact = blood_pact_factor(tally.allied_deaths, &decrees, &balance.decrees);
     let chronicle = chronicle_factor(&decrees, &balance.growth);
+    let ruins = ruin_factor(&decrees, &balance.growth);
     let own_blade =
         |kind: &UnitKind, boost: Option<&UpgradeBoost>| blade_damage(*kind, boost, &balance);
     let standing = squads
@@ -364,6 +361,7 @@ fn empower_troops(
         let factor = pact
             * chronicle
             * member.map_or(1.0, |_| blade_factor(own_blade(kind, boost), strongest))
+            * ruins
             * fury_factor(*health, &decrees, &balance.decrees)
             * sanctuary_factor(*shield, boost)
             * mercenary_factor(hoard.gold, vaults, &decrees, &balance.hoard);
@@ -739,17 +737,6 @@ mod tests {
     }
 
     #[test]
-    fn troop_room_never_goes_below_zero() {
-        let limits = BattleLimits {
-            max_allied_troops: 10,
-            ..default()
-        };
-        assert_eq!(troop_room(3, &limits), 7);
-        assert_eq!(troop_room(10, &limits), 0);
-        assert_eq!(troop_room(15, &limits), 0);
-    }
-
-    #[test]
     fn deaths_trigger_only_the_enacted_decrees() {
         let b = DecreeBalance::default();
         let at = Vec2::new(5.0, 7.0);
@@ -1093,7 +1080,7 @@ mod tests {
             .filter(|(team, health)| **team == Team::Player && !health.is_dead())
             .count() as u32;
         for (kind, pos, member) in graves.0.drain(..) {
-            if troop_room(alive, &balance.limits) == 0 {
+            if alive >= balance.limits.max_allied_troops {
                 continue;
             }
             alive += 1;

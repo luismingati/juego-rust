@@ -6,7 +6,7 @@ use crate::cards::hand::Hand;
 use crate::cards::reserve::Reserve;
 use crate::core::balance::Balance;
 use crate::rounds::calendar::{BossHistory, PushedDay, pushed_days};
-use crate::rounds::second_dawn::SecondDawn;
+use crate::rounds::second_dawn::{SecondDawn, dawn_days};
 use crate::rounds::waves::WaveKind;
 use crate::rounds::{RoundState, RunPhase};
 use crate::ui::hand_view::{HAND_HEIGHT, HandButton, HandSelection, focused_card};
@@ -85,15 +85,16 @@ fn show_pushed_days(
     mut panel: Single<&mut Node, With<PushedDaysPanel>>,
     mut label: Single<&mut Text, With<PushedDaysText>>,
 ) {
-    let focused = focused_card(&selection, &buttons, &hand, &reserve);
-    let shown = *phase.get() == RunPhase::Planning
-        && dawn.refusal().is_none()
-        && focused == Some(CardId::SecondDawn);
-    set_display(&mut panel, shown);
-    if shown {
+    let dawning = focused_card(&selection, &buttons, &hand, &reserve).filter(|card| {
+        card.id == CardId::SecondDawn
+            && *phase.get() == RunPhase::Planning
+            && dawn.refusal().is_none()
+    });
+    set_display(&mut panel, dawning.is_some());
+    if let Some(card) = dawning {
         let days = pushed_days(
             round.today(),
-            balance.rounds.second_dawn_days,
+            dawn_days(card, &balance.rounds),
             &bosses,
             &balance.waves,
         );
