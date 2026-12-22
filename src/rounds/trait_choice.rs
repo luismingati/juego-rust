@@ -95,12 +95,20 @@ fn choose_trait(
             continue;
         };
         *choice = TraitChoice::default();
-        permanent.add(chosen);
-        schedule.plan = schedule
-            .plan
-            .take()
-            .map(|plan| plan.with_permanent_traits(*permanent));
+        keep_trait(chosen, &mut permanent, &mut schedule);
     }
+}
+
+pub fn keep_trait(
+    wave_trait: WaveTrait,
+    permanent: &mut PermanentTraits,
+    schedule: &mut WaveSchedule,
+) {
+    permanent.add(wave_trait);
+    schedule.plan = schedule
+        .plan
+        .take()
+        .map(|plan| plan.with_permanent_traits(*permanent));
 }
 
 #[cfg(test)]

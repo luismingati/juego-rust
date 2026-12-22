@@ -85,6 +85,13 @@ pub fn choose_doctrine(policy: Policy, offered: [Doctrine; 2], rng: &mut GameRng
     }
 }
 
+pub fn choose_pact(policy: Policy, offers: usize, rng: &mut GameRng) -> Option<usize> {
+    match policy {
+        Policy::Random => Some(rng.below(offers + 1)).filter(|option| *option < offers),
+        Policy::Greedy | Policy::Saver => None,
+    }
+}
+
 pub fn spendable(gold: u32, interest_goal: u32) -> u32 {
     gold.saturating_sub(interest_goal)
 }
@@ -110,7 +117,7 @@ fn can_raise(view: &PlanningView, lot: Lot, budget: u32, balance: &Balance) -> b
 }
 
 fn can_buy(view: &PlanningView, work: Work, budget: u32, balance: &Balance) -> bool {
-    validate_work(view.works.count(work), budget, balance.works.terms(work)).is_ok()
+    validate_work(work, &view.works, budget, &balance.works).is_ok()
 }
 
 fn source_card(source: CardSource, view: &PlanningView) -> Option<CardId> {

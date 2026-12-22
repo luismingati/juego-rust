@@ -115,15 +115,31 @@ pub fn horizon_victims(
     sweep_victims(from, to, f32::INFINITY, half_width, beyond)
 }
 
-pub fn citadel_squad(squad: Squad, board: &Board, lot: Lot, balance: &LegendaryBalance) -> Squad {
+fn citadel_copies(board: &Board, lot: Lot, balance: &LegendaryBalance) -> u32 {
     let in_citadel =
         houses_affecting(board, lot).any(|(_, house)| house.legendary == Some(Fusion::Citadel));
     match in_citadel {
-        true => Squad {
-            size: squad.size * balance.citadel_squads,
-            ..squad
-        },
-        false => squad,
+        true => balance.citadel_squads - 1,
+        false => 0,
+    }
+}
+
+fn promised_copies(board: &Board, lot: Lot) -> u32 {
+    board
+        .construction(lot)
+        .map_or(0, |construction| u32::from(construction.doubled))
+}
+
+pub fn multiplied_squad(
+    squad: Squad,
+    board: &Board,
+    lot: Lot,
+    balance: &LegendaryBalance,
+) -> Squad {
+    let copies = 1 + citadel_copies(board, lot, balance) + promised_copies(board, lot);
+    Squad {
+        size: squad.size * copies,
+        ..squad
     }
 }
 

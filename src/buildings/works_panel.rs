@@ -63,7 +63,11 @@ fn work_action(
     let label = if work_completed(bought, terms) {
         work.name().to_string()
     } else {
-        format!("{} ({})", work.name(), work_price(bought, terms))
+        format!(
+            "{} ({})",
+            work.name(),
+            work_price(work, works, &balance.works)
+        )
     };
     let gain = work_gain(work, bought, balance, loadout);
     let detail = match terms.limit {
@@ -74,7 +78,7 @@ fn work_action(
         command: PanelCommand::Buy(work),
         label,
         detail,
-        obstacle: validate_work(bought, gold, terms)
+        obstacle: validate_work(work, works, gold, &balance.works)
             .err()
             .map(|refusal| refusal.text().to_string()),
     }

@@ -12,6 +12,7 @@ use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
 use crate::meta::relics::RelicBalance;
 use crate::rounds::RoundBalance;
+use crate::rounds::audience::visitors::PactBalance;
 use crate::rounds::enemy_looks::EnemyLooks;
 use crate::rounds::run_effects::RunEffectBalance;
 use crate::rounds::speed::SpeedBalance;
@@ -231,6 +232,7 @@ pub struct Balance {
     pub traits: TraitBalance,
     pub rounds: RoundBalance,
     pub effects: RunEffectBalance,
+    pub pacts: PactBalance,
     pub board: BoardBalance,
     pub constructions: ConstructionBalance,
     pub burning: BurningBalance,
@@ -310,6 +312,7 @@ impl Default for Balance {
             traits: TraitBalance::default(),
             rounds: RoundBalance::default(),
             effects: RunEffectBalance::default(),
+            pacts: PactBalance::default(),
             board: BoardBalance::default(),
             constructions: ConstructionBalance::default(),
             burning: BurningBalance::default(),

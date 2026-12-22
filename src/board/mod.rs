@@ -168,6 +168,8 @@ pub struct Construction {
     pub doctrine: Option<Doctrine>,
     pub legendary: Option<Fusion>,
     pub refinement: RefinementSlot,
+    pub sworn_troops: u32,
+    pub doubled: bool,
 }
 
 impl Construction {
@@ -183,17 +185,15 @@ impl Construction {
             doctrine: None,
             legendary: None,
             refinement: RefinementSlot::Unoffered,
+            sworn_troops: 0,
+            doubled: false,
         }
     }
 
     pub const fn specialized(kind: ConstructionKind, specialization: Specialization) -> Self {
         Self {
-            kind,
-            level: MAX_CARD_LEVEL,
             specialization: Some(specialization),
-            doctrine: None,
-            legendary: None,
-            refinement: RefinementSlot::Unoffered,
+            ..Self::at_level(kind, MAX_CARD_LEVEL)
         }
     }
 }
@@ -355,6 +355,21 @@ impl Board {
         };
         self.lots[i] = Some(LotContent::Construction(construction));
         true
+    }
+
+    fn edit_construction(&mut self, lot: Lot, edit: impl FnOnce(&mut Construction)) {
+        let content = self.index(lot).and_then(|i| self.lots[i].as_mut());
+        if let Some(LotContent::Construction(construction)) = content {
+            edit(construction);
+        }
+    }
+
+    pub fn swear_troops(&mut self, lot: Lot, troops: u32) {
+        self.edit_construction(lot, |construction| construction.sworn_troops += troops);
+    }
+
+    pub fn double_squad(&mut self, lot: Lot) {
+        self.edit_construction(lot, |construction| construction.doubled = true);
     }
 
     pub fn swap(&mut self, from: Lot, to: Lot) -> bool {
@@ -526,7 +541,10 @@ pub fn squad_for(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<Squa
     let refined = refinement_troops(construction, &balance.refinements);
     Some(Squad {
         kind,
-        size: balance.squad_size(kind, construction.level) + housing + refined,
+        size: balance.squad_size(kind, construction.level)
+            + housing
+            + refined
+            + construction.sworn_troops,
         boost: construction_boost(board, lot, balance),
     })
 }

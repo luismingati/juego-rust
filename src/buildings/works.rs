@@ -13,6 +13,7 @@ use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PlanningOrders;
+use crate::rounds::run_effects::{RunEffect, RunEffects};
 use crate::units::combat::{AttackCooldown, Health};
 use crate::world::map::Footprint;
 
@@ -22,6 +23,12 @@ impl Plugin for WorksPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Works>()
             .add_message::<BuyWork>()
+            .add_systems(
+                FixedUpdate,
+                charge_dear_works
+                    .in_set(GameSet::Economy)
+                    .run_if(resource_changed::<RunEffects>),
+            )
             .add_systems(
                 FixedUpdate,
                 buy_works
@@ -63,6 +70,7 @@ pub struct BuyWork(pub Work);
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Works {
     bought: BTreeMap<Work, u32>,
+    pub surcharge: u32,
 }
 
 impl Works {
@@ -70,6 +78,7 @@ impl Works {
     pub fn owning(bought: &[(Work, u32)]) -> Self {
         Self {
             bought: bought.iter().copied().collect(),
+            ..Self::default()
         }
     }
 
@@ -166,19 +175,25 @@ impl WorkRefusal {
     }
 }
 
-pub fn work_price(bought: u32, terms: WorkTerms) -> u32 {
-    terms.price.after(bought)
+pub fn work_price(work: Work, works: &Works, balance: &WorkBalance) -> u32 {
+    let price = balance.terms(work).price.after(works.count(work));
+    price * (1 + works.surcharge)
 }
 
 pub fn work_completed(bought: u32, terms: WorkTerms) -> bool {
     terms.limit.is_some_and(|limit| bought >= limit)
 }
 
-pub fn validate_work(bought: u32, gold: u32, terms: WorkTerms) -> Result<u32, WorkRefusal> {
-    if work_completed(bought, terms) {
+pub fn validate_work(
+    work: Work,
+    works: &Works,
+    gold: u32,
+    balance: &WorkBalance,
+) -> Result<u32, WorkRefusal> {
+    if work_completed(works.count(work), balance.terms(work)) {
         return Err(WorkRefusal::Completed);
     }
-    let price = work_price(bought, terms);
+    let price = work_price(work, works, balance);
     if gold < price {
         return Err(WorkRefusal::NotEnoughGold);
     }
@@ -216,19 +231,24 @@ fn keep_rank(bought: u32, balance: &Balance) -> TowerRank {
     TowerRank(tower_damage_factor(level, &balance.constructions))
 }
 
+fn charge_dear_works(balance: Res<Balance>, effects: Res<RunEffects>, mut works: ResMut<Works>) {
+    works.surcharge = effects.work_surcharge(&balance.effects);
+}
+
+#[allow(clippy::too_many_arguments)]
 fn buy_works(
     mut commands: Commands,
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     mut requests: PlanningOrders<BuyWork>,
     mut works: ResMut<Works>,
+    mut effects: ResMut<RunEffects>,
     mut treasury: ResMut<Treasury>,
     mut reserve: ResMut<Reserve>,
     mut buildings: Query<(Entity, &Building, &Footprint, &mut Health)>,
 ) {
     for &BuyWork(work) in requests.read() {
-        let terms = balance.works.terms(work);
-        let Ok(price) = validate_work(works.count(work), treasury.gold, terms) else {
+        let Ok(price) = validate_work(work, &works, treasury.gold, &balance.works) else {
             continue;
         };
         let Some((castle, _, footprint, mut health)) = buildings
@@ -239,6 +259,8 @@ fn buy_works(
         };
         treasury.gold -= price;
         works.add(work);
+        effects.use_up(RunEffect::DearWork);
+        works.surcharge = effects.work_surcharge(&balance.effects);
         match work {
             Work::Walls => *health = reinforced(*health, walls_bonus(&balance, &loadout)),
             Work::Keep => {
@@ -434,17 +456,20 @@ mod tests {
         buy(&mut sim, Work::Walls);
         assert_eq!(gold(&sim), 420);
         assert_eq!(sim.resource::<Works>().count(Work::Walls), 1);
-        let terms = WorkTerms {
-            limit: Some(1),
-            ..WorkBalance::default().walls
-        };
-        assert_eq!(validate_work(1, 0, terms), Err(WorkRefusal::Completed));
+        let mut balance = WorkBalance::default();
+        balance.walls.limit = Some(1);
+        assert_eq!(
+            validate_work(Work::Walls, &sim.resource::<Works>(), 0, &balance),
+            Err(WorkRefusal::Completed)
+        );
     }
 
     #[test]
     fn each_purchase_costs_more() {
         let balance = WorkBalance::default();
-        let prices = |work| [0, 1, 4].map(|bought| work_price(bought, balance.terms(work)));
+        let prices = |work| {
+            [0, 1, 4].map(|bought| work_price(work, &Works::owning(&[(work, bought)]), &balance))
+        };
         assert_eq!(prices(Work::Walls), [80, 110, 305]);
         assert_eq!(prices(Work::Keep), [120, 170, 460]);
     }
