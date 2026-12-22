@@ -55,7 +55,7 @@ impl Plugin for ConstructionPanelPlugin {
 struct ConstructionPanel;
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct DemolishPrompt(Option<Lot>);
+pub struct DemolishPrompt(pub Option<Lot>);
 
 fn forget_demolish_prompt(open: Res<OpenPanel>, mut prompt: ResMut<DemolishPrompt>) {
     if prompt.0.is_some() && prompt.0 != open.lot() {

@@ -40,6 +40,7 @@ pub mod influence;
 pub mod lancery_doctrines;
 pub mod legendaries;
 pub mod levels;
+pub mod lot_marks;
 pub mod millstone;
 pub mod monastery_doctrines;
 pub mod multipliers;
@@ -118,6 +119,7 @@ impl Plugin for BoardViewPlugin {
             construction_panel::ConstructionPanelPlugin,
             sheet_view::SheetViewPlugin,
             plan_outline::PlanOutlinePlugin,
+            lot_marks::LotMarksPlugin,
             plans_panel::PlansPanelPlugin,
             specialization_view::SpecializationViewPlugin,
             refinement_view::RefinementViewPlugin,

@@ -110,7 +110,7 @@ const BUTTON_LIFT: f32 = 2.0;
 const BUTTON_CORNER_SCALE: f32 = 0.35;
 const BUTTON_TEXT_SIZE: f32 = 15.0;
 const PANEL_WIDTH: f32 = 236.0;
-const PANEL_TOP: f32 = TOP_BAR_HEIGHT + 4.0;
+const PANEL_TOP: f32 = TOP_BAR_HEIGHT + 50.0;
 const PANEL_RIGHT: f32 = PREVIEW_SPAN + 6.0;
 const PANEL_Z: i32 = 4;
 const PANEL_CORNER_SCALE: f32 = 0.3;
@@ -263,7 +263,7 @@ fn spawn_plan_entry(root: &mut ChildSpawnerCommands, entry: &PlanEntry) {
     });
 }
 
-fn spawn_drawing(row: &mut ChildSpawnerCommands, kind: PlanKind) {
+pub fn spawn_drawing(row: &mut ChildSpawnerCommands, kind: PlanKind) {
     row.spawn(Node {
         width: Val::Px(DRAWING_SIZE),
         height: Val::Px(DRAWING_SIZE),

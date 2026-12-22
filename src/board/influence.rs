@@ -1287,6 +1287,16 @@ mod tests {
     }
 
     #[test]
+    fn a_twin_arena_in_a_courtyard_takes_each_kill_once() {
+        let mut board = crate::board::plans::tests::sketch(&[".q.", "l.a", ".m."]);
+        let arena = Lot::new(1, 1);
+        board.place_upgrade(arena, UpgradeKind::Arena);
+        board.grant_seal(arena, Some(crate::cards::seals::Seal::Twin));
+        assert_eq!(times_counted(&board, arena, &PlanBalance::default()), 2);
+        assert_eq!(arenas_reaching(&board, Lot::new(1, 2)), vec![arena]);
+    }
+
+    #[test]
     fn the_mirror_of_an_arena_shares_its_growth_and_feeds_it() {
         let arena = Lot::new(0, 2);
         let mut board = mirror_row(&[Some(UpgradeKind::Arena), Some(UpgradeKind::Mirror)]);

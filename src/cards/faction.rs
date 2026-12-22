@@ -200,7 +200,6 @@ fn deliver_faction_card(
         castle_wounded: castle_wounded(buildings.iter()),
         dawn: *dawn,
     };
-    let room = SealRoom::of(&board);
     let set = faction_set(faction);
     let useful: Vec<CardId> = set
         .iter()
@@ -220,7 +219,7 @@ fn deliver_faction_card(
         .chosen_for(round.round)
         .is_some_and(|option| option.reward == FactionReward::RareCard);
     let held: Vec<Card> = hand.cards().collect();
-    let sealed = roll_seal(card, room, &balance.cards.seals, &mut rng);
+    let sealed = roll_seal(card, SealRoom::of(&board), &balance.cards.seals, &mut rng);
     if let Some(dealt) = with_faction_card(&held, sealed, rare_guaranteed) {
         hand.slots = dealt.into_iter().map(Some).collect();
         faction_cards.mark_offered(card, &set, &useful);
@@ -414,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn the_delivered_card_takes_a_seal_with_the_common_chance() {
+    fn the_faction_card_may_come_with_a_seal() {
         for (chance, sealed) in [(0.0, false), (1.0, true)] {
             let mut sim = yellow_day(&TWO_TRAITS);
             sim.world_mut().resource_mut::<Balance>().cards.seals.chance = chance;
