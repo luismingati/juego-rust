@@ -1390,6 +1390,9 @@ mod tests {
                 board.place(lot, Construction::new(ConstructionKind::Archery));
             }
             board.place(SPARE_LOT, ripe(ConstructionKind::Archery));
+            sim.world_mut()
+                .resource_mut::<Decrees>()
+                .enact(Decree::Vanguard);
         }
 
         fn refusal(sim: &Sim) -> Option<Refusal> {
