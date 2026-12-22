@@ -34,6 +34,7 @@ use crate::core::sim::{STEPS_PER_SEC, Sim};
 use crate::economy::Treasury;
 use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
+use crate::rounds::ark::ConfirmArk;
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
 use crate::rounds::embargo::{Embargo, Embargoes};
@@ -416,6 +417,7 @@ impl BotRun {
                 let option = self.rng.below(DECREE_OPTIONS);
                 self.send(ChooseDecree { option });
             }
+            PendingDecision::Ark => self.send(ConfirmArk),
             PendingDecision::Refinement => {
                 let pending = pending_refinement(self.sim.world().resource::<Board>());
                 if let Some((lot, _, offered)) = pending {

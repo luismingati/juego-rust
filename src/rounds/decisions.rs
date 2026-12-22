@@ -7,12 +7,14 @@ use crate::board::levels::pending_specialization;
 use crate::board::refinements::pending_refinement;
 use crate::cards::decree_choice::DecreeChoice;
 use crate::rounds::RunPhase;
+use crate::rounds::ark::Ark;
 use crate::rounds::trait_choice::TraitChoice;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PendingDecision {
     Trait,
     Decree,
+    Ark,
     Refinement,
     Specialization,
     Doctrine,
@@ -25,10 +27,11 @@ pub enum Hold {
 }
 
 impl PendingDecision {
-    pub const COUNT: usize = 5;
+    pub const COUNT: usize = 6;
     pub const QUEUE: [(Self, Hold); Self::COUNT] = [
         (Self::Trait, Hold::Planning),
         (Self::Decree, Hold::Planning),
+        (Self::Ark, Hold::Planning),
         (Self::Refinement, Hold::Battle),
         (Self::Specialization, Hold::Battle),
         (Self::Doctrine, Hold::Battle),
@@ -42,6 +45,9 @@ impl PendingDecision {
         match self {
             Self::Trait => "Escolha o Traço: nada mais pode ser feito antes da resposta",
             Self::Decree => "Escolha o Decreto: nada mais pode ser feito antes da resposta",
+            Self::Ark => {
+                "Abra a Arca antes de batalhar: nada mais pode ser feito antes da resposta"
+            }
             Self::Refinement => "Escolha o Aprimoramento: só o \"Batalhar\" espera a resposta",
             Self::Specialization => "Escolha a Especialização: só o \"Batalhar\" espera a resposta",
             Self::Doctrine => "Escolha a Doutrina: só o \"Batalhar\" espera a resposta",
@@ -64,13 +70,14 @@ fn building_waits(decision: PendingDecision, board: &Board) -> bool {
         PendingDecision::Refinement => pending_refinement(board).is_some(),
         PendingDecision::Specialization => pending_specialization(board).is_some(),
         PendingDecision::Doctrine => pending_doctrine(board).is_some(),
-        PendingDecision::Trait | PendingDecision::Decree => false,
+        PendingDecision::Trait | PendingDecision::Decree | PendingDecision::Ark => false,
     }
 }
 
 struct RunChoices<'a> {
     trait_choice: &'a TraitChoice,
     decree_choice: &'a DecreeChoice,
+    ark: &'a Ark,
 }
 
 impl RunChoices<'_> {
@@ -78,6 +85,7 @@ impl RunChoices<'_> {
         match decision {
             PendingDecision::Trait => self.trait_choice.pending(),
             PendingDecision::Decree => self.decree_choice.pending(),
+            PendingDecision::Ark => self.ark.pending(),
             PendingDecision::Refinement
             | PendingDecision::Specialization
             | PendingDecision::Doctrine => false,
@@ -93,6 +101,7 @@ impl RunChoices<'_> {
 pub struct Decisions<'w> {
     trait_choice: Res<'w, TraitChoice>,
     decree_choice: Res<'w, DecreeChoice>,
+    ark: Res<'w, Ark>,
 }
 
 impl Decisions<'_> {
@@ -100,6 +109,7 @@ impl Decisions<'_> {
         RunChoices {
             trait_choice: &self.trait_choice,
             decree_choice: &self.decree_choice,
+            ark: &self.ark,
         }
     }
 
@@ -139,6 +149,7 @@ pub fn pending_decision(world: &World) -> Option<PendingDecision> {
     let choices = RunChoices {
         trait_choice: world.resource::<TraitChoice>(),
         decree_choice: world.resource::<DecreeChoice>(),
+        ark: world.resource::<Ark>(),
     };
     choices.next(world.resource::<Board>())
 }
@@ -157,8 +168,8 @@ mod tests {
 
     #[test]
     fn with_everything_pending_the_choices_leave_one_by_one_in_the_fixed_order() {
-        use PendingDecision::{Decree, Doctrine, Refinement, Specialization, Trait};
-        let mut waiting = vec![Doctrine, Refinement, Decree, Specialization, Trait];
+        use PendingDecision::{Ark, Decree, Doctrine, Refinement, Specialization, Trait};
+        let mut waiting = vec![Doctrine, Refinement, Ark, Decree, Specialization, Trait];
         let mut answered = Vec::new();
         while let Some(next) = first_waiting(|decision| waiting.contains(&decision)) {
             waiting.retain(|decision| *decision != next);
@@ -166,7 +177,7 @@ mod tests {
         }
         assert_eq!(
             answered,
-            [Trait, Decree, Refinement, Specialization, Doctrine]
+            [Trait, Decree, Ark, Refinement, Specialization, Doctrine]
         );
         assert!(waiting.is_empty());
     }

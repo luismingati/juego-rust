@@ -15,6 +15,7 @@ use crate::economy::bounty::RoundGold;
 use crate::economy::fill_starting_gold;
 use crate::game::Scenario;
 use crate::meta::feats::RunFeats;
+use crate::rounds::ark::Ark;
 use crate::rounds::battle_report::BattleReport;
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::embargo::Embargoes;
@@ -103,6 +104,7 @@ fn reset_run_resources(world: &mut World) {
     reset::<RunEffects>(world);
     reset::<PermanentTraits>(world);
     reset::<TraitChoice>(world);
+    reset::<Ark>(world);
     reset::<BattleReport>(world);
     world
         .run_system_cached(fill_starting_gold)

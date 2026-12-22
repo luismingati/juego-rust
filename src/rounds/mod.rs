@@ -33,6 +33,8 @@ use crate::units::flight::flee;
 use crate::units::{Faction, Team, Unit, spawn_unit};
 use crate::world::map::walkable_rect;
 
+pub mod ark;
+pub mod ark_view;
 pub mod battle_report;
 pub mod bosses;
 pub mod calendar;
@@ -44,6 +46,7 @@ pub mod enemy_choice;
 pub mod enemy_looks;
 pub mod fasting;
 pub mod permanent_traits_view;
+pub mod prizes;
 pub mod reign;
 pub mod reinforcements;
 pub mod restart;
@@ -125,7 +128,11 @@ impl Plugin for RoundsPlugin {
             restart::RestartPlugin,
             battle_report::BattleReportPlugin,
             enemy_choice::EnemyChoicePlugin,
-            (embargo::EmbargoPlugin, fasting::FastingPlugin),
+            (
+                embargo::EmbargoPlugin,
+                fasting::FastingPlugin,
+                ark::ArkPlugin,
+            ),
             speed::SpeedPlugin,
             traits::TraitsPlugin,
             trait_choice::TraitChoicePlugin,
@@ -141,6 +148,7 @@ impl Plugin for RoundsViewPlugin {
             traits::TraitsViewPlugin,
             trait_choice_view::TraitChoiceViewPlugin,
             permanent_traits_view::PermanentTraitsViewPlugin,
+            ark_view::ArkViewPlugin,
         ));
     }
 }
