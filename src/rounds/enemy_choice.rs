@@ -373,7 +373,7 @@ mod tests {
     use crate::meta::loadout::RunLoadout;
     use crate::meta::relics::RelicId;
     use crate::rounds::traits::WaveTrait;
-    use crate::rounds::waves::{WaveKind, wave_preview};
+    use crate::rounds::waves::WaveKind;
     use crate::rounds::{StartBattle, WaveEnemy, WaveSchedule};
 
     fn rounds() -> RoundBalance {

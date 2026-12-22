@@ -53,9 +53,11 @@ mod tests {
     use crate::board::doctrines::{DOCTRINE_LEVEL, doctrine_home};
     use crate::board::levels::Specialization;
     use crate::board::{Construction, Lot, STARTING_SIZE};
+    use crate::cards::CardCollection;
+    use crate::cards::decrees::Decrees;
+    use crate::cards::effects::PlayerCards;
     use crate::cards::fusions::Fusion;
     use crate::cards::powers::UsePower;
-    use crate::cards::{CardCollection, PlayerCards, decrees::Decrees};
     use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::rounds::embargo_drill::{
@@ -204,7 +206,7 @@ mod tests {
         let area = Construction::specialized(ConstructionKind::Monastery, Specialization::AreaHeal);
         let mut altar = board_with(&[(TROOPS, barracks())]);
         altar.place_upgrade(Lot::new(0, 0), UpgradeKind::Altar);
-        let mut cathedral = with_healers(Construction::at_level(ConstructionKind::Monastery, 3));
+        let mut cathedral = with_healers(area);
         cathedral.transform(HEALERS, Fusion::Cathedral);
         let plain = || board_with(&[(TROOPS, barracks())]);
         vec![
@@ -216,6 +218,16 @@ mod tests {
                 decrees: vec![Decree::Martyrs],
                 act: lose_a_monk_beside_the_warriors,
                 ..Source::of("Mártires", with_healers(monastery))
+            },
+            Source {
+                act: lose_a_monk_beside_the_warriors,
+                ..Source::of(
+                    "Relicário",
+                    with_healers(Construction::specialized(
+                        ConstructionKind::Monastery,
+                        Specialization::Reliquary,
+                    )),
+                )
             },
             Source {
                 act: lose_a_monk_beside_the_warriors,

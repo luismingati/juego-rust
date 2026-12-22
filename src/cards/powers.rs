@@ -867,8 +867,10 @@ mod tests {
         }
         let full: Vec<u32> = (0..2).map(|slot| remaining(&sim, slot)).collect();
         impose(&mut sim, Embargo::Silence);
+        sim.hold_the_line();
         start_battle(&mut sim);
         let cast_both = |sim: &mut Sim| {
+            assert_eq!(phase(sim), RunPhase::Battle);
             use_power(sim, 0, Some(tile_center(ENEMY_TILE)));
             use_power(sim, 1, None);
         };
@@ -879,6 +881,7 @@ mod tests {
 
         win_battle(&mut sim);
         next_planning(&mut sim);
+        sim.hold_the_line();
         start_battle(&mut sim);
         cast_both(&mut sim);
         for (slot, uses) in full.iter().enumerate() {

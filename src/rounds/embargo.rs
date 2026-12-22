@@ -532,7 +532,7 @@ mod tests {
         }
 
         fn closed_day(hand: &[CardId], reserved: Option<CardId>) -> Sim {
-            let mut sim = planning_on(4);
+            let mut sim = planning_on(3);
             impose(&mut sim, Embargo::ClosedGates);
             stock(&mut sim, hand, reserved);
             sim
