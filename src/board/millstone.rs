@@ -282,14 +282,16 @@ mod tests {
 
     #[test]
     fn the_growth_survives_the_night_and_follows_the_millstone() {
-        let mut sim = planning(yard(true), &[]);
+        let to = Lot::new(2, 2);
+        let mut board = yard(true);
+        board.place(to, Construction::new(ConstructionKind::House));
+        let mut sim = planning(board, &[]);
         cry(&mut sim);
         end_battle(&mut sim);
         next_day(&mut sim, FactionReward::Nothing);
         assert_eq!(ground(&sim, MILL), 2);
-        let to = Lot::new(2, 2);
         sim.world_mut()
-            .write_message(MoveConstruction { from: MILL, to });
+            .write_message(MoveConstruction { from: to, to: MILL });
         sim.step();
         sim.step();
         assert_eq!(ground(&sim, to), 2);

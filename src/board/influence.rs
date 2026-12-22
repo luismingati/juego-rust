@@ -1272,7 +1272,10 @@ mod tests {
         let balance = UpgradeBalance::default();
         for kind in UpgradeKind::ALL {
             let boost = UpgradeBoost::default().with_placed(veteran(kind), &balance);
-            let elsewhere = matches!(kind, UpgradeKind::Mirror | UpgradeKind::Arsenal);
+            let elsewhere = matches!(
+                kind,
+                UpgradeKind::Mirror | UpgradeKind::Arsenal | UpgradeKind::Granary
+            );
             assert_eq!(boost.is_empty(), elsewhere, "{kind:?}");
         }
     }

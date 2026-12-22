@@ -470,7 +470,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::Millstone,
         UpgradeKind::Millstone,
         Rare,
-        "No Grito, sacrifica 1 tropa de cada Esquadrão na Cruz: +2% de dano cada, para sempre, às Torres na Cruz",
+        "No Grito, 1 tropa de cada Esquadrão na Cruz vira +2% de dano para as Torres da Cruz",
     )
     .marked(Archetype::Death)
     .of_faction(Faction::Purple),

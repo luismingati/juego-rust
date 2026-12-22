@@ -173,6 +173,7 @@ mod tests {
         sim.world_mut().write_message(RestartRun);
         sim.step();
         sim.step();
+        sim.begin_run();
         assert_eq!(sim.resource::<SecondDawn>(), SecondDawn::default());
         assert_eq!(sim.resource::<RoundState>(), RoundState::default());
     }

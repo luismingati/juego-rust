@@ -452,8 +452,8 @@ mod tests {
         assert_eq!(panel_size(4), PANEL_SIZE);
         assert!(panel_size(6).x > PANEL_SIZE.x);
         assert_eq!(panel_size(6).y, PANEL_SIZE.y);
-        assert_eq!(panel_size(7).x, panel_size(6).x);
-        assert!(panel_size(13).y > panel_size(12).y);
+        assert_eq!(panel_size(9).x, panel_size(8).x);
+        assert!(panel_size(17).y > panel_size(16).y);
     }
 
     #[test]

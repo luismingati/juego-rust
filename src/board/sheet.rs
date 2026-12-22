@@ -2608,6 +2608,8 @@ mod tests {
                 "×1,5 de dano",
                 "repete a Melhoria à esquerda",
                 "+1% de dano a cada 10 abates",
+                "+2% de dano das Torres por tropa sacrificada",
+                "+1 tropa a cada 3 Ondas eliminadas",
             ]
         );
     }
@@ -2627,6 +2629,7 @@ mod tests {
                 UpgradeKind::Trophies,
                 UpgradeKind::Arsenal,
                 UpgradeKind::Arena,
+                UpgradeKind::Millstone,
             ]
         );
         assert!(!benefits_from(ConstructionKind::House, UpgradeKind::Forge));
@@ -2820,6 +2823,7 @@ mod tests {
         board.place(Lot::new(2, 1), Construction::new(ConstructionKind::Tower));
         board.place_upgrade(Lot::new(1, 1), UpgradeKind::Millstone);
         board.feed_upgrade(Lot::new(1, 1), 7);
+        board.place_upgrade(Lot::new(2, 2), UpgradeKind::Forge);
         board.place_upgrade(Lot::new(0, 0), UpgradeKind::Granary);
         board.feed_upgrade(Lot::new(0, 0), 7);
         board
@@ -2869,7 +2873,7 @@ mod tests {
     fn the_millstone_and_the_granary_show_what_they_gathered_and_whom_they_reach() {
         let tower = faction_lines(Lot::new(2, 1), &[]).join("\n");
         assert!(tower.contains("Moenda"), "{tower}");
-        assert!(tower.contains("+14%"), "{tower}");
+        assert!(tower.contains("Dano +39% Moenda, Forja"), "{tower}");
         let above = faction_lines(Lot::new(0, 1), &[]).join("\n");
         assert!(above.contains("Celeiro"), "{above}");
         assert!(above.contains("Tropas +2"), "{above}");

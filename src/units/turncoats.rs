@@ -243,6 +243,17 @@ mod tests {
         sim
     }
 
+    fn battling_sim(copies: usize) -> Sim {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut()
+            .insert_resource(Decrees::with(&vec![Decree::Turncoat; copies]));
+        sim.world_mut().write_message(StartBattle);
+        sim.step();
+        sim.step();
+        sim
+    }
+
     fn fell(sim: &mut Sim, enemy: Entity, credit: KillCredit) {
         sim.world_mut()
             .entity_mut(enemy)
@@ -338,7 +349,7 @@ mod tests {
 
     #[test]
     fn what_a_turncoat_kills_belongs_to_the_lot_and_feeds_the_next_turn() {
-        let mut sim = turning_sim(5);
+        let mut sim = battling_sim(5);
         fell_many(&mut sim, 2, KillCredit::Squad(LOT));
         let ally = turncoats(&mut sim)[0];
         sim.step();
@@ -369,14 +380,11 @@ mod tests {
 
     #[test]
     fn a_turncoat_born_with_the_last_troop_falling_keeps_the_battle_going() {
-        assert_eq!(battle_outcome(0, 1, 0), Some(BattleOutcome::TroopsDefeated));
-        let mut sim = Sim::new_run();
-        sim.step();
-        sim.world_mut()
-            .insert_resource(Decrees::with(&[Decree::Turncoat; 10]));
-        sim.world_mut().write_message(StartBattle);
-        sim.step();
-        sim.step();
+        assert_eq!(
+            battle_outcome(0, 1, 0, false),
+            Some(BattleOutcome::TroopsDefeated)
+        );
+        let mut sim = battling_sim(10);
         let units: Vec<(Entity, Team)> = sim
             .world_mut()
             .query_filtered::<(Entity, &Team), With<Unit>>()

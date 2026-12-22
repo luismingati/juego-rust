@@ -201,9 +201,9 @@ mod tests {
             sim.step();
             *sim.world_mut().resource_mut::<Board>() = board;
             sim.step();
-            let before = size(sim.resource::<Board>(), above);
+            let before = size(&sim.resource::<Board>(), above);
             end_battle(&mut sim);
-            let grown = size(sim.resource::<Board>(), above) - before;
+            let grown = size(&sim.resource::<Board>(), above) - before;
             (stored_waves(&sim, middle), grown)
         });
         assert_eq!(fought, [(3, 1), (3, 2)]);
@@ -213,7 +213,10 @@ mod tests {
     fn three_held_waves_give_a_troop_a_leak_gives_none_and_moving_keeps_them() {
         let mut sim = Sim::new_run();
         sim.step();
-        *sim.world_mut().resource_mut::<Board>() = farm(0);
+        let to = Lot::new(2, 0);
+        let mut board = farm(0);
+        board.place(to, Construction::new(ConstructionKind::House));
+        *sim.world_mut().resource_mut::<Board>() = board;
         sim.step();
         let base = size(&sim.resource::<Board>(), ABOVE);
         for wave in 1..=3 {
@@ -224,9 +227,10 @@ mod tests {
         assert_eq!(size(&sim.resource::<Board>(), ABOVE), base + 1);
         day_after(&mut sim);
         assert_eq!(stored_waves(&sim, GRANARY), 3);
-        let to = Lot::new(2, 0);
-        sim.world_mut()
-            .write_message(MoveConstruction { from: GRANARY, to });
+        sim.world_mut().write_message(MoveConstruction {
+            from: to,
+            to: GRANARY,
+        });
         sim.step();
         assert_eq!(stored_waves(&sim, to), 3);
     }
