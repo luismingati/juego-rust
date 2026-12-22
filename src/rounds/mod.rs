@@ -207,6 +207,7 @@ pub struct RoundState {
     pub survived: u32,
     pub spoils_left: f32,
     pub last_leak: f32,
+    pub report_open: bool,
 }
 
 impl Default for RoundState {
@@ -216,6 +217,7 @@ impl Default for RoundState {
             survived: 0,
             spoils_left: 0.0,
             last_leak: 0.0,
+            report_open: false,
         }
     }
 }
@@ -475,6 +477,7 @@ pub fn begin_spoils(
     round_gold.reward = choice.gold_reward_for(round.round);
     treasury.earn(round_gold.settled());
     round.spoils_left = rounds.spoils_secs;
+    round.report_open = false;
 }
 
 fn start_battle(
@@ -499,7 +502,9 @@ pub fn leave_spoils(
     if choice.awaiting() {
         return;
     }
-    round.spoils_left = (round.spoils_left - time.delta_secs()).max(0.0);
+    if !round.report_open {
+        round.spoils_left = (round.spoils_left - time.delta_secs()).max(0.0);
+    }
     if spoils_finished(round.spoils_left, requested) {
         round.round += 1;
         next.set(RunPhase::Planning);
@@ -959,6 +964,24 @@ mod tests {
         sim.step();
         assert_eq!(phase(&sim), RunPhase::Planning);
         assert_eq!(round(&sim).round, 5);
+    }
+
+    #[test]
+    fn the_countdown_waits_while_the_report_is_open() {
+        let mut sim = rounds_sim();
+        sim.world_mut().resource_mut::<RoundState>().round = 4;
+        sim.hold_the_line();
+        battle(&mut sim);
+        clear_round(&mut sim);
+        sim.step();
+        sim.world_mut().resource_mut::<RoundState>().report_open = true;
+        let left = round(&sim).spoils_left;
+        sim.run_secs(left + 2.0);
+        assert_eq!(phase(&sim), RunPhase::Spoils);
+        assert_eq!(round(&sim).spoils_left, left);
+        sim.world_mut().resource_mut::<RoundState>().report_open = false;
+        assert!(sim.run_until(left + 1.0, |sim| phase(sim) == RunPhase::Planning));
+        assert!(!round(&sim).report_open);
     }
 
     #[test]
