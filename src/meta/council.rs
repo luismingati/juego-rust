@@ -35,15 +35,17 @@ pub struct BeginRun;
 pub enum CouncilTab {
     #[default]
     Realm,
+    Trials,
     Chronicles,
 }
 
 impl CouncilTab {
-    pub const ALL: [Self; 2] = [Self::Realm, Self::Chronicles];
+    pub const ALL: [Self; 3] = [Self::Realm, Self::Trials, Self::Chronicles];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Realm => "Reino",
+            Self::Trials => "Provações",
             Self::Chronicles => "Crônicas",
         }
     }

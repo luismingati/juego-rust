@@ -7,10 +7,12 @@ use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, castle_wounded};
+use crate::cards::run_rules::run_rules;
 use crate::cards::seals::{Card, SealRoom, roll_seal};
 use crate::cards::{CardId, Kingdom, Rarity, catalog, playable_somewhere};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::enemy_choice::{EnemyChoice, FactionReward, deliver_reward, offer_factions};
 use crate::rounds::restart::RunSetup;
 use crate::rounds::second_dawn::{SecondDawn, look_at_today};
@@ -180,6 +182,7 @@ fn earn_faction_card(
 
 fn deliver_faction_card(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     round: Res<RoundState>,
     choice: Res<EnemyChoice>,
     board: Res<Board>,
@@ -199,12 +202,14 @@ fn deliver_faction_card(
         collection: &cards.collection,
         decrees: &decrees,
         castle_wounded: castle_wounded(buildings.iter()),
+        rules: run_rules(&loadout, &balance),
         dawn: *dawn,
     };
     let set = faction_set(faction);
     let useful: Vec<CardId> = set
         .iter()
         .copied()
+        .filter(|card| kingdom.rules.allows(*card))
         .filter(|card| playable_somewhere(*card, &kingdom).is_ok())
         .collect();
     let pool = faction_cards.left_in_cycle(&useful);

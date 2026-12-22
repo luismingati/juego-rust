@@ -2,13 +2,14 @@ use bevy::prelude::*;
 
 use crate::board::Board;
 use crate::board::plans::{PlanKind, formed_kinds};
+use crate::cards::decrees::Decrees;
 use crate::cards::gates::CardOrders;
-use crate::cards::hand::{CardPlayed, Hand, reroll_hand};
+use crate::cards::hand::{Hand, reroll_hand};
 use crate::cards::reserve::{CardSource, Reserve};
+use crate::cards::run_rules::{Checkout, RunRules};
 use crate::cards::seals::{Card, Landing, effect_copies};
-use crate::cards::{CardId, Refusal, card_price};
+use crate::cards::{CardId, Refusal};
 use crate::core::balance::{Balance, CardBalance};
-use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 
@@ -37,9 +38,12 @@ pub fn validate_design(
     plan: PlanKind,
     gold: u32,
     board: &Board,
+    rules: RunRules,
     balance: &CardBalance,
 ) -> Result<(), Refusal> {
-    if gold < card_price(card, Landing::Fresh, balance) {
+    if let Some(refusal) = rules.refusal() {
+        Err(refusal)
+    } else if gold < rules.price(card, Landing::Fresh, balance) {
         Err(Refusal::NotEnoughGold)
     } else if !formed_kinds(board).contains(&plan) {
         Err(Refusal::NoFormedPlan)
@@ -54,23 +58,24 @@ fn raise_plans(
     mut hand: ResMut<Hand>,
     mut reserve: ResMut<Reserve>,
     mut board: ResMut<Board>,
-    mut treasury: ResMut<Treasury>,
-    mut played: MessageWriter<CardPlayed>,
+    decrees: Res<Decrees>,
+    mut checkout: Checkout,
 ) {
     for &RaisePlan { source, plan } in requests.read() {
         let held = source.card(&hand, &reserve);
         let Some(card) = held.filter(|card| card.id == CardId::RoyalDesign) else {
             continue;
         };
-        if validate_design(card, plan, treasury.gold, &board, &balance.cards).is_err() {
+        let gold = checkout.treasury.gold;
+        let rules = checkout.rules(&decrees);
+        if validate_design(card, plan, gold, &board, rules, &balance.cards).is_err() {
             continue;
         }
-        treasury.gold -= card_price(card, Landing::Fresh, &balance.cards);
+        checkout.buy(card, Landing::Fresh, None, &decrees);
         for _ in 0..effect_copies(card.seal) {
             board.raise_plan(plan);
         }
         source.spend(&mut hand, &mut reserve);
-        played.write(CardPlayed { card, lot: None });
     }
 }
 
@@ -83,6 +88,7 @@ mod tests {
     use crate::board::{Lot, levels::MoveConstruction};
     use crate::cards::hand::{PlayCard, RerollHand};
     use crate::core::sim::Sim;
+    use crate::economy::Treasury;
     use crate::rounds::StartBattle;
     use crate::rounds::embargo::Embargo;
     use crate::rounds::embargo_drill::impose;

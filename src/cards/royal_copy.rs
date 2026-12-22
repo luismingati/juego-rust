@@ -2,12 +2,12 @@ use bevy::prelude::*;
 
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::gates::CardOrders;
-use crate::cards::hand::{CardPlayed, Hand, reroll_hand};
+use crate::cards::hand::{Hand, reroll_hand};
 use crate::cards::reserve::{CardSource, Reserve};
+use crate::cards::run_rules::{Checkout, RunRules};
 use crate::cards::seals::{Card, Landing, effect_copies};
-use crate::cards::{CardId, Refusal, card_price};
+use crate::cards::{CardId, Refusal};
 use crate::core::balance::{Balance, CardBalance};
-use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 
@@ -36,9 +36,12 @@ pub fn validate_copy(
     decree: Decree,
     gold: u32,
     decrees: &Decrees,
+    rules: RunRules,
     balance: &CardBalance,
 ) -> Result<(), Refusal> {
-    if gold < card_price(card, Landing::Fresh, balance) {
+    if let Some(refusal) = rules.refusal() {
+        Err(refusal)
+    } else if gold < rules.price(card, Landing::Fresh, balance) {
         Err(Refusal::NotEnoughGold)
     } else if !decrees.has(decree) || !decree.stacks() {
         Err(Refusal::NoActiveDecree)
@@ -53,31 +56,41 @@ fn copy_decrees(
     mut hand: ResMut<Hand>,
     mut reserve: ResMut<Reserve>,
     mut decrees: ResMut<Decrees>,
-    mut treasury: ResMut<Treasury>,
-    mut played: MessageWriter<CardPlayed>,
+    mut checkout: Checkout,
 ) {
     for &CopyDecree { source, decree } in requests.read() {
         let held = source.card(&hand, &reserve);
         let Some(card) = held.filter(|card| card.id == CardId::RoyalCopy) else {
             continue;
         };
-        if validate_copy(card, decree, treasury.gold, &decrees, &balance.cards).is_err() {
+        let gold = checkout.treasury.gold;
+        if validate_copy(
+            card,
+            decree,
+            gold,
+            &decrees,
+            checkout.rules(&decrees),
+            &balance.cards,
+        )
+        .is_err()
+        {
             continue;
         }
-        treasury.gold -= card_price(card, Landing::Fresh, &balance.cards);
+        checkout.buy(card, Landing::Fresh, None, &decrees);
         for _ in 0..effect_copies(card.seal) {
             decrees.enact(decree);
         }
         source.spend(&mut hand, &mut reserve);
-        played.write(CardPlayed { card, lot: None });
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cards::card_price;
     use crate::cards::hand::{PlayCard, RerollHand};
     use crate::core::sim::Sim;
+    use crate::economy::Treasury;
 
     fn planning(decrees: &[Decree], cards: &[CardId], gold: u32) -> Sim {
         let mut sim = Sim::new_run();
@@ -116,7 +129,14 @@ mod tests {
         let decrees = Decrees::with(&[Decree::Fury]);
         let price = card_price(CardId::RoyalCopy, Landing::Fresh, &balance);
         let check = |decree, gold| {
-            validate_copy(CardId::RoyalCopy.into(), decree, gold, &decrees, &balance)
+            validate_copy(
+                CardId::RoyalCopy.into(),
+                decree,
+                gold,
+                &decrees,
+                RunRules::STANDARD,
+                &balance,
+            )
         };
         assert_eq!(check(Decree::Fury, price), Ok(()));
         assert_eq!(check(Decree::Fury, price - 1), Err(Refusal::NotEnoughGold));

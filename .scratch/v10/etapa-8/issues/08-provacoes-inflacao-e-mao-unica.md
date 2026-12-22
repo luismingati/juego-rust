@@ -10,13 +10,19 @@
 
 **Área de código:** cards, ui (Mão), bot
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Inflação: o preço de toda carta sobe 1 por carta já comprada na run, depois da Casa e do Selo e sem ser reduzido por eles; a Mão e a Reserva mostram o preço já aumentado
-- [ ] Inflação: conta carta da Mão, da Reserva, troca de Poder e Cópia régia; prêmio grátis, nível pago, Obra e troca de Mão não contam nem encarecem
-- [ ] Mão única: a terceira carta do dia é recusada, com o motivo na tela e sem cobrar ouro, também se vier da Reserva, da troca de Poder ou da Cópia régia; no dia seguinte a conta recomeça
-- [ ] Mão única: a tela mostra quantas cartas ainda dá para jogar no dia; guardar na Reserva não gasta uma
-- [ ] As contagens zeram na run nova
-- [ ] O bot respeita o limite e o preço novo: uma run inteira de cada política termina nas duas Provações sem ficar presa
-- [ ] Cenários no `Sim`: a segunda carta custa 1 a mais; a terceira é recusada, também da Reserva
+- [x] Inflação: o preço de toda carta sobe 1 por carta já comprada na run, depois da Casa e do Selo e sem ser reduzido por eles; a Mão e a Reserva mostram o preço já aumentado
+- [x] Inflação: conta carta da Mão, da Reserva, troca de Poder e Cópia régia; prêmio grátis, nível pago, Obra e troca de Mão não contam nem encarecem
+- [x] Mão única: a terceira carta do dia é recusada, com o motivo na tela e sem cobrar ouro, também se vier da Reserva, da troca de Poder ou da Cópia régia; no dia seguinte a conta recomeça
+- [x] Mão única: a tela mostra quantas cartas ainda dá para jogar no dia; guardar na Reserva não gasta uma
+- [x] As contagens zeram na run nova
+- [x] O bot respeita o limite e o preço novo: uma run inteira de cada política termina nas duas Provações sem ficar presa
+- [x] Cenários no `Sim`: a segunda carta custa 1 a mais; a terceira é recusada, também da Reserva
 - [ ] GDD: as duas regras na seção definitiva de Provações; glossário: Provação sai de "Planejado", se ainda estiver lá
+
+## Notas
+
+- A contagem (`CardTally`) já veio no ticket 02; aqui entram o acréscimo e o limite em `day_rules`.
+- O aviso de quantas cartas restam fica no emblema da Provação; na Inflação, o mesmo emblema mostra o acréscimo atual.
+- Sem carta para jogar no dia, o bot não troca a Mão.

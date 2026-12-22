@@ -8,10 +8,12 @@ use crate::cards::decree_choice::decree_options;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::Fusion;
+use crate::cards::run_rules::{RunRules, run_rules};
 use crate::cards::{CardCollection, CardId, Kingdom, draw_power, power_pool};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::audience::seer::seer_day;
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::enemy_choice::CHOOSABLE_FACTIONS;
@@ -25,6 +27,7 @@ use crate::units::combat::Health;
 
 #[derive(Clone, Copy)]
 pub struct Realm<'a> {
+    pub loadout: &'a RunLoadout,
     pub gold: u32,
     pub seer_day: u32,
     pub castle: Health,
@@ -42,12 +45,17 @@ impl Realm<'_> {
         owned_archetypes(self.board, self.decrees, self.collection)
     }
 
+    pub fn rules(&self) -> RunRules {
+        run_rules(self.loadout, self.balance)
+    }
+
     pub fn cards(&self) -> Kingdom<'_> {
         Kingdom {
             board: self.board,
             collection: self.collection,
             decrees: self.decrees,
             castle_wounded: self.castle.is_wounded(),
+            rules: self.rules(),
             dawn: SecondDawn::default(),
         }
     }
@@ -64,6 +72,7 @@ impl Realm<'_> {
 #[derive(SystemParam)]
 pub struct Realms<'w, 's> {
     pub balance: Res<'w, Balance>,
+    loadout: Res<'w, RunLoadout>,
     treasury: Res<'w, Treasury>,
     round: Res<'w, RoundState>,
     board: Res<'w, Board>,
@@ -83,6 +92,7 @@ impl Realms<'_, '_> {
             .find(|(building, _)| building.kind == BuildingKind::Castle)
             .map_or(Health::full(0.0), |(_, health)| *health);
         Realm {
+            loadout: &self.loadout,
             gold: self.treasury.gold,
             seer_day: seer_day(self.balance.pacts.seer_position, &self.round),
             castle,
@@ -173,26 +183,30 @@ impl Step {
 
 pub fn fits(pact: Pact, realm: &Realm) -> bool {
     let pacts = &realm.balance.pacts;
+    let rules = realm.rules();
     match pact {
-        Pact::QuickSale | Pact::Loan | Pact::MarkedLevels | Pact::MarkedSquad | Pact::HotTemper => {
-            true
-        }
-        Pact::WildDecree => !realm.wave.free_traits().is_empty(),
+        Pact::QuickSale | Pact::MarkedLevels | Pact::MarkedSquad | Pact::HotTemper => true,
+        Pact::Loan => rules.interest,
+        Pact::WildDecree => rules.decrees_open && !realm.wave.free_traits().is_empty(),
         Pact::RareShipment => realm.gold >= pacts.shipment_price,
         Pact::InterestDeed => {
-            realm.gold >= pacts.deed_minimum && !realm.board.has_legendary(Fusion::KingsTreasure)
+            rules.interest
+                && realm.gold >= pacts.deed_minimum
+                && !realm.board.has_legendary(Fusion::KingsTreasure)
         }
         Pact::LandGrant => realm.board.can_expand(),
         Pact::SwornTroops => !realm.squads().is_empty(),
         Pact::StolenPower => !power_pool(&realm.cards(), &realm.balance.cards).is_empty(),
-        Pact::Convalescence => realm.castle.is_wounded(),
-        Pact::ProfaneAegis => realm.wave.free_traits().contains(&WaveTrait::Profane),
+        Pact::Convalescence => rules.castle_heals && realm.castle.is_wounded(),
+        Pact::ProfaneAegis => {
+            rules.decrees_open && realm.wave.free_traits().contains(&WaveTrait::Profane)
+        }
         Pact::Challenge => {
             !realm.wave.has(WaveTrait::Miserly)
                 && realm.wave.room() >= pacts.challenge_traits
                 && challenge_pool(realm.wave).len() >= pacts.challenge_traits
         }
-        Pact::LastingOmen => !realm.permanent.is_full(),
+        Pact::LastingOmen => rules.decrees_open && !realm.permanent.is_full(),
         Pact::Peace => realm.effects.at_peace().next().is_none(),
     }
 }
@@ -222,7 +236,12 @@ pub fn draw_offer(pact: Pact, realm: &Realm, rng: &mut GameRng) -> Option<PactOf
         Pact::MarkedSquad => Drawn::Lots(draw_lots(1, realm.board, rng)),
         Pact::LastingOmen => Drawn::Omen {
             traits: trait_options(realm.permanent, rng)?.to_vec(),
-            decrees: decree_options(realm.archetypes(), &realm.balance.cards, rng).to_vec(),
+            decrees: decree_options(
+                realm.rules().decrees(),
+                realm.archetypes(),
+                &realm.balance.cards,
+                rng,
+            ),
         },
         Pact::RareShipment
         | Pact::QuickSale
@@ -293,6 +312,7 @@ pub mod tests {
     use crate::rounds::run_effects::{RunEffect, Term};
 
     pub struct Court {
+        pub loadout: RunLoadout,
         pub gold: u32,
         pub castle: Health,
         pub board: Board,
@@ -307,6 +327,7 @@ pub mod tests {
     impl Default for Court {
         fn default() -> Self {
             Self {
+                loadout: RunLoadout::default(),
                 gold: 200,
                 castle: Health::full(100.0),
                 board: Board::starting(),
@@ -323,6 +344,7 @@ pub mod tests {
     impl Court {
         pub fn realm(&self) -> Realm<'_> {
             Realm {
+                loadout: &self.loadout,
                 gold: self.gold,
                 seer_day: 10,
                 castle: self.castle,
