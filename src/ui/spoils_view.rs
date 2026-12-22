@@ -4,14 +4,18 @@ use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::Board;
 use crate::buildings::works::{Work, Works};
+use crate::cards::decree_choice::DECREE_OPTIONS;
 use crate::core::balance::Balance;
 use crate::economy::bounty::RoundGold;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::battle_report::{BattleReport, report_lines};
+use crate::rounds::calendar::BossHistory;
+use crate::rounds::embargo::{EmbargoNotice, Embargoes};
 use crate::rounds::enemy_choice::{
     ChooseFaction, EnemyChoice, FactionOption, FactionReward, offer_factions,
 };
-use crate::rounds::traits::{PermanentTraits, WaveTraits};
+use crate::rounds::prizes::day_prize;
+use crate::rounds::traits::{PermanentTraits, TraitBalance, WaveTraits};
 use crate::rounds::waves::{PreviewEntry, WaveBalance, WaveKind, WavePreview, wave_preview};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, begin_spoils};
 use crate::ui::kit::{
@@ -23,7 +27,8 @@ use crate::ui::spoils_drawer::{
     BELOW_BAR, SpoilsDrawerPlugin, leak_line, spawn_drawer, spawn_result_bar,
 };
 use crate::ui::wave_preview::{
-    TraitRowStyle, empowerment_label, entry_label, faction_label, spawn_trait_rows, unit_icon,
+    RuleRow, TraitRowStyle, embargo_row, empowerment_label, entry_label, faction_label,
+    spawn_rule_row, trait_row, unit_icon,
 };
 use crate::units::Faction;
 
@@ -93,9 +98,10 @@ pub fn reward_label(reward: FactionReward, balance: &RoundBalance) -> Option<Str
     }
 }
 
-pub fn fixed_reward_label(kind: WaveKind) -> Option<&'static str> {
-    kind.has_fixed_faction()
-        .then_some("Prêmio: 1 Decreto entre 3")
+pub fn fixed_reward_label(kind: WaveKind, reigning: bool) -> Option<String> {
+    let prize = day_prize(kind, reigning)?;
+    let ark = if prize.ark { " · Arca" } else { "" };
+    Some(format!("Prêmio: 1 Decreto entre {DECREE_OPTIONS}{ark}"))
 }
 
 pub fn reward_icon(reward: FactionReward) -> Icon {
@@ -128,34 +134,70 @@ pub fn no_traits_label(traits: &WaveTraits, permanent: &PermanentTraits) -> Opti
 struct Offer {
     index: Option<usize>,
     preview: WavePreview,
+    rules: Vec<RuleRow>,
+    no_traits: Option<&'static str>,
     prize: Option<String>,
     prize_icon: Icon,
 }
 
-fn offers(
-    choice: &EnemyChoice,
-    next_round: u32,
-    waves: &WaveBalance,
-    rounds: &RoundBalance,
-) -> Vec<Offer> {
-    let offer = |index: Option<usize>, option: &FactionOption| Offer {
-        index,
-        preview: wave_preview(&option.plan(waves)),
-        prize: reward_label(option.reward, rounds)
-            .or(fixed_reward_label(option.calendar.kind).map(str::to_string)),
-        prize_icon: reward_icon(option.reward),
-    };
+struct NextDay<'a> {
+    round: u32,
+    reigning: bool,
+    notice: Option<EmbargoNotice>,
+    permanent: &'a PermanentTraits,
+    waves: &'a WaveBalance,
+    rounds: &'a RoundBalance,
+    traits: &'a TraitBalance,
+}
+
+impl NextDay<'_> {
+    fn embargo(&self) -> Option<RuleRow> {
+        let notice = self.notice.filter(|notice| notice.day == self.round)?;
+        Some(embargo_row(notice, self.round - 1))
+    }
+
+    fn fixed_rules(&self, drawn: &WaveTraits) -> Vec<RuleRow> {
+        let traits = drawn.with_permanent(*self.permanent);
+        let rows = traits.iter().map(|own| trait_row(own, self.traits));
+        self.embargo().into_iter().chain(rows).collect()
+    }
+
+    fn offer(&self, index: Option<usize>, option: &FactionOption) -> Offer {
+        let preview = wave_preview(&option.plan(self.waves));
+        let rules: Vec<RuleRow> = match index {
+            Some(_) => {
+                let drawn = preview.traits.drawn();
+                drawn.map(|own| trait_row(own, self.traits)).collect()
+            }
+            None => self.fixed_rules(&preview.traits),
+        };
+        Offer {
+            index,
+            no_traits: rules
+                .is_empty()
+                .then(|| no_traits_label(&preview.traits, self.permanent))
+                .flatten(),
+            rules,
+            preview,
+            prize: reward_label(option.reward, self.rounds)
+                .or(fixed_reward_label(option.calendar.kind, self.reigning)),
+            prize_icon: reward_icon(option.reward),
+        }
+    }
+}
+
+fn offers(choice: &EnemyChoice, day: &NextDay) -> Vec<Offer> {
     if choice.awaiting() {
         return choice
             .options
             .iter()
             .enumerate()
-            .map(|(index, option)| offer(Some(index), option))
+            .map(|(index, option)| day.offer(Some(index), option))
             .collect();
     }
     choice
-        .chosen_for(next_round)
-        .map(|option| offer(None, &option))
+        .chosen_for(day.round)
+        .map(|option| day.offer(None, &option))
         .into_iter()
         .collect()
 }
@@ -171,6 +213,8 @@ struct SpoilsData<'w> {
     works: Res<'w, Works>,
     choice: Res<'w, EnemyChoice>,
     permanent: Res<'w, PermanentTraits>,
+    bosses: Res<'w, BossHistory>,
+    embargoes: Res<'w, Embargoes>,
 }
 
 fn show_spoils(
@@ -186,7 +230,16 @@ fn show_spoils(
         .loadout
         .crest_rules(&data.balance)
         .waves(&data.balance.waves);
-    let offers = offers(&data.choice, next_round, &waves, &data.balance.rounds);
+    let day = NextDay {
+        round: next_round,
+        reigning: data.bosses.won(),
+        notice: data.embargoes.notice,
+        permanent: &data.permanent,
+        waves: &waves,
+        rounds: &data.balance.rounds,
+        traits: &data.balance.traits,
+    };
+    let offers = offers(&data.choice, &day);
     let awaiting = data.choice.awaiting();
     commands
         .spawn((
@@ -224,7 +277,6 @@ fn show_spoils(
                             &asset_server,
                             &mut layouts,
                             &data.balance,
-                            &data.permanent,
                             offer,
                         );
                     }
@@ -241,7 +293,6 @@ fn spawn_faction_card(
     asset_server: &AssetServer,
     layouts: &mut Assets<TextureAtlasLayout>,
     balance: &Balance,
-    permanent: &PermanentTraits,
     offer: &Offer,
 ) {
     let height = if offer.index.is_some() {
@@ -298,14 +349,10 @@ fn spawn_faction_card(
         if let Some(label) = empowerment_label(preview.empowerment) {
             body.spawn((text(label, 16.0, REWARD_INK), Pickable::IGNORE));
         }
-        spawn_trait_rows(
-            body,
-            asset_server,
-            preview.traits,
-            &balance.traits,
-            CARD_TRAITS,
-        );
-        if let Some(label) = no_traits_label(&preview.traits, permanent) {
+        for rule in &offer.rules {
+            spawn_rule_row(body, asset_server, rule.clone(), CARD_TRAITS);
+        }
+        if let Some(label) = offer.no_traits {
             body.spawn((
                 text(label, 17.0, REWARD_INK),
                 Node {
@@ -460,7 +507,13 @@ fn press_faction_card(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::rng::GameRng;
+    use crate::rounds::bosses::Boss;
+    use crate::rounds::calendar::calendar;
+    use crate::rounds::embargo::Embargo;
+    use crate::rounds::enemy_choice::fixed_option;
     use crate::rounds::traits::WaveTrait;
+    use crate::units::combat::Health;
 
     #[test]
     fn enemy_title_names_the_next_day() {
@@ -517,10 +570,88 @@ mod tests {
     #[test]
     fn a_fixed_enemy_pays_a_decree() {
         assert_eq!(
-            fixed_reward_label(WaveKind::Elite),
+            fixed_reward_label(WaveKind::Boss, false).as_deref(),
             Some("Prêmio: 1 Decreto entre 3")
         );
-        assert_eq!(fixed_reward_label(WaveKind::Normal), None);
+        assert_eq!(fixed_reward_label(WaveKind::Normal, true), None);
+    }
+
+    fn fixed_card(
+        round: u32,
+        bosses: &BossHistory,
+        permanent: &PermanentTraits,
+        notice: Option<EmbargoNotice>,
+    ) -> (Vec<String>, String) {
+        let balance = Balance::default();
+        let option = fixed_option(
+            calendar(round, bosses, &balance.waves),
+            &balance.waves,
+            &mut GameRng::seeded(4),
+        );
+        let day = NextDay {
+            round,
+            reigning: bosses.won(),
+            notice,
+            permanent,
+            waves: &balance.waves,
+            rounds: &balance.rounds,
+            traits: &balance.traits,
+        };
+        let offer = day.offer(None, &option);
+        let titles = offer.rules.into_iter().map(|rule| rule.title).collect();
+        (titles, offer.prize.expect("prêmio"))
+    }
+
+    const DECREE: &str = "Prêmio: 1 Decreto entre 3";
+    const DECREE_AND_ARK: &str = "Prêmio: 1 Decreto entre 3 · Arca";
+
+    #[test]
+    fn the_elite_card_shows_the_embargo_in_the_place_of_the_trait() {
+        let silence = EmbargoNotice {
+            embargo: Embargo::Silence,
+            day: 5,
+        };
+        let card = |notice| {
+            let bosses = BossHistory::default();
+            fixed_card(5, &bosses, &PermanentTraits::NONE, notice)
+        };
+        let title = "Embargo no dia 5: Silêncio".to_string();
+        assert_eq!(card(Some(silence)), (vec![title], DECREE_AND_ARK.into()));
+        let other_day = EmbargoNotice { day: 10, ..silence };
+        assert_eq!(card(Some(other_day)).0, Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_boss_of_the_reign_shows_the_embargo_beside_the_permanent_traits() {
+        let mut permanent = PermanentTraits::NONE;
+        permanent.add(WaveTrait::Swift);
+        permanent.add(WaveTrait::Profane);
+        let mut bosses = BossHistory::default();
+        bosses.record_fall(15);
+        bosses.current = Some(Boss::Guardian);
+        let notice = EmbargoNotice {
+            embargo: Embargo::OneOfEach,
+            day: 20,
+        };
+        let (rules, prize) = fixed_card(20, &bosses, &permanent, Some(notice));
+        assert_eq!(rules.len(), 3);
+        assert_eq!(rules[0], "Embargo no dia 20: Um de cada");
+        assert_eq!(prize, DECREE_AND_ARK);
+        bosses.survivor = Some(Health::full(500.0));
+        let (rules, prize) = fixed_card(21, &bosses, &permanent, None);
+        assert_eq!(rules.len(), 2);
+        assert_eq!(prize, DECREE_AND_ARK);
+    }
+
+    #[test]
+    fn the_first_boss_promises_only_the_decree() {
+        let bosses = BossHistory {
+            current: Some(Boss::Guardian),
+            ..BossHistory::default()
+        };
+        let (rules, prize) = fixed_card(15, &bosses, &PermanentTraits::NONE, None);
+        assert!(rules.is_empty());
+        assert_eq!(prize, DECREE);
     }
 
     #[test]

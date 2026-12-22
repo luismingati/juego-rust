@@ -17,7 +17,9 @@ use crate::meta::omens::OmenBalance;
 use crate::meta::relics::RelicBalance;
 use crate::meta::trials::TrialBalance;
 use crate::rounds::RoundBalance;
+use crate::rounds::ark::ArkBalance;
 use crate::rounds::audience::visitors::PactBalance;
+use crate::rounds::embargo::EmbargoBalance;
 use crate::rounds::enemy_looks::EnemyLooks;
 use crate::rounds::run_effects::RunEffectBalance;
 use crate::rounds::speed::SpeedBalance;
@@ -276,6 +278,8 @@ pub struct Balance {
     pub hoard: HoardBalance,
     pub pension: PensionBalance,
     pub speed: SpeedBalance,
+    pub embargoes: EmbargoBalance,
+    pub ark: ArkBalance,
     pub relics: RelicBalance,
     pub omens: OmenBalance,
     pub crests: CrestBalance,
@@ -381,6 +385,8 @@ impl Default for Balance {
             hoard: HoardBalance::default(),
             pension: PensionBalance::default(),
             speed: SpeedBalance::default(),
+            embargoes: EmbargoBalance::default(),
+            ark: ArkBalance::default(),
             relics: RelicBalance::default(),
             omens: OmenBalance::default(),
             crests: CrestBalance::default(),

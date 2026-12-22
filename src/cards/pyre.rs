@@ -3,13 +3,13 @@ use bevy::prelude::*;
 use crate::board::demolition::{DemolitionBalance, Refund, validate_demolition};
 use crate::board::{Board, Lot};
 use crate::cards::CardId;
+use crate::cards::gates::CardOrders;
 use crate::cards::hand::{CardPlayed, Hand, Kingdoms, reroll_hand};
 use crate::cards::reserve::{CardSource, Reserve};
 use crate::cards::seals::{Card, effect_copies};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
-use crate::rounds::decisions::PlanningOrders;
 
 pub struct PyrePlugin;
 
@@ -52,7 +52,7 @@ pub fn pyre_refund(board: &Board, lot: Lot, balance: &DemolitionBalance) -> u32 
 
 fn burn_pairs(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<BurnPair>,
+    mut requests: CardOrders<BurnPair>,
     mut hand: ResMut<Hand>,
     mut reserve: ResMut<Reserve>,
     mut kingdoms: Kingdoms,

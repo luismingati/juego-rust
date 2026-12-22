@@ -175,25 +175,44 @@ fn announce_apex(
             Transform::from_translation((center + NOTICE_OFFSET).extend(NOTICE_Z)),
             EffectLifetime(Timer::from_seconds(NOTICE_SECS, TimerMode::Once)),
         ));
-        let sheet = Sheet::load(
+        spawn_lot_glow(
+            &mut commands,
             &asset_server,
             &mut layouts,
-            GLOW_PATH,
-            UVec2::splat(GLOW_FRAME),
-            GLOW_FRAMES,
+            center,
+            Color::WHITE,
         );
-        commands.spawn((
-            Name::new("ApexGlow"),
-            sheet.sprite(0),
-            sheet.animation(GLOW_FPS),
-            Transform::from_translation(center.extend(NOTICE_Z - 1.0))
-                .with_scale(Vec3::splat(GLOW_SCALE)),
-            EffectLifetime(Timer::from_seconds(
-                GLOW_FRAMES as f32 / GLOW_FPS,
-                TimerMode::Once,
-            )),
-        ));
     }
+}
+
+pub fn spawn_lot_glow(
+    commands: &mut Commands,
+    asset_server: &AssetServer,
+    layouts: &mut Assets<TextureAtlasLayout>,
+    center: Vec2,
+    color: Color,
+) {
+    let sheet = Sheet::load(
+        asset_server,
+        layouts,
+        GLOW_PATH,
+        UVec2::splat(GLOW_FRAME),
+        GLOW_FRAMES,
+    );
+    commands.spawn((
+        Name::new("LotGlow"),
+        Sprite {
+            color,
+            ..sheet.sprite(0)
+        },
+        sheet.animation(GLOW_FPS),
+        Transform::from_translation(center.extend(NOTICE_Z - 1.0))
+            .with_scale(Vec3::splat(GLOW_SCALE)),
+        EffectLifetime(Timer::from_seconds(
+            GLOW_FRAMES as f32 / GLOW_FPS,
+            TimerMode::Once,
+        )),
+    ));
 }
 
 fn rise_notices(time: Res<Time>, mut notices: Query<&mut Transform, With<ApexNotice>>) {

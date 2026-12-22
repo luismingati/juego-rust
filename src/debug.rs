@@ -24,6 +24,7 @@ use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
 use crate::rounds::bosses::Boss;
 use crate::rounds::calendar::{BossHistory, calendar};
+use crate::rounds::embargo::{Embargo, Embargoes};
 use crate::rounds::reinforcements::Summoner;
 use crate::rounds::run_stats::{RunStats, TopDamage};
 use crate::rounds::traits::WaveTraits;
@@ -80,6 +81,8 @@ impl Plugin for DebugPlugin {
             Ok("rematch") => Some(Demo::Rematch),
             Ok("crowded-rematch") => Some(Demo::CrowdedRematch),
             Ok("crowded-notice") => Some(Demo::CrowdedNotice),
+            Ok("embargo") => Some(Demo::Embargo),
+            Ok("embargo-notice") => Some(Demo::EmbargoNotice),
             Ok("reign-pause") => Some(Demo::ReignPause),
             Ok("horde") => Some(Demo::Horde),
             Ok("empowered") => Some(Demo::Empowered),
@@ -108,7 +111,12 @@ impl Plugin for DebugPlugin {
             .unwrap_or(match demo {
                 Some(Demo::Wave) => WAVE_CAPTURE_FRAME,
                 Some(
-                    Demo::Battle | Demo::Charge | Demo::Shield | Demo::Exhaustion | Demo::Horde,
+                    Demo::Battle
+                    | Demo::Embargo
+                    | Demo::Charge
+                    | Demo::Shield
+                    | Demo::Exhaustion
+                    | Demo::Horde,
                 ) => u32::MAX - horde::HORDE_EXIT_DELAY,
                 Some(Demo::Chain) => CHAIN_CAPTURE_FRAME,
                 Some(Demo::Boss(Boss::Huntress)) => HUNTRESS_CAPTURE_FRAME,
@@ -170,6 +178,8 @@ enum Demo {
     Rematch,
     CrowdedRematch,
     CrowdedNotice,
+    EmbargoNotice,
+    Embargo,
     Pause,
     ReignPause,
     Chain,
@@ -530,7 +540,7 @@ fn time_battle_capture(
     mut battle_began: Local<Option<f32>>,
 ) {
     let wait = match plan.demo {
-        Some(Demo::Battle) => BATTLE_CAPTURE_SECS,
+        Some(Demo::Battle | Demo::Embargo) => BATTLE_CAPTURE_SECS,
         Some(Demo::Charge) => CHARGE_CAPTURE_SECS,
         Some(Demo::Shield) => SHIELD_CAPTURE_SECS,
         Some(Demo::Horde) => horde::HORDE_CAPTURE_SECS,
@@ -558,13 +568,17 @@ fn run_battle_demo(
 ) {
     let battle = matches!(
         plan.demo,
-        Some(Demo::Battle | Demo::Charge | Demo::Shield | Demo::Exhaustion)
+        Some(Demo::Battle | Demo::Embargo | Demo::Charge | Demo::Shield | Demo::Exhaustion)
     );
     if !battle || plan.frame != COMBAT_DEMO_FRAME {
         return;
     }
     if plan.demo == Some(Demo::Charge) {
         commands.insert_resource(HoldBattleCry);
+    }
+    if plan.demo == Some(Demo::Embargo) {
+        let closed = Embargoes::announced(Embargo::ClosedFlank, BATTLE_DEMO_ROUND);
+        commands.insert_resource(closed);
     }
     if plan.demo == Some(Demo::Shield) {
         for (lot, kind, level) in SHIELD_DEMO_BOARD {

@@ -12,6 +12,7 @@ use crate::cards::fusions::Fusion;
 use crate::cards::seals::{Card, Seal};
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::bosses::Boss;
+use crate::rounds::embargo::Embargo;
 use crate::units::combat::Health;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -26,6 +27,12 @@ pub struct BossBattle {
     pub boss: Boss,
     pub rematch: bool,
     pub fell: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EmbargoBattle {
+    pub embargo: Embargo,
+    pub won: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +65,7 @@ pub struct RoundRecord {
     pub castle: Health,
     pub gold_saved: u32,
     pub boss: Option<BossBattle>,
+    pub embargo: Option<EmbargoBattle>,
     pub exhausted: bool,
 }
 
@@ -87,6 +95,7 @@ pub struct RunRecord {
     pub offered: Vec<Card>,
     pub played: Vec<Card>,
     pub purchases: Vec<Purchase>,
+    pub arks: Vec<u32>,
     pub doctrines: Vec<DoctrinePick>,
     pub audiences: Vec<PactAnswer>,
     pub milestones: [u32; MILESTONE_LEVELS.len()],
@@ -194,6 +203,34 @@ pub struct ExhaustionTally {
     pub runs: u32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BattleTally {
+    pub battles: u32,
+    pub won: u32,
+}
+
+impl BattleTally {
+    fn of(battles: impl Iterator<Item = EmbargoBattle>) -> Self {
+        battles.fold(Self::default(), |tally, battle| Self {
+            battles: tally.battles + 1,
+            won: tally.won + u32::from(battle.won),
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EmbargoTally {
+    pub embargo: Embargo,
+    pub elites: BattleTally,
+    pub bosses: BattleTally,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ArkTally {
+    pub opened: u32,
+    pub levels: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PurchaseTally {
     pub purchase: Purchase,
@@ -277,6 +314,8 @@ pub struct PolicyReport {
     pub arrival_bands: Vec<ArrivalBand>,
     pub exhaustion: ExhaustionTally,
     pub purchases: Vec<PurchaseTally>,
+    pub embargoes: Vec<EmbargoTally>,
+    pub arks: ArkTally,
     pub rounds: Vec<RoundAverage>,
     pub cards: Vec<CardRate>,
     pub seals: Vec<SealTally>,
@@ -361,6 +400,11 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
         purchases: Purchase::all()
             .map(|purchase| purchase_tally(purchase, runs))
             .collect(),
+        embargoes: Embargo::ENABLED
+            .into_iter()
+            .map(|embargo| embargo_tally(embargo, runs))
+            .collect(),
+        arks: ark_tally(runs),
         rounds: round_averages(runs),
         cards: card_rates(runs),
         seals: Seal::ALL.map(|seal| seal_tally(seal, runs)).to_vec(),
@@ -471,6 +515,31 @@ fn purchase_tally(purchase: Purchase, runs: &[RunRecord]) -> PurchaseTally {
         purchase,
         total: runs.iter().map(bought).sum::<usize>() as u32,
         runs: runs.iter().filter(|run| bought(run) > 0).count() as u32,
+    }
+}
+
+fn embargo_tally(embargo: Embargo, runs: &[RunRecord]) -> EmbargoTally {
+    let against = |boss: bool| {
+        BattleTally::of(
+            runs.iter()
+                .flat_map(|run| &run.rounds)
+                .filter(|record| record.boss.is_some() == boss)
+                .filter_map(|record| record.embargo)
+                .filter(|battle| battle.embargo == embargo),
+        )
+    };
+    EmbargoTally {
+        embargo,
+        elites: against(false),
+        bosses: against(true),
+    }
+}
+
+fn ark_tally(runs: &[RunRecord]) -> ArkTally {
+    let arks = || runs.iter().flat_map(|run| &run.arks);
+    ArkTally {
+        opened: arks().count() as u32,
+        levels: arks().sum(),
     }
 }
 
@@ -786,6 +855,36 @@ fn render_purchases(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn render_embargoes(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nEmbargos (Batalhas de elite, vencidas, % vencida, Batalhas de Chefe do Reinado, vezes derrotado, % derrotado):"
+    );
+    for tally in &report.embargoes {
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>5} {:>5} {:>5.1}% {:>5} {:>5} {:>5.1}%",
+            tally.embargo.name(),
+            tally.elites.battles,
+            tally.elites.won,
+            ratio(tally.elites.won, tally.elites.battles) * 100.0,
+            tally.bosses.battles,
+            tally.bosses.won,
+            ratio(tally.bosses.won, tally.bosses.battles) * 100.0
+        );
+    }
+}
+
+fn render_arks(text: &mut String, report: &PolicyReport) {
+    let ArkTally { opened, levels } = report.arks;
+    let _ = writeln!(
+        text,
+        "\nArcas abertas: {opened} ({:.2} por run), níveis dados: {levels} ({:.2} por run)",
+        ratio(opened, report.runs),
+        ratio(levels, report.runs)
+    );
+}
+
 fn render_milestones(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(
         text,
@@ -966,6 +1065,8 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
     render_bosses(text, report);
     render_arrival_bands(text, report);
     render_purchases(text, report);
+    render_embargoes(text, report);
+    render_arks(text, report);
     render_milestones(text, report);
     render_doctrines(text, report);
     render_pacts(text, report);
@@ -1019,6 +1120,7 @@ mod tests {
             },
             gold_saved,
             boss: None,
+            embargo: None,
             exhausted: false,
         }
     }
@@ -1035,6 +1137,7 @@ mod tests {
             offered: Vec::new(),
             played: Vec::new(),
             purchases: Vec::new(),
+            arks: Vec::new(),
             doctrines: Vec::new(),
             audiences: Vec::new(),
             milestones: Default::default(),
@@ -1539,6 +1642,60 @@ mod tests {
         );
         assert!(text.contains("   4     2  50.0%"), "{text}");
         assert!(!text.contains("NaN"), "{text}");
+    }
+
+    #[test]
+    fn each_embargo_counts_its_elites_and_its_bosses_apart() {
+        let under = |record: RoundRecord, embargo, won| RoundRecord {
+            embargo: Some(EmbargoBattle { embargo, won }),
+            ..record
+        };
+        let boss = facing(round(20, 90.0, 0), Boss::Guardian, false, true);
+        let runs = vec![
+            run(
+                RunEnding::Fallen,
+                vec![
+                    under(round(5, 90.0, 0), Embargo::Silence, true),
+                    under(round(10, 90.0, 0), Embargo::Silence, false),
+                    under(boss, Embargo::Silence, true),
+                ],
+            ),
+            run(
+                RunEnding::Fallen,
+                vec![under(round(5, 90.0, 0), Embargo::Fasting, true)],
+            ),
+        ];
+        let report = aggregate(Policy::Greedy, &runs);
+        let tally = |embargo| {
+            let found = report.embargoes.iter().find(|own| own.embargo == embargo);
+            let found = found.expect("Embargo ligado");
+            [found.elites, found.bosses].map(|tally| (tally.battles, tally.won))
+        };
+        assert_eq!(report.embargoes.len(), Embargo::ENABLED.len());
+        assert_eq!(tally(Embargo::Silence), [(2, 1), (1, 1)]);
+        assert_eq!(tally(Embargo::Fasting), [(1, 1), (0, 0)]);
+        assert_eq!(tally(Embargo::MuteTowers), [(0, 0), (0, 0)]);
+        let text = render("Relatório", &[report]);
+        assert!(text.contains("Torres mudas"));
+        assert!(!text.contains("NaN"));
+    }
+
+    #[test]
+    fn the_arks_count_how_many_opened_and_the_levels_they_gave() {
+        let mut runs = sample();
+        runs[0].arks = vec![1, 5];
+        runs[1].arks = vec![3];
+        let report = aggregate(Policy::Greedy, &runs);
+        assert_eq!(
+            report.arks,
+            ArkTally {
+                opened: 3,
+                levels: 9
+            }
+        );
+        let text = render("Relatório", &[report]);
+        assert!(text.contains("Arcas abertas: 3 (0.75 por run), níveis dados: 9 (2.25 por run)"));
+        assert_eq!(aggregate(Policy::Greedy, &[]).arks, ArkTally::default());
     }
 
     #[test]

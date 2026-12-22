@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::board::Board;
 use crate::board::plans::{PlanKind, formed_kinds};
+use crate::cards::gates::CardOrders;
 use crate::cards::hand::{CardPlayed, Hand, reroll_hand};
 use crate::cards::reserve::{CardSource, Reserve};
 use crate::cards::seals::{Card, Landing, effect_copies};
@@ -10,7 +11,6 @@ use crate::core::balance::{Balance, CardBalance};
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
-use crate::rounds::decisions::PlanningOrders;
 
 pub struct RoyalDesignPlugin;
 
@@ -50,7 +50,7 @@ pub fn validate_design(
 
 fn raise_plans(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<RaisePlan>,
+    mut requests: CardOrders<RaisePlan>,
     mut hand: ResMut<Hand>,
     mut reserve: ResMut<Reserve>,
     mut board: ResMut<Board>,
@@ -84,6 +84,8 @@ mod tests {
     use crate::cards::hand::{PlayCard, RerollHand};
     use crate::core::sim::Sim;
     use crate::rounds::StartBattle;
+    use crate::rounds::embargo::Embargo;
+    use crate::rounds::embargo_drill::impose;
     use crate::rounds::restart::RestartRun;
 
     const ROW: &[&str] = &["...", "...", "qqq"];
@@ -136,6 +138,16 @@ mod tests {
         assert_eq!(gold(&sim), 65);
         assert_eq!(sim.resource::<Hand>().cards().count(), 0);
         assert!((row_damage_in_battle(&mut sim) - 0.6).abs() < 1e-5);
+    }
+
+    #[test]
+    fn closed_gates_refuse_the_royal_design() {
+        let mut sim = planning(ROW, &[CardId::RoyalDesign], 100);
+        impose(&mut sim, Embargo::ClosedGates);
+        raise(&mut sim, 0, PlanKind::Row);
+        assert_eq!(level(&sim, PlanKind::Row), 0);
+        assert_eq!(gold(&sim), 100);
+        assert_eq!(sim.resource::<Hand>().cards().count(), 1);
     }
 
     #[test]

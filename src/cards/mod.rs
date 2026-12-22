@@ -25,6 +25,7 @@ pub mod effects;
 pub mod expiry;
 pub mod faction;
 pub mod fusions;
+pub mod gates;
 pub mod growth;
 pub mod hand;
 pub mod powers;
@@ -378,6 +379,10 @@ impl CardCollection {
         &self.powers
     }
 
+    pub fn has_power(&self, card: CardId) -> bool {
+        self.powers.iter().any(|power| power.card == card)
+    }
+
     pub fn set_bonus_uses(&mut self, bonus_uses: u32) {
         self.bonus_uses = bonus_uses;
     }
@@ -502,6 +507,7 @@ pub enum Refusal {
     RowTransformed,
     NoActiveDecree,
     NeedsDecree,
+    ClosedGates,
     NoFormedPlan,
     NeedsPlan,
 }
@@ -531,6 +537,7 @@ impl Refusal {
             Self::RowTransformed => "A Fileira já tem Lendária",
             Self::NoActiveDecree => "Nenhum Decreto ativo",
             Self::NeedsDecree => "Escolha um Decreto",
+            Self::ClosedGates => "Portões fechados: nenhuma carta hoje",
             Self::NoFormedPlan => "Nenhuma Planta formada",
             Self::NeedsPlan => "Escolha uma Planta",
         }

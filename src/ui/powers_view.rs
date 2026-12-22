@@ -10,9 +10,10 @@ use crate::cards::effects::PlayerCards;
 use crate::cards::powers::{
     PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, area_radius, in_area, needs_target,
 };
-use crate::cards::{CardId, PowerSlot};
+use crate::cards::{CardCollection, CardId, PowerSlot};
 use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
+use crate::rounds::embargo::{Embargo, TodaysEmbargo};
 use crate::ui::hand_view::{HAND_HEIGHT, card_art};
 use crate::ui::kit::{
     CREAM, MUTED_CREAM, Skin, bold_text, set_display, set_text, shadowed_text, skin_image_scaled,
@@ -44,6 +45,7 @@ impl Plugin for PowersViewPlugin {
                 Update,
                 (
                     refresh_power_panel,
+                    cover_slots,
                     place_power_panel,
                     draw_aim,
                     draw_active_buffs,
@@ -98,6 +100,25 @@ pub fn short_name(card: CardId) -> &'static str {
 }
 
 pub const RECHARGE_LABEL: &str = "recarrega próx. dia";
+pub const SILENCE_LABEL: &str = "Silêncio: sem Poderes hoje";
+pub const FASTING_LABEL: &str = "Jejum: Cura divina sem efeito hoje";
+pub const PANEL_HINT: &str = "Teclas 1–4 · clique no mapa para o alvo";
+
+pub fn cover_label(power: Option<(CardId, u32)>, silenced: bool) -> Option<&'static str> {
+    match power? {
+        _ if silenced => Some(SILENCE_LABEL),
+        (_, 0) => Some(RECHARGE_LABEL),
+        _ => None,
+    }
+}
+
+pub fn panel_hint(embargo: Option<Embargo>, collection: &CardCollection) -> &'static str {
+    match embargo {
+        Some(Embargo::Silence) => SILENCE_LABEL,
+        Some(Embargo::Fasting) if collection.has_power(CardId::DivineHeal) => FASTING_LABEL,
+        _ => PANEL_HINT,
+    }
+}
 
 pub fn uses_label(remaining: u32, per_round: u32) -> String {
     if remaining == 0 {
@@ -193,6 +214,12 @@ struct SlotArt(usize);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct SpentCover(usize);
 
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct CoverText(usize);
+
+#[derive(Component)]
+struct PanelHint;
+
 #[derive(Component)]
 struct FallingArrow {
     landing: Vec2,
@@ -243,11 +270,8 @@ fn spawn_power_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
         spawn_slot(&mut commands, &asset_server, row, slot);
     }
     commands.spawn((
-        text(
-            "Teclas 1–4 · clique no mapa para o alvo",
-            SMALL_SIZE,
-            MUTED_CREAM,
-        ),
+        PanelHint,
+        text(PANEL_HINT, SMALL_SIZE, MUTED_CREAM),
         ChildOf(root),
     ));
 }
@@ -319,7 +343,7 @@ fn spawn_slot(commands: &mut Commands, asset_server: &AssetServer, parent: Entit
                     },
                     BackgroundColor(SPENT_COLOR),
                 ))
-                .with_child(bold_text(RECHARGE_LABEL, 10.0));
+                .with_child((CoverText(slot), bold_text(RECHARGE_LABEL, 10.0)));
         });
 }
 
@@ -339,12 +363,16 @@ fn slot_state(cards: &PlayerCards, charges: &PowerCharges, slot: usize) -> Optio
 struct SlotControls<'w> {
     cards: Res<'w, PlayerCards>,
     charges: Res<'w, PowerCharges>,
+    embargo: TodaysEmbargo<'w>,
     aim: ResMut<'w, PowerAim>,
     casts: MessageWriter<'w, UsePower>,
 }
 
 impl SlotControls<'_> {
     fn activate(&mut self, slot: usize) {
+        if self.embargo.is(Embargo::Silence) {
+            return;
+        }
         let state = slot_state(&self.cards, &self.charges, slot);
         match slot_action(state) {
             SlotAction::Aim => {
@@ -437,7 +465,6 @@ fn refresh_power_panel(
     balance: Res<Balance>,
     mut slots: SlotParts,
     mut arts: Query<(&SlotArt, &mut ImageNode, &mut Node), Without<PowerButton>>,
-    mut covers: Query<(&SpentCover, &mut Node), Without<SlotArt>>,
     mut texts: Query<(&SlotText, &mut Text)>,
 ) {
     for (button, hovered, mut image, mut border) in &mut slots {
@@ -476,10 +503,6 @@ fn refresh_power_panel(
             image.rect = rect;
         }
     }
-    for (cover, mut node) in &mut covers {
-        let spent = matches!(slot_state(&cards, &charges, cover.0), Some((_, 0)));
-        set_display(&mut node, spent);
-    }
     for (part, mut content) in &mut texts {
         let (slot, is_name) = match *part {
             SlotText::Name(slot) => (slot, true),
@@ -505,6 +528,25 @@ fn refresh_power_panel(
         };
         set_text(&mut content, label);
     }
+}
+
+fn cover_slots(
+    cards: Res<PlayerCards>,
+    charges: Res<PowerCharges>,
+    embargo: TodaysEmbargo,
+    mut covers: Query<(&SpentCover, &mut Node)>,
+    mut labels: Query<(&CoverText, &mut Text), Without<PanelHint>>,
+    mut hint: Single<&mut Text, With<PanelHint>>,
+) {
+    let silenced = embargo.is(Embargo::Silence);
+    let label = |slot| cover_label(slot_state(&cards, &charges, slot), silenced);
+    for (cover, mut node) in &mut covers {
+        set_display(&mut node, label(cover.0).is_some());
+    }
+    for (cover, mut content) in &mut labels {
+        set_text(&mut content, label(cover.0).unwrap_or_default());
+    }
+    set_text(&mut hint, panel_hint(embargo.get(), &cards.collection));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -909,5 +951,32 @@ mod tests {
         assert_eq!(offsets.len(), 12);
         assert!(offsets.iter().all(|offset| offset.length() <= 50.0 + 1e-3));
         assert!(offsets.iter().any(|offset| offset.length() > 30.0));
+    }
+
+    #[test]
+    fn silence_covers_every_power_and_leaves_the_empty_spaces_alone() {
+        let ready = Some((CardId::WarCry, 1));
+        assert_eq!(cover_label(ready, true), Some(SILENCE_LABEL));
+        assert_eq!(cover_label(ready, false), None);
+        assert_eq!(
+            cover_label(Some((CardId::WarCry, 0)), false),
+            Some(RECHARGE_LABEL)
+        );
+        assert_eq!(cover_label(None, true), None);
+    }
+
+    #[test]
+    fn the_panel_explains_the_embargo_that_touches_the_powers() {
+        let with = |power| {
+            let mut collection = CardCollection::default();
+            collection.take_power(power, 4);
+            collection
+        };
+        let healer = with(CardId::DivineHeal);
+        assert_eq!(panel_hint(Some(Embargo::Silence), &healer), SILENCE_LABEL);
+        assert_eq!(panel_hint(Some(Embargo::Fasting), &healer), FASTING_LABEL);
+        let crier = with(CardId::WarCry);
+        assert_eq!(panel_hint(Some(Embargo::Fasting), &crier), PANEL_HINT);
+        assert_eq!(panel_hint(None, &healer), PANEL_HINT);
     }
 }
