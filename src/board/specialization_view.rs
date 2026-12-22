@@ -10,7 +10,7 @@ use crate::board::{Board, Construction, ConstructionKind, Lot};
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PendingDecision;
 use crate::ui::choice_view::{
-    ChoiceMade, ChoiceNote, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
+    ChoiceMade, ChoiceNote, ChoiceOffer, ChoiceOption, ChoiceReveal, ChoiceScreenSet,
     PendingChoice, offer_choice,
 };
 use crate::ui::hand_view::CardArt;
@@ -111,7 +111,7 @@ fn offer_specialization(
     }
     offer_choice(
         &mut pending,
-        ChoiceOrigin::Specialization,
+        PendingDecision::Specialization,
         specialization_offer(*phase.get(), &board),
     );
 }
@@ -124,7 +124,7 @@ fn pick_specialization(
 ) {
     let options = picks
         .read()
-        .filter_map(|pick| pick.option_of(ChoiceOrigin::Specialization));
+        .filter_map(|pick| pick.option_of(PendingDecision::Specialization));
     for option in options {
         if let Some(choice) = picked_specialization(*phase.get(), &board, option) {
             choices.write(choice);

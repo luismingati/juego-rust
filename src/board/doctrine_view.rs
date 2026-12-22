@@ -22,7 +22,7 @@ use crate::rounds::RunPhase;
 use crate::rounds::decisions::PendingDecision;
 use crate::ui::action_panel::OpenPanel;
 use crate::ui::choice_view::{
-    ChoiceMade, ChoiceNote, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
+    ChoiceMade, ChoiceNote, ChoiceOffer, ChoiceOption, ChoiceReveal, ChoiceScreenSet,
     PendingChoice, offer_choice,
 };
 use crate::ui::hand_view::CardArt;
@@ -120,7 +120,7 @@ fn offer_doctrine(
 ) {
     if board.is_changed() || phase.is_changed() || sight.changed() {
         let offer = hinted_offer(*phase.get(), &board, &sight);
-        offer_choice(&mut pending, ChoiceOrigin::Doctrine, offer);
+        offer_choice(&mut pending, PendingDecision::Doctrine, offer);
     }
 }
 
@@ -132,7 +132,7 @@ fn pick_doctrine(
 ) {
     let options = picks
         .read()
-        .filter_map(|pick| pick.option_of(ChoiceOrigin::Doctrine));
+        .filter_map(|pick| pick.option_of(PendingDecision::Doctrine));
     for option in options {
         choices.write_batch(picked_doctrine(*phase.get(), &board, option));
     }
