@@ -122,28 +122,35 @@ pub fn decline_label(origin: PendingDecision) -> Option<&'static str> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ChoicePlace {
     Middle,
-    Foot,
+    Corner,
 }
 
 impl ChoicePlace {
     fn of(origin: PendingDecision) -> Self {
         match origin {
-            PendingDecision::Omen => Self::Foot,
+            PendingDecision::Omen => Self::Corner,
             _ => Self::Middle,
         }
     }
 
-    fn justify(self) -> JustifyContent {
+    fn across(self) -> AlignItems {
+        match self {
+            Self::Middle => AlignItems::Center,
+            Self::Corner => AlignItems::FlexEnd,
+        }
+    }
+
+    fn along(self) -> JustifyContent {
         match self {
             Self::Middle => JustifyContent::Center,
-            Self::Foot => JustifyContent::FlexEnd,
+            Self::Corner => JustifyContent::FlexEnd,
         }
     }
 
     fn backdrop(self) -> Color {
         match self {
             Self::Middle => BACKDROP,
-            Self::Foot => Color::NONE,
+            Self::Corner => Color::NONE,
         }
     }
 }
@@ -220,7 +227,7 @@ struct ChoiceBack(usize);
 const RIBBON_SIZE: Vec2 = Vec2::new(420.0, 72.0);
 const CHOICE_SIZE: Vec2 = Vec2::new(230.0, 250.0);
 const DECLINE_SIZE: Vec2 = Vec2::new(150.0, 44.0);
-const FOOT_MARGIN: f32 = 10.0;
+const CORNER_MARGIN: f32 = 10.0;
 const ART_HEIGHT: f32 = 80.0;
 const NOTE_COLOR: Color = Color::srgb(1.0, 0.82, 0.35);
 const BADGE_RISE: f32 = 14.0;
@@ -235,7 +242,7 @@ fn spawn_choice_screen(mut commands: Commands, asset_server: Res<AssetServer>) {
             BlocksWorldPointer,
             Hovered::default(),
             Node {
-                padding: UiRect::bottom(Val::Px(FOOT_MARGIN)),
+                padding: UiRect::all(Val::Px(CORNER_MARGIN)),
                 ..full_screen_shade()
             },
             BackgroundColor(BACKDROP),
@@ -243,48 +250,53 @@ fn spawn_choice_screen(mut commands: Commands, asset_server: Res<AssetServer>) {
         ))
         .with_children(|screen| {
             screen
-                .spawn((
-                    Node {
-                        width: Val::Px(RIBBON_SIZE.x),
-                        height: Val::Px(RIBBON_SIZE.y),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        padding: UiRect::bottom(Val::Px(10.0)),
-                        margin: UiRect::bottom(Val::Px(-12.0)),
-                        ..default()
-                    },
-                    skin_image(&asset_server, Skin::Ribbon(Tint::Blue)),
-                    GlobalZIndex(8),
-                ))
-                .with_child((ChoiceRibbon, bold_text("", 30.0)));
-            screen
-                .spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        row_gap: Val::Px(14.0),
-                        padding: UiRect::new(
-                            Val::Px(40.0),
-                            Val::Px(40.0),
-                            Val::Px(34.0),
-                            Val::Px(30.0),
-                        ),
-                        ..default()
-                    },
-                    skin_image(&asset_server, Skin::Paper),
-                ))
-                .with_children(|panel| {
-                    panel.spawn((ChoiceTitle, centered_text("", 18.0, MUTED_INK)));
-                    panel.spawn((
-                        ChoiceRow,
-                        Node {
-                            column_gap: Val::Px(20.0),
-                            ..default()
-                        },
-                    ));
-                    spawn_decline_button(panel, &asset_server);
-                    panel.spawn((ChoiceHint, centered_text("", 15.0, ALERT_INK)));
-                });
+                .spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|column| spawn_choice_panel(column, &asset_server));
+        });
+}
+
+fn spawn_choice_panel(column: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
+    column
+        .spawn((
+            Node {
+                width: Val::Px(RIBBON_SIZE.x),
+                height: Val::Px(RIBBON_SIZE.y),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                padding: UiRect::bottom(Val::Px(10.0)),
+                margin: UiRect::bottom(Val::Px(-12.0)),
+                ..default()
+            },
+            skin_image(asset_server, Skin::Ribbon(Tint::Blue)),
+            GlobalZIndex(8),
+        ))
+        .with_child((ChoiceRibbon, bold_text("", 30.0)));
+    column
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(14.0),
+                padding: UiRect::new(Val::Px(20.0), Val::Px(20.0), Val::Px(34.0), Val::Px(30.0)),
+                ..default()
+            },
+            skin_image(asset_server, Skin::Paper),
+        ))
+        .with_children(|panel| {
+            panel.spawn((ChoiceTitle, centered_text("", 18.0, MUTED_INK)));
+            panel.spawn((
+                ChoiceRow,
+                Node {
+                    column_gap: Val::Px(20.0),
+                    ..default()
+                },
+            ));
+            spawn_decline_button(panel, asset_server);
+            panel.spawn((ChoiceHint, centered_text("", 15.0, ALERT_INK)));
         });
 }
 
@@ -332,7 +344,8 @@ fn show_choice_screen(
         return;
     };
     let place = ChoicePlace::of(origin);
-    node.justify_content = place.justify();
+    node.justify_content = place.along();
+    node.align_items = place.across();
     backdrop.set_if_neq(BackgroundColor(place.backdrop()));
     let refusal = decline_label(origin);
     set_display(&mut decline, refusal.is_some());
