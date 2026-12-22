@@ -645,6 +645,15 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
   - Vale uma vez por run, também no Reinado. Não pode ser jogado em dia de elite, de Chefe ou de revanche: nesses dias, e depois de usado, não é sorteado e fica apagado na Reserva. O Gêmeo atrasa dois dias.
 - **Vendaval**: 1 uso por Batalha. Leva também Corredores, Sitiantes, Reforços e quem já está no castelo. Não causa dano e não conta como o empurrão da Estocada. A Exaustão continua correndo.
 
+### Tela do Espólio
+
+- A escolha do inimigo ocupa a tela, com uma carta grande por Facção. Cada uma mostra, de cima para baixo: composição, Traços com a regra escrita, prêmio, chance da carta de Facção e o conjunto com o efeito de cada carta.
+- As cartas do conjunto que já saíram ficam apagadas, com "já saiu", até o ciclo recomeçar. A opção em Guerra leva uma faixa "Guerra: +1 Traço".
+- O resultado do dia vira uma barra no topo, com o ouro total, as maiores fontes e a melhor construção. "Ver tudo" abre uma gaveta com o ouro por fonte e o relatório de todas as construções.
+- Um clique na carta escolhe e segue, como hoje.
+- Com a Paz são duas cartas, centralizadas. Com Olhos vendados, a composição e os nomes dos Traços ficam escondidos.
+- No dia de inimigo fixo há uma carta só, com o botão "Continuar". Na elite, o Embargo fica no lugar do Traço, e o Decreto e a Arca aparecem como prêmio.
+
 ### Embargo e Arca
 
 - Valem para as elites dos dias 5 e 10 e para os Chefes do Reinado. O primeiro Chefe não tem Embargo nem Arca.

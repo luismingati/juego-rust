@@ -1,7 +1,7 @@
 # Protótipo do Espólio
 
 Type: prototype
-Status: claimed
+Status: resolved
 Blocked by: 01, 06
 
 ## Question
@@ -17,3 +17,11 @@ Variações descartáveis da tela para comparar, nos casos extremos: 3 Facções
 - **A**: a tela de hoje, com o conjunto e a chance em cada carta. O relatório inteiro não cabe junto das cartas.
 - **B**: resultado numa coluna à esquerda e uma linha por Facção à direita.
 - **C**: cartas grandes com o efeito de cada carta do conjunto escrito, e o resultado numa barra que abre uma gaveta.
+
+## Answer
+
+Fica a **versão C**: a escolha do inimigo em destaque e o resultado numa barra que abre uma gaveta. As regras estão em "Tela do Espólio", na [seção 12 do GDD](../../../docs/GDD.md).
+
+- A carta grande tem espaço para o caso mais cheio: Guerra com 3 Traços e as 4 cartas da Roxa, com os efeitos escritos.
+- O relatório completo não cabe junto das cartas em 1280×720, então vai para a gaveta.
+- Seguem o que o protótipo mostrou, sem objeção do Luis, mas também sem confirmação à parte: cartas que já saíram ficam apagadas, um clique escolhe e segue, e o dia fixo tem uma carta só.
