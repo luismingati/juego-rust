@@ -715,7 +715,7 @@ mod tests {
         balance.limits.max_allied_troops = 10;
         let fielded: u32 = fielded_squads(&board, &decrees, &loadout, 0, &balance, None)
             .into_iter()
-            .map(|(_, squad)| squad.size)
+            .map(|fielded| fielded.squad.size)
             .sum();
         assert_eq!(fielded, 10);
     }
@@ -798,9 +798,9 @@ mod tests {
     fn the_iron_fortress_keeps_level_refinement_and_specialization() {
         let mut sim = planning();
         let barracks = ripe(ConstructionKind::Barracks, Specialization::Berserkers);
-        sim.world_mut()
-            .resource_mut::<Board>()
-            .place(FIRST, barracks);
+        let mut board = sim.world_mut().resource_mut::<Board>();
+        board.place(FIRST, barracks);
+        board.place_upgrade(LIGHTHOUSE, crate::board::influence::UpgradeKind::Wall);
         play(&mut sim, CardId::IronFortress, FIRST);
         assert_eq!(
             sim.resource::<Board>().construction(FIRST),

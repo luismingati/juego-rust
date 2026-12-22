@@ -10,7 +10,7 @@ use crate::cards::effects::PlayerCards;
 use crate::cards::powers::{
     PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, area_radius, in_area, needs_target,
 };
-use crate::cards::{CardCollection, CardId};
+use crate::cards::{CardCollection, CardId, PowerSlot};
 use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
 use crate::rounds::embargo::{Embargo, TodaysEmbargo};
@@ -347,6 +347,13 @@ fn spawn_slot(commands: &mut Commands, asset_server: &AssetServer, parent: Entit
         });
 }
 
+fn sealed_name(power: &PowerSlot) -> String {
+    match power.seal {
+        Some(seal) => format!("{}\n{}", short_name(power.card), seal.name()),
+        None => short_name(power.card).to_owned(),
+    }
+}
+
 fn slot_state(cards: &PlayerCards, charges: &PowerCharges, slot: usize) -> Option<(CardId, u32)> {
     let power = cards.collection.powers().get(slot)?;
     Some((power.card, charges.remaining(&cards.collection, slot)))
@@ -455,6 +462,7 @@ fn refresh_power_panel(
     cards: Res<PlayerCards>,
     charges: Res<PowerCharges>,
     aim: Res<PowerAim>,
+    balance: Res<Balance>,
     mut slots: SlotParts,
     mut arts: Query<(&SlotArt, &mut ImageNode, &mut Node), Without<PowerButton>>,
     mut texts: Query<(&SlotText, &mut Text)>,
@@ -505,7 +513,17 @@ fn refresh_power_panel(
         let label = match (power, is_name) {
             (None, true) => "vazio".to_owned(),
             (None, false) => String::new(),
-            (Some(power), true) => short_name(power.card).to_owned(),
+            (Some(power), true)
+                if slots
+                    .iter()
+                    .any(|(b, hovered, ..)| b.0 == slot && hovered.get()) =>
+            {
+                power.seal.map_or_else(
+                    || short_name(power.card).to_owned(),
+                    |seal| seal.note(power.battles, &balance.cards.seals),
+                )
+            }
+            (Some(power), true) => sealed_name(power),
             (Some(power), false) => format!("{remaining}/{}", power.uses_per_round),
         };
         set_text(&mut content, label);

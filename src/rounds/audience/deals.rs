@@ -304,8 +304,8 @@ mod tests {
                 None,
             )
             .into_iter()
-            .find(|(other, _)| *other == lot)
-            .map(|(_, squad)| squad.size)
+            .find(|fielded| fielded.lot == lot)
+            .map(|fielded| fielded.squad.size)
         };
         let (troops, points) = (size(&sim, center).expect("quartel"), wave_points(&sim));
         strike_deal(&mut sim, Pact::SwornTroops, vec![Target::Squad(center)]);
@@ -486,7 +486,7 @@ mod tests {
                 &Balance::default(),
                 None,
             )[0]
-            .1
+            .squad
             .size
         };
         let doubled = size(&board);
