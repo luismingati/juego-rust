@@ -9,14 +9,17 @@ pub mod crest_section_view;
 pub mod crests;
 pub mod feats;
 pub mod feats_view;
+pub mod house_rules;
 pub mod house_section_view;
 pub mod lineage;
 pub mod loadout;
+pub mod mastery;
 pub mod profile;
 pub mod profile_file;
 pub mod relic_card;
 pub mod relics;
 pub mod relics_section_view;
+pub mod trials;
 pub mod tribute;
 pub mod tribute_view;
 
@@ -33,6 +36,8 @@ impl Plugin for MetaPlugin {
             tribute::TributePlugin,
             crests::CrestsPlugin,
             lineage::LineagePlugin,
+            house_rules::HouseRulesPlugin,
+            trials::TrialsPlugin,
         ));
     }
 }
