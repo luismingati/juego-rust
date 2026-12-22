@@ -534,7 +534,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 
 | Presságio | Regra |
 |---|---|
-| Febre do ouro | Cada vez que o ouro base dos abates soma um quinto do que a Onda paga, as tropas atacam no dobro da cadência por 5 s; os tempos se somam |
+| Febre do ouro | Cada vez que o ouro ganho com abates soma um quinto do que a Onda paga sem bônus, as tropas atacam no dobro da cadência por 5 s; os tempos se somam |
 | Maré | A partir do Grito, a cadência das tropas alterna +50% por 10 s e −25% por 10 s, até o fim da Batalha |
 | Primogênitos | De cada tipo de construção de tropa, a de maior nível gera Esquadrão em dobro, e as outras geram metade |
 | Sem volta | +1 carta por Mão, e trocar a Mão não existe mais |
@@ -543,7 +543,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Reino pequeno | O Tabuleiro fica em 3×3 para sempre; os níveis pagos custam metade |
 | Tempestade | Começa com um Poder aleatório; cada Poder ganha 1 uso a cada 30 s de Batalha, até o máximo dele; as tropas têm −20% de dano |
 
-- **Febre do ouro:** o valor do dia aparece na tela, e bônus de ouro contam para juntar mais rápido. Onda Miserável não paga, então não ativa.
+- **Febre do ouro:** o valor do dia aparece na tela. Os bônus de ouro por abate não mudam esse valor, mas ajudam a juntar mais rápido. Onda Miserável não paga, então não ativa.
 - **Maré:** só afeta as tropas e continua na Exaustão. Um aviso mostra a fase.
 - **Primogênitos:** no empate de nível, vale a mais antiga. A metade arredonda para cima. Soma com Gêmea e Cidadela, dentro do teto de tropas vivas.
 - **Sem volta:** a tela passa a aceitar 7 cartas na Mão. Não é oferecido com o Mapa do Batedor equipado, e o Pacto que encarece a troca de Mão não aparece.
