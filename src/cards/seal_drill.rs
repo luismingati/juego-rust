@@ -1,10 +1,13 @@
 use bevy::prelude::*;
 
 use crate::board::demolition::{Demolish, Demolitions};
-use crate::board::influence::UpgradeKind;
+use crate::board::influence::{UpgradeKind, upgrade_boost};
 use crate::board::levels::{MoveConstruction, Specialization};
+use crate::board::plans::tests::sketch;
+use crate::board::plans::{PlanKind, plans_of};
 use crate::board::refinements::RefinementSlot;
 use crate::board::squads::SquadMember;
+use crate::board::terrain::{Terrain, coming_terrains};
 use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL};
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
@@ -14,6 +17,7 @@ use crate::cards::powers::ReplacePower;
 use crate::cards::reserve::CardSource;
 use crate::cards::reserve::{PlayReserved, Reserve};
 use crate::cards::royal_copy::CopyDecree;
+use crate::cards::royal_design::RaisePlan;
 use crate::cards::seals::{Card, Seal};
 use crate::cards::{CardId, card_price, seals::Landing};
 use crate::core::balance::Balance;
@@ -538,4 +542,122 @@ fn nothing_moves_pushes_or_demolishes_a_rooted_construction() {
     send(&mut sim, Demolish { lot: CENTER });
     assert_eq!(board(&sim), before);
     assert_eq!(gold(&sim), RICH);
+}
+
+fn sketched(sim: &mut Sim, rows: &[&str], seals: &[(Lot, Seal)]) {
+    let mut board = sketch(rows);
+    for (lot, seal) in seals {
+        board.grant_seal(*lot, Some(*seal));
+    }
+    sim.world_mut().insert_resource(board);
+    sim.step();
+}
+
+const COURTYARD: &[&str] = &[".q.", "lFa", ".m."];
+
+#[test]
+fn a_seal_never_changes_the_drawing_of_a_plan() {
+    for rows in [
+        &["qqq", "...", "..."][..],
+        &["ql.", "am.", "..."],
+        &[".q.", "qlq", ".q."],
+        COURTYARD,
+    ] {
+        let plain = sketch(rows);
+        for seal in Seal::ALL {
+            let mut sealed = plain.clone();
+            for lot in plain.lots() {
+                sealed.grant_seal(lot, Some(seal));
+            }
+            assert_eq!(plans_of(&sealed), plans_of(&plain), "{rows:?} {seal:?}");
+        }
+    }
+}
+
+#[test]
+fn a_twin_upgrade_in_the_courtyard_counts_four_times_and_six_with_a_level() {
+    let mut sim = planning();
+    let damage = |sim: &Sim| {
+        let balance = sim.resource::<Balance>();
+        let boost = upgrade_boost(&board(sim), Lot::new(1, 2), &balance.board);
+        (boost.damage / balance.board.upgrades.forge_damage).round() as u32
+    };
+    sketched(&mut sim, COURTYARD, &[]);
+    assert_eq!(damage(&sim), 2);
+    sketched(&mut sim, COURTYARD, &[(CENTER, Seal::Twin)]);
+    assert_eq!(damage(&sim), 4);
+    edit_board(&mut sim, |board| board.raise_plan(PlanKind::Courtyard));
+    assert_eq!(damage(&sim), 6);
+}
+
+#[test]
+fn a_twin_royal_design_raises_two_levels() {
+    let mut sim = planning();
+    sketched(&mut sim, &["...", "...", "qqq"], &[]);
+    let twin = Card::sealed(CardId::RoyalDesign, Seal::Twin);
+    *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(vec![twin]);
+    let before = gold(&sim);
+    let source = CardSource::Hand(0);
+    let plan = PlanKind::Row;
+    send(&mut sim, RaisePlan { source, plan });
+    assert_eq!(board(&sim).plan_level(plan), 2);
+    let price = card_price(twin, Landing::Fresh, &sim.resource::<Balance>().cards);
+    assert_eq!(before - gold(&sim), price);
+    assert!(price > base(&sim, CardId::RoyalDesign));
+}
+
+#[test]
+fn a_twin_expansion_reveals_the_terrains_of_both() {
+    let mut sim = planning();
+    let promised = coming_terrains(&board(&sim), 2);
+    assert_eq!(promised.len(), 4);
+    play(&mut sim, Card::sealed(CardId::Expand, Seal::Twin), None);
+    let revealed: Vec<_> = board(&sim).terrains().collect();
+    assert_eq!(revealed, promised);
+}
+
+#[test]
+fn the_pasture_adds_before_the_twin_squad_doubles() {
+    let size = |seals: &[(Lot, Seal)], terrain: Option<Terrain>| {
+        let mut sim = planning();
+        sketched(&mut sim, &["...", "...", "q.."], seals);
+        edit_board(&mut sim, |board| {
+            board.set_terrains(terrain.map(|terrain| (FREE, terrain)).into_iter().collect());
+        });
+        squad_size(&mut sim, FREE)
+    };
+    let plain = size(&[], None);
+    let twin = [(FREE, Seal::Twin)];
+    assert_eq!(size(&[], Some(Terrain::Pasture)), plain + 1);
+    assert_eq!(size(&twin, Some(Terrain::Pasture)), 2 * (plain + 1));
+}
+
+#[test]
+fn a_twin_market_on_the_vein_doubles_what_the_vein_already_raised() {
+    let income = |seals: &[(Lot, Seal)]| {
+        let mut sim = planning();
+        sketched(&mut sim, &["...", "...", "$.."], seals);
+        edit_board(&mut sim, |board| {
+            board.set_terrains([(FREE, Terrain::GoldVein)].into());
+        });
+        next_day(&mut sim).market
+    };
+    assert!(income(&[]) > 0);
+    assert_eq!(income(&[(FREE, Seal::Twin)]), 2 * income(&[]));
+}
+
+#[test]
+fn the_vein_leaves_the_gold_of_the_seals_alone() {
+    let settled = |seal: Seal, terrain: Option<Terrain>| {
+        let mut sim = planning();
+        sketched(&mut sim, &["...", "...", "q.."], &[(FREE, seal)]);
+        edit_board(&mut sim, |board| {
+            board.set_terrains(terrain.map(|terrain| (FREE, terrain)).into_iter().collect());
+        });
+        let day = next_day(&mut sim);
+        (day.golden, day.settled(), gold(&sim))
+    };
+    for seal in [Seal::Golden, Seal::Leased] {
+        assert_eq!(settled(seal, Some(Terrain::GoldVein)), settled(seal, None));
+    }
 }

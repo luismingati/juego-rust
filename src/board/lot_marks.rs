@@ -3,9 +3,14 @@ use bevy::prelude::*;
 use crate::board::plan_outline::{dashes, outline_strokes, plan_color, stroke_box};
 use crate::board::plans::{PlanKind, plans_at};
 use crate::board::slots::LotSlot;
-use crate::board::terrain::{Terrain, next_terrains};
+use crate::board::terrain::{Terrain, coming_terrains};
 use crate::board::{Board, Lot, building_base, lot_center};
+use crate::cards::CardId;
+use crate::cards::hand::Hand;
+use crate::cards::reserve::Reserve;
+use crate::cards::seals::{Card, effect_copies};
 use crate::rounds::RunPhase;
+use crate::ui::hand_view::HandSelection;
 use crate::world::sprites::y_sort_z;
 
 pub struct LotMarksPlugin;
@@ -96,9 +101,10 @@ fn draw_lot_marks(
     asset_server: Res<AssetServer>,
     board: Res<Board>,
     phase: Res<State<RunPhase>>,
+    (selection, hand, reserve): (Res<HandSelection>, Res<Hand>, Res<Reserve>),
     marks: Query<Entity, With<LotMark>>,
 ) {
-    if !board.is_changed() && !phase.is_changed() {
+    if !board.is_changed() && !phase.is_changed() && !selection.is_changed() {
         return;
     }
     for mark in &marks {
@@ -109,10 +115,17 @@ fn draw_lot_marks(
         draw_pips(&mut commands, &board, lot);
     }
     if *phase.get() == RunPhase::Planning {
-        for (lot, terrain) in next_terrains(&board) {
+        let chosen = selection.0.and_then(|source| source.card(&hand, &reserve));
+        for (lot, terrain) in coming_terrains(&board, foreseen_expansions(chosen)) {
             draw_arriving(&mut commands, &asset_server, &board, lot, terrain);
         }
     }
+}
+
+fn foreseen_expansions(chosen: Option<Card>) -> u32 {
+    chosen
+        .filter(|card| card.id == CardId::Expand)
+        .map_or(1, |card| effect_copies(card.seal))
 }
 
 fn over_the_building(board: &Board, lot: Lot) -> f32 {
@@ -216,6 +229,8 @@ fn run_terrains_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
 mod tests {
     use super::*;
     use crate::board::plans::tests::sketch;
+    use crate::board::terrain::next_terrains;
+    use crate::cards::seals::Seal;
 
     #[test]
     fn the_pips_of_every_plan_fit_in_their_slot_without_touching() {
@@ -244,6 +259,29 @@ mod tests {
         let board = sketch(&["lat", "mqq", "..."]);
         assert!(plan_kinds_at(&board, Lot::new(2, 1)).is_empty());
         assert!(plan_kinds_at(&board, Lot::new(0, 0)).is_empty());
+    }
+
+    #[test]
+    fn only_the_chosen_twin_expansion_shows_the_terrains_of_two() {
+        let twin = Card::sealed(CardId::Expand, Seal::Twin);
+        assert_eq!(foreseen_expansions(None), 1);
+        assert_eq!(foreseen_expansions(Some(CardId::Expand.into())), 1);
+        assert_eq!(
+            foreseen_expansions(Some(Card::sealed(CardId::GoldChest, Seal::Twin))),
+            1
+        );
+        assert_eq!(foreseen_expansions(Some(twin)), 2);
+        let known = [
+            ((3, 0), Terrain::Grove),
+            ((3, 2), Terrain::Pasture),
+            ((0, 3), Terrain::GoldVein),
+            ((3, 3), Terrain::Grove),
+        ]
+        .map(|((x, y), terrain)| (Lot::new(x, y), terrain));
+        let mut board = Board::new(UVec2::splat(3));
+        board.set_terrains(known.into_iter().collect());
+        assert_eq!(coming_terrains(&board, 1), known[..2]);
+        assert_eq!(coming_terrains(&board, 2), known);
     }
 
     #[test]

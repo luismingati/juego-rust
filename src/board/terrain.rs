@@ -86,10 +86,12 @@ pub fn roll_terrains(rng: &mut GameRng) -> Terrains {
 }
 
 pub fn next_terrains(board: &Board) -> Vec<(Lot, Terrain)> {
-    let Some(next) = expanded_size(board.size()) else {
-        return Vec::new();
-    };
-    lots_added(board.size(), next)
+    coming_terrains(board, 1)
+}
+
+pub fn coming_terrains(board: &Board, expansions: u32) -> Vec<(Lot, Terrain)> {
+    let grown = (0..expansions).fold(board.size(), |size, _| expanded_size(size).unwrap_or(size));
+    lots_added(board.size(), grown)
         .into_iter()
         .filter_map(|lot| Some((lot, board.known_terrain(lot)?)))
         .collect()

@@ -318,9 +318,11 @@ pub fn widest_plan(board: &Board) -> Option<PlanKind> {
     widest.map(|plan| plan.kind)
 }
 
-pub fn plan_step_text(kind: PlanKind, board: &Board, balance: &PlanBalance) -> String {
+pub fn plan_step_text(kind: PlanKind, levels: u32, board: &Board, balance: &PlanBalance) -> String {
     let mut next = board.clone();
-    next.raise_plan(kind);
+    for _ in 0..levels {
+        next.raise_plan(kind);
+    }
     let shares = |bonus: fn(&Board, &PlanBalance) -> f32| {
         let (now, then) = (bonus(board, balance), bonus(&next, balance));
         format!("+{}% para +{}%", percent(now), percent(then))
@@ -707,7 +709,7 @@ pub(crate) mod tests {
     fn the_step_of_a_plan_shows_the_bonus_before_and_after() {
         let balance = PlanBalance::default();
         let board = sketch(&["..."]);
-        let steps = PlanKind::ALL.map(|kind| plan_step_text(kind, &board, &balance));
+        let steps = PlanKind::ALL.map(|kind| plan_step_text(kind, 1, &board, &balance));
         assert_eq!(
             steps,
             [
@@ -716,6 +718,10 @@ pub(crate) mod tests {
                 "2 para 3 níveis",
                 "2 para 3 vezes",
             ]
+        );
+        assert_eq!(
+            plan_step_text(PlanKind::Row, 2, &board, &balance),
+            "+40% para +80%"
         );
     }
 

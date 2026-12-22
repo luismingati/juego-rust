@@ -12,6 +12,7 @@ use crate::cards::powers::ReplacePower;
 use crate::cards::reserve::{CardSource, ReplacePowerWithReserved, Reserve};
 use crate::cards::royal_copy::CopyDecree;
 use crate::cards::royal_design::RaisePlan;
+use crate::cards::seals::{Card, effect_copies};
 use crate::cards::{CardId, PowerSlot, card_def};
 use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
@@ -212,14 +213,14 @@ fn spawn_choice_overlay(mut commands: Commands, asset_server: Res<AssetServer>) 
         });
 }
 
-fn plan_options(board: &Board, balance: &PlanBalance) -> Vec<PlayOption> {
+fn plan_options(levels: u32, board: &Board, balance: &PlanBalance) -> Vec<PlayOption> {
     formed_kinds(board)
         .into_iter()
         .map(|kind| PlayOption {
             button: PlayChoiceButton::Design(kind),
             art: OptionArt::Plan(kind),
             name: kind.name(),
-            detail: plan_step_text(kind, board, balance),
+            detail: plan_step_text(kind, levels, board, balance),
         })
         .collect()
 }
@@ -307,11 +308,8 @@ fn spawn_option(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer, o
         });
 }
 
-fn chosen_card(choice: &PlayChoice, hand: &Hand, reserve: &Reserve) -> Option<CardId> {
-    choice
-        .0
-        .and_then(|source| source.card(hand, reserve))
-        .map(|card| card.id)
+fn chosen_card(choice: &PlayChoice, hand: &Hand, reserve: &Reserve) -> Option<Card> {
+    choice.0?.card(hand, reserve)
 }
 
 fn forget_stale_choice(
@@ -347,10 +345,12 @@ fn rebuild_options(
     let Some(card) = chosen_card(&choice, &hand, &reserve) else {
         return;
     };
-    title.0 = choice_title(card);
-    let options = match card {
-        CardId::RoyalDesign => plan_options(&plans.0, &plans.1.board.plans),
-        _ => play_options(card, cards.collection.powers(), &decrees),
+    title.0 = choice_title(card.id);
+    let options = match card.id {
+        CardId::RoyalDesign => {
+            plan_options(effect_copies(card.seal), &plans.0, &plans.1.board.plans)
+        }
+        _ => play_options(card.id, cards.collection.powers(), &decrees),
     };
     let size = panel_size(options.len());
     panel.width = Val::Px(size.x);
@@ -552,7 +552,7 @@ mod tests {
     fn choice_without_its_card_has_nothing_to_play() {
         let hand = Hand::dealt(vec![CardId::Explosion]);
         let reserve = Reserve::holding(&[None, Some(CardId::WarCry)]);
-        let chosen = |source| chosen_card(&PlayChoice(source), &hand, &reserve);
+        let chosen = |source| chosen_card(&PlayChoice(source), &hand, &reserve).map(|card| card.id);
         assert_eq!(chosen(Some(CardSource::Hand(0))), Some(CardId::Explosion));
         assert_eq!(chosen(Some(CardSource::Hand(2))), None);
         assert_eq!(chosen(Some(CardSource::Reserve(1))), Some(CardId::WarCry));
@@ -565,7 +565,7 @@ mod tests {
     #[test]
     fn the_royal_design_offers_each_formed_plan_with_both_bonuses() {
         let board = crate::board::plans::tests::sketch(&["la.", "mt.", "qqq"]);
-        let offered: Vec<_> = plan_options(&board, &PlanBalance::default())
+        let offered: Vec<_> = plan_options(1, &board, &PlanBalance::default())
             .into_iter()
             .map(|option| (option.button, option.name, option.detail))
             .collect();
