@@ -469,7 +469,7 @@ fn forget_fusions(mut record: ResMut<FusionRecord>) {
 }
 
 fn discover_dealt_legendaries(hand: Res<Hand>, mut profile: ResMut<Profile>) {
-    for fusion in hand.cards().filter_map(Fusion::of_card) {
+    for fusion in hand.cards().filter_map(|card| Fusion::of_card(card.id)) {
         if !profile.discovered(fusion) {
             profile.discover(fusion);
         }
@@ -477,7 +477,10 @@ fn discover_dealt_legendaries(hand: Res<Hand>, mut profile: ResMut<Profile>) {
 }
 
 fn record_played_fusions(mut played: MessageReader<CardPlayed>, mut record: ResMut<FusionRecord>) {
-    for fusion in played.read().filter_map(|play| Fusion::of_card(play.card)) {
+    for fusion in played
+        .read()
+        .filter_map(|play| Fusion::of_card(play.card.id))
+    {
         record.mark_played(fusion);
     }
 }
@@ -1113,8 +1116,8 @@ mod tests {
             next_planning(&mut sim);
             let dealt = hand(&sim);
             assert_eq!(dealt.cards().count(), HAND_SIZE + 1);
-            assert_eq!(dealt.card(HAND_SIZE), Some(CardId::MartyrLegion));
-            assert_eq!(dealt.legendary(), Some(CardId::MartyrLegion));
+            assert_eq!(dealt.card(HAND_SIZE), Some(CardId::MartyrLegion.into()));
+            assert_eq!(dealt.legendary(), Some(CardId::MartyrLegion.into()));
             assert!(
                 sim.resource::<FusionRecord>()
                     .status(Fusion::MartyrLegion)
@@ -1143,7 +1146,7 @@ mod tests {
             let rerolled = hand(&sim);
             assert_eq!(rerolled.rerolls, 1);
             assert_eq!(rerolled.cards().count(), HAND_SIZE + 1);
-            assert_eq!(rerolled.legendary(), Some(CardId::MartyrLegion));
+            assert_eq!(rerolled.legendary(), Some(CardId::MartyrLegion.into()));
             start_battle(&mut sim);
             assert_eq!(hand(&sim).legendary(), None);
         }
@@ -1155,7 +1158,7 @@ mod tests {
             next_planning(&mut sim);
             next_planning(&mut sim);
             let returned = hand(&sim);
-            assert_eq!(returned.legendary(), Some(CardId::MartyrLegion));
+            assert_eq!(returned.legendary(), Some(CardId::MartyrLegion.into()));
             play(&mut sim, HAND_SIZE, Some(GRAVEYARD_LOT));
             assert_eq!(
                 sim.resource::<Board>().legendary(GRAVEYARD_LOT),
@@ -1180,7 +1183,7 @@ mod tests {
             let mut sim = planning(1.0);
             complete_the_legion(&mut sim);
             next_planning(&mut sim);
-            assert_eq!(hand(&sim).legendary(), Some(CardId::MartyrLegion));
+            assert_eq!(hand(&sim).legendary(), Some(CardId::MartyrLegion.into()));
             sim.world_mut().write_message(PlayCard {
                 slot_in_hand: HAND_SIZE,
                 lot: Some(GRAVEYARD_LOT),
@@ -1210,7 +1213,11 @@ mod tests {
                 None,
             ] {
                 play(&mut sim, 0, lot);
-                assert_eq!(hand(&sim).card(0), Some(CardId::MartyrLegion), "{lot:?}");
+                assert_eq!(
+                    hand(&sim).card(0),
+                    Some(CardId::MartyrLegion.into()),
+                    "{lot:?}"
+                );
             }
             assert_eq!(sim.resource::<Treasury>().gold, gold);
             assert_eq!(sim.resource::<Board>().legendary(GRAVEYARD_LOT), None);
@@ -1304,12 +1311,24 @@ mod tests {
                 sim.step();
                 let dealt = hand(&sim);
                 assert_eq!(dealt.cards().count(), HAND_SIZE + 1, "{fusion:?}");
-                assert_eq!(dealt.card(HAND_SIZE), Some(fusion.card()), "{fusion:?}");
+                assert_eq!(
+                    dealt.card(HAND_SIZE),
+                    Some(fusion.card().into()),
+                    "{fusion:?}"
+                );
                 assert!(sim.resource::<Profile>().discovered(fusion), "{fusion:?}");
                 send(&mut sim, RerollHand);
-                assert_eq!(hand(&sim).legendary(), Some(fusion.card()), "{fusion:?}");
+                assert_eq!(
+                    hand(&sim).legendary(),
+                    Some(fusion.card().into()),
+                    "{fusion:?}"
+                );
                 next_planning(&mut sim);
-                assert_eq!(hand(&sim).legendary(), Some(fusion.card()), "{fusion:?}");
+                assert_eq!(
+                    hand(&sim).legendary(),
+                    Some(fusion.card().into()),
+                    "{fusion:?}"
+                );
                 let board = sim.resource::<Board>();
                 assert_eq!(
                     crate::ui::hand_view::valid_lots(fusion.card(), &board),
@@ -1317,7 +1336,11 @@ mod tests {
                     "{fusion:?}"
                 );
                 play(&mut sim, HAND_SIZE, Some(HELPER_LOT));
-                assert_eq!(hand(&sim).legendary(), Some(fusion.card()), "{fusion:?}");
+                assert_eq!(
+                    hand(&sim).legendary(),
+                    Some(fusion.card().into()),
+                    "{fusion:?}"
+                );
                 play(&mut sim, HAND_SIZE, Some(INGREDIENT_LOT));
                 let board = sim.resource::<Board>();
                 assert_eq!(board.legendary(INGREDIENT_LOT), Some(fusion), "{fusion:?}");
@@ -1347,12 +1370,15 @@ mod tests {
                     .contains(&Fusion::HorizonSpears)
             );
             next_planning(&mut sim);
-            assert_eq!(hand(&sim).card(HAND_SIZE), Some(CardId::HorizonSpears));
+            assert_eq!(
+                hand(&sim).card(HAND_SIZE),
+                Some(CardId::HorizonSpears.into())
+            );
             let board = sim.resource::<Board>();
             assert!(crate::ui::hand_view::valid_lots(CardId::HorizonSpears, &board).is_empty());
             for refused in [INGREDIENT_LOT, SPARE_LOT] {
                 play(&mut sim, HAND_SIZE, Some(refused));
-                assert_eq!(hand(&sim).legendary(), Some(CardId::HorizonSpears));
+                assert_eq!(hand(&sim).legendary(), Some(CardId::HorizonSpears.into()));
             }
             assert_eq!(
                 sim.resource::<Board>().legendary(INGREDIENT_LOT),
@@ -1541,7 +1567,7 @@ mod tests {
             assert_eq!(hand(&sim).legendary(), None);
             next_planning(&mut sim);
             sim.step();
-            assert_eq!(hand(&sim).card(HAND_SIZE), Some(CardId::WarDrums));
+            assert_eq!(hand(&sim).card(HAND_SIZE), Some(CardId::WarDrums.into()));
             assert!(sim.resource::<Profile>().discovered(Fusion::WarDrums));
             let board = sim.resource::<Board>();
             assert_eq!(
@@ -1586,8 +1612,8 @@ mod tests {
                 }
             }
             next_planning(&mut sim);
-            assert_eq!(hand(&sim).card(HAND_SIZE), Some(CardId::WarDrums));
-            sim.world_mut().resource_mut::<Hand>().slots[0] = Some(CardId::Explosion);
+            assert_eq!(hand(&sim).card(HAND_SIZE), Some(CardId::WarDrums.into()));
+            sim.world_mut().resource_mut::<Hand>().slots[0] = Some(CardId::Explosion.into());
             send(
                 &mut sim,
                 ReplacePower {
@@ -1596,9 +1622,9 @@ mod tests {
                 },
             );
             assert_eq!(power_slots(&sim)[0].0, CardId::Explosion);
-            assert_eq!(hand(&sim).legendary(), Some(CardId::WarDrums));
+            assert_eq!(hand(&sim).legendary(), Some(CardId::WarDrums.into()));
             send(&mut sim, RerollHand);
-            assert_eq!(hand(&sim).legendary(), Some(CardId::WarDrums));
+            assert_eq!(hand(&sim).legendary(), Some(CardId::WarDrums.into()));
             play(&mut sim, HAND_SIZE, Some(INGREDIENT_LOT));
             assert_eq!(
                 sim.resource::<Board>().legendary(INGREDIENT_LOT),
@@ -1621,7 +1647,7 @@ mod tests {
                 .collection
                 .take_power(CardId::WarCry, slots);
             next_planning(&mut sim);
-            assert_eq!(hand(&sim).legendary(), Some(CardId::WarDrums));
+            assert_eq!(hand(&sim).legendary(), Some(CardId::WarDrums.into()));
             sim.world_mut()
                 .resource_mut::<PlayerCards>()
                 .collection

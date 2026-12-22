@@ -219,9 +219,10 @@ mod tests {
         choose(&mut sim, Some(Trial::Lawless));
         assert_eq!(chosen(&sim), None);
         let mut sim = council_with(winner());
+        let before = sim.resource::<Profile>();
         choose(&mut sim, Some(Trial::Lawless));
         assert_eq!(chosen(&sim), Some(Trial::Lawless));
-        assert_eq!(sim.resource::<Profile>(), winner());
+        assert_eq!(sim.resource::<Profile>(), before);
         choose(&mut sim, None);
         assert_eq!(chosen(&sim), None);
     }
