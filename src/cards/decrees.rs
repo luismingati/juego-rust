@@ -3,7 +3,9 @@ use bevy::prelude::*;
 use crate::board::Squad;
 use crate::cards::CardId;
 use crate::cards::hand::CardPlayed;
+use crate::core::balance::Balance;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::restart::RunSetup;
 use crate::units::combat::Health;
 use crate::world::map::TILE;
@@ -37,10 +39,11 @@ pub enum Decree {
     GreatWork,
     WarChronicle,
     RoyalBank,
+    Pension,
 }
 
 impl Decree {
-    pub const COUNT: usize = 17;
+    pub const COUNT: usize = 18;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -59,7 +62,15 @@ impl Decree {
         Self::GreatWork,
         Self::WarChronicle,
         Self::RoyalBank,
+        Self::Pension,
     ];
+
+    pub fn drawable() -> Vec<Decree> {
+        Self::ALL
+            .into_iter()
+            .filter(|decree| decree.card().def().faction.is_none())
+            .collect()
+    }
 
     pub fn card(self) -> CardId {
         match self {
@@ -80,6 +91,7 @@ impl Decree {
             Self::GreatWork => CardId::GreatWork,
             Self::WarChronicle => CardId::WarChronicle,
             Self::RoyalBank => CardId::RoyalBank,
+            Self::Pension => CardId::Pension,
         }
     }
 
@@ -224,8 +236,9 @@ pub fn martyr_heal(decrees: &Decrees, balance: &DecreeBalance) -> f32 {
     decrees.count(Decree::Martyrs) as f32 * balance.martyr_heal
 }
 
-pub fn aegis_cap(decrees: &Decrees, balance: &DecreeBalance) -> f32 {
-    decrees.count(Decree::Aegis) as f32 * balance.aegis_shield_cap
+pub fn aegis_cap(decrees: &Decrees, loadout: &RunLoadout, balance: &Balance) -> f32 {
+    let innate = loadout.rule().innate_aegis(&balance.lineages);
+    (decrees.count(Decree::Aegis) + innate) as f32 * balance.decrees.aegis_shield_cap
 }
 
 pub fn retribution_damage(absorbed: f32, decrees: &Decrees, balance: &DecreeBalance) -> f32 {
@@ -466,8 +479,9 @@ mod tests {
             castle_wounded: true,
         };
         let pool = dealable_cards(&kingdom);
-        for decree in Decree::ALL.into_iter() {
-            assert!(pool.contains(&decree.card()), "{decree:?}");
+        for decree in Decree::ALL {
+            let drawable = Decree::drawable().contains(&decree);
+            assert_eq!(pool.contains(&decree.card()), drawable, "{decree:?}");
         }
     }
 

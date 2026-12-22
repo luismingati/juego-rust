@@ -1,0 +1,1 @@
+`--force NOME` obriga o bot a jogar todas as runs com uma Provação (`peso-do-ouro`, `sem-lei`, `inflacao`, `mao-unica`, `terra-arrasada` ou `reino-de-vidro`), sem pedir a 1ª Vitória; o relatório compara a vitória e a rodada final de cada política com as das mesmas seeds sem forçar, e a diferença em pontos. (parágrafo do bot, não da lista de demos)

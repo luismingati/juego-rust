@@ -598,6 +598,27 @@ pub fn render(title: &str, reports: &[PolicyReport]) -> String {
     text
 }
 
+pub fn render_comparison(forced: &str, with: &[PolicyReport], without: &[PolicyReport]) -> String {
+    let mut text = format!("\nForçado: {forced}, comparado com as mesmas seeds sem forçar\n");
+    for (with, without) in with.iter().zip(without) {
+        let _ = writeln!(
+            text,
+            "  {:<10} com {}/{} ({:.1}%), sem {}/{} ({:.1}%), diferença {:+.1} pontos; rodada final média {:.1} contra {:.1}",
+            with.policy.name(),
+            with.victories,
+            with.runs,
+            with.win_rate() * 100.0,
+            without.victories,
+            without.runs,
+            without.win_rate() * 100.0,
+            (with.win_rate() - without.win_rate()) * 100.0,
+            with.final_round.mean,
+            without.final_round.mean,
+        );
+    }
+    text
+}
+
 fn render_spread(text: &mut String, label: &str, spread: Spread) {
     let _ = writeln!(
         text,
@@ -862,6 +883,7 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::slice::from_ref;
 
     fn round(round: u32, castle: f32, gold_saved: u32) -> RoundRecord {
         RoundRecord {
@@ -893,6 +915,20 @@ mod tests {
             plans: BTreeSet::new(),
             expansions: 0,
         }
+    }
+
+    #[test]
+    fn the_comparison_shows_both_rates_and_the_difference_in_points() {
+        let forced = aggregate(Policy::Greedy, &sample()[1..]);
+        let common = aggregate(Policy::Greedy, &sample());
+        let text = render_comparison("Provação Sem lei", from_ref(&forced), from_ref(&common));
+        assert!(text.contains("Forçado: Provação Sem lei"));
+        let difference = (forced.win_rate() - common.win_rate()) * 100.0;
+        assert!(difference < 0.0);
+        assert!(
+            text.contains(&format!("diferença {difference:+.1} pontos")),
+            "{text}"
+        );
     }
 
     fn sample() -> Vec<RunRecord> {

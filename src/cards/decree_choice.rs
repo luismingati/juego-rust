@@ -59,7 +59,7 @@ pub fn decree_options(
     balance: &CardBalance,
     rng: &mut GameRng,
 ) -> [Decree; DECREE_OPTIONS] {
-    let mut pool = Decree::ALL.to_vec();
+    let mut pool = Decree::drawable();
     std::array::from_fn(|_| {
         let decree = draw_decree(&pool, owned, balance, rng).unwrap_or(pool[0]);
         pool.retain(|other| *other != decree);
@@ -718,7 +718,7 @@ mod tests {
         for _ in 0..200 {
             seen.extend(options_owning(Archetypes::default(), &mut rng));
         }
-        assert_eq!(seen.len(), Decree::COUNT);
+        assert_eq!(seen.len(), Decree::drawable().len());
     }
 
     #[test]
