@@ -1575,6 +1575,16 @@ mod tests {
                 vec![INGREDIENT_LOT]
             );
             play(&mut sim, HAND_SIZE, Some(INGREDIENT_LOT));
+            assert_eq!(sim.resource::<Board>().legendary(INGREDIENT_LOT), None);
+            sim.world_mut().resource_mut::<Hand>().slots[0] = Some(CardId::WarCry.into());
+            send(
+                &mut sim,
+                ReplacePower {
+                    slot_in_hand: 0,
+                    discard: 0,
+                },
+            );
+            play(&mut sim, HAND_SIZE, Some(INGREDIENT_LOT));
             assert_eq!(
                 sim.resource::<Board>().legendary(INGREDIENT_LOT),
                 Some(Fusion::WarDrums)
@@ -1591,7 +1601,7 @@ mod tests {
         }
 
         #[test]
-        fn the_offered_war_drums_stay_in_the_hand_after_the_power_is_discarded() {
+        fn the_offered_war_drums_wait_in_the_hand_for_the_discarded_power() {
             let mut sim = planning(0.0);
             sim.world_mut()
                 .resource_mut::<Board>()
