@@ -15,8 +15,10 @@ use crate::rounds::battle_report::{BattleReport, Hit};
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::embargo::{Embargo, Embargoes};
 use crate::rounds::enemy_choice::{EnemyChoice, FactionReward, offer_factions};
+use crate::rounds::run_effects::{RunEffect, RunEffects, Term};
 use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits};
 use crate::rounds::{RoundState, RunPhase};
+use crate::units::Faction;
 use crate::units::combat::Health;
 
 pub struct SpoilsDemoPlugin;
@@ -50,6 +52,7 @@ pub struct SpoilsDemo {
     offered: &'static [CardId],
     wide: bool,
     embargo: Option<Embargo>,
+    war: Option<Faction>,
 }
 
 const DEMO: SpoilsDemo = SpoilsDemo {
@@ -60,6 +63,7 @@ const DEMO: SpoilsDemo = SpoilsDemo {
     offered: &[],
     wide: false,
     embargo: None,
+    war: None,
 };
 
 fn demo(name: &str) -> Option<SpoilsDemo> {
@@ -87,6 +91,11 @@ fn demo(name: &str) -> Option<SpoilsDemo> {
         "wide-spoils" => Some(SpoilsDemo {
             round_won: 26,
             wide: true,
+            ..DEMO
+        }),
+        "war" => Some(SpoilsDemo {
+            round_won: 8,
+            war: Some(Faction::Yellow),
             ..DEMO
         }),
         "traits" => Some(SpoilsDemo {
@@ -169,6 +178,9 @@ fn run_demo(
     if let Some(embargo) = demo.embargo {
         coming.set(embargo, demo.round_won + 1);
     }
+    if let Some(faction) = demo.war {
+        coming.declare_war(faction);
+    }
     next.set(RunPhase::Spoils);
 }
 
@@ -203,9 +215,14 @@ struct ComingDay<'w> {
     embargoes: ResMut<'w, Embargoes>,
     bosses: ResMut<'w, BossHistory>,
     permanent: ResMut<'w, PermanentTraits>,
+    effects: ResMut<'w, RunEffects>,
 }
 
 impl ComingDay<'_> {
+    fn declare_war(&mut self, faction: Faction) {
+        self.effects.grant(RunEffect::War(faction), Term::Forever);
+    }
+
     fn set(&mut self, embargo: Embargo, day: u32) {
         *self.embargoes = Embargoes::announced(embargo, day);
         if day > FIRST_BOSS_ROUND {
