@@ -290,6 +290,14 @@ _Evitar_: evento, encontro, mercador
 A oferta de um visitante numa Audiência, com um ganho e um custo.
 _Evitar_: barganha, contrato, maldição
 
+**Carta de Facção**:
+Uma carta do conjunto de uma Facção, que só pode aparecer na Mão depois de eliminar uma Onda dela.
+_Evitar_: despojo, saque, troféu, carta exclusiva (que é a da Casa)
+
+**Conjunto da Facção**:
+As cartas de Facção de uma mesma Facção: Vermelha, Amarela ou Roxa; a Preta não tem.
+_Evitar_: baralho, coleção, pool
+
 **Demolição**:
 A retirada de uma construção ou Melhoria do Tabuleiro pelo jogador, que libera o Lote e devolve parte do ouro gasto nele.
 _Evitar_: venda, sacrifício, destruição

@@ -24,6 +24,8 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 
 ## Decisions so far
 
+- [Despojos de Facção](issues/01-despojos-de-faccao.md): viram **cartas de Facção**; eliminar a Onda escolhida traz uma na Mão seguinte com chance de 1/4, 1/2 ou certeza conforme os Traços, em rodízio e sem outro caminho.
+
 ## Not yet specified
 
 - **Tela do Conselho:** como Maestria, Provações e o que o Perfil libera de Presságios cabem na aba Reino e nas Crônicas. Depende das regras de cada um.

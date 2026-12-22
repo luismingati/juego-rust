@@ -538,6 +538,23 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | O Ferreiro | Paga 100 de ouro; uma construção ganha um Selo à escolha | Tropas com +10% de dano e −10% de vida, para sempre |
 | O Arauto | A próxima Onda ganha 2 Traços e paga ouro em triplo | Escolhe um Traço permanente agora e ganha 1 Decreto entre 3 |
 
+### Cartas de Facção
+
+- Vermelha, Amarela e Roxa têm cada uma um conjunto próprio de cartas, que nunca sai no sorteio normal da Mão. A Facção Preta não tem conjunto: elites, Chefes e revanches não dão carta de Facção.
+- Eliminar uma Onda escolhida no Espólio pode trazer uma carta do conjunto daquela Facção na Mão do Planejamento seguinte. A Exaustão que derruba os dois lados conta; Vazamento não. O dia 1, de Onda fixa, não dá carta.
+- A chance vem dos Traços da opção escolhida, sem contar os permanentes: 1 em 4 sem Traço, 1 em 2 com um e certeza com dois.
+- A carta substitui uma carta da Mão, sem dar carta a mais. Nunca ocupa o lugar da Lendária nem o da Rara garantida. Some se o jogador trocar a Mão e pode ser guardada na Reserva.
+- O sorteio é entre as cartas úteis do conjunto, sem olhar a Raridade, com o peso dobrado de Arquétipo. O contador de azar não muda. A Raridade vale para o preço e o brilho. Sem carta útil, a Mão vem normal.
+- Uma carta já oferecida só volta depois que todas as úteis do conjunto tiverem saído. Então o ciclo recomeça, também no Reinado. O registro zera na run nova.
+- Vencer a Facção é o único caminho até a carta: o Decreto de prêmio do Espólio, as escolhas de Decreto depois da elite e do Chefe e o Decreto aleatório de um Pacto nunca trazem um Decreto de Facção. A Cópia régia pode copiar um que já esteja ativo.
+- A carta do Espólio mostra o conjunto inteiro da Facção e a chance daquela opção.
+
+| Facção | Conjunto |
+|---|---|
+| Vermelha | Vira-casaca, Milícia, Décimo golpe |
+| Amarela | Pensão, Clareira, Celeiro |
+| Roxa | Moenda, Mesma lâmina, Segundo amanhecer, Vendaval |
+
 ### Demolição
 
 - No Planejamento, o painel da construção ganha "Demolir", ao lado de "Mover" e "Subir nível". Vale para qualquer Lote ocupado: construção, Melhoria, construção inicial e Lendária.
