@@ -7,6 +7,7 @@ use crate::buildings::works::WorkBalance;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
 use crate::cards::growth::GrowthBalance;
+use crate::cards::seals::SealBalance;
 use crate::economy::hoard::HoardBalance;
 use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
@@ -171,6 +172,7 @@ pub struct CardBalance {
     pub reroll_price_step: u32,
     pub legendary_return_chance: f32,
     pub prices: CardPrices,
+    pub seals: SealBalance,
 }
 
 impl Default for CardBalance {
@@ -191,6 +193,7 @@ impl Default for CardBalance {
             reroll_price_step: 10,
             legendary_return_chance: 0.3,
             prices: CardPrices::default(),
+            seals: SealBalance::default(),
         }
     }
 }
