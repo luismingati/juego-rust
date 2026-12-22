@@ -316,7 +316,7 @@ mod tests {
         sim.step();
         sim.close_the_court();
         sim.world_mut().resource_mut::<RoundState>().round = 6;
-        end_battle(&mut sim, 0);
+        end_battle(&mut sim, false);
         let mut choice = sim.world_mut().resource_mut::<EnemyChoice>();
         for option in &mut choice.options {
             option.faction = Faction::Yellow;
