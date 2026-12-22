@@ -4,20 +4,22 @@ use bevy::prelude::*;
 use crate::board::demolition::{Demolisher, Refund};
 use crate::board::raising::raise_on_board;
 use crate::board::{Board, Lot};
-use crate::buildings::{Building, BuildingKind};
+use crate::buildings::{Building, BuildingKind, healed_castle};
 use crate::cards::CardId;
 use crate::cards::archetypes::owned_archetypes;
+use crate::cards::decree_choice::draw_decree;
 use crate::cards::decrees::{Decree, Decrees};
-use crate::cards::effects::{PlayerCards, heal_fraction};
+use crate::cards::effects::PlayerCards;
+use crate::cards::run_rules::run_rules;
 use crate::cards::seals::{Seal, extra_levels};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::audience::Tidings;
 use crate::rounds::audience::offers::{Drawn, PactOffer, Target};
 use crate::rounds::audience::seer::{Promise, SeerMarks};
 use crate::rounds::audience::visitors::{Pact, Visitor};
-use crate::rounds::enemy_choice::draw_reward_decree;
 use crate::rounds::run_effects::{RunEffect, RunEffects, Term};
 use crate::rounds::trait_choice::keep_trait;
 use crate::rounds::traits::{PermanentTraits, WaveTrait};
@@ -54,7 +56,11 @@ fn enact_drawn_decree(world: &mut World) {
             world.resource::<Decrees>(),
             &world.resource::<PlayerCards>().collection,
         );
-        let decree = draw_reward_decree(owned, &world.resource::<Balance>().cards, &mut rng);
+        let balance = world.resource::<Balance>();
+        let pool = run_rules(world.resource::<RunLoadout>(), balance).decrees();
+        let Some(decree) = draw_decree(&pool, owned, &balance.cards, &mut rng) else {
+            return;
+        };
         world.resource_mut::<Decrees>().enact(decree);
         announce(
             world,
@@ -92,10 +98,11 @@ fn wound_castle(world: &mut World, fraction: f32) {
 }
 
 fn heal_castle(world: &mut World) {
+    let loadout = world.resource::<RunLoadout>().clone();
     let mut buildings = world.query::<(&Building, &mut Health)>();
     for (building, mut health) in buildings.iter_mut(world) {
         if building.kind == BuildingKind::Castle {
-            *health = heal_fraction(*health, 1.0);
+            *health = healed_castle(*health, health.max, &loadout);
         }
     }
 }

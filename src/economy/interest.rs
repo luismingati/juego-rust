@@ -11,6 +11,7 @@ use crate::rounds::run_effects::{RunEffect, RunEffects};
 pub enum InterestCap {
     Limit(u32),
     NoLimit,
+    NoInterest,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,7 +24,7 @@ impl InterestForecast {
     pub fn reaches_cap(self) -> bool {
         match self.ceiling {
             InterestCap::Limit(limit) => limit > 0 && self.amount >= limit,
-            InterestCap::NoLimit => false,
+            InterestCap::NoLimit | InterestCap::NoInterest => false,
         }
     }
 }
@@ -33,6 +34,7 @@ pub fn interest(gold: u32, step: u32, cap: InterestCap) -> u32 {
     match cap {
         InterestCap::Limit(limit) => earned.min(limit),
         InterestCap::NoLimit => earned,
+        InterestCap::NoInterest => 0,
     }
 }
 
@@ -44,7 +46,7 @@ pub fn interest_limit(
     effects: &RunEffects,
     balance: &Balance,
 ) -> u32 {
-    if effects.has(RunEffect::NoInterest) {
+    if loadout.rule().without_interest() || effects.has(RunEffect::NoInterest) {
         return 0;
     }
     let rounds = &balance.rounds;
@@ -65,6 +67,9 @@ pub fn interest_cap(
     effects: &RunEffects,
     balance: &Balance,
 ) -> InterestCap {
+    if loadout.rule().without_interest() {
+        return InterestCap::NoInterest;
+    }
     let paid = !effects.has(RunEffect::NoInterest);
     if paid && board.has_legendary(Fusion::KingsTreasure) {
         InterestCap::NoLimit
@@ -90,7 +95,7 @@ pub fn round_interest(
         amount: interest(gold, balance.rounds.interest_step, cap).saturating_mul(multiplier),
         ceiling: match cap {
             InterestCap::Limit(limit) => InterestCap::Limit(limit * multiplier),
-            InterestCap::NoLimit => InterestCap::NoLimit,
+            open => open,
         },
     }
 }

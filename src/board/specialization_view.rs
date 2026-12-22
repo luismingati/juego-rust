@@ -68,6 +68,7 @@ pub fn specialization_offer(phase: RunPhase, board: &Board) -> Option<ChoiceOffe
         options: options
             .iter()
             .map(|specialization| ChoiceOption {
+                closed: None,
                 hint: None,
                 name: specialization.name().into(),
                 text: specialization.text().into(),

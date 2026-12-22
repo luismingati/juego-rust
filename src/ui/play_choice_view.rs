@@ -113,14 +113,14 @@ const OPTIONS_PER_ROW: usize = 8;
 const PANEL_SIDE: f32 = 46.0;
 const OPTION_ART: f32 = 44.0;
 
-pub fn choice_title(card: CardId) -> String {
-    if card == CardId::RoyalCopy {
-        return "Escolha o Decreto que a Cópia régia repete".into();
+pub fn choice_title(card: impl Into<Card>) -> String {
+    let card = card.into();
+    match (card.id, effect_copies(card.seal)) {
+        (CardId::RoyalCopy, _) => "Escolha o Decreto que a Cópia régia repete".into(),
+        (CardId::RoyalDesign, 1) => "Escolha a Planta que sobe 1 nível".into(),
+        (CardId::RoyalDesign, levels) => format!("Escolha a Planta que sobe {levels} níveis"),
+        (id, _) => format!("Descarte um Poder para {}", card_def(id).name),
     }
-    if card == CardId::RoyalDesign {
-        return "Escolha a Planta que sobe 1 nível".into();
-    }
-    format!("Descarte um Poder para {}", card_def(card).name)
 }
 
 pub fn uses_text(power: PowerSlot) -> String {
@@ -345,7 +345,7 @@ fn rebuild_options(
     let Some(card) = chosen_card(&choice, &hand, &reserve) else {
         return;
     };
-    title.0 = choice_title(card.id);
+    title.0 = choice_title(card);
     let options = match card.id {
         CardId::RoyalDesign => {
             plan_options(effect_copies(card.seal), &plans.0, &plans.1.board.plans)
@@ -565,6 +565,16 @@ mod tests {
         let empty = Reserve::default();
         let source = PlayChoice(Some(CardSource::Reserve(0)));
         assert_eq!(chosen_card(&source, &hand, &empty), None);
+    }
+
+    #[test]
+    fn the_title_of_the_royal_design_says_how_many_levels_it_raises() {
+        let twin = Card::sealed(CardId::RoyalDesign, crate::cards::seals::Seal::Twin);
+        assert_eq!(
+            choice_title(CardId::RoyalDesign),
+            "Escolha a Planta que sobe 1 nível"
+        );
+        assert_eq!(choice_title(twin), "Escolha a Planta que sobe 2 níveis");
     }
 
     #[test]

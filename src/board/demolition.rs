@@ -507,6 +507,7 @@ mod tests {
                 collection: &collection,
                 decrees,
                 castle_wounded: false,
+                rules: crate::cards::run_rules::RunRules::STANDARD,
                 dawn: crate::rounds::second_dawn::SecondDawn::default(),
             };
             playable_somewhere(CardId::MartyrLegion, &kingdom)

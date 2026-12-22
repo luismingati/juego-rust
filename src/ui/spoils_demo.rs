@@ -65,7 +65,7 @@ const DEMO: SpoilsDemo = SpoilsDemo {
 
 fn demo(name: &str) -> Option<SpoilsDemo> {
     match name {
-        "spoils" => Some(DEMO),
+        "spoils" | "trial-scorched" => Some(DEMO),
         "spoils-fixed" => Some(SpoilsDemo {
             round_won: 4,
             embargo: Some(Embargo::ClosedGates),

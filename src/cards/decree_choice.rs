@@ -5,9 +5,11 @@ use crate::buildings::works::{Work, WorkBuilt, buy_works};
 use crate::cards::archetypes::{Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
+use crate::cards::run_rules::run_rules;
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::{PendingDecision, its_turn};
 use crate::rounds::prizes::{DayPrize, EarnedPrize};
@@ -18,6 +20,7 @@ pub struct DecreeChoicePlugin;
 impl Plugin for DecreeChoicePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<DecreeChoice>()
+            .init_resource::<RareOwed>()
             .add_message::<ChooseDecree>()
             .add_systems(RunSetup, clear_decree_choice)
             .add_systems(OnEnter(RunPhase::Spoils), offer_decree_choice)
@@ -54,16 +57,20 @@ pub fn draw_decree(
 }
 
 pub fn decree_options(
+    mut pool: Vec<Decree>,
     owned: Archetypes,
     balance: &CardBalance,
     rng: &mut GameRng,
-) -> [Decree; DECREE_OPTIONS] {
-    let mut pool = Decree::drawable();
-    std::array::from_fn(|_| {
-        let decree = draw_decree(&pool, owned, balance, rng).unwrap_or(pool[0]);
+) -> Vec<Decree> {
+    let mut options = Vec::with_capacity(DECREE_OPTIONS);
+    while options.len() < DECREE_OPTIONS {
+        let Some(decree) = draw_decree(&pool, owned, balance, rng) else {
+            break;
+        };
         pool.retain(|other| *other != decree);
-        decree
-    })
+        options.push(decree);
+    }
+    options
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -74,16 +81,16 @@ pub enum DecreeOrigin {
     Chancery,
 }
 
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct DecreeChoice {
     pub origin: DecreeOrigin,
-    pub options: Option<[Decree; DECREE_OPTIONS]>,
+    pub options: Vec<Decree>,
 }
 
 impl DecreeChoice {
-    pub fn offering(options: [Decree; DECREE_OPTIONS]) -> Self {
+    pub fn offering(options: impl Into<Vec<Decree>>) -> Self {
         Self {
-            options: Some(options),
+            options: options.into(),
             ..default()
         }
     }
@@ -93,11 +100,20 @@ impl DecreeChoice {
     }
 
     pub fn pending(&self) -> bool {
-        self.options.is_some()
+        !self.options.is_empty()
     }
 
     pub fn option(&self, index: usize) -> Option<Decree> {
-        self.options?.get(index).copied()
+        self.options.get(index).copied()
+    }
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RareOwed(pub usize);
+
+impl RareOwed {
+    pub fn settle(&mut self) -> usize {
+        std::mem::take(&mut self.0)
     }
 }
 
@@ -106,31 +122,40 @@ pub struct ChooseDecree {
     pub option: usize,
 }
 
-fn clear_decree_choice(mut choice: ResMut<DecreeChoice>) {
+fn clear_decree_choice(mut choice: ResMut<DecreeChoice>, mut owed: ResMut<RareOwed>) {
     *choice = DecreeChoice::default();
+    *owed = RareOwed::default();
 }
 
 pub fn offer_decree_choice(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     board: Res<Board>,
     decrees: Res<Decrees>,
     cards: Res<PlayerCards>,
     mut prize: EarnedPrize,
     mut rng: ResMut<GameRng>,
     mut choice: ResMut<DecreeChoice>,
+    mut owed: ResMut<RareOwed>,
 ) {
     let Some(DayPrize { origin, .. }) = prize.take() else {
         return;
     };
     if !choice.pending() {
         let owned = owned_archetypes(&board, &decrees, &cards.collection);
-        *choice =
-            DecreeChoice::offering(decree_options(owned, &balance.cards, &mut rng)).from(origin);
+        let pool = run_rules(&loadout, &balance).decrees();
+        if pool.is_empty() {
+            owed.0 += 1;
+            return;
+        }
+        let options = decree_options(pool, owned, &balance.cards, &mut rng);
+        *choice = DecreeChoice::offering(options).from(origin);
     }
 }
 
 fn open_chancery(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     board: Res<Board>,
     decrees: Res<Decrees>,
     cards: Res<PlayerCards>,
@@ -141,7 +166,8 @@ fn open_chancery(
     let opened = built.read().any(|work| work.0 == Work::Chancery);
     if opened {
         let owned = owned_archetypes(&board, &decrees, &cards.collection);
-        *choice = DecreeChoice::offering(decree_options(owned, &balance.cards, &mut rng))
+        let pool = run_rules(&loadout, &balance).decrees();
+        *choice = DecreeChoice::offering(decree_options(pool, owned, &balance.cards, &mut rng))
             .from(DecreeOrigin::Chancery);
     }
 }
@@ -171,6 +197,7 @@ mod tests {
     use crate::cards::hand::{Hand, PlayCard, RerollHand};
     use crate::cards::powers::ReplacePower;
     use crate::cards::reserve::{PlayReserved, ReplacePowerWithReserved, Reserve, StashCard};
+    use crate::cards::run_rules::RunRules;
     use crate::cards::{CardCollection, CardId};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
@@ -233,8 +260,9 @@ mod tests {
         sim
     }
 
-    fn offered(sim: &Sim) -> Option<[Decree; DECREE_OPTIONS]> {
-        sim.resource::<DecreeChoice>().options
+    fn offered(sim: &Sim) -> Option<Vec<Decree>> {
+        let options = sim.resource::<DecreeChoice>().options;
+        (!options.is_empty()).then_some(options)
     }
 
     fn pending(sim: &Sim) -> Option<PendingDecision> {
@@ -621,7 +649,10 @@ mod tests {
     }
 
     fn options_owning(owned: Archetypes, rng: &mut GameRng) -> [Decree; DECREE_OPTIONS] {
-        decree_options(owned, &CardBalance::default(), rng)
+        let pool = RunRules::STANDARD.decrees();
+        decree_options(pool, owned, &CardBalance::default(), rng)
+            .try_into()
+            .expect("3 Decretos")
     }
 
     fn offers_owning(owned: Archetypes) -> Vec<[Decree; DECREE_OPTIONS]> {
@@ -788,7 +819,7 @@ mod tests {
         assert_eq!(offered(&courtless), None);
         let mut busy = reigning(&[(Work::WiderCourt, 1)]);
         let waiting = DecreeChoice::offering([Decree::Fury, Decree::Usury, Decree::Martyrs]);
-        busy.world_mut().insert_resource(waiting);
+        busy.world_mut().insert_resource(waiting.clone());
         pay_chancery(&mut busy);
         assert_eq!(gold(&busy), 5_000);
         assert_eq!(busy.resource::<DecreeChoice>(), waiting);

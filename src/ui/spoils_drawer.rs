@@ -43,12 +43,12 @@ const REPORT_HEIGHT: f32 = 480.0;
 const REPORT_CELLS: [f32; 3] = [220.0, 80.0, 70.0];
 const TOP_SOURCES: usize = 3;
 
-pub fn gold_sources(gold: &RoundGold) -> Vec<(&'static str, u32)> {
+pub fn gold_sources(gold: &RoundGold, pays_interest: bool) -> Vec<(&'static str, u32)> {
     [
         ("Renda", gold.income, true),
         ("Mercado", gold.market, false),
         ("Abates", gold.from_kills, true),
-        ("Juros", gold.interest, true),
+        ("Juros", gold.interest, pays_interest),
         ("Prêmio", gold.reward, false),
         ("Pensão", gold.pension, false),
         ("Selos Dourados", gold.golden, false),
@@ -60,7 +60,7 @@ pub fn gold_sources(gold: &RoundGold) -> Vec<(&'static str, u32)> {
 }
 
 pub fn top_sources(gold: &RoundGold) -> Vec<(&'static str, u32)> {
-    let mut sources = gold_sources(gold);
+    let mut sources = gold_sources(gold, true);
     sources.retain(|(_, amount)| *amount > 0);
     sources.sort_by_key(|(_, amount)| std::cmp::Reverse(*amount));
     sources.truncate(TOP_SOURCES);
@@ -127,7 +127,7 @@ pub fn spawn_result_bar(
     asset_server: &AssetServer,
     gold: &RoundGold,
     lines: &[ReportLine],
-    leak: Option<&str>,
+    losses: &[String],
 ) {
     parent
         .spawn((
@@ -163,9 +163,16 @@ pub fn spawn_result_bar(
                         row.spawn(text(sources_label(&top_sources(gold)), 17.0, VALUE_INK));
                         row.spawn(text(best_label(lines), 17.0, INK));
                     });
-                if let Some(leak) = leak {
-                    facts.spawn(text(leak, 16.0, ALERT_INK));
-                }
+                facts
+                    .spawn(Node {
+                        column_gap: Val::Px(28.0),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        for loss in losses {
+                            row.spawn(text(loss.clone(), 16.0, ALERT_INK));
+                        }
+                    });
             });
             bar.spawn((
                 DrawerToggle,
@@ -188,8 +195,9 @@ pub fn spawn_drawer(
     parent: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
     gold: &RoundGold,
+    pays_interest: bool,
     lines: &[ReportLine],
-    leak: Option<&str>,
+    losses: &[String],
 ) {
     parent
         .spawn((
@@ -212,12 +220,17 @@ pub fn spawn_drawer(
             ZIndex(1),
         ))
         .with_children(|drawer| {
-            spawn_gold_column(drawer, gold, leak);
+            spawn_gold_column(drawer, gold, pays_interest, losses);
             spawn_report_column(drawer, lines);
         });
 }
 
-fn spawn_gold_column(parent: &mut ChildSpawnerCommands, gold: &RoundGold, leak: Option<&str>) {
+fn spawn_gold_column(
+    parent: &mut ChildSpawnerCommands,
+    gold: &RoundGold,
+    pays_interest: bool,
+    losses: &[String],
+) {
     parent
         .spawn(Node {
             width: Val::Px(GOLD_COLUMN_WIDTH),
@@ -228,15 +241,15 @@ fn spawn_gold_column(parent: &mut ChildSpawnerCommands, gold: &RoundGold, leak: 
         })
         .with_children(|column| {
             column.spawn(text("OURO DO DIA", TITLE_SIZE, ALERT_INK));
-            for (label, amount) in gold_sources(gold) {
+            for (label, amount) in gold_sources(gold, pays_interest) {
                 spawn_gold_line(column, label, format!("+{amount}"), MUTED_INK);
             }
             spawn_gold_line(column, "Total", format!("+{} ouro", gold.total()), INK);
             if let Some(leased) = leased_line(gold) {
                 spawn_gold_line(column, "Arrendadas", leased, ALERT_INK);
             }
-            if let Some(leak) = leak {
-                column.spawn(text(leak, 16.0, ALERT_INK));
+            for loss in losses {
+                column.spawn(text(loss.clone(), 16.0, ALERT_INK));
             }
         });
 }
@@ -350,16 +363,20 @@ mod tests {
             ..default()
         };
         assert_eq!(
-            gold_sources(&gold),
+            gold_sources(&gold, true),
             [("Renda", 40), ("Abates", 12), ("Juros", 0)]
         );
-        let labels: Vec<&str> = gold_sources(&RoundGold {
-            market: 30,
-            reward: 24,
-            pension: 3,
-            golden: 5,
-            ..gold
-        })
+        assert_eq!(gold_sources(&gold, false), [("Renda", 40), ("Abates", 12)]);
+        let labels: Vec<&str> = gold_sources(
+            &RoundGold {
+                market: 30,
+                reward: 24,
+                pension: 3,
+                golden: 5,
+                ..gold
+            },
+            true,
+        )
         .iter()
         .map(|(label, _)| *label)
         .collect();

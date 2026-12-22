@@ -78,6 +78,7 @@ pub struct CardPrices {
     pub mirror: u32,
     pub growing: u32,
     pub decree: u32,
+    pub rare_house_card: u32,
     pub great_work: u32,
     pub rare_faction: u32,
     pub legendary: u32,
@@ -106,6 +107,7 @@ impl Default for CardPrices {
             mirror: 60,
             growing: 60,
             decree: 35,
+            rare_house_card: 60,
             great_work: 60,
             rare_faction: 60,
             legendary: 80,
@@ -139,6 +141,7 @@ impl CardPrices {
             CardId::Arsenal => self.arsenal,
             CardId::Mirror => self.mirror,
             CardId::GreatWork => self.great_work,
+            CardId::LivingWall | CardId::EagleEye => self.rare_house_card,
             CardId::Arena | CardId::WarChronicle | CardId::RoyalBank | CardId::RuinSpoils => {
                 self.growing
             }
@@ -169,7 +172,9 @@ impl CardPrices {
             | CardId::Militia
             | CardId::Pension
             | CardId::Clearing
-            | CardId::TenthBlow => self.decree,
+            | CardId::TenthBlow
+            | CardId::Allowance
+            | CardId::Procession => self.decree,
             CardId::Turncoat
             | CardId::Granary
             | CardId::Millstone

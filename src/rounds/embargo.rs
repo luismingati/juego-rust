@@ -6,8 +6,10 @@ use crate::board::{Board, ConstructionKind};
 use crate::cards::Kingdom;
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
+use crate::cards::run_rules::run_rules;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::calendar::{BossHistory, CalendarDay, calendar};
 use crate::rounds::enemy_choice::deliver_reward;
 use crate::rounds::fasting::can_heal;
@@ -244,6 +246,7 @@ fn announce_embargo(
     board: Res<Board>,
     cards: Res<PlayerCards>,
     decrees: Res<Decrees>,
+    loadout: Res<RunLoadout>,
     mut embargoes: ResMut<Embargoes>,
     mut rng: ResMut<GameRng>,
 ) {
@@ -259,6 +262,7 @@ fn announce_embargo(
         collection: &cards.collection,
         decrees: &decrees,
         castle_wounded: false,
+        rules: run_rules(&loadout, &balance),
         dawn: SecondDawn::default(),
     });
     embargoes.notice = embargoes
@@ -279,6 +283,7 @@ fn lift_embargo(round: Res<RoundState>, mut embargoes: ResMut<Embargoes>) {
 mod tests {
     use super::*;
     use crate::board::{Construction, Lot};
+    use crate::cards::run_rules::RunRules;
     use crate::cards::{CardCollection, CardId};
     use crate::units::combat::Health;
 
@@ -341,6 +346,7 @@ mod tests {
             collection: &collection,
             decrees: &Decrees::default(),
             castle_wounded: false,
+            rules: RunRules::STANDARD,
             dawn: SecondDawn::default(),
         })
     }

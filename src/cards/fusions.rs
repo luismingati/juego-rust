@@ -1095,6 +1095,7 @@ mod tests {
         use crate::cards::effects::PlayerCards;
         use crate::cards::hand::{Hand, PlayCard, RerollHand};
         use crate::cards::powers::{ReplacePower, WarCryBuff};
+        use crate::cards::run_rules::RunRules;
         use crate::cards::{HAND_SIZE, Kingdom, Refusal, lay_card, playable_somewhere};
         use crate::core::balance::Balance;
         use crate::core::sim::Sim;
@@ -1404,6 +1405,7 @@ mod tests {
                 collection: &cards.collection,
                 decrees: &decrees,
                 castle_wounded: false,
+                rules: RunRules::STANDARD,
                 dawn: crate::rounds::second_dawn::SecondDawn::default(),
             };
             playable_somewhere(Fusion::BrothersInArms.card(), &kingdom).err()
