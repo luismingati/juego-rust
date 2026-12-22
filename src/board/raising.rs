@@ -193,6 +193,7 @@ fn raise_constructions(
         if let Ok(price) = validate_raise(&board, lot, treasury.gold, &terms) {
             treasury.gold -= price;
             reached.write_batch(raise_on_board(&mut board, lot, 1, &mut rng));
+            board.pay(lot, price);
         }
     }
 }

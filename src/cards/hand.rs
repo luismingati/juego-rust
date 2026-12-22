@@ -1,7 +1,9 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::board::refinements::level_up;
+use crate::board::demolition::{Demolisher, Refund, validate_demolition};
+use crate::board::refinements::level_up_by;
+use crate::board::ruins::lot_entry_extra;
 use crate::board::{Board, Lot};
 use crate::buildings::works::Works;
 use crate::buildings::{Building, BuildingKind};
@@ -10,8 +12,10 @@ use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::fusions::{
     Fusion, FusionRecord, fusion_progress, legendary_offer, legendary_on_board,
 };
+use crate::cards::gates::CardOrders;
+use crate::cards::pyre::burns;
 use crate::cards::reserve::Reserve;
-use crate::cards::seals::Card;
+use crate::cards::seals::{Card, Landing, effect_copies, passed_seal};
 use crate::cards::{
     CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, card_price, deal_hand, landing,
     reroll_price, validate_play,
@@ -25,6 +29,7 @@ use crate::meta::omens::{AnswerOmenSet, Omen, OmenSettled, omen_settled};
 use crate::meta::relics::loadout_effects;
 use crate::rounds::decisions::PlanningOrders;
 use crate::rounds::run_effects::RunEffects;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::{RunPhase, begin_planning};
 use crate::units::combat::Health;
 
@@ -138,6 +143,7 @@ pub(crate) struct Dealer<'w, 's> {
     fusions: ResMut<'w, FusionRecord>,
     reserve: Res<'w, Reserve>,
     works: Res<'w, Works>,
+    dawn: Res<'w, SecondDawn>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
 }
 
@@ -172,6 +178,7 @@ impl Dealer<'_, '_> {
             collection,
             decrees: &self.decrees,
             castle_wounded: wounded,
+            dawn: *self.dawn,
         };
         let deal = Deal {
             size: loadout_effects(&self.loadout, &self.balance).hand_size(HAND_SIZE)
@@ -232,8 +239,10 @@ pub(crate) struct Kingdoms<'w, 's> {
     board: ResMut<'w, Board>,
     cards: ResMut<'w, PlayerCards>,
     decrees: Res<'w, Decrees>,
+    dawn: Res<'w, SecondDawn>,
     treasury: ResMut<'w, Treasury>,
     rng: ResMut<'w, GameRng>,
+    demolisher: Demolisher<'w>,
     buildings: Query<'w, 's, (&'static Building, &'static mut Health)>,
 }
 
@@ -252,44 +261,83 @@ impl Kingdoms<'_, '_> {
             collection: &self.cards.collection,
             decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
+            dawn: *self.dawn,
         };
         validate_play(card, lot, self.treasury.gold, &kingdom, &balance.cards)
     }
 
     fn apply(&mut self, card: Card, lot: Option<Lot>, balance: &Balance) {
         let landing = landing(card.id, lot, &self.board, &self.cards.collection);
-        self.treasury.gold -= card_price(card, landing, &balance.cards);
-        let card = card.id;
-        match (card.def().kind, lot) {
+        let price = card_price(card, landing, &balance.cards);
+        self.treasury.gold -= price;
+        let seal = passed_seal(card.seal, landing);
+        let copies = effect_copies(seal);
+        match (card.id.def().kind, lot) {
             (CardKind::Construction(Construct::Building(kind)), Some(lot)) => {
-                let built = level_up(self.board.construction(lot), kind, &mut self.rng);
+                let current = self.board.construction(lot);
+                let extra = lot_entry_extra(&self.board, lot, seal, &self.decrees);
+                let built = level_up_by(current, kind, extra, &mut self.rng);
                 self.board.place(lot, built);
+                self.board.pay(lot, price);
+                self.board.grant_seal(lot, seal);
             }
             (CardKind::Upgrade(kind), Some(lot)) => {
                 self.board.place_upgrade(lot, kind);
+                self.board.pay(lot, price);
+                self.board.grant_seal(lot, seal);
             }
             (CardKind::Construction(Construct::Expand), _) => {
-                self.board.expand();
+                for _ in 0..copies {
+                    self.board.expand();
+                }
             }
             (CardKind::Power, _) => {
                 self.cards
                     .collection
                     .take_power(card, balance.cards.max_power_slots);
             }
-            (CardKind::Boon, _) => self.grant_boon(card),
+            (CardKind::Boon, Some(lot)) => self.burn(lot),
+            (CardKind::Boon, _) => self.grant_boon(card.id, copies),
             (CardKind::Legendary(fusion), Some(lot)) => {
                 self.board.transform(lot, fusion);
+                self.board.pay(lot, price);
             }
             _ => {}
         }
     }
 
-    fn grant_boon(&mut self, card: CardId) {
-        let amount = card.def().values.amount;
-        if card == CardId::GoldChest {
-            self.treasury.earn(amount as u32);
-            return;
+    fn burn(&mut self, lot: Lot) {
+        self.demolisher
+            .demolish(&mut self.board, &mut self.treasury, lot, Refund::Whole);
+    }
+
+    pub(crate) fn burn_pair(&mut self, card: Card, lots: [Lot; 2], balance: &Balance) -> bool {
+        let price = card_price(card, Landing::Fresh, &balance.cards);
+        let allowed = lots[0] != lots[1]
+            && burns(card, &self.board) == lots.len()
+            && lots
+                .iter()
+                .all(|lot| validate_demolition(&self.board, *lot).is_ok());
+        if !allowed || self.treasury.gold < price {
+            return false;
         }
+        self.treasury.gold -= price;
+        for lot in lots {
+            self.burn(lot);
+        }
+        true
+    }
+
+    fn grant_boon(&mut self, card: CardId, copies: u32) {
+        let amount = card.def().values.amount * copies as f32;
+        match card {
+            CardId::GoldChest => self.treasury.earn(amount as u32),
+            CardId::CastleRepair => self.repair_castle(amount),
+            _ => {}
+        }
+    }
+
+    fn repair_castle(&mut self, amount: f32) {
         for (building, mut health) in &mut self.buildings {
             if building.kind == BuildingKind::Castle {
                 *health = heal_fraction(*health, amount);
@@ -300,7 +348,7 @@ impl Kingdoms<'_, '_> {
 
 fn play_cards(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<PlayCard>,
+    mut requests: CardOrders<PlayCard>,
     mut hand: ResMut<Hand>,
     mut kingdoms: Kingdoms,
     mut played: MessageWriter<CardPlayed>,
@@ -399,7 +447,12 @@ mod tests {
                 .any(|card| card.def().rarity == Rarity::Uncommon)
             {
                 with_uncommons += 1;
-                let deadly = [CardId::BloodPact, CardId::Martyrs];
+                let deadly = [
+                    CardId::BloodPact,
+                    CardId::Martyrs,
+                    CardId::Foundations,
+                    CardId::Pyre,
+                ];
                 assert!(hand.iter().any(|card| deadly.contains(card)), "{hand:?}");
             }
         }

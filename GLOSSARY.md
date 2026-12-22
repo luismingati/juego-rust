@@ -74,12 +74,16 @@ _Evitar_: ramo, talento, evolução, perk
 O remate sem escolha que uma construção ganha no nível 8 e que amplifica a Doutrina dela.
 _Evitar_: ultimate, forma final, capstone
 
+**Demolição**:
+A retirada de uma construção ou Melhoria do Tabuleiro pelo jogador, que libera o Lote e devolve parte do ouro gasto nele.
+_Evitar_: venda, sacrifício, destruição
+
 **Ficha**:
 O painel que aparece ao passar o mouse num Lote ocupado: mostra o que há nele e, numa construção, os efeitos que ela recebe somados por atributo e com a origem de cada um.
 _Evitar_: tooltip, detalhes, inspeção
 
 **Área de influência**:
-Os Lotes afetados por uma Melhoria, num dos formatos Cruz, Diagonais, Linha, Coluna ou Anel.
+Os Lotes afetados por uma Melhoria, num dos formatos Cruz, Diagonais, Linha, Coluna, Anel ou Acima (só o Lote de cima).
 _Evitar_: aura, alcance, raio
 
 ## Unidades
@@ -91,6 +95,10 @@ _Evitar_: soldado, unidade (quando o sentido é só do jogador)
 **Esquadrão**:
 O grupo de tropas que uma construção gera no início de cada Batalha; quem morre volta na Batalha seguinte.
 _Evitar_: pelotão, grupo, time
+
+**Convertido**:
+Um inimigo morto que volta lutando do lado do jogador até cair ou a Batalha acabar; ocupa vagas próprias, fora do teto de tropas.
+_Evitar_: traidor, recruta, tropa invocada
 
 **Onda**:
 Os inimigos de uma rodada, que entram juntos pela direita como um único exército de até 250; fica mais forte a cada rodada.
@@ -119,6 +127,14 @@ _Evitar_: classe, comportamento, tipo
 **Facção**:
 A cor e a composição de uma Onda; o jogador escolhe a facção da próxima rodada no Espólio.
 _Evitar_: reino inimigo, time
+
+**Carta de Facção**:
+Uma carta do conjunto de uma Facção, que só pode aparecer na Mão depois de eliminar uma Onda dela.
+_Evitar_: despojo, saque, troféu, carta exclusiva (que é a da Casa)
+
+**Conjunto da Facção**:
+As cartas de Facção de uma mesma Facção: Vermelha, Amarela ou Roxa; a Preta não tem.
+_Evitar_: baralho, coleção, pool
 
 **Traço**:
 Uma regra extra que vale para todos os inimigos de uma Onda, independente da Facção e do Papel.
@@ -187,6 +203,10 @@ _Evitar_: card, upgrade, perk
 **Mão**:
 As cartas sorteadas a cada Planejamento; as não jogadas são descartadas ao começar a Batalha.
 _Evitar_: oferta, loja, opções
+
+**Selo**:
+Uma marca sorteada numa carta da Mão que muda o preço ou o efeito dela: Dourada, Gêmea, Efêmera, Arrendada ou Fincada.
+_Evitar_: edição, variante, encantamento
 
 **Reserva**:
 O espaço, fora da Mão, onde o jogador guarda uma carta para uma rodada seguinte; começa com um lugar e uma Obra abre o segundo. A carta fica lá até ser jogada ou substituída.
@@ -278,10 +298,6 @@ _Evitar_: conquista, achievement, recorde (que é só o maior dia alcançado)
 
 Termos já decididos e ainda não implementados; as regras estão na seção 12 do GDD.
 
-**Selo**:
-Uma marca sorteada numa carta da Mão que muda o preço ou o efeito dela: Dourada, Gêmea, Efêmera, Arrendada ou Fincada.
-_Evitar_: edição, variante, encantamento
-
 **Presságio**:
 Uma regra escolhida no dia 1, entre três ou nenhuma, que muda a run inteira.
 _Evitar_: mutação, modificador, profecia, Traço
@@ -293,14 +309,6 @@ _Evitar_: evento, encontro, mercador
 **Pacto**:
 A oferta de um visitante numa Audiência, com um ganho e um custo.
 _Evitar_: barganha, contrato, maldição
-
-**Carta de Facção**:
-Uma carta do conjunto de uma Facção, que só pode aparecer na Mão depois de eliminar uma Onda dela.
-_Evitar_: despojo, saque, troféu, carta exclusiva (que é a da Casa)
-
-**Conjunto da Facção**:
-As cartas de Facção de uma mesma Facção: Vermelha, Amarela ou Roxa; a Preta não tem.
-_Evitar_: baralho, coleção, pool
 
 **Embargo**:
 Uma proibição, anunciada antes, que vale só na Batalha de uma elite ou de um Chefe do Reinado.
@@ -317,10 +325,6 @@ _Evitar_: padrão, combo, formação (que é a da Batalha)
 **Terreno**:
 O que um Lote ganho na expansão tem de especial: Bosque, Veio de ouro ou Pasto.
 _Evitar_: bioma, solo, Lote (que é a casa do Tabuleiro)
-
-**Demolição**:
-A retirada de uma construção ou Melhoria do Tabuleiro pelo jogador, que libera o Lote e devolve parte do ouro gasto nele.
-_Evitar_: venda, sacrifício, destruição
 
 **Maestria**:
 O progresso de uma Casa no Perfil, contado em vitórias com ela, que libera uma regra alternativa e uma carta exclusiva.

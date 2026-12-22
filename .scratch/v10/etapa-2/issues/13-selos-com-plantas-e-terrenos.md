@@ -10,14 +10,14 @@
 
 **Área de código:** board, cards, ui
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Um Selo na construção ou na Melhoria não muda o desenho de nenhuma Planta
-- [ ] A Melhoria Gêmea no Pátio conta quatro vezes: as duas contagens se multiplicam; com a Planta no nível 1, conta seis
-- [ ] A Arena Gêmea no Pátio continua somando cada abate uma vez só
-- [ ] O Traçado régio aceita os Selos das Dádivas: a Gêmea sobe 2 níveis da Planta escolhida, e a escolha mostra o bônus certo
-- [ ] "Expandir território" Gêmea revela os Terrenos das duas expansões; com ela selecionada, os quatro aparecem apagados
-- [ ] Construção Gêmea: o Pasto soma antes de dobrar o Esquadrão, e o Mercado Gêmeo no Veio rende o dobro com o +50%
-- [ ] A Dourada e a Arrendada não são afetadas pelo Veio: ele só vale em abates e na renda do Mercado
-- [ ] Cenários no `Sim` para cada combinação acima
-- [ ] GDD: as combinações ficam escritas junto dos Selos, das Plantas e dos Terrenos
+- [x] Um Selo na construção ou na Melhoria não muda o desenho de nenhuma Planta
+- [x] A Melhoria Gêmea no Pátio conta quatro vezes: as duas contagens se multiplicam; com a Planta no nível 1, conta seis
+- [x] A Arena Gêmea no Pátio continua somando cada abate uma vez só
+- [x] O Traçado régio aceita os Selos das Dádivas: a Gêmea sobe 2 níveis da Planta escolhida, e a escolha mostra o bônus certo
+- [x] "Expandir território" Gêmea revela os Terrenos das duas expansões; com ela selecionada, os quatro aparecem apagados
+- [x] Construção Gêmea: o Pasto soma antes de dobrar o Esquadrão, e o Mercado Gêmeo no Veio rende o dobro com o +50%
+- [x] A Dourada e a Arrendada não são afetadas pelo Veio: ele só vale em abates e na renda do Mercado
+- [x] Cenários no `Sim` para cada combinação acima
+- [ ] GDD: as combinações ficam escritas junto dos Selos, das Plantas e dos Terrenos _(documentos: feitos de uma vez no fim da etapa)_

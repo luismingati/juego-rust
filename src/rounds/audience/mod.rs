@@ -16,6 +16,7 @@ use crate::rounds::calendar::{BossHistory, CalendarRound, calendar};
 use crate::rounds::decisions::{PendingDecision, its_turn};
 use crate::rounds::enemy_choice::{deliver_reward, guarantee_rares};
 use crate::rounds::run_effects::{RunEffect, RunEffects};
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::{RoundState, RunPhase};
 use crate::units::combat::Health;
 
@@ -179,6 +180,7 @@ fn bring_rares(
     board: Res<Board>,
     cards: Res<PlayerCards>,
     decrees: Res<Decrees>,
+    dawn: Res<SecondDawn>,
     buildings: Query<(&Building, &Health)>,
     mut effects: ResMut<RunEffects>,
     mut hand: ResMut<Hand>,
@@ -192,8 +194,15 @@ fn bring_rares(
         collection: &cards.collection,
         decrees: &decrees,
         castle_wounded: castle_wounded(buildings.iter()),
+        dawn: *dawn,
     };
-    guarantee_rares(&mut hand, &kingdom, balance.effects.hand_rares, &mut rng);
+    guarantee_rares(
+        &mut hand,
+        &kingdom,
+        balance.effects.hand_rares,
+        &balance.cards.seals,
+        &mut rng,
+    );
     effects.use_up(RunEffect::RareHand);
 }
 

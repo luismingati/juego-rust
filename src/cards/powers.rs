@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::cards::effects::PlayerCards;
+use crate::cards::gates::CardOrders;
 use crate::cards::hand::{CardPlayed, Hand};
 use crate::cards::seals::{Card, Landing};
 use crate::cards::{
@@ -12,7 +13,7 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::omens::Omen;
-use crate::rounds::decisions::PlanningOrders;
+use crate::rounds::embargo::{Embargo, TodaysEmbargo};
 use crate::rounds::run_effects::{RunEffect, RunEffects};
 use crate::rounds::{PlanningStarted, RunPhase};
 use crate::units::burning::{Burning, kindle};
@@ -214,7 +215,7 @@ pub struct Wildfire {
 }
 
 pub fn needs_target(card: CardId) -> bool {
-    card != CardId::WarCry
+    !matches!(card, CardId::WarCry | CardId::Gale)
 }
 
 pub fn area_radius(card: CardId) -> Option<f32> {
@@ -262,16 +263,21 @@ fn weather_the_storm(
     }
 }
 
-fn use_powers(
+pub fn use_powers(
     mut commands: Commands,
     mut requests: MessageReader<UsePower>,
     cards: Res<PlayerCards>,
     mut charges: ResMut<PowerCharges>,
     healing: Res<TroopHealing>,
+    embargo: TodaysEmbargo,
     mut units: PowerTargets,
     mut ledger: HitLedger,
     mut used: MessageWriter<PowerUsed>,
 ) {
+    if embargo.is(Embargo::Silence) {
+        requests.clear();
+        return;
+    }
     for &UsePower { slot, target } in requests.read() {
         let Some(power) = cards.collection.powers().get(slot) else {
             continue;
@@ -298,6 +304,7 @@ fn use_powers(
             }
             CardId::DivineHeal => heal_allies_in_area(&mut units, center, values, &healing),
             CardId::WarCry => rally_troops(&mut commands, &units, values),
+            CardId::Gale => {}
             CardId::Wildfire => {
                 commands.spawn((
                     Name::new("Wildfire"),
@@ -317,7 +324,7 @@ fn use_powers(
 
 fn replace_powers(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<ReplacePower>,
+    mut requests: CardOrders<ReplacePower>,
     mut hand: ResMut<Hand>,
     mut cards: ResMut<PlayerCards>,
     mut treasury: ResMut<Treasury>,
@@ -350,7 +357,7 @@ pub(crate) fn replace_power(
     if allowed.is_err() {
         return false;
     }
-    cards.collection.replace_power(discard, card.id);
+    cards.collection.replace_power(discard, card);
     treasury.gold -= card_price(card, Landing::Fresh, balance);
     true
 }
@@ -1047,5 +1054,40 @@ mod tests {
             assert_eq!(sim.has::<Burning>(enemy), ablaze, "{power:?}");
             assert!(!sim.has::<Burning>(ally));
         }
+    }
+
+    #[test]
+    fn silence_refuses_every_power_that_day_and_the_next_battle_has_all_the_uses() {
+        use crate::rounds::embargo_drill::{
+            impose, next_planning, planning_on, start_battle, win_battle,
+        };
+        let mut sim = planning_on(3);
+        for card in [CardId::Wildfire, CardId::WarCry] {
+            pick(&mut sim, card);
+        }
+        let full: Vec<u32> = (0..2).map(|slot| remaining(&sim, slot)).collect();
+        impose(&mut sim, Embargo::Silence);
+        sim.hold_the_line();
+        start_battle(&mut sim);
+        let cast_both = |sim: &mut Sim| {
+            assert_eq!(phase(sim), RunPhase::Battle);
+            use_power(sim, 0, Some(tile_center(ENEMY_TILE)));
+            use_power(sim, 1, None);
+        };
+        cast_both(&mut sim);
+        let left: Vec<u32> = (0..2).map(|slot| remaining(&sim, slot)).collect();
+        assert_eq!(left, full);
+        assert_eq!(sim.count::<Wildfire>() + sim.count::<WarCryBuff>(), 0);
+
+        win_battle(&mut sim);
+        next_planning(&mut sim);
+        sim.hold_the_line();
+        start_battle(&mut sim);
+        cast_both(&mut sim);
+        for (slot, uses) in full.iter().enumerate() {
+            assert_eq!(remaining(&sim, slot), uses - 1);
+        }
+        assert_eq!(sim.count::<Wildfire>(), 1);
+        assert!(sim.count::<WarCryBuff>() > 0);
     }
 }

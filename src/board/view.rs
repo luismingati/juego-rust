@@ -1,25 +1,33 @@
 use bevy::prelude::*;
 use bevy::sprite::{Anchor, Text2dShadow};
 
-use crate::board::doctrines::has_apex;
-use crate::board::levels::Specialization;
+use crate::board::doctrines::{DOCTRINE_LEVEL, has_apex, offered_doctrines};
+use crate::board::levels::{Specialization, specialization_options};
+use crate::board::slots::{LotSlot, LotSlotsPlugin};
+use crate::board::stance::Stance;
+use crate::board::terrain::Terrain;
 use crate::board::{
-    Board, BoardBuilding, Construction, ConstructionKind, LOT_SIZE, Lot, lot_center,
+    BUILDING_BASE_DROP, Board, BoardBuilding, Construction, ConstructionKind, LOT_SIZE, Lot,
+    MAX_CARD_LEVEL, MAX_SIZE, lot_center,
 };
 use crate::buildings::{BuildingKind, building_sprite};
+use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::fusions::Fusion;
+use crate::cards::seals::Seal;
 use crate::world::sprites::YSort;
 
 pub struct BoardSpritesPlugin;
 
 impl Plugin for BoardSpritesPlugin {
     fn build(&self, app: &mut App) {
+        app.add_plugins(LotSlotsPlugin);
         app.init_resource::<LotHighlights>().add_systems(
             Update,
             (
                 draw_lots.run_if(resource_changed::<Board>),
                 paint_lot_highlights.in_set(PaintLotHighlights),
                 attach_board_building_sprites,
+                shade_by_stance,
             )
                 .chain(),
         );
@@ -27,6 +35,11 @@ impl Plugin for BoardSpritesPlugin {
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("legendary-board")
         {
             app.add_systems(Update, run_legendary_board_demo);
+        }
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("board-marks")
+        {
+            app.add_systems(Update, run_board_marks_demo);
         }
     }
 }
@@ -101,7 +114,7 @@ pub const BOARD_SPRITE_SCALE: f32 = 0.75;
 const LANCERY_PATH: &str = "tiny_swords/Buildings/Blue Buildings/House3.png";
 const MARKET_PATH: &str = "tiny_swords/Buildings/Yellow Buildings/House2.png";
 const HOUSE_ANCHOR_Y: f32 = -0.28;
-const BADGE_OFFSET: Vec3 = Vec3::new(0.0, -46.0, 0.01);
+const BADGE_Z: f32 = 0.01;
 const BADGE_FONT: f32 = 28.0;
 const BADGE_HEIGHT: f32 = 50.0;
 const BADGE_PADDING: f32 = 54.0;
@@ -176,6 +189,10 @@ pub fn building_tint(construction: Construction) -> Color {
         Some(_) => LEGENDARY_TINT,
         None => Color::WHITE,
     }
+}
+
+fn badge_offset() -> Vec2 {
+    (LotSlot::Level.center() + Vec2::Y * BUILDING_BASE_DROP) / BOARD_SPRITE_SCALE
 }
 
 fn badge_width(label: &str) -> f32 {
@@ -338,9 +355,38 @@ fn attach_board_building_sprites(
         if let Some(label) = board_badge(building.construction) {
             let tint = ribbon_tint(building.construction);
             let building = entity.id();
-            ribbon_label(&mut commands, &asset_server, &label, tint)
-                .insert((Transform::from_translation(BADGE_OFFSET), ChildOf(building)));
+            ribbon_label(&mut commands, &asset_server, &label, tint).insert((
+                LotSlot::Level,
+                Transform::from_translation(badge_offset().extend(BADGE_Z)),
+                ChildOf(building),
+            ));
         }
+    }
+}
+
+const HALVED_SHADE: Srgba = Srgba::new(0.72, 0.72, 0.78, 0.8);
+const SILENT_SHADE: Srgba = Srgba::new(0.36, 0.38, 0.46, 0.55);
+
+pub fn shaded(tint: Color, stance: Stance) -> Color {
+    let shade = match stance {
+        Stance::Full => return tint,
+        Stance::Halved => HALVED_SHADE,
+        Stance::Silent => SILENT_SHADE,
+    };
+    let tint = tint.to_srgba();
+    Color::srgba(
+        tint.red * shade.red,
+        tint.green * shade.green,
+        tint.blue * shade.blue,
+        tint.alpha * shade.alpha,
+    )
+}
+
+type Restyled = Or<(Changed<Stance>, Added<Sprite>)>;
+
+fn shade_by_stance(mut buildings: Query<(&BoardBuilding, &Stance, &mut Sprite), Restyled>) {
+    for (building, stance, mut sprite) in &mut buildings {
+        sprite.color = shaded(building_tint(building.construction), *stance);
     }
 }
 
@@ -392,9 +438,157 @@ fn run_legendary_board_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
     }
 }
 
+fn settled(kind: ConstructionKind, level: u8) -> Construction {
+    let base = Construction {
+        level,
+        ..Construction::new(kind)
+    };
+    let specialization = specialization_options(kind).map(|options| options[0]);
+    let specialized = Construction {
+        specialization: specialization.filter(|_| level >= MAX_CARD_LEVEL),
+        ..base
+    };
+    let doctrine = offered_doctrines(specialized).map(|options| options[0]);
+    Construction {
+        doctrine: doctrine.filter(|_| level >= DOCTRINE_LEVEL),
+        ..specialized
+    }
+}
+
+fn crowded_board() -> Board {
+    use crate::board::influence::UpgradeKind;
+    let mut board = Board::new(MAX_SIZE);
+    let lots: Vec<Lot> = board.lots().collect();
+    let constructions = [
+        ConstructionKind::Barracks,
+        ConstructionKind::Archery,
+        ConstructionKind::Tower,
+        ConstructionKind::Lancery,
+        ConstructionKind::Monastery,
+        ConstructionKind::House,
+        ConstructionKind::Market,
+    ];
+    let upgrades = [
+        UpgradeKind::Forge,
+        UpgradeKind::Mirror,
+        UpgradeKind::Graveyard,
+        UpgradeKind::Altar,
+    ];
+    for (index, lot) in lots.into_iter().enumerate() {
+        match index % 5 {
+            1 | 2 => board.place_upgrade(lot, upgrades[(index / 5 * 2 + index % 5 - 1) % 4]),
+            _ => board.place(
+                lot,
+                settled(constructions[index % 7], 1 + (index % 9) as u8),
+            ),
+        };
+    }
+    let planned = [
+        ((0, 2), ConstructionKind::Barracks),
+        ((1, 2), ConstructionKind::Barracks),
+        ((2, 2), ConstructionKind::Barracks),
+        ((3, 2), ConstructionKind::Lancery),
+        ((2, 3), ConstructionKind::Archery),
+        ((3, 3), ConstructionKind::Tower),
+        ((1, 1), ConstructionKind::Archery),
+        ((3, 1), ConstructionKind::Tower),
+        ((2, 0), ConstructionKind::Market),
+    ];
+    for ((x, y), kind) in planned {
+        board.place(Lot::new(x, y), settled(kind, 8));
+    }
+    board.place_upgrade(Lot::new(2, 1), UpgradeKind::Forge);
+    let grounds = [
+        ((3, 1), Terrain::Grove),
+        ((3, 2), Terrain::Pasture),
+        ((2, 3), Terrain::Grove),
+        ((0, 3), Terrain::GoldVein),
+        ((4, 0), Terrain::Pasture),
+        ((4, 2), Terrain::GoldVein),
+        ((0, 4), Terrain::Grove),
+        ((3, 4), Terrain::Pasture),
+    ];
+    board.set_terrains(
+        grounds
+            .into_iter()
+            .map(|((x, y), terrain)| (Lot::new(x, y), terrain))
+            .collect(),
+    );
+    let legendaries = [
+        (
+            Lot::new(0, 4),
+            Construction::specialized(ConstructionKind::Archery, Specialization::FireArrows),
+            Fusion::EternalRain,
+        ),
+        (
+            Lot::new(4, 0),
+            Construction::specialized(ConstructionKind::Barracks, Specialization::Berserkers),
+            Fusion::IronFortress,
+        ),
+    ];
+    for (lot, construction, fusion) in legendaries {
+        board.place(
+            lot,
+            Construction {
+                legendary: Some(fusion),
+                ..construction
+            },
+        );
+    }
+    let sealed: Vec<Lot> = board.lots().step_by(2).collect();
+    for (lot, seal) in sealed.into_iter().zip(Seal::ALL.into_iter().cycle()) {
+        board.grant_seal(lot, Some(seal));
+        board.ruin(lot);
+    }
+    board
+}
+
+fn run_board_marks_demo(
+    mut frame: Local<u32>,
+    mut board: ResMut<Board>,
+    mut decrees: ResMut<Decrees>,
+) {
+    *frame += 1;
+    if *frame == DEMO_FRAME {
+        *board = crowded_board();
+        decrees.enact(Decree::Foundations);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::doctrines::pending_doctrine;
+    use crate::board::levels::pending_specialization;
+    use crate::board::lot_marks::plan_kinds_at;
+    use crate::board::plans::PlanKind;
+
+    #[test]
+    fn the_crowded_board_of_the_demo_has_every_lot_taken() {
+        let board = crowded_board();
+        assert_eq!(board.size(), MAX_SIZE);
+        assert!(board.lots().all(|lot| board.content(lot).is_some()));
+        let crowded = plan_kinds_at(&board, Lot::new(2, 2));
+        assert_eq!(
+            crowded,
+            [PlanKind::Row, PlanKind::Square, PlanKind::Courtyard]
+        );
+        assert_eq!(pending_specialization(&board), None);
+        assert_eq!(pending_doctrine(&board), None);
+    }
+
+    #[test]
+    fn the_longest_ribbon_never_reaches_the_other_slots() {
+        let layout = badge_layout("Fortaleza de ferro VIII");
+        let ribbon = Rect::from_center_size(
+            LotSlot::Level.center(),
+            Vec2::new(layout.width, BADGE_HEIGHT) * BOARD_SPRITE_SCALE,
+        );
+        for slot in LotSlot::ALL {
+            let covered = !slot.rect().intersect(ribbon).is_empty();
+            assert_eq!(covered, slot == LotSlot::Level, "{slot:?}");
+        }
+    }
     use crate::board::doctrines::Doctrine;
 
     #[test]
@@ -541,5 +735,13 @@ mod tests {
             let path = construction_image_path(kind);
             assert!(std::path::Path::new("assets").join(path).exists(), "{path}");
         }
+    }
+
+    #[test]
+    fn who_does_not_fight_is_darker_than_who_fights_with_half() {
+        let alpha = |stance| shaded(Color::WHITE, stance).alpha();
+        assert_eq!(shaded(LEGENDARY_TINT, Stance::Full), LEGENDARY_TINT);
+        assert!(alpha(Stance::Full) > alpha(Stance::Halved));
+        assert!(alpha(Stance::Halved) > alpha(Stance::Silent));
     }
 }

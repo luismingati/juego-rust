@@ -7,7 +7,7 @@ use crate::board::plans::plan_boost;
 use crate::board::raising::gain_levels;
 use crate::board::terrain::terrain_boost;
 use crate::board::tower_doctrines::lookout_boost;
-use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot};
+use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL};
 use crate::core::rng::GameRng;
 use crate::core::text::percent;
 use crate::game::GameSet;
@@ -138,10 +138,26 @@ pub fn level_up(
     kind: ConstructionKind,
     rng: &mut GameRng,
 ) -> Construction {
+    level_up_by(current, kind, 0, rng)
+}
+
+pub fn entry_level(current: u8, extra: u8) -> u8 {
+    current.max((current + 1 + extra).min(MAX_CARD_LEVEL))
+}
+
+pub fn level_up_by(
+    current: Option<Construction>,
+    kind: ConstructionKind,
+    extra: u8,
+    rng: &mut GameRng,
+) -> Construction {
     match current {
-        Some(existing) if can_level_up(current, kind) => gain_levels(existing, 1, rng),
+        Some(existing) if can_level_up(current, kind) => {
+            let levels = entry_level(existing.level, extra) - existing.level;
+            gain_levels(existing, levels, rng)
+        }
         Some(existing) if existing.kind == kind => existing,
-        _ => Construction::new(kind),
+        _ => gain_levels(Construction::new(kind), entry_level(0, extra) - 1, rng),
     }
 }
 
@@ -306,13 +322,16 @@ pub fn houses_affecting(board: &Board, lot: Lot) -> impl Iterator<Item = (Lot, C
 
 pub fn housing_troops(board: &Board, lot: Lot, balance: &BoardBalance) -> u32 {
     houses_affecting(board, lot)
-        .filter_map(|(origin, house)| Some((house, fighting_level(board, origin, &balance.plans)?)))
-        .map(|(house, level)| {
+        .filter_map(|(origin, house)| {
+            let level = fighting_level(board, origin, &balance.plans)?;
+            Some((origin, house, level))
+        })
+        .map(|(origin, house, level)| {
             let bunks = match house.refinement.chosen() {
                 Some(Refinement::Bunks) => balance.refinements.house_troops,
                 _ => 0,
             };
-            u32::from(level) * balance.house_bonus + bunks
+            (u32::from(level) * balance.house_bonus + bunks) * board.copies(origin)
         })
         .sum()
 }

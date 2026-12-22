@@ -1,35 +1,46 @@
 use bevy::ecs::system::SystemParam;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+use bevy::sprite::Text2dShadow;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
 use crate::board::doctrines::doctrine_home;
 use crate::board::influence::{AreaShape, UpgradeKind, area_lots, played_upgrade};
 use crate::board::levels::can_level_up;
-use crate::board::refinements::house_shape;
+use crate::board::multipliers::RunState;
+use crate::board::refinements::{entry_level, house_shape};
+use crate::board::ruins::lot_entry_extra;
+use crate::board::seal_marks::seal_color;
+use crate::board::slots::{LotSlot, slot_position};
+use crate::board::squads::{Crowd, fielded_squads};
 use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_path};
-use crate::board::{Board, ConstructionKind, Lot, lot_at};
+use crate::board::{Board, Construction, ConstructionKind, Lot, lot_at, lot_center};
 use crate::buildings::Building;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
     Fusion, FusionHint, FusionRecord, Ingredient, fusion_hint, fusion_progress,
 };
+use crate::cards::gates::gates_refusal;
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded, omen_cards};
+use crate::cards::pyre::{BurnPair, burns, pyre_refund};
 use crate::cards::reserve::{CardSource, PlayReserved, Reserve, StashCard};
-use crate::cards::seals::{Card, Landing};
+use crate::cards::seals::{Card, Landing, Seal, SealBalance, extra_levels, passed_seal};
 use crate::cards::{
-    CardId, CardType, Kingdom, Rarity, Refusal, card_def, card_price, lot_refusal, needs_discard,
-    validate_play,
+    CardId, CardType, Kingdom, Rarity, Refusal, card_def, card_price, landing, lot_refusal,
+    needs_discard, validate_play,
 };
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::decisions::{Decisions, PendingDecision};
+use crate::rounds::embargo::TodaysEmbargo;
 use crate::rounds::run_effects::RunEffects;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::{PauseState, RunPhase, StartBattle};
+use crate::ui::beam::Beam;
 use crate::ui::decrees_view::decree_art;
 use crate::ui::hand_reveal::{
     CardPose, HandReveal, back_display, burst_at, hand_flourishes, pose_transform,
@@ -53,6 +64,7 @@ impl Plugin for HandViewPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HandSelection>()
             .init_resource::<HandReveal>()
+            .init_resource::<PyrePick>()
             .add_observer(press_hand_button)
             .add_systems(Startup, spawn_hand_bar)
             .add_systems(
@@ -71,9 +83,11 @@ impl Plugin for HandViewPlugin {
                     animate_reveal,
                     shake_on_legendary,
                     refresh_hand_bar,
+                    show_crowd,
                     fit_row,
                     lift_cards,
                     highlight_lots.in_set(ChooseLotHighlights),
+                    show_pyre_refund,
                 )
                     .chain()
                     .after(WorldInput),
@@ -111,11 +125,22 @@ impl Plugin for HandViewPlugin {
         {
             app.add_systems(Update, run_full_hand_demo.before(track_reveal));
         }
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("seals")
+        {
+            app.add_systems(Update, run_seals_demo.before(track_reveal));
+        }
     }
 }
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HandSelection(pub Option<CardSource>);
+
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct PyrePick(Option<Lot>);
+
+#[derive(Component)]
+struct PyreLabel;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CardArt {
@@ -157,6 +182,11 @@ const SCROLL: CardArt = CardArt::frame(
 const GOLD: CardArt =
     CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png");
 const CASTLE: CardArt = CardArt::image("tiny_swords/Buildings/Blue Buildings/Castle.png");
+const WIND: CardArt = CardArt::frame(
+    "tiny_swords/Particle FX/Dust_02.png",
+    [192.0, 0.0, 256.0, 64.0],
+);
+const DAWN: CardArt = CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_10.png");
 const LAND: CardArt = CardArt::frame(
     "tiny_swords/Terrain/Tileset/Tilemap_color1.png",
     [0.0, 0.0, 192.0, 192.0],
@@ -195,7 +225,10 @@ pub fn card_art(card: CardId) -> CardArt {
         CardId::WarCry => SWORD_ICON,
         CardId::Explosion => EXPLOSION,
         CardId::CastleRepair => CASTLE,
-        CardId::RoyalCopy => SCROLL,
+        CardId::SecondDawn => DAWN,
+        CardId::Gale => WIND,
+        CardId::RoyalCopy | CardId::RoyalDesign => SCROLL,
+        CardId::Pyre => FIRE,
         _ => GOLD,
     }
 }
@@ -314,6 +347,21 @@ pub fn level_up_lots(card: CardId, board: &Board) -> Vec<Lot> {
         .collect()
 }
 
+pub fn entry_note(
+    card: Card,
+    aimed: Option<Lot>,
+    board: &Board,
+    decrees: &Decrees,
+) -> Option<String> {
+    card.id.building()?;
+    let extra = match aimed {
+        Some(lot) if board.content(lot).is_some() => return None,
+        Some(lot) => lot_entry_extra(board, lot, card.seal, decrees),
+        None => extra_levels(card.seal),
+    };
+    (extra > 0).then(|| format!("Entra no nível {}", entry_level(0, extra)))
+}
+
 pub fn level_up_note(card: CardId, board: &Board) -> Option<String> {
     let kind = card.building()?;
     board
@@ -325,6 +373,30 @@ pub fn level_up_note(card: CardId, board: &Board) -> Option<String> {
 }
 
 pub const CANCEL_HINT: &str = "Clique direito ou Esc cancela";
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SealNote {
+    pub name: String,
+    pub rule: String,
+}
+
+pub fn seal_note(card: Card, landing: Landing, balance: &SealBalance) -> Option<SealNote> {
+    let seal = card.seal?;
+    Some(SealNote {
+        name: seal.name().to_string(),
+        rule: match passed_seal(card.seal, landing) {
+            Some(_) => seal.rule(balance),
+            None => blocked_seal(landing).to_string(),
+        },
+    })
+}
+
+fn blocked_seal(landing: Landing) -> &'static str {
+    match landing {
+        Landing::Over(Some(_)) => "Já tem Selo: preço normal",
+        _ => "Não passa: preço normal",
+    }
+}
+
 pub fn hand_hint(pending: Option<PendingDecision>) -> &'static str {
     pending.map_or(CANCEL_HINT, PendingDecision::hint)
 }
@@ -354,7 +426,7 @@ pub fn hovered_area(card: CardId, hovered: Option<Lot>, valid: &[Lot], board: &B
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-enum HandButton {
+pub enum HandButton {
     Card(usize),
     Reserve(usize),
     Reroll,
@@ -383,6 +455,12 @@ struct RerollLabel;
 #[derive(Component)]
 struct HandHint;
 
+#[derive(Component)]
+struct CrowdPlate;
+
+#[derive(Component)]
+struct CrowdLabel;
+
 #[derive(Component, Clone, Copy, Debug)]
 struct RevealedCard {
     index: usize,
@@ -401,6 +479,8 @@ pub const HAND_HEIGHT: f32 = CARD_SIZE.y + BAR_BOTTOM + SELECTED_LIFT;
 const CARD_GAP: f32 = 14.0;
 const CARDS_RIGHT: f32 = 20.0;
 const ART_HEIGHT: f32 = 66.0;
+const SEAL_NAME_SIZE: f32 = 12.0;
+const SEAL_RULE_SIZE: f32 = 10.5;
 const HOVER_LIFT: f32 = 10.0;
 const SELECTED_LIFT: f32 = 26.0;
 const BAR_BOTTOM: f32 = 12.0;
@@ -423,10 +503,6 @@ pub const FUSION_NOTE_COLOR: Color = Color::srgb(0.84, 0.66, 1.0);
 pub const LEGENDARY_PURPLE: Color = Color::srgb(0.68, 0.36, 0.9);
 const HINT_ALPHA: f32 = 0.8;
 const HINT_BLUR: f32 = 20.0;
-const BEAM_ALPHA: f32 = 0.6;
-const BEAM_BLUR: f32 = 40.0;
-const BEAM_INSET: f32 = 34.0;
-const BEAM_RISE: f32 = 520.0;
 const LEGENDARY_SHAKE: f32 = 0.55;
 const BACK_CREST_SIZE: f32 = 56.0;
 const RIBBON_RISE: f32 = 16.0;
@@ -491,6 +567,20 @@ fn spawn_hand_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
                         .spawn(hint_plate(&asset_server))
                         .with_child((HandHint, text(CANCEL_HINT, HINT_SIZE, INK)));
                 });
+            column
+                .spawn((
+                    CrowdPlate,
+                    Node {
+                        display: Display::None,
+                        max_width: Val::Px(HINT_MAX_WIDTH),
+                        ..default()
+                    },
+                ))
+                .with_children(|limit| {
+                    limit
+                        .spawn(hint_plate(&asset_server))
+                        .with_child((CrowdLabel, text("", HINT_SIZE, INK)));
+                });
         });
 }
 
@@ -535,7 +625,8 @@ fn art_node(asset_server: &AssetServer, art: CardArt, tint: Color) -> impl Bundl
     (
         image,
         Node {
-            height: Val::Px(ART_HEIGHT),
+            height: Val::Percent(100.0),
+            max_height: Val::Px(ART_HEIGHT),
             max_width: Val::Px(CARD_SIZE.x - 40.0),
             ..default()
         },
@@ -544,6 +635,7 @@ fn art_node(asset_server: &AssetServer, art: CardArt, tint: Color) -> impl Bundl
 
 struct CardFace {
     card: Card,
+    seal_note: Option<SealNote>,
     level_up: Option<String>,
     price: u32,
     refusal: Option<Refusal>,
@@ -553,21 +645,14 @@ struct CardFace {
 }
 
 pub fn glows_shadow(glows: Vec<(Color, f32)>) -> BoxShadow {
-    BoxShadow(
-        glows
-            .into_iter()
-            .flat_map(|glow| glow_shadow(Some(glow)).0)
-            .collect(),
-    )
-}
-
-fn glow_shadow(glow: Option<(Color, f32)>) -> BoxShadow {
-    match glow {
-        Some((color, blur)) => {
-            BoxShadow::new(color, Val::ZERO, Val::ZERO, Val::Px(2.0), Val::Px(blur))
-        }
-        None => BoxShadow::default(),
-    }
+    let lit = |(color, blur): (Color, f32)| ShadowStyle {
+        color,
+        x_offset: Val::ZERO,
+        y_offset: Val::ZERO,
+        spread_radius: Val::Px(2.0),
+        blur_radius: Val::Px(blur),
+    };
+    BoxShadow(glows.into_iter().map(lit).collect())
 }
 
 fn spawn_card_back(
@@ -599,39 +684,23 @@ fn spawn_card_back(
         ));
 }
 
-pub fn beam_color(beam: f32) -> Color {
-    LEGENDARY_PURPLE.with_alpha(BEAM_ALPHA * beam.clamp(0.0, 1.0))
-}
-
-fn beam_display(pose: CardPose) -> Display {
-    if pose.beam > 0.0 {
-        Display::Flex
-    } else {
-        Display::None
-    }
-}
-
-fn beam_shadow(beam: f32) -> BoxShadow {
-    glow_shadow(Some((beam_color(beam), BEAM_BLUR)))
-}
-
-fn spawn_card_beam(parent: &mut ChildSpawnerCommands, index: usize, pose: CardPose) {
-    parent.spawn((
-        CardBeam(index),
-        Node {
-            display: beam_display(pose),
-            position_type: PositionType::Absolute,
-            left: Val::Px(BEAM_INSET),
-            right: Val::Px(BEAM_INSET),
-            top: Val::Px(-BEAM_RISE),
-            bottom: Val::Px(0.0),
-            border_radius: BorderRadius::all(Val::Px(BEAM_INSET)),
-            ..default()
-        },
-        BackgroundColor(beam_color(pose.beam)),
-        beam_shadow(pose.beam),
-        Pickable::IGNORE,
-    ));
+fn spawn_seal_note(parent: &mut ChildSpawnerCommands, seal: Seal, note: SealNote) {
+    parent
+        .spawn((
+            Node {
+                width: Val::Px(CARD_SIZE.x - 20.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                border_radius: BorderRadius::all(Val::Px(5.0)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(seal_color(seal)),
+        ))
+        .with_children(|plate| {
+            plate.spawn(bold_text(note.name, SEAL_NAME_SIZE));
+            plate.spawn(centered_text(note.rule, SEAL_RULE_SIZE, CREAM));
+        });
 }
 
 fn spawn_empty_slot(parent: &mut ChildSpawnerCommands) {
@@ -784,7 +853,7 @@ fn spawn_card(
     }
     card.with_children(|body| {
         if let Some(index) = revealed {
-            spawn_card_beam(body, index, face.pose);
+            body.spawn((CardBeam(index), Beam::of(face.pose, LEGENDARY_PURPLE)));
         }
         let mut ribbon = skin_image(asset_server, Skin::Ribbon(type_tint(def.card_type())));
         ribbon.color = tint;
@@ -805,7 +874,7 @@ fn spawn_card(
         body.spawn(Node {
             width: Val::Percent(100.0),
             height: Val::Px(ART_HEIGHT + 4.0),
-            flex_shrink: 0.0,
+            min_height: Val::Px(0.0),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
@@ -813,6 +882,9 @@ fn spawn_card(
         .with_child(art_node(asset_server, card_art(face.card.id), tint));
         body.spawn(centered_text(def.name, 17.0, text_color));
         body.spawn(centered_text(def.text, 12.0, text_color));
+        if let (Some(note), Some(seal)) = (face.seal_note, face.card.seal) {
+            spawn_seal_note(body, seal, note);
+        }
         if let Some(note) = face.level_up {
             body.spawn(centered_text(note, 13.0, LEVEL_UP_COLOR));
         }
@@ -851,8 +923,10 @@ struct HandState<'w, 's> {
     cards: Res<'w, PlayerCards>,
     treasury: Res<'w, Treasury>,
     decrees: Res<'w, Decrees>,
+    dawn: Res<'w, SecondDawn>,
     fusions: Res<'w, FusionRecord>,
     profile: Res<'w, Profile>,
+    embargo: TodaysEmbargo<'w>,
     reveal: Res<'w, HandReveal>,
     time: Res<'w, Time<Real>>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
@@ -868,6 +942,7 @@ impl HandState<'_, '_> {
             || self.decrees.is_changed()
             || self.fusions.is_changed()
             || self.profile.is_changed()
+            || self.embargo.is_changed()
     }
 
     fn now(&self) -> f32 {
@@ -884,7 +959,11 @@ impl HandState<'_, '_> {
             collection: &self.cards.collection,
             decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
+            dawn: *self.dawn,
         };
+        if let Some(closed) = gates_refusal(self.embargo.get()) {
+            return Some(closed);
+        }
         let refused =
             |lot| validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards).err();
         let lots = valid_lots(card.id, &self.board);
@@ -907,13 +986,21 @@ impl HandState<'_, '_> {
         })
     }
 
-    fn face(&self, card: Card, selected: bool, pose: CardPose) -> CardFace {
+    fn landing(&self, card: Card, aimed: Option<Lot>) -> Landing {
+        landing(card.id, aimed, &self.board, &self.cards.collection)
+    }
+
+    fn face(&self, card: Card, aimed: Option<Lot>, selected: bool, pose: CardPose) -> CardFace {
+        let aimed = aimed.filter(|_| selected);
+        let landing = self.landing(card, aimed);
         let progress = fusion_progress(&self.board, &self.decrees, &self.cards.collection);
         let discovered = &self.profile.discovered_fusions;
         CardFace {
             card,
-            level_up: level_up_note(card.id, &self.board),
-            price: card_price(card, Landing::Fresh, &self.balance.cards),
+            seal_note: seal_note(card, landing, &self.balance.cards.seals),
+            level_up: entry_note(card, aimed, &self.board, &self.decrees)
+                .or_else(|| level_up_note(card.id, &self.board)),
+            price: card_price(card, landing, &self.balance.cards),
             refusal: self.refusal(card),
             selected,
             pose,
@@ -921,26 +1008,28 @@ impl HandState<'_, '_> {
         }
     }
 
-    fn faces(&self, selection: HandSelection) -> Vec<Option<CardFace>> {
+    fn faces(&self, selection: HandSelection, aimed: Option<Lot>) -> Vec<Option<CardFace>> {
         self.hand
             .slots
             .iter()
             .enumerate()
             .map(|(index, slot)| {
                 let selected = selection.0 == Some(CardSource::Hand(index));
-                slot.map(|card| self.face(card, selected, self.reveal.pose(index, self.now())))
+                slot.map(|card| {
+                    self.face(card, aimed, selected, self.reveal.pose(index, self.now()))
+                })
             })
             .collect()
     }
 
-    fn reserve_faces(&self, selection: HandSelection) -> Vec<Option<CardFace>> {
+    fn reserve_faces(&self, selection: HandSelection, aimed: Option<Lot>) -> Vec<Option<CardFace>> {
         self.reserve
             .spaces()
             .iter()
             .enumerate()
             .map(|(space, held)| {
                 let selected = selection.0 == Some(CardSource::Reserve(space));
-                held.map(|card| self.face(card, selected, CardPose::SETTLED))
+                held.map(|card| self.face(card, aimed, selected, CardPose::SETTLED))
             })
             .collect()
     }
@@ -951,15 +1040,25 @@ fn rebuild_hand(
     asset_server: Res<AssetServer>,
     state: HandState,
     selection: Res<HandSelection>,
+    highlights: Res<LotHighlights>,
+    mut shown: Local<(Landing, Option<Lot>)>,
     row: Single<Entity, With<CardRow>>,
 ) {
-    if !state.changed() && !selection.is_changed() {
+    let aimed = highlights
+        .hovered
+        .filter(|lot| highlights.valid.contains(lot));
+    let landing = selection
+        .0
+        .and_then(|source| state.card(source))
+        .map_or(Landing::Fresh, |card| state.landing(card, aimed));
+    if !state.changed() && !selection.is_changed() && *shown == (landing, aimed) {
         return;
     }
+    *shown = (landing, aimed);
     let row = *row;
     commands.entity(row).despawn_children();
-    let faces = state.faces(*selection);
-    let reserve_faces = state.reserve_faces(*selection);
+    let faces = state.faces(*selection, aimed);
+    let reserve_faces = state.reserve_faces(*selection, aimed);
     let reserve_selected = match selection.0 {
         Some(CardSource::Reserve(space)) => Some(space),
         _ => None,
@@ -1029,11 +1128,8 @@ fn animate_reveal(
     time: Res<Time<Real>>,
     mut settling: Local<bool>,
     mut cards: Query<(&RevealedCard, &mut UiTransform, &mut BoxShadow)>,
-    mut backs: Query<(&CardBack, &mut Node), Without<CardBeam>>,
-    mut beams: Query<
-        (&CardBeam, &mut Node, &mut BackgroundColor, &mut BoxShadow),
-        Without<RevealedCard>,
-    >,
+    mut backs: Query<(&CardBack, &mut Node)>,
+    mut beams: Query<(&CardBeam, &mut Beam)>,
 ) {
     let now = time.elapsed_secs();
     let animating = reveal.animating(now);
@@ -1058,14 +1154,8 @@ fn animate_reveal(
             node.display = display;
         }
     }
-    for (beam, mut node, mut color, mut shadow) in &mut beams {
-        let pose = reveal.pose(beam.0, now);
-        let display = beam_display(pose);
-        if node.display != display {
-            node.display = display;
-        }
-        color.set_if_neq(BackgroundColor(beam_color(pose.beam)));
-        shadow.set_if_neq(beam_shadow(pose.beam));
+    for (card, mut beam) in &mut beams {
+        beam.set_if_neq(Beam::of(reveal.pose(card.0, now), LEGENDARY_PURPLE));
     }
 }
 
@@ -1080,6 +1170,39 @@ fn shake_on_legendary(
         shake.jolt(LEGENDARY_SHAKE);
     }
     *last = now;
+}
+
+#[allow(clippy::too_many_arguments)]
+fn show_crowd(
+    board: Res<Board>,
+    run: RunState,
+    loadout: Res<RunLoadout>,
+    treasury: Res<Treasury>,
+    balance: Res<Balance>,
+    embargo: TodaysEmbargo,
+    mut plate: Single<&mut Node, With<CrowdPlate>>,
+    mut label: Single<&mut Text, With<CrowdLabel>>,
+) {
+    let changed = board.is_changed()
+        || run.changed()
+        || loadout.is_changed()
+        || treasury.is_changed()
+        || embargo.is_changed()
+        || balance.is_changed();
+    if !changed {
+        return;
+    }
+    let squads = fielded_squads(
+        &board,
+        run.sources(),
+        &loadout,
+        treasury.gold,
+        &balance,
+        embargo.get(),
+    );
+    let notice = Crowd::of(&squads).notice();
+    set_display(&mut plate, notice.is_some());
+    set_text(&mut label, notice.unwrap_or_default());
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1167,11 +1290,23 @@ fn lift_cards(
     }
 }
 
-fn selected_card(selection: &HandSelection, hand: &Hand, reserve: &Reserve) -> Option<CardId> {
-    selection
-        .0
+fn selected_card(selection: &HandSelection, hand: &Hand, reserve: &Reserve) -> Option<Card> {
+    selection.0.and_then(|source| source.card(hand, reserve))
+}
+
+pub fn focused_card(
+    selection: &HandSelection,
+    buttons: &Query<(&HandButton, &Hovered)>,
+    hand: &Hand,
+    reserve: &Reserve,
+) -> Option<Card> {
+    let hovered = buttons
+        .iter()
+        .find(|(_, hovered)| hovered.get())
+        .and_then(|(button, _)| button.source());
+    hovered
         .and_then(|source| source.card(hand, reserve))
-        .map(|card| card.id)
+        .or_else(|| selected_card(selection, hand, reserve))
 }
 
 pub fn stale_selection(selection: Option<CardSource>, hand: &Hand) -> bool {
@@ -1211,8 +1346,10 @@ fn hovered_slot(cards: &Query<(&HandButton, &Hovered)>) -> Option<usize> {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn highlight_lots(
     selection: Res<HandSelection>,
+    pick: Res<PyrePick>,
     hand: Res<Hand>,
     reserve: Res<Reserve>,
     board: Res<Board>,
@@ -1220,19 +1357,24 @@ fn highlight_lots(
     cards: Query<(&HandButton, &Hovered)>,
     reveal: Res<HandReveal>,
     time: Res<Time<Real>>,
+    embargo: TodaysEmbargo,
     mut highlights: ResMut<LotHighlights>,
 ) {
-    let peeked = peeked_card(&hand, hovered_slot(&cards), &reveal, time.elapsed_secs());
-    let wanted = match (selected_card(&selection, &hand, &reserve), peeked) {
-        (Some(card), _) => {
-            let valid = valid_lots(card, &board);
+    let gates_open = gates_refusal(embargo.get()).is_none();
+    let selected = selected_card(&selection, &hand, &reserve).filter(|_| gates_open);
+    let peeked = peeked_card(&hand, hovered_slot(&cards), &reveal, time.elapsed_secs())
+        .filter(|_| gates_open);
+    let wanted = match (selected, peeked) {
+        (Some(Card { id: card, .. }), _) => {
+            let mut valid = valid_lots(card, &board);
+            valid.retain(|lot| Some(*lot) != pick.0);
             let hovered = cursor.world().and_then(|pos| lot_at(board.size(), pos));
             LotHighlights {
                 area: hovered_area(card, hovered, &valid, &board),
                 level_up: level_up_lots(card, &board),
                 valid,
                 hovered,
-                ..default()
+                marked: pick.0.into_iter().collect(),
             }
         }
         (None, Some(card)) => LotHighlights {
@@ -1272,6 +1414,7 @@ fn cancel_selection(
 
 #[derive(SystemParam)]
 struct Orders<'w> {
+    pairs: MessageWriter<'w, BurnPair>,
     plays: MessageWriter<'w, PlayCard>,
     reserved: MessageWriter<'w, PlayReserved>,
     stashes: MessageWriter<'w, StashCard>,
@@ -1292,6 +1435,76 @@ impl Orders<'_> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PyreAim {
+    Single,
+    First(Lot),
+    Again,
+    Pair([Lot; 2]),
+}
+
+fn aim_pyre(card: Card, picked: Option<Lot>, lot: Option<Lot>, board: &Board) -> PyreAim {
+    match (picked, lot) {
+        (_, Some(_)) if burns(card, board) < 2 => PyreAim::Single,
+        (None, Some(lot)) => PyreAim::First(lot),
+        (Some(first), Some(lot)) if first != lot => PyreAim::Pair([first, lot]),
+        _ => PyreAim::Again,
+    }
+}
+
+const PYRE_FONT: f32 = 30.0;
+
+#[allow(clippy::too_many_arguments)]
+fn show_pyre_refund(
+    mut commands: Commands,
+    selection: Res<HandSelection>,
+    hand: Res<Hand>,
+    reserve: Res<Reserve>,
+    board: Res<Board>,
+    balance: Res<Balance>,
+    highlights: Res<LotHighlights>,
+    mut pick: ResMut<PyrePick>,
+    labels: Query<Entity, With<PyreLabel>>,
+    mut shown: Local<Vec<Lot>>,
+) {
+    let burning =
+        selected_card(&selection, &hand, &reserve).is_some_and(|card| card.id == CardId::Pyre);
+    if !burning && pick.0.is_some() {
+        pick.0 = None;
+    }
+    let aimed = highlights
+        .hovered
+        .filter(|lot| burning && highlights.valid.contains(lot));
+    let mut wanted: Vec<Lot> = pick.0.into_iter().chain(aimed).collect();
+    wanted.dedup();
+    if *shown == wanted {
+        return;
+    }
+    for label in &labels {
+        commands.entity(label).despawn();
+    }
+    for lot in &wanted {
+        let refund = pyre_refund(&board, *lot, &balance.board.demolition);
+        commands.spawn((
+            Name::new("PyreRefund"),
+            PyreLabel,
+            Text2d::new(format!("+{refund} de ouro")),
+            TextFont::from_font_size(PYRE_FONT),
+            TextColor(CREAM),
+            Text2dShadow {
+                offset: Vec2::new(2.0, -2.0),
+                color: Color::BLACK,
+            },
+            Transform::from_translation(
+                slot_position(board.size(), *lot, LotSlot::Seal)
+                    .with_x(lot_center(board.size(), *lot).x),
+            ),
+        ));
+    }
+    *shown = wanted;
+}
+
+#[allow(clippy::too_many_arguments)]
 fn play_on_clicked_lot(
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     over_ui: Res<PointerOverUi>,
@@ -1300,6 +1513,7 @@ fn play_on_clicked_lot(
     board: Res<Board>,
     cursor: Cursor,
     mut selection: ResMut<HandSelection>,
+    mut pick: ResMut<PyrePick>,
     mut orders: Orders,
 ) {
     let (Some(source), Some(card)) = (selection.0, selected_card(&selection, &hand, &reserve))
@@ -1311,8 +1525,18 @@ fn play_on_clicked_lot(
     }
     mouse.clear_just_pressed(MouseButton::Left);
     let lot = cursor.world().and_then(|pos| lot_at(board.size(), pos));
-    if lot.is_some_and(|lot| lot_refusal(card, Some(lot), &board).is_none()) {
-        orders.play(source, lot);
+    if lot.is_some_and(|lot| lot_refusal(card.id, Some(lot), &board).is_none()) {
+        match aim_pyre(card, pick.0, lot, &board) {
+            PyreAim::First(first) => {
+                pick.0 = Some(first);
+                return;
+            }
+            PyreAim::Again => return,
+            PyreAim::Pair(lots) => {
+                orders.pairs.write(BurnPair { source, lots });
+            }
+            PyreAim::Single => orders.play(source, lot),
+        }
     }
     selection.0 = None;
 }
@@ -1387,7 +1611,7 @@ fn press_card(
         }
         CardClick::Play => {
             let opens_choice = state.card(source).is_some_and(|card| {
-                card.id == CardId::RoyalCopy
+                matches!(card.id, CardId::RoyalCopy | CardId::RoyalDesign)
                     || needs_discard(card.id, &state.cards.collection, &state.balance.cards)
             });
             if opens_choice {
@@ -1564,9 +1788,117 @@ fn run_full_hand_demo(
     treasury.gold = DEMO_GOLD;
 }
 
+const SEALS_HAND: [Card; 6] = [
+    Card::sealed(CardId::Archery, Seal::Golden),
+    Card::sealed(CardId::Tower, Seal::Twin),
+    Card::sealed(CardId::Monastery, Seal::Rooted),
+    Card::sealed(CardId::Banner, Seal::Leased),
+    Card::sealed(CardId::ExplosiveDeath, Seal::Ephemeral),
+    Card {
+        id: CardId::MartyrLegion,
+        seal: None,
+    },
+];
+const SEALS_RESERVE: [Option<Card>; 2] = [
+    Some(Card::sealed(CardId::Expand, Seal::Twin)),
+    Some(Card::sealed(CardId::ArrowRain, Seal::Golden)),
+];
+
+fn run_seals_demo(
+    mut frame: Local<u32>,
+    mut hand: ResMut<Hand>,
+    mut reserve: ResMut<Reserve>,
+    mut treasury: ResMut<Treasury>,
+    mut reveal: ResMut<HandReveal>,
+    mut board: ResMut<Board>,
+) {
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    let sealed = [
+        (Lot::new(0, 0), ConstructionKind::Archery, Seal::Golden),
+        (Lot::new(2, 0), ConstructionKind::Tower, Seal::Rooted),
+    ];
+    for (lot, kind, seal) in sealed {
+        board.place(lot, Construction::new(kind));
+        board.grant_seal(lot, Some(seal));
+    }
+    *hand = Hand::dealt(SEALS_HAND.to_vec());
+    *reveal = HandReveal::settled(&hand);
+    *reserve = Reserve::holding(&SEALS_RESERVE);
+    treasury.gold = DEMO_GOLD;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_twin_pyre_asks_for_two_different_lots() {
+        let twin = Card::sealed(CardId::Pyre, Seal::Twin);
+        let [first, second] = [Lot::new(0, 0), Lot::new(1, 0)];
+        let mut board = Board::default();
+        board.place(first, Construction::new(ConstructionKind::Tower));
+        assert_eq!(aim_pyre(twin, None, Some(first), &board), PyreAim::Single);
+        board.place(second, Construction::new(ConstructionKind::Tower));
+        let aim = |card, picked, lot| aim_pyre(card, picked, Some(lot), &board);
+        assert_eq!(aim(twin, None, first), PyreAim::First(first));
+        assert_eq!(aim(twin, Some(first), first), PyreAim::Again);
+        assert_eq!(
+            aim(twin, Some(first), second),
+            PyreAim::Pair([first, second])
+        );
+        assert_eq!(aim(CardId::Pyre.into(), None, first), PyreAim::Single);
+    }
+
+    #[test]
+    fn a_card_aimed_at_a_ruin_tells_its_entry_level() {
+        let mut board = Board::default();
+        let lot = Lot::new(0, 0);
+        board.ruin(lot);
+        let decrees = Decrees::with(&[Decree::Foundations]);
+        let note = |card: Card, aimed| entry_note(card, aimed, &board, &decrees);
+        let archery = Card::from(CardId::Archery);
+        assert_eq!(
+            note(archery, Some(lot)).as_deref(),
+            Some("Entra no nível 2")
+        );
+        assert_eq!(note(archery, None), None);
+        assert_eq!(note(CardId::Forge.into(), Some(lot)), None);
+        let rooted = Card::sealed(CardId::Archery, Seal::Rooted);
+        assert_eq!(note(rooted, None).as_deref(), Some("Entra no nível 2"));
+        assert_eq!(note(rooted, Some(lot)).as_deref(), Some("Entra no nível 3"));
+    }
+
+    #[test]
+    fn a_seal_that_does_not_pass_says_why_on_the_card() {
+        let balance = SealBalance::default();
+        let note = |landing| {
+            seal_note(
+                Card::sealed(CardId::Archery, Seal::Ephemeral),
+                landing,
+                &balance,
+            )
+            .map(|note| note.rule)
+        };
+        assert_eq!(
+            note(Landing::Fresh).as_deref(),
+            Some("Some após 3 Batalhas")
+        );
+        assert_eq!(
+            note(Landing::Over(None)).as_deref(),
+            Some("Não passa: preço normal")
+        );
+        assert_eq!(
+            note(Landing::Over(Some(Seal::Golden))).as_deref(),
+            Some("Já tem Selo: preço normal")
+        );
+        assert_eq!(
+            seal_note(CardId::Archery.into(), Landing::Fresh, &balance),
+            None
+        );
+    }
     use crate::cards::catalog;
     use std::path::Path;
 

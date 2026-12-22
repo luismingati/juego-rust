@@ -141,6 +141,8 @@ pub enum MoveRefusal {
     NothingToMove,
     SameLot,
     OutsideBoard,
+    Rooted,
+    TargetRooted,
 }
 
 impl MoveRefusal {
@@ -150,6 +152,8 @@ impl MoveRefusal {
             Self::NothingToMove => "Não há construção neste Lote",
             Self::SameLot => "A construção já está neste Lote",
             Self::OutsideBoard => "Fora do Tabuleiro",
+            Self::Rooted => "Construção Fincada: não sai do Lote",
+            Self::TargetRooted => "A construção Fincada não troca de lugar",
         }
     }
 }
@@ -170,6 +174,12 @@ pub fn validate_move(
     if from == to {
         return Err(MoveRefusal::SameLot);
     }
+    if board.is_rooted(from) {
+        return Err(MoveRefusal::Rooted);
+    }
+    if board.is_rooted(to) {
+        return Err(MoveRefusal::TargetRooted);
+    }
     if gold < price {
         return Err(MoveRefusal::NotEnoughGold);
     }
@@ -189,6 +199,16 @@ impl Default for TroopRank {
             health: 1.0,
             damage: 1.0,
             healing: 1.0,
+        }
+    }
+}
+
+impl TroopRank {
+    pub fn strengthened(self, strength: f32) -> Self {
+        Self {
+            health: self.health * strength,
+            damage: self.damage * strength,
+            healing: self.healing * strength,
         }
     }
 }

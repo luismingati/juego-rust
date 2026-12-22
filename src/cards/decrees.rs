@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::board::Squad;
 use crate::cards::CardId;
 use crate::cards::hand::CardPlayed;
+use crate::cards::seals::{Seal, effect_copies};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
@@ -39,11 +40,18 @@ pub enum Decree {
     GreatWork,
     WarChronicle,
     RoyalBank,
+    RuinSpoils,
+    Foundations,
     Pension,
+    Militia,
+    Clearing,
+    TenthBlow,
+    SameBlade,
+    Turncoat,
 }
 
 impl Decree {
-    pub const COUNT: usize = 18;
+    pub const COUNT: usize = 25;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -62,7 +70,14 @@ impl Decree {
         Self::GreatWork,
         Self::WarChronicle,
         Self::RoyalBank,
+        Self::RuinSpoils,
+        Self::Foundations,
         Self::Pension,
+        Self::Militia,
+        Self::Clearing,
+        Self::TenthBlow,
+        Self::SameBlade,
+        Self::Turncoat,
     ];
 
     pub fn drawable() -> Vec<Decree> {
@@ -91,8 +106,19 @@ impl Decree {
             Self::GreatWork => CardId::GreatWork,
             Self::WarChronicle => CardId::WarChronicle,
             Self::RoyalBank => CardId::RoyalBank,
+            Self::RuinSpoils => CardId::RuinSpoils,
+            Self::Foundations => CardId::Foundations,
             Self::Pension => CardId::Pension,
+            Self::Militia => CardId::Militia,
+            Self::Clearing => CardId::Clearing,
+            Self::TenthBlow => CardId::TenthBlow,
+            Self::SameBlade => CardId::SameBlade,
+            Self::Turncoat => CardId::Turncoat,
         }
+    }
+
+    pub fn stacks(self) -> bool {
+        self != Self::SameBlade
     }
 
     pub fn of_card(card: CardId) -> Option<Decree> {
@@ -108,6 +134,14 @@ impl Decree {
 pub struct Decrees {
     counts: [u32; Decree::COUNT],
     growth: [u32; Decree::COUNT],
+    sealed: Vec<SealedDecree>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SealedDecree {
+    pub decree: Decree,
+    pub seal: Seal,
+    pub battles: u32,
 }
 
 impl Decrees {
@@ -135,6 +169,36 @@ impl Decrees {
         self.counts[decree as usize] += 1;
     }
 
+    pub fn enact_sealed(&mut self, decree: Decree, seal: Option<Seal>) {
+        self.counts[decree as usize] += effect_copies(seal);
+        self.sealed.extend(seal.map(|seal| SealedDecree {
+            decree,
+            seal,
+            battles: 0,
+        }));
+    }
+
+    pub fn sealed(&self) -> &[SealedDecree] {
+        &self.sealed
+    }
+
+    pub fn count_battle(&mut self) {
+        for copy in &mut self.sealed {
+            copy.battles += 1;
+        }
+    }
+
+    pub fn expire(&mut self, term: u32) {
+        let expired = |copy: &SealedDecree| copy.seal == Seal::Ephemeral && copy.battles >= term;
+        for copy in self.sealed.extract_if(.., |copy| expired(copy)) {
+            let index = copy.decree as usize;
+            self.counts[index] -= 1;
+            if self.counts[index] == 0 {
+                self.growth[index] = 0;
+            }
+        }
+    }
+
     pub fn growth(&self, decree: Decree) -> u32 {
         self.growth[decree as usize]
     }
@@ -142,6 +206,10 @@ impl Decrees {
     pub fn grow(&mut self, decree: Decree) {
         let grown = &mut self.growth[decree as usize];
         *grown = grown.saturating_add(self.counts[decree as usize]);
+    }
+
+    pub fn copyable(&self) -> impl Iterator<Item = (Decree, u32)> + '_ {
+        self.active().filter(|(decree, _)| decree.stacks())
     }
 
     pub fn active(&self) -> impl Iterator<Item = (Decree, u32)> + '_ {
@@ -259,12 +327,11 @@ pub fn repeal_decrees(mut decrees: ResMut<Decrees>) {
     *decrees = Decrees::default();
 }
 
-fn enact_decrees(mut played: MessageReader<CardPlayed>, mut decrees: ResMut<Decrees>) {
-    for decree in played
-        .read()
-        .filter_map(|play| Decree::of_card(play.card.id))
-    {
-        decrees.enact(decree);
+pub fn enact_decrees(mut played: MessageReader<CardPlayed>, mut decrees: ResMut<Decrees>) {
+    for play in played.read() {
+        if let Some(decree) = Decree::of_card(play.card.id) {
+            decrees.enact_sealed(decree, play.card.seal);
+        }
     }
 }
 
@@ -477,6 +544,7 @@ mod tests {
             collection: &collection,
             decrees: &Decrees::default(),
             castle_wounded: true,
+            dawn: Default::default(),
         };
         let pool = dealable_cards(&kingdom);
         for decree in Decree::ALL {

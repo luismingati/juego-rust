@@ -3,7 +3,9 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::board::multipliers::RunState;
-use crate::board::sheet::{BattleTally, LotSheet, SheetLayer, battle_lot_sheet};
+use crate::board::sheet::{BattleTally, LotSheet, SheetLayer, battle_lot_sheet, fighting_figures};
+use crate::board::stance::{stance, stance_note};
+use crate::board::terrain::arriving_lot_at;
 use crate::board::tower_doctrines::HeatedAim;
 use crate::board::view::{ChooseLotHighlights, LotHighlights, PaintLotHighlights};
 use crate::board::{Board, BoardBuilding, Lot, lot_at};
@@ -13,6 +15,7 @@ use crate::economy::Treasury;
 use crate::economy::hoard::{Hoard, hoard_in_effect};
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::RunPhase;
+use crate::rounds::embargo::TodaysEmbargo;
 use crate::ui::action_panel::OpenPanel;
 use crate::ui::hand_view::HandSelection;
 use crate::ui::kit::{INK, MUTED_INK, hint_plate, set_display, set_text, text};
@@ -49,6 +52,9 @@ impl Plugin for SheetViewPlugin {
                 }
                 Ok("multipliers") => {
                     app.add_systems(Update, run_multipliers_demo);
+                }
+                Ok("troop-cap") => {
+                    app.add_systems(Update, run_troop_cap_demo);
                 }
                 Ok("growth") => {
                     app.add_systems(Update, run_growth_demo);
@@ -91,11 +97,13 @@ struct Cursor<'w, 's> {
 }
 
 impl Cursor<'_, '_> {
-    fn lot(&self, board: &Board) -> Option<Lot> {
+    fn lot(&self, board: &Board, phase: RunPhase) -> Option<Lot> {
         let (camera, transform) = *self.camera;
-        cursor_world(&self.window, camera, transform)
-            .or(self.fallback.0)
-            .and_then(|pos| lot_at(board.size(), pos))
+        let at = cursor_world(&self.window, camera, transform).or(self.fallback.0)?;
+        lot_at(board.size(), at).or_else(|| {
+            let planning = phase == RunPhase::Planning;
+            planning.then(|| arriving_lot_at(board, at)).flatten()
+        })
     }
 }
 
@@ -119,10 +127,6 @@ impl SheetGate<'_> {
     }
 }
 
-pub fn has_sheet(board: &Board, lot: Lot) -> bool {
-    board.content(lot).is_some() || board.terrain(lot).is_some()
-}
-
 fn track_sheet_hover(
     time: Res<Time<Real>>,
     gate: SheetGate,
@@ -131,8 +135,8 @@ fn track_sheet_hover(
     mut hover: ResMut<SheetHover>,
 ) {
     let lot = cursor
-        .lot(&board)
-        .filter(|lot| gate.open() && has_sheet(&board, *lot));
+        .lot(&board, *gate.phase.get())
+        .filter(|_| gate.open());
     let wanted = hover_step(*hover, lot, time.elapsed_secs());
     if *hover != wanted {
         *hover = wanted;
@@ -146,6 +150,7 @@ struct SheetSource<'w, 's> {
     board: Res<'w, Board>,
     run: RunState<'w>,
     balance: Res<'w, Balance>,
+    embargo: TodaysEmbargo<'w>,
     thirst: Res<'w, Bloodthirst>,
     loadout: Res<'w, RunLoadout>,
     treasury: Res<'w, Treasury>,
@@ -166,6 +171,24 @@ impl SheetSource<'_, '_> {
             .map_or(0.0, |(_, aim)| aim.built_up())
     }
 
+    fn note(&self) -> Option<String> {
+        let (lot, embargo) = (self.hover.lot?, self.embargo.get());
+        let note = stance_note(&self.board, lot, embargo)?;
+        if stance(&self.board, lot, embargo).is_silent() {
+            return Some(note);
+        }
+        let figures = fighting_figures(
+            &self.board,
+            self.run.sources(),
+            lot,
+            &self.balance,
+            &self.loadout,
+            self.gold(),
+            embargo,
+        )?;
+        Some(format!("{note} ({})", figures.text()))
+    }
+
     fn shown(&self) -> Option<LotSheet> {
         sheet_lot(*self.hover, self.time.elapsed_secs()).and_then(|lot| {
             battle_lot_sheet(
@@ -182,6 +205,16 @@ impl SheetSource<'_, '_> {
             )
         })
     }
+}
+
+fn with_note(sheet: &LotSheet, note: Option<String>) -> (Vec<String>, Vec<SheetLayer>) {
+    let mut lines = sheet.lines();
+    let mut layers = sheet.layers();
+    if let Some(note) = note {
+        lines.insert(1, note);
+        layers.insert(1, SheetLayer::Multiplier);
+    }
+    (lines, layers)
 }
 
 fn highlight_sheet_lots(source: SheetSource, mut highlights: ResMut<LotHighlights>) {
@@ -278,7 +311,7 @@ fn show_sheet_panel(
     mut panels: Query<&mut Node, With<SheetPanel>>,
     mut lines: Query<(&SheetLine, &mut Text, &mut TextColor, &mut Node), Without<SheetPanel>>,
 ) {
-    let content = source.shown().map(|sheet| (sheet.lines(), sheet.layers()));
+    let content = source.shown().map(|sheet| with_note(&sheet, source.note()));
     for mut panel in &mut panels {
         set_display(&mut panel, content.is_some());
     }
@@ -374,6 +407,31 @@ fn run_multipliers_demo(
     board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));
     decrees.enact(Decree::GreatWork);
     decrees.enact(Decree::Fury);
+    fallback.0 = Some(lot_center(board.size(), DEMO_BUILDING));
+}
+
+const DEMO_SQUAD: u32 = 130;
+
+fn run_troop_cap_demo(
+    mut frame: Local<u32>,
+    mut balance: ResMut<Balance>,
+    mut board: ResMut<Board>,
+    mut fallback: ResMut<FallbackCursor>,
+) {
+    use crate::board::influence::UpgradeKind;
+    use crate::board::{Construction, ConstructionKind, lot_center};
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    balance.board.squad_sizes = [DEMO_SQUAD; 3];
+    board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Archery));
+    board.place(Lot::new(2, 0), Construction::new(ConstructionKind::Lancery));
+    board.place(
+        Lot::new(2, 2),
+        Construction::new(ConstructionKind::Barracks),
+    );
+    board.place_upgrade(Lot::new(1, 0), UpgradeKind::Forge);
     fallback.0 = Some(lot_center(board.size(), DEMO_BUILDING));
 }
 

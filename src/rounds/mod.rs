@@ -5,8 +5,10 @@ use crate::board::{Board, ConstructionKind, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::decrees::Decrees;
+use crate::cards::effects::PlayerCards;
 use crate::cards::growth::bank_income;
 use crate::cards::powers::UsePower;
+use crate::cards::seals::{Seal, sealed_in_play};
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
 use crate::core::grid::{Grid, tile_center};
@@ -34,19 +36,28 @@ use crate::units::flight::flee;
 use crate::units::{Faction, Team, Unit, spawn_unit};
 use crate::world::map::walkable_rect;
 
+pub mod ark;
+mod ark_reveal;
+pub mod ark_view;
 pub mod audience;
 pub mod battle_report;
 pub mod bosses;
 pub mod calendar;
 pub mod decisions;
+pub mod embargo;
+#[cfg(test)]
+pub mod embargo_drill;
 pub mod enemy_choice;
 pub mod enemy_looks;
+pub mod fasting;
 pub mod permanent_traits_view;
+pub mod prizes;
 pub mod reign;
 pub mod reinforcements;
 pub mod restart;
 pub mod run_effects;
 pub mod run_stats;
+pub mod second_dawn;
 pub mod speed;
 pub mod trait_choice;
 pub mod trait_choice_view;
@@ -131,9 +142,15 @@ impl Plugin for RoundsPlugin {
             restart::RestartPlugin,
             battle_report::BattleReportPlugin,
             enemy_choice::EnemyChoicePlugin,
+            (
+                embargo::EmbargoPlugin,
+                fasting::FastingPlugin,
+                ark::ArkPlugin,
+            ),
             speed::SpeedPlugin,
             traits::TraitsPlugin,
             trait_choice::TraitChoicePlugin,
+            second_dawn::SecondDawnPlugin,
         ));
     }
 }
@@ -146,6 +163,7 @@ impl Plugin for RoundsViewPlugin {
             traits::TraitsViewPlugin,
             trait_choice_view::TraitChoiceViewPlugin,
             permanent_traits_view::PermanentTraitsViewPlugin,
+            ark_view::ArkViewPlugin,
             audience::view::AudienceViewPlugin,
             audience::pact_list::PactListPlugin,
             audience::demo::AudienceDemoPlugin,
@@ -196,6 +214,7 @@ pub struct RoundBalance {
     pub first_trait_round: u32,
     pub two_trait_round: u32,
     pub reward_gold_per_round: u32,
+    pub second_dawn_days: u32,
 }
 
 impl Default for RoundBalance {
@@ -213,6 +232,7 @@ impl Default for RoundBalance {
             first_trait_round: 3,
             two_trait_round: 9,
             reward_gold_per_round: 2,
+            second_dawn_days: 1,
         }
     }
 }
@@ -530,6 +550,7 @@ pub fn begin_spoils(
     board: Res<Board>,
     choice: Res<EnemyChoice>,
     decrees: Res<Decrees>,
+    cards: Res<PlayerCards>,
     loadout: Res<RunLoadout>,
     run_effects: Res<RunEffects>,
     fallen: Res<FallenTroops>,
@@ -557,7 +578,11 @@ pub fn begin_spoils(
     round_gold.market = market_income(&board, &balance.board);
     round_gold.reward = choice.gold_reward_for(round.round, reward_times(&loadout, &balance.omens));
     round_gold.pension = pension(*fallen, &decrees, &balance.pension);
+    let in_play = |seal| sealed_in_play(&board, &decrees, &cards.collection, seal);
+    round_gold.golden = in_play(Seal::Golden) * balance.cards.seals.golden_income;
     treasury.earn(round_gold.settled());
+    let fee = in_play(Seal::Leased) * balance.cards.seals.leased_fee;
+    round_gold.leased = treasury.pay_up_to(fee);
     round.spoils_left = rounds.spoils_secs;
     round.report_open = false;
 }
@@ -652,7 +677,7 @@ pub fn scale_wave_enemies(
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
-struct Battlefield<'w, 's> {
+pub struct Battlefield<'w, 's> {
     units: Query<
         'w,
         's,
@@ -697,7 +722,7 @@ impl Battlefield<'_, '_> {
     }
 }
 
-fn conclude_battle(
+pub fn conclude_battle(
     mut commands: Commands,
     balance: Res<Balance>,
     mut round: ResMut<RoundState>,

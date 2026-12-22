@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::influence::{UpgradeBoost, boosted_tower};
+use crate::board::stance::Stance;
 use crate::board::tower_doctrines::{HeatedAim, Salvo, StormEye};
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
@@ -29,6 +30,18 @@ pub struct TowerGun {
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Barrage;
+
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TwinShot;
+
+pub fn twin_targets<T: Copy>(targets: &[T], shots: usize) -> Vec<T> {
+    targets
+        .iter()
+        .chain(targets)
+        .copied()
+        .take(2 * shots)
+        .collect()
+}
 
 const MUZZLE_HEIGHT: f32 = 1.5 * TILE;
 
@@ -128,13 +141,21 @@ fn fire_towers(
         Option<&mut Salvo>,
         Option<&mut HeatedAim>,
         Has<StormEye>,
+        Option<&Stance>,
+        Has<TwinShot>,
     )>,
     spatial: Res<SpatialGrid>,
     units: Query<(Entity, &Team, &Transform, &Health, Option<&Role>), With<Unit>>,
 ) {
-    for (tower, team, gun, mut cooldown, boost, barrage, salvo, aim, storm) in &mut towers {
+    for (tower, team, gun, mut cooldown, boost, barrage, salvo, aim, storm, stance, twin) in
+        &mut towers
+    {
         let stats = boosted_tower(balance.tower_attack, boost);
-        if cooldown.0 > 0.0 || stats.damage <= 0.0 {
+        let strength = stance
+            .copied()
+            .unwrap_or_default()
+            .strength(&balance.embargoes);
+        if cooldown.0 > 0.0 || stats.damage * strength <= 0.0 {
             continue;
         }
         let center = gun.center;
@@ -154,8 +175,13 @@ fn fire_towers(
         if targets.is_empty() {
             continue;
         }
-        if !barrage {
-            targets.truncate(salvo.map_or(1, |mut salvo| salvo.next_targets()));
+        let shots = match barrage {
+            true => targets.len(),
+            false => salvo.map_or(1, |mut salvo| salvo.next_targets()),
+        };
+        match twin {
+            true => targets = twin_targets(&targets, shots),
+            false => targets.truncate(shots),
         }
         let aimed: Vec<Entity> = targets.iter().map(|(target, _)| *target).collect();
         let heat = aim.map_or_else(|| vec![1.0; aimed.len()], |mut aim| aim.aim(&aimed, storm));
@@ -167,7 +193,7 @@ fn fire_towers(
                 Projectile {
                     shooter: tower,
                     target,
-                    damage: stats.damage * heat,
+                    damage: stats.damage * heat * strength,
                     speed: balance.arrow_speed,
                     faction: Faction::Blue,
                     heading: (target_pos - muzzle).normalize_or(Vec2::X),
@@ -181,6 +207,14 @@ fn fire_towers(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_twin_tower_spreads_its_arrows_before_repeating_a_target() {
+        assert_eq!(twin_targets(&['a', 'b', 'c'], 1), ['a', 'b']);
+        assert_eq!(twin_targets(&['a'], 1), ['a', 'a']);
+        assert_eq!(twin_targets(&['a', 'b'], 3), ['a', 'b', 'a', 'b']);
+        assert_eq!(twin_targets(&['a', 'b'], 2), ['a', 'b', 'a', 'b']);
+    }
     use crate::core::sim::Sim;
     use crate::units::UnitKind;
 

@@ -177,10 +177,11 @@ mod tests {
                 &RunLoadout::default(),
                 0,
                 &sim.resource::<Balance>(),
+                None,
             )
             .into_iter()
-            .find(|(other, _)| *other == lot)
-            .map_or(0, |(_, squad)| squad.size)
+            .find(|fielded| fielded.lot == lot)
+            .map_or(0, |fielded| fielded.squad.size)
         };
         let plain = size(&sim, LOT);
         plan_day(&mut sim, 10);

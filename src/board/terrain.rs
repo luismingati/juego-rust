@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 
 use crate::board::influence::UpgradeBoost;
-use crate::board::{Board, ConstructionKind, Lot, STARTING_SIZE, expanded_size};
+use crate::board::{
+    Board, ConstructionKind, LOT_SIZE, Lot, STARTING_SIZE, expanded_size, lot_center,
+};
 use crate::core::rng::GameRng;
 use crate::core::text::percent;
 
@@ -84,13 +86,37 @@ pub fn roll_terrains(rng: &mut GameRng) -> Terrains {
 }
 
 pub fn next_terrains(board: &Board) -> Vec<(Lot, Terrain)> {
-    let Some(next) = board.next_size() else {
-        return Vec::new();
+    coming_terrains(board, 1)
+}
+
+pub fn coming_terrains(board: &Board, expansions: u32) -> Vec<(Lot, Terrain)> {
+    let grown = match board.can_expand() {
+        true => (0..expansions).fold(board.size(), |size, _| expanded_size(size).unwrap_or(size)),
+        false => board.size(),
     };
-    lots_added(board.size(), next)
+    lots_added(board.size(), grown)
         .into_iter()
         .filter_map(|lot| Some((lot, board.known_terrain(lot)?)))
         .collect()
+}
+
+pub fn seen_terrain(board: &Board, lot: Lot) -> Option<Terrain> {
+    board.terrain(lot).or_else(|| {
+        let mut arriving = next_terrains(board).into_iter();
+        arriving
+            .find(|(other, _)| *other == lot)
+            .map(|(_, terrain)| terrain)
+    })
+}
+
+pub fn arriving_lot_at(board: &Board, world: Vec2) -> Option<Lot> {
+    next_terrains(board)
+        .into_iter()
+        .map(|(lot, _)| lot)
+        .find(|lot| {
+            let center = lot_center(board.size(), *lot);
+            Rect::from_center_size(center, Vec2::splat(LOT_SIZE)).contains(world)
+        })
 }
 
 pub fn serves(terrain: Terrain, kind: ConstructionKind) -> bool {
@@ -533,5 +559,27 @@ mod tests {
             sim.step();
             assert_eq!(sim.count::<UpgradeBoost>(), 0);
         }
+    }
+
+    #[test]
+    fn an_arriving_terrain_can_be_inspected_but_takes_no_card() {
+        use crate::board::lot_at;
+        use crate::cards::{CardId, Refusal, lot_refusal};
+        let mut board = Board::starting();
+        let (seen, hidden) = (Lot::new(3, 1), Lot::new(0, 3));
+        board.set_terrains(Terrains::from([
+            (seen, Terrain::Grove),
+            (hidden, Terrain::Pasture),
+        ]));
+        let at = |lot| lot_center(board.size(), lot);
+        assert_eq!(arriving_lot_at(&board, at(seen)), Some(seen));
+        assert_eq!(arriving_lot_at(&board, at(hidden)), None);
+        assert_eq!(seen_terrain(&board, seen), Some(Terrain::Grove));
+        assert_eq!(seen_terrain(&board, hidden), None);
+        assert_eq!(lot_at(board.size(), at(seen)), None);
+        assert_eq!(
+            lot_refusal(CardId::Archery, Some(seen), &board),
+            Some(Refusal::OutsideBoard)
+        );
     }
 }

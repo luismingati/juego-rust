@@ -301,10 +301,11 @@ mod tests {
                 &sim.resource::<RunLoadout>(),
                 0,
                 &sim.resource::<Balance>(),
+                None,
             )
             .into_iter()
-            .find(|(other, _)| *other == lot)
-            .map(|(_, squad)| squad.size)
+            .find(|fielded| fielded.lot == lot)
+            .map(|fielded| fielded.squad.size)
         };
         let (troops, points) = (size(&sim, center).expect("quartel"), wave_points(&sim));
         strike_deal(&mut sim, Pact::SwornTroops, vec![Target::Squad(center)]);
@@ -360,10 +361,10 @@ mod tests {
         strike_deal(&mut sim, Pact::Convalescence, Vec::new());
         let healed = castle_health(&mut sim);
         assert_eq!(healed.current, healed.max);
-        assert!(sim.resource::<TroopHealing>().from_monks().halted);
-        assert!(!sim.resource::<TroopHealing>().halted);
+        assert!(sim.resource::<TroopHealing>().from_monks().is_halted());
+        assert!(!sim.resource::<TroopHealing>().is_halted());
         plan_day(&mut sim, 6);
-        assert!(!sim.resource::<TroopHealing>().from_monks().halted);
+        assert!(!sim.resource::<TroopHealing>().from_monks().is_halted());
     }
 
     #[test]
@@ -483,8 +484,9 @@ mod tests {
                 &RunLoadout::default(),
                 0,
                 &Balance::default(),
+                None,
             )[0]
-            .1
+            .squad
             .size
         };
         let doubled = size(&board);

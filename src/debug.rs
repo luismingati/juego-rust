@@ -24,6 +24,7 @@ use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
 use crate::rounds::bosses::Boss;
 use crate::rounds::calendar::{BossHistory, calendar};
+use crate::rounds::embargo::{Embargo, Embargoes};
 use crate::rounds::reinforcements::Summoner;
 use crate::rounds::run_stats::{RunStats, TopDamage};
 use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits};
@@ -60,6 +61,7 @@ impl Plugin for DebugPlugin {
             Ok("trial-weight") => Some(Demo::Battle),
             Ok("mastery-unlock") => Some(Demo::End(VICTORY_DEMO)),
             Ok("battle") => Some(Demo::Battle),
+            Ok("turncoats") => Some(Demo::Turncoats),
             Ok("charge") => Some(Demo::Charge),
             Ok("omen-hud") => Some(Demo::OmenHud),
             Ok("shield") => Some(Demo::Shield),
@@ -81,6 +83,8 @@ impl Plugin for DebugPlugin {
             Ok("rematch") => Some(Demo::Rematch),
             Ok("crowded-rematch") => Some(Demo::CrowdedRematch),
             Ok("crowded-notice") => Some(Demo::CrowdedNotice),
+            Ok("embargo") => Some(Demo::Embargo),
+            Ok("embargo-notice") => Some(Demo::EmbargoNotice),
             Ok("reign-pause") => Some(Demo::ReignPause),
             Ok("horde") => Some(Demo::Horde),
             Ok("empowered") => Some(Demo::Empowered),
@@ -111,6 +115,8 @@ impl Plugin for DebugPlugin {
                 Some(
                     Demo::Battle
                     | Demo::OmenHud
+                    | Demo::Turncoats
+                    | Demo::Embargo
                     | Demo::Charge
                     | Demo::Shield
                     | Demo::Exhaustion
@@ -171,12 +177,15 @@ enum Demo {
     Tower,
     Wave,
     Battle,
+    Turncoats,
     End(EndDemo),
     Boss(Boss),
     BossNotice,
     Rematch,
     CrowdedRematch,
     CrowdedNotice,
+    EmbargoNotice,
+    Embargo,
     Pause,
     ReignPause,
     Chain,
@@ -345,6 +354,7 @@ const BATTLE_DEMO_BOARD: [(Lot, ConstructionKind, u8); 6] = [
     (Lot::new(2, 0), ConstructionKind::Tower, 1),
     (Lot::new(1, 0), ConstructionKind::Barracks, 1),
 ];
+const TURNCOATS_DEMO_DECREES: [Decree; 5] = [Decree::Turncoat; 5];
 const SHIELD_DEMO_BOARD: [(Lot, ConstructionKind, u8); 5] = [
     (Lot::new(1, 1), ConstructionKind::Barracks, 2),
     (Lot::new(1, 2), ConstructionKind::Lancery, 2),
@@ -542,7 +552,7 @@ fn time_battle_capture(
     mut battle_began: Local<Option<f32>>,
 ) {
     let wait = match plan.demo {
-        Some(Demo::Battle | Demo::OmenHud) => BATTLE_CAPTURE_SECS,
+        Some(Demo::Battle | Demo::OmenHud | Demo::Turncoats | Demo::Embargo) => BATTLE_CAPTURE_SECS,
         Some(Demo::Charge) => CHARGE_CAPTURE_SECS,
         Some(Demo::Shield) => SHIELD_CAPTURE_SECS,
         Some(Demo::Horde) => horde::HORDE_CAPTURE_SECS,
@@ -572,7 +582,15 @@ fn run_battle_demo(
 ) {
     let battle = matches!(
         plan.demo,
-        Some(Demo::Battle | Demo::OmenHud | Demo::Charge | Demo::Shield | Demo::Exhaustion)
+        Some(
+            Demo::Battle
+                | Demo::OmenHud
+                | Demo::Turncoats
+                | Demo::Embargo
+                | Demo::Charge
+                | Demo::Shield
+                | Demo::Exhaustion
+        )
     );
     if !battle || plan.frame != COMBAT_DEMO_FRAME {
         return;
@@ -585,6 +603,13 @@ fn run_battle_demo(
         for wave_trait in OMEN_HUD_TRAITS {
             permanent.add(wave_trait);
         }
+    }
+    if plan.demo == Some(Demo::Turncoats) {
+        *decrees = Decrees::with(&TURNCOATS_DEMO_DECREES);
+    }
+    if plan.demo == Some(Demo::Embargo) {
+        let closed = Embargoes::announced(Embargo::ClosedFlank, BATTLE_DEMO_ROUND);
+        commands.insert_resource(closed);
     }
     if plan.demo == Some(Demo::Shield) {
         for (lot, kind, level) in SHIELD_DEMO_BOARD {

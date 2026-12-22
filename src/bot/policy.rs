@@ -2,6 +2,7 @@ use crate::board::doctrines::Doctrine;
 use crate::board::influence::{
     AreaShape, UpgradeKind, area_lots, placed_upgrades_affecting, played_upgrade,
 };
+use crate::board::plans::{PlanKind, widest_plan};
 use crate::board::raising::{raise_refusal, validate_raise};
 use crate::board::refinements::{house_shape, houses_affecting};
 use crate::board::sheet::benefits_from;
@@ -12,7 +13,8 @@ use crate::cards::decrees::Decree;
 use crate::cards::reserve::CardSource;
 use crate::cards::seals::{Card, Landing};
 use crate::cards::{
-    CardId, CardKind, Construct, Refusal, card_def, card_price, validate_play, validate_replacement,
+    CardId, CardKind, Construct, Refusal, card_def, card_price, landing, validate_play,
+    validate_replacement,
 };
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
@@ -54,6 +56,10 @@ pub enum Move {
     CopyDecree {
         source: CardSource,
         decree: Decree,
+    },
+    RaisePlan {
+        source: CardSource,
+        plan: PlanKind,
     },
     Stash {
         slot: usize,
@@ -163,9 +169,12 @@ fn source_moves(
     budget: u32,
     cards: &CardBalance,
 ) -> Vec<Move> {
-    let Some(card) = source_card(source, view) else {
+    let Some(card) = source_card(source, view).filter(|_| !view.gates_closed()) else {
         return Vec::new();
     };
+    if card.id == CardId::Pyre {
+        return Vec::new();
+    }
     let kingdom = view.kingdom();
     let fits = |lot| validate_play(card, lot, budget, &kingdom, cards);
     if card_def(card.id).needs_lot() {
@@ -189,8 +198,12 @@ fn source_moves(
             .collect(),
         Err(Refusal::NeedsDecree) => view
             .decrees
-            .active()
+            .copyable()
             .map(|(decree, _)| Move::CopyDecree { source, decree })
+            .collect(),
+        Err(Refusal::NeedsPlan) => widest_plan(&view.board)
+            .map(|plan| Move::RaisePlan { source, plan })
+            .into_iter()
             .collect(),
         Err(_) => Vec::new(),
     }
@@ -213,22 +226,31 @@ fn greedy_move(view: &PlanningView, budget: u32, balance: &Balance) -> Move {
 }
 
 fn card_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Option<Move> {
-    let mut best: Option<((bool, u32), Vec<Move>)> = None;
+    let mut best: Option<((bool, u32), Move)> = None;
     for source in sources(view) {
         let Some(card) = source_card(source, view) else {
             continue;
         };
         let moves = source_moves(view, source, budget, cards);
-        let rank = (
-            trains_troops(card.id),
-            card_price(card, Landing::Fresh, cards),
-        );
-        let better = best.as_ref().is_none_or(|(top, _)| rank > *top);
-        if !moves.is_empty() && better {
-            best = Some((rank, moves));
+        if moves.is_empty() {
+            continue;
+        }
+        let step = best_placed(view, &moves);
+        let rank = (trains_troops(card.id), move_price(view, card, step, cards));
+        if best.is_none_or(|(top, _)| rank > top) {
+            best = Some((rank, step));
         }
     }
-    best.map(|(_, moves)| best_placed(view, &moves))
+    best.map(|(_, step)| step)
+}
+
+fn move_price(view: &PlanningView, card: Card, step: Move, cards: &CardBalance) -> u32 {
+    let lot = match step {
+        Move::Play { lot, .. } => lot,
+        _ => None,
+    };
+    let landing = landing(card.id, lot, &view.board, &view.powers);
+    card_price(card, landing, cards)
 }
 
 fn raise_move(view: &PlanningView, budget: u32) -> Option<Move> {
@@ -282,7 +304,7 @@ fn cheapest_second_grade(view: &PlanningView, budget: u32, balance: &Balance) ->
 
 fn reroll_move(view: &PlanningView, budget: u32) -> Option<Move> {
     let price = view.reroll_price?;
-    (budget >= price).then_some(Move::Reroll)
+    (!view.gates_closed() && budget >= price).then_some(Move::Reroll)
 }
 
 fn trains_troops(card: CardId) -> bool {
@@ -303,6 +325,7 @@ fn stash_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Option<M
     for slot in 0..view.hand.len() {
         let Some(price) = view
             .card(slot)
+            .filter(|card| card.id != CardId::Pyre)
             .map(|card| card_price(card, Landing::Fresh, cards))
         else {
             continue;
@@ -385,11 +408,14 @@ fn construction_reach(kind: ConstructionKind, lot: Lot, board: &Board) -> usize 
 mod tests {
     use super::*;
     use crate::board::levels::Specialization;
+    use crate::board::plans::tests::sketch;
     use crate::board::raising::RaiseBalance;
     use crate::board::{Board, Construction, ConstructionKind};
     use crate::buildings::works::Works;
     use crate::cards::decrees::Decrees;
+    use crate::cards::seals::Seal;
     use crate::cards::{CardCollection, CardId, card_price};
+    use crate::rounds::embargo::Embargo;
     use crate::units::combat::Health;
 
     fn cards() -> CardBalance {
@@ -411,7 +437,9 @@ mod tests {
             wave: None,
             interest_goal: 50,
             works: Works::default(),
+            embargo: None,
             reigning: false,
+            dawn: Default::default(),
         }
     }
 
@@ -550,6 +578,35 @@ mod tests {
             played(Policy::Greedy, &view(monastery - 1, &hand)),
             Some(CardId::Barracks)
         );
+    }
+
+    #[test]
+    fn a_seal_discount_only_counts_where_the_seal_passes() {
+        let prices = cards();
+        let ephemeral = Card::sealed(CardId::Tower, Seal::Ephemeral);
+        let discounted = card_price(ephemeral, Landing::Fresh, &prices);
+        assert!(discounted < card_price(CardId::Tower, Landing::Fresh, &prices));
+        let mut state = view(discounted, &[CardId::Tower]);
+        let ranked = Lot::new(0, 0);
+        state.board = Board::starting();
+        state
+            .board
+            .place(ranked, Construction::new(ConstructionKind::Tower));
+        state.hand = vec![Some(ephemeral)];
+        let moves = slot_moves(&state, 0, state.gold, &prices);
+        assert!(!moves.is_empty());
+        assert!(moves.iter().all(|step| !matches!(
+            step,
+            Move::Play { lot: Some(lot), .. } if *lot == ranked
+        )));
+    }
+
+    #[test]
+    fn the_bot_neither_plays_nor_stashes_the_pyre() {
+        let state = view(1_000, &[CardId::Pyre]);
+        assert!(slot_moves(&state, 0, state.gold, &cards()).is_empty());
+        let poor = view(0, &[CardId::Pyre]);
+        assert_eq!(stash_move(&poor, 0, &cards()), None);
     }
 
     #[test]
@@ -888,6 +945,26 @@ mod tests {
     }
 
     #[test]
+    fn with_the_gates_closed_nobody_plays_or_rerolls_and_the_gold_buys_levels() {
+        let mut state = developed(10_000);
+        state.hand = vec![Some(CardId::Tower.into())];
+        state.reserve = vec![Some(CardId::Forge.into())];
+        state.embargo = Some(Embargo::ClosedGates);
+        assert_eq!(
+            decide(Policy::Greedy, &state),
+            Move::Raise { lot: STRONGER }
+        );
+        assert!(
+            valid_moves(&state, &Balance::default())
+                .iter()
+                .all(|action| matches!(action, Move::Raise { .. } | Move::Buy(_)))
+        );
+        state.gold = 0;
+        state.reroll_price = 0;
+        assert_eq!(decide(Policy::Greedy, &state), Move::Battle);
+    }
+
+    #[test]
     fn without_a_card_greedy_raises_walls_keeps_completes_works_and_rerolls_in_that_order() {
         assert_eq!(
             decide(Policy::Greedy, &developed(135)),
@@ -973,6 +1050,29 @@ mod tests {
         assert_eq!(copies(&state), [Decree::Fury, Decree::Usury]);
         state.gold = 59;
         assert_eq!(copies(&state), []);
+    }
+
+    #[test]
+    fn the_royal_design_raises_the_widest_plan_in_every_policy() {
+        let mut state = view(35, &[CardId::RoyalDesign]);
+        let raises = |state: &PlanningView| {
+            valid_moves(state, &Balance::default())
+                .into_iter()
+                .filter(|step| matches!(step, Move::RaisePlan { .. }))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(raises(&state), []);
+        state.board = sketch(&["la.", "mt.", "qqq"]);
+        let widest = Move::RaisePlan {
+            source: CardSource::Hand(0),
+            plan: PlanKind::Square,
+        };
+        assert_eq!(raises(&state), [widest]);
+        assert_eq!(decide(Policy::Greedy, &state), widest);
+        state.gold += state.interest_goal;
+        assert_eq!(decide(Policy::Saver, &state), widest);
+        state.gold = 34;
+        assert_eq!(raises(&state), []);
     }
 
     #[test]
