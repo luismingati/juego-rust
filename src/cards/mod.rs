@@ -997,7 +997,7 @@ mod tests {
         };
         assert_eq!(count(CardType::Construction), 8);
         assert_eq!(count(CardType::Power), 5);
-        assert_eq!(count(CardType::Boon), 4);
+        assert_eq!(count(CardType::Boon), 5);
         assert_eq!(count(CardType::Upgrade), 14);
         assert_eq!(count(CardType::Decree), 19);
         let legendaries = catalog()
