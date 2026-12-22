@@ -164,6 +164,7 @@ impl Plugin for RoundsViewPlugin {
             ark_view::ArkViewPlugin,
             audience::view::AudienceViewPlugin,
             audience::pact_list::PactListPlugin,
+            audience::marks::SeerMarksViewPlugin,
             audience::demo::AudienceDemoPlugin,
         ));
     }
@@ -211,6 +212,7 @@ pub struct RoundBalance {
     pub reward_repair_fraction: f32,
     pub first_trait_round: u32,
     pub two_trait_round: u32,
+    pub war_traits: usize,
     pub reward_gold_per_round: u32,
 }
 
@@ -228,6 +230,7 @@ impl Default for RoundBalance {
             reward_repair_fraction: 0.4,
             first_trait_round: 3,
             two_trait_round: 9,
+            war_traits: 1,
             reward_gold_per_round: 2,
         }
     }
