@@ -43,6 +43,7 @@ pub mod permanent_traits_view;
 pub mod reign;
 pub mod reinforcements;
 pub mod restart;
+pub mod run_effects;
 pub mod run_stats;
 pub mod speed;
 pub mod trait_choice;
@@ -112,6 +113,7 @@ impl Plugin for RoundsPlugin {
                     .run_if(in_state(PauseState::Paused)),
             );
         app.add_plugins((
+            run_effects::RunEffectsPlugin,
             run_stats::RunStatsPlugin,
             bosses::BossesPlugin,
             reinforcements::ReinforcementsPlugin,
