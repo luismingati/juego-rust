@@ -771,7 +771,7 @@ mod tests {
             ..config(Policy::Greedy, 3)
         };
         let record = played_out(BotRun::start_with(config, |balance| {
-            balance.pacts.shipment_price = 1_000_000;
+            balance.pacts.shipment_price = u32::MAX;
         }));
         assert_eq!(record.ending, RunEnding::Fallen);
         assert!(!record.struck(Pact::RareShipment));

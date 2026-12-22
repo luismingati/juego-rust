@@ -83,8 +83,8 @@ mod tests {
         sim
     }
 
-    fn shown_in_a_hundred_hands(sim: &mut Sim, card: CardId) -> bool {
-        (0..100).any(|_| {
+    fn shown_in_many_hands(sim: &mut Sim, card: CardId) -> bool {
+        (0..400).any(|_| {
             sim.world_mut().run_system_cached(deal_new_hand).unwrap();
             sim.resource::<Hand>().cards().any(|held| held.id == card)
         })
@@ -111,10 +111,10 @@ mod tests {
     fn the_exclusive_card_needs_its_house_and_three_victories() {
         for lineage in Lineage::ALL {
             let card = lineage.exclusive_card();
-            assert!(shown_in_a_hundred_hands(&mut reigning(lineage, 3), card));
-            assert!(!shown_in_a_hundred_hands(&mut reigning(lineage, 2), card));
+            assert!(shown_in_many_hands(&mut reigning(lineage, 3), card));
+            assert!(!shown_in_many_hands(&mut reigning(lineage, 2), card));
             let other = Lineage::ALL.into_iter().find(|l| *l != lineage).unwrap();
-            assert!(!shown_in_a_hundred_hands(&mut reigning(other, 3), card));
+            assert!(!shown_in_many_hands(&mut reigning(other, 3), card));
         }
     }
 
@@ -140,7 +140,7 @@ mod tests {
         profile.house_wins.add(Lineage::Bow);
         sim.step();
         assert!(!sim.resource::<RunLoadout>().exclusive_card);
-        assert!(!shown_in_a_hundred_hands(&mut sim, CardId::EagleEye));
+        assert!(!shown_in_many_hands(&mut sim, CardId::EagleEye));
     }
 
     fn living_troop(kind: ConstructionKind, copies: usize) -> f32 {
