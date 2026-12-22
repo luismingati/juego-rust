@@ -109,12 +109,16 @@ fn can_raise(view: &PlanningView, lot: Lot, budget: u32, balance: &Balance) -> b
     validate_raise(&view.board, lot, budget, &balance.constructions.raising).is_ok()
 }
 
-fn can_buy(view: &PlanningView, work: Work, budget: u32, balance: &Balance) -> bool {
+fn price_of(view: &PlanningView, work: Work, budget: u32, balance: &Balance) -> Option<u32> {
     let day = WorkDay {
         round: view.round,
         reigning: view.reigning,
     };
-    validate_work(work, &view.works, day, budget, &balance.works).is_ok()
+    validate_work(work, &view.works, day, budget, &balance.works).ok()
+}
+
+fn can_buy(view: &PlanningView, work: Work, budget: u32, balance: &Balance) -> bool {
+    price_of(view, work, budget, balance).is_some()
 }
 
 fn source_card(source: CardSource, view: &PlanningView) -> Option<CardId> {
@@ -241,7 +245,17 @@ fn work_move(view: &PlanningView, budget: u32, balance: &Balance) -> Option<Move
         .into_iter()
         .filter(|work| *work != Work::Walls || walls_wanted)
         .find(|work| can_buy(view, *work, budget, balance))
+        .or_else(|| cheapest_second_grade(view, budget, balance))
         .map(Move::Buy)
+}
+
+fn cheapest_second_grade(view: &PlanningView, budget: u32, balance: &Balance) -> Option<Work> {
+    Work::ALL
+        .into_iter()
+        .filter(|work| work.opened_by().is_some())
+        .filter_map(|work| Some((price_of(view, work, budget, balance)?, work)))
+        .min_by_key(|(price, _)| *price)
+        .map(|(_, work)| work)
 }
 
 fn reroll_move(view: &PlanningView, budget: u32) -> Option<Move> {
@@ -852,6 +866,31 @@ mod tests {
         assert!(bought(&state).is_empty());
         state.reigning = true;
         assert_eq!(bought(&state), [Work::Battlements]);
+    }
+
+    #[test]
+    fn a_rich_reign_buys_the_cheapest_second_grade_work_after_the_first_ones() {
+        let mut state = view(2_000, &[]);
+        state.reigning = true;
+        state.round = 20;
+        let opened = [
+            (Work::Walls, 1),
+            (Work::Keep, 30),
+            (Work::SecondReserve, 1),
+            (Work::WiderCourt, 1),
+        ];
+        let after = |bought: &[(Work, u32)]| Works::owning(&[&opened[..], bought].concat());
+        state.works = after(&[]);
+        assert_eq!(
+            decide(Policy::Greedy, &state),
+            Move::Buy(Work::Battlements)
+        );
+        state.works = after(&[(Work::Battlements, 1)]);
+        assert_eq!(decide(Policy::Greedy, &state), Move::Buy(Work::Armory));
+        state.works = after(&[(Work::Battlements, 2), (Work::Armory, 2)]);
+        assert_eq!(decide(Policy::Greedy, &state), Move::Buy(Work::Chancery));
+        state.reigning = false;
+        assert_eq!(decide(Policy::Greedy, &state), Move::Reroll);
     }
 
     #[test]
