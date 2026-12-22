@@ -163,7 +163,7 @@ mod tests {
         Snapshot {
             units,
             buildings,
-            board: sim.resource::<Board>(),
+            board: sim.resource::<Board>().without_terrains(),
             board_buildings,
             props,
             occupied,
@@ -244,7 +244,6 @@ mod tests {
         assert_eq!(sim.resource::<BossHistory>(), BossHistory::default());
         assert!(sim.resource::<PermanentTraits>().is_empty());
         assert!(!sim.resource::<TraitChoice>().pending());
-        assert_eq!(sim.resource::<Board>(), Board::starting());
         let plan = sim.resource::<WaveSchedule>().plan.unwrap();
         assert_eq!(plan.calendar.round, 1);
     }

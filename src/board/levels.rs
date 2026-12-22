@@ -193,6 +193,28 @@ pub fn rank_healing(rank: Option<&TroopRank>) -> f32 {
     rank.map_or(1.0, |rank| rank.healing)
 }
 
+pub fn raised_to_fight(construction: Construction, extra: u32) -> u8 {
+    let cap = match construction.kind {
+        ConstructionKind::House => MAX_CARD_LEVEL.max(construction.level),
+        _ => u8::MAX,
+    };
+    u32::from(construction.level)
+        .saturating_add(extra)
+        .min(u32::from(cap)) as u8
+}
+
+fn extra_fighting_levels(_board: &Board, _lot: Lot) -> u32 {
+    0
+}
+
+pub fn fighting_level(board: &Board, lot: Lot) -> Option<u8> {
+    let construction = board.construction(lot)?;
+    Some(raised_to_fight(
+        construction,
+        extra_fighting_levels(board, lot),
+    ))
+}
+
 fn by_level(values: &[f32; MAX_CARD_LEVEL as usize], level: u8) -> f32 {
     values[(level.clamp(1, MAX_CARD_LEVEL) - 1) as usize]
 }
@@ -401,6 +423,23 @@ mod tests {
         assert_eq!(troop_rank(3, &b).healing, 1.0);
         assert!(close(troop_rank(5, &b).damage, 2.03125));
         assert!(close(tower_damage_factor(4, &b), 2.25));
+    }
+
+    #[test]
+    fn extra_levels_only_raise_the_fight_and_the_house_stops_at_three() {
+        let fight = |kind, level, extra| {
+            raised_to_fight(Construction::at_level(kind, level), extra)
+        };
+        let archery = ConstructionKind::Archery;
+        assert_eq!(fight(archery, 1, 0), 1);
+        assert_eq!(fight(archery, 1, 2), 3);
+        assert_eq!(fight(archery, 3, 2), 5);
+        assert_eq!(fight(archery, 7, 3), 10);
+        assert_eq!(fight(archery, u8::MAX, 2), u8::MAX);
+        let house = ConstructionKind::House;
+        assert_eq!(fight(house, 1, 1), 2);
+        assert_eq!(fight(house, 2, 2), MAX_CARD_LEVEL);
+        assert_eq!(fight(house, 3, 5), MAX_CARD_LEVEL);
     }
 
     #[test]

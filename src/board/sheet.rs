@@ -5,12 +5,13 @@ use crate::board::influence::{
     AreaShape, UpgradeBalance, UpgradeKind, arena_damage, effective_upgrade, kill_count,
     upgrade_boost, upgrade_sources,
 };
-use crate::board::levels::Specialization;
+use crate::board::levels::{Specialization, fighting_level};
 use crate::board::refinements::{
     Refinement, RefinementBalance, amplified_construction_boost, house_area, houses_affecting,
 };
 use crate::board::squads::fielded_squads;
-use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
+use crate::board::terrain::{Terrain, TerrainBalance, terrain_text};
+use crate::board::{Board, BoardBalance, ConstructionKind, Lot, PlacedUpgrade};
 use crate::cards::decrees::{
     Decree, DecreeBalance, Decrees, aegis_cap, blood_pact_factor, explosion_damage,
     great_work_factor, martyr_heal, retribution_damage,
@@ -28,26 +29,34 @@ use crate::units::kills::{KillBalance, bloodthirst_cadence};
 pub enum LotSheet {
     Upgrade(UpgradeSheet),
     Building(BuildingSheet),
+    Terrain(TerrainSheet),
 }
 
 impl LotSheet {
     pub fn lines(&self) -> Vec<String> {
         match self {
-            Self::Upgrade(sheet) => vec![sheet.title(), sheet.reach()],
+            Self::Upgrade(sheet) => std::iter::once(sheet.title())
+                .chain(sheet.ground.as_ref().map(TerrainSheet::line))
+                .chain(std::iter::once(sheet.reach()))
+                .collect(),
+            Self::Terrain(sheet) => vec![sheet.terrain.name().to_string(), sheet.effect.clone()],
             Self::Building(sheet) => {
                 let effects = sheet.effect_lines();
                 let effects = match effects.is_empty() {
                     true => vec!["sem efeitos recebidos".to_string()],
                     false => effects,
                 };
-                std::iter::once(sheet.title()).chain(effects).collect()
+                std::iter::once(sheet.title())
+                    .chain(sheet.ground.as_ref().map(TerrainSheet::line))
+                    .chain(effects)
+                    .collect()
             }
         }
     }
 
     pub fn layers(&self) -> Vec<SheetLayer> {
         let effects = match self {
-            Self::Upgrade(_) => vec![SheetLayer::Sum],
+            Self::Upgrade(_) | Self::Terrain(_) => vec![SheetLayer::Sum],
             Self::Building(sheet) if sheet.effects.is_empty() => vec![SheetLayer::Sum],
             Self::Building(sheet) => sheet
                 .effects
@@ -55,13 +64,25 @@ impl LotSheet {
                 .map(|effect| effect.attribute.layer())
                 .collect(),
         };
-        std::iter::once(SheetLayer::Title).chain(effects).collect()
+        std::iter::once(SheetLayer::Title)
+            .chain(self.ground().map(|_| SheetLayer::Sum))
+            .chain(effects)
+            .collect()
+    }
+
+    fn ground(&self) -> Option<&TerrainSheet> {
+        match self {
+            Self::Upgrade(sheet) => sheet.ground.as_ref(),
+            Self::Building(sheet) => sheet.ground.as_ref(),
+            Self::Terrain(_) => None,
+        }
     }
 
     pub fn area(&self) -> &[Lot] {
         match self {
             Self::Upgrade(sheet) => &sheet.area,
             Self::Building(sheet) => &sheet.area,
+            Self::Terrain(_) => &[],
         }
     }
 
@@ -69,6 +90,7 @@ impl LotSheet {
         match self {
             Self::Upgrade(sheet) => &sheet.affected,
             Self::Building(sheet) => &sheet.sources,
+            Self::Terrain(_) => &[],
         }
     }
 }
@@ -107,12 +129,33 @@ pub fn battle_lot_sheet(
     gold: u32,
     tally: BattleTally,
 ) -> Option<LotSheet> {
-    upgrade_sheet(board, lot, &balance.board.upgrades)
+    upgrade_sheet(board, lot, &balance.board)
         .map(LotSheet::Upgrade)
         .or_else(|| {
             battle_building_sheet(board, decrees, lot, balance, loadout, gold, tally)
                 .map(LotSheet::Building)
         })
+        .or_else(|| terrain_sheet(board, lot, &balance.board.terrains).map(LotSheet::Terrain))
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TerrainSheet {
+    pub terrain: Terrain,
+    pub effect: String,
+}
+
+impl TerrainSheet {
+    fn line(&self) -> String {
+        format!("{} · {}", self.terrain.name(), self.effect)
+    }
+}
+
+pub fn terrain_sheet(board: &Board, lot: Lot, balance: &TerrainBalance) -> Option<TerrainSheet> {
+    let terrain = board.terrain(lot)?;
+    Some(TerrainSheet {
+        terrain,
+        effect: terrain_text(terrain, balance),
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -312,6 +355,7 @@ pub struct BuildingSheet {
     pub effects: Vec<ReceivedEffect>,
     pub sources: Vec<Lot>,
     pub area: Vec<Lot>,
+    pub ground: Option<TerrainSheet>,
 }
 
 impl BuildingSheet {
@@ -399,6 +443,12 @@ fn add_housing(list: &mut EffectList, board: &Board, lot: Lot) {
                 Some(origin),
             );
         }
+    }
+}
+
+fn add_pasture(list: &mut EffectList, board: &Board, lot: Lot) {
+    if board.terrain(lot) == Some(Terrain::Pasture) {
+        list.add(SheetAttribute::Troops, Terrain::Pasture.name(), None);
     }
 }
 
@@ -570,7 +620,7 @@ fn extra_troops(
 ) -> u32 {
     let base = board
         .construction(lot)
-        .and_then(|construction| Some((construction.kind.troop()?, construction.level)))
+        .and_then(|construction| Some((construction.kind.troop()?, fighting_level(board, lot)?)))
         .map_or(0, |(troop, level)| balance.board.squad_size(troop, level));
     fielded_squads(board, decrees, loadout, gold, balance)
         .into_iter()
@@ -712,6 +762,7 @@ pub fn battle_building_sheet(
     if let Some(troop) = construction.kind.troop() {
         let vaults = upgrade_boost(board, lot, &balance.board.upgrades).vaults;
         add_housing(&mut list, board, lot);
+        add_pasture(&mut list, board, lot);
         add_decrees(&mut list, decrees, troop);
         add_hoard(&mut list, decrees, vaults, gold, balance);
         add_relics(&mut list, loadout, balance);
@@ -736,6 +787,7 @@ pub fn battle_building_sheet(
         sources: origin_lots(&effects),
         effects,
         area: house_area(board, lot),
+        ground: terrain_sheet(board, lot, &balance.board.terrains),
     })
 }
 
@@ -746,6 +798,7 @@ pub struct UpgradeSheet {
     pub effect: String,
     pub area: Vec<Lot>,
     pub affected: Vec<Lot>,
+    pub ground: Option<TerrainSheet>,
 }
 
 pub const IDLE_MIRROR: &str = "sem Melhoria à esquerda para copiar";
@@ -870,7 +923,7 @@ pub fn benefits_from(construction: ConstructionKind, upgrade: UpgradeKind) -> bo
     }
 }
 
-pub fn upgrade_sheet(board: &Board, lot: Lot, balance: &UpgradeBalance) -> Option<UpgradeSheet> {
+pub fn upgrade_sheet(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<UpgradeSheet> {
     let kind = board.upgrade(lot)?;
     let effective = effective_upgrade(board, lot);
     let area = effective.map_or_else(Vec::new, |placed| placed.kind.area(lot, board.size()));
@@ -888,10 +941,11 @@ pub fn upgrade_sheet(board: &Board, lot: Lot, balance: &UpgradeBalance) -> Optio
         effective,
         effect: effective.map_or_else(
             || IDLE_MIRROR.to_string(),
-            |placed| placed_upgrade_effect(placed, balance),
+            |placed| placed_upgrade_effect(placed, &balance.upgrades),
         ),
         area,
         affected,
+        ground: terrain_sheet(board, lot, &balance.terrains),
     })
 }
 
@@ -1028,7 +1082,7 @@ mod tests {
         board.feed_upgrade(arena, 237);
         let balance = Balance::default();
         let effect =
-            upgrade_sheet(&board, arena, &balance.board.upgrades).map(|sheet| sheet.effect);
+            upgrade_sheet(&board, arena, &balance.board).map(|sheet| sheet.effect);
         assert_eq!(
             effect.as_deref(),
             Some("+23% de dano, 237 abates acumulados")
@@ -1897,7 +1951,7 @@ mod tests {
         let sheet = upgrade_sheet(
             &board_with_forge(),
             Lot::new(1, 1),
-            &UpgradeBalance::default(),
+            &BoardBalance::default(),
         )
         .expect("forge sheet");
         assert_eq!(sheet.kind, UpgradeKind::Forge);
@@ -2124,7 +2178,7 @@ mod tests {
         let sheet = upgrade_sheet(
             &board_with_forge(),
             Lot::new(1, 1),
-            &UpgradeBalance::default(),
+            &BoardBalance::default(),
         )
         .expect("forge sheet");
         assert_eq!(sheet.title(), "Forja · Cruz · +25% de dano");
@@ -2134,7 +2188,7 @@ mod tests {
     #[test]
     fn only_upgrade_lots_have_an_upgrade_sheet() {
         let board = board_with_forge();
-        let balance = UpgradeBalance::default();
+        let balance = BoardBalance::default();
         assert_eq!(upgrade_sheet(&board, Lot::new(0, 1), &balance), None);
         assert_eq!(upgrade_sheet(&board, Lot::new(2, 2), &balance), None);
     }
@@ -2145,7 +2199,7 @@ mod tests {
         board.place_upgrade(Lot::new(1, 1), UpgradeKind::Banner);
         board.place(Lot::new(0, 1), Construction::new(ConstructionKind::Tower));
         board.place(Lot::new(2, 1), Construction::new(ConstructionKind::Market));
-        let sheet = upgrade_sheet(&board, Lot::new(1, 1), &UpgradeBalance::default())
+        let sheet = upgrade_sheet(&board, Lot::new(1, 1), &BoardBalance::default())
             .expect("banner sheet");
         assert!(sheet.affected.is_empty());
         assert_eq!(sheet.reach(), "sem construções afetadas");
@@ -2154,7 +2208,7 @@ mod tests {
             Lot::new(1, 2),
             Construction::new(ConstructionKind::Monastery),
         );
-        let lighthouse = upgrade_sheet(&board, Lot::new(1, 0), &UpgradeBalance::default())
+        let lighthouse = upgrade_sheet(&board, Lot::new(1, 0), &BoardBalance::default())
             .expect("lighthouse sheet");
         assert_eq!(lighthouse.affected, vec![Lot::new(1, 2)]);
         assert_eq!(lighthouse.reach(), "afetando 1 construção");

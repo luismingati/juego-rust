@@ -3,12 +3,15 @@ use bevy::prelude::*;
 use crate::board::cathedral::CathedralBalance;
 use crate::board::doctrines::{Doctrine, DoctrineBalance};
 use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind};
-use crate::board::levels::Specialization;
+use crate::board::levels::{Specialization, fighting_level};
+use crate::board::plans::{PlanBalance, PlanKind, PlanLevels};
 use crate::board::refinements::{
     RefinementBalance, RefinementSlot, construction_boost, housing_troops, refinement_troops,
 };
+use crate::board::terrain::{Terrain, TerrainBalance, Terrains, roll_terrains, terrain_troops};
 use crate::buildings::tower::TowerGun;
 use crate::cards::fusions::Fusion;
+use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::restart::RunSetup;
@@ -32,6 +35,7 @@ pub mod legendaries;
 pub mod levels;
 pub mod monastery_doctrines;
 pub mod path_tree;
+pub mod plans;
 pub mod raising;
 pub mod refinement_view;
 pub mod refinements;
@@ -40,6 +44,7 @@ pub mod sheet_view;
 pub mod specialization_view;
 pub mod specializations;
 pub mod squads;
+pub mod terrain;
 pub mod tower_doctrines;
 pub mod view;
 
@@ -225,6 +230,8 @@ pub enum LotContent {
 pub struct Board {
     size: UVec2,
     lots: Vec<Option<LotContent>>,
+    plan_levels: PlanLevels,
+    terrains: Terrains,
 }
 
 impl Default for Board {
@@ -238,6 +245,8 @@ impl Board {
         Self {
             size,
             lots: vec![None; (size.x * size.y) as usize],
+            plan_levels: PlanLevels::default(),
+            terrains: Terrains::new(),
         }
     }
 
@@ -266,6 +275,37 @@ impl Board {
     fn index(&self, lot: Lot) -> Option<usize> {
         self.contains(lot)
             .then(|| (lot.y * self.size.x + lot.x) as usize)
+    }
+
+    pub fn plan_level(&self, kind: PlanKind) -> u32 {
+        self.plan_levels.of(kind)
+    }
+
+    pub fn raise_plan(&mut self, kind: PlanKind) {
+        self.plan_levels.raise(kind);
+    }
+
+    pub fn set_terrains(&mut self, terrains: Terrains) {
+        self.terrains = terrains;
+    }
+
+    #[cfg(test)]
+    pub fn without_terrains(mut self) -> Self {
+        self.terrains.clear();
+        self
+    }
+
+    pub fn known_terrain(&self, lot: Lot) -> Option<Terrain> {
+        self.terrains.get(&lot).copied()
+    }
+
+    pub fn terrain(&self, lot: Lot) -> Option<Terrain> {
+        self.known_terrain(lot).filter(|_| self.contains(lot))
+    }
+
+    pub fn terrains(&self) -> impl Iterator<Item = (Lot, Terrain)> + '_ {
+        self.lots()
+            .filter_map(|lot| self.terrain(lot).map(|terrain| (lot, terrain)))
     }
 
     pub fn content(&self, lot: Lot) -> Option<LotContent> {
@@ -387,7 +427,11 @@ impl Board {
         let Some(size) = expanded_size(self.size) else {
             return false;
         };
-        let mut grown = Self::new(size);
+        let mut grown = Self {
+            plan_levels: self.plan_levels,
+            terrains: self.terrains.clone(),
+            ..Self::new(size)
+        };
         for lot in self.lots() {
             if let (Some(i), content) = (grown.index(lot), self.content(lot)) {
                 grown.lots[i] = content;
@@ -433,8 +477,9 @@ pub fn market_income(board: &Board, balance: &BoardBalance) -> u32 {
     board
         .constructions()
         .filter(|(_, c)| c.kind == ConstructionKind::Market)
-        .map(|(_, c)| {
-            c.level as u32 * balance.market_income
+        .filter_map(|(lot, c)| Some((c, fighting_level(board, lot)?)))
+        .map(|(c, level)| {
+            u32::from(level) * balance.market_income
                 + refinements::refinement_income(c, &balance.refinements)
         })
         .sum()
@@ -494,6 +539,8 @@ pub struct BoardBalance {
     pub refinements: RefinementBalance,
     pub doctrines: DoctrineBalance,
     pub cathedral: CathedralBalance,
+    pub plans: PlanBalance,
+    pub terrains: TerrainBalance,
 }
 
 impl Default for BoardBalance {
@@ -507,6 +554,8 @@ impl Default for BoardBalance {
             refinements: RefinementBalance::default(),
             doctrines: DoctrineBalance::default(),
             cathedral: CathedralBalance::default(),
+            plans: PlanBalance::default(),
+            terrains: TerrainBalance::default(),
         }
     }
 }
@@ -534,9 +583,11 @@ pub fn squad_for(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<Squa
     let kind = construction.kind.troop()?;
     let housing = housing_troops(board, lot, balance);
     let refined = refinement_troops(construction, &balance.refinements);
+    let pasture = terrain_troops(board, lot, &balance.terrains);
+    let level = fighting_level(board, lot)?;
     Some(Squad {
         kind,
-        size: balance.squad_size(kind, construction.level) + housing + refined,
+        size: balance.squad_size(kind, level) + housing + refined + pasture,
         boost: construction_boost(board, lot, balance),
     })
 }
@@ -547,8 +598,13 @@ pub struct BoardBuilding {
     pub construction: Construction,
 }
 
-pub fn set_starting_board(mut board: ResMut<Board>, loadout: Res<RunLoadout>) {
+pub fn set_starting_board(
+    mut board: ResMut<Board>,
+    loadout: Res<RunLoadout>,
+    rng: Res<GameRng>,
+) {
     *board = Board::starting_with(loadout.lineage.starting_construction());
+    board.set_terrains(roll_terrains(&mut rng.forked()));
 }
 
 pub fn sync_board_buildings(
@@ -840,7 +896,8 @@ mod tests {
     fn new_run_starts_with_the_barracks_on_the_board() {
         let mut sim = Sim::new_run();
         sim.step();
-        assert_eq!(sim.resource::<Board>(), Board::starting());
+        let board = sim.resource::<Board>();
+        assert_eq!(board.without_terrains(), Board::starting());
         let buildings: Vec<BoardBuilding> = sim
             .world_mut()
             .query::<&BoardBuilding>()

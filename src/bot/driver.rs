@@ -533,7 +533,7 @@ mod tests {
         assert_eq!(view.round, 1);
         assert_eq!(view.gold, balance.starting_gold);
         assert_eq!(view.hand.iter().flatten().count(), 3);
-        assert_eq!(view.board, Board::starting());
+        assert_eq!(view.board.without_terrains(), Board::starting());
         assert!(!view.castle.is_wounded());
         assert_eq!(view.wave.map(|wave| wave.round), Some(1));
         assert_eq!(view.interest_goal, 60);

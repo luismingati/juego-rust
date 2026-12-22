@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::influence::{AreaShape, UpgradeBoost, area_lots, upgrade_boost};
+use crate::board::levels::fighting_level;
 use crate::board::tower_doctrines::lookout_boost;
 use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot, raised};
 use crate::core::rng::GameRng;
@@ -298,12 +299,13 @@ pub fn houses_affecting(board: &Board, lot: Lot) -> impl Iterator<Item = (Lot, C
 
 pub fn housing_troops(board: &Board, lot: Lot, balance: &BoardBalance) -> u32 {
     houses_affecting(board, lot)
-        .map(|(_, house)| {
+        .filter_map(|(origin, house)| Some((house, fighting_level(board, origin)?)))
+        .map(|(house, level)| {
             let bunks = match house.refinement.chosen() {
                 Some(Refinement::Bunks) => balance.refinements.house_troops,
                 _ => 0,
             };
-            house.level as u32 * balance.house_bonus + bunks
+            u32::from(level) * balance.house_bonus + bunks
         })
         .sum()
 }

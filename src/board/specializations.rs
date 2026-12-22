@@ -5,7 +5,7 @@ use crate::board::doctrines::equip_doctrine;
 use crate::board::influence::revive_fallen_troops;
 use crate::board::lancery_doctrines::{Phalanx, Trail};
 use crate::board::legendaries::Inferno;
-use crate::board::levels::{
+use crate::board::levels::{fighting_level, 
     Specialization, SpecializationBalance, TroopRank, rank_healing, tower_damage_factor, troop_rank,
 };
 use crate::board::monastery_doctrines::{Vigil, Watched};
@@ -338,10 +338,13 @@ fn equip_squad_members(
     mut troops: Query<(Entity, &SquadMember, &mut Health), Added<SquadMember>>,
 ) {
     for (entity, member, mut health) in &mut troops {
-        let Some(construction) = board.construction(member.lot) else {
+        let (Some(construction), Some(level)) = (
+            board.construction(member.lot),
+            fighting_level(&board, member.lot),
+        ) else {
             continue;
         };
-        let rank = troop_rank(construction.level, &balance.constructions);
+        let rank = troop_rank(level, &balance.constructions);
         *health = Health::full(health.max * rank.health);
         let mut troop = commands.entity(entity);
         troop.insert((rank, DamageScale(rank.damage)));
@@ -360,13 +363,15 @@ fn equip_squad_members(
 fn equip_board_towers(
     mut commands: Commands,
     balance: Res<Balance>,
+    board: Res<Board>,
     towers: Query<(Entity, &BoardBuilding), (Added<BoardBuilding>, With<TowerGun>)>,
 ) {
     for (entity, building) in &towers {
         let construction = building.construction;
+        let level = fighting_level(&board, building.lot).unwrap_or(construction.level);
         let mut tower = commands.entity(entity);
         tower.try_insert(TowerRank(tower_damage_factor(
-            construction.level,
+            level,
             &balance.constructions,
         )));
         if let Some(specialization) = construction.specialization {

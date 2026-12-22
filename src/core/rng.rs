@@ -18,6 +18,10 @@ impl GameRng {
         Self::seeded(nanos)
     }
 
+    pub fn forked(&self) -> Self {
+        Self::seeded(!self.clone().next_u64())
+    }
+
     pub fn next_u64(&mut self) -> u64 {
         self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.state;
@@ -67,6 +71,14 @@ mod tests {
         let xs: Vec<u64> = (0..5).map(|_| a.next_u64()).collect();
         let ys: Vec<u64> = (0..5).map(|_| b.next_u64()).collect();
         assert_eq!(xs, ys);
+    }
+
+    #[test]
+    fn a_fork_draws_its_own_sequence_and_leaves_the_source_alone() {
+        let mut source = GameRng::seeded(7);
+        let mut fork = source.forked();
+        assert_ne!(fork.next_u64(), GameRng::seeded(7).next_u64());
+        assert_eq!(source.next_u64(), GameRng::seeded(7).next_u64());
     }
 
     #[test]
