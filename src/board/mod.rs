@@ -574,16 +574,6 @@ pub fn market_income(board: &Board, balance: &BoardBalance) -> u32 {
         .sum()
 }
 
-pub fn raised(current: Option<Construction>, kind: ConstructionKind) -> Construction {
-    match current {
-        Some(existing) if existing.kind == kind => Construction {
-            level: existing.level.max((existing.level + 1).min(MAX_CARD_LEVEL)),
-            ..existing
-        },
-        _ => Construction::new(kind),
-    }
-}
-
 pub fn board_rect(size: UVec2) -> Rect {
     let anchor = tile_to_world(BOARD_WEST_TILE, BOARD_CENTER_ROW);
     let extent = size.as_vec2() * LOT_SIZE;
@@ -936,19 +926,6 @@ mod tests {
         board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Market));
         board.place(Lot::new(2, 2), Construction::new(ConstructionKind::Market));
         assert_eq!(market_income(&board, &balance), 2 * balance.market_income);
-    }
-
-    #[test]
-    fn raising_the_same_building_levels_it_up_to_the_cap() {
-        let barracks = ConstructionKind::Barracks;
-        let first = raised(None, barracks);
-        assert_eq!(first.level, 1);
-        let second = raised(Some(first), barracks);
-        assert_eq!(second.level, 2);
-        let third = raised(Some(second), barracks);
-        assert_eq!(raised(Some(third), barracks).level, MAX_CARD_LEVEL);
-        let swapped = raised(Some(third), ConstructionKind::Tower);
-        assert_eq!(swapped, Construction::new(ConstructionKind::Tower));
     }
 
     #[test]
