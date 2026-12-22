@@ -2054,23 +2054,23 @@ mod tests {
         assert_eq!(hand_hint(None), CANCEL_HINT);
         assert_eq!(
             hand_hint(Some(PendingDecision::Trait)),
-            "Escolha o Traço antes de batalhar"
+            "Escolha o Traço: nada mais pode ser feito antes da resposta"
         );
         assert_eq!(
             hand_hint(Some(PendingDecision::Decree)),
-            "Escolha o Decreto antes de batalhar"
+            "Escolha o Decreto: nada mais pode ser feito antes da resposta"
         );
         assert_eq!(
             hand_hint(Some(PendingDecision::Refinement)),
-            "Escolha o Aprimoramento antes de batalhar"
+            "Escolha o Aprimoramento: só o \"Batalhar\" espera a resposta"
         );
         assert_eq!(
             hand_hint(Some(PendingDecision::Specialization)),
-            "Escolha a Especialização antes de batalhar"
+            "Escolha a Especialização: só o \"Batalhar\" espera a resposta"
         );
         assert_eq!(
             hand_hint(Some(PendingDecision::Doctrine)),
-            "Escolha a Doutrina antes de batalhar"
+            "Escolha a Doutrina: só o \"Batalhar\" espera a resposta"
         );
     }
 
