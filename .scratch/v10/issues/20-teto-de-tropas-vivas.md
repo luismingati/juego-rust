@@ -1,7 +1,7 @@
 # Teto de tropas vivas
 
 Type: grilling
-Status: open
+Status: claimed
 Blocked by: 04, 05, 06, 09, 12, 13
 
 ## Question
