@@ -1,7 +1,7 @@
 # Protótipo da informação no Tabuleiro
 
 Type: prototype
-Status: open
+Status: claimed
 Blocked by: 02, 03, 06, 12, 13
 
 ## Question
