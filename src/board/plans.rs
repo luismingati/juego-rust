@@ -16,6 +16,15 @@ impl PlanKind {
     pub const COUNT: usize = 4;
     pub const ALL: [Self; Self::COUNT] = [Self::Row, Self::Square, Self::Garrison, Self::Courtyard];
 
+    pub fn formed_name(self) -> &'static str {
+        match self {
+            Self::Row => "Fileira formada",
+            Self::Square => "Praça formada",
+            Self::Garrison => "Guarnição formada",
+            Self::Courtyard => "Pátio formado",
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Row => "Fileira",

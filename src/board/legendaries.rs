@@ -185,7 +185,8 @@ pub fn equip_legendary(troop: &mut EntityCommands, fusion: Fusion, balance: &Leg
         | Fusion::KingsTreasure
         | Fusion::Citadel
         | Fusion::HolyBulwark
-        | Fusion::WarDrums => {}
+        | Fusion::WarDrums
+        | Fusion::BrothersInArms => {}
     }
 }
 

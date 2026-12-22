@@ -5,7 +5,7 @@ use crate::board::influence::{
     AreaShape, Multipliers, UpgradeBalance, UpgradeKind, arena_damage, effective_upgrade,
     kill_count, source_name, times_counted, upgrade_boost, upgrade_sources,
 };
-use crate::board::levels::{Specialization, fighting_level};
+use crate::board::levels::{Specialization, brotherhood_of, fighting_level};
 use crate::board::multipliers::{RunSources, fielded_boost, multiplier_sources};
 use crate::board::plans::{PlanBalance, PlanKind, plans_of};
 use crate::board::refinements::{Refinement, RefinementBalance, house_area, houses_affecting};
@@ -537,11 +537,25 @@ fn add_plans(list: &mut EffectList, board: &Board, lot: Lot, kind: ConstructionK
     }
 }
 
-fn add_garrison(list: &mut EffectList, board: &Board, lot: Lot, extra: u8) {
+fn add_fighting_level(
+    list: &mut EffectList,
+    board: &Board,
+    lot: Lot,
+    level: u8,
+    fighting_level: u8,
+) {
+    let extra = fighting_level.saturating_sub(level);
     if extra > 0 {
-        let garrison = PlanKind::Garrison;
-        let around = drawn_around(board, garrison, lot);
-        list.add_drawn(SheetAttribute::FightingLevel, garrison.name(), around);
+        let brotherhood =
+            brotherhood_of(board, lot).filter(|brotherhood| brotherhood.level >= fighting_level);
+        let (name, lots) = match brotherhood {
+            Some(brotherhood) => (Fusion::BrothersInArms.name(), vec![brotherhood.home]),
+            None => {
+                let garrison = PlanKind::Garrison;
+                (garrison.name(), drawn_around(board, garrison, lot))
+            }
+        };
+        list.add_drawn(SheetAttribute::FightingLevel, name, lots);
         list.set_total(SheetAttribute::FightingLevel, f32::from(extra));
     }
 }
@@ -907,12 +921,7 @@ pub fn battle_building_sheet<'a>(
     }
     let fighting_level =
         fighting_level(board, lot, &balance.board.plans).unwrap_or(construction.level);
-    add_garrison(
-        &mut list,
-        board,
-        lot,
-        fighting_level.saturating_sub(construction.level),
-    );
+    add_fighting_level(&mut list, board, lot, construction.level, fighting_level);
     add_upgrades(
         &mut list,
         board,
@@ -1191,6 +1200,33 @@ mod tests {
         assert_eq!(
             sheet.source_lots(),
             vec![Lot::new(0, 1), Lot::new(1, 0), Lot::new(2, 1)]
+        );
+    }
+
+    #[test]
+    fn the_sheet_names_the_brotherhood_that_lends_the_fighting_level() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        for (x, level) in [(0, 1), (1, 3), (2, 1)] {
+            board.place(
+                Lot::new(x, 1),
+                Construction::at_level(ConstructionKind::Barracks, level),
+            );
+        }
+        board.transform(Lot::new(2, 1), Fusion::BrothersInArms);
+        let sheet = sheet_under(&board, &[], Lot::new(0, 1));
+        assert_eq!(sheet.title(), "Quartel · Nível 1 · luta no 3");
+        let lent = sheet
+            .effect_lines()
+            .into_iter()
+            .find(|line| line.contains("Irmandade de armas"));
+        assert!(lent.is_some());
+        assert!(sheet.source_lots().contains(&Lot::new(2, 1)));
+        let largest = sheet_under(&board, &[], Lot::new(1, 1));
+        assert!(
+            !largest
+                .effect_lines()
+                .iter()
+                .any(|line| line.contains("Irmandade"))
         );
     }
 

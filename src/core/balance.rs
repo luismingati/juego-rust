@@ -156,7 +156,8 @@ impl CardPrices {
             | CardId::HolyBulwark
             | CardId::WarDrums
             | CardId::Inferno
-            | CardId::StormEye => self.legendary,
+            | CardId::StormEye
+            | CardId::BrothersInArms => self.legendary,
         }
     }
 }
