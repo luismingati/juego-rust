@@ -860,7 +860,7 @@ mod tests {
         let count = |t| catalog().iter().filter(|d| d.card_type() == t).count();
         assert_eq!(count(CardType::Construction), 17);
         assert_eq!(count(CardType::Power), 5);
-        assert_eq!(count(CardType::Boon), 3);
+        assert_eq!(count(CardType::Boon), 4);
         assert_eq!(count(CardType::Upgrade), 17);
         assert_eq!(count(CardType::Decree), 17);
         let legendaries = catalog()
