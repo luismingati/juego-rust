@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::core::balance::Balance;
 use crate::meta::crests::{CrestRules, crest_rules};
 use crate::meta::lineage::Lineage;
+use crate::meta::omens::Omen;
 use crate::meta::relics::RelicId;
 
 pub struct LoadoutPlugin;
@@ -18,9 +19,14 @@ pub struct RunLoadout {
     pub relics: Vec<RelicId>,
     pub crest: u32,
     pub lineage: Lineage,
+    pub omen: Option<Omen>,
 }
 
 impl RunLoadout {
+    pub fn has_omen(&self, omen: Omen) -> bool {
+        self.omen == Some(omen)
+    }
+
     pub fn crest_rules(&self, balance: &Balance) -> CrestRules {
         crest_rules(self.crest, &balance.crests)
     }

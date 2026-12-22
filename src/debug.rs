@@ -20,6 +20,7 @@ use crate::meta::council::{ChooseCouncilTab, CouncilTab, SkipCouncilAtStart};
 use crate::meta::feats::{Feats, RunFeats};
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{Omen, OmenStart};
 use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
 use crate::rounds::battle_report::{BattleReport, Hit};
@@ -51,6 +52,7 @@ impl Plugin for DebugPlugin {
         let Ok(path) = std::env::var("JUEGO_SCREENSHOT") else {
             return;
         };
+        let demo_name = std::env::var("JUEGO_DEMO").ok();
         let demo = match std::env::var("JUEGO_DEMO").as_deref() {
             Ok("combat") => Some(Demo::Combat),
             Ok("units") => Some(Demo::Units),
@@ -94,6 +96,7 @@ impl Plugin for DebugPlugin {
             app.insert_resource(chronicles_demo_profile());
         } else {
             app.insert_resource(SkipCouncilAtStart);
+            app.insert_resource(omen_start_of(demo_name.as_deref()));
         }
         let capture_frame = std::env::var("JUEGO_CAPTURE_FRAME")
             .ok()
@@ -199,6 +202,15 @@ const REIGN_END_DEMO: EndDemo = EndDemo {
     round: 23,
     boss_fall: Some(15),
 };
+
+const OMEN_DEMO: [Omen; 3] = [Omen::GoldRush, Omen::Storm, Omen::Tide];
+
+fn omen_start_of(demo: Option<&str>) -> OmenStart {
+    match demo {
+        Some("omen") => OmenStart::Offered(OMEN_DEMO.to_vec()),
+        _ => OmenStart::Declined,
+    }
+}
 
 fn council_demo_profile() -> Profile {
     Profile {
