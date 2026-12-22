@@ -2,6 +2,7 @@ use bevy::asset::AssetId;
 use bevy::prelude::*;
 
 pub mod action_panel;
+pub mod beam;
 pub mod choice_view;
 pub mod decree_choice_view;
 pub mod decrees_view;
@@ -40,7 +41,11 @@ impl Plugin for UiPlugin {
             decrees_view::DecreesViewPlugin,
             wave_preview::WavePreviewPlugin,
             end_screen::EndScreenPlugin,
-            (action_panel::ActionPanelPlugin, move_view::MoveViewPlugin),
+            (
+                action_panel::ActionPanelPlugin,
+                move_view::MoveViewPlugin,
+                beam::BeamPlugin,
+            ),
             play_choice_view::PlayChoiceViewPlugin,
             speed_view::SpeedViewPlugin,
             choice_view::ChoiceViewPlugin,

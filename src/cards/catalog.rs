@@ -232,6 +232,13 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         0.0,
     ),
     boon(
+        CardId::RoyalDesign,
+        Uncommon,
+        "Traçado régio",
+        "Uma Planta formada sobe 1 nível até o fim da run",
+        1.0,
+    ),
+    boon(
         CardId::Pyre,
         Uncommon,
         "Pira",

@@ -176,9 +176,12 @@ mod tests {
     use super::*;
     use crate::board::influence::UpgradeKind;
     use crate::board::levels::MoveConstruction;
+    use crate::board::plans::PlanKind;
+    use crate::board::plans::tests::sketch;
     use crate::board::raising::RaiseConstruction;
     use crate::board::refinements::Refinement;
-    use crate::board::{Construction, ConstructionKind};
+    use crate::board::terrain::Terrain;
+    use crate::board::{Construction, ConstructionKind, squad_for};
     use crate::cards::CardId;
     use crate::cards::decrees::{Decree, Decrees};
     use crate::cards::fusions::{Fusion, FusionRecord};
@@ -518,5 +521,61 @@ mod tests {
             check(&ready, &Board::starting()),
             Err(Refusal::MissingIngredient)
         );
+    }
+
+    fn planning_on(rows: &[&str]) -> Sim {
+        let mut sim = planning();
+        sim.world_mut().insert_resource(sketch(rows));
+        sim.step();
+        sim
+    }
+
+    #[test]
+    fn demolishing_the_middle_of_a_row_takes_its_bonus_but_not_its_level() {
+        let mut sim = planning_on(&["...", "...", "qqq"]);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .raise_plan(PlanKind::Row);
+        let edge = Lot::new(0, 0);
+        let damage = |sim: &Sim| {
+            let balance = sim.resource::<Balance>();
+            let board = sim.resource::<Board>();
+            squad_for(&board, edge, &balance.board).map(|squad| squad.boost.damage)
+        };
+        assert_eq!(damage(&sim), Some(0.4_f32 + 0.2));
+        send(
+            &mut sim,
+            Demolish {
+                lot: Lot::new(1, 0),
+            },
+        );
+        assert_eq!(damage(&sim), Some(0.0));
+        assert_eq!(sim.resource::<Board>().plan_level(PlanKind::Row), 1);
+        fight(&mut sim);
+        play(&mut sim, CardId::Barracks, Lot::new(1, 0));
+        assert_eq!(damage(&sim), Some(0.4_f32 + 0.2));
+    }
+
+    #[test]
+    fn the_terrain_outlives_the_building_and_serves_the_next_one() {
+        let mut sim = planning_on(&["....", "....", "...q"]);
+        let lot = Lot::new(3, 0);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .set_terrains([(lot, Terrain::Pasture)].into());
+        let troops = |sim: &Sim| {
+            let balance = sim.resource::<Balance>();
+            squad_for(&sim.resource::<Board>(), lot, &balance.board).map(|squad| squad.size)
+        };
+        let grazing = troops(&sim);
+        send(&mut sim, Demolish { lot });
+        assert_eq!(troops(&sim), None);
+        assert_eq!(sim.resource::<Board>().terrain(lot), Some(Terrain::Pasture));
+        play(&mut sim, CardId::Barracks, lot);
+        assert_eq!(troops(&sim), grazing);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .set_terrains(Default::default());
+        assert_eq!(troops(&sim).map(|size| size + 1), grazing);
     }
 }

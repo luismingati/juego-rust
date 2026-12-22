@@ -2,6 +2,7 @@ use crate::board::doctrines::Doctrine;
 use crate::board::influence::{
     AreaShape, UpgradeKind, area_lots, placed_upgrades_affecting, played_upgrade,
 };
+use crate::board::plans::{PlanKind, widest_plan};
 use crate::board::raising::{raise_refusal, validate_raise};
 use crate::board::refinements::{house_shape, houses_affecting};
 use crate::board::sheet::benefits_from;
@@ -54,6 +55,10 @@ pub enum Move {
     CopyDecree {
         source: CardSource,
         decree: Decree,
+    },
+    RaisePlan {
+        source: CardSource,
+        plan: PlanKind,
     },
     Stash {
         slot: usize,
@@ -120,11 +125,8 @@ pub fn valid_moves(view: &PlanningView, balance: &Balance) -> Vec<Move> {
         .into_iter()
         .filter(|work| can_buy(view, *work, view.gold, balance))
         .map(Move::Buy);
-    plays
-        .chain(raises)
-        .chain(works)
-        .chain(reroll_move(view, view.gold))
-        .collect()
+    let reroll = reroll_move(view, view.gold);
+    plays.chain(raises).chain(works).chain(reroll).collect()
 }
 
 fn can_raise(view: &PlanningView, lot: Lot, budget: u32, balance: &Balance) -> bool {
@@ -166,7 +168,7 @@ fn source_moves(
     budget: u32,
     cards: &CardBalance,
 ) -> Vec<Move> {
-    let Some(card) = source_card(source, view) else {
+    let Some(card) = source_card(source, view).filter(|_| !view.gates_closed()) else {
         return Vec::new();
     };
     if card.id == CardId::Pyre {
@@ -198,6 +200,10 @@ fn source_moves(
             .decrees
             .active()
             .map(|(decree, _)| Move::CopyDecree { source, decree })
+            .collect(),
+        Err(Refusal::NeedsPlan) => widest_plan(&view.board)
+            .map(|plan| Move::RaisePlan { source, plan })
+            .into_iter()
             .collect(),
         Err(_) => Vec::new(),
     }
@@ -297,7 +303,7 @@ fn cheapest_second_grade(view: &PlanningView, budget: u32, balance: &Balance) ->
 }
 
 fn reroll_move(view: &PlanningView, budget: u32) -> Option<Move> {
-    let playable = view.rules.refusal().is_none();
+    let playable = view.rules.refusal().is_none() && !view.gates_closed();
     (playable && budget >= view.reroll_price).then_some(Move::Reroll)
 }
 
@@ -402,12 +408,14 @@ fn construction_reach(kind: ConstructionKind, lot: Lot, board: &Board) -> usize 
 mod tests {
     use super::*;
     use crate::board::levels::Specialization;
+    use crate::board::plans::tests::sketch;
     use crate::board::{Board, Construction, ConstructionKind};
     use crate::buildings::works::Works;
     use crate::cards::decrees::Decrees;
     use crate::cards::run_rules::RunRules;
     use crate::cards::seals::Seal;
     use crate::cards::{CardCollection, CardId, card_price};
+    use crate::rounds::embargo::Embargo;
     use crate::units::combat::Health;
 
     fn cards() -> CardBalance {
@@ -429,6 +437,7 @@ mod tests {
             interest_goal: 50,
             works: Works::default(),
             rules: RunRules::STANDARD,
+            embargo: None,
             reigning: false,
         }
     }
@@ -906,6 +915,26 @@ mod tests {
     }
 
     #[test]
+    fn with_the_gates_closed_nobody_plays_or_rerolls_and_the_gold_buys_levels() {
+        let mut state = developed(10_000);
+        state.hand = vec![Some(CardId::Tower.into())];
+        state.reserve = vec![Some(CardId::Forge.into())];
+        state.embargo = Some(Embargo::ClosedGates);
+        assert_eq!(
+            decide(Policy::Greedy, &state),
+            Move::Raise { lot: STRONGER }
+        );
+        assert!(
+            valid_moves(&state, &Balance::default())
+                .iter()
+                .all(|action| matches!(action, Move::Raise { .. } | Move::Buy(_)))
+        );
+        state.gold = 0;
+        state.reroll_price = 0;
+        assert_eq!(decide(Policy::Greedy, &state), Move::Battle);
+    }
+
+    #[test]
     fn without_a_card_greedy_raises_walls_keeps_completes_works_and_rerolls_in_that_order() {
         assert_eq!(
             decide(Policy::Greedy, &developed(135)),
@@ -991,6 +1020,29 @@ mod tests {
         assert_eq!(copies(&state), [Decree::Fury, Decree::Usury]);
         state.gold = 59;
         assert_eq!(copies(&state), []);
+    }
+
+    #[test]
+    fn the_royal_design_raises_the_widest_plan_in_every_policy() {
+        let mut state = view(35, &[CardId::RoyalDesign]);
+        let raises = |state: &PlanningView| {
+            valid_moves(state, &Balance::default())
+                .into_iter()
+                .filter(|step| matches!(step, Move::RaisePlan { .. }))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(raises(&state), []);
+        state.board = sketch(&["la.", "mt.", "qqq"]);
+        let widest = Move::RaisePlan {
+            source: CardSource::Hand(0),
+            plan: PlanKind::Square,
+        };
+        assert_eq!(raises(&state), [widest]);
+        assert_eq!(decide(Policy::Greedy, &state), widest);
+        state.gold += state.interest_goal;
+        assert_eq!(decide(Policy::Saver, &state), widest);
+        state.gold = 34;
+        assert_eq!(raises(&state), []);
     }
 
     #[test]

@@ -1,9 +1,11 @@
 use crate::board::Board;
 use crate::buildings::works::Works;
 use crate::cards::decrees::Decrees;
+use crate::cards::gates::gates_refusal;
 use crate::cards::run_rules::RunRules;
 use crate::cards::seals::Card;
 use crate::cards::{CardCollection, Kingdom};
+use crate::rounds::embargo::Embargo;
 use crate::rounds::waves::WavePreview;
 use crate::units::combat::Health;
 
@@ -22,6 +24,7 @@ pub struct PlanningView {
     pub interest_goal: u32,
     pub works: Works,
     pub rules: RunRules,
+    pub embargo: Option<Embargo>,
     pub reigning: bool,
 }
 
@@ -34,6 +37,10 @@ impl PlanningView {
             castle_wounded: self.castle.is_wounded(),
             rules: self.rules,
         }
+    }
+
+    pub fn gates_closed(&self) -> bool {
+        gates_refusal(self.embargo).is_some()
     }
 
     pub fn card(&self, slot: usize) -> Option<Card> {

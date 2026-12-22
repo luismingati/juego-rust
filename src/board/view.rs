@@ -4,6 +4,8 @@ use bevy::sprite::{Anchor, Text2dShadow};
 use crate::board::doctrines::{DOCTRINE_LEVEL, has_apex, offered_doctrines};
 use crate::board::levels::{Specialization, specialization_options};
 use crate::board::slots::{LotSlot, LotSlotsPlugin};
+use crate::board::stance::Stance;
+use crate::board::terrain::Terrain;
 use crate::board::{
     BUILDING_BASE_DROP, Board, BoardBuilding, Construction, ConstructionKind, LOT_SIZE, Lot,
     MAX_CARD_LEVEL, MAX_SIZE, lot_center,
@@ -25,6 +27,7 @@ impl Plugin for BoardSpritesPlugin {
                 draw_lots.run_if(resource_changed::<Board>),
                 paint_lot_highlights.in_set(PaintLotHighlights),
                 attach_board_building_sprites,
+                shade_by_stance,
             )
                 .chain(),
         );
@@ -353,6 +356,32 @@ fn attach_board_building_sprites(
     }
 }
 
+const HALVED_SHADE: Srgba = Srgba::new(0.72, 0.72, 0.78, 0.8);
+const SILENT_SHADE: Srgba = Srgba::new(0.36, 0.38, 0.46, 0.55);
+
+pub fn shaded(tint: Color, stance: Stance) -> Color {
+    let shade = match stance {
+        Stance::Full => return tint,
+        Stance::Halved => HALVED_SHADE,
+        Stance::Silent => SILENT_SHADE,
+    };
+    let tint = tint.to_srgba();
+    Color::srgba(
+        tint.red * shade.red,
+        tint.green * shade.green,
+        tint.blue * shade.blue,
+        tint.alpha * shade.alpha,
+    )
+}
+
+type Restyled = Or<(Changed<Stance>, Added<Sprite>)>;
+
+fn shade_by_stance(mut buildings: Query<(&BoardBuilding, &Stance, &mut Sprite), Restyled>) {
+    for (building, stance, mut sprite) in &mut buildings {
+        sprite.color = shaded(building_tint(building.construction), *stance);
+    }
+}
+
 const DEMO_FRAME: u32 = 30;
 
 fn run_legendary_board_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
@@ -446,6 +475,37 @@ fn crowded_board() -> Board {
             ),
         };
     }
+    let planned = [
+        ((0, 2), ConstructionKind::Barracks),
+        ((1, 2), ConstructionKind::Barracks),
+        ((2, 2), ConstructionKind::Barracks),
+        ((3, 2), ConstructionKind::Lancery),
+        ((2, 3), ConstructionKind::Archery),
+        ((3, 3), ConstructionKind::Tower),
+        ((1, 1), ConstructionKind::Archery),
+        ((3, 1), ConstructionKind::Tower),
+        ((2, 0), ConstructionKind::Market),
+    ];
+    for ((x, y), kind) in planned {
+        board.place(Lot::new(x, y), settled(kind, 8));
+    }
+    board.place_upgrade(Lot::new(2, 1), UpgradeKind::Forge);
+    let grounds = [
+        ((3, 1), Terrain::Grove),
+        ((3, 2), Terrain::Pasture),
+        ((2, 3), Terrain::Grove),
+        ((0, 3), Terrain::GoldVein),
+        ((4, 0), Terrain::Pasture),
+        ((4, 2), Terrain::GoldVein),
+        ((0, 4), Terrain::Grove),
+        ((3, 4), Terrain::Pasture),
+    ];
+    board.set_terrains(
+        grounds
+            .into_iter()
+            .map(|((x, y), terrain)| (Lot::new(x, y), terrain))
+            .collect(),
+    );
     let legendaries = [
         (
             Lot::new(0, 4),
@@ -492,12 +552,19 @@ mod tests {
     use super::*;
     use crate::board::doctrines::pending_doctrine;
     use crate::board::levels::pending_specialization;
+    use crate::board::lot_marks::plan_kinds_at;
+    use crate::board::plans::PlanKind;
 
     #[test]
     fn the_crowded_board_of_the_demo_has_every_lot_taken() {
         let board = crowded_board();
         assert_eq!(board.size(), MAX_SIZE);
         assert!(board.lots().all(|lot| board.content(lot).is_some()));
+        let crowded = plan_kinds_at(&board, Lot::new(2, 2));
+        assert_eq!(
+            crowded,
+            [PlanKind::Row, PlanKind::Square, PlanKind::Courtyard]
+        );
         assert_eq!(pending_specialization(&board), None);
         assert_eq!(pending_doctrine(&board), None);
     }
@@ -660,5 +727,13 @@ mod tests {
             let path = construction_image_path(kind);
             assert!(std::path::Path::new("assets").join(path).exists(), "{path}");
         }
+    }
+
+    #[test]
+    fn who_does_not_fight_is_darker_than_who_fights_with_half() {
+        let alpha = |stance| shaded(Color::WHITE, stance).alpha();
+        assert_eq!(shaded(LEGENDARY_TINT, Stance::Full), LEGENDARY_TINT);
+        assert!(alpha(Stance::Full) > alpha(Stance::Halved));
+        assert!(alpha(Stance::Halved) > alpha(Stance::Silent));
     }
 }

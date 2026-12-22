@@ -335,6 +335,17 @@ pub struct UpgradeBoost {
 }
 
 impl UpgradeBoost {
+    pub fn weakened(self, strength: f32) -> Self {
+        let cut = Multipliers {
+            damage: strength,
+            health: strength,
+        };
+        Self {
+            multipliers: self.multipliers.times(cut),
+            ..self
+        }
+    }
+
     pub fn with(mut self, kind: UpgradeKind, balance: &UpgradeBalance) -> Self {
         match kind {
             UpgradeKind::Forge => self.damage += balance.forge_damage,
@@ -1252,6 +1263,16 @@ mod tests {
         assert!((arena_damage(10, &balance) - 0.01).abs() < 1e-6);
         assert!((arena_damage(29, &balance) - 0.02).abs() < 1e-6);
         assert!((arena_damage(100_000, &balance) - 100.0).abs() < 1e-2);
+    }
+
+    #[test]
+    fn a_twin_arena_in_a_courtyard_takes_each_kill_once() {
+        let mut board = crate::board::plans::tests::sketch(&[".q.", "l.a", ".m."]);
+        let arena = Lot::new(1, 1);
+        board.place_upgrade(arena, UpgradeKind::Arena);
+        board.grant_seal(arena, Some(crate::cards::seals::Seal::Twin));
+        assert_eq!(times_counted(&board, arena, &PlanBalance::default()), 2);
+        assert_eq!(arenas_reaching(&board, Lot::new(1, 2)), vec![arena]);
     }
 
     #[test]

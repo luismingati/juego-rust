@@ -22,6 +22,7 @@ use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
     Fusion, FusionHint, FusionRecord, Ingredient, fusion_hint, fusion_progress,
 };
+use crate::cards::gates::gates_refusal;
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
 use crate::cards::pyre::{BurnPair, burns, pyre_refund};
 use crate::cards::reserve::{CardSource, PlayReserved, Reserve, StashCard};
@@ -36,8 +37,10 @@ use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::decisions::{Decisions, PendingDecision};
+use crate::rounds::embargo::TodaysEmbargo;
 use crate::rounds::run_effects::RunEffects;
 use crate::rounds::{PauseState, RunPhase, StartBattle};
+use crate::ui::beam::Beam;
 use crate::ui::decrees_view::decree_art;
 use crate::ui::hand_reveal::{
     CardPose, HandReveal, back_display, burst_at, hand_flourishes, pose_transform,
@@ -214,7 +217,7 @@ pub fn card_art(card: CardId) -> CardArt {
         CardId::WarCry => SWORD_ICON,
         CardId::Explosion => EXPLOSION,
         CardId::CastleRepair => CASTLE,
-        CardId::RoyalCopy => SCROLL,
+        CardId::RoyalCopy | CardId::RoyalDesign => SCROLL,
         CardId::Pyre => FIRE,
         _ => GOLD,
     }
@@ -490,10 +493,6 @@ pub const FUSION_NOTE_COLOR: Color = Color::srgb(0.84, 0.66, 1.0);
 pub const LEGENDARY_PURPLE: Color = Color::srgb(0.68, 0.36, 0.9);
 const HINT_ALPHA: f32 = 0.8;
 const HINT_BLUR: f32 = 20.0;
-const BEAM_ALPHA: f32 = 0.6;
-const BEAM_BLUR: f32 = 40.0;
-const BEAM_INSET: f32 = 34.0;
-const BEAM_RISE: f32 = 520.0;
 const LEGENDARY_SHAKE: f32 = 0.55;
 const BACK_CREST_SIZE: f32 = 56.0;
 const RIBBON_RISE: f32 = 16.0;
@@ -636,21 +635,14 @@ struct CardFace {
 }
 
 pub fn glows_shadow(glows: Vec<(Color, f32)>) -> BoxShadow {
-    BoxShadow(
-        glows
-            .into_iter()
-            .flat_map(|glow| glow_shadow(Some(glow)).0)
-            .collect(),
-    )
-}
-
-fn glow_shadow(glow: Option<(Color, f32)>) -> BoxShadow {
-    match glow {
-        Some((color, blur)) => {
-            BoxShadow::new(color, Val::ZERO, Val::ZERO, Val::Px(2.0), Val::Px(blur))
-        }
-        None => BoxShadow::default(),
-    }
+    let lit = |(color, blur): (Color, f32)| ShadowStyle {
+        color,
+        x_offset: Val::ZERO,
+        y_offset: Val::ZERO,
+        spread_radius: Val::Px(2.0),
+        blur_radius: Val::Px(blur),
+    };
+    BoxShadow(glows.into_iter().map(lit).collect())
 }
 
 fn spawn_card_back(
@@ -680,41 +672,6 @@ fn spawn_card_back(
             icon(asset_server, Icon::Shield, BACK_CREST_SIZE),
             Pickable::IGNORE,
         ));
-}
-
-pub fn beam_color(beam: f32) -> Color {
-    LEGENDARY_PURPLE.with_alpha(BEAM_ALPHA * beam.clamp(0.0, 1.0))
-}
-
-fn beam_display(pose: CardPose) -> Display {
-    if pose.beam > 0.0 {
-        Display::Flex
-    } else {
-        Display::None
-    }
-}
-
-fn beam_shadow(beam: f32) -> BoxShadow {
-    glow_shadow(Some((beam_color(beam), BEAM_BLUR)))
-}
-
-fn spawn_card_beam(parent: &mut ChildSpawnerCommands, index: usize, pose: CardPose) {
-    parent.spawn((
-        CardBeam(index),
-        Node {
-            display: beam_display(pose),
-            position_type: PositionType::Absolute,
-            left: Val::Px(BEAM_INSET),
-            right: Val::Px(BEAM_INSET),
-            top: Val::Px(-BEAM_RISE),
-            bottom: Val::Px(0.0),
-            border_radius: BorderRadius::all(Val::Px(BEAM_INSET)),
-            ..default()
-        },
-        BackgroundColor(beam_color(pose.beam)),
-        beam_shadow(pose.beam),
-        Pickable::IGNORE,
-    ));
 }
 
 fn spawn_seal_note(parent: &mut ChildSpawnerCommands, seal: Seal, note: SealNote) {
@@ -886,7 +843,7 @@ fn spawn_card(
     }
     card.with_children(|body| {
         if let Some(index) = revealed {
-            spawn_card_beam(body, index, face.pose);
+            body.spawn((CardBeam(index), Beam::of(face.pose, LEGENDARY_PURPLE)));
         }
         let mut ribbon = skin_image(asset_server, Skin::Ribbon(type_tint(def.card_type())));
         ribbon.color = tint;
@@ -960,6 +917,7 @@ struct HandState<'w, 's> {
     decrees: Res<'w, Decrees>,
     fusions: Res<'w, FusionRecord>,
     profile: Res<'w, Profile>,
+    embargo: TodaysEmbargo<'w>,
     reveal: Res<'w, HandReveal>,
     time: Res<'w, Time<Real>>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
@@ -977,6 +935,7 @@ impl HandState<'_, '_> {
             || self.decrees.is_changed()
             || self.fusions.is_changed()
             || self.profile.is_changed()
+            || self.embargo.is_changed()
     }
 
     fn rules(&self) -> RunRules {
@@ -999,6 +958,9 @@ impl HandState<'_, '_> {
             castle_wounded: castle_wounded(self.buildings.iter()),
             rules: self.rules(),
         };
+        if let Some(closed) = gates_refusal(self.embargo.get()) {
+            return Some(closed);
+        }
         let refused =
             |lot| validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards).err();
         let lots = valid_lots(card.id, &self.board);
@@ -1163,11 +1125,8 @@ fn animate_reveal(
     time: Res<Time<Real>>,
     mut settling: Local<bool>,
     mut cards: Query<(&RevealedCard, &mut UiTransform, &mut BoxShadow)>,
-    mut backs: Query<(&CardBack, &mut Node), Without<CardBeam>>,
-    mut beams: Query<
-        (&CardBeam, &mut Node, &mut BackgroundColor, &mut BoxShadow),
-        Without<RevealedCard>,
-    >,
+    mut backs: Query<(&CardBack, &mut Node)>,
+    mut beams: Query<(&CardBeam, &mut Beam)>,
 ) {
     let now = time.elapsed_secs();
     let animating = reveal.animating(now);
@@ -1192,14 +1151,8 @@ fn animate_reveal(
             node.display = display;
         }
     }
-    for (beam, mut node, mut color, mut shadow) in &mut beams {
-        let pose = reveal.pose(beam.0, now);
-        let display = beam_display(pose);
-        if node.display != display {
-            node.display = display;
-        }
-        color.set_if_neq(BackgroundColor(beam_color(pose.beam)));
-        shadow.set_if_neq(beam_shadow(pose.beam));
+    for (card, mut beam) in &mut beams {
+        beam.set_if_neq(Beam::of(reveal.pose(card.0, now), LEGENDARY_PURPLE));
     }
 }
 
@@ -1216,12 +1169,14 @@ fn shake_on_legendary(
     *last = now;
 }
 
+#[allow(clippy::too_many_arguments)]
 fn show_crowd(
     board: Res<Board>,
     run: RunState,
     loadout: Res<RunLoadout>,
     treasury: Res<Treasury>,
     balance: Res<Balance>,
+    embargo: TodaysEmbargo,
     mut plate: Single<&mut Node, With<CrowdPlate>>,
     mut label: Single<&mut Text, With<CrowdLabel>>,
 ) {
@@ -1229,11 +1184,19 @@ fn show_crowd(
         || run.changed()
         || loadout.is_changed()
         || treasury.is_changed()
+        || embargo.is_changed()
         || balance.is_changed();
     if !changed {
         return;
     }
-    let squads = fielded_squads(&board, run.sources(), &loadout, treasury.gold, &balance);
+    let squads = fielded_squads(
+        &board,
+        run.sources(),
+        &loadout,
+        treasury.gold,
+        &balance,
+        embargo.get(),
+    );
     let notice = Crowd::of(&squads).notice();
     set_display(&mut plate, notice.is_some());
     set_text(&mut label, notice.unwrap_or_default());
@@ -1370,10 +1333,14 @@ fn highlight_lots(
     cards: Query<(&HandButton, &Hovered)>,
     reveal: Res<HandReveal>,
     time: Res<Time<Real>>,
+    embargo: TodaysEmbargo,
     mut highlights: ResMut<LotHighlights>,
 ) {
-    let peeked = peeked_card(&hand, hovered_slot(&cards), &reveal, time.elapsed_secs());
-    let wanted = match (selected_card(&selection, &hand, &reserve), peeked) {
+    let gates_open = gates_refusal(embargo.get()).is_none();
+    let selected = selected_card(&selection, &hand, &reserve).filter(|_| gates_open);
+    let peeked = peeked_card(&hand, hovered_slot(&cards), &reveal, time.elapsed_secs())
+        .filter(|_| gates_open);
+    let wanted = match (selected, peeked) {
         (Some(Card { id: card, .. }), _) => {
             let mut valid = valid_lots(card, &board);
             valid.retain(|lot| Some(*lot) != pick.0);
@@ -1620,7 +1587,7 @@ fn press_card(
         }
         CardClick::Play => {
             let opens_choice = state.card(source).is_some_and(|card| {
-                card.id == CardId::RoyalCopy
+                matches!(card.id, CardId::RoyalCopy | CardId::RoyalDesign)
                     || needs_discard(card.id, &state.cards.collection, &state.balance.cards)
             });
             if opens_choice {

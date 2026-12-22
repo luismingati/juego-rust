@@ -10,11 +10,10 @@ use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
-use crate::rounds::calendar::{BossHistory, CalendarDay, calendar};
+use crate::rounds::RunPhase;
 use crate::rounds::decisions::{PendingDecision, its_turn};
+use crate::rounds::prizes::{DayPrize, EarnedPrize};
 use crate::rounds::restart::RunSetup;
-use crate::rounds::waves::{WaveBalance, WaveKind};
-use crate::rounds::{BattleEnded, BattleOutcome, RoundState, RunPhase};
 
 pub struct DecreeChoicePlugin;
 
@@ -123,43 +122,23 @@ pub struct ChooseDecree {
     pub option: usize,
 }
 
-pub fn elite_won(
-    ended: BattleEnded,
-    day: impl Into<CalendarDay>,
-    bosses: &BossHistory,
-    waves: &WaveBalance,
-) -> bool {
-    ended.outcome == BattleOutcome::WaveDefeated
-        && calendar(day, bosses, waves).kind == WaveKind::Elite
-}
-
 fn clear_decree_choice(mut choice: ResMut<DecreeChoice>, mut owed: ResMut<RareOwed>) {
     *choice = DecreeChoice::default();
     *owed = RareOwed::default();
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn offer_decree_choice(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     board: Res<Board>,
     decrees: Res<Decrees>,
     cards: Res<PlayerCards>,
-    bosses: Res<BossHistory>,
-    round: Res<RoundState>,
-    mut ended: MessageReader<BattleEnded>,
+    mut prize: EarnedPrize,
     mut rng: ResMut<GameRng>,
     mut choice: ResMut<DecreeChoice>,
     mut owed: ResMut<RareOwed>,
 ) {
-    let elite_fell = ended
-        .read()
-        .any(|ended| elite_won(*ended, round.today(), &bosses, &balance.waves));
-    let origin = if bosses.just_fell(round.round) {
-        DecreeOrigin::Boss
-    } else if elite_fell {
-        DecreeOrigin::Elite
-    } else {
+    let Some(DayPrize { origin, .. }) = prize.take() else {
         return;
     };
     if !choice.pending() {
@@ -222,11 +201,13 @@ mod tests {
     use crate::cards::{CardCollection, CardId};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::rounds::ark::Ark;
+    use crate::rounds::calendar::BossHistory;
     use crate::rounds::decisions::pending_decision;
     use crate::rounds::enemy_choice::ChooseFaction;
     use crate::rounds::trait_choice::{ChooseTrait, TraitChoice};
     use crate::rounds::traits::WaveTrait;
-    use crate::rounds::{LeaveSpoils, StartBattle, WaveSchedule};
+    use crate::rounds::{LeaveSpoils, RoundState, StartBattle, WaveSchedule};
     use crate::units::combat::Health;
     use crate::units::{Team, Unit};
 
@@ -275,6 +256,7 @@ mod tests {
         let mut sim = Sim::new_run();
         sim.step();
         win_round(&mut sim, round);
+        sim.world_mut().insert_resource(Ark::default());
         sim
     }
 
@@ -664,46 +646,6 @@ mod tests {
         assert_eq!(offered(&sim), None);
         order_battle(&mut sim);
         assert_eq!(phase(&sim), RunPhase::Battle);
-    }
-
-    #[test]
-    fn only_a_defeated_elite_wave_earns_the_choice() {
-        let waves = WaveBalance::default();
-        let ended = |round, outcome| BattleEnded {
-            round,
-            outcome,
-            leak: 0.0,
-        };
-        assert!(elite_won(
-            ended(5, BattleOutcome::WaveDefeated),
-            5,
-            &BossHistory::default(),
-            &waves
-        ));
-        assert!(elite_won(
-            ended(10, BattleOutcome::WaveDefeated),
-            10,
-            &BossHistory::default(),
-            &waves
-        ));
-        assert!(!elite_won(
-            ended(5, BattleOutcome::TroopsDefeated),
-            5,
-            &BossHistory::default(),
-            &waves
-        ));
-        assert!(!elite_won(
-            ended(6, BattleOutcome::WaveDefeated),
-            6,
-            &BossHistory::default(),
-            &waves
-        ));
-        assert!(!elite_won(
-            ended(15, BattleOutcome::WaveDefeated),
-            15,
-            &BossHistory::default(),
-            &waves
-        ));
     }
 
     fn options_owning(owned: Archetypes, rng: &mut GameRng) -> [Decree; DECREE_OPTIONS] {

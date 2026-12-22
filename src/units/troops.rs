@@ -162,7 +162,8 @@ pub fn heal_factor(boost: Option<&UpgradeBoost>) -> f32 {
 pub struct TroopHealing {
     pub factor: f32,
     pub shield_cap: f32,
-    pub halted: bool,
+    pub exhausted: bool,
+    pub fasting: bool,
     pub monks_halted: bool,
 }
 
@@ -171,20 +172,25 @@ impl Default for TroopHealing {
         Self {
             factor: 1.0,
             shield_cap: 0.0,
-            halted: false,
+            exhausted: false,
+            fasting: false,
             monks_halted: false,
         }
     }
 }
 
 impl TroopHealing {
+    pub fn is_halted(&self) -> bool {
+        self.exhausted || self.fasting
+    }
+
     pub fn received(&self, amount: f32) -> f32 {
         amount * self.factor
     }
 
     pub fn from_monks(self) -> Self {
         Self {
-            halted: self.halted || self.monks_halted,
+            fasting: self.fasting || self.monks_halted,
             ..self
         }
     }
@@ -193,18 +199,19 @@ impl TroopHealing {
         match team {
             Team::Player => self,
             Team::Enemy => Self {
-                halted: self.halted,
+                exhausted: self.exhausted,
+                fasting: self.fasting,
                 ..Self::default()
             },
         }
     }
 
     pub fn reaches(&self, health: Health, shield: Shield) -> bool {
-        !self.halted && takes_healing(health, shield, self.shield_cap)
+        !self.is_halted() && takes_healing(health, shield, self.shield_cap)
     }
 
     pub fn mend(&self, health: &mut Mut<Health>, shield: &mut Mut<Shield>, amount: f32) {
-        if self.halted {
+        if self.is_halted() {
             return;
         }
         let (mended, shielded) = mended(**health, **shield, self.received(amount), self.shield_cap);

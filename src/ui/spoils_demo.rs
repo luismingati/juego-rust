@@ -1,3 +1,4 @@
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::board::{Board, Construction, ConstructionKind};
@@ -6,6 +7,9 @@ use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
 use crate::rounds::battle_report::{BattleReport, Hit};
+use crate::rounds::calendar::BossHistory;
+use crate::rounds::embargo::{Embargo, Embargoes};
+use crate::rounds::traits::{PermanentTraits, WaveTrait};
 use crate::rounds::{RoundState, RunPhase};
 use crate::units::combat::Health;
 
@@ -32,6 +36,7 @@ struct SpoilsDemo {
     seed: u64,
     full_board: bool,
     open: bool,
+    embargo: Option<Embargo>,
 }
 
 const DEMO: SpoilsDemo = SpoilsDemo {
@@ -39,6 +44,7 @@ const DEMO: SpoilsDemo = SpoilsDemo {
     seed: 1,
     full_board: false,
     open: false,
+    embargo: None,
 };
 
 fn demo(name: &str) -> Option<SpoilsDemo> {
@@ -46,6 +52,12 @@ fn demo(name: &str) -> Option<SpoilsDemo> {
         "spoils" | "trial-scorched" => Some(DEMO),
         "spoils-fixed" => Some(SpoilsDemo {
             round_won: 4,
+            embargo: Some(Embargo::ClosedGates),
+            ..DEMO
+        }),
+        "spoils-embargo" => Some(SpoilsDemo {
+            round_won: 19,
+            embargo: Some(Embargo::OneOfEach),
             ..DEMO
         }),
         "spoils-drawer" => Some(SpoilsDemo {
@@ -86,6 +98,7 @@ fn run_demo(
     mut gold: ResMut<RoundGold>,
     mut treasury: ResMut<Treasury>,
     mut buildings: Query<(&Building, &mut Health)>,
+    mut coming: ComingDay,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
     *frame += 1;
@@ -110,7 +123,36 @@ fn run_demo(
             health.current = health.max * CASTLE_HEALTH;
         }
     }
+    if let Some(embargo) = demo.embargo {
+        coming.set(embargo, demo.round_won + 1);
+    }
     next.set(RunPhase::Spoils);
+}
+
+const FIRST_BOSS_ROUND: u32 = 15;
+const PERMANENT: [WaveTrait; 3] = [
+    WaveTrait::Vengeful,
+    WaveTrait::Regenerating,
+    WaveTrait::Profane,
+];
+
+#[derive(SystemParam)]
+struct ComingDay<'w> {
+    embargoes: ResMut<'w, Embargoes>,
+    bosses: ResMut<'w, BossHistory>,
+    permanent: ResMut<'w, PermanentTraits>,
+}
+
+impl ComingDay<'_> {
+    fn set(&mut self, embargo: Embargo, day: u32) {
+        *self.embargoes = Embargoes::announced(embargo, day);
+        if day > FIRST_BOSS_ROUND {
+            self.bosses.record_fall(FIRST_BOSS_ROUND);
+            for wave_trait in PERMANENT {
+                self.permanent.add(wave_trait);
+            }
+        }
+    }
 }
 
 fn fill_board(board: &mut Board, report: &mut BattleReport) {

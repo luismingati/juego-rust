@@ -12,6 +12,7 @@ use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
     Fusion, FusionRecord, fusion_progress, legendary_offer, legendary_on_board,
 };
+use crate::cards::gates::CardOrders;
 use crate::cards::pyre::burns;
 use crate::cards::reserve::Reserve;
 use crate::cards::run_rules::{Checkout, run_rules};
@@ -341,7 +342,7 @@ impl Kingdoms<'_, '_> {
 
 fn play_cards(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<PlayCard>,
+    mut requests: CardOrders<PlayCard>,
     mut hand: ResMut<Hand>,
     mut kingdoms: Kingdoms,
 ) {

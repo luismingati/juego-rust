@@ -4,6 +4,7 @@ use crate::board::Lot;
 use crate::cards::CardId;
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
+use crate::cards::gates::CardOrders;
 use crate::cards::hand::{Hand, Kingdoms, reroll_hand};
 use crate::cards::powers::replace_power;
 use crate::cards::run_rules::Checkout;
@@ -137,7 +138,7 @@ fn stash_cards(
 
 fn play_reserved(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<PlayReserved>,
+    mut requests: CardOrders<PlayReserved>,
     mut reserve: ResMut<Reserve>,
     mut kingdoms: Kingdoms,
 ) {
@@ -154,7 +155,7 @@ fn play_reserved(
 
 fn replace_power_with_reserved(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<ReplacePowerWithReserved>,
+    mut requests: CardOrders<ReplacePowerWithReserved>,
     mut reserve: ResMut<Reserve>,
     mut cards: ResMut<PlayerCards>,
     decrees: Res<Decrees>,
