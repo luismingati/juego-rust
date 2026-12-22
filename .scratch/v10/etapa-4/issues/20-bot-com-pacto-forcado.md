@@ -25,4 +25,3 @@
 - O argumento é o mesmo `--force` da Provação. Ele aceita a chave do Pacto, como `agiota-ouro`, e pode ser repetido: uma Provação e um Pacto na mesma run.
 - A comparação diz em quantas runs o Pacto aconteceu; o relatório comum lista todos os Pactos com oferecidos, aceitos e vitórias.
 - O texto do `CLAUDE.md` fica para o coordenador, com a frase em `.scratch/v10/demos/bot-pacto.md`.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

@@ -107,6 +107,48 @@ Rodada = Planejamento → Batalha → Espólio
 - **O que trava**: até a Arca, nada mais pode ser feito no Planejamento antes da resposta. Aprimoramento, Especialização e Doutrina só travam o "Batalhar".
 - **Duração**: a run até a Vitória fica em 15–25 min. Cada etapa da v10 pede uma run cronometrada por uma pessoa. Se passar de 25 min, a primeira a sair é a Audiência do dia 13.
 
+### Audiência
+
+Um visitante oferece dois Pactos, cada um com um ganho e um custo, e o jogador aceita um ou recusa.
+
+- Abre no começo do Planejamento das rodadas 3, 8 e 13 e, no Reinado, a cada 5 rodadas a partir da 18. O Segundo amanhecer empurra só as que ainda não abriram.
+- Não abre em dia de revanche nem no dia da recompensa de um Chefe: espera o primeiro dia livre. Se outra vencer enquanto isso, as duas viram uma só. Assim, nunca cai em dia de Chefe.
+- Um visitante, sorteado entre 10, oferece 2 Pactos. O jogador aceita um ou recusa; recusar não custa nada.
+- O mesmo visitante não volta na mesma run. Se todos já tiverem vindo, num Reinado longo, a lista recomeça sem a Vidente.
+- A Vidente só pode vir na primeira Audiência, com 1 chance em 3. Os outros podem vir em qualquer uma.
+- Um Pacto que não pode ser cumprido não é oferecido (por exemplo, Traço permanente com 3 já escolhidos), e o visitante aparece só com o outro. Se nenhum dos dois couber, ele não é sorteado e continua disponível.
+- A tela mostra o ganho e o custo de cada Pacto. "Ver o reino" a guarda para olhar o Tabuleiro e a Onda, sem jogar nada, e "Voltar à Audiência" a traz de volta.
+- O Pacto sem alvo vale no clique. O que pede alvo mostra os passos no Tabuleiro ou em cartas, um de cada vez, e só vale depois de "Confirmar"; "Voltar" desfaz um passo e mostra a mesma oferta.
+- O que o Pacto muda por um tempo ou para sempre fica numa lista na tela, com o visitante, o efeito e o prazo.
+- "Próxima Onda" e "próxima Batalha" são as do próprio dia, já escolhidas. "Próxima Mão" é a do Planejamento seguinte.
+- Uma Onda continua com no máximo 5 Traços. Um Pacto que soma Traço só é oferecido se houver Traço para somar.
+
+| Visitante | Pacto 1 | Pacto 2 |
+|---|---|---|
+| A Bruxa | Uma Melhoria sem Selo, à escolha, ganha o Selo Gêmea; o castelo perde 20% da vida máxima | Decreto aleatório grátis; a próxima Onda ganha 1 Traço |
+| O Mercador | Paga 60 de ouro; a próxima Mão traz 2 Raras | Recebe 80 de ouro; trocar a Mão custa o dobro por 3 rodadas |
+| O Agiota | Recebe 150 de ouro; sem Juros por 3 rodadas | Entrega todo o ouro; +10 no teto de Juros, para sempre |
+| O Mestre de obras | Uma construção à escolha sobe 2 níveis; outra, sorteada, é demolida sem devolução | "Expandir território" grátis; a próxima Obra custa o dobro |
+| O Desertor | +2 tropas num Esquadrão à escolha, para sempre; a próxima Onda vem com +30% de orçamento | Poder aleatório grátis; todos os Poderes têm 1 uso a menos na próxima Batalha |
+| A Abadessa | Cura o castelo inteiro; os monges não curam na próxima Batalha | Égide grátis; a próxima Onda é Profana |
+| O Ferreiro | Paga 150 de ouro; uma construção sem Selo ganha Dourada, Gêmea ou Fincada, à escolha | Tropas com +10% de dano e −10% de vida, para sempre |
+| O Arauto | A próxima Onda ganha 2 Traços e paga ouro em triplo | Escolhe um Traço permanente agora e ganha 1 Decreto entre 3 |
+| A Vidente | Marca 2 Lotes; no dia 10, a construção que estiver em cada um sobe 1 nível | Marca 1 Lote; no dia 10, a construção que estiver nele tem o dobro de tropas, para sempre |
+| O Embaixador | Paz: uma Facção à escolha não aparece mais, nem as cartas do conjunto dela | Guerra: uma Facção à escolha vem sempre com 1 Traço a mais, e vencê-la sempre dá uma carta do conjunto dela |
+
+- **Vidente**: ela sorteia os Lotes e os mostra antes de o jogador aceitar. A marca age no começo do Planejamento do dia 10, antes da elite, e se perde se o Lote estiver vazio ou com Melhoria.
+  - O nível a mais vale de graça também acima do 3 e abre as escolhas daquele nível.
+  - O dobro de tropas fica na construção, mesmo que ela mude de Lote, dentro do teto de tropas vivas. Não faz nada numa construção sem tropas.
+- **Bruxa**: o Selo Gêmea pede uma Melhoria sem Selo e um castelo com mais de 20% da vida máxima, então o Pacto nunca o derruba.
+- **Embaixador**: com a Paz, o Espólio passa a ter duas opções, a sem Traço e a de mais Traços. As cartas daquela Facção que o jogador já tem continuam valendo. Na Guerra, o Traço a mais conta para o prêmio, e três valem como dois; ele nunca repete um Traço permanente nem o de outra opção, e, sem Traço livre, não entra naquele dia. A carta fica garantida mesmo assim. A Guerra vale do próximo Espólio em diante; Vazamento continua sem dar carta. Uma Facção em Guerra não pode entrar em Paz, nem o contrário.
+- **Mestre de obras**: a construção sorteada para demolir aparece antes de o jogador aceitar, e ele escolhe outra para subir. O sorteio pula a Fincada e pode cair numa Lendária. Conta como Demolição para as cartas que reagem a ela. Pede pelo menos duas construções, e uma delas precisa poder ganhar os 2 níveis inteiros.
+- **Ferreiro**: a Fincada só é oferecida para uma construção abaixo do nível 3, e sobe o nível na hora.
+- **Mercador**: as 2 Raras seguem a regra da Rara garantida e somem na troca de Mão. A carta de Facção ocupa o lugar dela antes e não é substituída.
+- **Agiota**: entregar todo o ouro pede pelo menos 50 guardados e não é oferecido com o Tesouro do Rei.
+- **Abadessa**: curar o castelo só é oferecido com ele ferido. Os monges sem cura também deixam sem efeito a Relíquia caída, o Ofertório e o Relicário daquela Batalha.
+- **Arauto**: os 2 Traços da Onda nunca incluem Miserável.
+- **Bot de balanceamento**: a política aleatória sorteia entre os dois Pactos e a recusa, e também o alvo; a gulosa e a poupadora recusam. O relatório mostra, por Pacto, quantas vezes foi oferecido e aceito e a vitória das runs que o aceitaram. Com um Pacto forçado, o visitante dele vem na primeira Audiência em que ele cabe, a política o aceita, e a comparação diz em quantas runs ele aconteceu.
+
 ## 3. Tabuleiro
 
 - O Tabuleiro é uma grade de Lotes à direita do castelo. Começa 3×3 e cresce com a carta "Expandir território", até 5×5.
@@ -519,7 +561,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 
 - Vermelha, Amarela e Roxa têm cada uma um conjunto próprio de cartas, que nunca sai no sorteio normal da Mão. A Facção Preta não tem conjunto: elites, Chefes e revanches não dão carta de Facção.
 - Eliminar uma Onda escolhida no Espólio pode trazer uma carta do conjunto daquela Facção na Mão do Planejamento seguinte. A Exaustão que derruba os dois lados conta; Vazamento não. O dia 1, de Onda fixa, não dá carta.
-- A chance vem dos Traços da opção escolhida, sem contar os permanentes: 1 em 4 sem Traço, 1 em 2 com um e certeza com dois.
+- A chance vem dos Traços da opção escolhida, sem contar os permanentes: 1 em 4 sem Traço, 1 em 2 com um e certeza com dois. Na Guerra do Embaixador, é sempre certeza.
 - A carta tem a mesma chance de Selo das outras e substitui uma carta da Mão, sem dar carta a mais. Nunca ocupa o lugar da Lendária nem o da Rara garantida. Some se o jogador trocar a Mão e pode ser guardada na Reserva.
 - O sorteio é entre as cartas úteis do conjunto, sem olhar a Raridade, com o peso dobrado de Arquétipo. O contador de azar não muda. A Raridade vale para o preço e o brilho. Sem carta útil, a Mão vem normal.
 - Uma carta já oferecida só volta depois que todas as úteis do conjunto tiverem saído. Então o ciclo recomeça, também no Reinado. O registro zera na run nova.
@@ -684,7 +726,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - em cima, à esquerda: Selo, com o efeito: "+5" na Dourada, "×2" na Gêmea, "−5" na Arrendada, um cadeado na Fincada e os dias que faltam na Efêmera;
   - em cima, à direita: Terreno;
   - embaixo, à esquerda, acima da fita: uma marca de cor por Planta; o contorno dela aparece ao formar e ao passar o mouse ou tocar;
-  - à direita, acima da fita: marca dos Alicerces;
+  - à direita, acima da fita: marca dos Alicerces e, em cima dela, a da Vidente, com "+1" ou "×2"; a Ficha do Lote, mesmo vazio, diz a promessa e o dia;
   - embaixo, no centro: nível, com o nome quando é Lendária;
   - o ícone da Melhoria copiada pelo Espelho não ocupa nenhum desses lugares;
   - na Batalha, Selo, Planta e marcas somem, e ficam a construção, o nível e o Terreno;
@@ -694,6 +736,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - A escolha do inimigo ocupa a tela, com uma carta grande por Facção. Cada uma mostra, de cima para baixo: composição, Traços com a regra escrita, prêmio, chance da carta de Facção e o conjunto com o efeito de cada carta.
   - As cartas do conjunto que já saíram ficam apagadas, com "já saiu", até o ciclo recomeçar.
   - O resultado do dia vira uma barra no topo, com o ouro total, as maiores fontes e a melhor construção. "Ver tudo" abre uma gaveta com o ouro por fonte e o relatório de todas as construções.
+  - A opção em Guerra leva uma faixa "Guerra: +1 Traço". Com a Paz são duas cartas, centralizadas.
   - Um clique na carta escolhe e segue.
   - No dia de inimigo fixo há uma carta só, com "Continuar": o Embargo do dia ocupa o lugar do Traço, com a regra escrita, os Traços permanentes vêm nas linhas seguintes, e o Decreto e a Arca aparecem como prêmio.
 - **Arca**: abre com brilho dourado e a festa da Lendária, em velocidade normal mesmo com o jogo acelerado. O baú se abre, as construções aparecem uma a uma e os Lotes delas se acendem no Tabuleiro. Um toque pula a animação; depois dela, um toque na construção recusa ou aceita o nível, antes de confirmar.
@@ -769,55 +812,9 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Reino pequeno:** "Expandir território" não sai em lugar nenhum. Sem expansão, não há Terrenos. Não é oferecido com as Terras Férteis equipadas.
 - **Liberação:** os cinco primeiros já vêm liberados. Segunda vida abre na 1ª Vitória, Reino pequeno ao chegar ao dia 20 e Tempestade ao vencer no Brasão I, inclusive para quem já passou por isso no Perfil.
 
-### Audiência
-
-- Abre no começo do Planejamento das rodadas 3, 8 e 13 e, no Reinado, a cada 5 rodadas a partir da 18. A ordem na fila está em "Calendário da run".
-- Não abre em dia de revanche nem no dia da recompensa de um Chefe: espera o primeiro dia livre. Se outra vencer enquanto isso, as duas viram uma só. Assim, nunca cai em dia de Chefe.
-- Um visitante, sorteado entre 10, oferece 2 Pactos. O jogador aceita um ou recusa; recusar não custa nada.
-- O mesmo visitante não volta na mesma run. Se todos já tiverem vindo, num Reinado longo, a lista recomeça sem a Vidente.
-- A Vidente só pode vir na primeira Audiência, com 1 chance em 3. Os outros podem vir em qualquer uma.
-- Um Pacto que não pode ser cumprido não é oferecido (por exemplo, Traço permanente com 3 já escolhidos), e o visitante aparece só com o outro. Se nenhum dos dois couber, ele não é sorteado e continua disponível.
-- "Próxima Onda" e "próxima Batalha" são as do próprio dia, já escolhidas. "Próxima Mão" é a do Planejamento seguinte.
-- Uma Onda continua com no máximo 5 Traços. Um Pacto que soma Traço só é oferecido se houver Traço para somar.
-
-| Visitante | Pacto 1 | Pacto 2 |
-|---|---|---|
-| A Bruxa | Uma Melhoria sem Selo, à escolha, ganha o Selo Gêmea; o castelo perde 20% da vida máxima | Decreto aleatório grátis; a próxima Onda ganha 1 Traço |
-| O Mercador | Paga 60 de ouro; a próxima Mão traz 2 Raras | Recebe 80 de ouro; trocar a Mão custa o dobro por 3 rodadas |
-| O Agiota | Recebe 150 de ouro; sem Juros por 3 rodadas | Entrega todo o ouro; +10 no teto de Juros, para sempre |
-| O Mestre de obras | Uma construção à escolha sobe 2 níveis; outra, sorteada, é demolida sem devolução | "Expandir território" grátis; a próxima Obra custa o dobro |
-| O Desertor | +2 tropas num Esquadrão à escolha, para sempre; a próxima Onda vem com +30% de orçamento | Poder aleatório grátis; todos os Poderes têm 1 uso a menos na próxima Batalha |
-| A Abadessa | Cura o castelo inteiro; os monges não curam na próxima Batalha | Égide grátis; a próxima Onda é Profana |
-| O Ferreiro | Paga 150 de ouro; uma construção sem Selo ganha Dourada, Gêmea ou Fincada, à escolha | Tropas com +10% de dano e −10% de vida, para sempre |
-| O Arauto | A próxima Onda ganha 2 Traços e paga ouro em triplo | Escolhe um Traço permanente agora e ganha 1 Decreto entre 3 |
-| A Vidente | Marca 2 Lotes; no dia 10, a construção que estiver em cada um sobe 1 nível | Marca 1 Lote; no dia 10, a construção que estiver nele tem o dobro de tropas, para sempre |
-| O Embaixador | Paz: uma Facção à escolha não aparece mais, nem as cartas do conjunto dela | Guerra: uma Facção à escolha vem sempre com 1 Traço a mais, e vencê-la sempre dá uma carta do conjunto dela |
-
-- **Vidente**: ela sorteia os Lotes e os mostra antes de o jogador aceitar. A marca age no começo do Planejamento do dia 10, antes da elite, e se perde se o Lote estiver vazio ou com Melhoria.
-  - O nível a mais vale de graça também acima do 3 e abre as escolhas daquele nível.
-  - O dobro de tropas fica na construção, mesmo que ela mude de Lote, dentro do teto de tropas vivas. Não faz nada numa construção sem tropas.
-- **Embaixador**: com a Paz, o Espólio passa a ter duas opções, a sem Traço e a de mais Traços. As cartas daquela Facção que o jogador já tem continuam valendo. Na Guerra, o Traço a mais conta para o prêmio, e três valem como dois; se não houver Traço livre, ele não entra naquele dia.
-- **Mestre de obras**: a construção sorteada para demolir aparece antes de o jogador aceitar, e ele escolhe outra para subir. O sorteio pula a Fincada e pode cair numa Lendária. Conta como Demolição para as cartas que reagem a ela. Pede pelo menos duas construções.
-- **Ferreiro**: a Fincada só é oferecida para uma construção abaixo do nível 3, e sobe o nível na hora.
-- **Mercador**: as 2 Raras seguem a regra da Rara garantida e somem na troca de Mão. A carta de Facção ocupa o lugar dela antes.
-- **Agiota**: entregar todo o ouro pede pelo menos 50 guardados e não é oferecido com o Tesouro do Rei.
-- **Abadessa**: curar o castelo só é oferecido com ele ferido.
-- **Arauto**: os 2 Traços da Onda nunca incluem Miserável.
-
 ### Tela do Espólio: o que falta
 
-- A opção em Guerra leva uma faixa "Guerra: +1 Traço".
-- Com a Paz são duas cartas, centralizadas. Com Olhos vendados, a composição e os nomes dos Traços ficam escondidos.
-
-### Informação no Tabuleiro
-
-- O lugar que falta ocupar, além dos que já estão na seção 8:
-
-| Lugar | O que mostra |
-|---|---|
-| À direita, acima da fita | Marca da Vidente, ao lado da dos Alicerces |
-
-- **Na Batalha**: a marca da Vidente some.
+- Com Olhos vendados, a composição e os nomes dos Traços ficam escondidos.
 
 ### Fusões novas
 
@@ -918,13 +915,11 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Selos e cartas de Facção | Joga como qualquer carta | Joga como qualquer carta |
 | Demolição | Nunca | Nunca |
 | Presságio | Sorteia, com a recusa entre as opções | Recusa |
-| Audiência | Sorteia entre os dois Pactos e a recusa | Recusa |
 | Arca | Aceita todos os níveis | Aceita todos os níveis |
 | Obras de segundo grau | Sorteia entre as compras possíveis | Compra a mais barata que couber, depois das Obras atuais |
 
 - **Opção de forçar**: o comando ganha um argumento que obriga o bot a usar um Presságio, um Pacto ou uma Provação. A gulosa joga 200 runs com cada um, e o relatório compara a taxa de vitória com a da run comum. Diferença acima de 15 pontos vira ajuste, menos nas Provações, que são difíceis de propósito.
 - O relatório mostra, por carta de Facção, quantas vezes foi oferecida e comprada e a vitória das runs que a compraram, e, por Facção e número de Traços, quantas Ondas vencidas trouxeram carta.
-- O relatório ganha a taxa de escolha de cada Pacto e a comparação das opções forçadas.
 
 ### Dificuldade
 
@@ -948,7 +943,7 @@ Cada etapa termina com o jogo jogável, e as que mais mudam as decisões da run 
 | 1 | Selos, Demolição, teto de tropas vivas e os cantos do Lote (pronta) | nada |
 | 2 | Plantas e Terrenos | 1 |
 | 3 | Cartas de Facção e a Tela do Espólio | 1, 2 |
-| 4 | Audiência e a ordem das escolhas | 1, 3 |
+| 4 | Audiência e a ordem das escolhas (pronta) | 1, 3 |
 | 5 | Embargo e Arca | 4 |
 | 6 | Presságios | 2, 4 |
 | 7 | Fusões novas, Códice e Obras de segundo grau | 1, 2, 3 |

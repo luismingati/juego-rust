@@ -17,7 +17,7 @@
 - [x] Teste puro: com tudo pendente ao mesmo tempo, as escolhas saem uma a uma, na ordem fixa
 - [x] Cenário no `Sim`: com Decreto e Aprimoramento pendentes, jogar carta é recusado até o Decreto; depois dele, jogar é aceito e só o "Batalhar" espera
 - [x] Os testes atuais da escolha de Traço, de Decreto e das três da construção continuam passando
-- [ ] GDD: a ordem e o que cada escolha trava, na parte que já existe no jogo, vão para a seção definitiva; as que faltam (Presságio, Audiência e Arca) continuam como planejadas
+- [x] GDD: a ordem e o que cada escolha trava, na parte que já existe no jogo, vão para a seção definitiva; as que faltam (Presságio, Audiência e Arca) continuam como planejadas
 
 ## Notas
 

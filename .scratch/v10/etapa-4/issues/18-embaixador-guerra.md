@@ -20,7 +20,7 @@
 - [x] Com a tela nova, a carta da Facção leva a faixa "Guerra: +1 Traço" e mostra a chance como certeza; com a Paz, as duas cartas ficam centralizadas
 - [x] Cenários no `Sim`: Traço a mais e carta garantida; prêmio de dois Traços na opção com três; sem Traço livre, com 3 permanentes
 - [x] Demo `war` (Espólio com a faixa) entra na lista do `CLAUDE.md`, e a `audience` passa a mostrar os dois Pactos de texto mais longo, para conferir que cabem na tela
-- [ ] GDD: a Guerra vai para a tabela definitiva, com a regra na parte das cartas de Facção
+- [x] GDD: a Guerra vai para a tabela definitiva, com a regra na parte das cartas de Facção
 
 ## Notas
 
@@ -29,4 +29,3 @@
 - A Paz também não aceita uma Facção em Guerra.
 - As 2 Raras do Mercador entram depois da carta de Facção e nunca a substituem.
 - A demo `audience` sorteia todos os Pactos que cabem e mostra os dois de texto mais longo, mesmo de visitantes diferentes.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

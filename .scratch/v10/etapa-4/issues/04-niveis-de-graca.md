@@ -24,4 +24,3 @@
 
 - `gain_levels`, `levels_left` e `raise_on_board` ficam em `src/board/raising.rs`. O Aprimoramento só é sorteado quando a subida passa pelo nível 2.
 - `raise_on_board` devolve o aviso do Ápice, que quem chama repassa como mensagem.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

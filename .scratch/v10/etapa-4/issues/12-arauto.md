@@ -18,9 +18,8 @@
 - [x] As opções de Traço e de Decreto saem dos mesmos sorteios das escolhas atuais, sem mexer nas que estiverem na fila
 - [x] Cenários no `Sim`: ouro em triplo com 2 Traços a mais e Onda normal no dia seguinte; Traço e Decreto escolhidos e ativos; voltar do Decreto ao Traço e ao Pacto sem efeito
 - [x] Testes puros: quando cada Pacto cabe, com 0 a 3 permanentes e Ondas com 0 a 2 Traços
-- [ ] GDD: as duas ofertas vão para a tabela definitiva
+- [x] GDD: as duas ofertas vão para a tabela definitiva
 
 ## Notas
 
 - Os dois passos do Pacto 2 usam os mesmos sorteios das escolhas de Traço permanente e de Decreto, feitos ao abrir a Audiência.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

@@ -23,7 +23,7 @@
 - [x] O bot responde desde já: a aleatória sorteia entre os Pactos possíveis e a recusa; a gulosa e a poupadora recusam. A mesma seed dá a mesma run
 - [x] Cenários no `Sim`: abre no dia 3, trava, recusa sem mudar nada; cada Pacto com ganho e custo; o preço da troca volta ao normal no 4º dia; não abre no dia 4
 - [x] Demo `audience`, com os dois Pactos do Mercador, entra na lista do `CLAUDE.md`
-- [ ] GDD: regra geral da Audiência e a linha do Mercador vão para a seção definitiva; Audiência e Pacto saem de "Planejado" no glossário
+- [x] GDD: regra geral da Audiência e a linha do Mercador vão para a seção definitiva; Audiência e Pacto saem de "Planejado" no glossário
 
 ## Notas
 
@@ -31,4 +31,3 @@
 - "Ver o reino" encolhe a tela numa faixa no topo; "Voltar à Audiência" abre de novo, com a mesma oferta.
 - O Pacto sem alvo é aceito no clique da carta; o Pacto com alvo pede confirmação no fim.
 - A Audiência é conferida ao entrar no Planejamento, depois da entrega do prêmio do Espólio.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.
