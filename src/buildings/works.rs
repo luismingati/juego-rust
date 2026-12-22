@@ -825,6 +825,24 @@ mod tests {
         assert!(!sim.resource::<Works>().has(Work::Battlements));
     }
 
+    #[test]
+    fn a_revived_troop_keeps_the_health_multiplied_once() {
+        let mut sim = reigning(5_000);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place_upgrade(Lot::new(1, 0), UpgradeKind::Graveyard);
+        buy(&mut sim, Work::Walls);
+        buy(&mut sim, Work::Battlements);
+        let raised = guard_health(&mut sim);
+        let guard = squad(&mut sim)[0];
+        sim.edit::<Health>(guard, |health| health.current = 0.0);
+        let back = sim.run_until(1.0, |sim| {
+            sim.is_alive(guard) && sim.get::<Health>(guard).current > 0.0
+        });
+        assert!(back);
+        assert_eq!(sim.get::<Health>(guard).max, raised);
+    }
+
     fn troop_boost(sim: &mut Sim) -> f32 {
         let guard = squad(sim)[0];
         sim.get::<UpgradeBoost>(guard).multipliers.damage

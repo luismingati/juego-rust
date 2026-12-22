@@ -801,6 +801,6 @@ mod tests {
         busy.world_mut().insert_resource(waiting);
         pay_chancery(&mut busy);
         assert_eq!(gold(&busy), 5_000);
-        assert_eq!(*busy.resource::<DecreeChoice>(), waiting);
+        assert_eq!(busy.resource::<DecreeChoice>(), waiting);
     }
 }

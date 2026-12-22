@@ -852,6 +852,8 @@ fn run_mirror_demo(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::{Construction, ConstructionKind};
+    use crate::cards::decrees::Decrees;
 
     fn sorted(mut lots: Vec<Lot>) -> Vec<Lot> {
         lots.sort();
@@ -1400,8 +1402,7 @@ mod tests {
 
     mod battle {
         use super::*;
-        use crate::board::{Construction, ConstructionKind};
-        use crate::cards::decrees::{Decree, Decrees};
+        use crate::cards::decrees::Decree;
         use crate::core::sim::Sim;
         use crate::economy::Treasury;
         use crate::economy::bounty::bounty;

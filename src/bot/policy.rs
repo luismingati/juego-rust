@@ -837,6 +837,24 @@ mod tests {
     }
 
     #[test]
+    fn the_works_of_the_reign_are_only_valid_after_the_victory_and_beside_their_opener() {
+        let mut state = view(5_000, &[]);
+        state.works = Works::owning(&[(Work::Walls, 1)]);
+        let bought = |state: &PlanningView| {
+            valid_moves(state, &Balance::default())
+                .into_iter()
+                .filter_map(|step| match step {
+                    Move::Buy(work) => work.opened_by().map(|_| work),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(bought(&state).is_empty());
+        state.reigning = true;
+        assert_eq!(bought(&state), [Work::Battlements]);
+    }
+
+    #[test]
     fn a_royal_copy_becomes_one_move_for_each_active_decree() {
         let mut state = view(1_000, &[CardId::RoyalCopy]);
         let copies = |state: &PlanningView| {
