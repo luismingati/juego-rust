@@ -50,6 +50,7 @@ pub fn gold_sources(gold: &RoundGold) -> Vec<(&'static str, u32)> {
         ("Abates", gold.from_kills, true),
         ("Juros", gold.interest, true),
         ("Prêmio", gold.reward, false),
+        ("Pensão", gold.pension, false),
     ]
     .into_iter()
     .filter(|(_, amount, always)| *always || *amount > 0)
@@ -347,12 +348,16 @@ mod tests {
         let labels: Vec<&str> = gold_sources(&RoundGold {
             market: 30,
             reward: 24,
+            pension: 3,
             ..gold
         })
         .iter()
         .map(|(label, _)| *label)
         .collect();
-        assert_eq!(labels, ["Renda", "Mercado", "Abates", "Juros", "Prêmio"]);
+        assert_eq!(
+            labels,
+            ["Renda", "Mercado", "Abates", "Juros", "Prêmio", "Pensão"]
+        );
     }
 
     #[test]

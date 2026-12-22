@@ -191,7 +191,8 @@ pub fn reward_at_delivery(
 }
 
 pub fn draw_reward_decree(owned: Archetypes, balance: &CardBalance, rng: &mut GameRng) -> Decree {
-    draw_decree(&Decree::ALL, owned, balance, rng).unwrap_or(Decree::ALL[0])
+    let pool = Decree::drawable();
+    draw_decree(&pool, owned, balance, rng).unwrap_or(pool[0])
 }
 
 fn shuffled<const N: usize>(mut items: [usize; N], rng: &mut GameRng) -> [usize; N] {
@@ -312,7 +313,7 @@ fn choose_faction(
     }
 }
 
-fn deliver_reward(
+pub fn deliver_reward(
     balance: Res<Balance>,
     round: Res<RoundState>,
     cards: Res<PlayerCards>,
@@ -631,7 +632,7 @@ mod tests {
                 .count();
             deadly as f32 / 20_000.0
         };
-        let decrees = Decree::COUNT as f32;
+        let decrees = Decree::drawable().len() as f32;
         assert!((death_share(Archetypes::default()) - 3.0 / decrees).abs() < 0.015);
         let owning = death_share(Archetypes::with(&[Archetype::Death]));
         assert!((owning - 6.0 / (decrees + 3.0)).abs() < 0.015, "{owning}");
@@ -646,7 +647,7 @@ mod tests {
         let mut drawn: Vec<Decree> = (0..400).map(draw).collect();
         drawn.sort_by_key(|decree| *decree as u8);
         drawn.dedup();
-        assert_eq!(drawn.len(), Decree::COUNT);
+        assert_eq!(drawn.len(), Decree::drawable().len());
     }
 
     #[test]

@@ -109,7 +109,10 @@ mod tests {
         sim.begin_run();
         assert_eq!(phase(&sim), RunPhase::Planning);
         assert_eq!(sim.count::<Building>(), 1);
-        assert_eq!(sim.resource::<Board>(), Board::starting());
+        assert_eq!(
+            sim.resource::<Board>().without_terrains(),
+            Board::starting()
+        );
     }
 
     #[test]
