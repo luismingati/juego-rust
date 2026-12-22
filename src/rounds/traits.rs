@@ -40,7 +40,7 @@ impl Plugin for TraitsViewPlugin {
     }
 }
 
-pub const MAX_WAVE_TRAITS: usize = 2;
+pub const MAX_WAVE_TRAITS: usize = 5;
 pub const MAX_PERMANENT_TRAITS: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -206,14 +206,30 @@ impl WaveTraits {
     }
 
     pub fn with(mut self, wave_trait: WaveTrait) -> Self {
-        if !self.has(wave_trait) {
+        if !self.has(wave_trait) && self.room() > 0 {
             fill_free_slot(&mut self.drawn, wave_trait);
         }
         self
     }
 
     pub fn iter(&self) -> impl Iterator<Item = WaveTrait> + '_ {
-        self.drawn().chain(self.only_permanent())
+        self.drawn()
+            .chain(self.only_permanent())
+            .take(MAX_WAVE_TRAITS)
+    }
+
+    pub fn room(&self) -> usize {
+        MAX_WAVE_TRAITS - self.len()
+    }
+
+    pub fn free_traits(&self) -> Vec<WaveTrait> {
+        match self.room() {
+            0 => Vec::new(),
+            _ => WaveTrait::ALL
+                .into_iter()
+                .filter(|wave_trait| !self.has(*wave_trait))
+                .collect(),
+        }
     }
 
     pub fn only_permanent(&self) -> impl Iterator<Item = WaveTrait> + '_ {
@@ -255,6 +271,18 @@ pub fn draw_traits(count: usize, taken: WaveTraits, rng: &mut GameRng) -> WaveTr
         drawn = drawn.with(pool.remove(rng.below(pool.len())));
     }
     drawn
+}
+
+pub fn draw_extra_traits(
+    count: usize,
+    mut pool: Vec<WaveTrait>,
+    rng: &mut GameRng,
+) -> Option<Vec<WaveTrait>> {
+    (pool.len() >= count).then(|| {
+        (0..count)
+            .map(|_| pool.remove(rng.below(pool.len())))
+            .collect()
+    })
 }
 
 pub fn trait_boost(traits: WaveTraits, balance: &TraitBalance) -> Option<UpgradeBoost> {
@@ -760,7 +788,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wave_carries_up_to_two_different_traits() {
+    fn a_wave_carries_each_trait_only_once() {
         let none = WaveTraits::NONE;
         assert!(none.is_empty());
         assert_eq!(none.tint(), None);
@@ -771,7 +799,6 @@ mod tests {
             both.iter().collect::<Vec<_>>(),
             vec![WaveTrait::Armored, WaveTrait::Swift]
         );
-        assert_eq!(both.with(WaveTrait::Profane), both);
         assert!(both.has(WaveTrait::Swift));
         assert!(!both.has(WaveTrait::Profane));
     }

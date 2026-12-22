@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bevy::ecs::message::Messages;
+use bevy::ecs::system::SystemState;
 use bevy::prelude::*;
 
 use crate::board::doctrines::{ChooseDoctrine, pending_doctrine};
@@ -10,7 +11,7 @@ use crate::board::raising::RaiseConstruction;
 use crate::board::refinements::{ChooseRefinement, pending_refinement};
 use crate::board::{Board, expansions};
 use crate::bot::forced::Forced;
-use crate::bot::policy::{Move, Policy, answer_omen, choose_doctrine, next_move};
+use crate::bot::policy::{Move, Policy, answer_omen, choose_doctrine, choose_pact, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
 use crate::bot::report::{
     BossBattle, DoctrinePick, MILESTONE_LEVELS, Purchase, RoundRecord, RunEnding, RunRecord,
@@ -36,6 +37,8 @@ use crate::economy::Treasury;
 use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::omens::{OmenChoice, OmenStart};
+use crate::rounds::audience::offers::{Realms, draw_targets};
+use crate::rounds::audience::{AnswerAudience, Audience};
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
 use crate::rounds::embargo::{Embargo, Embargoes};
@@ -147,13 +150,14 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
     let decrees = world.resource::<Decrees>();
     let hand = world.resource::<Hand>();
     let round = world.resource::<RoundState>().round;
-    let cap = interest_limit(round, decrees, board, loadout, balance);
+    let effects = world.resource::<RunEffects>();
+    let cap = interest_limit(round, decrees, board, loadout, effects, balance);
     PlanningView {
         round,
         gold: world.resource::<Treasury>().gold,
         hand: hand.slots.clone(),
         reserve: world.resource::<Reserve>().spaces().to_vec(),
-        reroll_price: hand.reroll_price(balance, loadout, world.resource::<RunEffects>()),
+        reroll_price: hand.reroll_price(balance, loadout, effects),
         board: board.clone(),
         decrees: decrees.clone(),
         powers: world.resource::<PlayerCards>().collection.clone(),
@@ -427,6 +431,7 @@ impl BotRun {
                 let answer = answer_omen(self.record.policy, options, &mut self.rng);
                 self.send(answer);
             }
+            PendingDecision::Audience => self.attend(),
             PendingDecision::Trait => {
                 let option = self.rng.below(TRAIT_OPTIONS);
                 self.send(ChooseTrait { option });
@@ -466,6 +471,26 @@ impl BotRun {
                 }
             }
         }
+    }
+
+    fn attend(&mut self) {
+        let offers = self
+            .sim
+            .resource::<Audience>()
+            .visit
+            .map_or(Vec::new(), |visit| visit.offers);
+        let answer = match choose_pact(self.record.policy, offers.len(), &mut self.rng) {
+            None => AnswerAudience::Refuse,
+            Some(option) => {
+                let mut realms = SystemState::<Realms>::new(self.sim.world_mut());
+                let realms = realms.get(self.sim.world()).expect("reino da Audiência");
+                AnswerAudience::Accept {
+                    option,
+                    targets: draw_targets(&offers[option], &realms.realm(), &mut self.rng),
+                }
+            }
+        };
+        self.send(answer);
     }
 
     fn fight(&mut self) {

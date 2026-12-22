@@ -1,0 +1,485 @@
+use bevy::prelude::*;
+
+use crate::board::{Board, Lot};
+use crate::buildings::{Building, BuildingKind};
+use crate::cards::CardId;
+use crate::cards::archetypes::owned_archetypes;
+use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::effects::{PlayerCards, heal_fraction};
+use crate::core::balance::Balance;
+use crate::core::rng::GameRng;
+use crate::economy::Treasury;
+use crate::rounds::audience::Tidings;
+use crate::rounds::audience::offers::{Drawn, PactOffer, Target};
+use crate::rounds::audience::seer::{Promise, SeerMarks};
+use crate::rounds::audience::visitors::{Pact, Visitor};
+use crate::rounds::enemy_choice::draw_reward_decree;
+use crate::rounds::run_effects::{RunEffect, RunEffects, Term};
+use crate::rounds::trait_choice::keep_trait;
+use crate::rounds::traits::{PermanentTraits, WaveTrait};
+use crate::rounds::{RoundState, WaveSchedule};
+use crate::units::combat::Health;
+
+fn grant(world: &mut World, effect: RunEffect, term: Term) {
+    world.resource_mut::<RunEffects>().grant(effect, term);
+}
+
+fn earn(world: &mut World, gold: u32) {
+    world.resource_mut::<Treasury>().earn(gold);
+}
+
+fn pay(world: &mut World, gold: u32) {
+    let mut treasury = world.resource_mut::<Treasury>();
+    treasury.gold = treasury.gold.saturating_sub(gold);
+}
+
+fn announce(world: &mut World, text: String) {
+    world.write_message(Tidings(text));
+}
+
+fn change_traits(world: &mut World, offer: &PactOffer, source: Visitor, today: Term) {
+    for wave_trait in offer.traits() {
+        grant(world, RunEffect::WaveTrait(*wave_trait, source), today);
+    }
+}
+
+fn enact_drawn_decree(world: &mut World) {
+    world.resource_scope(|world, mut rng: Mut<GameRng>| {
+        let owned = owned_archetypes(
+            world.resource::<Board>(),
+            world.resource::<Decrees>(),
+            &world.resource::<PlayerCards>().collection,
+        );
+        let decree = draw_reward_decree(owned, &world.resource::<Balance>().cards, &mut rng);
+        world.resource_mut::<Decrees>().enact(decree);
+        announce(
+            world,
+            format!("A Bruxa deu o Decreto {}", decree.card().def().name),
+        );
+    });
+}
+
+fn heal_castle(world: &mut World) {
+    let mut buildings = world.query::<(&Building, &mut Health)>();
+    for (building, mut health) in buildings.iter_mut(world) {
+        if building.kind == BuildingKind::Castle {
+            *health = heal_fraction(*health, 1.0);
+        }
+    }
+}
+
+fn take_power(world: &mut World, card: CardId) {
+    let slots = world.resource::<Balance>().cards.max_power_slots;
+    world
+        .resource_mut::<PlayerCards>()
+        .collection
+        .take_power(card, slots);
+}
+
+fn swear_troops(world: &mut World, lot: Lot, troops: u32) {
+    world.resource_mut::<Board>().swear_troops(lot, troops);
+}
+
+fn mark(world: &mut World, lots: &[Lot], promise: Promise) {
+    world.resource_mut::<SeerMarks>().mark(lots, promise);
+}
+
+pub fn strike(world: &mut World, offer: &PactOffer, targets: &[Target]) {
+    let round = world.resource::<RoundState>().round;
+    let today = Term::Battle(round);
+    let source = offer.pact.visitor();
+    let pacts = world.resource::<Balance>().pacts.clone();
+    match offer.pact {
+        Pact::WildDecree => {
+            change_traits(world, offer, source, today);
+            enact_drawn_decree(world);
+        }
+        Pact::RareShipment => {
+            pay(world, pacts.shipment_price);
+            grant(world, RunEffect::RareHand, Term::NextUse);
+        }
+        Pact::QuickSale => {
+            earn(world, pacts.sale_gold);
+            grant(
+                world,
+                RunEffect::DearReroll,
+                Term::days(pacts.sale_days, round),
+            );
+        }
+        Pact::Loan => {
+            earn(world, pacts.loan_gold);
+            grant(
+                world,
+                RunEffect::NoInterest,
+                Term::days(pacts.loan_days, round),
+            );
+        }
+        Pact::InterestDeed => {
+            pay(world, u32::MAX);
+            grant(world, RunEffect::InterestCap, Term::Forever);
+        }
+        Pact::LandGrant => {
+            world.resource_mut::<Board>().expand();
+            grant(world, RunEffect::DearWork, Term::NextUse);
+        }
+        Pact::SwornTroops => {
+            if let [Target::Squad(lot)] = targets {
+                swear_troops(world, *lot, pacts.sworn_troops);
+            }
+            grant(world, RunEffect::BiggerWave, today);
+        }
+        Pact::StolenPower => {
+            if let Drawn::Power(card) = offer.drawn {
+                take_power(world, card);
+            }
+            grant(world, RunEffect::FewerPowerUses, today);
+        }
+        Pact::Convalescence => {
+            heal_castle(world);
+            grant(world, RunEffect::SilentMonks, today);
+        }
+        Pact::ProfaneAegis => {
+            world.resource_mut::<Decrees>().enact(Decree::Aegis);
+            change_traits(world, offer, source, today);
+        }
+        Pact::Challenge => {
+            change_traits(world, offer, source, today);
+            grant(world, RunEffect::RicherWave, today);
+        }
+        Pact::LastingOmen => {
+            if let [Target::Trait(wave_trait), Target::Decree(decree)] = targets {
+                keep_permanent(world, *wave_trait);
+                world.resource_mut::<Decrees>().enact(*decree);
+            }
+        }
+        Pact::MarkedLevels => mark(world, offer.lots(), Promise::Level),
+        Pact::MarkedSquad => mark(world, offer.lots(), Promise::Double),
+        Pact::Peace => {
+            if let [Target::Faction(faction)] = targets {
+                grant(world, RunEffect::Peace(*faction), Term::Forever);
+            }
+        }
+    }
+}
+
+fn keep_permanent(world: &mut World, wave_trait: WaveTrait) {
+    world.resource_scope(|world, mut permanent: Mut<PermanentTraits>| {
+        let mut schedule = world.resource_mut::<WaveSchedule>();
+        keep_trait(wave_trait, &mut permanent, &mut schedule);
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::levels::MoveConstruction;
+    use crate::board::squads::fielded_squads;
+    use crate::board::{Construction, ConstructionKind};
+    use crate::bot::driver::castle_health;
+    use crate::buildings::works::{BuyWork, Work, Works, work_price};
+    use crate::core::sim::Sim;
+    use crate::economy::bounty::RoundGold;
+    use crate::economy::interest::{InterestCap, InterestForecast, round_interest};
+    use crate::meta::loadout::RunLoadout;
+    use crate::rounds::RunPhase;
+    use crate::rounds::audience::drill::{
+        DAY, choose_wave, plan_day, run_on, strike_deal, wave_points, wave_traits,
+    };
+    use crate::rounds::audience::{AnswerAudience, Audience, drill};
+    use crate::rounds::traits::WaveTraits;
+    use crate::units::troops::TroopHealing;
+
+    fn gold(sim: &Sim) -> u32 {
+        sim.resource::<Treasury>().gold
+    }
+
+    fn set_gold(sim: &mut Sim, gold: u32) {
+        sim.world_mut().resource_mut::<Treasury>().gold = gold;
+    }
+
+    fn forecast(sim: &Sim) -> InterestForecast {
+        round_interest(
+            gold(sim),
+            sim.resource::<RoundState>().round,
+            &sim.resource::<Decrees>(),
+            &sim.resource::<Board>(),
+            &sim.resource::<RunLoadout>(),
+            &sim.resource::<RunEffects>(),
+            &sim.resource::<Balance>(),
+        )
+    }
+
+    fn spoils_interest(sim: &mut Sim) -> u32 {
+        sim.world_mut()
+            .resource_mut::<NextState<RunPhase>>()
+            .set(RunPhase::Spoils);
+        sim.step();
+        sim.resource::<RoundGold>().interest
+    }
+
+    #[test]
+    fn the_loan_pays_now_and_stops_the_interest_of_three_spoils() {
+        let mut sim = run_on(DAY);
+        set_gold(&mut sim, 100);
+        strike_deal(&mut sim, Pact::Loan, Vec::new());
+        assert_eq!(gold(&sim), 250);
+        let mut paid = vec![spoils_interest(&mut sim)];
+        for round in [6, 7, 9] {
+            plan_day(&mut sim, round);
+            paid.push(spoils_interest(&mut sim));
+        }
+        assert_eq!(paid[..2], [0, 0]);
+        assert!(paid[3] > 0);
+    }
+
+    #[test]
+    fn the_deed_takes_all_the_gold_and_raises_the_cap_forever() {
+        let mut sim = run_on(DAY);
+        set_gold(&mut sim, 60);
+        let InterestCap::Limit(before) = forecast(&sim).ceiling else {
+            panic!("sem teto");
+        };
+        strike_deal(&mut sim, Pact::InterestDeed, Vec::new());
+        assert_eq!(gold(&sim), 0);
+        assert_eq!(forecast(&sim).ceiling, InterestCap::Limit(before + 10));
+    }
+
+    #[test]
+    fn the_free_land_doubles_only_the_next_work() {
+        let mut sim = run_on(DAY);
+        set_gold(&mut sim, 10_000);
+        let size = sim.resource::<Board>().size();
+        let price = |sim: &Sim| {
+            let works = sim.resource::<Works>();
+            work_price(Work::Keep, &works, &sim.resource::<Balance>().works)
+        };
+        let usual = price(&sim);
+        strike_deal(&mut sim, Pact::LandGrant, Vec::new());
+        assert_ne!(sim.resource::<Board>().size(), size);
+        assert_eq!(price(&sim), 2 * usual);
+        for work in [Work::Walls, Work::Walls] {
+            sim.world_mut().write_message(BuyWork(work));
+        }
+        sim.step();
+        sim.step();
+        assert_eq!(gold(&sim), 10_000 - 2 * 80 - 110);
+        assert_eq!(price(&sim), usual);
+    }
+
+    #[test]
+    fn the_sworn_troops_follow_the_building_and_the_wave_grows_for_the_day() {
+        let mut sim = run_on(DAY);
+        let (center, corner) = (sim.resource::<Board>().center(), Lot::new(0, 0));
+        let size = |sim: &Sim, lot| {
+            fielded_squads(
+                &sim.resource::<Board>(),
+                &sim.resource::<Decrees>(),
+                &sim.resource::<RunLoadout>(),
+                0,
+                &sim.resource::<Balance>(),
+            )
+            .into_iter()
+            .find(|(other, _)| *other == lot)
+            .map(|(_, squad)| squad.size)
+        };
+        let (troops, points) = (size(&sim, center).expect("quartel"), wave_points(&sim));
+        strike_deal(&mut sim, Pact::SwornTroops, vec![Target::Squad(center)]);
+        assert_eq!(size(&sim, center), Some(troops + 2));
+        assert!(wave_points(&sim) > 1.15 * points);
+        set_gold(&mut sim, 1_000);
+        sim.world_mut().write_message(MoveConstruction {
+            from: center,
+            to: corner,
+        });
+        sim.step();
+        sim.step();
+        assert_eq!(size(&sim, corner), Some(troops + 2));
+        choose_wave(&mut sim, 6, &[]);
+        plan_day(&mut sim, 6);
+        let grown = wave_points(&sim);
+        let mut plain = run_on(6);
+        plan_day(&mut plain, 6);
+        assert_eq!(grown, wave_points(&plain));
+    }
+
+    #[test]
+    fn the_stolen_power_arrives_and_every_power_has_one_use_less_for_the_day() {
+        use crate::cards::powers::PowerCharges;
+        let mut sim = run_on(DAY);
+        strike_deal(&mut sim, Pact::StolenPower, Vec::new());
+        let left = |sim: &Sim| {
+            let collection = sim.resource::<PlayerCards>().collection;
+            let charges = sim.resource::<PowerCharges>();
+            let uses = collection.powers()[0].uses_per_round;
+            (uses, charges.remaining(&collection, 0))
+        };
+        let (uses, remaining) = left(&sim);
+        assert_eq!(remaining, uses - 1);
+        plan_day(&mut sim, 6);
+        let (uses, remaining) = left(&sim);
+        assert_eq!(remaining, uses);
+    }
+
+    #[test]
+    fn the_vigil_heals_the_castle_and_silences_the_monks_for_the_day() {
+        let mut sim = run_on(DAY);
+        let castle = {
+            let world = sim.world_mut();
+            world
+                .query::<(Entity, &Building)>()
+                .iter(world)
+                .find(|(_, building)| building.kind == BuildingKind::Castle)
+                .map(|(entity, _)| entity)
+                .expect("castelo")
+        };
+        sim.edit::<Health>(castle, |health| health.current = 10.0);
+        strike_deal(&mut sim, Pact::Convalescence, Vec::new());
+        let healed = castle_health(&mut sim);
+        assert_eq!(healed.current, healed.max);
+        assert!(sim.resource::<TroopHealing>().from_monks().is_halted());
+        assert!(!sim.resource::<TroopHealing>().is_halted());
+        plan_day(&mut sim, 6);
+        assert!(!sim.resource::<TroopHealing>().from_monks().is_halted());
+    }
+
+    #[test]
+    fn the_profane_aegis_gives_the_decree_and_profanes_only_todays_wave() {
+        let mut sim = run_on(DAY);
+        strike_deal(&mut sim, Pact::ProfaneAegis, Vec::new());
+        assert!(sim.resource::<Decrees>().has(Decree::Aegis));
+        assert_eq!(wave_traits(&sim), [WaveTrait::Profane]);
+        choose_wave(&mut sim, 6, &[]);
+        plan_day(&mut sim, 6);
+        assert!(wave_traits(&sim).is_empty());
+    }
+
+    #[test]
+    fn the_wild_decree_comes_with_the_offered_trait() {
+        let mut sim = run_on(DAY);
+        drill::offer(&mut sim, Pact::WildDecree);
+        let offered = sim.resource::<Audience>().visit.expect("visita").offers[0].clone();
+        drill::answer(
+            &mut sim,
+            AnswerAudience::Accept {
+                option: 0,
+                targets: Vec::new(),
+            },
+        );
+        assert_eq!(wave_traits(&sim), offered.traits());
+        assert_eq!(sim.resource::<Decrees>().active().count(), 1);
+    }
+
+    #[test]
+    fn the_challenge_adds_two_traits_and_triples_the_kill_gold_for_the_day() {
+        let mut sim = run_on(DAY);
+        strike_deal(&mut sim, Pact::Challenge, Vec::new());
+        assert_eq!(wave_traits(&sim).len(), 2);
+        let factor = |sim: &Sim| {
+            sim.resource::<RunEffects>()
+                .kill_gold_factor(&sim.resource::<Balance>().effects)
+        };
+        assert_eq!(factor(&sim), 3);
+        choose_wave(&mut sim, 6, &[]);
+        plan_day(&mut sim, 6);
+        assert_eq!(factor(&sim), 1);
+        assert!(wave_traits(&sim).is_empty());
+    }
+
+    #[test]
+    fn the_lasting_omen_gives_the_chosen_trait_and_decree_at_once() {
+        let mut sim = run_on(DAY);
+        drill::offer(&mut sim, Pact::LastingOmen);
+        let offered = sim.resource::<Audience>().visit.expect("visita").offers[0].clone();
+        let Drawn::Omen { traits, decrees } = offered.drawn else {
+            panic!("sem presságio");
+        };
+        let targets = vec![Target::Trait(traits[1]), Target::Decree(decrees[2])];
+        drill::answer(&mut sim, AnswerAudience::Accept { option: 0, targets });
+        assert!(sim.resource::<PermanentTraits>().has(traits[1]));
+        assert!(sim.resource::<Decrees>().has(decrees[2]));
+        assert_eq!(wave_traits(&sim), [traits[1]]);
+    }
+
+    #[test]
+    fn peace_removes_the_faction_from_every_later_spoils() {
+        use crate::rounds::enemy_choice::EnemyChoice;
+        use crate::units::Faction;
+        let mut sim = run_on(DAY);
+        let plan = wave_points(&sim);
+        strike_deal(
+            &mut sim,
+            Pact::Peace,
+            vec![Target::Faction(Faction::Yellow)],
+        );
+        assert_eq!(wave_points(&sim), plan);
+        for (round, most) in [(5, 1), (6, 1), (7, 1), (8, 2), (10, 2)] {
+            sim.world_mut().resource_mut::<RoundState>().round = round;
+            spoils_interest(&mut sim);
+            let options = sim.resource::<EnemyChoice>().options;
+            assert_eq!(options.len(), 2, "rodada {round}");
+            assert!(
+                options
+                    .iter()
+                    .all(|option| option.faction != Faction::Yellow)
+            );
+            let mut traits: Vec<usize> = options.iter().map(|option| option.traits.len()).collect();
+            traits.sort_unstable();
+            assert_eq!(traits, [0, most], "rodada {round}");
+        }
+    }
+
+    #[test]
+    fn the_sworn_troops_survive_a_level_and_the_legendary_change() {
+        use crate::board::raising::raise_on_board;
+        use crate::cards::fusions::Fusion;
+        let mut board = Board::starting();
+        let center = board.center();
+        board.swear_troops(center, 2);
+        board.double_squad(center);
+        raise_on_board(&mut board, center, 2, &mut GameRng::seeded(1));
+        board.transform(center, Fusion::IronFortress);
+        let construction = board.construction(center).expect("quartel");
+        assert_eq!(construction.level, 3);
+        assert_eq!((construction.sworn_troops, construction.doubled), (2, true));
+    }
+
+    #[test]
+    fn a_doubled_squad_adds_to_the_citadel() {
+        let mut board = Board::starting();
+        let center = board.center();
+        board.double_squad(center);
+        board.place(
+            Lot::new(0, 1),
+            Construction::at_level(ConstructionKind::House, 3),
+        );
+        let size = |board: &Board| {
+            fielded_squads(
+                board,
+                &Decrees::default(),
+                &RunLoadout::default(),
+                0,
+                &Balance::default(),
+            )[0]
+            .1
+            .size
+        };
+        let doubled = size(&board);
+        board.transform(Lot::new(0, 1), crate::cards::fusions::Fusion::Citadel);
+        assert_eq!(size(&board), doubled / 2 * 3);
+    }
+
+    #[test]
+    fn the_wave_never_passes_five_traits() {
+        let mut permanent = PermanentTraits::NONE;
+        for wave_trait in [WaveTrait::Swift, WaveTrait::Profane, WaveTrait::Miserly] {
+            permanent.add(wave_trait);
+        }
+        let full = WaveTraits::one(WaveTrait::Armored)
+            .with(WaveTrait::Vengeful)
+            .with_permanent(permanent);
+        assert!(full.free_traits().is_empty());
+        let more = full.with(WaveTrait::Regenerating);
+        assert_eq!(more, full);
+        assert_eq!(more.len(), 5);
+    }
+}

@@ -17,6 +17,7 @@ use crate::meta::omens::OmenBalance;
 use crate::meta::relics::RelicBalance;
 use crate::meta::trials::TrialBalance;
 use crate::rounds::RoundBalance;
+use crate::rounds::audience::visitors::PactBalance;
 use crate::rounds::embargo::EmbargoBalance;
 use crate::rounds::enemy_looks::EnemyLooks;
 use crate::rounds::run_effects::RunEffectBalance;
@@ -161,7 +162,8 @@ impl CardPrices {
             | CardId::HolyBulwark
             | CardId::WarDrums
             | CardId::Inferno
-            | CardId::StormEye => self.legendary,
+            | CardId::StormEye
+            | CardId::BrothersInArms => self.legendary,
         }
     }
 }
@@ -242,6 +244,7 @@ pub struct Balance {
     pub traits: TraitBalance,
     pub rounds: RoundBalance,
     pub effects: RunEffectBalance,
+    pub pacts: PactBalance,
     pub board: BoardBalance,
     pub constructions: ConstructionBalance,
     pub burning: BurningBalance,
@@ -325,6 +328,7 @@ impl Default for Balance {
             traits: TraitBalance::default(),
             rounds: RoundBalance::default(),
             effects: RunEffectBalance::default(),
+            pacts: PactBalance::default(),
             board: BoardBalance::default(),
             constructions: ConstructionBalance::default(),
             burning: BurningBalance::default(),

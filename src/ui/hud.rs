@@ -8,6 +8,7 @@ use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::economy::interest::{InterestCap, InterestForecast, round_interest};
 use crate::meta::loadout::RunLoadout;
+use crate::rounds::run_effects::RunEffects;
 use crate::rounds::{PauseState, RoundState, RunPhase};
 use crate::ui::hud_note::HudNote;
 use crate::ui::kit::{Icon, Skin, bold_text, icon, set_text, skin_image_scaled};
@@ -108,6 +109,7 @@ fn press_pause_button(
 pub fn gold_label(gold: u32, forecast: InterestForecast) -> String {
     let interest = forecast.amount;
     match forecast.ceiling {
+        InterestCap::Limit(0) => format!("{gold} (sem Juros)"),
         InterestCap::Limit(limit) => format!("{gold} (+{interest}/{limit})"),
         InterestCap::NoLimit => format!("{gold} (+{interest}, sem teto)"),
     }
@@ -120,6 +122,7 @@ fn update_resource_bar(
     loadout: Res<RunLoadout>,
     board: Res<Board>,
     round: Res<RoundState>,
+    effects: Res<RunEffects>,
     mut labels: Query<&mut Text, With<GoldLabel>>,
 ) {
     let forecast = round_interest(
@@ -128,6 +131,7 @@ fn update_resource_bar(
         &decrees,
         &board,
         &loadout,
+        &effects,
         &balance,
     );
     let wanted = gold_label(treasury.gold, forecast);
