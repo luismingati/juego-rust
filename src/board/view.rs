@@ -425,7 +425,7 @@ fn crowded_board() -> Board {
                 lot,
                 Construction::at_level(constructions[index % 7], 1 + (index % 9) as u8),
             ),
-        }
+        };
     }
     let legendaries = [
         (
