@@ -1404,6 +1404,7 @@ mod tests {
                 collection: &cards.collection,
                 decrees: &decrees,
                 castle_wounded: false,
+                dawn: crate::rounds::second_dawn::SecondDawn::default(),
             };
             playable_somewhere(Fusion::BrothersInArms.card(), &kingdom).err()
         }

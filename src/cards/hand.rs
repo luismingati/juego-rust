@@ -29,6 +29,7 @@ use crate::meta::omens::{AnswerOmenSet, OmenSettled, omen_settled};
 use crate::meta::relics::loadout_effects;
 use crate::rounds::decisions::PlanningOrders;
 use crate::rounds::run_effects::RunEffects;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::{RunPhase, begin_planning};
 use crate::units::combat::Health;
 
@@ -139,6 +140,7 @@ pub(crate) struct Dealer<'w, 's> {
     fusions: ResMut<'w, FusionRecord>,
     reserve: Res<'w, Reserve>,
     works: Res<'w, Works>,
+    dawn: Res<'w, SecondDawn>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
 }
 
@@ -173,6 +175,7 @@ impl Dealer<'_, '_> {
             collection,
             decrees: &self.decrees,
             castle_wounded: wounded,
+            dawn: *self.dawn,
         };
         let deal = Deal {
             size: loadout_effects(&self.loadout, &self.balance).hand_size(HAND_SIZE)
@@ -223,6 +226,7 @@ pub(crate) struct Kingdoms<'w, 's> {
     board: ResMut<'w, Board>,
     cards: ResMut<'w, PlayerCards>,
     decrees: Res<'w, Decrees>,
+    dawn: Res<'w, SecondDawn>,
     treasury: ResMut<'w, Treasury>,
     rng: ResMut<'w, GameRng>,
     demolisher: Demolisher<'w>,
@@ -244,6 +248,7 @@ impl Kingdoms<'_, '_> {
             collection: &self.cards.collection,
             decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
+            dawn: *self.dawn,
         };
         validate_play(card, lot, self.treasury.gold, &kingdom, &balance.cards)
     }
@@ -312,10 +317,14 @@ impl Kingdoms<'_, '_> {
 
     fn grant_boon(&mut self, card: CardId, copies: u32) {
         let amount = card.def().values.amount * copies as f32;
-        if card == CardId::GoldChest {
-            self.treasury.earn(amount as u32);
-            return;
+        match card {
+            CardId::GoldChest => self.treasury.earn(amount as u32),
+            CardId::CastleRepair => self.repair_castle(amount),
+            _ => {}
         }
+    }
+
+    fn repair_castle(&mut self, amount: f32) {
         for (building, mut health) in &mut self.buildings {
             if building.kind == BuildingKind::Castle {
                 *health = heal_fraction(*health, amount);

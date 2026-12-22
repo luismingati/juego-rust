@@ -11,6 +11,7 @@ use crate::core::rng::GameRng;
 use crate::rounds::calendar::{BossHistory, CalendarDay, calendar};
 use crate::rounds::enemy_choice::deliver_reward;
 use crate::rounds::fasting::can_heal;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::waves::{WaveBalance, WaveKind};
 use crate::rounds::{RoundState, RunPhase};
 
@@ -22,12 +23,6 @@ impl Plugin for EmbargoPlugin {
             .add_systems(
                 OnEnter(RunPhase::Planning),
                 announce_embargo.after(deliver_reward),
-            )
-            .add_systems(
-                Update,
-                follow_the_calendar
-                    .run_if(in_state(RunPhase::Planning))
-                    .run_if(resource_changed::<RoundState>),
             )
             .add_systems(OnExit(RunPhase::Battle), lift_embargo);
     }
@@ -159,7 +154,7 @@ impl Embargoes {
             .map(|notice| notice.embargo)
     }
 
-    fn reschedule(&mut self, day: u32) {
+    pub fn reschedule(&mut self, day: u32) {
         if let Some(notice) = &mut self.notice {
             notice.day = day;
         }
@@ -186,13 +181,12 @@ impl Embargoes {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MarkedDay {
     pub day: u32,
-    pub position: u32,
     pub notice_rounds: u32,
 }
 
 impl MarkedDay {
-    pub fn is_announced_on(self, today: impl Into<CalendarDay>) -> bool {
-        self.position - today.into().position <= self.notice_rounds
+    pub fn is_announced_on(self, round: u32) -> bool {
+        self.day - round <= self.notice_rounds
     }
 }
 
@@ -211,7 +205,6 @@ pub fn next_marked_day(
         };
         Some(MarkedDay {
             day: today.round_of(position),
-            position,
             notice_rounds,
         })
     })
@@ -258,7 +251,7 @@ fn announce_embargo(
         return;
     };
     embargoes.reschedule(marked.day);
-    if embargoes.notice.is_some() || !marked.is_announced_on(round.today()) {
+    if embargoes.notice.is_some() || !marked.is_announced_on(round.round) {
         return;
     }
     let possible = possible_embargoes(&Kingdom {
@@ -266,6 +259,7 @@ fn announce_embargo(
         collection: &cards.collection,
         decrees: &decrees,
         castle_wounded: false,
+        dawn: SecondDawn::default(),
     });
     embargoes.notice = embargoes
         .draw(&possible, &mut rng)
@@ -273,17 +267,6 @@ fn announce_embargo(
             embargo,
             day: marked.day,
         });
-}
-
-fn follow_the_calendar(
-    balance: Res<Balance>,
-    round: Res<RoundState>,
-    bosses: Res<BossHistory>,
-    mut embargoes: ResMut<Embargoes>,
-) {
-    if let Some(marked) = next_marked_day(round.today(), &bosses, &balance.waves) {
-        embargoes.reschedule(marked.day);
-    }
 }
 
 fn lift_embargo(round: Res<RoundState>, mut embargoes: ResMut<Embargoes>) {
@@ -360,10 +343,10 @@ mod tests {
         for days in 1..=2 {
             let today = day(4, 4, days);
             assert_eq!(marked(today).day, 5 + days);
-            assert!(marked(today).is_announced_on(today));
+            assert!(marked(today).is_announced_on(today.round));
             let early = day(2 + days, 2, 0);
             assert_eq!(marked(early).day, 5 + days);
-            assert!(!marked(early).is_announced_on(early));
+            assert!(!marked(early).is_announced_on(early.round));
         }
     }
 
@@ -377,6 +360,7 @@ mod tests {
             collection: &collection,
             decrees: &Decrees::default(),
             castle_wounded: false,
+            dawn: SecondDawn::default(),
         })
     }
 
@@ -529,19 +513,36 @@ mod tests {
             assert_eq!(notice(&sim), None);
         }
 
+        fn dawn_on(sim: &mut Sim, seal: Option<Seal>) {
+            let card = Card {
+                id: CardId::SecondDawn,
+                seal,
+            };
+            let world = sim.world_mut();
+            world.resource_mut::<Treasury>().gold = GOLD;
+            world.insert_resource(Hand::dealt(vec![card]));
+            send(
+                sim,
+                PlayCard {
+                    slot_in_hand: 0,
+                    lot: None,
+                },
+            );
+            assert_eq!(sim.resource::<Hand>().cards().count(), 0);
+        }
+
         #[test]
-        fn postponing_after_the_notice_keeps_the_embargo_and_moves_its_day() {
-            for days in 1..=2 {
+        fn a_second_dawn_after_the_notice_keeps_the_embargo_and_moves_its_day() {
+            for (seal, elite) in [(None, 11), (Some(Seal::Twin), 12)] {
                 let mut sim = planning_on(8);
                 let announced = notice(&sim).expect("o aviso do dia 8");
-                sim.world_mut().resource_mut::<RoundState>().postpone(days);
-                sim.step();
+                dawn_on(&mut sim, seal);
                 let moved = EmbargoNotice {
-                    day: 10 + days,
+                    day: elite,
                     ..announced
                 };
-                assert_eq!(notice(&sim), Some(moved), "{days} dias");
-                for _ in 8..10 + days {
+                assert_eq!(notice(&sim), Some(moved));
+                for _ in 8..elite {
                     *sim.world_mut().resource_mut::<Board>() = Board::starting();
                     pass_the_day(&mut sim);
                     assert_eq!(notice(&sim), Some(moved));
@@ -555,13 +556,17 @@ mod tests {
         }
 
         #[test]
-        fn postponing_before_the_notice_delays_it_too() {
-            let mut sim = planning_on(7);
-            sim.world_mut().resource_mut::<RoundState>().postpone(1);
-            pass_the_day(&mut sim);
-            assert_eq!(notice(&sim), None);
-            pass_the_day(&mut sim);
-            assert_eq!(notice(&sim).map(|notice| notice.day), Some(11));
+        fn a_second_dawn_before_the_notice_delays_it_too() {
+            for (seal, days) in [(None, 1), (Some(Seal::Twin), 2)] {
+                let mut sim = planning_on(7);
+                dawn_on(&mut sim, seal);
+                for _ in 0..days {
+                    pass_the_day(&mut sim);
+                    assert_eq!(notice(&sim), None);
+                }
+                pass_the_day(&mut sim);
+                assert_eq!(notice(&sim).map(|notice| notice.day), Some(10 + days));
+            }
         }
 
         #[test]
@@ -738,6 +743,23 @@ mod tests {
             send(&mut sim, BurnPair { source, lots });
             let board = sim.resource::<Board>();
             assert!(lots.iter().all(|lot| board.construction(*lot).is_some()));
+            assert_eq!(gold(&sim), GOLD);
+        }
+
+        #[test]
+        fn closed_gates_refuse_the_faction_cards() {
+            let hand = [CardId::Militia, CardId::SecondDawn];
+            let mut sim = closed_day(&hand, None);
+            for slot_in_hand in 0..hand.len() {
+                send(
+                    &mut sim,
+                    PlayCard {
+                        slot_in_hand,
+                        lot: None,
+                    },
+                );
+            }
+            assert_eq!(sim.resource::<Hand>(), Hand::dealt(hand.to_vec()));
             assert_eq!(gold(&sim), GOLD);
         }
 

@@ -191,6 +191,8 @@ mod tests {
     use crate::buildings::works::Works;
     use crate::cards::CardId;
     use crate::cards::decree_choice::{ChooseDecree, DecreeChoice};
+    use crate::cards::decrees::{Decree, Decrees};
+    use crate::cards::faction_decrees::militia_multipliers;
     use crate::cards::hand::{Hand, PlayCard, RerollHand};
     use crate::cards::seals::Seal;
     use crate::core::sim::Sim;
@@ -498,8 +500,26 @@ mod tests {
     }
 
     #[test]
+    fn refusing_the_level_of_a_first_level_barracks_keeps_the_militia() {
+        for (refuses, factor) in [(true, 2.0), (false, 1.0)] {
+            let mut sim = with_ark_of(1, kingdom_of(&[(ConstructionKind::Barracks, 1)]));
+            let decrees = Decrees::with(&[Decree::Militia]);
+            sim.world_mut().insert_resource(decrees.clone());
+            let lot = gifts(&sim)[0];
+            if refuses {
+                send(&mut sim, ToggleGift { lot });
+            }
+            send(&mut sim, ConfirmArk);
+            let board = sim.resource::<Board>();
+            let balance = Balance::default().faction_decrees;
+            let militia = militia_multipliers(&board, lot, &decrees, &balance);
+            assert_eq!(militia.damage, factor);
+        }
+    }
+
+    #[test]
     fn with_an_audience_the_ark_waits_for_its_turn_in_the_whole_queue() {
-        use PendingDecision::{Ark as OpenArk, Audience, Decree, Doctrine, Trait};
+        use PendingDecision as Next;
         let archery = Construction {
             level: 4,
             ..Construction::specialized(ConstructionKind::Archery, Specialization::FireArrows)
@@ -512,9 +532,9 @@ mod tests {
         *world.resource_mut::<Board>() = board;
         world.insert_resource(Ark::Sealed);
         world.insert_resource(DecreeChoice::offering([
-            crate::cards::decrees::Decree::Fury,
-            crate::cards::decrees::Decree::Usury,
-            crate::cards::decrees::Decree::Aegis,
+            Decree::Fury,
+            Decree::Usury,
+            Decree::Aegis,
         ]));
         world.insert_resource(TraitChoice::offering([
             WaveTrait::Swift,
@@ -531,19 +551,19 @@ mod tests {
             send(sim, RerollHand);
             sim.resource::<Hand>().rerolls == 0
         };
-        assert_eq!(pending(&sim), Some(Audience));
+        assert_eq!(pending(&sim), Some(Next::Audience));
         assert!(reroll_is_held(&mut sim));
         send(&mut sim, AnswerAudience::Refuse);
-        assert_eq!(pending(&sim), Some(Trait));
+        assert_eq!(pending(&sim), Some(Next::Trait));
         assert!(reroll_is_held(&mut sim));
         send(&mut sim, ChooseTrait { option: 0 });
-        assert_eq!(pending(&sim), Some(Decree));
+        assert_eq!(pending(&sim), Some(Next::Decree));
         assert!(reroll_is_held(&mut sim));
         send(&mut sim, ChooseDecree { option: 0 });
-        assert_eq!(pending(&sim), Some(OpenArk));
+        assert_eq!(pending(&sim), Some(Next::Ark));
         assert!(reroll_is_held(&mut sim));
         send(&mut sim, ConfirmArk);
-        assert_eq!(pending(&sim), Some(Doctrine));
+        assert_eq!(pending(&sim), Some(Next::Doctrine));
         assert!(!reroll_is_held(&mut sim));
         send(&mut sim, StartBattle);
         assert_eq!(phase(&sim), RunPhase::Planning);

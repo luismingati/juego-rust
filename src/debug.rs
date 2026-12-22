@@ -61,6 +61,7 @@ impl Plugin for DebugPlugin {
             Ok("trial-weight") => Some(Demo::Battle),
             Ok("mastery-unlock") => Some(Demo::End(VICTORY_DEMO)),
             Ok("battle") => Some(Demo::Battle),
+            Ok("turncoats") => Some(Demo::Turncoats),
             Ok("charge") => Some(Demo::Charge),
             Ok("shield") => Some(Demo::Shield),
             Ok("exhaustion") => Some(Demo::Exhaustion),
@@ -112,6 +113,7 @@ impl Plugin for DebugPlugin {
                 Some(Demo::Wave) => WAVE_CAPTURE_FRAME,
                 Some(
                     Demo::Battle
+                    | Demo::Turncoats
                     | Demo::Embargo
                     | Demo::Charge
                     | Demo::Shield
@@ -172,6 +174,7 @@ enum Demo {
     Tower,
     Wave,
     Battle,
+    Turncoats,
     End(EndDemo),
     Boss(Boss),
     BossNotice,
@@ -344,6 +347,7 @@ const BATTLE_DEMO_BOARD: [(Lot, ConstructionKind, u8); 6] = [
     (Lot::new(2, 0), ConstructionKind::Tower, 1),
     (Lot::new(1, 0), ConstructionKind::Barracks, 1),
 ];
+const TURNCOATS_DEMO_DECREES: [Decree; 5] = [Decree::Turncoat; 5];
 const SHIELD_DEMO_BOARD: [(Lot, ConstructionKind, u8); 5] = [
     (Lot::new(1, 1), ConstructionKind::Barracks, 2),
     (Lot::new(1, 2), ConstructionKind::Lancery, 2),
@@ -540,7 +544,7 @@ fn time_battle_capture(
     mut battle_began: Local<Option<f32>>,
 ) {
     let wait = match plan.demo {
-        Some(Demo::Battle | Demo::Embargo) => BATTLE_CAPTURE_SECS,
+        Some(Demo::Battle | Demo::Turncoats | Demo::Embargo) => BATTLE_CAPTURE_SECS,
         Some(Demo::Charge) => CHARGE_CAPTURE_SECS,
         Some(Demo::Shield) => SHIELD_CAPTURE_SECS,
         Some(Demo::Horde) => horde::HORDE_CAPTURE_SECS,
@@ -568,13 +572,23 @@ fn run_battle_demo(
 ) {
     let battle = matches!(
         plan.demo,
-        Some(Demo::Battle | Demo::Embargo | Demo::Charge | Demo::Shield | Demo::Exhaustion)
+        Some(
+            Demo::Battle
+                | Demo::Turncoats
+                | Demo::Embargo
+                | Demo::Charge
+                | Demo::Shield
+                | Demo::Exhaustion
+        )
     );
     if !battle || plan.frame != COMBAT_DEMO_FRAME {
         return;
     }
     if plan.demo == Some(Demo::Charge) {
         commands.insert_resource(HoldBattleCry);
+    }
+    if plan.demo == Some(Demo::Turncoats) {
+        *decrees = Decrees::with(&TURNCOATS_DEMO_DECREES);
     }
     if plan.demo == Some(Demo::Embargo) {
         let closed = Embargoes::announced(Embargo::ClosedFlank, BATTLE_DEMO_ROUND);

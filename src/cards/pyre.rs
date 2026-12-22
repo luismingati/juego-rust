@@ -223,6 +223,7 @@ mod tests {
                 collection: &collection,
                 decrees: &decrees,
                 castle_wounded: false,
+                dawn: crate::rounds::second_dawn::SecondDawn::default(),
             };
             (
                 validate_play(CardId::Pyre, Some(lot), GOLD, &kingdom, &balance).err(),

@@ -4,7 +4,11 @@ use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::Board;
 use crate::buildings::works::{Work, Works};
+use crate::cards::Rarity;
 use crate::cards::decree_choice::DECREE_OPTIONS;
+use crate::cards::faction::{
+    FactionCardBalance, FactionCards, ShownCard, chance_label, faction_chance, shown_set,
+};
 use crate::core::balance::Balance;
 use crate::economy::bounty::RoundGold;
 use crate::meta::loadout::RunLoadout;
@@ -18,11 +22,12 @@ use crate::rounds::prizes::day_prize;
 use crate::rounds::traits::{PermanentTraits, TraitBalance, WaveTraits};
 use crate::rounds::waves::{PreviewEntry, WaveBalance, WaveKind, WavePreview, wave_preview};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, begin_spoils};
+use crate::ui::hand_view::rarity_glow;
 use crate::ui::kit::{
     CREAM, Icon, SHADE, Skin, Tint, Tone, bold_text, icon, kit_button, set_text, skin_image, text,
 };
 use crate::ui::pointer::BlocksWorldPointer;
-use crate::ui::spoils_demo::SpoilsDemoPlugin;
+use crate::ui::spoils_demo::{SpoilsDemoPlugin, stage_offers};
 use crate::ui::spoils_drawer::{
     BELOW_BAR, SpoilsDrawerPlugin, leak_line, spawn_drawer, spawn_result_bar,
 };
@@ -41,7 +46,10 @@ impl Plugin for SpoilsViewPlugin {
             .add_observer(press_faction_card)
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                show_spoils.after(begin_spoils).after(offer_factions),
+                show_spoils
+                    .after(begin_spoils)
+                    .after(offer_factions)
+                    .after(stage_offers),
             )
             .add_systems(OnExit(RunPhase::Spoils), hide_spoils)
             .add_systems(
@@ -138,6 +146,28 @@ struct Offer {
     no_traits: Option<&'static str>,
     prize: Option<String>,
     prize_icon: Icon,
+    set: Option<OfferedSet>,
+}
+
+struct OfferedSet {
+    chance: f32,
+    cards: Vec<ShownCard>,
+}
+
+pub fn faction_set_title(chance: f32) -> String {
+    format!("Carta da Facção: {}", chance_label(chance))
+}
+
+pub fn set_card_name(shown: ShownCard) -> String {
+    let name = shown.id.def().name;
+    match shown.offered {
+        true => format!("{name} (já saiu): "),
+        false => format!("{name}: "),
+    }
+}
+
+pub fn rarity_ink(rarity: Rarity) -> Color {
+    rarity_glow(rarity).map_or(Color::WHITE, |(color, _)| color.with_alpha(1.0))
 }
 
 struct NextDay<'a> {
@@ -148,6 +178,8 @@ struct NextDay<'a> {
     waves: &'a WaveBalance,
     rounds: &'a RoundBalance,
     traits: &'a TraitBalance,
+    faction_cards: &'a FactionCards,
+    faction_odds: &'a FactionCardBalance,
 }
 
 impl NextDay<'_> {
@@ -160,6 +192,14 @@ impl NextDay<'_> {
         let traits = drawn.with_permanent(*self.permanent);
         let rows = traits.iter().map(|own| trait_row(own, self.traits));
         self.embargo().into_iter().chain(rows).collect()
+    }
+
+    fn offered_set(&self, option: &FactionOption) -> Option<OfferedSet> {
+        let chance = faction_chance(option.faction, option.traits.len(), self.faction_odds)?;
+        Some(OfferedSet {
+            chance,
+            cards: shown_set(option.faction, self.faction_cards),
+        })
     }
 
     fn offer(&self, index: Option<usize>, option: &FactionOption) -> Offer {
@@ -182,6 +222,7 @@ impl NextDay<'_> {
             prize: reward_label(option.reward, self.rounds)
                 .or(fixed_reward_label(option.calendar.kind, self.reigning)),
             prize_icon: reward_icon(option.reward),
+            set: self.offered_set(option),
         }
     }
 }
@@ -213,6 +254,7 @@ struct SpoilsData<'w> {
     works: Res<'w, Works>,
     choice: Res<'w, EnemyChoice>,
     permanent: Res<'w, PermanentTraits>,
+    faction_cards: Res<'w, FactionCards>,
     bosses: Res<'w, BossHistory>,
     embargoes: Res<'w, Embargoes>,
 }
@@ -238,6 +280,8 @@ fn show_spoils(
         waves: &waves,
         rounds: &data.balance.rounds,
         traits: &data.balance.traits,
+        faction_cards: &data.faction_cards,
+        faction_odds: &data.balance.cards.faction,
     };
     let offers = offers(&data.choice, &day);
     let awaiting = data.choice.awaiting();
@@ -386,9 +430,44 @@ fn spawn_faction_card(
                 ));
             });
         }
+        if let Some(set) = &offer.set {
+            spawn_faction_set(body, set);
+        }
     });
 }
 
+fn spawn_faction_set(body: &mut ChildSpawnerCommands, set: &OfferedSet) {
+    let line = || Node {
+        width: Val::Percent(100.0),
+        ..default()
+    };
+    body.spawn((
+        text(faction_set_title(set.chance), 17.0, REWARD_INK),
+        line(),
+        Pickable::IGNORE,
+    ));
+    for shown in &set.cards {
+        let def = shown.id.def();
+        let alpha = if shown.offered { OFFERED_ALPHA } else { 1.0 };
+        body.spawn((
+            text(
+                set_card_name(*shown),
+                SET_SIZE,
+                rarity_ink(def.rarity).with_alpha(alpha),
+            ),
+            line(),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            TextSpan::new(def.text),
+            TextFont::from_font_size(SET_SIZE),
+            TextColor(CREAM.with_alpha(alpha)),
+        ));
+    }
+}
+
+const SET_SIZE: f32 = 14.0;
+const OFFERED_ALPHA: f32 = 0.45;
 const REWARD_TEXT_WIDTH: f32 = CARD_SIZE.x - 90.0;
 const REWARD_INK: Color = Color::srgb(1.0, 0.86, 0.35);
 const CARD_TRAITS: TraitRowStyle = TraitRowStyle {
@@ -507,6 +586,7 @@ fn press_faction_card(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cards::CardId;
     use crate::core::rng::GameRng;
     use crate::rounds::bosses::Boss;
     use crate::rounds::calendar::calendar;
@@ -568,6 +648,59 @@ mod tests {
     }
 
     #[test]
+    fn a_card_that_already_came_says_so() {
+        let name = |offered| {
+            set_card_name(ShownCard {
+                id: CardId::Militia,
+                offered,
+            })
+        };
+        assert_eq!(name(false), "Milícia: ");
+        assert_eq!(name(true), "Milícia (já saiu): ");
+        assert_eq!(faction_set_title(0.5), "Carta da Facção: 1 em 2");
+    }
+
+    fn next_day<'a>(
+        round: u32,
+        balance: &'a Balance,
+        permanent: &'a PermanentTraits,
+        faction_cards: &'a FactionCards,
+    ) -> NextDay<'a> {
+        NextDay {
+            round,
+            reigning: false,
+            notice: None,
+            permanent,
+            waves: &balance.waves,
+            rounds: &balance.rounds,
+            traits: &balance.traits,
+            faction_cards,
+            faction_odds: &balance.cards.faction,
+        }
+    }
+
+    #[test]
+    fn only_a_faction_with_cards_shows_its_set() {
+        let option = |faction| FactionOption {
+            calendar: calendar(7, &BossHistory::default(), &WaveBalance::default()),
+            faction,
+            reward: FactionReward::Nothing,
+            seed: 1,
+            traits: WaveTraits::NONE,
+        };
+        let choice = EnemyChoice {
+            options: [Faction::Red, Faction::Black].map(option).to_vec(),
+            chosen: None,
+        };
+        let (balance, cards) = (Balance::default(), FactionCards::default());
+        let shown = offers(
+            &choice,
+            &next_day(7, &balance, &PermanentTraits::NONE, &cards),
+        );
+        assert!(shown[0].set.is_some() && shown[1].set.is_none());
+    }
+
+    #[test]
     fn a_fixed_enemy_pays_a_decree() {
         assert_eq!(
             fixed_reward_label(WaveKind::Boss, false).as_deref(),
@@ -588,14 +721,11 @@ mod tests {
             &balance.waves,
             &mut GameRng::seeded(4),
         );
+        let cards = FactionCards::default();
         let day = NextDay {
-            round,
             reigning: bosses.won(),
             notice,
-            permanent,
-            waves: &balance.waves,
-            rounds: &balance.rounds,
-            traits: &balance.traits,
+            ..next_day(round, &balance, permanent, &cards)
         };
         let offer = day.offer(None, &option);
         let titles = offer.rules.into_iter().map(|rule| rule.title).collect();

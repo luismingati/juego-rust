@@ -40,7 +40,7 @@ pub fn validate_copy(
 ) -> Result<(), Refusal> {
     if gold < card_price(card, Landing::Fresh, balance) {
         Err(Refusal::NotEnoughGold)
-    } else if !decrees.has(decree) {
+    } else if !decrees.has(decree) || !decree.stacks() {
         Err(Refusal::NoActiveDecree)
     } else {
         Ok(())
