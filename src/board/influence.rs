@@ -1,11 +1,10 @@
 use bevy::prelude::*;
 
-use crate::board::refinements::amplified_construction_boost;
+use crate::board::multipliers::{RunState, fielded_boost};
 use crate::board::squads::SquadMember;
 use crate::board::{
     Board, BoardBuilding, LOT_SIZE, Lot, PlacedUpgrade, lot_center, sync_board_buildings,
 };
-use crate::cards::decrees::{Decrees, great_work_factor};
 use crate::cards::fusions::Fusion;
 use crate::core::balance::{Balance, CombatStats, TowerStats};
 use crate::economy::bounty::KillGold;
@@ -290,11 +289,15 @@ impl Default for UpgradeBalance {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Multipliers {
     pub damage: f32,
+    pub health: f32,
 }
 
 impl Default for Multipliers {
     fn default() -> Self {
-        Self { damage: 1.0 }
+        Self {
+            damage: 1.0,
+            health: 1.0,
+        }
     }
 }
 
@@ -302,6 +305,7 @@ impl Multipliers {
     pub fn times(self, other: Self) -> Self {
         Self {
             damage: self.damage * other.damage,
+            health: self.health * other.health,
         }
     }
 }
@@ -339,8 +343,7 @@ impl UpgradeBoost {
             UpgradeKind::Sanctuary => self.shield_damage += balance.sanctuary_damage,
             UpgradeKind::Trophies => self.trophies += 1,
             UpgradeKind::Vault => self.vaults += 1,
-            UpgradeKind::Arsenal => self.multipliers.damage *= balance.arsenal_damage,
-            UpgradeKind::Mirror | UpgradeKind::Arena => {}
+            UpgradeKind::Arsenal | UpgradeKind::Mirror | UpgradeKind::Arena => {}
         }
         self
     }
@@ -476,8 +479,21 @@ pub fn upgrade_boost(board: &Board, lot: Lot, balance: &UpgradeBalance) -> Upgra
         })
 }
 
+pub fn source_name(board: &Board, origin: Lot, effective: UpgradeKind) -> &'static str {
+    match board.upgrade(origin) {
+        Some(UpgradeKind::Mirror) => UpgradeKind::Mirror.name(),
+        _ => board
+            .legendary(origin)
+            .map_or(effective.name(), Fusion::name),
+    }
+}
+
 pub fn kill_count(trophies: u32, balance: &UpgradeBalance) -> u32 {
     1 + trophies * balance.trophies_extra_kills
+}
+
+pub fn boosted_health(base: f32, boost: &UpgradeBoost) -> f32 {
+    base * (1.0 + boost.health) * boost.multipliers.health
 }
 
 pub fn boosted(stats: CombatStats, boost: Option<&UpgradeBoost>) -> CombatStats {
@@ -485,7 +501,7 @@ pub fn boosted(stats: CombatStats, boost: Option<&UpgradeBoost>) -> CombatStats 
         return stats;
     };
     CombatStats {
-        max_health: stats.max_health * (1.0 + boost.health),
+        max_health: boosted_health(stats.max_health, boost),
         damage: stats.damage * (1.0 + boost.damage) * boost.multipliers.damage,
         range: stats.range * (1.0 + boost.range),
         attack_interval: stats.attack_interval / (1.0 + boost.cadence),
@@ -530,18 +546,17 @@ pub struct TroopRevived {
 fn boost_board_buildings(
     mut commands: Commands,
     board: Res<Board>,
-    decrees: Res<Decrees>,
+    run: RunState,
     balance: Res<Balance>,
     built: Query<(Entity, &BoardBuilding), Added<BoardBuilding>>,
     standing: Query<(Entity, &BoardBuilding)>,
 ) {
-    let works = great_work_factor(&decrees, &balance.decrees);
-    let buildings: Vec<(Entity, &BoardBuilding)> = match decrees.is_changed() {
+    let buildings: Vec<(Entity, &BoardBuilding)> = match run.changed() {
         true => standing.iter().collect(),
         false => built.iter().collect(),
     };
     for (entity, building) in buildings {
-        let boost = amplified_construction_boost(&board, building.lot, &balance.board, works);
+        let boost = fielded_boost(&board, building.lot, run.sources(), &balance);
         match boost.is_empty() {
             true => commands.entity(entity).remove::<UpgradeBoost>(),
             false => commands.entity(entity).insert(boost),
@@ -551,8 +566,9 @@ fn boost_board_buildings(
 
 fn fortify_new_troops(mut troops: Query<(&UpgradeBoost, &mut Health), Added<UpgradeBoost>>) {
     for (boost, mut health) in &mut troops {
-        if boost.health > 0.0 {
-            *health = Health::full(health.max * (1.0 + boost.health));
+        let raised = boosted_health(health.max, boost);
+        if raised != health.max {
+            *health = Health::full(raised);
         }
     }
 }
@@ -1072,8 +1088,12 @@ mod tests {
     #[test]
     fn a_mirror_copies_the_arsenal_and_the_martyr_legion() {
         let balance = UpgradeBalance::default();
-        let armed = mirror_row(&[Some(UpgradeKind::Arsenal), Some(UpgradeKind::Mirror)]);
-        let boost = upgrade_boost(&armed, Lot::new(2, 2), &balance);
+        let mut armed = mirror_row(&[Some(UpgradeKind::Arsenal), Some(UpgradeKind::Mirror)]);
+        armed.place(
+            Lot::new(2, 2),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        let boost = fielded(&armed, Lot::new(2, 2));
         assert!((boost.multipliers.damage - 1.5).abs() < 1e-6);
         let mut haunted = mirror_row(&[Some(UpgradeKind::Graveyard), Some(UpgradeKind::Mirror)]);
         haunted.transform(Lot::new(0, 2), Fusion::MartyrLegion);
@@ -1192,7 +1212,8 @@ mod tests {
         let balance = UpgradeBalance::default();
         for kind in UpgradeKind::ALL {
             let boost = UpgradeBoost::default().with_placed(veteran(kind), &balance);
-            assert_eq!(boost.is_empty(), kind == UpgradeKind::Mirror, "{kind:?}");
+            let elsewhere = matches!(kind, UpgradeKind::Mirror | UpgradeKind::Arsenal);
+            assert_eq!(boost.is_empty(), elsewhere, "{kind:?}");
         }
     }
 
@@ -1234,16 +1255,30 @@ mod tests {
         }
     }
 
+    fn fielded(board: &Board, lot: Lot) -> UpgradeBoost {
+        fielded_boost(board, lot, (&Decrees::default()).into(), &Balance::default())
+    }
+
+    fn arsenal() -> UpgradeBoost {
+        UpgradeBoost {
+            multipliers: Multipliers {
+                damage: UpgradeBalance::default().arsenal_damage,
+                ..default()
+            },
+            ..default()
+        }
+    }
+
     #[test]
     fn multipliers_enter_after_the_sum_and_multiply_each_other() {
-        let balance = UpgradeBalance::default();
         let mut board = Board::new(SMALL);
         let target = Lot::new(1, 1);
         board.place_upgrade(Lot::new(0, 1), UpgradeKind::Arsenal);
         board.place_upgrade(Lot::new(2, 1), UpgradeKind::Arsenal);
         board.place_upgrade(Lot::new(1, 0), UpgradeKind::Forge);
         board.place_upgrade(Lot::new(1, 2), UpgradeKind::Forge);
-        let boost = upgrade_boost(&board, target, &balance);
+        board.place(target, Construction::new(ConstructionKind::Barracks));
+        let boost = fielded(&board, target);
         assert!((boost.damage - 0.5).abs() < 1e-6);
         assert!((boost.multipliers.damage - 2.25).abs() < 1e-6);
         let strong = boosted(swordsman(), Some(&boost));
@@ -1263,7 +1298,7 @@ mod tests {
             damage: 0.5,
             ..default()
         };
-        assert_eq!(summed.multipliers, Multipliers { damage: 1.0 });
+        assert_eq!(summed.multipliers, Multipliers::default());
         assert!((boosted(swordsman(), Some(&summed)).damage - 15.0).abs() < 1e-4);
         let joined = summed.plus(UpgradeBoost::default());
         assert_eq!(joined, summed);
@@ -1272,7 +1307,7 @@ mod tests {
     #[test]
     fn joining_boosts_adds_the_sums_and_multiplies_the_multipliers() {
         let balance = UpgradeBalance::default();
-        let armed = UpgradeBoost::default().with(UpgradeKind::Arsenal, &balance);
+        let armed = arsenal();
         let forged = UpgradeBoost::default().with(UpgradeKind::Forge, &balance);
         let joined = armed.plus(forged).plus(armed);
         assert!((joined.damage - 0.25).abs() < 1e-6);
@@ -1296,7 +1331,10 @@ mod tests {
             bounty: 2,
             trophies: 1,
             vaults: 1,
-            multipliers: Multipliers { damage: 1.5 },
+            multipliers: Multipliers {
+                damage: 1.5,
+                health: 1.5,
+            },
             boundless_shield: true,
             war_drums: true,
         };

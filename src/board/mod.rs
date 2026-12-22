@@ -31,6 +31,7 @@ pub mod lancery_doctrines;
 pub mod legendaries;
 pub mod levels;
 pub mod monastery_doctrines;
+pub mod multipliers;
 pub mod path_tree;
 pub mod raising;
 pub mod refinement_view;
@@ -157,6 +158,10 @@ impl ConstructionKind {
             ConstructionKind::Monastery => Some(UnitKind::Monk),
             ConstructionKind::Tower | ConstructionKind::Market | ConstructionKind::House => None,
         }
+    }
+
+    pub fn fights(self) -> bool {
+        self == Self::Tower || self.troop().is_some()
     }
 }
 
