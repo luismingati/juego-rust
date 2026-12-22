@@ -126,9 +126,8 @@ mod tests {
     fn the_great_work_never_amplifies_a_multiplier() {
         let board = armed(ConstructionKind::Barracks);
         let balance = Balance::default();
-        let boost = |decrees: &Decrees| {
-            fielded_boost(&board, Lot::new(1, 1), decrees.into(), &balance)
-        };
+        let boost =
+            |decrees: &Decrees| fielded_boost(&board, Lot::new(1, 1), decrees.into(), &balance);
         let plain = boost(&Decrees::default());
         let worked = boost(&Decrees::with(&[Decree::GreatWork]));
         assert!(worked.damage > plain.damage);

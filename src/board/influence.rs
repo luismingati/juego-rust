@@ -1256,7 +1256,12 @@ mod tests {
     }
 
     fn fielded(board: &Board, lot: Lot) -> UpgradeBoost {
-        fielded_boost(board, lot, (&Decrees::default()).into(), &Balance::default())
+        fielded_boost(
+            board,
+            lot,
+            (&Decrees::default()).into(),
+            &Balance::default(),
+        )
     }
 
     fn arsenal() -> UpgradeBoost {
