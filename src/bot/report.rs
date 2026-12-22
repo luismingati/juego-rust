@@ -745,6 +745,7 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::slice::from_ref;
 
     fn round(round: u32, castle: f32, gold_saved: u32) -> RoundRecord {
         RoundRecord {
@@ -780,7 +781,7 @@ mod tests {
     fn the_comparison_shows_both_rates_and_the_difference_in_points() {
         let forced = aggregate(Policy::Greedy, &sample()[1..]);
         let common = aggregate(Policy::Greedy, &sample());
-        let text = render_comparison("Provação Sem lei", &[forced.clone()], &[common.clone()]);
+        let text = render_comparison("Provação Sem lei", from_ref(&forced), from_ref(&common));
         assert!(text.contains("Forçado: Provação Sem lei"));
         let difference = (forced.win_rate() - common.win_rate()) * 100.0;
         assert!(difference < 0.0);
