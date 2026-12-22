@@ -102,8 +102,11 @@ pub fn valid_moves(view: &PlanningView, balance: &Balance) -> Vec<Move> {
         .into_iter()
         .filter(|work| can_buy(view, *work, view.gold, balance))
         .map(Move::Buy);
-    let reroll = (view.gold >= view.reroll_price).then_some(Move::Reroll);
-    plays.chain(raises).chain(works).chain(reroll).collect()
+    plays
+        .chain(raises)
+        .chain(works)
+        .chain(reroll_move(view, view.gold))
+        .collect()
 }
 
 fn can_raise(view: &PlanningView, lot: Lot, budget: u32, balance: &Balance) -> bool {
@@ -246,7 +249,8 @@ fn work_move(view: &PlanningView, budget: u32, balance: &Balance) -> Option<Move
 }
 
 fn reroll_move(view: &PlanningView, budget: u32) -> Option<Move> {
-    (budget >= view.reroll_price).then_some(Move::Reroll)
+    let playable = view.rules.refusal().is_none();
+    (playable && budget >= view.reroll_price).then_some(Move::Reroll)
 }
 
 fn trains_troops(card: CardId) -> bool {

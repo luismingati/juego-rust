@@ -631,6 +631,23 @@ mod tests {
     }
 
     #[test]
+    fn the_card_trials_never_leave_the_bot_stuck() {
+        for trial in [Trial::Inflation, Trial::SingleHand] {
+            for policy in [Policy::Random, Policy::Greedy, Policy::Saver] {
+                let mut run = BotRun::start(RunConfig {
+                    forced: Forced { trial: Some(trial) },
+                    ..config(policy, 5)
+                });
+                run.safety_round = 3;
+                while !run.finished() {
+                    run.advance();
+                }
+                assert_ne!(run.finish().ending, RunEnding::Stalled, "{trial:?}");
+            }
+        }
+    }
+
+    #[test]
     fn every_power_use_is_spent_at_the_battle_cry() {
         let mut run = BotRun::start(config(Policy::Greedy, 4));
         advance_to(&mut run, RunPhase::Planning);

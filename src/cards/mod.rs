@@ -448,6 +448,7 @@ pub enum Refusal {
     NeedsIngredient,
     NoActiveDecree,
     NeedsDecree,
+    DayIsFull,
 }
 
 impl Refusal {
@@ -468,6 +469,7 @@ impl Refusal {
             Self::NeedsIngredient => "Jogue sobre o Ingrediente",
             Self::NoActiveDecree => "Nenhum Decreto ativo",
             Self::NeedsDecree => "Escolha um Decreto",
+            Self::DayIsFull => "Limite de cartas do dia",
         }
     }
 

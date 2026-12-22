@@ -51,6 +51,7 @@ pub struct RunRules {
     pub decrees_open: bool,
     pub exclusive_of: Option<Lineage>,
     pub allowance: PriceShare,
+    pub plays_left: Option<u32>,
 }
 
 impl RunRules {
@@ -62,6 +63,7 @@ impl RunRules {
         decrees_open: true,
         exclusive_of: None,
         allowance: PriceShare::FULL,
+        plays_left: None,
     };
 
     pub fn price(&self, card: impl Into<Card>, landing: Landing, balance: &CardBalance) -> u32 {
@@ -92,7 +94,7 @@ impl RunRules {
     }
 
     pub fn refusal(&self) -> Option<Refusal> {
-        None
+        (self.plays_left == Some(0)).then_some(Refusal::DayIsFull)
     }
 
     pub fn decrees(&self) -> Vec<Decree> {
@@ -116,6 +118,7 @@ pub fn run_rules(loadout: &RunLoadout, balance: &Balance) -> RunRules {
         melee_price,
         ranged_price,
         surcharge: 0,
+        plays_left: None,
         interest: !loadout.rule().without_interest(),
         decrees_open: loadout.trial != Some(Trial::Lawless),
         exclusive_of: loadout.exclusive_card.then_some(loadout.lineage),
@@ -133,8 +136,17 @@ pub fn day_rules(
         true => balance.decrees.allowance_price,
         false => PriceShare::FULL,
     };
+    let trials = &balance.trials;
+    let surcharge = match loadout.trial {
+        Some(Trial::Inflation) => tally.in_run * trials.inflation_step,
+        _ => 0,
+    };
+    let plays_left = (loadout.trial == Some(Trial::SingleHand))
+        .then(|| trials.cards_per_day.saturating_sub(tally.today));
     RunRules {
         allowance,
+        surcharge,
+        plays_left,
         ..run_rules(loadout, balance)
     }
 }
@@ -332,5 +344,103 @@ mod tests {
             rules: DEARER,
         };
         assert!(!dealable_cards(&kingdom).contains(&CardId::Usury));
+    }
+
+    fn planning_under(trial: Trial, hand: &[CardId], reserved: CardId) -> Sim {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut().resource_mut::<RunLoadout>().trial = Some(trial);
+        sim.world_mut().resource_mut::<Treasury>().gold = 10_000;
+        sim.world_mut().insert_resource(Hand::dealt(hand.to_vec()));
+        sim.world_mut()
+            .insert_resource(Reserve::holding(&[Some(reserved)]));
+        sim
+    }
+
+    fn paid(sim: &mut Sim, order: impl Message) -> u32 {
+        let before = sim.resource::<Treasury>().gold;
+        sim.world_mut().write_message(order);
+        sim.step();
+        sim.step();
+        before - sim.resource::<Treasury>().gold
+    }
+
+    fn from_hand(slot_in_hand: usize) -> PlayCard {
+        PlayCard {
+            slot_in_hand,
+            lot: None,
+        }
+    }
+
+    const RESERVED: PlayReserved = PlayReserved {
+        space: 0,
+        lot: None,
+    };
+
+    #[test]
+    fn under_inflation_each_card_makes_the_next_ones_dearer() {
+        let hand = [CardId::Fury, CardId::Martyrs];
+        let mut sim = planning_under(Trial::Inflation, &hand, CardId::Aegis);
+        let base = Balance::default().cards.prices.decree;
+        assert_eq!(paid(&mut sim, from_hand(0)), base);
+        assert_eq!(paid(&mut sim, RESERVED), base + 1);
+        assert_eq!(paid(&mut sim, from_hand(1)), base + 2);
+        sim.world_mut()
+            .run_system_cached(open_card_day)
+            .expect("novo dia");
+        sim.world_mut()
+            .insert_resource(Hand::dealt(vec![CardId::Fury]));
+        assert_eq!(paid(&mut sim, from_hand(0)), base + 3);
+    }
+
+    #[test]
+    fn a_reroll_and_a_free_decree_do_not_feed_the_inflation() {
+        let mut sim = planning_under(Trial::Inflation, &[CardId::Fury], CardId::Aegis);
+        sim.world_mut()
+            .resource_mut::<Decrees>()
+            .enact(Decree::Martyrs);
+        paid(&mut sim, crate::cards::hand::RerollHand);
+        assert_eq!(sim.resource::<CardTally>(), CardTally::default());
+        let base = Balance::default().cards.prices.decree;
+        assert_eq!(paid(&mut sim, RESERVED), base);
+    }
+
+    #[test]
+    fn a_single_hand_refuses_the_third_card_of_the_day_wherever_it_comes_from() {
+        let hand = [CardId::Fury, CardId::Martyrs, CardId::RoyalCopy];
+        let mut sim = planning_under(Trial::SingleHand, &hand, CardId::Aegis);
+        assert!(paid(&mut sim, from_hand(0)) > 0);
+        assert!(paid(&mut sim, from_hand(1)) > 0);
+        let copy = CopyDecree {
+            source: CardSource::Hand(2),
+            decree: Decree::Fury,
+        };
+        assert_eq!(paid(&mut sim, copy), 0);
+        assert_eq!(paid(&mut sim, RESERVED), 0);
+        assert_eq!(
+            sim.resource::<Reserve>().card(0),
+            Some(CardId::Aegis.into())
+        );
+        sim.world_mut()
+            .run_system_cached(open_card_day)
+            .expect("novo dia");
+        assert!(paid(&mut sim, RESERVED) > 0);
+    }
+
+    #[test]
+    fn a_full_day_says_why_the_card_is_refused() {
+        let balance = Balance::default();
+        let loadout = RunLoadout {
+            trial: Some(Trial::SingleHand),
+            ..default()
+        };
+        let rules = |today| {
+            let tally = CardTally { in_run: 9, today };
+            day_rules(&loadout, tally, &Decrees::default(), &balance)
+        };
+        assert_eq!(rules(0).plays_left, Some(2));
+        assert_eq!(rules(1).refusal(), None);
+        assert_eq!(rules(2).refusal(), Some(Refusal::DayIsFull));
+        assert_eq!(rules(0).surcharge, 0);
     }
 }
