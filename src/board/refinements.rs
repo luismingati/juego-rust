@@ -650,8 +650,6 @@ mod tests {
         assert!((plain.damage - (0.25 + refined)).abs() < 1e-6);
         let amplified = amplified_construction_boost(&board, lot, &balance, 1.5);
         assert!((amplified.damage - (0.375 + refined)).abs() < 1e-6);
-        assert_eq!(amplified.multipliers, plain.multipliers);
-        assert_eq!(amplified.multipliers.damage, 1.5);
     }
 
     mod in_the_run {

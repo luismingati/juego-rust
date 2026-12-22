@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::Board;
+use crate::buildings::works::{Work, WorkBuilt, buy_works};
 use crate::cards::archetypes::{Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
@@ -23,8 +24,15 @@ impl Plugin for DecreeChoicePlugin {
             .add_systems(OnEnter(RunPhase::Spoils), offer_decree_choice)
             .add_systems(
                 FixedUpdate,
+<<<<<<< HEAD
                 its_turn(PendingDecision::Decree)
                     .pipe(choose_decrees)
+=======
+                (
+                    choose_decrees.before(buy_works),
+                    open_chancery.after(buy_works),
+                )
+>>>>>>> v10/e7-01
                     .in_set(GameSet::Orders),
             );
     }
@@ -63,15 +71,16 @@ pub fn decree_options(
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum FallenRival {
+pub enum DecreeOrigin {
     #[default]
     Elite,
     Boss,
+    Chancery,
 }
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DecreeChoice {
-    pub rival: FallenRival,
+    pub origin: DecreeOrigin,
     pub options: Option<[Decree; DECREE_OPTIONS]>,
 }
 
@@ -83,8 +92,8 @@ impl DecreeChoice {
         }
     }
 
-    pub fn earned_from(self, rival: FallenRival) -> Self {
-        Self { rival, ..self }
+    pub fn from(self, origin: DecreeOrigin) -> Self {
+        Self { origin, ..self }
     }
 
     pub fn pending(&self) -> bool {
@@ -129,18 +138,41 @@ pub fn offer_decree_choice(
 ) {
     let elite_fell = ended
         .read()
+<<<<<<< HEAD
         .any(|ended| elite_won(*ended, round.today(), &bosses, &balance.waves));
     let rival = if bosses.just_fell(round.round) {
         FallenRival::Boss
+=======
+        .any(|ended| elite_won(*ended, &bosses, &balance.waves));
+    let origin = if bosses.just_fell(round.round) {
+        DecreeOrigin::Boss
+>>>>>>> v10/e7-01
     } else if elite_fell {
-        FallenRival::Elite
+        DecreeOrigin::Elite
     } else {
         return;
     };
     if !choice.pending() {
         let owned = owned_archetypes(&board, &decrees, &cards.collection);
+        *choice =
+            DecreeChoice::offering(decree_options(owned, &balance.cards, &mut rng)).from(origin);
+    }
+}
+
+fn open_chancery(
+    balance: Res<Balance>,
+    board: Res<Board>,
+    decrees: Res<Decrees>,
+    cards: Res<PlayerCards>,
+    mut built: MessageReader<WorkBuilt>,
+    mut rng: ResMut<GameRng>,
+    mut choice: ResMut<DecreeChoice>,
+) {
+    let opened = built.read().any(|work| work.0 == Work::Chancery);
+    if opened {
+        let owned = owned_archetypes(&board, &decrees, &cards.collection);
         *choice = DecreeChoice::offering(decree_options(owned, &balance.cards, &mut rng))
-            .earned_from(rival);
+            .from(DecreeOrigin::Chancery);
     }
 }
 
@@ -164,6 +196,7 @@ mod tests {
     use crate::board::levels::{ChooseSpecialization, MoveConstruction, Specialization};
     use crate::board::refinements::{ChooseRefinement, Refinement, RefinementSlot};
     use crate::board::{Construction, ConstructionKind, Lot};
+    use crate::buildings::works::{BuyWork, Works};
     use crate::cards::archetypes::Archetype;
     use crate::cards::hand::{Hand, PlayCard, RerollHand};
     use crate::cards::powers::ReplacePower;
@@ -751,5 +784,78 @@ mod tests {
             options,
             [Decree::BloodPact, Decree::ExplosiveDeath, Decree::Martyrs]
         );
+    }
+
+    fn reigning(works: &[(Work, u32)]) -> Sim {
+        let mut sim = Sim::new_run();
+        sim.step();
+        let world = sim.world_mut();
+        world.insert_resource(Works::owning(works));
+        world.resource_mut::<Treasury>().gold = 5_000;
+        world.resource_mut::<RoundState>().round = 16;
+        world.resource_mut::<BossHistory>().first_fall = Some(15);
+        sim
+    }
+
+    fn pay_chancery(sim: &mut Sim) {
+        sim.world_mut().write_message(BuyWork(Work::Chancery));
+        sim.step();
+        sim.step();
+    }
+
+    fn gold(sim: &Sim) -> u32 {
+        sim.resource::<Treasury>().gold
+    }
+
+    #[test]
+    fn the_chancery_offers_three_decrees_at_once_and_enacts_the_chosen_one() {
+        let mut sim = reigning(&[(Work::WiderCourt, 1)]);
+        pay_chancery(&mut sim);
+        assert_eq!(gold(&sim), 4_400);
+        assert_eq!(
+            sim.resource::<DecreeChoice>().origin,
+            DecreeOrigin::Chancery
+        );
+        assert_eq!(pending(&sim), Some(PendingDecision::Decree));
+        let options = offered(&sim).expect("3 Decretos");
+        let before = sim.resource::<Decrees>().count(options[1]);
+        order_battle(&mut sim);
+        assert_eq!(phase(&sim), RunPhase::Planning);
+        sim.world_mut().write_message(BuyWork(Work::Walls));
+        sim.step();
+        sim.step();
+        assert_eq!(gold(&sim), 4_400);
+        choose(&mut sim, 1);
+        assert_eq!(sim.resource::<Decrees>().count(options[1]), before + 1);
+        assert_eq!(pending(&sim), None);
+        assert_eq!(phase(&sim), RunPhase::Planning);
+    }
+
+    #[test]
+    fn the_chancery_opens_once_a_day_and_again_the_next_day() {
+        let mut sim = reigning(&[(Work::WiderCourt, 1)]);
+        pay_chancery(&mut sim);
+        choose(&mut sim, 0);
+        pay_chancery(&mut sim);
+        assert_eq!(gold(&sim), 4_400);
+        assert_eq!(offered(&sim), None);
+        sim.world_mut().resource_mut::<RoundState>().round += 1;
+        pay_chancery(&mut sim);
+        assert_eq!(gold(&sim), 3_500);
+        assert!(offered(&sim).is_some());
+    }
+
+    #[test]
+    fn the_chancery_refuses_without_the_court_or_with_a_pending_reward() {
+        let mut courtless = reigning(&[]);
+        pay_chancery(&mut courtless);
+        assert_eq!(gold(&courtless), 5_000);
+        assert_eq!(offered(&courtless), None);
+        let mut busy = reigning(&[(Work::WiderCourt, 1)]);
+        let waiting = DecreeChoice::offering([Decree::Fury, Decree::Usury, Decree::Martyrs]);
+        busy.world_mut().insert_resource(waiting);
+        pay_chancery(&mut busy);
+        assert_eq!(gold(&busy), 5_000);
+        assert_eq!(busy.resource::<DecreeChoice>(), waiting);
     }
 }
