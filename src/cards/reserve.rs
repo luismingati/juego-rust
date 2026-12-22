@@ -254,6 +254,7 @@ mod tests {
         pub fn planning() -> Sim {
             let mut sim = Sim::new_run();
             sim.step();
+            sim.close_the_court();
             set_gold(&mut sim, 10_000);
             sim
         }
@@ -629,6 +630,7 @@ mod tests {
                 balance.cards.legendary_return_chance = 1.0;
             });
             sim.step();
+            sim.close_the_court();
             set_gold(&mut sim, 10_000);
             give_hand(&mut sim, &[CardId::Graveyard, CardId::ExplosiveDeath]);
             send(

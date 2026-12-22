@@ -447,10 +447,12 @@ mod tests {
         use crate::cards::decrees::Decree;
         use crate::cards::hand::{Hand, PlayCard, RerollHand};
         use crate::cards::powers::ReplacePower;
+        use crate::cards::pyre::BurnPair;
         use crate::cards::reserve::{
             CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
         };
         use crate::cards::royal_copy::CopyDecree;
+        use crate::cards::seals::{Card, Seal};
         use crate::core::sim::Sim;
         use crate::economy::Treasury;
         use crate::rounds::WaveSchedule;
@@ -640,6 +642,24 @@ mod tests {
             send(&mut sim, ReplacePowerWithReserved { space: 0, discard });
             let collection = sim.resource::<PlayerCards>().collection;
             assert_eq!(collection.power_slot_of(CardId::Explosion), None);
+            assert_eq!(gold(&sim), GOLD);
+        }
+
+        #[test]
+        fn closed_gates_refuse_a_twin_pyre_burning_a_pair() {
+            let mut sim = closed_day(&[CardId::Tower], None);
+            let twin = Card::sealed(CardId::Pyre, Seal::Twin);
+            sim.world_mut().insert_resource(Hand::dealt(vec![twin]));
+            let lots = [Lot::new(0, 0), Lot::new(0, 1)];
+            for lot in lots {
+                sim.world_mut()
+                    .resource_mut::<Board>()
+                    .place(lot, Construction::new(ConstructionKind::Market));
+            }
+            let source = CardSource::Hand(0);
+            send(&mut sim, BurnPair { source, lots });
+            let board = sim.resource::<Board>();
+            assert!(lots.iter().all(|lot| board.construction(*lot).is_some()));
             assert_eq!(gold(&sim), GOLD);
         }
 

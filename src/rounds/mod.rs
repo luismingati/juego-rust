@@ -5,8 +5,10 @@ use crate::board::{Board, ConstructionKind, market_income};
 use crate::buildings::destruction::CastleDestroyed;
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::decrees::Decrees;
+use crate::cards::effects::PlayerCards;
 use crate::cards::growth::bank_income;
 use crate::cards::powers::UsePower;
+use crate::cards::seals::{Seal, sealed_in_play};
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
 use crate::core::grid::{Grid, tile_center};
@@ -23,6 +25,7 @@ use crate::rounds::decisions::Decisions;
 use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::reign::VictoryWon;
 use crate::rounds::restart::RunSetup;
+use crate::rounds::run_effects::{RunEffects, wave_of_the_day};
 use crate::rounds::speed::FinalBlow;
 use crate::rounds::traits::{PermanentTraits, WaveTraits};
 use crate::rounds::waves::{
@@ -36,6 +39,7 @@ use crate::world::map::walkable_rect;
 pub mod ark;
 mod ark_reveal;
 pub mod ark_view;
+pub mod audience;
 pub mod battle_report;
 pub mod bosses;
 pub mod calendar;
@@ -86,6 +90,13 @@ impl Plugin for RoundsPlugin {
             )
             .add_systems(
                 FixedUpdate,
+                reshape_wave
+                    .in_set(GameSet::Economy)
+                    .run_if(in_state(RunPhase::Planning))
+                    .run_if(resource_changed::<RunEffects>),
+            )
+            .add_systems(
+                FixedUpdate,
                 leave_spoils
                     .in_set(GameSet::Orders)
                     .run_if(in_state(RunPhase::Spoils)),
@@ -122,6 +133,7 @@ impl Plugin for RoundsPlugin {
             );
         app.add_plugins((
             run_effects::RunEffectsPlugin,
+            audience::AudiencePlugin,
             run_stats::RunStatsPlugin,
             bosses::BossesPlugin,
             reinforcements::ReinforcementsPlugin,
@@ -150,6 +162,9 @@ impl Plugin for RoundsViewPlugin {
             trait_choice_view::TraitChoiceViewPlugin,
             permanent_traits_view::PermanentTraitsViewPlugin,
             ark_view::ArkViewPlugin,
+            audience::view::AudienceViewPlugin,
+            audience::pact_list::PactListPlugin,
+            audience::demo::AudienceDemoPlugin,
         ));
     }
 }
@@ -477,6 +492,7 @@ pub fn begin_planning(
     mut bosses: ResMut<BossHistory>,
     choice: Res<EnemyChoice>,
     permanent: Res<PermanentTraits>,
+    effects: Res<RunEffects>,
     mut schedule: ResMut<WaveSchedule>,
     mut rng: ResMut<GameRng>,
     mut started: MessageWriter<PlanningStarted>,
@@ -484,14 +500,34 @@ pub fn begin_planning(
     let waves = loadout.crest_rules(&balance).waves(&balance.waves);
     bosses.announce(round.today(), &waves, &mut rng);
     let plan = match choice.chosen_for(round.round) {
-        Some(option) => option.plan(&waves),
-        None => plan_wave(calendar(round.today(), &bosses, &waves), &waves, &mut rng),
+        Some(option) => wave_of_the_day(&option, &waves, *permanent, &effects, &balance.effects),
+        None => plan_wave(calendar(round.today(), &bosses, &waves), &waves, &mut rng)
+            .with_permanent_traits(*permanent),
     };
     *schedule = WaveSchedule {
-        plan: Some(plan.with_permanent_traits(*permanent)),
+        plan: Some(plan),
         released: false,
     };
     started.write(PlanningStarted { round: round.round });
+}
+
+fn reshape_wave(
+    balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
+    round: Res<RoundState>,
+    choice: Res<EnemyChoice>,
+    permanent: Res<PermanentTraits>,
+    effects: Res<RunEffects>,
+    mut schedule: ResMut<WaveSchedule>,
+) {
+    let Some(option) = choice.chosen_for(round.round) else {
+        return;
+    };
+    if effects.shape_the_wave() {
+        let waves = loadout.crest_rules(&balance).waves(&balance.waves);
+        let plan = wave_of_the_day(&option, &waves, *permanent, &effects, &balance.effects);
+        schedule.plan = Some(plan);
+    }
 }
 
 fn begin_battle(
@@ -504,12 +540,15 @@ fn begin_battle(
     started.write(BattleStarted { round: round.round });
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn begin_spoils(
     balance: Res<Balance>,
     board: Res<Board>,
     choice: Res<EnemyChoice>,
     decrees: Res<Decrees>,
+    cards: Res<PlayerCards>,
     loadout: Res<RunLoadout>,
+    run_effects: Res<RunEffects>,
     fallen: Res<FallenTroops>,
     mut round: ResMut<RoundState>,
     mut treasury: ResMut<Treasury>,
@@ -523,6 +562,7 @@ pub fn begin_spoils(
         &decrees,
         &board,
         &loadout,
+        &run_effects,
         &balance,
     );
     round_gold.interest = interest.amount;
@@ -534,7 +574,11 @@ pub fn begin_spoils(
     round_gold.market = market_income(&board, &balance.board);
     round_gold.reward = choice.gold_reward_for(round.round);
     round_gold.pension = pension(*fallen, &decrees, &balance.pension);
+    let in_play = |seal| sealed_in_play(&board, &decrees, &cards.collection, seal);
+    round_gold.golden = in_play(Seal::Golden) * balance.cards.seals.golden_income;
     treasury.earn(round_gold.settled());
+    let fee = in_play(Seal::Leased) * balance.cards.seals.leased_fee;
+    round_gold.leased = treasury.pay_up_to(fee);
     round.spoils_left = rounds.spoils_secs;
     round.report_open = false;
 }
@@ -986,7 +1030,7 @@ mod tests {
     #[test]
     fn a_large_wave_enters_whole_at_once() {
         let mut sim = rounds_sim();
-        sim.world_mut().resource_mut::<RoundState>().round = 13;
+        sim.world_mut().resource_mut::<RoundState>().round = 14;
         sim.world_mut()
             .resource_mut::<NextState<RunPhase>>()
             .set(RunPhase::Planning);

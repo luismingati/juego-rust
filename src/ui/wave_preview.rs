@@ -48,16 +48,6 @@ const ICON_CROP: f32 = 0.5;
 const TRAIT_ICON: f32 = 26.0;
 const PERCENT_SLACK: f32 = 0.01;
 
-pub fn faction_name(faction: Faction) -> &'static str {
-    match faction {
-        Faction::Blue => "Azul",
-        Faction::Red => "Vermelha",
-        Faction::Yellow => "Amarela",
-        Faction::Purple => "Roxa",
-        Faction::Black => "Preta",
-    }
-}
-
 pub fn faction_color(faction: Faction) -> Color {
     match faction {
         Faction::Blue => Color::srgb(0.18, 0.4, 0.62),
@@ -110,7 +100,7 @@ fn preview_rows(entries: &[PreviewEntry]) -> Vec<(EnemySpec, String)> {
 }
 
 pub fn faction_label(faction: Faction) -> String {
-    format!("Facção {}", faction_name(faction))
+    format!("Facção {}", faction.name())
 }
 
 pub fn highlight_label(highlight: Option<PreviewHighlight>, round: u32) -> Option<String> {

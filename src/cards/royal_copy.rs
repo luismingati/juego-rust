@@ -4,7 +4,7 @@ use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::gates::CardOrders;
 use crate::cards::hand::{CardPlayed, Hand, reroll_hand};
 use crate::cards::reserve::{CardSource, Reserve};
-use crate::cards::seals::{Card, Landing};
+use crate::cards::seals::{Card, Landing, effect_copies};
 use crate::cards::{CardId, Refusal, card_price};
 use crate::core::balance::{Balance, CardBalance};
 use crate::economy::Treasury;
@@ -65,7 +65,9 @@ fn copy_decrees(
             continue;
         }
         treasury.gold -= card_price(card, Landing::Fresh, &balance.cards);
-        decrees.enact(decree);
+        for _ in 0..effect_copies(card.seal) {
+            decrees.enact(decree);
+        }
         source.spend(&mut hand, &mut reserve);
         played.write(CardPlayed { card, lot: None });
     }

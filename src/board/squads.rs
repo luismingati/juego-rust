@@ -1,7 +1,9 @@
 use bevy::prelude::*;
 
-use crate::board::legendaries::citadel_squad;
+use crate::board::legendaries::multiplied_squad;
 use crate::board::multipliers::{RunSources, RunState, fielded_boost};
+use crate::board::muster::{Muster, TroopStrength, mustered};
+use crate::board::sheet::percent;
 use crate::board::stance::stance;
 use crate::board::{Board, Lot, Squad, squad_for, squad_origin};
 use crate::cards::decrees::recruited;
@@ -13,7 +15,6 @@ use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
 use crate::rounds::RunPhase;
 use crate::rounds::embargo::{Embargo, TodaysEmbargo};
-use crate::units::decree_effects::troop_room;
 use crate::units::{Team, Unit, spawn_player_unit};
 use crate::world::map::walkable_rect;
 
@@ -49,12 +50,45 @@ pub fn mustered_squad<'a>(
     let squad = paid(squad, gold, run.decrees, &balance.hoard);
     let squad = ruled_squad(squad, loadout.rule(), &balance.lineages);
     let squad = loadout_effects(loadout, balance).reinforced(squad);
-    Some(citadel_squad(
-        squad,
-        board,
-        lot,
-        &balance.constructions.legendaries,
-    ))
+    let squad = multiplied_squad(squad, board, lot, &balance.constructions.legendaries);
+    Some(Squad {
+        size: squad.size * board.copies(lot),
+        ..squad
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FieldedSquad {
+    pub lot: Lot,
+    pub squad: Squad,
+    pub requested: u32,
+    pub strength: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Crowd {
+    pub requested: u32,
+    pub fielded: u32,
+}
+
+impl Crowd {
+    pub fn of(squads: &[FieldedSquad]) -> Self {
+        Self {
+            requested: squads.iter().map(|fielded| fielded.requested).sum(),
+            fielded: squads.iter().map(|fielded| fielded.squad.size).sum(),
+        }
+    }
+
+    pub fn notice(self) -> Option<String> {
+        (self.requested > self.fielded).then(|| {
+            format!(
+                "Tropas {} de {} · Força extra {}",
+                self.requested,
+                self.fielded,
+                percent(self.requested as f32 / self.fielded.max(1) as f32 - 1.0)
+            )
+        })
+    }
 }
 
 pub fn fielded_squads<'a>(
@@ -64,32 +98,31 @@ pub fn fielded_squads<'a>(
     gold: u32,
     balance: &Balance,
     embargo: Option<Embargo>,
-) -> Vec<(Lot, Squad)> {
+) -> Vec<FieldedSquad> {
     let run = run.into();
-    let mut fielded = 0;
-    let mut squads = Vec::new();
-    for (lot, _) in board.constructions() {
-        let stance = stance(board, lot, embargo);
-        if stance.is_silent() {
-            continue;
-        }
-        let Some(squad) = mustered_squad(board, lot, run, loadout, gold, balance) else {
-            continue;
-        };
-        let size = squad.size.min(troop_room(fielded, &balance.limits));
-        fielded += size;
-        let strength = stance.strength(&balance.embargoes);
-        let boost = squad.boost.weakened(strength);
-        squads.push((
-            lot,
-            Squad {
-                size,
-                boost,
-                ..squad
-            },
-        ));
-    }
+    let squads: Vec<(Lot, Squad)> = board
+        .constructions()
+        .filter_map(|(lot, _)| {
+            let stance = stance(board, lot, embargo);
+            if stance.is_silent() {
+                return None;
+            }
+            let squad = mustered_squad(board, lot, run, loadout, gold, balance)?;
+            let boost = squad.boost.weakened(stance.strength(&balance.embargoes));
+            Some((lot, Squad { boost, ..squad }))
+        })
+        .collect();
+    let requested: Vec<u32> = squads.iter().map(|(_, squad)| squad.size).collect();
     squads
+        .into_iter()
+        .zip(mustered(&requested, balance.limits.max_allied_troops))
+        .map(|((lot, squad), Muster { size, strength })| FieldedSquad {
+            lot,
+            squad: Squad { size, ..squad },
+            requested: squad.size,
+            strength,
+        })
+        .collect()
 }
 
 pub fn field_squads(
@@ -110,15 +143,22 @@ pub fn field_squads(
         &balance,
         embargo.get(),
     );
-    for (lot, squad) in squads {
-        let size = squad.size;
+    for fielded in squads {
+        let FieldedSquad {
+            lot,
+            squad,
+            strength,
+            ..
+        } = fielded;
         let origin = squad_origin(board.size(), lot);
-        for offset in formation_offsets(size as usize, balance.formation_spacing) {
+        for offset in formation_offsets(squad.size as usize, balance.formation_spacing) {
             let pos = (origin + offset).clamp(bounds.min, bounds.max);
             let troop = spawn_player_unit(&mut commands, squad.kind, pos);
-            commands
-                .entity(troop)
-                .insert((SquadMember { lot }, squad.boost));
+            commands.entity(troop).insert((
+                SquadMember { lot },
+                squad.boost,
+                TroopStrength(strength),
+            ));
         }
     }
 }
@@ -134,6 +174,8 @@ fn dismiss_troops(mut commands: Commands, units: Query<(Entity, &Team), With<Uni
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::influence::UpgradeKind;
+    use crate::board::levels::TroopRank;
     use crate::board::{Construction, ConstructionKind, board_rect, squad_for};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
@@ -141,7 +183,7 @@ mod tests {
     use crate::rounds::enemy_choice::ChooseFaction;
     use crate::rounds::{RoundState, StartBattle};
     use crate::units::UnitKind;
-    use crate::units::combat::Health;
+    use crate::units::combat::{DamageScale, Health};
 
     fn phase(sim: &Sim) -> RunPhase {
         *sim.world().resource::<State<RunPhase>>().get()
@@ -241,6 +283,85 @@ mod tests {
         let earned = sim.resource::<Treasury>().gold - gold;
         let balance = sim.resource::<Balance>();
         assert!(earned > balance.rounds.round_income, "earned {earned}");
+    }
+
+    #[test]
+    fn the_notice_of_the_cap_only_shows_above_it() {
+        let crowd = |requested, fielded| Crowd { requested, fielded }.notice();
+        assert_eq!(crowd(250, 250), None);
+        assert_eq!(
+            crowd(500, 250).as_deref(),
+            Some("Tropas 500 de 250 · Força extra +100%")
+        );
+    }
+
+    fn overcrowded(revives: u32) -> Sim {
+        let mut sim = Sim::build(Scenario::NewRun, |b| {
+            b.board.squad_sizes = [500; 3];
+            b.board.upgrades.graveyard_revives = revives;
+        });
+        sim.step();
+        sim
+    }
+
+    #[test]
+    fn five_hundred_requested_troops_enter_as_250_with_twice_the_force() {
+        let stats = |size: u32| {
+            let mut sim = Sim::build(Scenario::NewRun, |b| b.board.squad_sizes = [size; 3]);
+            sim.step();
+            let forge = Lot::new(0, 1);
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .place_upgrade(forge, UpgradeKind::Forge);
+            start_battle(&mut sim);
+            let fielded = troops(&mut sim);
+            let (troop, ..) = fielded[0];
+            (
+                fielded.len(),
+                sim.get::<Health>(troop).max,
+                sim.get::<DamageScale>(troop).0,
+                sim.get::<TroopRank>(troop).healing,
+            )
+        };
+        let (plain, health, damage, healing) = stats(250);
+        assert_eq!(plain, 250);
+        assert_eq!(stats(500), (250, 2.0 * health, 2.0 * damage, 2.0 * healing));
+    }
+
+    #[test]
+    fn the_extra_force_multiplies_the_fixed_regeneration() {
+        let regen = |size: u32| {
+            let mut sim = Sim::build(Scenario::NewRun, |b| b.board.squad_sizes = [size; 3]);
+            sim.step();
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .place_upgrade(Lot::new(0, 0), UpgradeKind::Altar);
+            start_battle(&mut sim);
+            let (troop, ..) = troops(&mut sim)[0];
+            sim.edit::<Health>(troop, |h| h.current = 1.0);
+            sim.step();
+            sim.get::<Health>(troop).current - 1.0
+        };
+        let plain = regen(250);
+        assert!(plain > 0.0);
+        assert!((regen(500) - 2.0 * plain).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_troop_that_returns_from_the_graveyard_keeps_the_extra_force() {
+        let mut sim = overcrowded(1);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+        start_battle(&mut sim);
+        let (troop, ..) = troops(&mut sim)[0];
+        let before = sim.get::<Health>(troop);
+        sim.edit::<Health>(troop, |h| h.current = 0.0);
+        sim.step();
+        sim.step();
+        assert_eq!(troops(&mut sim).len(), 250);
+        assert_eq!(sim.get::<Health>(troop), before);
+        assert_eq!(sim.get::<TroopStrength>(troop), TroopStrength(2.0));
     }
 
     #[test]

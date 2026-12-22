@@ -6,12 +6,16 @@ use crate::board::doctrines::pending_doctrine;
 use crate::board::levels::pending_specialization;
 use crate::board::refinements::pending_refinement;
 use crate::cards::decree_choice::DecreeChoice;
+use crate::meta::omens::OmenChoice;
 use crate::rounds::RunPhase;
 use crate::rounds::ark::Ark;
+use crate::rounds::audience::Audience;
 use crate::rounds::trait_choice::TraitChoice;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PendingDecision {
+    Omen,
+    Audience,
     Trait,
     Decree,
     Ark,
@@ -27,8 +31,10 @@ pub enum Hold {
 }
 
 impl PendingDecision {
-    pub const COUNT: usize = 6;
+    pub const COUNT: usize = 8;
     pub const QUEUE: [(Self, Hold); Self::COUNT] = [
+        (Self::Omen, Hold::Planning),
+        (Self::Audience, Hold::Planning),
         (Self::Trait, Hold::Planning),
         (Self::Decree, Hold::Planning),
         (Self::Ark, Hold::Planning),
@@ -43,6 +49,10 @@ impl PendingDecision {
 
     pub fn hint(self) -> &'static str {
         match self {
+            Self::Omen => {
+                "Escolha o Presságio ou recuse: nada mais pode ser feito antes da resposta"
+            }
+            Self::Audience => "Responda à Audiência: nada mais pode ser feito antes da resposta",
             Self::Trait => "Escolha o Traço: nada mais pode ser feito antes da resposta",
             Self::Decree => "Escolha o Decreto: nada mais pode ser feito antes da resposta",
             Self::Ark => {
@@ -70,11 +80,17 @@ fn building_waits(decision: PendingDecision, board: &Board) -> bool {
         PendingDecision::Refinement => pending_refinement(board).is_some(),
         PendingDecision::Specialization => pending_specialization(board).is_some(),
         PendingDecision::Doctrine => pending_doctrine(board).is_some(),
-        PendingDecision::Trait | PendingDecision::Decree | PendingDecision::Ark => false,
+        PendingDecision::Omen
+        | PendingDecision::Audience
+        | PendingDecision::Trait
+        | PendingDecision::Decree
+        | PendingDecision::Ark => false,
     }
 }
 
 struct RunChoices<'a> {
+    omen_choice: &'a OmenChoice,
+    audience: &'a Audience,
     trait_choice: &'a TraitChoice,
     decree_choice: &'a DecreeChoice,
     ark: &'a Ark,
@@ -83,6 +99,8 @@ struct RunChoices<'a> {
 impl RunChoices<'_> {
     fn waits(&self, decision: PendingDecision) -> bool {
         match decision {
+            PendingDecision::Omen => self.omen_choice.pending(),
+            PendingDecision::Audience => self.audience.pending(),
             PendingDecision::Trait => self.trait_choice.pending(),
             PendingDecision::Decree => self.decree_choice.pending(),
             PendingDecision::Ark => self.ark.pending(),
@@ -99,6 +117,8 @@ impl RunChoices<'_> {
 
 #[derive(SystemParam)]
 pub struct Decisions<'w> {
+    omen_choice: Res<'w, OmenChoice>,
+    audience: Res<'w, Audience>,
     trait_choice: Res<'w, TraitChoice>,
     decree_choice: Res<'w, DecreeChoice>,
     ark: Res<'w, Ark>,
@@ -107,6 +127,8 @@ pub struct Decisions<'w> {
 impl Decisions<'_> {
     fn choices(&self) -> RunChoices<'_> {
         RunChoices {
+            omen_choice: &self.omen_choice,
+            audience: &self.audience,
             trait_choice: &self.trait_choice,
             decree_choice: &self.decree_choice,
             ark: &self.ark,
@@ -147,6 +169,8 @@ impl<M: Message> PlanningOrders<'_, '_, M> {
 #[cfg(any(test, feature = "sim"))]
 pub fn pending_decision(world: &World) -> Option<PendingDecision> {
     let choices = RunChoices {
+        omen_choice: world.resource::<OmenChoice>(),
+        audience: world.resource::<Audience>(),
         trait_choice: world.resource::<TraitChoice>(),
         decree_choice: world.resource::<DecreeChoice>(),
         ark: world.resource::<Ark>(),
@@ -168,8 +192,19 @@ mod tests {
 
     #[test]
     fn with_everything_pending_the_choices_leave_one_by_one_in_the_fixed_order() {
-        use PendingDecision::{Ark, Decree, Doctrine, Refinement, Specialization, Trait};
-        let mut waiting = vec![Doctrine, Refinement, Ark, Decree, Specialization, Trait];
+        use PendingDecision::{
+            Ark, Audience, Decree, Doctrine, Omen, Refinement, Specialization, Trait,
+        };
+        let mut waiting = vec![
+            Doctrine,
+            Refinement,
+            Ark,
+            Decree,
+            Omen,
+            Audience,
+            Specialization,
+            Trait,
+        ];
         let mut answered = Vec::new();
         while let Some(next) = first_waiting(|decision| waiting.contains(&decision)) {
             waiting.retain(|decision| *decision != next);
@@ -177,7 +212,16 @@ mod tests {
         }
         assert_eq!(
             answered,
-            [Trait, Decree, Ark, Refinement, Specialization, Doctrine]
+            [
+                Omen,
+                Audience,
+                Trait,
+                Decree,
+                Ark,
+                Refinement,
+                Specialization,
+                Doctrine
+            ]
         );
         assert!(waiting.is_empty());
     }

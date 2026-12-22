@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::cathedral::CathedralBalance;
+use crate::board::demolition::DemolitionBalance;
 use crate::board::doctrines::{Doctrine, DoctrineBalance};
 use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind};
 use crate::board::levels::{Specialization, fighting_level};
@@ -12,8 +13,9 @@ use crate::board::stance::{Stance, take_stances};
 use crate::board::terrain::{
     Terrain, TerrainBalance, Terrains, VeinDust, roll_terrains, terrain_troops, vein_income,
 };
-use crate::buildings::tower::TowerGun;
+use crate::buildings::tower::{TowerGun, TwinShot};
 use crate::cards::fusions::Fusion;
+use crate::cards::seals::{Seal, effect_copies};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
@@ -27,6 +29,7 @@ pub mod archery_doctrines;
 pub mod barracks_doctrines;
 pub mod cathedral;
 pub mod construction_panel;
+pub mod demolition;
 #[cfg(test)]
 pub mod doctrine_drill;
 pub mod doctrine_view;
@@ -38,6 +41,7 @@ pub mod legendaries;
 pub mod levels;
 pub mod monastery_doctrines;
 pub mod multipliers;
+pub mod muster;
 pub mod path_tree;
 pub mod plan_outline;
 pub mod plans;
@@ -45,9 +49,12 @@ pub mod plans_panel;
 pub mod raising;
 pub mod refinement_view;
 pub mod refinements;
+pub mod ruins;
+pub mod seal_marks;
 pub mod seniority;
 pub mod sheet;
 pub mod sheet_view;
+pub mod slots;
 pub mod specialization_view;
 pub mod specializations;
 pub mod squads;
@@ -89,6 +96,7 @@ impl Plugin for BoardPlugin {
             legendaries::LegendariesPlugin,
             cathedral::CathedralPlugin,
         ));
+        app.add_plugins(demolition::DemolitionPlugin);
     }
 }
 
@@ -97,7 +105,11 @@ pub struct BoardViewPlugin;
 impl Plugin for BoardViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
-            view::BoardSpritesPlugin,
+            (
+                view::BoardSpritesPlugin,
+                seal_marks::SealMarksPlugin,
+                ruins::RuinsPlugin,
+            ),
             influence::InfluenceViewPlugin,
             cathedral::CathedralViewPlugin,
             construction_panel::ConstructionPanelPlugin,
@@ -191,6 +203,8 @@ pub struct Construction {
     pub doctrine: Option<Doctrine>,
     pub legendary: Option<Fusion>,
     pub refinement: RefinementSlot,
+    pub sworn_troops: u32,
+    pub doubled: bool,
 }
 
 impl Construction {
@@ -206,17 +220,15 @@ impl Construction {
             doctrine: None,
             legendary: None,
             refinement: RefinementSlot::Unoffered,
+            sworn_troops: 0,
+            doubled: false,
         }
     }
 
     pub const fn specialized(kind: ConstructionKind, specialization: Specialization) -> Self {
         Self {
-            kind,
-            level: MAX_CARD_LEVEL,
             specialization: Some(specialization),
-            doctrine: None,
-            legendary: None,
-            refinement: RefinementSlot::Unoffered,
+            ..Self::at_level(kind, MAX_CARD_LEVEL)
         }
     }
 }
@@ -244,10 +256,25 @@ pub enum LotContent {
     Upgrade(PlacedUpgrade),
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct LotRecord {
+    pub paid: u32,
+    pub battles: u32,
+    pub seal: Option<Seal>,
+}
+
+impl LotRecord {
+    pub fn fought(&self) -> bool {
+        self.battles > 0
+    }
+}
+
 #[derive(Resource, Clone, Debug)]
 pub struct Board {
     size: UVec2,
     lots: Vec<Option<LotContent>>,
+    records: Vec<LotRecord>,
+    ruins: Vec<bool>,
     plan_levels: PlanLevels,
     terrains: Terrains,
     build_order: Vec<u32>,
@@ -276,6 +303,8 @@ impl Board {
         Self {
             size,
             lots: vec![None; (size.x * size.y) as usize],
+            records: vec![LotRecord::default(); (size.x * size.y) as usize],
+            ruins: vec![false; (size.x * size.y) as usize],
             plan_levels: PlanLevels::default(),
             terrains: Terrains::new(),
             build_order: vec![0; (size.x * size.y) as usize],
@@ -343,6 +372,69 @@ impl Board {
 
     pub fn content(&self, lot: Lot) -> Option<LotContent> {
         self.index(lot).and_then(|i| self.lots[i])
+    }
+
+    pub fn record(&self, lot: Lot) -> LotRecord {
+        self.index(lot).map_or_else(default, |i| self.records[i])
+    }
+
+    pub fn pay(&mut self, lot: Lot, gold: u32) {
+        if let Some(i) = self.index(lot) {
+            let paid = &mut self.records[i].paid;
+            *paid = paid.saturating_add(gold);
+        }
+    }
+
+    pub fn ruin(&mut self, lot: Lot) {
+        if let Some(i) = self.index(lot) {
+            self.ruins[i] = true;
+        }
+    }
+
+    pub fn is_ruined(&self, lot: Lot) -> bool {
+        self.index(lot).is_some_and(|i| self.ruins[i])
+    }
+
+    pub fn count_battle(&mut self) {
+        for (record, content) in self.records.iter_mut().zip(&self.lots) {
+            record.battles += u32::from(content.is_some());
+        }
+    }
+
+    pub fn seal(&self, lot: Lot) -> Option<Seal> {
+        self.record(lot).seal
+    }
+
+    pub fn grant_seal(&mut self, lot: Lot, seal: Option<Seal>) {
+        if let (Some(i), Some(seal)) = (self.index(lot), seal) {
+            self.records[i].seal = Some(seal);
+        }
+    }
+
+    pub fn is_rooted(&self, lot: Lot) -> bool {
+        self.seal(lot) == Some(Seal::Rooted)
+    }
+
+    pub fn copies(&self, lot: Lot) -> u32 {
+        effect_copies(self.seal(lot))
+    }
+
+    pub fn sealed_lots(&self, seal: Seal) -> impl Iterator<Item = Lot> + '_ {
+        self.lots().filter(move |lot| self.seal(*lot) == Some(seal))
+    }
+
+    pub fn expired_lots(&self, term: u32) -> Vec<Lot> {
+        self.sealed_lots(Seal::Ephemeral)
+            .filter(|lot| self.record(*lot).battles >= term)
+            .collect()
+    }
+
+    pub fn clear(&mut self, lot: Lot) -> LotRecord {
+        let Some(i) = self.index(lot) else {
+            return default();
+        };
+        self.lots[i] = None;
+        std::mem::take(&mut self.records[i])
     }
 
     pub fn construction(&self, lot: Lot) -> Option<Construction> {
@@ -414,6 +506,8 @@ impl Board {
             Some(LotContent::Construction(construction)) => construction.legendary = Some(fusion),
             None => return false,
         }
+        let seal = &mut self.records[i].seal;
+        *seal = seal.filter(|seal| *seal != Seal::Ephemeral);
         true
     }
 
@@ -437,6 +531,21 @@ impl Board {
         true
     }
 
+    fn edit_construction(&mut self, lot: Lot, edit: impl FnOnce(&mut Construction)) {
+        let content = self.index(lot).and_then(|i| self.lots[i].as_mut());
+        if let Some(LotContent::Construction(construction)) = content {
+            edit(construction);
+        }
+    }
+
+    pub fn swear_troops(&mut self, lot: Lot, troops: u32) {
+        self.edit_construction(lot, |construction| construction.sworn_troops += troops);
+    }
+
+    pub fn double_squad(&mut self, lot: Lot) {
+        self.edit_construction(lot, |construction| construction.doubled = true);
+    }
+
     pub fn build_order(&self, lot: Lot) -> Option<u32> {
         self.construction(lot)?;
         self.index(lot).map(|i| self.build_order[i])
@@ -447,6 +556,7 @@ impl Board {
             return false;
         };
         self.lots.swap(a, b);
+        self.records.swap(a, b);
         self.build_order.swap(a, b);
         true
     }
@@ -469,6 +579,10 @@ impl Board {
         expanded_size(self.size).is_some()
     }
 
+    pub fn expansions_left(&self) -> usize {
+        std::iter::successors(expanded_size(self.size), |size| expanded_size(*size)).count()
+    }
+
     pub fn expand(&mut self) -> bool {
         let Some(size) = expanded_size(self.size) else {
             return false;
@@ -482,6 +596,8 @@ impl Board {
         for lot in self.lots() {
             if let (Some(old), Some(new)) = (self.index(lot), grown.index(lot)) {
                 grown.lots[new] = self.lots[old];
+                grown.records[new] = self.records[old];
+                grown.ruins[new] = self.ruins[old];
                 grown.build_order[new] = self.build_order[old];
             }
         }
@@ -525,20 +641,20 @@ pub fn cross(board: &Board, lot: Lot) -> impl Iterator<Item = Lot> + '_ {
     })
 }
 
-fn income_of_market(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<u32> {
+pub fn market_lot_income(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<u32> {
     let market = board
         .construction(lot)
         .filter(|construction| construction.kind == ConstructionKind::Market)?;
     let level = fighting_level(board, lot, &balance.plans)?;
     let income = u32::from(level) * balance.market_income
         + refinements::refinement_income(market, &balance.refinements);
-    Some(vein_income(board, lot, income, &balance.terrains))
+    Some(vein_income(board, lot, income, &balance.terrains) * board.copies(lot))
 }
 
 pub fn market_income(board: &Board, balance: &BoardBalance) -> u32 {
     board
         .lots()
-        .filter_map(|lot| income_of_market(board, lot, balance))
+        .filter_map(|lot| market_lot_income(board, lot, balance))
         .sum()
 }
 
@@ -586,6 +702,7 @@ pub struct BoardBalance {
     pub refinements: RefinementBalance,
     pub doctrines: DoctrineBalance,
     pub cathedral: CathedralBalance,
+    pub demolition: DemolitionBalance,
     pub plans: PlanBalance,
     pub terrains: TerrainBalance,
 }
@@ -601,6 +718,7 @@ impl Default for BoardBalance {
             refinements: RefinementBalance::default(),
             doctrines: DoctrineBalance::default(),
             cathedral: CathedralBalance::default(),
+            demolition: DemolitionBalance::default(),
             plans: PlanBalance::default(),
             terrains: TerrainBalance::default(),
         }
@@ -634,7 +752,11 @@ pub fn squad_for(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<Squa
     let level = fighting_level(board, lot, &balance.plans)?;
     Some(Squad {
         kind,
-        size: balance.squad_size(kind, level) + housing + refined + pasture,
+        size: balance.squad_size(kind, level)
+            + housing
+            + refined
+            + pasture
+            + construction.sworn_troops,
         boost: construction_boost(board, lot, balance),
     })
 }
@@ -669,6 +791,9 @@ pub fn sync_board_buildings(
         ));
         if construction.kind == ConstructionKind::Tower {
             building.insert((TowerGun { center }, AttackCooldown::default()));
+            if board.seal(lot) == Some(Seal::Twin) {
+                building.insert(TwinShot);
+            }
         }
     }
 }

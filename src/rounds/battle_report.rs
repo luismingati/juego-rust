@@ -77,6 +77,7 @@ pub struct ReportLine {
 pub struct BattleReport {
     tallies: BTreeMap<ReportSource, Tally>,
     sources: HashMap<Entity, ReportSource>,
+    departed: Vec<(Lot, Construction)>,
 }
 
 impl BattleReport {
@@ -112,6 +113,11 @@ impl BattleReport {
 
     pub fn clear_tallies(&mut self) {
         self.tallies.clear();
+        self.departed.clear();
+    }
+
+    pub fn keep_departed(&mut self, lot: Lot, construction: Construction) {
+        self.departed.push((lot, construction));
     }
 }
 
@@ -134,6 +140,7 @@ pub fn report_lines(board: &Board, report: &BattleReport, castle_fights: bool) -
     });
     let mut lines: Vec<ReportLine> = board
         .constructions()
+        .chain(report.departed.iter().copied())
         .filter(|(_, construction)| fights(*construction))
         .map(|(lot, construction)| ReportLine {
             source: lot.into(),

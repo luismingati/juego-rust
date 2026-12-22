@@ -13,10 +13,12 @@ use crate::economy::hoard::HoardBalance;
 use crate::economy::pension::PensionBalance;
 use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
+use crate::meta::omens::OmenBalance;
 use crate::meta::relics::RelicBalance;
 use crate::meta::trials::TrialBalance;
 use crate::rounds::RoundBalance;
 use crate::rounds::ark::ArkBalance;
+use crate::rounds::audience::visitors::PactBalance;
 use crate::rounds::embargo::EmbargoBalance;
 use crate::rounds::enemy_looks::EnemyLooks;
 use crate::rounds::run_effects::RunEffectBalance;
@@ -65,6 +67,7 @@ pub struct CardPrices {
     pub castle_repair: u32,
     pub gold_chest: u32,
     pub royal_copy: u32,
+    pub pyre: u32,
     pub upgrade: u32,
     pub rare_upgrade: u32,
     pub arsenal: u32,
@@ -90,6 +93,7 @@ impl Default for CardPrices {
             castle_repair: 25,
             gold_chest: 0,
             royal_copy: 60,
+            pyre: 25,
             upgrade: 35,
             rare_upgrade: 50,
             arsenal: 60,
@@ -121,11 +125,14 @@ impl CardPrices {
             CardId::CastleRepair => self.castle_repair,
             CardId::GoldChest => self.gold_chest,
             CardId::RoyalCopy => self.royal_copy,
+            CardId::Pyre => self.pyre,
             CardId::Graveyard | CardId::Treasury => self.rare_upgrade,
             CardId::Arsenal => self.arsenal,
             CardId::Mirror => self.mirror,
             CardId::GreatWork => self.great_work,
-            CardId::Arena | CardId::WarChronicle | CardId::RoyalBank => self.growing,
+            CardId::Arena | CardId::WarChronicle | CardId::RoyalBank | CardId::RuinSpoils => {
+                self.growing
+            }
             CardId::Forge
             | CardId::Banner
             | CardId::Altar
@@ -149,6 +156,7 @@ impl CardPrices {
             | CardId::MercyBlow
             | CardId::Mercenaries
             | CardId::Pay
+            | CardId::Foundations
             | CardId::Pension => self.decree,
             CardId::MartyrLegion
             | CardId::EternalRain
@@ -161,7 +169,8 @@ impl CardPrices {
             | CardId::HolyBulwark
             | CardId::WarDrums
             | CardId::Inferno
-            | CardId::StormEye => self.legendary,
+            | CardId::StormEye
+            | CardId::BrothersInArms => self.legendary,
         }
     }
 }
@@ -242,6 +251,7 @@ pub struct Balance {
     pub traits: TraitBalance,
     pub rounds: RoundBalance,
     pub effects: RunEffectBalance,
+    pub pacts: PactBalance,
     pub board: BoardBalance,
     pub constructions: ConstructionBalance,
     pub burning: BurningBalance,
@@ -268,6 +278,7 @@ pub struct Balance {
     pub embargoes: EmbargoBalance,
     pub ark: ArkBalance,
     pub relics: RelicBalance,
+    pub omens: OmenBalance,
     pub crests: CrestBalance,
     pub lineages: LineageBalance,
     pub trials: TrialBalance,
@@ -325,6 +336,7 @@ impl Default for Balance {
             traits: TraitBalance::default(),
             rounds: RoundBalance::default(),
             effects: RunEffectBalance::default(),
+            pacts: PactBalance::default(),
             board: BoardBalance::default(),
             constructions: ConstructionBalance::default(),
             burning: BurningBalance::default(),
@@ -373,6 +385,7 @@ impl Default for Balance {
             embargoes: EmbargoBalance::default(),
             ark: ArkBalance::default(),
             relics: RelicBalance::default(),
+            omens: OmenBalance::default(),
             crests: CrestBalance::default(),
             lineages: LineageBalance::default(),
             trials: TrialBalance::default(),
