@@ -1,7 +1,7 @@
 # Protótipo da tela do Conselho
 
 Type: prototype
-Status: open
+Status: claimed
 Blocked by: 10
 
 ## Question
