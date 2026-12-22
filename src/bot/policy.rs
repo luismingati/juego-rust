@@ -88,6 +88,13 @@ pub fn choose_doctrine(policy: Policy, offered: [Doctrine; 2], rng: &mut GameRng
     }
 }
 
+pub fn choose_pact(policy: Policy, offers: usize, rng: &mut GameRng) -> Option<usize> {
+    match policy {
+        Policy::Random => Some(rng.below(offers + 1)).filter(|option| *option < offers),
+        Policy::Greedy | Policy::Saver => None,
+    }
+}
+
 pub fn answer_omen(policy: Policy, options: usize, rng: &mut GameRng) -> OmenAnswer {
     match policy {
         Policy::Random => match rng.below(options + 1) {

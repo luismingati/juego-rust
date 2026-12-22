@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::board::legendaries::citadel_squad;
+use crate::board::legendaries::multiplied_squad;
 use crate::board::multipliers::{RunSources, RunState, fielded_boost};
 use crate::board::muster::{Muster, TroopStrength, mustered};
 use crate::board::sheet::percent;
@@ -48,7 +48,7 @@ pub fn mustered_squad<'a>(
     let squad = paid(squad, gold, run.decrees, &balance.hoard);
     let squad = ruled_squad(squad, loadout.rule(), &balance.lineages);
     let squad = loadout_effects(loadout, balance).reinforced(squad);
-    let squad = citadel_squad(squad, board, lot, &balance.constructions.legendaries);
+    let squad = multiplied_squad(squad, board, lot, &balance.constructions.legendaries);
     Some(Squad {
         size: squad.size * board.copies(lot),
         ..squad

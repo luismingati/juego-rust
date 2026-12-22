@@ -5,7 +5,7 @@ use crate::board::influence::{
     AreaShape, Multipliers, UpgradeBalance, UpgradeBoost, UpgradeKind, arena_damage,
     effective_upgrade, kill_count, source_name, times_counted, upgrade_boost, upgrade_sources,
 };
-use crate::board::levels::{Specialization, fighting_level};
+use crate::board::levels::{Specialization, brotherhood_of, fighting_level};
 use crate::board::multipliers::{RunSources, fielded_boost, multiplier_sources};
 use crate::board::plans::{PlanBalance, PlanKind, plans_of};
 use crate::board::refinements::{Refinement, RefinementBalance, house_area, houses_affecting};
@@ -27,6 +27,7 @@ use crate::economy::hoard::{mercenary_bonus, pay_troops};
 use crate::meta::house_rules::RuleVariant;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::{RelicId, loadout_effects};
+use crate::rounds::audience::visitors::Visitor;
 use crate::units::UnitKind;
 use crate::units::kills::{KillBalance, bloodthirst_cadence};
 
@@ -512,6 +513,15 @@ fn add_housing(list: &mut EffectList, board: &Board, lot: Lot) {
     }
 }
 
+fn add_pacts(list: &mut EffectList, construction: Construction) {
+    if construction.sworn_troops > 0 {
+        list.add(SheetAttribute::Troops, Visitor::Deserter.short_name(), None);
+    }
+    if construction.doubled {
+        list.add(SheetAttribute::Troops, Visitor::Seer.short_name(), None);
+    }
+}
+
 fn terrain_attribute(terrain: Terrain, kind: ConstructionKind) -> SheetAttribute {
     match terrain {
         Terrain::Grove => SheetAttribute::Range,
@@ -564,11 +574,25 @@ fn add_plans(list: &mut EffectList, board: &Board, lot: Lot, kind: ConstructionK
     }
 }
 
-fn add_garrison(list: &mut EffectList, board: &Board, lot: Lot, extra: u8) {
+fn add_fighting_level(
+    list: &mut EffectList,
+    board: &Board,
+    lot: Lot,
+    level: u8,
+    fighting_level: u8,
+) {
+    let extra = fighting_level.saturating_sub(level);
     if extra > 0 {
-        let garrison = PlanKind::Garrison;
-        let around = drawn_around(board, garrison, lot);
-        list.add_drawn(SheetAttribute::FightingLevel, garrison.name(), around);
+        let brotherhood =
+            brotherhood_of(board, lot).filter(|brotherhood| brotherhood.level >= fighting_level);
+        let (name, lots) = match brotherhood {
+            Some(brotherhood) => (Fusion::BrothersInArms.name(), vec![brotherhood.home]),
+            None => {
+                let garrison = PlanKind::Garrison;
+                (garrison.name(), drawn_around(board, garrison, lot))
+            }
+        };
+        list.add_drawn(SheetAttribute::FightingLevel, name, lots);
         list.set_total(SheetAttribute::FightingLevel, f32::from(extra));
     }
 }
@@ -1012,18 +1036,14 @@ pub fn battle_building_sheet<'a>(
         add_decrees(&mut list, decrees, troop);
         add_hoard(&mut list, decrees, vaults, gold, balance);
         add_relics(&mut list, loadout, balance);
+        add_pacts(&mut list, construction);
     }
     if kills_enemies(construction.kind) {
         add_bloodthirst(&mut list, decrees, tally.kills, &balance.kills);
     }
     let fighting_level =
         fighting_level(board, lot, &balance.board.plans).unwrap_or(construction.level);
-    add_garrison(
-        &mut list,
-        board,
-        lot,
-        fighting_level.saturating_sub(construction.level),
-    );
+    add_fighting_level(&mut list, board, lot, construction.level, fighting_level);
     add_upgrades(
         &mut list,
         board,
@@ -1314,6 +1334,51 @@ mod tests {
         assert_eq!(
             sheet.source_lots(),
             vec![Lot::new(0, 1), Lot::new(1, 0), Lot::new(2, 1)]
+        );
+    }
+
+    #[test]
+    fn the_sheet_names_the_brotherhood_that_lends_the_fighting_level() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        for (x, level) in [(0, 1), (1, 3), (2, 1)] {
+            board.place(
+                Lot::new(x, 1),
+                Construction::at_level(ConstructionKind::Barracks, level),
+            );
+        }
+        board.transform(Lot::new(2, 1), Fusion::BrothersInArms);
+        let sheet = sheet_under(&board, &[], Lot::new(0, 1));
+        assert_eq!(sheet.title(), "Quartel · Nível 1 · luta no 3");
+        let lent = sheet
+            .effect_lines()
+            .into_iter()
+            .find(|line| line.contains("Irmandade de armas"));
+        assert!(lent.is_some());
+        assert!(sheet.source_lots().contains(&Lot::new(2, 1)));
+        let largest = sheet_under(&board, &[], Lot::new(1, 1));
+        assert!(
+            !largest
+                .effect_lines()
+                .iter()
+                .any(|line| line.contains("Irmandade"))
+        );
+    }
+
+    #[test]
+    fn the_sheet_names_the_visitors_behind_the_extra_troops() {
+        let mut board = Board::starting();
+        let center = board.center();
+        let base = crate::board::squad_for(&board, center, &Balance::default().board)
+            .expect("quartel")
+            .size as f32;
+        board.swear_troops(center, 2);
+        board.double_squad(center);
+        let sheet = sheet_under(&board, &[], center);
+        assert_eq!(sheet.total(SheetAttribute::Troops), base + 4.0);
+        let troops = sheet.effect_lines().join("");
+        assert!(
+            troops.contains("Desertor") && troops.contains("Vidente"),
+            "{troops}"
         );
     }
 

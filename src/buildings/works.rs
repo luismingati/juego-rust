@@ -14,6 +14,7 @@ use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::PlanningOrders;
+use crate::rounds::run_effects::{RunEffect, RunEffects};
 use crate::rounds::{RoundState, RunPhase};
 use crate::units::combat::{AttackCooldown, Health};
 use crate::world::map::Footprint;
@@ -25,6 +26,12 @@ impl Plugin for WorksPlugin {
         app.init_resource::<Works>()
             .add_message::<BuyWork>()
             .add_message::<WorkBuilt>()
+            .add_systems(
+                FixedUpdate,
+                charge_dear_works
+                    .in_set(GameSet::Economy)
+                    .run_if(resource_changed::<RunEffects>),
+            )
             .add_systems(
                 FixedUpdate,
                 buy_works
@@ -97,6 +104,7 @@ pub struct WorkBuilt(pub Work);
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Works {
     bought: BTreeMap<Work, u32>,
+    pub surcharge: u32,
     chancery_round: Option<u32>,
 }
 
@@ -105,6 +113,7 @@ impl Works {
     pub const fn new() -> Self {
         Self {
             bought: BTreeMap::new(),
+            surcharge: 0,
             chancery_round: None,
         }
     }
@@ -247,8 +256,9 @@ impl WorkRefusal {
     }
 }
 
-pub fn work_price(bought: u32, terms: WorkTerms) -> u32 {
-    terms.price.after(bought)
+pub fn work_price(work: Work, works: &Works, balance: &WorkBalance) -> u32 {
+    let price = balance.terms(work).price.after(works.count(work));
+    price * (1 + works.surcharge)
 }
 
 pub fn work_completed(bought: u32, terms: WorkTerms) -> bool {
@@ -283,12 +293,10 @@ pub fn validate_work(
     if let Some(refusal) = closed_work(work, works, day) {
         return Err(refusal);
     }
-    let bought = works.count(work);
-    let terms = balance.terms(work);
-    if work_completed(bought, terms) {
+    if work_completed(works.count(work), balance.terms(work)) {
         return Err(WorkRefusal::Completed);
     }
-    let price = work_price(bought, terms);
+    let price = work_price(work, works, balance);
     if gold < price {
         return Err(WorkRefusal::NotEnoughGold);
     }
@@ -355,6 +363,10 @@ fn keep_rank(works: &Works, balance: &Balance) -> TowerRank {
     )
 }
 
+fn charge_dear_works(balance: Res<Balance>, effects: Res<RunEffects>, mut works: ResMut<Works>) {
+    works.surcharge = effects.work_surcharge(&balance.effects);
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn buy_works(
     mut commands: Commands,
@@ -364,6 +376,7 @@ pub fn buy_works(
     round: Res<RoundState>,
     mut requests: PlanningOrders<BuyWork>,
     mut works: ResMut<Works>,
+    mut effects: ResMut<RunEffects>,
     mut treasury: ResMut<Treasury>,
     mut reserve: ResMut<Reserve>,
     mut built: MessageWriter<WorkBuilt>,
@@ -386,6 +399,8 @@ pub fn buy_works(
         };
         treasury.gold -= price;
         works.add(work);
+        effects.use_up(RunEffect::DearWork);
+        works.surcharge = effects.work_surcharge(&balance.effects);
         built.write(WorkBuilt(work));
         match work {
             Work::Walls => *health = reinforced(*health, walls_bonus(&balance, &loadout)),
@@ -603,7 +618,9 @@ mod tests {
     #[test]
     fn each_purchase_costs_more() {
         let balance = WorkBalance::default();
-        let prices = |work| [0, 1, 4].map(|bought| work_price(bought, balance.terms(work)));
+        let prices = |work| {
+            [0, 1, 4].map(|bought| work_price(work, &Works::owning(&[(work, bought)]), &balance))
+        };
         assert_eq!(prices(Work::Walls), [80, 110, 305]);
         assert_eq!(prices(Work::Keep), [120, 170, 460]);
     }

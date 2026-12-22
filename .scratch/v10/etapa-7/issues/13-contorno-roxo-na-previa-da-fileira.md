@@ -10,12 +10,16 @@
 
 **Área de código:** cards (dicas), ui, board
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] O contorno fica roxo só quando a Vanguarda está ativa, a jogada forma uma Fileira e a Lendária ainda não foi jogada; nos outros casos, mantém a cor normal da Planta
-- [ ] Vale para jogar e para mover, porque as duas usam a mesma prévia
-- [ ] Com a Fusão descoberta, a prévia mostra "Combina com Irmandade de armas", com as mesmas regras da dica das cartas
-- [ ] Teste puro da dica de Planta: falta a Fileira, falta também a Vanguarda, já descoberta e já jogada
-- [ ] Cenário no `Sim`: segurar a carta que completa a Fileira acende a dica, e confirmar a jogada traz a Lendária na Mão seguinte
-- [ ] Demo nova `row-hint`, com o contorno roxo na prévia, citada no `CLAUDE.md`
-- [ ] GDD: a regra da dica da Planta vai para a forma definitiva
+- [x] O contorno fica roxo só quando a Vanguarda está ativa, a jogada forma uma Fileira e a Lendária ainda não foi jogada; nos outros casos, mantém a cor normal da Planta
+- [x] Vale para jogar e para mover, porque as duas usam a mesma prévia
+- [x] Com a Fusão descoberta, a prévia mostra "Combina com Irmandade de armas", com as mesmas regras da dica das cartas
+- [x] Teste puro da dica de Planta: falta a Fileira, falta também a Vanguarda, já descoberta e já jogada
+- [x] Cenário no `Sim`: segurar a carta que completa a Fileira acende a dica, e confirmar a jogada traz a Lendária na Mão seguinte
+- [x] Demo nova `row-hint`, com o contorno roxo na prévia, citada no `CLAUDE.md` (a frase está em `.scratch/v10/demos/`; o `CLAUDE.md` é juntado no fim da v10)
+- [x] GDD: a regra da dica da Planta vai para a forma definitiva (vai no fechamento da etapa, num commit só de documentos)
+
+## Notas
+
+- O contorno roxo pede a Vanguarda ativa e a Fileira como único Ingrediente que falta. O texto "Combina com Irmandade de armas" aparece sempre que a Fusão já foi descoberta e ainda não foi jogada, como nas cartas.

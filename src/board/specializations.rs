@@ -731,9 +731,13 @@ const KILL_BONUS_TEXT_LIFT: f32 = 48.0;
 fn queue_reliquary_heals(
     balance: Res<Balance>,
     decrees: Res<Decrees>,
+    healing: Res<TroopHealing>,
     mut queue: ResMut<DeathTriggerQueue>,
     monks: Query<(&Health, &Transform, &Reliquary, Option<&TroopRank>)>,
 ) {
+    if healing.monks_halted {
+        return;
+    }
     for (health, transform, reliquary, rank) in &monks {
         if !health.is_dead() {
             continue;

@@ -73,7 +73,11 @@ fn work_action(
     let label = if work_completed(bought, terms) {
         work.name().to_string()
     } else {
-        format!("{} ({})", work.name(), work_price(bought, terms))
+        format!(
+            "{} ({})",
+            work.name(),
+            work_price(work, works, &balance.works)
+        )
     };
     let gain = work_gain(work, works, balance, loadout);
     let detail = match terms.limit {
