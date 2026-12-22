@@ -125,7 +125,7 @@ impl Cursor<'_, '_> {
         cursor_world(&self.window, camera, transform).or(self.fallback.0)
     }
 
-    fn lot(&self, board: &Board) -> Option<Lot> {
+    pub fn lot(&self, board: &Board) -> Option<Lot> {
         self.world().and_then(|pos| lot_at(board.size(), pos))
     }
 }
@@ -195,6 +195,24 @@ fn spawn_move_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
             hint.spawn((hint_plate(&asset_server), Pickable::IGNORE))
                 .with_child((MoveHintText, text("", 18.0, INK)));
         });
+}
+
+#[derive(SystemParam)]
+pub struct Carried<'w> {
+    grab: Res<'w, MoveGrab>,
+    balance: Res<'w, Balance>,
+    treasury: Res<'w, Treasury>,
+}
+
+impl Carried<'_> {
+    pub fn from(&self, hovered: Option<Lot>) -> Option<Lot> {
+        self.grab.carried_from(hovered)
+    }
+
+    pub fn accepts(&self, board: &Board, from: Lot, to: Lot) -> bool {
+        let price = self.balance.constructions.move_price;
+        validate_move(board, from, to, self.treasury.gold, price).is_ok()
+    }
 }
 
 fn drop_stale_grab(hands: PlanningHands, mut grab: ResMut<MoveGrab>) {

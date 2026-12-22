@@ -75,6 +75,7 @@ mod tests {
     use crate::cards::decree_choice::ChooseDecree;
     use crate::core::sim::Sim;
     use crate::economy::bounty::RoundGold;
+    use crate::meta::lineage::Lineage;
     use crate::meta::profile::Profile;
     use crate::meta::tribute::{ChooseRelic, Tribute};
     use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
@@ -169,11 +170,7 @@ mod tests {
         let profile = sim.resource::<Profile>();
         assert_eq!((profile.victories, profile.runs_played), (1, 0));
         assert_eq!(profile.best_crest_won, Some(0));
-        assert!(
-            profile
-                .unlocked_lineages
-                .contains(&crate::meta::lineage::Lineage::Coin)
-        );
+        assert!(profile.unlocked_lineages.contains(&Lineage::Coin));
         sim.run_until(3.0, |sim| phase(sim) == RunPhase::Victory);
         sim.run_secs(1.0);
         assert_eq!(phase(&sim), RunPhase::Victory);
@@ -226,6 +223,7 @@ mod tests {
         let profile = sim.resource::<Profile>();
         assert_eq!((profile.victories, profile.runs_played), (1, 1));
         assert_eq!(profile.best_round, 18);
+        assert_eq!(profile.house_wins.of(Lineage::Iron), 1);
         assert!(sim.resource::<BossHistory>().won());
         assert!(sim.resource::<Tribute>().pending());
     }

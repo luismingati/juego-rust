@@ -121,7 +121,7 @@ pub fn wave_foe(sim: &mut Sim, spec: EnemySpec, tile: IVec2) -> Entity {
     let foe = idle_foe(sim, spec.kind, tile);
     sim.world_mut()
         .entity_mut(foe)
-        .insert(WaveEnemy { spec, round: 1 });
+        .insert(WaveEnemy { spec, position: 1 });
     foe
 }
 
