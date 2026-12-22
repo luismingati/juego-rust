@@ -8,6 +8,7 @@ use crate::board::doctrines::{ChooseDoctrine, pending_doctrine};
 use crate::board::levels::{ChooseSpecialization, pending_specialization, specialization_options};
 use crate::board::raising::RaiseConstruction;
 use crate::board::refinements::{ChooseRefinement, pending_refinement};
+use crate::bot::forced::Forced;
 use crate::bot::policy::{Move, Policy, choose_doctrine, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
 use crate::bot::report::{
@@ -56,6 +57,7 @@ pub struct RunConfig {
     pub policy: Policy,
     pub seed: u64,
     pub crest: u32,
+    pub forced: Forced,
 }
 
 pub struct BotRun {
@@ -74,7 +76,13 @@ pub fn play_run(config: RunConfig) -> RunRecord {
     run.finish()
 }
 
-pub fn play_runs(policy: Policy, crest: u32, seeds: &[u64], threads: usize) -> Vec<RunRecord> {
+pub fn play_runs(
+    policy: Policy,
+    crest: u32,
+    forced: Forced,
+    seeds: &[u64],
+    threads: usize,
+) -> Vec<RunRecord> {
     let next = AtomicUsize::new(0);
     let play_queued = || {
         let mut played = Vec::new();
@@ -83,6 +91,7 @@ pub fn play_runs(policy: Policy, crest: u32, seeds: &[u64], threads: usize) -> V
                 policy,
                 seed,
                 crest,
+                forced,
             };
             played.push((index, play_run(config)));
         }
@@ -174,6 +183,7 @@ impl BotRun {
         sim.world_mut()
             .insert_resource(GameRng::seeded(config.seed));
         sim.world_mut().resource_mut::<RunLoadout>().crest = config.crest;
+        config.forced.set_up(sim.world_mut());
         edit(&mut sim.world_mut().resource_mut::<Balance>());
         sim.begin_run();
         Self {
@@ -502,6 +512,7 @@ mod tests {
     use crate::cards::decree_choice::DecreeChoice;
     use crate::cards::decrees::Decree;
     use crate::cards::{CardId, card_price};
+    use crate::meta::trials::Trial;
     use crate::rounds::trait_choice::TraitChoice;
     use crate::rounds::traits::{PermanentTraits, WaveTrait};
     use crate::world::map::TILE;
@@ -511,6 +522,7 @@ mod tests {
             policy,
             seed,
             crest: 0,
+            forced: Forced::default(),
         }
     }
 
@@ -582,15 +594,30 @@ mod tests {
     #[test]
     fn the_crest_of_the_config_rules_the_run() {
         let run = BotRun::start(RunConfig {
-            policy: Policy::Greedy,
-            seed: 3,
             crest: 2,
+            ..config(Policy::Greedy, 3)
         });
         assert_eq!(run.sim.resource::<RunLoadout>().crest, 2);
         let base = BotRun::start(config(Policy::Greedy, 3));
         let mut run = run;
         let mut base = base;
         assert!(castle_health(&mut run.sim).max < castle_health(&mut base.sim).max);
+    }
+
+    #[test]
+    fn a_forced_trial_rules_the_run_without_asking_for_a_victory() {
+        for trial in Trial::ALL {
+            let forced = Forced { trial: Some(trial) };
+            let config = RunConfig {
+                forced,
+                ..config(Policy::Greedy, 3)
+            };
+            let run = BotRun::start(config);
+            assert_eq!(phase(&run.sim), RunPhase::Planning);
+            assert_eq!(run.sim.resource::<RunLoadout>().trial, Some(trial));
+        }
+        let common = BotRun::start(config(Policy::Greedy, 3));
+        assert_eq!(common.sim.resource::<RunLoadout>().trial, None);
     }
 
     #[test]
@@ -709,7 +736,7 @@ mod tests {
     #[test]
     fn runs_in_parallel_match_runs_played_one_by_one() {
         let seeds = [21, 22];
-        let together = play_runs(Policy::Saver, 0, &seeds, 2);
+        let together = play_runs(Policy::Saver, 0, Forced::default(), &seeds, 2);
         let alone: Vec<RunRecord> = seeds
             .iter()
             .map(|seed| play_run(config(Policy::Saver, *seed)))

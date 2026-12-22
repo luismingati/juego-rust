@@ -170,11 +170,7 @@ mod tests {
         let profile = sim.resource::<Profile>();
         assert_eq!((profile.victories, profile.runs_played), (1, 0));
         assert_eq!(profile.best_crest_won, Some(0));
-        assert!(
-            profile
-                .unlocked_lineages
-                .contains(&Lineage::Coin)
-        );
+        assert!(profile.unlocked_lineages.contains(&Lineage::Coin));
         sim.run_until(3.0, |sim| phase(sim) == RunPhase::Victory);
         sim.run_secs(1.0);
         assert_eq!(phase(&sim), RunPhase::Victory);
