@@ -2,6 +2,7 @@ use bevy::ecs::message::Messages;
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::prelude::*;
 
+use crate::board::terrain::VeinDust;
 use crate::board::{Board, BoardBuilding};
 use crate::buildings::Building;
 use crate::buildings::works::Works;
@@ -19,6 +20,7 @@ use crate::meta::victory_news::VictoryNews;
 use crate::rounds::battle_report::BattleReport;
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::enemy_choice::EnemyChoice;
+use crate::rounds::run_effects::RunEffects;
 use crate::rounds::run_stats::{RunDamage, RunStats};
 use crate::rounds::trait_choice::TraitChoice;
 use crate::rounds::traits::PermanentTraits;
@@ -85,6 +87,7 @@ fn reset<R: Resource + Default>(world: &mut World) {
 fn reset_run_resources(world: &mut World) {
     reset::<Grid>(world);
     reset::<Board>(world);
+    reset::<VeinDust>(world);
     reset::<Works>(world);
     reset::<RunStats>(world);
     reset::<RunDamage>(world);
@@ -99,6 +102,7 @@ fn reset_run_resources(world: &mut World) {
     reset::<CardTally>(world);
     reset::<RoundGold>(world);
     reset::<EnemyChoice>(world);
+    reset::<RunEffects>(world);
     reset::<PermanentTraits>(world);
     reset::<TraitChoice>(world);
     reset::<BattleReport>(world);
@@ -167,7 +171,7 @@ mod tests {
         Snapshot {
             units,
             buildings,
-            board: sim.resource::<Board>(),
+            board: sim.resource::<Board>().without_terrains(),
             board_buildings,
             props,
             occupied,
@@ -248,7 +252,6 @@ mod tests {
         assert_eq!(sim.resource::<BossHistory>(), BossHistory::default());
         assert!(sim.resource::<PermanentTraits>().is_empty());
         assert!(!sim.resource::<TraitChoice>().pending());
-        assert_eq!(sim.resource::<Board>(), Board::starting());
         let plan = sim.resource::<WaveSchedule>().plan.unwrap();
         assert_eq!(plan.calendar.round, 1);
     }

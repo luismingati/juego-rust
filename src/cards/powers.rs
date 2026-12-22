@@ -866,7 +866,7 @@ mod tests {
             let spec = EnemySpec::boss(Boss::Conqueror);
             sim.world_mut()
                 .entity_mut(enemy)
-                .insert(WaveEnemy { spec, round: 1 });
+                .insert(WaveEnemy { spec, position: 1 });
             let ally = sim.spawn_player(UnitKind::Warrior, ENEMY_TILE + IVec2::Y);
             sim.world_mut().write_message(UsePower {
                 slot: 0,

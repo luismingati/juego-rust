@@ -26,3 +26,4 @@
 
 - A Ficha mostra a origem só dos bônus da regra alternativa; a original continua sem linha própria, como antes.
 - `aegis_cap` soma as cópias do Decreto e a Égide da Casa num ponto só; a lista de Decretos não muda.
+- Um Tabuleiro só com Torres não conta como "tropas eliminadas": a Batalha segue até a Onda cair ou o castelo cair, com a Exaustão de sempre. Sem Torre nem Esquadrão, o Vazamento continua imediato.

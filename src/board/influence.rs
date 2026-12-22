@@ -1,9 +1,11 @@
 use bevy::prelude::*;
 
+use crate::board::plans::{PlanBalance, courtyard_at, courtyard_counts};
 use crate::board::refinements::amplified_construction_boost;
 use crate::board::squads::SquadMember;
 use crate::board::{
-    Board, BoardBuilding, LOT_SIZE, Lot, PlacedUpgrade, lot_center, sync_board_buildings,
+    Board, BoardBalance, BoardBuilding, LOT_SIZE, Lot, PlacedUpgrade, lot_center,
+    sync_board_buildings,
 };
 use crate::cards::decrees::{Decrees, great_work_factor};
 use crate::cards::fusions::Fusion;
@@ -469,11 +471,21 @@ pub fn upgrades_affecting(board: &Board, lot: Lot) -> Vec<UpgradeKind> {
         .collect()
 }
 
-pub fn upgrade_boost(board: &Board, lot: Lot, balance: &UpgradeBalance) -> UpgradeBoost {
+pub fn times_counted(board: &Board, upgrade: Lot, balance: &PlanBalance) -> u32 {
+    match courtyard_at(board, upgrade) {
+        Some(_) => courtyard_counts(board, balance),
+        None => 1,
+    }
+}
+
+pub fn upgrade_boost(board: &Board, lot: Lot, balance: &BoardBalance) -> UpgradeBoost {
     placed_upgrades_affecting(board, lot)
         .into_iter()
-        .fold(UpgradeBoost::default(), |boost, (_, placed)| {
-            boost.with_placed(placed, balance)
+        .flat_map(|(origin, placed)| {
+            (0..times_counted(board, origin, &balance.plans)).map(move |_| placed)
+        })
+        .fold(UpgradeBoost::default(), |boost, placed| {
+            boost.with_placed(placed, &balance.upgrades)
         })
 }
 
@@ -621,7 +633,7 @@ fn pay_treasury_bounty(
         let (Ok(traits), KillCredit::Squad(lot)) = (enemies.get(kill.enemy), kill.credit) else {
             continue;
         };
-        let bounty = upgrade_boost(&board, lot, &balance.board.upgrades).bounty;
+        let bounty = upgrade_boost(&board, lot, &balance.board).bounty;
         gold.pay(kill, bounty, traits, BOUNTY_TEXT_LIFT);
     }
 }
@@ -842,6 +854,14 @@ fn run_mirror_demo(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn upgrade_boost(board: &Board, lot: Lot, upgrades: &UpgradeBalance) -> UpgradeBoost {
+        let balance = BoardBalance {
+            upgrades: *upgrades,
+            ..BoardBalance::default()
+        };
+        super::upgrade_boost(board, lot, &balance)
+    }
 
     fn sorted(mut lots: Vec<Lot>) -> Vec<Lot> {
         lots.sort();

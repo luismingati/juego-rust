@@ -6,7 +6,8 @@ use crate::board::influence::revive_fallen_troops;
 use crate::board::lancery_doctrines::{Phalanx, Trail};
 use crate::board::legendaries::Inferno;
 use crate::board::levels::{
-    Specialization, SpecializationBalance, TroopRank, rank_healing, tower_damage_factor, troop_rank,
+    Specialization, SpecializationBalance, TroopRank, fighting_level, rank_healing,
+    tower_damage_factor, troop_rank,
 };
 use crate::board::monastery_doctrines::{Vigil, Watched};
 use crate::board::refinements::Refinement;
@@ -338,10 +339,13 @@ pub fn equip_squad_members(
     mut troops: Query<(Entity, &SquadMember, &mut Health), Added<SquadMember>>,
 ) {
     for (entity, member, mut health) in &mut troops {
-        let Some(construction) = board.construction(member.lot) else {
+        let (Some(construction), Some(level)) = (
+            board.construction(member.lot),
+            fighting_level(&board, member.lot, &balance.board.plans),
+        ) else {
             continue;
         };
-        let rank = troop_rank(construction.level, &balance.constructions);
+        let rank = troop_rank(level, &balance.constructions);
         *health = Health::full(health.max * rank.health);
         let mut troop = commands.entity(entity);
         troop.insert((rank, DamageScale(rank.damage)));
@@ -360,13 +364,16 @@ pub fn equip_squad_members(
 fn equip_board_towers(
     mut commands: Commands,
     balance: Res<Balance>,
+    board: Res<Board>,
     towers: Query<(Entity, &BoardBuilding), (Added<BoardBuilding>, With<TowerGun>)>,
 ) {
     for (entity, building) in &towers {
         let construction = building.construction;
+        let level = fighting_level(&board, building.lot, &balance.board.plans)
+            .unwrap_or(construction.level);
         let mut tower = commands.entity(entity);
         tower.try_insert(TowerRank(tower_damage_factor(
-            construction.level,
+            level,
             &balance.constructions,
         )));
         if let Some(specialization) = construction.specialization {

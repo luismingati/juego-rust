@@ -7,7 +7,7 @@ use crate::board::barracks_doctrines::Oath;
 use crate::board::doctrines::{Doctrine, followers};
 use crate::board::influence::{UpgradeBoost, boosted};
 use crate::board::legendaries::InfernoBrand;
-use crate::board::levels::troop_rank;
+use crate::board::levels::{fighting_level, troop_rank};
 use crate::board::squads::{SquadMember, mustered_squad};
 use crate::board::tower_doctrines::{Alarm, alarm_at, ringing_alarms};
 use crate::board::{Board, Lot};
@@ -49,7 +49,7 @@ pub struct Muster<'w> {
 
 impl Muster<'_> {
     pub fn troop_damage(&self, lot: Lot) -> Option<f32> {
-        let level = self.board.construction(lot)?.level;
+        let level = fighting_level(&self.board, lot, &self.balance.board.plans)?;
         let squad = mustered_squad(
             &self.board,
             lot,

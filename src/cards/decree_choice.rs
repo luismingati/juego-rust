@@ -9,7 +9,7 @@ use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
-use crate::rounds::calendar::{BossHistory, calendar};
+use crate::rounds::calendar::{BossHistory, CalendarDay, calendar};
 use crate::rounds::decisions::{PendingDecision, its_turn};
 use crate::rounds::restart::RunSetup;
 use crate::rounds::waves::{WaveBalance, WaveKind};
@@ -117,9 +117,14 @@ pub struct ChooseDecree {
     pub option: usize,
 }
 
-pub fn elite_won(ended: BattleEnded, bosses: &BossHistory, waves: &WaveBalance) -> bool {
+pub fn elite_won(
+    ended: BattleEnded,
+    day: impl Into<CalendarDay>,
+    bosses: &BossHistory,
+    waves: &WaveBalance,
+) -> bool {
     ended.outcome == BattleOutcome::WaveDefeated
-        && calendar(ended.round, bosses, waves).kind == WaveKind::Elite
+        && calendar(day, bosses, waves).kind == WaveKind::Elite
 }
 
 fn clear_decree_choice(mut choice: ResMut<DecreeChoice>, mut owed: ResMut<RareOwed>) {
@@ -143,7 +148,7 @@ pub fn offer_decree_choice(
 ) {
     let elite_fell = ended
         .read()
-        .any(|ended| elite_won(*ended, &bosses, &balance.waves));
+        .any(|ended| elite_won(*ended, round.today(), &bosses, &balance.waves));
     let rival = if bosses.just_fell(round.round) {
         FallenRival::Boss
     } else if elite_fell {
@@ -645,26 +650,31 @@ mod tests {
         };
         assert!(elite_won(
             ended(5, BattleOutcome::WaveDefeated),
+            5,
             &BossHistory::default(),
             &waves
         ));
         assert!(elite_won(
             ended(10, BattleOutcome::WaveDefeated),
+            10,
             &BossHistory::default(),
             &waves
         ));
         assert!(!elite_won(
             ended(5, BattleOutcome::TroopsDefeated),
+            5,
             &BossHistory::default(),
             &waves
         ));
         assert!(!elite_won(
             ended(6, BattleOutcome::WaveDefeated),
+            6,
             &BossHistory::default(),
             &waves
         ));
         assert!(!elite_won(
             ended(15, BattleOutcome::WaveDefeated),
+            15,
             &BossHistory::default(),
             &waves
         ));
@@ -713,7 +723,7 @@ mod tests {
         for _ in 0..200 {
             seen.extend(options_owning(Archetypes::default(), &mut rng));
         }
-        assert_eq!(seen.len(), Decree::COUNT);
+        assert_eq!(seen.len(), Decree::drawable().len());
     }
 
     #[test]

@@ -104,7 +104,7 @@ impl RunRules {
     pub fn decrees(&self) -> Vec<Decree> {
         Decree::ALL
             .into_iter()
-            .filter(|decree| self.allows(decree.card()))
+            .filter(|decree| decree.card().def().faction.is_none() && self.allows(decree.card()))
             .collect()
     }
 }
@@ -229,8 +229,7 @@ mod tests {
             assert_eq!(price, balance.prices.of(def.id));
             assert_eq!(RunRules::STANDARD.allows(def.id), def.house.is_none());
         }
-        let common = Decree::COUNT - Lineage::ALL.len();
-        assert_eq!(RunRules::STANDARD.decrees(), Decree::ALL[..common]);
+        assert_eq!(RunRules::STANDARD.decrees(), Decree::drawable());
         assert_eq!(
             run_rules(&RunLoadout::default(), &Balance::default()),
             RunRules::STANDARD

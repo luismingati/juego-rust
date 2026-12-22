@@ -40,6 +40,7 @@ pub enum Decree {
     GreatWork,
     WarChronicle,
     RoyalBank,
+    Pension,
     LivingWall,
     EagleEye,
     Allowance,
@@ -47,7 +48,7 @@ pub enum Decree {
 }
 
 impl Decree {
-    pub const COUNT: usize = 21;
+    pub const COUNT: usize = 22;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -66,11 +67,22 @@ impl Decree {
         Self::GreatWork,
         Self::WarChronicle,
         Self::RoyalBank,
+        Self::Pension,
         Self::LivingWall,
         Self::EagleEye,
         Self::Allowance,
         Self::Procession,
     ];
+
+    pub fn drawable() -> Vec<Decree> {
+        Self::ALL
+            .into_iter()
+            .filter(|decree| {
+                let def = decree.card().def();
+                def.faction.is_none() && def.house.is_none()
+            })
+            .collect()
+    }
 
     pub fn card(self) -> CardId {
         match self {
@@ -91,6 +103,7 @@ impl Decree {
             Self::GreatWork => CardId::GreatWork,
             Self::WarChronicle => CardId::WarChronicle,
             Self::RoyalBank => CardId::RoyalBank,
+            Self::Pension => CardId::Pension,
             Self::LivingWall => CardId::LivingWall,
             Self::EagleEye => CardId::EagleEye,
             Self::Allowance => CardId::Allowance,
@@ -510,8 +523,9 @@ mod tests {
             rules: RunRules::STANDARD,
         };
         let pool = dealable_cards(&kingdom);
-        for decree in Decree::ALL.into_iter() {
-            assert!(pool.contains(&decree.card()), "{decree:?}");
+        for decree in Decree::ALL {
+            let drawable = Decree::drawable().contains(&decree);
+            assert_eq!(pool.contains(&decree.card()), drawable, "{decree:?}");
         }
     }
 

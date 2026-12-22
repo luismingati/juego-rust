@@ -6,15 +6,18 @@ use crate::buildings::BuildingKind;
 use crate::buildings::works::WorkBalance;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
+use crate::cards::faction::FactionCardBalance;
 use crate::cards::growth::GrowthBalance;
 use crate::cards::seals::SealBalance;
 use crate::economy::hoard::HoardBalance;
+use crate::economy::pension::PensionBalance;
 use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
 use crate::meta::relics::RelicBalance;
 use crate::meta::trials::TrialBalance;
 use crate::rounds::RoundBalance;
 use crate::rounds::enemy_looks::EnemyLooks;
+use crate::rounds::run_effects::RunEffectBalance;
 use crate::rounds::speed::SpeedBalance;
 use crate::rounds::traits::TraitBalance;
 use crate::rounds::waves::WaveBalance;
@@ -147,6 +150,7 @@ impl CardPrices {
             | CardId::MercyBlow
             | CardId::Mercenaries
             | CardId::Pay
+            | CardId::Pension
             | CardId::Allowance
             | CardId::Procession => self.decree,
             CardId::MartyrLegion
@@ -179,6 +183,7 @@ pub struct CardBalance {
     pub legendary_return_chance: f32,
     pub prices: CardPrices,
     pub seals: SealBalance,
+    pub faction: FactionCardBalance,
 }
 
 impl Default for CardBalance {
@@ -200,6 +205,7 @@ impl Default for CardBalance {
             legendary_return_chance: 0.3,
             prices: CardPrices::default(),
             seals: SealBalance::default(),
+            faction: FactionCardBalance::default(),
         }
     }
 }
@@ -238,6 +244,7 @@ pub struct Balance {
     pub looks: EnemyLooks,
     pub traits: TraitBalance,
     pub rounds: RoundBalance,
+    pub effects: RunEffectBalance,
     pub board: BoardBalance,
     pub constructions: ConstructionBalance,
     pub burning: BurningBalance,
@@ -259,6 +266,7 @@ pub struct Balance {
     pub kills: KillBalance,
     pub exhaustion: ExhaustionBalance,
     pub hoard: HoardBalance,
+    pub pension: PensionBalance,
     pub speed: SpeedBalance,
     pub relics: RelicBalance,
     pub crests: CrestBalance,
@@ -317,6 +325,7 @@ impl Default for Balance {
             looks: EnemyLooks::default(),
             traits: TraitBalance::default(),
             rounds: RoundBalance::default(),
+            effects: RunEffectBalance::default(),
             board: BoardBalance::default(),
             constructions: ConstructionBalance::default(),
             burning: BurningBalance::default(),
@@ -360,6 +369,7 @@ impl Default for Balance {
             kills: KillBalance::default(),
             exhaustion: ExhaustionBalance::default(),
             hoard: HoardBalance::default(),
+            pension: PensionBalance::default(),
             speed: SpeedBalance::default(),
             relics: RelicBalance::default(),
             crests: CrestBalance::default(),

@@ -5,6 +5,7 @@ use crate::cards::{CardDef, CardId, CardKind, Construct, EffectValues, Rarity};
 use crate::cards::archetypes::Archetype;
 use crate::cards::fusions::Fusion;
 use crate::meta::lineage::Lineage;
+use crate::units::Faction;
 
 use Rarity::{Common, Legendary, Rare, Uncommon};
 
@@ -24,6 +25,7 @@ const fn building(
         values: EffectValues::NONE,
         archetype: None,
         house: None,
+        faction: None,
     }
 }
 
@@ -43,6 +45,7 @@ const fn power(
         values,
         archetype: None,
         house: None,
+        faction: None,
     }
 }
 
@@ -62,6 +65,7 @@ const fn boon(
         values: EffectValues::amount(amount),
         archetype: None,
         house: None,
+        faction: None,
     }
 }
 
@@ -75,6 +79,7 @@ const fn upgrade(id: CardId, kind: UpgradeKind, rarity: Rarity, text: &'static s
         values: EffectValues::NONE,
         archetype: None,
         house: None,
+        faction: None,
     }
 }
 
@@ -88,6 +93,7 @@ const fn decree(id: CardId, rarity: Rarity, name: &'static str, text: &'static s
         values: EffectValues::NONE,
         archetype: None,
         house: None,
+        faction: None,
     }
 }
 
@@ -101,6 +107,7 @@ const fn legendary(id: CardId, fusion: Fusion, name: &'static str, text: &'stati
         values: EffectValues::NONE,
         archetype: None,
         house: None,
+        faction: None,
     }
 }
 
@@ -165,6 +172,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         values: EffectValues::NONE,
         archetype: None,
         house: None,
+        faction: None,
     },
     power(
         CardId::ArrowRain,
@@ -422,6 +430,14 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "+1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto",
     )
     .marked(Archetype::Gold),
+    decree(
+        CardId::Pension,
+        Common,
+        "Pensão",
+        "A cada 5 tropas mortas na Batalha, +1 de ouro no Espólio",
+    )
+    .marked(Archetype::Death)
+    .of_faction(Faction::Yellow),
     decree(
         CardId::LivingWall,
         Rare,
