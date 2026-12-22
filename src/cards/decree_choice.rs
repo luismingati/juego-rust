@@ -8,8 +8,8 @@ use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::rounds::calendar::{BossHistory, CalendarDay, calendar};
+use crate::rounds::decisions::{PendingDecision, its_turn};
 use crate::rounds::restart::RunSetup;
-use crate::rounds::trait_choice::TraitChoice;
 use crate::rounds::waves::{WaveBalance, WaveKind};
 use crate::rounds::{BattleEnded, BattleOutcome, RoundState, RunPhase};
 
@@ -21,7 +21,12 @@ impl Plugin for DecreeChoicePlugin {
             .add_message::<ChooseDecree>()
             .add_systems(RunSetup, clear_decree_choice)
             .add_systems(OnEnter(RunPhase::Spoils), offer_decree_choice)
-            .add_systems(FixedUpdate, choose_decrees.in_set(GameSet::Orders));
+            .add_systems(
+                FixedUpdate,
+                its_turn(PendingDecision::Decree)
+                    .pipe(choose_decrees)
+                    .in_set(GameSet::Orders),
+            );
     }
 }
 
@@ -140,14 +145,12 @@ pub fn offer_decree_choice(
 }
 
 fn choose_decrees(
-    phase: Res<State<RunPhase>>,
-    trait_choice: Res<TraitChoice>,
+    In(its_turn): In<bool>,
     mut requests: MessageReader<ChooseDecree>,
     mut choice: ResMut<DecreeChoice>,
     mut decrees: ResMut<Decrees>,
 ) {
-    let accepted = *phase.get() == RunPhase::Planning && !trait_choice.pending();
-    for request in requests.read().filter(|_| accepted) {
+    for request in requests.read().filter(|_| its_turn) {
         if let Some(decree) = choice.option(request.option) {
             decrees.enact(decree);
             *choice = DecreeChoice::default();
@@ -168,9 +171,9 @@ mod tests {
     use crate::cards::{CardCollection, CardId};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
-    use crate::rounds::decisions::{PendingDecision, pending_decision};
+    use crate::rounds::decisions::pending_decision;
     use crate::rounds::enemy_choice::ChooseFaction;
-    use crate::rounds::trait_choice::ChooseTrait;
+    use crate::rounds::trait_choice::{ChooseTrait, TraitChoice};
     use crate::rounds::traits::WaveTrait;
     use crate::rounds::{LeaveSpoils, StartBattle, WaveSchedule};
     use crate::units::combat::Health;
@@ -341,6 +344,42 @@ mod tests {
     fn upgraded(sim: &Sim) -> Construction {
         let board = sim.resource::<Board>();
         board.construction(UPGRADED).expect("a Arquearia")
+    }
+
+    #[test]
+    fn after_the_decree_only_the_battle_waits_for_the_refinement() {
+        let mut sim = after_winning(5);
+        let offered = Construction {
+            refinement: RefinementSlot::Offered([Refinement::Cadence, Refinement::Reach]),
+            ..Construction::at_level(ConstructionKind::Archery, 2)
+        };
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(UPGRADED, offered);
+        rich_kingdom_with_a_full_power_bar(&mut sim);
+        deal(&mut sim, &[CardId::Tower], None);
+        let play = PlayCard {
+            slot_in_hand: 0,
+            lot: Some(Lot::new(2, 2)),
+        };
+        let before = kingdom(&sim);
+        order(&mut sim, play);
+        assert_eq!(kingdom(&sim), before);
+        choose(&mut sim, 0);
+        assert_eq!(pending(&sim), Some(PendingDecision::Refinement));
+        order(&mut sim, play);
+        assert_ne!(kingdom(&sim), before);
+        order_battle(&mut sim);
+        assert_eq!(phase(&sim), RunPhase::Planning);
+        order(
+            &mut sim,
+            ChooseRefinement {
+                lot: UPGRADED,
+                refinement: Refinement::Reach,
+            },
+        );
+        order_battle(&mut sim);
+        assert_eq!(phase(&sim), RunPhase::Battle);
     }
 
     #[test]
