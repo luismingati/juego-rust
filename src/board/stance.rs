@@ -1,7 +1,8 @@
 use bevy::prelude::*;
 
+use crate::board::seniority::leading_lot;
 use crate::board::{Board, BoardBuilding, ConstructionKind, Lot};
-use crate::rounds::embargo::{Embargo, TodaysEmbargo};
+use crate::rounds::embargo::{Embargo, EmbargoBalance, TodaysEmbargo};
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Stance {
@@ -16,10 +17,10 @@ impl Stance {
         self == Self::Silent
     }
 
-    pub fn strength(self) -> f32 {
+    pub fn strength(self, balance: &EmbargoBalance) -> f32 {
         match self {
             Self::Full => 1.0,
-            Self::Halved => 0.5,
+            Self::Halved => balance.duplicate_strength,
             Self::Silent => 0.0,
         }
     }
@@ -43,8 +44,17 @@ pub fn stance(board: &Board, lot: Lot, embargo: Option<Embargo>) -> Stance {
     match embargo {
         Some(Embargo::ClosedFlank) if fights(kind) && in_the_east(board, lot) => Stance::Silent,
         Some(Embargo::MuteTowers) if kind == ConstructionKind::Tower => Stance::Silent,
+        Some(Embargo::OneOfEach) if fights(kind) && leading_lot(board, kind) != Some(lot) => {
+            Stance::Halved
+        }
         _ => Stance::Full,
     }
+}
+
+pub fn has_duplicates(board: &Board) -> bool {
+    ConstructionKind::ALL
+        .into_iter()
+        .any(|kind| fights(kind) && board.count(kind) > 1)
 }
 
 pub fn flank_fights(board: &Board) -> bool {
@@ -57,7 +67,12 @@ pub fn stance_note(board: &Board, lot: Lot, embargo: Option<Embargo>) -> Option<
     let kind = board.construction(lot)?.kind;
     let name = embargo?.name();
     match (stance(board, lot, embargo), kind) {
-        (Stance::Full | Stance::Halved, _) => None,
+        (Stance::Full, _) => None,
+        (Stance::Halved, ConstructionKind::Tower) => Some(format!("Metade do dano hoje: {name}")),
+        (Stance::Halved, ConstructionKind::Monastery) => {
+            Some(format!("Metade da vida hoje: {name}"))
+        }
+        (Stance::Halved, _) => Some(format!("Metade da vida e do dano hoje: {name}")),
         (Stance::Silent, ConstructionKind::Tower) => Some(format!("Não atira hoje: {name}")),
         (Stance::Silent, _) => Some(format!("Não luta hoje: {name}")),
     }
@@ -77,6 +92,7 @@ pub fn take_stances(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::influence::{UpgradeBoost, UpgradeKind};
     use crate::board::squads::SquadMember;
     use crate::board::{Construction, STARTING_SIZE};
     use crate::buildings::tower::TowerGun;
@@ -84,6 +100,7 @@ mod tests {
     use crate::rounds::embargo_drill::{
         impose, next_planning, planning_on, start_battle, win_battle,
     };
+    use crate::units::combat::Health;
     use crate::units::troops::Projectile;
 
     const EAST: Lot = Lot::new(2, 0);
@@ -246,5 +263,123 @@ mod tests {
         assert!(silent_lots(&mut sim).is_empty());
         start_battle(&mut sim);
         assert!(tower_shots(&mut sim) > 0);
+    }
+
+    #[test]
+    fn one_of_each_halves_everyone_but_the_leader_of_each_kind() {
+        let mut board = board_with(&[
+            (EAST, ConstructionKind::Barracks),
+            (WEST, ConstructionKind::Barracks),
+            (Lot::new(1, 1), ConstructionKind::Tower),
+        ]);
+        let one = Some(Embargo::OneOfEach);
+        assert_eq!(stance(&board, EAST, one), Stance::Full);
+        assert_eq!(stance(&board, WEST, one), Stance::Halved);
+        assert_eq!(stance(&board, Lot::new(1, 1), one), Stance::Full);
+        let raised = Construction::at_level(ConstructionKind::Barracks, 2);
+        board.place(WEST, raised);
+        assert_eq!(stance(&board, WEST, one), Stance::Full);
+        assert_eq!(stance(&board, EAST, one), Stance::Halved);
+    }
+
+    fn squad_strength(sim: &mut Sim, lot: Lot) -> (f32, f32, usize) {
+        let troops: Vec<(f32, f32)> = sim
+            .world_mut()
+            .query::<(&SquadMember, &Health, &UpgradeBoost)>()
+            .iter(sim.world())
+            .filter(|(member, ..)| member.lot == lot)
+            .map(|(_, health, boost)| (health.max, boost.multipliers.damage))
+            .collect();
+        (troops[0].0, troops[0].1, troops.len())
+    }
+
+    fn first_shots(sim: &mut Sim) -> Vec<(Lot, f32)> {
+        let mut shots: Vec<(Lot, f32)> = Vec::new();
+        sim.run_until(20.0, |sim| {
+            let flying: Vec<(Entity, f32)> = sim
+                .world_mut()
+                .query::<&Projectile>()
+                .iter(sim.world())
+                .map(|arrow| (arrow.shooter, arrow.damage))
+                .collect();
+            for (shooter, damage) in flying {
+                if let Some(building) = sim.world().get::<BoardBuilding>(shooter)
+                    && shots.iter().all(|(lot, _)| *lot != building.lot)
+                {
+                    shots.push((building.lot, damage));
+                }
+            }
+            shots.len() == 2
+        });
+        shots.sort_by_key(|(lot, _)| *lot);
+        shots
+    }
+
+    #[test]
+    fn one_of_each_lasts_one_day_for_squads_and_towers() {
+        const NEWER_TOWER: Lot = Lot::new(1, 2);
+        const OLDER_TOWER: Lot = Lot::new(0, 2);
+        let day = |embargo: Option<Embargo>| {
+            let mut sim = planning_on(4);
+            far_reaching(&mut sim);
+            let mut board = board_with(&[
+                (EAST, ConstructionKind::Barracks),
+                (OLDER_TOWER, ConstructionKind::Tower),
+                (NEWER_TOWER, ConstructionKind::Tower),
+            ]);
+            board.place(WEST, Construction::at_level(ConstructionKind::Barracks, 2));
+            *sim.world_mut().resource_mut::<Board>() = board;
+            if let Some(embargo) = embargo {
+                impose(&mut sim, embargo);
+            }
+            sim
+        };
+        let mut free = day(None);
+        start_battle(&mut free);
+        let mut cut = day(Some(Embargo::OneOfEach));
+        start_battle(&mut cut);
+        assert_eq!(
+            squad_strength(&mut cut, WEST),
+            squad_strength(&mut free, WEST)
+        );
+        let (health, damage, size) = squad_strength(&mut free, EAST);
+        let halved = (health * 0.5, damage * 0.5, size);
+        assert_eq!(squad_strength(&mut cut, EAST), halved);
+        let shots = first_shots(&mut cut);
+        assert_eq!(shots[0].0, OLDER_TOWER);
+        assert_eq!(shots[1], (NEWER_TOWER, shots[0].1 * 0.5));
+
+        win_battle(&mut cut);
+        next_planning(&mut cut);
+        start_battle(&mut cut);
+        assert_eq!(squad_strength(&mut cut, EAST), (health, damage, size));
+        let shots = first_shots(&mut cut);
+        assert_eq!(shots[0].1, shots[1].1);
+    }
+
+    #[test]
+    fn who_comes_back_to_life_comes_back_with_the_same_half() {
+        let mut sim = planning_on(4);
+        let mut board = board_with(&[
+            (WEST, ConstructionKind::Barracks),
+            (EAST, ConstructionKind::Barracks),
+        ]);
+        board.place_upgrade(Lot::new(2, 1), UpgradeKind::Graveyard);
+        *sim.world_mut().resource_mut::<Board>() = board;
+        impose(&mut sim, Embargo::OneOfEach);
+        start_battle(&mut sim);
+        let (whole, ..) = squad_strength(&mut sim, WEST);
+        let fallen = sim
+            .world_mut()
+            .query::<(Entity, &SquadMember)>()
+            .iter(sim.world())
+            .find(|(_, member)| member.lot == EAST)
+            .map(|(entity, _)| entity)
+            .unwrap();
+        sim.edit::<Health>(fallen, |health| health.current = 0.0);
+        sim.step();
+        assert!(sim.is_alive(fallen));
+        assert_eq!(sim.get::<Health>(fallen).max, whole * 0.5);
+        assert_eq!(sim.get::<UpgradeBoost>(fallen).multipliers.damage, 0.5);
     }
 }

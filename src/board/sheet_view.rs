@@ -2,8 +2,8 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::board::sheet::{BattleTally, LotSheet, SheetLayer, battle_lot_sheet};
-use crate::board::stance::stance_note;
+use crate::board::sheet::{BattleTally, LotSheet, SheetLayer, battle_lot_sheet, fighting_figures};
+use crate::board::stance::{stance, stance_note};
 use crate::board::tower_doctrines::HeatedAim;
 use crate::board::view::{ChooseLotHighlights, LotHighlights, PaintLotHighlights};
 use crate::board::{Board, BoardBuilding, Lot, lot_at};
@@ -165,7 +165,21 @@ impl SheetSource<'_, '_> {
     }
 
     fn note(&self) -> Option<String> {
-        stance_note(&self.board, self.hover.lot?, self.embargo.get())
+        let (lot, embargo) = (self.hover.lot?, self.embargo.get());
+        let note = stance_note(&self.board, lot, embargo)?;
+        if stance(&self.board, lot, embargo).is_silent() {
+            return Some(note);
+        }
+        let figures = fighting_figures(
+            &self.board,
+            &self.decrees,
+            lot,
+            &self.balance,
+            &self.loadout,
+            self.gold(),
+            embargo,
+        )?;
+        Some(format!("{note} ({})", figures.text()))
     }
 
     fn shown(&self) -> Option<LotSheet> {

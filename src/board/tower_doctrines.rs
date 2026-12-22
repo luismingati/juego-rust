@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::board::doctrines::{Doctrine, Milestone, has_apex};
 use crate::board::influence::{UpgradeBoost, boosted_tower};
 use crate::board::specializations::{RoleBane, TowerRank};
+use crate::board::stance::Stance;
 use crate::board::{BoardBuilding, Construction};
 use crate::buildings::tower::TowerGun;
 use crate::core::balance::Balance;
@@ -344,6 +345,7 @@ type FusedTower<'a> = (
     &'a Fuse,
     Option<&'a UpgradeBoost>,
     Option<&'a TowerRank>,
+    &'a Stance,
 );
 
 fn light_the_fuses(
@@ -355,8 +357,12 @@ fn light_the_fuses(
 ) {
     let share = balance.board.doctrines.tower.fuse_share;
     for kill in kills.read().filter(|kill| burning.contains(kill.enemy)) {
-        for (building, fuse, boost, rank) in &towers {
-            let shot = boosted_tower(balance.tower_attack, boost).damage;
+        for (building, fuse, boost, rank, stance) in &towers {
+            if stance.is_silent() {
+                continue;
+            }
+            let strength = stance.strength(&balance.embargoes);
+            let shot = boosted_tower(balance.tower_attack, boost).damage * strength;
             let blast = FireBlast {
                 damage: shot * rank.map_or(1.0, |rank| rank.0) * share,
                 radius: fuse.radius,

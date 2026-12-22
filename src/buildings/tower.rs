@@ -136,7 +136,10 @@ fn fire_towers(
 ) {
     for (tower, team, gun, mut cooldown, boost, barrage, salvo, aim, storm, stance) in &mut towers {
         let stats = boosted_tower(balance.tower_attack, boost);
-        let strength = stance.copied().unwrap_or_default().strength();
+        let strength = stance
+            .copied()
+            .unwrap_or_default()
+            .strength(&balance.embargoes);
         if cooldown.0 > 0.0 || stats.damage * strength <= 0.0 {
             continue;
         }

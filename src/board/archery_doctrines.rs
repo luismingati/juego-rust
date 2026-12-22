@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::board::doctrines::{Doctrine, Milestone, followers};
+use crate::board::doctrines::{Doctrine, Milestone};
 use crate::board::exposure::Muster;
 use crate::board::specializations::living_health_share;
 use crate::core::balance::Balance;
@@ -130,7 +130,7 @@ fn scatter_embers(
     let doctrines = &muster.balance.board.doctrines.archery;
     let fire = muster.balance.constructions.specializations.fire_damage;
     for kill in kills.read().filter(|kill| burning.contains(kill.enemy)) {
-        for (lot, apex) in followers(&muster.board, Doctrine::Ember) {
+        for (lot, apex) in muster.fighting(Doctrine::Ember) {
             let Some(arrow) = muster.troop_damage(lot) else {
                 continue;
             };

@@ -5,18 +5,19 @@ use bevy::prelude::*;
 
 use crate::board::barracks_doctrines::Oath;
 use crate::board::doctrines::{Doctrine, followers};
-use crate::board::influence::{UpgradeBoost, boosted};
+use crate::board::influence::boosted;
 use crate::board::legendaries::InfernoBrand;
 use crate::board::levels::troop_rank;
 use crate::board::squads::{SquadMember, mustered_squad};
-use crate::board::tower_doctrines::{Alarm, alarm_at, ringing_alarms};
+use crate::board::stance::{Stance, stance};
+use crate::board::tower_doctrines::{RingingTower, alarm_at, ringing_alarms};
 use crate::board::{Board, Lot};
-use crate::buildings::tower::TowerGun;
 use crate::cards::decrees::Decrees;
 use crate::core::balance::Balance;
 use crate::economy::hoard::Hoard;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
+use crate::rounds::embargo::TodaysEmbargo;
 use crate::units::burning::{Burning, cool_down};
 use crate::units::combat::Health;
 use crate::units::damage::Vulnerability;
@@ -45,9 +46,18 @@ pub struct Muster<'w> {
     decrees: Res<'w, Decrees>,
     loadout: Res<'w, RunLoadout>,
     hoard: Res<'w, Hoard>,
+    embargo: TodaysEmbargo<'w>,
 }
 
 impl Muster<'_> {
+    fn stance(&self, lot: Lot) -> Stance {
+        stance(&self.board, lot, self.embargo.get())
+    }
+
+    pub fn fighting(&self, doctrine: Doctrine) -> impl Iterator<Item = (Lot, bool)> + '_ {
+        followers(&self.board, doctrine).filter(|(lot, _)| !self.stance(*lot).is_silent())
+    }
+
     pub fn troop_damage(&self, lot: Lot) -> Option<f32> {
         let level = self.board.construction(lot)?.level;
         let squad = mustered_squad(
@@ -59,13 +69,15 @@ impl Muster<'_> {
             &self.balance,
         )?;
         let stats = boosted(*self.balance.combat(squad.kind), Some(&squad.boost));
-        Some(stats.damage * troop_rank(level, &self.balance.constructions).damage)
+        let strength = self.stance(lot).strength(&self.balance.embargoes);
+        Some(stats.damage * troop_rank(level, &self.balance.constructions).damage * strength)
     }
 }
 
-pub fn furnace_heat(board: &Board, balance: &Balance) -> f32 {
-    let exposure = balance.board.doctrines.archery.furnace_exposure;
-    followers(board, Doctrine::Furnace)
+fn furnace_heat(muster: &Muster) -> f32 {
+    let exposure = muster.balance.board.doctrines.archery.furnace_exposure;
+    muster
+        .fighting(Doctrine::Furnace)
         .map(|(_, apex)| exposure.at(apex))
         .sum()
 }
@@ -115,13 +127,12 @@ type Endangered<'a> = (
 
 fn expose_enemies(
     mut commands: Commands,
-    board: Res<Board>,
-    balance: Res<Balance>,
+    muster: Muster,
     towers: Query<RingingTower>,
     mut enemies: Query<Endangered, With<Unit>>,
 ) {
-    let heat = furnace_heat(&board, &balance);
-    let alarms = ringing_alarms(&towers, &balance);
+    let heat = furnace_heat(&muster);
+    let alarms = ringing_alarms(&towers, &muster.balance);
     for (enemy, team, transform, role, burning, brand, marks) in &mut enemies {
         if *team != Team::Enemy {
             continue;

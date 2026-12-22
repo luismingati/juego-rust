@@ -2,14 +2,15 @@ use bevy::prelude::*;
 
 use crate::board::doctrines::{Doctrine, has_apex};
 use crate::board::influence::{
-    AreaShape, UpgradeBalance, UpgradeKind, arena_damage, effective_upgrade, kill_count,
-    upgrade_boost, upgrade_sources,
+    AreaShape, UpgradeBalance, UpgradeKind, arena_damage, boosted, boosted_tower,
+    effective_upgrade, kill_count, upgrade_boost, upgrade_sources,
 };
-use crate::board::levels::Specialization;
+use crate::board::levels::{Specialization, tower_damage_factor, troop_rank};
 use crate::board::refinements::{
     Refinement, RefinementBalance, amplified_construction_boost, house_area, houses_affecting,
 };
-use crate::board::squads::fielded_squads;
+use crate::board::squads::{fielded_squads, mustered_squad};
+use crate::board::stance::stance;
 use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
 use crate::cards::decrees::{
     Decree, DecreeBalance, Decrees, aegis_cap, blood_pact_factor, explosion_damage,
@@ -21,6 +22,7 @@ use crate::core::balance::Balance;
 use crate::economy::hoard::{mercenary_bonus, pay_troops};
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::{RelicId, loadout_effects};
+use crate::rounds::embargo::Embargo;
 use crate::units::UnitKind;
 use crate::units::kills::{KillBalance, bloodthirst_cadence};
 
@@ -679,6 +681,52 @@ fn origin_lots(effects: &[ReceivedEffect]) -> Vec<Lot> {
     lots
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FightingFigures {
+    pub health: Option<f32>,
+    pub damage: Option<f32>,
+}
+
+impl FightingFigures {
+    pub fn text(&self) -> String {
+        let health = self.health.map(|health| format!("vida {}", health.round()));
+        let damage = self.damage.map(|damage| format!("dano {}", damage.round()));
+        let figures: Vec<String> = health.into_iter().chain(damage).collect();
+        figures.join(" e ")
+    }
+}
+
+pub fn fighting_figures(
+    board: &Board,
+    decrees: &Decrees,
+    lot: Lot,
+    balance: &Balance,
+    loadout: &RunLoadout,
+    gold: u32,
+    embargo: Option<Embargo>,
+) -> Option<FightingFigures> {
+    let construction = board.construction(lot)?;
+    let strength = stance(board, lot, embargo).strength(&balance.embargoes);
+    if construction.kind == ConstructionKind::Tower {
+        let works = great_work_factor(decrees, &balance.decrees);
+        let boost = amplified_construction_boost(board, lot, &balance.board, works);
+        let shot = boosted_tower(balance.tower_attack, Some(&boost)).damage;
+        let rank = tower_damage_factor(construction.level, &balance.constructions);
+        return Some(FightingFigures {
+            health: None,
+            damage: Some(shot * rank * strength),
+        });
+    }
+    let squad = mustered_squad(board, lot, decrees, loadout, gold, balance)?;
+    let boost = squad.boost.weakened(strength);
+    let stats = boosted(*balance.combat(squad.kind), Some(&boost));
+    let rank = troop_rank(construction.level, &balance.constructions);
+    Some(FightingFigures {
+        health: Some(stats.max_health * rank.health),
+        damage: (squad.kind != UnitKind::Monk).then_some(stats.damage * rank.damage),
+    })
+}
+
 pub fn building_sheet(
     board: &Board,
     decrees: &Decrees,
@@ -1076,9 +1124,7 @@ mod tests {
         let loadout = RunLoadout::default();
         let lot = Lot::new(1, 1);
         let sheet = sheet_under(&board, &[Decree::GreatWork], lot);
-        let squad =
-            crate::board::squads::mustered_squad(&board, lot, &decrees, &loadout, 0, &balance)
-                .expect("squad");
+        let squad = mustered_squad(&board, lot, &decrees, &loadout, 0, &balance).expect("squad");
         assert!((sheet.total(SheetAttribute::Damage) - squad.boost.damage).abs() < 1e-6);
         assert!((squad.boost.damage - 0.375).abs() < 1e-6);
         assert_eq!(
@@ -2381,5 +2427,40 @@ mod tests {
             let fighting = sheet_now(&sim, sim.resource::<Hoard>().gold);
             assert_eq!(fighting.total(SheetAttribute::Troops), total as f32);
         }
+    }
+
+    #[test]
+    fn the_figures_of_a_repeated_construction_come_already_halved() {
+        let mut board = Board::starting();
+        let balance = Balance::default();
+        let kinds = [
+            ConstructionKind::Archery,
+            ConstructionKind::Tower,
+            ConstructionKind::Monastery,
+        ];
+        for (y, kind) in (0..).zip(kinds) {
+            for x in 0..2 {
+                board.place(Lot::new(x, y), Construction::new(kind));
+            }
+        }
+        let figures = |lot, embargo| {
+            let (decrees, loadout) = (Decrees::default(), RunLoadout::default());
+            fighting_figures(&board, &decrees, lot, &balance, &loadout, 0, embargo).unwrap()
+        };
+        for y in 0..3 {
+            let lot = Lot::new(1, y);
+            let whole = figures(lot, None);
+            let cut = figures(lot, Some(Embargo::OneOfEach));
+            assert_eq!(cut.health, whole.health.map(|health| health * 0.5));
+            assert_eq!(cut.damage, whole.damage.map(|damage| damage * 0.5));
+        }
+        let monks = figures(Lot::new(1, 2), None);
+        assert!(monks.damage.is_none() && monks.health.is_some());
+        let text = FightingFigures {
+            health: Some(35.0),
+            damage: Some(4.2),
+        }
+        .text();
+        assert_eq!(text, "vida 35 e dano 4");
     }
 }

@@ -12,6 +12,7 @@ use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
 use crate::meta::relics::RelicBalance;
 use crate::rounds::RoundBalance;
+use crate::rounds::embargo::EmbargoBalance;
 use crate::rounds::enemy_looks::EnemyLooks;
 use crate::rounds::speed::SpeedBalance;
 use crate::rounds::traits::TraitBalance;
@@ -251,6 +252,7 @@ pub struct Balance {
     pub exhaustion: ExhaustionBalance,
     pub hoard: HoardBalance,
     pub speed: SpeedBalance,
+    pub embargoes: EmbargoBalance,
     pub relics: RelicBalance,
     pub crests: CrestBalance,
     pub lineages: LineageBalance,
@@ -351,6 +353,7 @@ impl Default for Balance {
             exhaustion: ExhaustionBalance::default(),
             hoard: HoardBalance::default(),
             speed: SpeedBalance::default(),
+            embargoes: EmbargoBalance::default(),
             relics: RelicBalance::default(),
             crests: CrestBalance::default(),
             lineages: LineageBalance::default(),

@@ -68,7 +68,8 @@ pub fn fielded_squads(
     let mut fielded = 0;
     let mut squads = Vec::new();
     for (lot, _) in board.constructions() {
-        if stance(board, lot, embargo).is_silent() {
+        let stance = stance(board, lot, embargo);
+        if stance.is_silent() {
             continue;
         }
         let Some(squad) = mustered_squad(board, lot, decrees, loadout, gold, balance) else {
@@ -76,7 +77,16 @@ pub fn fielded_squads(
         };
         let size = squad.size.min(troop_room(fielded, &balance.limits));
         fielded += size;
-        squads.push((lot, Squad { size, ..squad }));
+        let strength = stance.strength(&balance.embargoes);
+        let boost = squad.boost.weakened(strength);
+        squads.push((
+            lot,
+            Squad {
+                size,
+                boost,
+                ..squad
+            },
+        ));
     }
     squads
 }

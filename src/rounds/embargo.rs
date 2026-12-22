@@ -1,7 +1,7 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::board::stance::flank_fights;
+use crate::board::stance::{flank_fights, has_duplicates};
 use crate::board::{Board, ConstructionKind};
 use crate::cards::Kingdom;
 use crate::cards::decrees::Decrees;
@@ -36,6 +36,19 @@ pub enum Embargo {
     ClosedGates,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EmbargoBalance {
+    pub duplicate_strength: f32,
+}
+
+impl Default for EmbargoBalance {
+    fn default() -> Self {
+        Self {
+            duplicate_strength: 0.5,
+        }
+    }
+}
+
 impl Embargo {
     pub const ALL: [Self; 6] = [
         Self::ClosedFlank,
@@ -46,9 +59,10 @@ impl Embargo {
         Self::ClosedGates,
     ];
 
-    pub const ENABLED: [Self; 4] = [
+    pub const ENABLED: [Self; 5] = [
         Self::ClosedFlank,
         Self::Silence,
+        Self::OneOfEach,
         Self::MuteTowers,
         Self::ClosedGates,
     ];
@@ -94,7 +108,8 @@ impl Embargo {
             Self::MuteTowers => kingdom.board.count(ConstructionKind::Tower) > 0,
             Self::Silence => !kingdom.collection.powers().is_empty(),
             Self::ClosedGates => true,
-            Self::OneOfEach | Self::Fasting => false,
+            Self::OneOfEach => has_duplicates(kingdom.board),
+            Self::Fasting => false,
         }
     }
 }
@@ -347,6 +362,23 @@ mod tests {
         assert!(!possible(&board, &[]).contains(&Embargo::MuteTowers));
         board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));
         assert!(possible(&board, &[]).contains(&Embargo::MuteTowers));
+    }
+
+    #[test]
+    fn one_of_each_reaches_who_repeats_a_construction_that_fights() {
+        let mut board = Board::starting();
+        let reaches = |board: &Board| possible(board, &[]).contains(&Embargo::OneOfEach);
+        for (y, kind) in (0..).zip([ConstructionKind::Market, ConstructionKind::House]) {
+            for x in 0..2 {
+                board.place(Lot::new(x, y), Construction::new(kind));
+            }
+        }
+        assert!(!reaches(&board));
+        for x in 0..2 {
+            let tower = Construction::new(ConstructionKind::Tower);
+            board.place(Lot::new(x, 2), tower);
+        }
+        assert!(reaches(&board));
     }
 
     #[test]
