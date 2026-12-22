@@ -70,6 +70,7 @@ pub struct ChoiceOffer {
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct PendingChoice {
     offers: [Option<ChoiceOffer>; PendingDecision::COUNT],
+    elsewhere: Option<PendingDecision>,
 }
 
 impl PendingChoice {
@@ -83,7 +84,16 @@ impl PendingChoice {
 
     pub fn shown(&self) -> Option<(PendingDecision, &ChoiceOffer)> {
         PendingDecision::in_order()
+            .take_while(|origin| self.elsewhere != Some(*origin))
             .find_map(|origin| self.offer(origin).map(|offer| (origin, offer)))
+    }
+
+    pub fn answer_elsewhere(&mut self, decision: Option<PendingDecision>) {
+        self.elsewhere = decision;
+    }
+
+    pub fn is_answered_elsewhere(&self, decision: PendingDecision) -> bool {
+        self.elsewhere == Some(decision)
     }
 
     pub fn shown_offer(&self) -> Option<&ChoiceOffer> {
@@ -592,6 +602,21 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn a_decision_with_its_own_screen_holds_only_the_later_ones() {
+        let specialization = offer(&["A", "B", "C"]);
+        let decree = offer(&["D", "E", "F"]);
+        let mut pending = PendingChoice::default();
+        pending.set(PendingDecision::Specialization, Some(specialization));
+        pending.answer_elsewhere(Some(PendingDecision::Ark));
+        assert_eq!(pending.shown(), None);
+        pending.set(PendingDecision::Decree, Some(decree.clone()));
+        assert_eq!(pending.shown(), Some((PendingDecision::Decree, &decree)));
+        pending.set(PendingDecision::Decree, None);
+        pending.answer_elsewhere(None);
+        assert!(pending.shown().is_some());
     }
 
     #[test]

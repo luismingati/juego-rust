@@ -12,7 +12,9 @@ use crate::cards::fusions::Fusion;
 use crate::rounds::RunPhase;
 use crate::rounds::ark::{Ark, ArkGift, ArkGiven, ConfirmArk, ToggleGift};
 use crate::rounds::ark_reveal::ArkReveal;
+use crate::rounds::decisions::PendingDecision;
 use crate::ui::beam::Beam;
+use crate::ui::choice_view::{ChoiceScreenSet, PendingChoice};
 use crate::ui::hand_reveal::{CardPose, back_display, pose_transform};
 use crate::ui::hand_view::{card_glows, glows_shadow};
 use crate::ui::kit::{
@@ -33,6 +35,7 @@ impl Plugin for ArkViewPlugin {
                 Update,
                 (
                     track_reveal,
+                    hold_later_choices.before(ChoiceScreenSet),
                     rebuild_ark_screen,
                     animate_ark,
                     highlight_gifts
@@ -58,7 +61,7 @@ pub fn gift_name(construction: Construction) -> &'static str {
 }
 
 pub fn gift_levels(level: u8) -> String {
-    format!("Nível {level} → {}", level.saturating_add(1))
+    format!("Do nível {level} ao {}", level.saturating_add(1))
 }
 
 pub fn gift_answer(accepted: bool) -> (&'static str, Tint) {
@@ -149,6 +152,17 @@ fn track_reveal(
         .filter(|_| is_open(*phase.get(), &ark))
         .collect::<Vec<Lot>>();
     reveal.observe(lots, time.elapsed_secs());
+}
+
+fn hold_later_choices(
+    phase: Res<State<RunPhase>>,
+    ark: Res<Ark>,
+    mut pending: ResMut<PendingChoice>,
+) {
+    let open = is_open(*phase.get(), &ark);
+    if open != pending.is_answered_elsewhere(PendingDecision::Ark) {
+        pending.answer_elsewhere(open.then_some(PendingDecision::Ark));
+    }
 }
 
 fn skip_reveal(_: On<PointerClick>, mut reveal: ResMut<ArkReveal>) {
@@ -608,7 +622,7 @@ mod tests {
     fn a_gift_shows_the_name_and_the_level_of_now_and_the_next() {
         let archery = Construction::at_level(ConstructionKind::Archery, 4);
         assert_eq!(gift_name(archery), "Arquearia");
-        assert_eq!(gift_levels(archery.level), "Nível 4 → 5");
+        assert_eq!(gift_levels(archery.level), "Do nível 4 ao 5");
         let rain = Construction {
             legendary: Some(Fusion::EternalRain),
             ..archery
