@@ -2,18 +2,21 @@ use bevy::prelude::*;
 
 use crate::board::demolition::{Demolish, Demolitions};
 use crate::board::influence::{UpgradeBoost, UpgradeKind};
-use crate::board::levels::MoveConstruction;
+use crate::board::levels::{MoveConstruction, specialization_options};
 use crate::board::multipliers::empty_lots;
+use crate::board::plans::{PlanKind, plans_of};
 use crate::board::squads::SquadMember;
 use crate::board::{Board, BoardBuilding, Construction, ConstructionKind, Lot};
 use crate::cards::CardId;
 use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::faction::days::{end_battle, next_day};
 use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, PlayCard};
-use crate::cards::seals::Card;
+use crate::cards::seals::{Card, Seal};
 use crate::core::balance::Balance;
 use crate::core::sim::Sim;
 use crate::economy::Treasury;
+use crate::rounds::enemy_choice::FactionReward;
 use crate::rounds::{RunPhase, StartBattle};
 use crate::units::combat::{Health, LastAttacker};
 use crate::units::turncoats::Turncoat;
@@ -373,4 +376,124 @@ fn the_bone_engine_takes_its_ground_along_when_it_moves() {
     );
     fight(&mut sim);
     assert!(close(summed_damage(&mut sim, APART), 0.2));
+}
+
+const ENGINE: Lot = Lot::new(0, 1);
+const WILDS: Lot = Lot::new(0, 2);
+const HEARTH: Lot = Lot::new(1, 1);
+const RENEGADES: Lot = Lot::new(0, 0);
+const BROTHERS: Lot = Lot::new(1, 0);
+
+const NEWCOMERS: [(Fusion, Lot); 5] = [
+    (Fusion::Renegades, RENEGADES),
+    (Fusion::WildsTower, WILDS),
+    (Fusion::BoneEngine, ENGINE),
+    (Fusion::RuinForge, HEARTH),
+    (Fusion::BrothersInArms, BROTHERS),
+];
+
+fn ripe(kind: ConstructionKind) -> Construction {
+    let options = specialization_options(kind).expect("especializações");
+    Construction::specialized(kind, options[0])
+}
+
+fn ingredients_of_the_five() -> Sim {
+    let mut sim = planning();
+    let mut board = sim.world_mut().resource_mut::<Board>();
+    for lot in [RENEGADES, BROTHERS, APART] {
+        board.place(lot, ripe(ConstructionKind::Barracks));
+    }
+    board.place(WILDS, ripe(ConstructionKind::Tower));
+    board.place_upgrade(ENGINE, UpgradeKind::Millstone);
+    board.place_upgrade(HEARTH, UpgradeKind::Forge);
+    sim.world_mut().insert_resource(Decrees::with(&[
+        Decree::Turncoat,
+        Decree::Clearing,
+        Decree::BloodPact,
+        Decree::RuinSpoils,
+        Decree::Vanguard,
+    ]));
+    sim.step();
+    sim
+}
+
+fn five_together() -> Sim {
+    let mut sim = ingredients_of_the_five();
+    for (fusion, lot) in NEWCOMERS {
+        play(&mut sim, fusion.card(), lot);
+        assert_eq!(sim.resource::<Board>().legendary(lot), Some(fusion));
+    }
+    sim
+}
+
+#[test]
+fn the_five_newcomers_share_a_board_through_a_whole_battle() {
+    let mut sim = five_together();
+    let board = sim.resource::<Board>();
+    assert!(plans_of(&board, PlanKind::Row).any(|row| row.lots.contains(&RENEGADES)));
+    let legendaries = board
+        .lots()
+        .filter(|lot| board.legendary(*lot).is_some())
+        .count();
+    assert_eq!(legendaries, NEWCOMERS.len());
+    end_battle(&mut sim);
+    let after = sim.resource::<Board>();
+    for (fusion, lot) in NEWCOMERS {
+        assert_eq!(after.legendary(lot), Some(fusion));
+    }
+    next_day(&mut sim, FactionReward::Gold(1));
+    assert_eq!(sim.resource::<Hand>().legendary(), None);
+}
+
+#[test]
+fn a_razed_newcomer_never_returns_to_the_hand() {
+    for (fusion, lot) in NEWCOMERS {
+        let mut sim = ingredients_of_the_five();
+        play(&mut sim, fusion.card(), lot);
+        let before = sim.resource::<Board>();
+        send(&mut sim, Demolish { lot });
+        assert!(sim.resource::<Board>().content(lot).is_none());
+        let mut board = sim.world_mut().resource_mut::<Board>();
+        match before.upgrade(lot) {
+            Some(kind) => {
+                board.place_upgrade(lot, kind);
+            }
+            None => {
+                let kind = before.construction(lot).expect("construção").kind;
+                board.place(lot, ripe(kind));
+            }
+        }
+        for (_, other) in NEWCOMERS.iter().filter(|(other, _)| *other != fusion) {
+            sim.world_mut().resource_mut::<Board>().clear(*other);
+        }
+        end_battle(&mut sim);
+        next_day(&mut sim, FactionReward::Gold(1));
+        assert_ne!(
+            sim.resource::<Hand>().legendary().map(|card| card.id),
+            Some(fusion.card())
+        );
+    }
+}
+
+#[test]
+fn a_newcomer_keeps_the_seal_of_the_lot_unless_it_is_ephemeral() {
+    for (fusion, lot) in NEWCOMERS {
+        for (seal, kept) in [(Seal::Golden, Some(Seal::Golden)), (Seal::Ephemeral, None)] {
+            let mut sim = ingredients_of_the_five();
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .grant_seal(lot, Some(seal));
+            play(&mut sim, fusion.card(), lot);
+            let board = sim.resource::<Board>();
+            assert_eq!(board.legendary(lot), Some(fusion));
+            assert_eq!(board.seal(lot), kept, "{fusion:?} {seal:?}");
+        }
+    }
+}
+
+#[test]
+fn the_catalog_has_the_seventeen_fusions_in_the_order_of_the_table() {
+    let last: Vec<Fusion> = NEWCOMERS.iter().map(|(fusion, _)| *fusion).collect();
+    assert_eq!(Fusion::COUNT, 17);
+    assert_eq!(Fusion::ALL[12..], last);
 }
