@@ -22,6 +22,7 @@ pub struct RunLoadout {
     pub lineage: Lineage,
     pub variant: RuleVariant,
     pub trial: Option<Trial>,
+    pub exclusive_card: bool,
 }
 
 impl RunLoadout {

@@ -11,6 +11,7 @@ use crate::cards::run_rules::RunRules;
 use crate::cards::seals::{Card, Landing};
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
+use crate::meta::lineage::Lineage;
 
 pub mod archetypes;
 pub mod catalog;
@@ -20,6 +21,7 @@ pub mod effects;
 pub mod fusions;
 pub mod growth;
 pub mod hand;
+pub mod house_cards;
 pub mod powers;
 pub mod reserve;
 pub mod royal_copy;
@@ -41,6 +43,7 @@ impl Plugin for CardsPlugin {
             decrees::DecreesPlugin,
             decree_choice::DecreeChoicePlugin,
             fusions::FusionsPlugin,
+            house_cards::HouseCardsPlugin,
         ));
     }
 }
@@ -96,6 +99,10 @@ pub enum CardId {
     GreatWork,
     WarChronicle,
     RoyalBank,
+    LivingWall,
+    EagleEye,
+    Allowance,
+    Procession,
     MartyrLegion,
     EternalRain,
     IronFortress,
@@ -111,7 +118,7 @@ pub enum CardId {
 }
 
 impl CardId {
-    pub const COUNT: usize = 59;
+    pub const COUNT: usize = 63;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -264,9 +271,17 @@ pub struct CardDef {
     pub text: &'static str,
     pub values: EffectValues,
     pub archetype: Option<Archetype>,
+    pub house: Option<Lineage>,
 }
 
 impl CardDef {
+    pub const fn exclusive_to(self, house: Lineage) -> Self {
+        Self {
+            house: Some(house),
+            ..self
+        }
+    }
+
     pub const fn marked(self, archetype: Archetype) -> Self {
         Self {
             archetype: Some(archetype),

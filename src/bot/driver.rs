@@ -27,7 +27,7 @@ use crate::cards::reserve::{
     CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
 };
 use crate::cards::royal_copy::CopyDecree;
-use crate::cards::run_rules::run_rules;
+use crate::cards::run_rules::{CardTally, day_rules};
 use crate::cards::seals::Card;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
@@ -162,7 +162,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
             .map(wave_preview),
         interest_goal: balance.rounds.interest_step.saturating_mul(cap),
         works: world.resource::<Works>().clone(),
-        rules: run_rules(loadout, balance),
+        rules: day_rules(loadout, *world.resource::<CardTally>(), decrees, balance),
     }
 }
 

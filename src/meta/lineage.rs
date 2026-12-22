@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::CardId;
 use crate::cards::seals::PriceShare;
 use crate::core::balance::Balance;
 use crate::meta::house_rules::RuleVariant;
@@ -94,12 +95,12 @@ impl Lineage {
         }
     }
 
-    pub fn exclusive_card(self) -> &'static str {
+    pub fn exclusive_card(self) -> CardId {
         match self {
-            Self::Iron => "Muralha viva",
-            Self::Bow => "Olho de águia",
-            Self::Coin => "Mesada",
-            Self::Faith => "Procissão",
+            Self::Iron => CardId::LivingWall,
+            Self::Bow => CardId::EagleEye,
+            Self::Coin => CardId::Allowance,
+            Self::Faith => CardId::Procession,
         }
     }
 

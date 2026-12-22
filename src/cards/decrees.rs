@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::board::Squad;
 use crate::cards::CardId;
 use crate::cards::hand::CardPlayed;
+use crate::cards::seals::PriceShare;
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
@@ -39,10 +40,14 @@ pub enum Decree {
     GreatWork,
     WarChronicle,
     RoyalBank,
+    LivingWall,
+    EagleEye,
+    Allowance,
+    Procession,
 }
 
 impl Decree {
-    pub const COUNT: usize = 17;
+    pub const COUNT: usize = 21;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -61,6 +66,10 @@ impl Decree {
         Self::GreatWork,
         Self::WarChronicle,
         Self::RoyalBank,
+        Self::LivingWall,
+        Self::EagleEye,
+        Self::Allowance,
+        Self::Procession,
     ];
 
     pub fn card(self) -> CardId {
@@ -82,6 +91,10 @@ impl Decree {
             Self::GreatWork => CardId::GreatWork,
             Self::WarChronicle => CardId::WarChronicle,
             Self::RoyalBank => CardId::RoyalBank,
+            Self::LivingWall => CardId::LivingWall,
+            Self::EagleEye => CardId::EagleEye,
+            Self::Allowance => CardId::Allowance,
+            Self::Procession => CardId::Procession,
         }
     }
 
@@ -160,6 +173,10 @@ pub struct DecreeBalance {
     pub retribution_damage: f32,
     pub retribution_radius: f32,
     pub great_work_factor: f32,
+    pub living_wall_share: f32,
+    pub eagle_eye_bonus: f32,
+    pub allowance_price: PriceShare,
+    pub procession_heal: f32,
 }
 
 impl Default for DecreeBalance {
@@ -181,6 +198,10 @@ impl Default for DecreeBalance {
             retribution_damage: 1.0,
             retribution_radius: 1.6 * TILE,
             great_work_factor: 1.5,
+            living_wall_share: 0.1,
+            eagle_eye_bonus: 0.5,
+            allowance_price: PriceShare { parts: 1, whole: 2 },
+            procession_heal: 0.01,
         }
     }
 }
@@ -239,6 +260,24 @@ pub fn great_work_factor(decrees: &Decrees, balance: &DecreeBalance) -> f32 {
     balance
         .great_work_factor
         .powi(decrees.count(Decree::GreatWork) as i32)
+}
+
+pub fn living_wall_health(castle_max: f32, decrees: &Decrees, balance: &DecreeBalance) -> f32 {
+    castle_max * decrees.count(Decree::LivingWall) as f32 * balance.living_wall_share
+}
+
+pub fn eagle_eye_factor(
+    distance: f32,
+    range: f32,
+    decrees: &Decrees,
+    balance: &DecreeBalance,
+) -> f32 {
+    let bonus = decrees.count(Decree::EagleEye) as f32 * balance.eagle_eye_bonus;
+    1.0 + bonus * (distance / range.max(1.0)).clamp(0.0, 1.0)
+}
+
+pub fn procession_heal(monks: usize, decrees: &Decrees, balance: &DecreeBalance) -> f32 {
+    monks as f32 * decrees.count(Decree::Procession) as f32 * balance.procession_heal
 }
 
 pub fn decree_dealable(card: CardId) -> bool {

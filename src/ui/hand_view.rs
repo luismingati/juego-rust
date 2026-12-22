@@ -18,7 +18,7 @@ use crate::cards::fusions::{
 };
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
 use crate::cards::reserve::{CardSource, PlayReserved, Reserve, StashCard};
-use crate::cards::run_rules::{CardTally, RunRules, run_rules};
+use crate::cards::run_rules::{CardTally, RunRules, day_rules};
 use crate::cards::seals::{Card, Landing};
 use crate::cards::{
     CardId, CardType, Kingdom, Rarity, Refusal, card_def, lot_refusal, needs_discard, validate_play,
@@ -872,7 +872,7 @@ impl HandState<'_, '_> {
     }
 
     fn rules(&self) -> RunRules {
-        run_rules(&self.loadout, &self.balance)
+        day_rules(&self.loadout, *self.tally, &self.decrees, &self.balance)
     }
 
     fn now(&self) -> f32 {

@@ -545,7 +545,7 @@ fn bless_powers(
     }
 }
 
-fn fortify_new_troops(
+pub fn fortify_new_troops(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     mut troops: Query<(&Team, &mut Health), Added<Unit>>,

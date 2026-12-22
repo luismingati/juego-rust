@@ -69,7 +69,7 @@ impl HouseCard {
 }
 
 pub fn mastery_note(lineage: Lineage, wins: u32) -> String {
-    let card = lineage.exclusive_card();
+    let card = lineage.exclusive_card().def().name;
     match next_milestone(wins) {
         Some(MasteryMilestone::AlternativeRule) => "Vença com ela: abre a outra regra".to_string(),
         Some(MasteryMilestone::ExclusiveCard) => {

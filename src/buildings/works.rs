@@ -204,13 +204,6 @@ pub fn work_gain(work: Work, bought: u32, balance: &Balance, loadout: &RunLoadou
     }
 }
 
-fn reinforced(health: Health, bonus: f32) -> Health {
-    Health {
-        current: health.current + bonus,
-        max: health.max + bonus,
-    }
-}
-
 fn keep_rank(bought: u32, balance: &Balance) -> TowerRank {
     let level = u8::try_from(bought).unwrap_or(u8::MAX);
     TowerRank(tower_damage_factor(level, &balance.constructions))
@@ -240,7 +233,7 @@ fn buy_works(
         treasury.gold -= price;
         works.add(work);
         match work {
-            Work::Walls => *health = reinforced(*health, walls_bonus(&balance, &loadout)),
+            Work::Walls => *health = health.raised(walls_bonus(&balance, &loadout)),
             Work::Keep => {
                 commands.entity(castle).insert((
                     TowerGun {

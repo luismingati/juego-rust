@@ -555,7 +555,7 @@ fn boost_board_buildings(
     }
 }
 
-fn fortify_new_troops(mut troops: Query<(&UpgradeBoost, &mut Health), Added<UpgradeBoost>>) {
+pub fn fortify_new_troops(mut troops: Query<(&UpgradeBoost, &mut Health), Added<UpgradeBoost>>) {
     for (boost, mut health) in &mut troops {
         if boost.health > 0.0 {
             *health = Health::full(health.max * (1.0 + boost.health));

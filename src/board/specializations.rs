@@ -331,7 +331,7 @@ pub fn equip_specialization(
     }
 }
 
-fn equip_squad_members(
+pub fn equip_squad_members(
     mut commands: Commands,
     balance: Res<Balance>,
     board: Res<Board>,

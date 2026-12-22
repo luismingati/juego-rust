@@ -2,7 +2,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::board::Lot;
-use crate::cards::decrees::Decree;
+use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::hand::CardPlayed;
 use crate::cards::seals::{Card, Landing, PriceShare, passed_seal, sealed_price};
 use crate::cards::{CardId, CardType, Refusal};
@@ -49,6 +49,8 @@ pub struct RunRules {
     pub surcharge: u32,
     pub interest: bool,
     pub decrees_open: bool,
+    pub exclusive_of: Option<Lineage>,
+    pub allowance: PriceShare,
 }
 
 impl RunRules {
@@ -58,12 +60,15 @@ impl RunRules {
         surcharge: 0,
         interest: true,
         decrees_open: true,
+        exclusive_of: None,
+        allowance: PriceShare::FULL,
     };
 
     pub fn price(&self, card: impl Into<Card>, landing: Landing, balance: &CardBalance) -> u32 {
         let Card { id, seal } = card.into();
         let housed = self.house_share(id).of(balance.prices.of(id));
-        sealed_price(housed, passed_seal(seal, landing), &balance.seals) + self.surcharge
+        let sealed = sealed_price(housed, passed_seal(seal, landing), &balance.seals);
+        self.allowance.of(sealed) + self.surcharge
     }
 
     fn house_share(&self, card: CardId) -> PriceShare {
@@ -75,6 +80,10 @@ impl RunRules {
     }
 
     pub fn allows(&self, card: CardId) -> bool {
+        let house = card.def().house;
+        if house.is_some() && house != self.exclusive_of {
+            return false;
+        }
         match card {
             _ if card.def().card_type() == CardType::Decree && !self.decrees_open => false,
             CardId::Usury | CardId::RoyalBank => self.interest,
@@ -109,6 +118,24 @@ pub fn run_rules(loadout: &RunLoadout, balance: &Balance) -> RunRules {
         surcharge: 0,
         interest: !loadout.rule().without_interest(),
         decrees_open: loadout.trial != Some(Trial::Lawless),
+        exclusive_of: loadout.exclusive_card.then_some(loadout.lineage),
+        allowance: PriceShare::FULL,
+    }
+}
+
+pub fn day_rules(
+    loadout: &RunLoadout,
+    tally: CardTally,
+    decrees: &Decrees,
+    balance: &Balance,
+) -> RunRules {
+    let allowance = match tally.today < decrees.count(Decree::Allowance) {
+        true => balance.decrees.allowance_price,
+        false => PriceShare::FULL,
+    };
+    RunRules {
+        allowance,
+        ..run_rules(loadout, balance)
     }
 }
 
@@ -122,12 +149,14 @@ pub struct Checkout<'w> {
 }
 
 impl Checkout<'_> {
-    pub fn rules(&self) -> RunRules {
-        run_rules(&self.loadout, &self.balance)
+    pub fn rules(&self, decrees: &Decrees) -> RunRules {
+        day_rules(&self.loadout, *self.tally, decrees, &self.balance)
     }
 
-    pub fn buy(&mut self, card: Card, landing: Landing, lot: Option<Lot>) {
-        self.treasury.gold -= self.rules().price(card, landing, &self.balance.cards);
+    pub fn buy(&mut self, card: Card, landing: Landing, lot: Option<Lot>, decrees: &Decrees) {
+        self.treasury.gold -= self
+            .rules(decrees)
+            .price(card, landing, &self.balance.cards);
         self.tally.count();
         self.played.write(CardPlayed { card, lot });
     }
@@ -138,7 +167,6 @@ mod tests {
     use super::*;
     use crate::board::Board;
     use crate::cards::decree_choice::decree_options;
-    use crate::cards::decrees::Decrees;
     use crate::cards::effects::PlayerCards;
     use crate::cards::hand::{Hand, PlayCard};
     use crate::cards::powers::ReplacePower;
@@ -182,9 +210,10 @@ mod tests {
         for def in catalog() {
             let price = RunRules::STANDARD.price(def.id, Landing::Fresh, &balance);
             assert_eq!(price, balance.prices.of(def.id));
-            assert!(RunRules::STANDARD.allows(def.id));
+            assert_eq!(RunRules::STANDARD.allows(def.id), def.house.is_none());
         }
-        assert_eq!(RunRules::STANDARD.decrees(), Decree::ALL);
+        let common = Decree::COUNT - Lineage::ALL.len();
+        assert_eq!(RunRules::STANDARD.decrees(), Decree::ALL[..common]);
         assert_eq!(
             run_rules(&RunLoadout::default(), &Balance::default()),
             RunRules::STANDARD
@@ -218,7 +247,10 @@ mod tests {
         assert!(shows(RunRules::STANDARD));
         assert!(!shows(DEARER));
         let decrees = DEARER.decrees();
-        assert_eq!(decrees.len(), Decree::COUNT - closed.len());
+        assert_eq!(
+            decrees.len(),
+            RunRules::STANDARD.decrees().len() - closed.len()
+        );
         assert!(
             decrees
                 .iter()

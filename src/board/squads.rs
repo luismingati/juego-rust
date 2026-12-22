@@ -97,7 +97,7 @@ pub fn field_squads(
     }
 }
 
-fn dismiss_troops(mut commands: Commands, units: Query<(Entity, &Team), With<Unit>>) {
+pub fn dismiss_troops(mut commands: Commands, units: Query<(Entity, &Team), With<Unit>>) {
     for (entity, team) in &units {
         if *team == Team::Player {
             commands.entity(entity).despawn();

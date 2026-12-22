@@ -12,8 +12,8 @@ use crate::board::refinements::{
 use crate::board::squads::fielded_squads;
 use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
 use crate::cards::decrees::{
-    Decree, DecreeBalance, Decrees, aegis_cap, blood_pact_factor, explosion_damage,
-    great_work_factor, martyr_heal, retribution_damage,
+    Decree, DecreeBalance, Decrees, aegis_cap, blood_pact_factor, eagle_eye_factor,
+    explosion_damage, great_work_factor, living_wall_health, martyr_heal, retribution_damage,
 };
 use crate::cards::fusions::Fusion;
 use crate::cards::growth::chronicle_bonus;
@@ -154,6 +154,8 @@ pub enum SheetAttribute {
     HoardWeight,
     DamageMultiplier,
     UpgradeMultiplier,
+    CastleHealth,
+    FarDamage,
 }
 
 impl SheetAttribute {
@@ -195,6 +197,8 @@ impl SheetAttribute {
             Self::HoardWeight => "Ouro guardado",
             Self::DamageMultiplier => "Multiplicador de dano",
             Self::UpgradeMultiplier => "Multiplicador das Melhorias",
+            Self::CastleHealth => "Vida somada",
+            Self::FarDamage => "Dano de longe",
         }
     }
 
@@ -221,6 +225,10 @@ impl SheetAttribute {
             Self::ShieldBlast => format!("{}% do absorvido", (total * 100.0).round() as i32),
             Self::KillCount | Self::HoardWeight => format!("×{}", total.round() as i32),
             Self::DamageMultiplier | Self::UpgradeMultiplier => times(total),
+            Self::CastleHealth => {
+                format!("{}% da vida do castelo", (total * 100.0).round() as i32)
+            }
+            Self::FarDamage => format!("até {}", percent(total)),
             Self::Regen => format!("+{}/s", total.round() as i32),
             Self::ArrowDamage => format!("-{}%", (total * 100.0).round() as i32),
             Self::DeathBlast | Self::DeathHeal => format!("{}", total.round() as i32),
@@ -499,8 +507,13 @@ fn squad_decrees(troop: UnitKind) -> Vec<(Decree, SheetAttribute)> {
         (Decree::Aegis, SheetAttribute::ShieldCap),
         (Decree::Retribution, SheetAttribute::ShieldBlast),
     ];
-    if troop == UnitKind::Monk {
-        decrees.push((Decree::Martyrs, SheetAttribute::DeathHeal));
+    match troop {
+        UnitKind::Monk => decrees.push((Decree::Martyrs, SheetAttribute::DeathHeal)),
+        UnitKind::Archer => decrees.push((Decree::EagleEye, SheetAttribute::FarDamage)),
+        UnitKind::Warrior | UnitKind::Lancer => {
+            decrees.push((Decree::LivingWall, SheetAttribute::CastleHealth));
+        }
+        _ => {}
     }
     decrees
 }
@@ -586,6 +599,8 @@ fn decree_total(attribute: SheetAttribute, decrees: &Decrees, balance: &DecreeBa
         SheetAttribute::WoundedDamage => stacks(Decree::Fury) * balance.fury_damage_bonus,
         SheetAttribute::DamagePerLoss => blood_pact_factor(1, decrees, balance) - 1.0,
         SheetAttribute::DeathBlast => explosion_damage(decrees, balance),
+        SheetAttribute::CastleHealth => living_wall_health(1.0, decrees, balance),
+        SheetAttribute::FarDamage => eagle_eye_factor(1.0, 1.0, decrees, balance) - 1.0,
         SheetAttribute::DeathHeal => martyr_heal(decrees, balance),
         SheetAttribute::ShieldBlast => retribution_damage(1.0, decrees, balance),
         _ => 0.0,
@@ -654,6 +669,8 @@ fn fill_totals(
         SheetAttribute::DeathBlast,
         SheetAttribute::DeathHeal,
         SheetAttribute::ShieldBlast,
+        SheetAttribute::CastleHealth,
+        SheetAttribute::FarDamage,
     ] {
         list.set_total(
             attribute,

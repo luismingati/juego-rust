@@ -224,7 +224,7 @@ impl Kingdoms<'_, '_> {
             collection: &self.cards.collection,
             decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
-            rules: self.checkout.rules(),
+            rules: self.checkout.rules(&self.decrees),
         };
         validate_play(
             card,
@@ -237,7 +237,7 @@ impl Kingdoms<'_, '_> {
 
     fn apply(&mut self, card: Card, lot: Option<Lot>, balance: &Balance) {
         let landing = landing(card.id, lot, &self.board, &self.cards.collection);
-        self.checkout.buy(card, landing, lot);
+        self.checkout.buy(card, landing, lot, &self.decrees);
         let card = card.id;
         match (card.def().kind, lot) {
             (CardKind::Construction(Construct::Building(kind)), Some(lot)) => {

@@ -85,6 +85,18 @@ pub fn decree_art(decree: Decree) -> CardArt {
             CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_12.png")
         }
         Decree::RoyalBank => CardArt::image("tiny_swords/Buildings/Yellow Buildings/Castle.png"),
+        Decree::LivingWall => CardArt::image("tiny_swords/Buildings/Blue Buildings/Castle.png"),
+        Decree::EagleEye => CardArt::frame(
+            "tiny_swords/Units/Blue Units/Archer/Archer_Shoot.png",
+            UNIT_CROP,
+        ),
+        Decree::Allowance => CardArt::frame(
+            "tiny_swords/Units/Blue Units/Pawn/Pawn_Idle Gold.png",
+            UNIT_CROP,
+        ),
+        Decree::Procession => {
+            CardArt::frame("tiny_swords/Units/Blue Units/Monk/Heal.png", UNIT_CROP)
+        }
     }
 }
 

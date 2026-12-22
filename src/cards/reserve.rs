@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::board::Lot;
 use crate::cards::CardId;
+use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::{Hand, Kingdoms, reroll_hand};
 use crate::cards::powers::replace_power;
@@ -156,13 +157,21 @@ fn replace_power_with_reserved(
     mut requests: PlanningOrders<ReplacePowerWithReserved>,
     mut reserve: ResMut<Reserve>,
     mut cards: ResMut<PlayerCards>,
+    decrees: Res<Decrees>,
     mut checkout: Checkout,
 ) {
     for &ReplacePowerWithReserved { space, discard } in requests.read() {
         let Some(card) = reserve.card(space) else {
             continue;
         };
-        if !replace_power(card, discard, &mut cards, &mut checkout, &balance.cards) {
+        if !replace_power(
+            card,
+            discard,
+            &mut cards,
+            &decrees,
+            &mut checkout,
+            &balance.cards,
+        ) {
             continue;
         }
         reserve.clear(space);
@@ -231,7 +240,7 @@ mod tests {
 
         use crate::board::{Board, Construction, ConstructionKind, Lot};
         use crate::buildings::works::{BuyWork, Work};
-        use crate::cards::decrees::{Decree, Decrees};
+        use crate::cards::decrees::Decree;
         use crate::cards::effects::PlayerCards;
         use crate::cards::fusions::{Fusion, FusionRecord};
         use crate::cards::hand::{PlayCard, RerollHand};

@@ -69,14 +69,14 @@ fn copy_decrees(
             decree,
             gold,
             &decrees,
-            checkout.rules(),
+            checkout.rules(&decrees),
             &balance.cards,
         )
         .is_err()
         {
             continue;
         }
-        checkout.buy(card, Landing::Fresh, None);
+        checkout.buy(card, Landing::Fresh, None, &decrees);
         decrees.enact(decree);
         source.spend(&mut hand, &mut reserve);
     }
