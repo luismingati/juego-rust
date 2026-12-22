@@ -204,6 +204,7 @@ fn run_levels_demo(
 mod tests {
     use super::*;
     use crate::board::raising::RaiseRefusal;
+    use crate::meta::omens::Omen;
 
     const MOVE_ACTION: usize = 0;
     const RAISE_ACTION: usize = 1;

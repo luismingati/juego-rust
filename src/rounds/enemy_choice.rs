@@ -691,6 +691,7 @@ mod tests {
         let mut choice = EnemyChoice {
             options: options(3, 2),
             chosen: None,
+            ..EnemyChoice::default()
         };
         assert!(choice.awaiting());
         assert_eq!(choice.choose(5), None);
