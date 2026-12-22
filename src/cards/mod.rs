@@ -2,6 +2,7 @@ use bevy::prelude::{App, Plugin};
 
 use crate::board::influence::UpgradeKind;
 use crate::board::levels::{can_level_up, has_upgradable};
+use crate::board::plans::plans_of;
 use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
 use crate::cards::archetypes::{Archetype, Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::catalog::CATALOG;
@@ -109,10 +110,11 @@ pub enum CardId {
     WarDrums,
     Inferno,
     StormEye,
+    BrothersInArms,
 }
 
 impl CardId {
-    pub const COUNT: usize = 60;
+    pub const COUNT: usize = Self::BrothersInArms as usize + 1;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -187,7 +189,9 @@ impl CardKind {
             Self::Power => CardType::Power,
             Self::Boon => CardType::Boon,
             Self::Legendary(fusion) => match fusion.recipe().transformed {
-                Ingredient::Construction(_) | Ingredient::Doctrine(_) => CardType::Construction,
+                Ingredient::Construction(_) | Ingredient::Doctrine(_) | Ingredient::Plan(_) => {
+                    CardType::Construction
+                }
                 Ingredient::Upgrade(_) => CardType::Upgrade,
                 Ingredient::Decree(_) => CardType::Decree,
                 Ingredient::Power(_) => CardType::Power,
@@ -439,6 +443,8 @@ pub enum Refusal {
     NothingToUpgrade,
     NothingToMirror,
     NeedsIngredient,
+    NeedsRow,
+    RowTransformed,
     NoActiveDecree,
     NeedsDecree,
 }
@@ -459,6 +465,8 @@ impl Refusal {
             Self::NothingToUpgrade => "Nenhuma tropa para melhorar",
             Self::NothingToMirror => "Nenhuma Melhoria para copiar",
             Self::NeedsIngredient => "Jogue sobre o Ingrediente",
+            Self::NeedsRow => "Falta a Fileira",
+            Self::RowTransformed => "A Fileira já tem Lendária",
             Self::NoActiveDecree => "Nenhum Decreto ativo",
             Self::NeedsDecree => "Escolha um Decreto",
         }
@@ -520,7 +528,7 @@ pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal
         CardKind::Decree if decrees::decree_dealable(card) => Ok(()),
         CardKind::Decree => Err(Refusal::NotYetPlayable),
         CardKind::Legendary(fusion) => match transformable_lots(fusion, kingdom.board).is_empty() {
-            true => Err(Refusal::NeedsIngredient),
+            true => Err(closed_fusion(fusion, kingdom.board)),
             false => Ok(()),
         },
     }
@@ -576,8 +584,23 @@ pub fn lay_card(board: &mut Board, card: CardId, lot: Lot) {
     }
 }
 
+fn closed_fusion(fusion: Fusion, board: &Board) -> Refusal {
+    match fusion.recipe().transformed {
+        Ingredient::Plan(plan) if plans_of(board, plan).next().is_none() => Refusal::NeedsRow,
+        Ingredient::Plan(_) => Refusal::RowTransformed,
+        _ => Refusal::NeedsIngredient,
+    }
+}
+
 fn legendary_refusal(fusion: Fusion, lot: Lot, board: &Board) -> Option<Refusal> {
-    (!transformable_lots(fusion, board).contains(&lot)).then_some(Refusal::NeedsIngredient)
+    let open = transformable_lots(fusion, board);
+    if open.contains(&lot) {
+        return None;
+    }
+    Some(match open.is_empty() {
+        true => closed_fusion(fusion, board),
+        false => Refusal::NeedsIngredient,
+    })
 }
 
 fn occupied_refusal(card: CardId, content: Option<LotContent>) -> Option<Refusal> {

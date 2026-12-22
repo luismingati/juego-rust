@@ -502,4 +502,10 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Olho da tormenta",
         "O Aquecimento da Torre não se perde ao trocar de alvo",
     ),
+    legendary(
+        CardId::BrothersInArms,
+        Fusion::BrothersInArms,
+        "Irmandade de armas",
+        "As construções desta Fileira lutam no nível da maior delas",
+    ),
 ];
