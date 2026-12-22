@@ -27,7 +27,6 @@ mod tests {
     use super::*;
     use crate::board::Construction;
     use crate::board::levels::Specialization;
-    use crate::board::raised;
     use crate::board::refinements::level_up;
     use crate::cards::fusions::Fusion;
     use crate::core::rng::GameRng;
