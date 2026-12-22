@@ -21,7 +21,7 @@ use crate::rounds::enemy_choice::{
 };
 use crate::rounds::prizes::day_prize;
 use crate::rounds::traits::{PermanentTraits, TraitBalance, WaveTraits};
-use crate::rounds::waves::{PreviewEntry, WaveBalance, WaveKind, WavePreview, wave_preview};
+use crate::rounds::waves::{WaveBalance, WaveKind, WavePreview, wave_preview};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, begin_spoils};
 use crate::ui::hand_view::rarity_glow;
 use crate::ui::kit::{
@@ -33,7 +33,7 @@ use crate::ui::spoils_drawer::{
     BELOW_BAR, SpoilsDrawerPlugin, leak_line, spawn_drawer, spawn_result_bar,
 };
 use crate::ui::wave_preview::{
-    RuleRow, TraitRowStyle, embargo_row, empowerment_label, entry_label, faction_label,
+    RuleRow, TraitRowStyle, army_rows, embargo_row, empowerment_label, faction_label,
     spawn_rule_row, trait_row, unit_icon,
 };
 use crate::units::Faction;
@@ -418,8 +418,10 @@ fn spawn_faction_card(
             Pickable::IGNORE,
         ))
         .with_children(|army| {
-            for entry in &preview.entries {
-                spawn_army_entry(army, asset_server, layouts, balance, preview.faction, entry);
+            for (spec, label) in army_rows(&preview.entries) {
+                let look = balance.looks.appearance(spec, preview.faction);
+                let image = unit_icon(asset_server, layouts, &look);
+                spawn_army_entry(army, image, label);
             }
         });
         if let Some(label) = empowerment_label(preview.empowerment) {
@@ -526,14 +528,7 @@ const CARD_TRAITS: TraitRowStyle = TraitRowStyle {
     rule_size: 15.0,
 };
 
-fn spawn_army_entry(
-    army: &mut ChildSpawnerCommands,
-    asset_server: &AssetServer,
-    layouts: &mut Assets<TextureAtlasLayout>,
-    balance: &Balance,
-    faction: Faction,
-    entry: &PreviewEntry,
-) {
+fn spawn_army_entry(army: &mut ChildSpawnerCommands, image: ImageNode, label: String) {
     army.spawn((
         Node {
             width: Val::Percent(50.0),
@@ -545,11 +540,7 @@ fn spawn_army_entry(
     ))
     .with_children(|row| {
         row.spawn((
-            unit_icon(
-                asset_server,
-                layouts,
-                &balance.looks.appearance(entry.spec, faction),
-            ),
+            image,
             Node {
                 width: Val::Px(ENEMY_ICON),
                 height: Val::Px(ENEMY_ICON),
@@ -558,7 +549,7 @@ fn spawn_army_entry(
             },
             Pickable::IGNORE,
         ));
-        row.spawn((text(entry_label(entry), 17.0, CREAM), Pickable::IGNORE));
+        row.spawn((text(label, 17.0, CREAM), Pickable::IGNORE));
     });
 }
 
