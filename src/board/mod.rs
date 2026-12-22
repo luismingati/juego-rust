@@ -477,7 +477,7 @@ pub fn market_income(board: &Board, balance: &BoardBalance) -> u32 {
     board
         .constructions()
         .filter(|(_, c)| c.kind == ConstructionKind::Market)
-        .filter_map(|(lot, c)| Some((c, fighting_level(board, lot)?)))
+        .filter_map(|(lot, c)| Some((c, fighting_level(board, lot, &balance.plans)?)))
         .map(|(c, level)| {
             u32::from(level) * balance.market_income
                 + refinements::refinement_income(c, &balance.refinements)
@@ -584,7 +584,7 @@ pub fn squad_for(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<Squa
     let housing = housing_troops(board, lot, balance);
     let refined = refinement_troops(construction, &balance.refinements);
     let pasture = terrain_troops(board, lot, &balance.terrains);
-    let level = fighting_level(board, lot)?;
+    let level = fighting_level(board, lot, &balance.plans)?;
     Some(Squad {
         kind,
         size: balance.squad_size(kind, level) + housing + refined + pasture,
@@ -598,11 +598,7 @@ pub struct BoardBuilding {
     pub construction: Construction,
 }
 
-pub fn set_starting_board(
-    mut board: ResMut<Board>,
-    loadout: Res<RunLoadout>,
-    rng: Res<GameRng>,
-) {
+pub fn set_starting_board(mut board: ResMut<Board>, loadout: Res<RunLoadout>, rng: Res<GameRng>) {
     *board = Board::starting_with(loadout.lineage.starting_construction());
     board.set_terrains(roll_terrains(&mut rng.forked()));
 }

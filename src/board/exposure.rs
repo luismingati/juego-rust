@@ -49,7 +49,7 @@ pub struct Muster<'w> {
 
 impl Muster<'_> {
     pub fn troop_damage(&self, lot: Lot) -> Option<f32> {
-        let level = fighting_level(&self.board, lot)?;
+        let level = fighting_level(&self.board, lot, &self.balance.board.plans)?;
         let squad = mustered_squad(
             &self.board,
             lot,

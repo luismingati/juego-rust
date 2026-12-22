@@ -105,10 +105,10 @@ mod tests {
     use crate::board::levels::MoveConstruction;
     use crate::board::squads::mustered_squad;
     use crate::board::{Construction, ConstructionKind, MAX_SIZE, squad_for};
+    use crate::cards::CardId;
     use crate::cards::decrees::Decrees;
     use crate::cards::fusions::Fusion;
     use crate::cards::hand::{Hand, PlayCard};
-    use crate::cards::CardId;
     use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
@@ -177,7 +177,11 @@ mod tests {
             let mut grazing = pasture_board(lot);
             grazing.place(lot, Construction::new(kind));
             let size = |board: &Board| squad_for(board, lot, &balance).map(|squad| squad.size);
-            assert_eq!(size(&grazing), size(&plain).map(|size| size + 1), "{kind:?}");
+            assert_eq!(
+                size(&grazing),
+                size(&plain).map(|size| size + 1),
+                "{kind:?}"
+            );
         }
     }
 
@@ -216,7 +220,11 @@ mod tests {
         let promised = next_terrains(&sim.resource::<Board>());
         assert_eq!(promised.len(), 2);
         assert_ne!(promised[0].1, promised[1].1);
-        assert!(promised.iter().all(|(lot, _)| sim.resource::<Board>().terrain(*lot).is_none()));
+        assert!(
+            promised
+                .iter()
+                .all(|(lot, _)| sim.resource::<Board>().terrain(*lot).is_none())
+        );
         *sim.world_mut().resource_mut::<Hand>() = Hand::dealt(vec![CardId::Expand]);
         sim.world_mut().write_message(PlayCard {
             slot_in_hand: 0,
@@ -243,8 +251,12 @@ mod tests {
         }
         let base = sim.resource::<Balance>().board.squad_sizes[0];
         let size = |sim: &Sim, lot| {
-            squad_for(&sim.resource::<Board>(), lot, &sim.resource::<Balance>().board)
-                .map(|squad| squad.size)
+            squad_for(
+                &sim.resource::<Board>(),
+                lot,
+                &sim.resource::<Balance>().board,
+            )
+            .map(|squad| squad.size)
         };
         let shift = |sim: &mut Sim, from, to| {
             sim.world_mut().write_message(MoveConstruction { from, to });

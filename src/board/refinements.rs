@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::board::influence::{AreaShape, UpgradeBoost, area_lots, upgrade_boost};
 use crate::board::levels::fighting_level;
+use crate::board::plans::plan_boost;
 use crate::board::tower_doctrines::lookout_boost;
 use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot, raised};
 use crate::core::rng::GameRng;
@@ -299,7 +300,7 @@ pub fn houses_affecting(board: &Board, lot: Lot) -> impl Iterator<Item = (Lot, C
 
 pub fn housing_troops(board: &Board, lot: Lot, balance: &BoardBalance) -> u32 {
     houses_affecting(board, lot)
-        .filter_map(|(origin, house)| Some((house, fighting_level(board, origin)?)))
+        .filter_map(|(origin, house)| Some((house, fighting_level(board, origin, &balance.plans)?)))
         .map(|(house, level)| {
             let bunks = match house.refinement.chosen() {
                 Some(Refinement::Bunks) => balance.refinements.house_troops,
@@ -327,7 +328,7 @@ pub fn amplified_construction_boost(
     balance: &BoardBalance,
     upgrade_factor: f32,
 ) -> UpgradeBoost {
-    let upgrades = upgrade_boost(board, lot, &balance.upgrades).amplified(upgrade_factor);
+    let upgrades = upgrade_boost(board, lot, balance).amplified(upgrade_factor);
     board.construction(lot).map_or(upgrades, |construction| {
         let housing = match construction.kind.troop() {
             Some(_) => UpgradeBoost {
@@ -339,6 +340,7 @@ pub fn amplified_construction_boost(
         upgrades
             .plus(refinement_boost(construction, &balance.refinements))
             .plus(housing)
+            .plus(plan_boost(board, lot, &balance.plans))
             .plus(lookout_boost(construction, &balance.doctrines.tower))
     })
 }

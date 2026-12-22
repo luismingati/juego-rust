@@ -1,6 +1,7 @@
 use crate::board::legendaries::LegendaryBalance;
 use bevy::prelude::*;
 
+use crate::board::plans::{PlanBalance, garrison_at, garrison_levels};
 use crate::board::raising::RaiseBalance;
 use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL};
 use crate::core::balance::Balance;
@@ -203,15 +204,18 @@ pub fn raised_to_fight(construction: Construction, extra: u32) -> u8 {
         .min(u32::from(cap)) as u8
 }
 
-fn extra_fighting_levels(_board: &Board, _lot: Lot) -> u32 {
-    0
+fn extra_fighting_levels(board: &Board, lot: Lot, balance: &PlanBalance) -> u32 {
+    match garrison_at(board, lot) {
+        Some(_) => garrison_levels(board, balance),
+        None => 0,
+    }
 }
 
-pub fn fighting_level(board: &Board, lot: Lot) -> Option<u8> {
+pub fn fighting_level(board: &Board, lot: Lot, balance: &PlanBalance) -> Option<u8> {
     let construction = board.construction(lot)?;
     Some(raised_to_fight(
         construction,
-        extra_fighting_levels(board, lot),
+        extra_fighting_levels(board, lot, balance),
     ))
 }
 
@@ -427,9 +431,8 @@ mod tests {
 
     #[test]
     fn extra_levels_only_raise_the_fight_and_the_house_stops_at_three() {
-        let fight = |kind, level, extra| {
-            raised_to_fight(Construction::at_level(kind, level), extra)
-        };
+        let fight =
+            |kind, level, extra| raised_to_fight(Construction::at_level(kind, level), extra);
         let archery = ConstructionKind::Archery;
         assert_eq!(fight(archery, 1, 0), 1);
         assert_eq!(fight(archery, 1, 2), 3);
