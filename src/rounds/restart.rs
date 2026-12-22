@@ -15,6 +15,7 @@ use crate::economy::bounty::RoundGold;
 use crate::economy::fill_starting_gold;
 use crate::game::Scenario;
 use crate::meta::feats::RunFeats;
+use crate::meta::omens::OmenChoice;
 use crate::meta::victory_news::VictoryNews;
 use crate::rounds::battle_report::BattleReport;
 use crate::rounds::calendar::BossHistory;
@@ -105,6 +106,7 @@ fn reset_run_resources(world: &mut World) {
     reset::<RunEffects>(world);
     reset::<PermanentTraits>(world);
     reset::<TraitChoice>(world);
+    reset::<OmenChoice>(world);
     reset::<BattleReport>(world);
     world
         .run_system_cached(fill_starting_gold)
