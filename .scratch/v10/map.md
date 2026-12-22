@@ -32,10 +32,10 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - [Audiência com dez visitantes](issues/06-audiencia-com-dez-visitantes.md): dias 3, 8 e 13 mantidos; a Vidente só vem na primeira, com 1 chance em 3; a Paz deixa duas opções no Espólio, a Guerra garante a carta, e o Ferreiro custa 150.
 - [Leis de elite e Baú da elite](issues/08-leis-e-bau-da-elite.md): viram **Embargo** (seis proibições anunciadas antes) e **Arca** (+1 nível em 1, 3 ou 5 construções), nas elites e nos Chefes do Reinado.
 - [Presságios](issues/09-pressagios.md): oito, com direito a recusar; cinco já liberados e três por marcos do Perfil; a Febre do ouro passa a medir um quinto do ouro da Onda.
+- [Maestria e Provações no Conselho](issues/10-maestria-e-provacoes.md): seis Provações, uma por run, que não fixam nada e só dão uma marca com o maior Brasão; a Maestria fica como estava.
 
 ## Not yet specified
 
-- **Tela do Conselho:** como Maestria, Provações e o que o Perfil libera de Presságios cabem na aba Reino e nas Crônicas. Depende das regras de cada um.
 - **Fusões com o conteúdo novo:** se as cartas novas, as Plantas ou os Selos viram Ingredientes, e quais Lendárias sairiam daí.
 - **Teto de 80 tropas vivas:** Gêmea, Celeiro, Vira-casaca, Pasto, Primogênitos, Segunda vida e a Vidente disputam o mesmo limite. Falta ver se ele aguenta ou se precisa mudar.
 - **Informação no Tabuleiro:** Selo, Terreno, marca da Vidente, marca dos Alicerces, Planta, Área de influência e fita da Lendária no mesmo Lote, e o que vai para a Ficha.

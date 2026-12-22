@@ -706,6 +706,29 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Moeda | Abates pagam ouro em dobro; não há Juros | Mesada (Decreto): a primeira carta jogada em cada Planejamento custa metade |
 | Fé | A Égide vale desde o início; os monges curam 25% menos | Procissão (Decreto): cada monge vivo no fim da Batalha cura 1% do castelo |
 
+- As cartas exclusivas entram no sorteio normal, sem disputar o lugar da carta de Facção.
+- Com a regra alternativa da Moeda, que não tem Juros, os dois Pactos do Agiota não são oferecidos.
+
+### Provações
+
+- Uma regra adversa opcional, uma por run, escolhida no Conselho. Abrem na 1ª Vitória. Casa, Brasão, Relíquias e Presságio continuam livres, e não há seed fixa.
+
+| Provação | Regra |
+|---|---|
+| Peso do ouro | Nenhum golpe causa mais dano que o ouro guardado naquele momento, com mínimo de 10 |
+| Sem lei | Nenhum Decreto na run |
+| Inflação | Cada carta comprada encarece as próximas em 1 de ouro |
+| Mão única | Só dá para jogar 2 cartas por dia, contando as da Reserva |
+| Terra arrasada | No Espólio, a construção de maior nível perde 1 nível, até o mínimo de 1 |
+| Reino de vidro | O castelo tem metade da vida, e nada o cura |
+
+- **Vitória**: derrubar o primeiro Chefe grava a marca da Provação no Perfil, com o maior Brasão em que ela foi vencida. A run conta como qualquer outra para Maestria, Brasão, recorde, Façanhas e Tributo. A regra continua valendo no Reinado.
+- **Prêmio**: só a marca (ver [ADR 0003](adr/0003-progresso-entre-runs-so-variedade.md)). Vencer as seis dá um título no Conselho.
+- **Peso do ouro**: vale para tropas, Torres, Torreão e Poderes; reações em cadeia ficam de fora. O ouro dos abates sobe o limite durante a Batalha, com o número à mostra.
+- **Sem lei**: Decretos não saem em lugar nenhum, nem os de Facção e os exclusivos das Casas. O prêmio de Decreto do Espólio vira expansão ou, com o Tabuleiro cheio, 1 Rara; a escolha pós-elite, também a do Reinado, vira 1 Rara garantida. Pactos que dão Decreto e o Selo Real não são oferecidos. A Égide da regra da Casa da Fé continua.
+- **Reino de vidro**: o Reparo e as outras cartas que só curam o castelo não saem, e a cura da Abadessa não é oferecida. O prêmio de reparo vira ouro. A recuperação da Casa da Fé não funciona.
+- As outras combinações ficam livres, mesmo as muito difíceis.
+
 ### Bot
 
 - As três políticas respondem à Audiência: a aleatória sorteia entre os dois Pactos e a recusa; a gulosa e a poupadora sempre recusam. Nenhuma demole.

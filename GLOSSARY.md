@@ -318,6 +318,10 @@ _Evitar_: venda, sacrifício, destruição
 O progresso de uma Casa no Perfil, contado em vitórias com ela, que libera uma regra alternativa e uma carta exclusiva.
 _Evitar_: nível da Casa, experiência, árvore
 
+**Provação**:
+Uma regra adversa opcional, escolhida no Conselho, que deixa uma marca no Perfil quando a run chega à Vitória.
+_Evitar_: desafio, conquista, Brasão, Façanha
+
 ## Ambiguidades resolvidas
 
 - "Pacto" é só a oferta de uma Audiência. "Pacto de sangue" (Decreto) e "Pacto do Avarento" (Relíquia) são nomes de cartas e não são Pactos.
