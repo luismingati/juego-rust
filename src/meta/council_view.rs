@@ -45,6 +45,7 @@ pub enum CouncilSection {
     Crest,
     Relics,
     Trials,
+    Omens,
 }
 
 impl CouncilSection {
@@ -54,6 +55,7 @@ impl CouncilSection {
             Self::Crest => "Brasão",
             Self::Relics => "Relíquias",
             Self::Trials => "Provações",
+            Self::Omens => "Presságios",
         }
     }
 
@@ -63,6 +65,7 @@ impl CouncilSection {
             Self::Crest => Tint::Red,
             Self::Relics => Tint::Purple,
             Self::Trials => Tint::Black,
+            Self::Omens => Tint::Blue,
         }
     }
 }
@@ -112,7 +115,8 @@ const TAB_CORNER_SCALE: f32 = 0.18;
 const TITLE_SIZE: Vec2 = Vec2::new(520.0, 84.0);
 const CREST_SECTION: Vec2 = Vec2::new(480.0, 190.0);
 const RELICS_SECTION: Vec2 = Vec2::new(744.0, 190.0);
-const TRIALS_SECTION: Vec2 = Vec2::new(960.0, 410.0);
+const TRIALS_SECTION: Vec2 = Vec2::new(530.0, 462.0);
+const OMENS_SECTION: Vec2 = Vec2::new(694.0, 462.0);
 const SECTION_RIBBON_WIDTH: f32 = 270.0;
 const SECTION_RIBBON_OVERHANG: f32 = 16.0;
 const HONOR_TOP: f32 = 60.0;
@@ -281,7 +285,15 @@ fn spawn_trials_page(panel: &mut ChildSpawnerCommands, asset_server: &AssetServe
     panel
         .spawn(page_node(CouncilTab::Trials))
         .with_children(|page| {
-            spawn_section(page, asset_server, CouncilSection::Trials, TRIALS_SECTION);
+            page.spawn(Node {
+                column_gap: Val::Px(PAGE_GAP),
+                margin: UiRect::top(Val::Px(SECTION_RIBBON_OVERHANG)),
+                ..default()
+            })
+            .with_children(|row| {
+                spawn_section(row, asset_server, CouncilSection::Trials, TRIALS_SECTION);
+                spawn_section(row, asset_server, CouncilSection::Omens, OMENS_SECTION);
+            });
         });
 }
 

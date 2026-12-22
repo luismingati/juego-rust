@@ -29,8 +29,7 @@ struct TrialList;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct TrialPlate(Option<Trial>);
 
-const LIST_GAP: f32 = 10.0;
-const PLATE_WIDTH: f32 = 440.0;
+const LIST_GAP: f32 = 6.0;
 const RULE_INK: Color = Color::srgb(0.45, 0.22, 0.08);
 const MARK_INK: Color = Color::srgb(0.54, 0.35, 0.0);
 
@@ -81,9 +80,7 @@ fn fill_trials_section(mut commands: Commands, sections: Query<(Entity, &Council
     commands.entity(body).with_child((
         TrialList,
         Node {
-            flex_wrap: FlexWrap::Wrap,
-            justify_content: JustifyContent::Center,
-            column_gap: Val::Px(LIST_GAP),
+            flex_direction: FlexDirection::Column,
             row_gap: Val::Px(LIST_GAP),
             width: Val::Percent(100.0),
             ..default()
@@ -135,17 +132,12 @@ fn spawn_closed(list: &mut ChildSpawnerCommands) {
 }
 
 fn spawn_trial_plate(list: &mut ChildSpawnerCommands, line: TrialLine) {
-    let width = if line.trial.is_some() {
-        PLATE_WIDTH
-    } else {
-        PLATE_WIDTH * 2.0 + LIST_GAP
-    };
     list.spawn((
         Name::new(line.name),
         TrialPlate(line.trial),
         choice_plate(line.chosen),
         Node {
-            width: Val::Px(width),
+            width: Val::Percent(100.0),
             ..plate_node()
         },
     ))
@@ -158,13 +150,13 @@ fn spawn_trial_plate(list: &mut ChildSpawnerCommands, line: TrialLine) {
                 ..default()
             })
             .with_children(|header| {
-                header.spawn(text(line.name, 19.0, INK));
+                header.spawn(text(line.name, 18.0, INK));
                 if let Some(mark) = line.mark {
                     let ink = if line.won { MARK_INK } else { MUTED_INK };
                     header.spawn(text(mark, 15.0, ink));
                 }
             });
-        plate.spawn(text(line.rule, 15.0, RULE_INK));
+        plate.spawn(text(line.rule, 14.0, RULE_INK));
     });
 }
 

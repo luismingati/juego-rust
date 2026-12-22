@@ -17,6 +17,7 @@ pub mod loadout;
 pub mod mastery;
 pub mod omen_view;
 pub mod omens;
+pub mod omens_section_view;
 pub mod profile;
 pub mod profile_file;
 pub mod relic_card;
@@ -62,6 +63,7 @@ impl Plugin for MetaViewPlugin {
             crest_section_view::CrestSectionViewPlugin,
             relics_section_view::RelicsSectionViewPlugin,
             trials_section_view::TrialsSectionViewPlugin,
+            omens_section_view::OmensSectionViewPlugin,
             choice_plate::ChoicePlatePlugin,
             run_summary::RunSummaryPlugin,
             tribute_view::TributeViewPlugin,

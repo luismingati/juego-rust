@@ -875,7 +875,7 @@ mod tests {
         assert_eq!(offered(&courtless), None);
         let mut busy = reigning(&[(Work::WiderCourt, 1)]);
         let waiting = DecreeChoice::offering([Decree::Fury, Decree::Usury, Decree::Martyrs]);
-        busy.world_mut().insert_resource(waiting);
+        busy.world_mut().insert_resource(waiting.clone());
         pay_chancery(&mut busy);
         assert_eq!(gold(&busy), 5_000);
         assert_eq!(busy.resource::<DecreeChoice>(), waiting);

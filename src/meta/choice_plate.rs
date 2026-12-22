@@ -41,6 +41,10 @@ pub fn choice_plate(selected: bool) -> impl Bundle {
     )
 }
 
+pub fn open_plate() -> impl Bundle {
+    (BackgroundColor(IDLE_FILL), BorderColor::all(IDLE_EDGE))
+}
+
 pub fn closed_plate() -> impl Bundle {
     (BackgroundColor(CLOSED_FILL), BorderColor::all(IDLE_EDGE))
 }
