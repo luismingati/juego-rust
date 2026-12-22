@@ -13,7 +13,7 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - Tracker: markdown local. O tipo do ticket fica em `Type:`, a dependência em `Blocked by:` e o estado em `Status:` (`open`, `claimed`, `resolved`).
 - Ao resolver um ticket, atualizar também a seção 12 do GDD e o glossário. Um termo novo passa antes pelas listas "Evitar" do `GLOSSARY.md`.
 - **Uma v10 só**, sem v11 nem v12, dividida em quantas etapas forem precisas. Cada etapa deixa o jogo jogável, com testes e bot rodando. A coluna "Encaixe no plano da v10" do documento de ideias não vale mais: a Maestria fica na v10.
-- **Todas as ideias entram.** Nenhuma é cortada, mas a regra pode mudar bastante em relação ao documento, inclusive por causa de um protótipo.
+- **Todas as ideias entram**, com uma exceção já decidida, a Trégua. A regra de cada uma pode mudar bastante em relação ao documento, inclusive por causa de um protótipo.
 - **Detalhe:** regras e casos de borda fechados. Os números são primeira estimativa, e o bot ajusta em cada etapa.
 - **Plano atual da seção 12:** só reabre onde uma ideia nova encosta nele.
 - **Critério de ordem:** dependência, depois o que mais muda as decisões dentro da run, depois esforço.
@@ -40,6 +40,7 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 
 ## Out of scope
 
+- **[Trégua](issues/07-tregua.md)**: cortada. No Reinado, o ouro do dia pulado não custa nada e o prêmio não atrai; no começo, só aumenta o buraco de quem já está mal.
 - **Specs das etapas e implementação:** começam depois deste mapa.
 - **Desafio diário, PvP assíncrono, som e música, mais combinações de inimigos** (seção 13 do GDD): ficam para depois da v10. As Provações não precisam deixar nada pronto para o desafio diário.
 - **A tabela "O que ficou de fora" do documento de ideias:** continua fora, pelos motivos escritos lá.
