@@ -342,7 +342,10 @@ fn spawn_faction_card(
             body.spawn((
                 text(label, 17.0, REWARD_INK),
                 Node {
-                    width: Val::Percent(100.0),
+                    width: match hidden {
+                        true => Val::Auto,
+                        false => Val::Percent(100.0),
+                    },
                     margin: UiRect::top(Val::Px(4.0)),
                     ..default()
                 },
