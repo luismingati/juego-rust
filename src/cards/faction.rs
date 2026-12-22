@@ -6,12 +6,13 @@ use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, castle_wounded};
-use crate::cards::seals::Card;
+use crate::cards::seals::{Card, SealRoom, roll_seal};
 use crate::cards::{CardId, Kingdom, Rarity, catalog, playable_somewhere};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::rounds::enemy_choice::{EnemyChoice, FactionReward, deliver_reward, offer_factions};
 use crate::rounds::restart::RunSetup;
+use crate::rounds::second_dawn::{SecondDawn, look_at_today};
 use crate::rounds::{BattleEnded, BattleOutcome, RoundState, RunPhase};
 use crate::units::Faction;
 use crate::units::combat::Health;
@@ -28,7 +29,9 @@ impl Plugin for FactionCardsPlugin {
             )
             .add_systems(
                 OnEnter(RunPhase::Planning),
-                deliver_faction_card.after(deliver_reward),
+                deliver_faction_card
+                    .after(deliver_reward)
+                    .after(look_at_today),
             );
     }
 }
@@ -53,6 +56,13 @@ pub struct FactionCards {
 }
 
 impl FactionCards {
+    pub fn having_offered(cards: &[CardId]) -> Self {
+        Self {
+            offered: cards.to_vec(),
+            earned: None,
+        }
+    }
+
     pub fn already_offered(&self, card: CardId) -> bool {
         self.offered.contains(&card)
     }
@@ -98,6 +108,37 @@ pub fn faction_card_chance(traits: usize, balance: &FactionCardBalance) -> f32 {
     balance.chance_by_traits[traits.min(last)]
 }
 
+pub fn faction_chance(
+    faction: Faction,
+    traits: usize,
+    balance: &FactionCardBalance,
+) -> Option<f32> {
+    (!faction_set(faction).is_empty()).then(|| faction_card_chance(traits, balance))
+}
+
+pub fn chance_label(chance: f32) -> String {
+    match chance >= 1.0 {
+        true => "Certa".to_string(),
+        false => format!("1 em {}", (1.0 / chance).round() as u32),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShownCard {
+    pub id: CardId,
+    pub offered: bool,
+}
+
+pub fn shown_set(faction: Faction, cards: &FactionCards) -> Vec<ShownCard> {
+    faction_set(faction)
+        .into_iter()
+        .map(|id| ShownCard {
+            id,
+            offered: cards.already_offered(id),
+        })
+        .collect()
+}
+
 pub fn with_faction_card(hand: &[Card], card: Card, rare_guaranteed: bool) -> Option<Vec<Card>> {
     let is_rare = |held: &Card| held.id.def().rarity == Rarity::Rare;
     let only_rare = rare_guaranteed && hand.iter().filter(|held| is_rare(held)).count() == 1;
@@ -127,10 +168,10 @@ fn earn_faction_card(
     let Some(option) = choice.chosen_for(round.round).filter(|_| cleared) else {
         return;
     };
-    if faction_set(option.faction).is_empty() {
+    let traits = option.traits.len();
+    let Some(chance) = faction_chance(option.faction, traits, &balance.cards.faction) else {
         return;
-    }
-    let chance = faction_card_chance(option.traits.len(), &balance.cards.faction);
+    };
     if rng.next_f32() < chance {
         faction_cards.earned = Some(option.faction);
     }
@@ -142,6 +183,7 @@ fn deliver_faction_card(
     choice: Res<EnemyChoice>,
     board: Res<Board>,
     decrees: Res<Decrees>,
+    dawn: Res<SecondDawn>,
     cards: Res<PlayerCards>,
     buildings: Query<(&crate::buildings::Building, &Health)>,
     mut rng: ResMut<GameRng>,
@@ -156,6 +198,7 @@ fn deliver_faction_card(
         collection: &cards.collection,
         decrees: &decrees,
         castle_wounded: castle_wounded(buildings.iter()),
+        dawn: *dawn,
     };
     let set = faction_set(faction);
     let useful: Vec<CardId> = set
@@ -176,7 +219,8 @@ fn deliver_faction_card(
         .chosen_for(round.round)
         .is_some_and(|option| option.reward == FactionReward::RareCard);
     let held: Vec<Card> = hand.cards().collect();
-    if let Some(dealt) = with_faction_card(&held, card.into(), rare_guaranteed) {
+    let sealed = roll_seal(card, SealRoom::of(&board), &balance.cards.seals, &mut rng);
+    if let Some(dealt) = with_faction_card(&held, sealed, rare_guaranteed) {
         hand.slots = dealt.into_iter().map(Some).collect();
         faction_cards.mark_offered(card, &set, &useful);
     }
@@ -189,20 +233,11 @@ mod tests {
     use crate::cards::reserve::{Reserve, StashCard};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
-    use crate::rounds::enemy_choice::ChooseFaction;
     use crate::rounds::traits::{WaveTrait, WaveTraits};
-    use crate::rounds::{StartBattle, WaveEnemy};
 
     const A: CardId = CardId::Forge;
     const B: CardId = CardId::Wall;
     const C: CardId = CardId::Altar;
-
-    fn offered(cards: &[CardId]) -> FactionCards {
-        FactionCards {
-            offered: cards.to_vec(),
-            earned: None,
-        }
-    }
 
     #[test]
     fn more_traits_make_the_faction_card_likelier() {
@@ -211,6 +246,16 @@ mod tests {
             .map(|traits| faction_card_chance(traits, &balance))
             .collect();
         assert_eq!(chances, [0.25, 0.5, 1.0, 1.0, 1.0]);
+        assert_eq!(
+            chances[..3]
+                .iter()
+                .copied()
+                .map(chance_label)
+                .collect::<Vec<_>>(),
+            ["1 em 4", "1 em 2", "Certa"]
+        );
+        assert_eq!(faction_chance(Faction::Yellow, 1, &balance), Some(0.5));
+        assert_eq!(faction_chance(Faction::Black, 1, &balance), None);
     }
 
     #[test]
@@ -233,18 +278,18 @@ mod tests {
     #[test]
     fn a_useless_card_neither_comes_nor_holds_the_cycle() {
         let set = [A, B, C];
-        let mut cards = offered(&[A]);
+        let mut cards = FactionCards::having_offered(&[A]);
         assert_eq!(cards.left_in_cycle(&[A, B]), [B]);
         cards.mark_offered(B, &set, &[A, B]);
         assert_eq!(cards.left_in_cycle(&set), set);
-        let stuck = offered(&[A]);
+        let stuck = FactionCards::having_offered(&[A]);
         assert_eq!(stuck.left_in_cycle(&[A]), [A]);
         assert!(stuck.left_in_cycle(&[]).is_empty());
     }
 
     #[test]
     fn restarting_a_cycle_forgets_only_that_faction() {
-        let mut cards = offered(&[C]);
+        let mut cards = FactionCards::having_offered(&[C]);
         cards.mark_offered(A, &[A], &[A]);
         assert!(cards.already_offered(C) && !cards.already_offered(A));
     }
@@ -291,59 +336,21 @@ mod tests {
         assert_eq!(swap(&[CardId::Inferno], false), None);
     }
 
-    fn phase(sim: &Sim) -> RunPhase {
-        *sim.world().resource::<State<RunPhase>>().get()
-    }
-
     fn send<M: Message>(sim: &mut Sim, message: M) {
         sim.world_mut().write_message(message);
         sim.step();
         sim.step();
     }
 
-    fn yellow_day(traits: &[WaveTrait], reward: FactionReward) -> Sim {
-        let mut sim = Sim::build(crate::game::Scenario::NewRun, |b| b.castle.max_health = 1e6);
-        sim.step();
-        sim.close_the_court();
-        sim.world_mut().resource_mut::<RoundState>().round = 6;
-        end_battle(&mut sim, false);
+    fn yellow_day(traits: &[WaveTrait]) -> Sim {
+        let mut sim = days::planning_day(7);
         let mut choice = sim.world_mut().resource_mut::<EnemyChoice>();
-        for option in &mut choice.options {
-            option.faction = Faction::Yellow;
-            option.reward = FactionReward::Gold(1);
-            option.traits = traits
-                .iter()
-                .fold(WaveTraits::NONE, |all, wave_trait| all.with(*wave_trait));
-        }
-        next_day(&mut sim, reward);
+        let chosen = choice.chosen.as_mut().expect("Onda escolhida");
+        chosen.faction = Faction::Yellow;
+        chosen.traits = traits
+            .iter()
+            .fold(WaveTraits::NONE, |all, wave_trait| all.with(*wave_trait));
         sim
-    }
-
-    fn next_day(sim: &mut Sim, reward: FactionReward) {
-        let mut choice = sim.world_mut().resource_mut::<EnemyChoice>();
-        choice.options[0].reward = reward;
-        sim.world_mut().write_message(ChooseFaction { option: 0 });
-        assert!(sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning));
-        sim.step();
-    }
-
-    fn end_battle(sim: &mut Sim, won: bool) {
-        if won {
-            sim.hold_the_line();
-        }
-        sim.world_mut().write_message(StartBattle);
-        assert!(sim.run_until(20.0, |sim| {
-            let wave: Vec<Entity> = sim
-                .world_mut()
-                .query_filtered::<Entity, With<WaveEnemy>>()
-                .iter(sim.world())
-                .collect();
-            for enemy in wave {
-                sim.edit::<Health>(enemy, |h| h.current = 0.0);
-            }
-            phase(sim) == RunPhase::Spoils
-        }));
-        sim.step();
     }
 
     const TWO_TRAITS: [WaveTrait; 2] = [WaveTrait::Swift, WaveTrait::Profane];
@@ -352,54 +359,89 @@ mod tests {
         sim.resource::<Hand>().cards().map(|card| card.id).collect()
     }
 
+    fn yellow_card(sim: &Sim) -> Option<CardId> {
+        dealt(sim)
+            .into_iter()
+            .find(|card| card.def().faction == Some(Faction::Yellow))
+    }
+
     #[test]
     fn beating_two_traits_always_brings_a_card_of_that_faction() {
-        let mut sim = yellow_day(&TWO_TRAITS, FactionReward::Gold(1));
+        let mut sim = yellow_day(&TWO_TRAITS);
         let before = dealt(&sim).len();
-        assert!(!dealt(&sim).contains(&CardId::Pension));
-        end_battle(&mut sim, true);
-        next_day(&mut sim, FactionReward::RareCard);
+        assert_eq!(yellow_card(&sim), None);
+        days::end_battle(&mut sim);
+        days::next_day(&mut sim, FactionReward::RareCard);
         let hand = dealt(&sim);
-        assert!(hand.contains(&CardId::Pension), "{hand:?}");
+        assert!(yellow_card(&sim).is_some(), "{hand:?}");
         assert_eq!(hand.len(), before);
         assert!(hand.iter().any(|card| card.def().rarity == Rarity::Rare));
     }
 
     #[test]
     fn a_leak_brings_no_faction_card() {
-        let mut sim = yellow_day(&TWO_TRAITS, FactionReward::Gold(1));
-        sim.world_mut().write_message(StartBattle);
-        assert!(sim.run_until(20.0, |sim| phase(sim) == RunPhase::Spoils));
-        assert!(sim.resource::<RoundState>().last_leak > 0.0);
-        next_day(&mut sim, FactionReward::Gold(1));
-        assert!(!dealt(&sim).contains(&CardId::Pension));
+        let mut sim = yellow_day(&TWO_TRAITS);
+        days::day_after(&mut sim);
+        assert_eq!(yellow_card(&sim), None);
     }
 
-    fn with_a_pension() -> Sim {
-        let mut sim = yellow_day(&TWO_TRAITS, FactionReward::Gold(1));
-        end_battle(&mut sim, true);
-        next_day(&mut sim, FactionReward::Gold(1));
-        assert!(dealt(&sim).contains(&CardId::Pension));
-        sim
+    fn with_a_yellow_card() -> (Sim, CardId) {
+        let mut sim = yellow_day(&TWO_TRAITS);
+        days::end_battle(&mut sim);
+        days::next_day(&mut sim, FactionReward::Gold(1));
+        let card = yellow_card(&sim).expect("carta da Amarela");
+        (sim, card)
+    }
+
+    #[test]
+    fn the_shown_set_marks_the_dealt_card_until_the_cycle_restarts() {
+        let (mut sim, card) = with_a_yellow_card();
+        let offered = |sim: &Sim| -> Vec<CardId> {
+            shown_set(Faction::Yellow, &sim.resource::<FactionCards>())
+                .into_iter()
+                .filter(|shown| shown.offered)
+                .map(|shown| shown.id)
+                .collect()
+        };
+        assert_eq!(offered(&sim), [card]);
+        let set = faction_set(Faction::Yellow);
+        let mut cards = sim.world_mut().resource_mut::<FactionCards>();
+        for other in set.iter().filter(|other| **other != card) {
+            cards.mark_offered(*other, &set, &set);
+        }
+        assert!(offered(&sim).is_empty());
+    }
+
+    #[test]
+    fn the_faction_card_may_come_with_a_seal() {
+        for (chance, sealed) in [(0.0, false), (1.0, true)] {
+            let mut sim = yellow_day(&TWO_TRAITS);
+            sim.world_mut().resource_mut::<Balance>().cards.seals.chance = chance;
+            days::end_battle(&mut sim);
+            days::next_day(&mut sim, FactionReward::Gold(1));
+            let card = sim
+                .resource::<Hand>()
+                .cards()
+                .find(|card| card.id.def().faction == Some(Faction::Yellow))
+                .expect("carta da Amarela");
+            assert_eq!(card.seal.is_some(), sealed);
+        }
     }
 
     #[test]
     fn changing_the_hand_loses_the_faction_card() {
-        let mut sim = with_a_pension();
+        let (mut sim, _) = with_a_yellow_card();
         sim.world_mut().resource_mut::<Treasury>().gold = 1000;
         for _ in 0..20 {
             send(&mut sim, RerollHand);
-            assert!(!dealt(&sim).contains(&CardId::Pension));
+            assert_eq!(yellow_card(&sim), None);
         }
     }
 
     #[test]
     fn the_reserve_keeps_the_faction_card() {
-        let mut sim = with_a_pension();
-        let slot_in_hand = dealt(&sim)
-            .iter()
-            .position(|card| *card == CardId::Pension)
-            .unwrap();
+        let (mut sim, card) = with_a_yellow_card();
+        let slot_in_hand = dealt(&sim).iter().position(|held| *held == card).unwrap();
         send(
             &mut sim,
             StashCard {
@@ -407,8 +449,83 @@ mod tests {
                 space: 0,
             },
         );
-        end_battle(&mut sim, true);
-        next_day(&mut sim, FactionReward::Gold(1));
-        assert!(sim.resource::<Reserve>().holds(CardId::Pension));
+        days::day_after(&mut sim);
+        assert!(sim.resource::<Reserve>().holds(card));
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod days {
+    use super::*;
+    use crate::core::sim::Sim;
+    use crate::game::Scenario;
+    use crate::rounds::enemy_choice::ChooseFaction;
+    use crate::rounds::{LeaveSpoils, StartBattle, WaveEnemy};
+    use crate::units::Team;
+
+    pub fn phase(sim: &Sim) -> RunPhase {
+        *sim.world().resource::<State<RunPhase>>().get()
+    }
+
+    pub fn planning_day(round: u32) -> Sim {
+        let mut sim = Sim::build(Scenario::NewRun, |b| b.castle.max_health = 1e6);
+        sim.step();
+        sim.close_the_court();
+        sim.world_mut().resource_mut::<RoundState>().round = round - 1;
+        day_after(&mut sim);
+        sim
+    }
+
+    pub fn day_after(sim: &mut Sim) {
+        fight(sim, |sim| {
+            let arrived = sim.count::<WaveEnemy>() > 0;
+            let troops: Vec<Entity> = sim
+                .world_mut()
+                .query_filtered::<(Entity, &Team), With<crate::units::Unit>>()
+                .iter(sim.world())
+                .filter(|(_, team)| arrived && **team == Team::Player)
+                .map(|(entity, _)| entity)
+                .collect();
+            for troop in troops {
+                sim.edit::<Health>(troop, |health| health.current = 0.0);
+            }
+        });
+        assert!(sim.resource::<RoundState>().last_leak > 0.0);
+        next_day(sim, FactionReward::Gold(1));
+    }
+
+    pub fn end_battle(sim: &mut Sim) {
+        sim.hold_the_line();
+        fight(sim, |sim| {
+            let wave: Vec<Entity> = sim
+                .world_mut()
+                .query_filtered::<Entity, With<WaveEnemy>>()
+                .iter(sim.world())
+                .collect();
+            for enemy in wave {
+                sim.edit::<Health>(enemy, |health| health.current = 0.0);
+            }
+        });
+    }
+
+    fn fight(sim: &mut Sim, mut strike: impl FnMut(&mut Sim)) {
+        sim.world_mut().write_message(StartBattle);
+        assert!(sim.run_until(20.0, |sim| {
+            strike(sim);
+            matches!(phase(sim), RunPhase::Spoils | RunPhase::Victory)
+        }));
+        sim.step();
+    }
+
+    pub fn next_day(sim: &mut Sim, reward: FactionReward) {
+        let mut choice = sim.world_mut().resource_mut::<EnemyChoice>();
+        if let Some(option) = choice.options.first_mut() {
+            option.reward = reward;
+            sim.world_mut().write_message(ChooseFaction { option: 0 });
+        } else {
+            sim.world_mut().write_message(LeaveSpoils);
+        }
+        assert!(sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning));
+        sim.step();
     }
 }

@@ -1,11 +1,18 @@
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::board::{Board, Construction, ConstructionKind};
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::CardId;
+use crate::cards::faction::FactionCards;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
 use crate::rounds::battle_report::{BattleReport, Hit};
+use crate::rounds::calendar::BossHistory;
+use crate::rounds::embargo::{Embargo, Embargoes};
+use crate::rounds::enemy_choice::{EnemyChoice, FactionReward, offer_factions};
+use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits};
 use crate::rounds::{RoundState, RunPhase};
 use crate::units::combat::Health;
 
@@ -22,16 +29,24 @@ impl Plugin for SpoilsDemoPlugin {
         else {
             return;
         };
-        app.insert_resource(demo).add_systems(Update, run_demo);
+        app.insert_resource(demo)
+            .add_systems(Update, run_demo)
+            .add_systems(
+                OnEnter(RunPhase::Spoils),
+                stage_offers.after(offer_factions),
+            );
     }
 }
 
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
-struct SpoilsDemo {
+pub struct SpoilsDemo {
     round_won: u32,
     seed: u64,
     full_board: bool,
     open: bool,
+    offered: &'static [CardId],
+    wide: bool,
+    embargo: Option<Embargo>,
 }
 
 const DEMO: SpoilsDemo = SpoilsDemo {
@@ -39,6 +54,9 @@ const DEMO: SpoilsDemo = SpoilsDemo {
     seed: 1,
     full_board: false,
     open: false,
+    offered: &[],
+    wide: false,
+    embargo: None,
 };
 
 fn demo(name: &str) -> Option<SpoilsDemo> {
@@ -46,11 +64,26 @@ fn demo(name: &str) -> Option<SpoilsDemo> {
         "spoils" => Some(DEMO),
         "spoils-fixed" => Some(SpoilsDemo {
             round_won: 4,
+            embargo: Some(Embargo::ClosedGates),
+            ..DEMO
+        }),
+        "spoils-embargo" => Some(SpoilsDemo {
+            round_won: 19,
+            embargo: Some(Embargo::OneOfEach),
             ..DEMO
         }),
         "spoils-drawer" => Some(SpoilsDemo {
             full_board: true,
             open: true,
+            ..DEMO
+        }),
+        "faction-cards" => Some(SpoilsDemo {
+            offered: &[CardId::Militia],
+            ..DEMO
+        }),
+        "wide-spoils" => Some(SpoilsDemo {
+            round_won: 26,
+            wide: true,
             ..DEMO
         }),
         "traits" => Some(SpoilsDemo {
@@ -86,6 +119,7 @@ fn run_demo(
     mut gold: ResMut<RoundGold>,
     mut treasury: ResMut<Treasury>,
     mut buildings: Query<(&Building, &mut Health)>,
+    mut coming: ComingDay,
     mut next: ResMut<NextState<RunPhase>>,
 ) {
     *frame += 1;
@@ -110,7 +144,55 @@ fn run_demo(
             health.current = health.max * CASTLE_HEALTH;
         }
     }
+    if let Some(embargo) = demo.embargo {
+        coming.set(embargo, demo.round_won + 1);
+    }
     next.set(RunPhase::Spoils);
+}
+
+const LONG_TRAITS: [WaveTrait; 3] = [WaveTrait::Armored, WaveTrait::Vengeful, WaveTrait::Swift];
+
+pub fn stage_offers(
+    demo: Res<SpoilsDemo>,
+    mut choice: ResMut<EnemyChoice>,
+    mut faction_cards: ResMut<FactionCards>,
+) {
+    *faction_cards = FactionCards::having_offered(demo.offered);
+    if !demo.wide {
+        return;
+    }
+    for option in &mut choice.options {
+        option.traits = LONG_TRAITS
+            .into_iter()
+            .fold(option.traits, WaveTraits::with);
+        option.reward = FactionReward::RareCard;
+    }
+}
+
+const FIRST_BOSS_ROUND: u32 = 15;
+const PERMANENT: [WaveTrait; 3] = [
+    WaveTrait::Vengeful,
+    WaveTrait::Regenerating,
+    WaveTrait::Profane,
+];
+
+#[derive(SystemParam)]
+struct ComingDay<'w> {
+    embargoes: ResMut<'w, Embargoes>,
+    bosses: ResMut<'w, BossHistory>,
+    permanent: ResMut<'w, PermanentTraits>,
+}
+
+impl ComingDay<'_> {
+    fn set(&mut self, embargo: Embargo, day: u32) {
+        *self.embargoes = Embargoes::announced(embargo, day);
+        if day > FIRST_BOSS_ROUND {
+            self.bosses.record_fall(FIRST_BOSS_ROUND);
+            for wave_trait in PERMANENT {
+                self.permanent.add(wave_trait);
+            }
+        }
+    }
 }
 
 fn fill_board(board: &mut Board, report: &mut BattleReport) {

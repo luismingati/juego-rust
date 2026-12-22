@@ -1,0 +1,1 @@
+`spoils-embargo` mostra a carta mais cheia do Espólio, a do Chefe do Reinado com o Embargo de texto mais longo, 3 Traços permanentes e o prêmio com a Arca; `spoils-fixed` agora mostra a elite do dia 5 com um Embargo.

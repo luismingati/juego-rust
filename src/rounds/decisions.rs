@@ -8,6 +8,7 @@ use crate::board::refinements::pending_refinement;
 use crate::cards::decree_choice::DecreeChoice;
 use crate::meta::omens::OmenChoice;
 use crate::rounds::RunPhase;
+use crate::rounds::ark::Ark;
 use crate::rounds::audience::Audience;
 use crate::rounds::trait_choice::TraitChoice;
 
@@ -17,6 +18,7 @@ pub enum PendingDecision {
     Audience,
     Trait,
     Decree,
+    Ark,
     Refinement,
     Specialization,
     Doctrine,
@@ -29,12 +31,13 @@ pub enum Hold {
 }
 
 impl PendingDecision {
-    pub const COUNT: usize = 7;
+    pub const COUNT: usize = 8;
     pub const QUEUE: [(Self, Hold); Self::COUNT] = [
         (Self::Omen, Hold::Planning),
         (Self::Audience, Hold::Planning),
         (Self::Trait, Hold::Planning),
         (Self::Decree, Hold::Planning),
+        (Self::Ark, Hold::Planning),
         (Self::Refinement, Hold::Battle),
         (Self::Specialization, Hold::Battle),
         (Self::Doctrine, Hold::Battle),
@@ -52,6 +55,9 @@ impl PendingDecision {
             Self::Audience => "Responda à Audiência: nada mais pode ser feito antes da resposta",
             Self::Trait => "Escolha o Traço: nada mais pode ser feito antes da resposta",
             Self::Decree => "Escolha o Decreto: nada mais pode ser feito antes da resposta",
+            Self::Ark => {
+                "Abra a Arca antes de batalhar: nada mais pode ser feito antes da resposta"
+            }
             Self::Refinement => "Escolha o Aprimoramento: só o \"Batalhar\" espera a resposta",
             Self::Specialization => "Escolha a Especialização: só o \"Batalhar\" espera a resposta",
             Self::Doctrine => "Escolha a Doutrina: só o \"Batalhar\" espera a resposta",
@@ -77,7 +83,8 @@ fn building_waits(decision: PendingDecision, board: &Board) -> bool {
         PendingDecision::Omen
         | PendingDecision::Audience
         | PendingDecision::Trait
-        | PendingDecision::Decree => false,
+        | PendingDecision::Decree
+        | PendingDecision::Ark => false,
     }
 }
 
@@ -86,6 +93,7 @@ struct RunChoices<'a> {
     audience: &'a Audience,
     trait_choice: &'a TraitChoice,
     decree_choice: &'a DecreeChoice,
+    ark: &'a Ark,
 }
 
 impl RunChoices<'_> {
@@ -95,6 +103,7 @@ impl RunChoices<'_> {
             PendingDecision::Audience => self.audience.pending(),
             PendingDecision::Trait => self.trait_choice.pending(),
             PendingDecision::Decree => self.decree_choice.pending(),
+            PendingDecision::Ark => self.ark.pending(),
             PendingDecision::Refinement
             | PendingDecision::Specialization
             | PendingDecision::Doctrine => false,
@@ -112,6 +121,7 @@ pub struct Decisions<'w> {
     audience: Res<'w, Audience>,
     trait_choice: Res<'w, TraitChoice>,
     decree_choice: Res<'w, DecreeChoice>,
+    ark: Res<'w, Ark>,
 }
 
 impl Decisions<'_> {
@@ -121,6 +131,7 @@ impl Decisions<'_> {
             audience: &self.audience,
             trait_choice: &self.trait_choice,
             decree_choice: &self.decree_choice,
+            ark: &self.ark,
         }
     }
 
@@ -162,6 +173,7 @@ pub fn pending_decision(world: &World) -> Option<PendingDecision> {
         audience: world.resource::<Audience>(),
         trait_choice: world.resource::<TraitChoice>(),
         decree_choice: world.resource::<DecreeChoice>(),
+        ark: world.resource::<Ark>(),
     };
     choices.next(world.resource::<Board>())
 }
@@ -181,11 +193,12 @@ mod tests {
     #[test]
     fn with_everything_pending_the_choices_leave_one_by_one_in_the_fixed_order() {
         use PendingDecision::{
-            Audience, Decree, Doctrine, Omen, Refinement, Specialization, Trait,
+            Ark, Audience, Decree, Doctrine, Omen, Refinement, Specialization, Trait,
         };
         let mut waiting = vec![
             Doctrine,
             Refinement,
+            Ark,
             Decree,
             Omen,
             Audience,
@@ -204,6 +217,7 @@ mod tests {
                 Audience,
                 Trait,
                 Decree,
+                Ark,
                 Refinement,
                 Specialization,
                 Doctrine

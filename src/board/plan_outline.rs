@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::board::construction_panel::DemolishPrompt;
 use crate::board::plans::{FormedPlan, PlanChanges, PlanKind, foresee, formed_plans, plan_changes};
 use crate::board::sheet_view::{SheetHover, sheet_lot};
 use crate::board::{Board, Construction, ConstructionKind, LOT_SIZE, Lot, lot_center};
@@ -231,7 +232,7 @@ pub fn dashes(from: Vec2, to: Vec2) -> Vec<(Vec2, Vec2)> {
     pieces
 }
 
-fn stroke_box(from: Vec2, to: Vec2, width: f32) -> (Vec2, Vec2) {
+pub fn stroke_box(from: Vec2, to: Vec2, width: f32) -> (Vec2, Vec2) {
     let span = (to - from).abs();
     ((from + to) / 2.0, span + Vec2::splat(width))
 }
@@ -247,15 +248,15 @@ pub fn label_spots(size: UVec2, outlines: &[PlanOutline]) -> Vec<Vec2> {
         .filter_map(|outline| Some((outline, label_height(outline.label.as_ref()?))));
     for (outline, height) in labelled {
         let centers = || outline.lots.iter().map(|lot| lot_center(size, *lot));
-        let top = centers().map(|at| at.y).fold(f32::MIN, f32::max);
+        let bottom = centers().map(|at| at.y).fold(f32::MAX, f32::min);
         let west = centers().map(|at| at.x).fold(f32::MAX, f32::min);
         let east = centers().map(|at| at.x).fold(f32::MIN, f32::max);
-        let mut spot = Vec2::new((west + east) / 2.0, top + LOT_SIZE / 2.0 - height / 2.0);
+        let mut spot = Vec2::new((west + east) / 2.0, bottom - LOT_SIZE / 2.0 + height / 2.0);
         while taken
             .iter()
             .any(|(other, tall)| (other.y - spot.y).abs() < (tall + height) / 2.0)
         {
-            spot.y -= LABEL_HEIGHT;
+            spot.y += LABEL_HEIGHT;
         }
         taken.push((spot, height));
     }
@@ -321,12 +322,20 @@ fn moved_changes(board: &Board, carried: &Carried, hovered: Option<Lot>) -> Opti
     }))
 }
 
+fn demolition_changes(board: &Board, prompt: &DemolishPrompt) -> Option<PlanChanges> {
+    let lot = prompt.0?;
+    Some(foresee(board, |next| {
+        next.clear(lot);
+    }))
+}
+
 fn choose_plan_outlines(
     phase: Res<State<RunPhase>>,
     board: Res<Board>,
     time: Res<Time<Real>>,
     cards: (Res<HandSelection>, Res<Hand>, Res<Reserve>),
     carried: Carried,
+    prompt: Res<DemolishPrompt>,
     cursor: Cursor,
     panel: Res<OpenPanel>,
     hover: Res<SheetHover>,
@@ -341,6 +350,7 @@ fn choose_plan_outlines(
         Vec::new()
     } else if let Some(changes) = played_changes(&board, selection, hand, reserve, hovered)
         .or_else(|| moved_changes(&board, &carried, hovered))
+        .or_else(|| demolition_changes(&board, &prompt))
     {
         foreseen_outlines(changes, |plan| sight.plan_hint(plan, &board))
     } else {
@@ -697,5 +707,26 @@ mod tests {
         ] {
             assert!(foresee(&board, |next| lay_card(next, card, lot)).is_empty());
         }
+    }
+
+    #[test]
+    fn confirming_a_demolition_shows_what_breaks_until_it_is_cancelled() {
+        let foreseen = |board: &Board, lot| {
+            demolition_changes(board, &DemolishPrompt(lot))
+                .map(foreseen_plain)
+                .unwrap_or_default()
+        };
+        let middle = Some(Lot::new(1, 1));
+        let garrison = sketch(&[".q.", "qaq", ".q."]);
+        assert_eq!(labels(&foreseen(&garrison, middle)), ["Desfaz Guarnição"]);
+        let courtyard = sketch(&[".q.", "lFa", ".t."]);
+        assert_eq!(labels(&foreseen(&courtyard, middle)), ["Desfaz Pátio"]);
+        let row = sketch(&["....", "...F", "qqqq"]);
+        assert_eq!(
+            labels(&foreseen(&row, Some(Lot::new(3, 0)))),
+            ["Fileira de 4 para 3"]
+        );
+        assert!(foreseen(&row, Some(Lot::new(3, 1))).is_empty());
+        assert!(foreseen(&garrison, None).is_empty());
     }
 }
