@@ -1380,7 +1380,6 @@ fn highlight_lots(
                 valid,
                 hovered,
                 marked: pick.0.into_iter().collect(),
-                ..default()
             }
         }
         (None, Some(card)) => LotHighlights {
