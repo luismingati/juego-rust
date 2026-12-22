@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::board::sheet::{BattleTally, LotSheet, SheetLayer, battle_lot_sheet};
+use crate::board::terrain::{arriving_lot_at, seen_terrain};
 use crate::board::tower_doctrines::HeatedAim;
 use crate::board::view::{ChooseLotHighlights, LotHighlights, PaintLotHighlights};
 use crate::board::{Board, BoardBuilding, Lot, lot_at};
@@ -90,11 +91,13 @@ struct Cursor<'w, 's> {
 }
 
 impl Cursor<'_, '_> {
-    fn lot(&self, board: &Board) -> Option<Lot> {
+    fn lot(&self, board: &Board, phase: RunPhase) -> Option<Lot> {
         let (camera, transform) = *self.camera;
-        cursor_world(&self.window, camera, transform)
-            .or(self.fallback.0)
-            .and_then(|pos| lot_at(board.size(), pos))
+        let at = cursor_world(&self.window, camera, transform).or(self.fallback.0)?;
+        lot_at(board.size(), at).or_else(|| {
+            let planning = phase == RunPhase::Planning;
+            planning.then(|| arriving_lot_at(board, at)).flatten()
+        })
     }
 }
 
@@ -119,7 +122,7 @@ impl SheetGate<'_> {
 }
 
 pub fn has_sheet(board: &Board, lot: Lot) -> bool {
-    board.content(lot).is_some() || board.terrain(lot).is_some()
+    board.content(lot).is_some() || seen_terrain(board, lot).is_some()
 }
 
 fn track_sheet_hover(
@@ -130,7 +133,7 @@ fn track_sheet_hover(
     mut hover: ResMut<SheetHover>,
 ) {
     let lot = cursor
-        .lot(&board)
+        .lot(&board, *gate.phase.get())
         .filter(|lot| gate.open() && has_sheet(&board, *lot));
     let wanted = hover_step(*hover, lot, time.elapsed_secs());
     if *hover != wanted {

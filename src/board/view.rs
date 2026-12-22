@@ -4,6 +4,7 @@ use bevy::sprite::{Anchor, Text2dShadow};
 use crate::board::doctrines::has_apex;
 use crate::board::levels::Specialization;
 use crate::board::slots::{LotSlot, LotSlotsPlugin};
+use crate::board::terrain::Terrain;
 use crate::board::{
     BUILDING_BASE_DROP, Board, BoardBuilding, Construction, ConstructionKind, LOT_SIZE, Lot,
     MAX_SIZE, lot_center,
@@ -427,6 +428,37 @@ fn crowded_board() -> Board {
             ),
         }
     }
+    let planned = [
+        ((0, 2), ConstructionKind::Barracks),
+        ((1, 2), ConstructionKind::Barracks),
+        ((2, 2), ConstructionKind::Barracks),
+        ((3, 2), ConstructionKind::Lancery),
+        ((2, 3), ConstructionKind::Archery),
+        ((3, 3), ConstructionKind::Tower),
+        ((1, 1), ConstructionKind::Archery),
+        ((3, 1), ConstructionKind::Tower),
+        ((2, 0), ConstructionKind::Market),
+    ];
+    for ((x, y), kind) in planned {
+        board.place(Lot::new(x, y), Construction::at_level(kind, 8));
+    }
+    board.place_upgrade(Lot::new(2, 1), UpgradeKind::Forge);
+    let grounds = [
+        ((3, 1), Terrain::Grove),
+        ((3, 2), Terrain::Pasture),
+        ((2, 3), Terrain::Grove),
+        ((0, 3), Terrain::GoldVein),
+        ((4, 0), Terrain::Pasture),
+        ((4, 2), Terrain::GoldVein),
+        ((0, 4), Terrain::Grove),
+        ((3, 4), Terrain::Pasture),
+    ];
+    board.set_terrains(
+        grounds
+            .into_iter()
+            .map(|((x, y), terrain)| (Lot::new(x, y), terrain))
+            .collect(),
+    );
     let legendaries = [
         (
             Lot::new(0, 4),
@@ -461,12 +493,19 @@ fn run_board_marks_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::lot_marks::plan_kinds_at;
+    use crate::board::plans::PlanKind;
 
     #[test]
     fn the_crowded_board_of_the_demo_has_every_lot_taken() {
         let board = crowded_board();
         assert_eq!(board.size(), MAX_SIZE);
         assert!(board.lots().all(|lot| board.content(lot).is_some()));
+        let crowded = plan_kinds_at(&board, Lot::new(2, 2));
+        assert_eq!(
+            crowded,
+            [PlanKind::Row, PlanKind::Square, PlanKind::Courtyard]
+        );
     }
 
     #[test]

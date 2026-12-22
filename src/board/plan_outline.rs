@@ -190,7 +190,7 @@ pub fn dashes(from: Vec2, to: Vec2) -> Vec<(Vec2, Vec2)> {
     pieces
 }
 
-fn stroke_box(from: Vec2, to: Vec2, width: f32) -> (Vec2, Vec2) {
+pub fn stroke_box(from: Vec2, to: Vec2, width: f32) -> (Vec2, Vec2) {
     let span = (to - from).abs();
     ((from + to) / 2.0, span + Vec2::splat(width))
 }
