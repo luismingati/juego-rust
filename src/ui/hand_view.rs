@@ -22,6 +22,7 @@ use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
     Fusion, FusionHint, FusionRecord, Ingredient, fusion_hint, fusion_progress,
 };
+use crate::cards::gates::gates_refusal;
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
 use crate::cards::pyre::{BurnPair, burns, pyre_refund};
 use crate::cards::reserve::{CardSource, PlayReserved, Reserve, StashCard};
@@ -35,6 +36,7 @@ use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::decisions::{Decisions, PendingDecision};
+use crate::rounds::embargo::TodaysEmbargo;
 use crate::rounds::run_effects::RunEffects;
 use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::{PauseState, RunPhase, StartBattle};
@@ -966,6 +968,7 @@ struct HandState<'w, 's> {
     dawn: Res<'w, SecondDawn>,
     fusions: Res<'w, FusionRecord>,
     profile: Res<'w, Profile>,
+    embargo: TodaysEmbargo<'w>,
     reveal: Res<'w, HandReveal>,
     time: Res<'w, Time<Real>>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
@@ -981,6 +984,7 @@ impl HandState<'_, '_> {
             || self.decrees.is_changed()
             || self.fusions.is_changed()
             || self.profile.is_changed()
+            || self.embargo.is_changed()
     }
 
     fn now(&self) -> f32 {
@@ -999,6 +1003,9 @@ impl HandState<'_, '_> {
             castle_wounded: castle_wounded(self.buildings.iter()),
             dawn: *self.dawn,
         };
+        if let Some(closed) = gates_refusal(self.embargo.get()) {
+            return Some(closed);
+        }
         let refused =
             |lot| validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards).err();
         let lots = valid_lots(card.id, &self.board);
@@ -1216,12 +1223,14 @@ fn shake_on_legendary(
     *last = now;
 }
 
+#[allow(clippy::too_many_arguments)]
 fn show_crowd(
     board: Res<Board>,
     run: RunState,
     loadout: Res<RunLoadout>,
     treasury: Res<Treasury>,
     balance: Res<Balance>,
+    embargo: TodaysEmbargo,
     mut plate: Single<&mut Node, With<CrowdPlate>>,
     mut label: Single<&mut Text, With<CrowdLabel>>,
 ) {
@@ -1229,11 +1238,19 @@ fn show_crowd(
         || run.changed()
         || loadout.is_changed()
         || treasury.is_changed()
+        || embargo.is_changed()
         || balance.is_changed();
     if !changed {
         return;
     }
-    let squads = fielded_squads(&board, run.sources(), &loadout, treasury.gold, &balance);
+    let squads = fielded_squads(
+        &board,
+        run.sources(),
+        &loadout,
+        treasury.gold,
+        &balance,
+        embargo.get(),
+    );
     let notice = Crowd::of(&squads).notice();
     set_display(&mut plate, notice.is_some());
     set_text(&mut label, notice.unwrap_or_default());
@@ -1385,10 +1402,14 @@ fn highlight_lots(
     cards: Query<(&HandButton, &Hovered)>,
     reveal: Res<HandReveal>,
     time: Res<Time<Real>>,
+    embargo: TodaysEmbargo,
     mut highlights: ResMut<LotHighlights>,
 ) {
-    let peeked = peeked_card(&hand, hovered_slot(&cards), &reveal, time.elapsed_secs());
-    let wanted = match (selected_card(&selection, &hand, &reserve), peeked) {
+    let gates_open = gates_refusal(embargo.get()).is_none();
+    let selected = selected_card(&selection, &hand, &reserve).filter(|_| gates_open);
+    let peeked = peeked_card(&hand, hovered_slot(&cards), &reveal, time.elapsed_secs())
+        .filter(|_| gates_open);
+    let wanted = match (selected, peeked) {
         (Some(Card { id: card, .. }), _) => {
             let mut valid = valid_lots(card, &board);
             valid.retain(|lot| Some(*lot) != pick.0);

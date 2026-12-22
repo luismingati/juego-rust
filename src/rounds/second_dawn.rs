@@ -5,6 +5,7 @@ use crate::cards::seals::{Card, effect_copies};
 use crate::cards::{CardId, Refusal};
 use crate::core::balance::Balance;
 use crate::rounds::calendar::{BossHistory, calendar};
+use crate::rounds::embargo::{Embargoes, next_marked_day};
 use crate::rounds::restart::RunSetup;
 use crate::rounds::waves::WaveKind;
 use crate::rounds::{RoundBalance, RoundState, RunPhase, WaveSchedule, begin_planning};
@@ -70,6 +71,7 @@ fn postpone_the_enemies(
     mut dawn: ResMut<SecondDawn>,
     mut round: ResMut<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
+    mut embargoes: ResMut<Embargoes>,
 ) {
     for play in played.read() {
         if play.card.id != CardId::SecondDawn {
@@ -79,6 +81,9 @@ fn postpone_the_enemies(
         round.postpone(dawn_days(play.card, &balance.rounds));
         if let Some(plan) = &mut schedule.plan {
             plan.calendar.boss_due = calendar(round.today(), &bosses, &balance.waves).boss_due;
+        }
+        if let Some(marked) = next_marked_day(round.today(), &bosses, &balance.waves) {
+            embargoes.reschedule(marked.day);
         }
     }
 }
@@ -90,6 +95,7 @@ mod tests {
     use crate::cards::hand::{Hand, PlayCard};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::rounds::embargo::EmbargoNotice;
     use crate::rounds::restart::RestartRun;
     use crate::rounds::waves::WavePlan;
 
@@ -102,6 +108,12 @@ mod tests {
         use WaveKind::{Boss, Breather, Elite, Normal, Rematch};
         assert!([Elite, Boss, Rematch].into_iter().all(bars_the_dawn));
         assert!(![Normal, Breather].into_iter().any(bars_the_dawn));
+    }
+
+    fn notice_of(sim: &Sim) -> EmbargoNotice {
+        sim.resource::<Embargoes>()
+            .notice
+            .expect("Embargo anunciado")
     }
 
     fn play_the_dawn(sim: &mut Sim) -> bool {
@@ -131,7 +143,10 @@ mod tests {
     fn dawning_on_the_ninth_day_pushes_the_elite_and_the_boss() {
         let mut sim = planning_day(9);
         let today = plan(&sim);
+        let embargo = notice_of(&sim);
+        assert_eq!(embargo.day, 10);
         assert!(play_the_dawn(&mut sim));
+        assert_eq!(notice_of(&sim), EmbargoNotice { day: 11, ..embargo });
         assert_eq!(
             plan(&sim),
             WavePlan {
@@ -146,6 +161,10 @@ mod tests {
         assert_eq!(tomorrow.calendar.position, today.calendar.position);
         assert_eq!(tomorrow.calendar.kind, WaveKind::Normal);
         assert_eq!(kind_of_day(&mut sim, 11), WaveKind::Elite);
+        assert_eq!(
+            sim.resource::<Embargoes>().on(11),
+            Some(notice_of(&sim).embargo)
+        );
         assert_eq!(kind_of_day(&mut sim, 15), WaveKind::Breather);
         assert_eq!(kind_of_day(&mut sim, 16), WaveKind::Boss);
         end_battle(&mut sim);

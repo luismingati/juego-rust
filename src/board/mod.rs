@@ -10,6 +10,7 @@ use crate::board::plans::{PlanBalance, PlanKind, PlanLevels};
 use crate::board::refinements::{
     RefinementBalance, RefinementSlot, construction_boost, housing_troops, refinement_troops,
 };
+use crate::board::stance::{Stance, take_stances};
 use crate::board::terrain::{
     Terrain, TerrainBalance, Terrains, VeinDust, roll_terrains, terrain_troops, vein_income,
 };
@@ -61,6 +62,7 @@ pub mod slots;
 pub mod specialization_view;
 pub mod specializations;
 pub mod squads;
+pub mod stance;
 pub mod terrain;
 pub mod tower_doctrines;
 pub mod view;
@@ -74,9 +76,12 @@ impl Plugin for BoardPlugin {
             .add_systems(RunSetup, set_starting_board)
             .add_systems(
                 FixedUpdate,
-                sync_board_buildings
-                    .before(GameSet::Ai)
-                    .run_if(resource_changed::<Board>),
+                (
+                    sync_board_buildings.run_if(resource_changed::<Board>),
+                    take_stances,
+                )
+                    .chain()
+                    .before(GameSet::Ai),
             );
         app.add_plugins((
             squads::SquadsPlugin,
@@ -792,6 +797,7 @@ pub fn sync_board_buildings(
         let mut building = commands.spawn((
             Name::new(construction.kind.name()),
             BoardBuilding { lot, construction },
+            Stance::default(),
             Team::Player,
             Transform::from_translation(building_base(board.size(), lot).extend(0.0)),
         ));

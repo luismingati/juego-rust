@@ -16,9 +16,7 @@ use crate::game::GameSet;
 use crate::rounds::calendar::{BossHistory, CalendarRound, calendar};
 use crate::rounds::run_effects::RunEffects;
 use crate::rounds::second_dawn::SecondDawn;
-use crate::rounds::traits::{
-    PermanentTraits, TraitBalance, WaveTraits, draw_traits, fixed_wave_traits,
-};
+use crate::rounds::traits::{PermanentTraits, WaveTraits, draw_traits};
 use crate::rounds::waves::{WaveBalance, WavePlan, faction_for_round, plan_wave_for};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, leave_spoils};
 use crate::units::Faction;
@@ -258,16 +256,14 @@ pub fn faction_options(
 pub fn fixed_option(
     calendar: CalendarRound,
     waves: &WaveBalance,
-    traits: &TraitBalance,
     rng: &mut GameRng,
 ) -> FactionOption {
-    let seed = rng.next_u64();
     FactionOption {
         calendar,
         faction: faction_for_round(calendar, waves),
         reward: FactionReward::Nothing,
-        seed,
-        traits: fixed_wave_traits(calendar.kind, traits, &mut GameRng::seeded(seed)),
+        seed: rng.next_u64(),
+        traits: WaveTraits::NONE,
     }
 }
 
@@ -328,12 +324,7 @@ pub fn offer_factions(
         &mut rng,
     );
     if !choice.awaiting() {
-        choice.chosen = Some(fixed_option(
-            next,
-            &balance.waves,
-            &balance.traits,
-            &mut rng,
-        ));
+        choice.chosen = Some(fixed_option(next, &balance.waves, &mut rng));
     }
 }
 
@@ -438,7 +429,7 @@ mod tests {
     use crate::meta::loadout::RunLoadout;
     use crate::meta::relics::RelicId;
     use crate::rounds::traits::WaveTrait;
-    use crate::rounds::waves::{WaveKind, wave_preview};
+    use crate::rounds::waves::WaveKind;
     use crate::rounds::{StartBattle, WaveEnemy, WaveSchedule};
 
     fn rounds() -> RoundBalance {
@@ -874,14 +865,13 @@ mod tests {
     }
 
     #[test]
-    fn elite_waves_carry_one_trait_shown_in_the_spoils_before() {
+    fn elite_waves_have_no_trait() {
         for elite_round in waves().elite_rounds {
             let (fixed, plan, carried) = fixed_wave_after(elite_round - 1);
-            assert_eq!(fixed.traits.len(), 1, "rodada {elite_round}");
-            assert_eq!(plan.traits, fixed.traits);
-            assert_eq!(wave_preview(&plan).traits, fixed.traits);
+            assert!(fixed.traits.is_empty(), "rodada {elite_round}");
+            assert!(plan.traits.is_empty());
             assert_eq!(carried.len(), plan.unit_count());
-            assert!(carried.iter().all(|traits| *traits == fixed.traits));
+            assert!(carried.iter().all(WaveTraits::is_empty));
         }
     }
 

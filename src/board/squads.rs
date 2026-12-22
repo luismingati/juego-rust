@@ -4,6 +4,7 @@ use crate::board::legendaries::multiplied_squad;
 use crate::board::multipliers::{RunSources, RunState, fielded_boost};
 use crate::board::muster::{Muster, TroopStrength, mustered};
 use crate::board::sheet::percent;
+use crate::board::stance::stance;
 use crate::board::{Board, Lot, Squad, squad_for, squad_origin};
 use crate::cards::decrees::recruited;
 use crate::core::balance::Balance;
@@ -13,6 +14,7 @@ use crate::meta::house_rules::ruled_squad;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
 use crate::rounds::RunPhase;
+use crate::rounds::embargo::{Embargo, TodaysEmbargo};
 use crate::units::{Team, Unit, spawn_player_unit};
 use crate::world::map::walkable_rect;
 
@@ -95,13 +97,19 @@ pub fn fielded_squads<'a>(
     loadout: &RunLoadout,
     gold: u32,
     balance: &Balance,
+    embargo: Option<Embargo>,
 ) -> Vec<FieldedSquad> {
     let run = run.into();
     let squads: Vec<(Lot, Squad)> = board
         .constructions()
         .filter_map(|(lot, _)| {
+            let stance = stance(board, lot, embargo);
+            if stance.is_silent() {
+                return None;
+            }
             let squad = mustered_squad(board, lot, run, loadout, gold, balance)?;
-            Some((lot, squad))
+            let boost = squad.boost.weakened(stance.strength(&balance.embargoes));
+            Some((lot, Squad { boost, ..squad }))
         })
         .collect();
     let requested: Vec<u32> = squads.iter().map(|(_, squad)| squad.size).collect();
@@ -124,9 +132,18 @@ pub fn field_squads(
     run: RunState,
     loadout: Res<RunLoadout>,
     hoard: Res<Hoard>,
+    embargo: TodaysEmbargo,
 ) {
     let bounds = walkable_rect();
-    for fielded in fielded_squads(&board, run.sources(), &loadout, hoard.gold, &balance) {
+    let squads = fielded_squads(
+        &board,
+        run.sources(),
+        &loadout,
+        hoard.gold,
+        &balance,
+        embargo.get(),
+    );
+    for fielded in squads {
         let FieldedSquad {
             lot,
             squad,

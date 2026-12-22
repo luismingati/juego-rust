@@ -44,6 +44,7 @@ use crate::rounds::audience::visitors::Pact;
 use crate::rounds::audience::{AnswerAudience, Audience};
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
+use crate::rounds::embargo::{Embargo, Embargoes};
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
 use crate::rounds::reign::KeepReigning;
 use crate::rounds::run_effects::RunEffects;
@@ -173,6 +174,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
             .map(wave_preview),
         interest_goal: balance.rounds.interest_step.saturating_mul(cap),
         works: world.resource::<Works>().clone(),
+        embargo: world.resource::<Embargoes>().on(round),
         reigning: world.resource::<BossHistory>().won(),
         dawn: *world.resource::<SecondDawn>(),
     }
@@ -572,6 +574,10 @@ impl BotRun {
     }
 
     fn use_powers(&mut self) {
+        let silenced = self.sim.world().resource::<Embargoes>().on(self.round());
+        if silenced == Some(Embargo::Silence) {
+            return;
+        }
         let enemies = enemy_positions(&mut self.sim);
         let world = self.sim.world();
         let volley = cry_volley(

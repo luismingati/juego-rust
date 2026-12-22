@@ -357,6 +357,17 @@ pub struct UpgradeBoost {
 }
 
 impl UpgradeBoost {
+    pub fn weakened(self, strength: f32) -> Self {
+        let cut = Multipliers {
+            damage: strength,
+            health: strength,
+        };
+        Self {
+            multipliers: self.multipliers.times(cut),
+            ..self
+        }
+    }
+
     pub fn with(mut self, kind: UpgradeKind, balance: &UpgradeBalance) -> Self {
         match kind {
             UpgradeKind::Forge => self.damage += balance.forge_damage,

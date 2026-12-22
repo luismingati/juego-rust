@@ -21,6 +21,7 @@ use crate::rounds::audience::seer::SeerMarks;
 use crate::rounds::audience::{Audience, AudienceLog};
 use crate::rounds::battle_report::BattleReport;
 use crate::rounds::calendar::BossHistory;
+use crate::rounds::embargo::Embargoes;
 use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::run_effects::RunEffects;
 use crate::rounds::run_stats::{RunDamage, RunStats};
@@ -103,6 +104,7 @@ fn reset_run_resources(world: &mut World) {
     reset::<Reserve>(world);
     reset::<RoundGold>(world);
     reset::<EnemyChoice>(world);
+    reset::<Embargoes>(world);
     reset::<RunEffects>(world);
     reset::<Audience>(world);
     reset::<AudienceLog>(world);

@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::gates::CardOrders;
 use crate::cards::hand::{CardPlayed, Hand, reroll_hand};
 use crate::cards::reserve::{CardSource, Reserve};
 use crate::cards::seals::{Card, Landing, effect_copies};
@@ -9,7 +10,6 @@ use crate::core::balance::{Balance, CardBalance};
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
-use crate::rounds::decisions::PlanningOrders;
 
 pub struct RoyalCopyPlugin;
 
@@ -49,7 +49,7 @@ pub fn validate_copy(
 
 fn copy_decrees(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<CopyDecree>,
+    mut requests: CardOrders<CopyDecree>,
     mut hand: ResMut<Hand>,
     mut reserve: ResMut<Reserve>,
     mut decrees: ResMut<Decrees>,
