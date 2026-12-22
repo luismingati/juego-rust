@@ -1,15 +1,17 @@
 use bevy::prelude::*;
 
-use crate::board::{Board, Construction, ConstructionKind, Lot};
+use crate::board::{Board, Construction, ConstructionKind, Lot, lot_center};
 use crate::cards::CardId;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::rounds::audience::offers::{Drawn, PactOffer};
 use crate::rounds::audience::scene::AudienceTable;
+use crate::rounds::audience::seer::{Promise, SeerMarks};
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::audience::{Audience, Visit};
 use crate::rounds::run_effects::{RunEffect, RunEffects, Term};
 use crate::rounds::traits::{PermanentTraits, WaveTrait};
+use crate::ui::pointer::FallbackCursor;
 use crate::units::Faction;
 
 pub struct AudienceDemoPlugin;
@@ -29,6 +31,7 @@ impl Plugin for AudienceDemoPlugin {
                     choose_the_sworn_troops.run_if(on_frame(DEMO_FRAME + 5)),
                 ),
             ),
+            "seer-marks" => app.add_systems(Update, mark_the_kingdom.run_if(on_frame(DEMO_FRAME))),
             "pacts" => app.add_systems(Update, strike_many_pacts.run_if(on_frame(DEMO_FRAME))),
             _ => app,
         };
@@ -82,6 +85,26 @@ fn receive_the_deserter(mut audience: ResMut<Audience>) {
 
 fn choose_the_sworn_troops(mut table: ResMut<AudienceTable>) {
     table.option = Some(0);
+}
+
+const EMPTY_LOT: Lot = Lot::new(0, 0);
+
+fn mark_the_kingdom(
+    mut board: ResMut<Board>,
+    mut decrees: ResMut<Decrees>,
+    mut marks: ResMut<SeerMarks>,
+    mut cursor: ResMut<FallbackCursor>,
+) {
+    let (archery, ruin) = (Lot::new(0, 1), Lot::new(2, 0));
+    board.place(
+        archery,
+        Construction::at_level(ConstructionKind::Archery, 2),
+    );
+    board.ruin(ruin);
+    decrees.enact(Decree::Foundations);
+    marks.mark(&[archery, EMPTY_LOT, ruin], Promise::Level);
+    marks.mark(&[archery], Promise::Double);
+    cursor.0 = Some(lot_center(board.size(), EMPTY_LOT));
 }
 
 fn strike_many_pacts(

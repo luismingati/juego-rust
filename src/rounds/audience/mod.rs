@@ -23,6 +23,7 @@ pub mod deals;
 pub mod demo;
 #[cfg(test)]
 pub mod drill;
+pub mod marks;
 pub mod offers;
 pub mod pact_list;
 pub mod scene;

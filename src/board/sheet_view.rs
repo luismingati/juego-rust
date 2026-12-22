@@ -12,7 +12,10 @@ use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::economy::hoard::{Hoard, hoard_in_effect};
 use crate::meta::loadout::RunLoadout;
-use crate::rounds::RunPhase;
+use crate::rounds::audience::marks::{promise_note, promises_at};
+use crate::rounds::audience::seer::{SeerMarks, seer_day};
+use crate::rounds::audience::visitors::PactBalance;
+use crate::rounds::{RoundState, RunPhase};
 use crate::ui::action_panel::OpenPanel;
 use crate::ui::hand_view::HandSelection;
 use crate::ui::kit::{INK, MUTED_INK, hint_plate, set_display, set_text, text};
@@ -166,8 +169,12 @@ impl SheetSource<'_, '_> {
             .map_or(0.0, |(_, aim)| aim.built_up())
     }
 
+    fn lot(&self) -> Option<Lot> {
+        sheet_lot(*self.hover, self.time.elapsed_secs())
+    }
+
     fn shown(&self) -> Option<LotSheet> {
-        sheet_lot(*self.hover, self.time.elapsed_secs()).and_then(|lot| {
+        self.lot().and_then(|lot| {
             battle_lot_sheet(
                 &self.board,
                 self.run.sources(),
@@ -181,6 +188,39 @@ impl SheetSource<'_, '_> {
                 },
             )
         })
+    }
+}
+
+type SheetContent = (Vec<String>, Vec<SheetLayer>);
+
+pub fn with_promises(sheet: Option<SheetContent>, notes: Vec<String>) -> Option<SheetContent> {
+    if notes.is_empty() {
+        return sheet;
+    }
+    let (mut lines, mut layers) = sheet.unwrap_or_else(|| {
+        (
+            vec!["Marca da Vidente".to_string()],
+            vec![SheetLayer::Title],
+        )
+    });
+    layers.splice(1..1, vec![SheetLayer::Sum; notes.len()]);
+    lines.splice(1..1, notes);
+    Some((lines, layers))
+}
+
+#[derive(SystemParam)]
+struct Prophecy<'w> {
+    marks: Res<'w, SeerMarks>,
+    round: Res<'w, RoundState>,
+}
+
+impl Prophecy<'_> {
+    fn notes(&self, lot: Lot, pacts: &PactBalance) -> Vec<String> {
+        let day = seer_day(pacts.seer_position, &self.round);
+        promises_at(&self.marks, lot)
+            .into_iter()
+            .map(|promise| promise_note(promise, day, self.round.round, pacts))
+            .collect()
     }
 }
 
@@ -274,11 +314,15 @@ fn spawn_sheet_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
 fn show_sheet_panel(
     mut commands: Commands,
     source: SheetSource,
+    prophecy: Prophecy,
     plates: Query<Entity, With<SheetPlate>>,
     mut panels: Query<&mut Node, With<SheetPanel>>,
     mut lines: Query<(&SheetLine, &mut Text, &mut TextColor, &mut Node), Without<SheetPanel>>,
 ) {
-    let content = source.shown().map(|sheet| (sheet.lines(), sheet.layers()));
+    let content = source.lot().and_then(|lot| {
+        let sheet = source.shown().map(|sheet| (sheet.lines(), sheet.layers()));
+        with_promises(sheet, prophecy.notes(lot, &source.balance.pacts))
+    });
     for mut panel in &mut panels {
         set_display(&mut panel, content.is_some());
     }
@@ -417,6 +461,34 @@ fn run_growth_demo(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_promises_follow_the_title_and_open_the_sheet_of_an_empty_lot() {
+        let note = "Vidente".to_string();
+        assert_eq!(with_promises(None, Vec::new()), None);
+        assert_eq!(
+            with_promises(None, vec![note.clone()]),
+            Some((
+                vec!["Marca da Vidente".to_string(), note.clone()],
+                vec![SheetLayer::Title, SheetLayer::Sum]
+            ))
+        );
+        let sheet = (
+            vec!["Arquearia".to_string(), "dano".to_string()],
+            vec![SheetLayer::Title, SheetLayer::Multiplier],
+        );
+        assert_eq!(
+            with_promises(Some(sheet), vec![note.clone()]),
+            Some((
+                vec!["Arquearia".to_string(), note, "dano".to_string()],
+                vec![
+                    SheetLayer::Title,
+                    SheetLayer::Sum,
+                    SheetLayer::Multiplier
+                ]
+            ))
+        );
+    }
 
     #[test]
     fn the_multipliers_are_inked_apart_from_the_summed_bonuses() {

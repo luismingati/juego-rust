@@ -148,6 +148,7 @@ impl Plugin for RoundsViewPlugin {
             permanent_traits_view::PermanentTraitsViewPlugin,
             audience::view::AudienceViewPlugin,
             audience::pact_list::PactListPlugin,
+            audience::marks::SeerMarksViewPlugin,
             audience::demo::AudienceDemoPlugin,
         ));
     }

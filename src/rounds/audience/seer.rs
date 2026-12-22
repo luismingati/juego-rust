@@ -107,6 +107,7 @@ pub fn fulfill_marks(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::demolition::Demolish;
     use crate::board::influence::UpgradeKind;
     use crate::board::levels::MoveConstruction;
     use crate::board::squads::fielded_squads;
@@ -213,6 +214,21 @@ mod tests {
         let mut topped = marked(Promise::Level, Some(house));
         plan_day(&mut topped, 10);
         assert_eq!(built(&topped), Some(house));
+    }
+
+    #[test]
+    fn demolishing_the_lot_keeps_the_mark_for_the_next_building() {
+        let archery = Construction::new(ConstructionKind::Archery);
+        let mut sim = marked(Promise::Level, Some(archery));
+        sim.world_mut().write_message(Demolish { lot: LOT });
+        sim.step();
+        sim.step();
+        assert_eq!(built(&sim), None);
+        assert!(!sim.resource::<SeerMarks>().is_empty());
+        let tower = Construction::new(ConstructionKind::Tower);
+        sim.world_mut().resource_mut::<Board>().place(LOT, tower);
+        plan_day(&mut sim, 10);
+        assert_eq!(built(&sim).map(|tower| tower.level), Some(2));
     }
 
     #[test]
