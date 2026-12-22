@@ -1,7 +1,7 @@
 # Obras de segundo grau
 
 Type: grilling
-Status: open
+Status: claimed
 Blocked by: —
 
 ## Question
