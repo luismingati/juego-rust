@@ -33,12 +33,13 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - [Leis de elite e Baú da elite](issues/08-leis-e-bau-da-elite.md): viram **Embargo** (seis proibições anunciadas antes) e **Arca** (+1 nível em 1, 3 ou 5 construções), nas elites e nos Chefes do Reinado.
 - [Presságios](issues/09-pressagios.md): oito, com direito a recusar; cinco já liberados e três por marcos do Perfil; a Febre do ouro passa a medir um quinto do ouro da Onda.
 - [Maestria e Provações no Conselho](issues/10-maestria-e-provacoes.md): seis Provações, uma por run, que não fixam nada e só dão uma marca com o maior Brasão; a Maestria fica como estava.
+- [Protótipo das Plantas](issues/11-prototipo-das-plantas.md): as Plantas ficam, com 40% em Fileira e Praça, Guarnição de centro diferente e contorno só ao formar e ao tocar.
 
 ## Not yet specified
 
 - **Fusões com o conteúdo novo:** se as cartas novas, as Plantas ou os Selos viram Ingredientes, e quais Lendárias sairiam daí.
 - **Teto de 80 tropas vivas:** Gêmea, Celeiro, Vira-casaca, Pasto, Primogênitos, Segunda vida e a Vidente disputam o mesmo limite. Falta ver se ele aguenta ou se precisa mudar.
-- **Informação no Tabuleiro:** Selo, Terreno, marca da Vidente, marca dos Alicerces, Planta, Área de influência e fita da Lendária no mesmo Lote, e o que vai para a Ficha.
+- **Informação no Tabuleiro:** Selo, Terreno, marca da Vidente, marca dos Alicerces, marca da Planta (contorno só ao formar e ao tocar), Área de influência e fita da Lendária no mesmo Lote, e o que vai para a Ficha.
 
 ## Out of scope
 
