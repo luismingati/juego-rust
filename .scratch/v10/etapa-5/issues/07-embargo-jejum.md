@@ -28,7 +28,7 @@
 - [x] A Casa da Fé continua recuperando o castelo no Espólio
 - [x] Cenários no `Sim`: um por fonte de cura, sem recuperar vida nem ganhar Escudo no dia e curando no seguinte; Exaustão e Profeta sob Jejum
 - [x] Testes puros das fontes de cura, uma a uma, e do estado sem nenhuma
-- [ ] GDD: a linha do Jejum vai para a tabela definitiva de Embargos, com a lista de fontes de cura _(vai no commit de documentos da etapa)_
+- [x] GDD: a linha do Jejum vai para a tabela definitiva de Embargos, com a lista de fontes de cura
 
 ## Notas
 

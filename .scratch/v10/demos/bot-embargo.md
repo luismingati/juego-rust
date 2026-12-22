@@ -1,0 +1,1 @@
+(não é demo: texto do bot) o relatório do bot traz a tabela "Embargos", com as Batalhas de elite e de Chefe do Reinado lutadas sob cada um e a taxa de vitória delas, e a linha das Arcas, com quantas abriram e a média de níveis dados; o bot não se prepara para o Embargo e aceita todos os níveis da Arca.

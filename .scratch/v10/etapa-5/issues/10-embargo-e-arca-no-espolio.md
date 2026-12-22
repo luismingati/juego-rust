@@ -18,4 +18,4 @@
 - [x] O texto do prêmio lê a mesma regra que entrega a Arca, para a carta nunca prometer o que não vem
 - [x] A carta com o Embargo de texto mais longo e 3 Traços permanentes cabe na tela, conferida por captura
 - [x] Testes do conteúdo da carta para elite, Chefe do Reinado, primeiro Chefe e revanche
-- [ ] GDD: a linha do dia de inimigo fixo vai para a seção definitiva da tela do Espólio _(vai no commit de documentos da etapa)_
+- [x] GDD: a linha do dia de inimigo fixo vai para a seção definitiva da tela do Espólio

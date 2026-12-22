@@ -22,4 +22,4 @@
 - [x] Um Esquadrão calado não tem tropa para a Moenda sacrificar, e a Torre calada continua guardando o que já acumulou
 - [x] No dia 6 com a escolha de Decreto, e num dia com Audiência, a ordem é Audiência, Traço permanente, Decreto, Arca, Aprimoramento, Especialização, Doutrina, e só até a Arca as outras ordens travam
 - [x] Cenários no `Sim` para o atraso com Embargo anunciado, a Demolição depois da Arca e a Milícia protegida pela recusa
-- [ ] GDD: a tabela "Calendário da run" vai para a seção definitiva nas linhas de Embargo e Arca _(vai no commit de documentos da etapa)_
+- [x] GDD: a tabela "Calendário da run" vai para a seção definitiva nas linhas de Embargo e Arca
