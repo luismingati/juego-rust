@@ -182,7 +182,6 @@ mod tests {
     };
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
-    use crate::economy::Treasury;
     use crate::meta::loadout::RunLoadout;
     use crate::meta::trials::Trial;
     use crate::rounds::bosses::Boss;
