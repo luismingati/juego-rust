@@ -171,19 +171,23 @@ pub fn spawn_trait_rows(
     style: TraitRowStyle,
 ) {
     for wave_trait in traits.drawn() {
-        let rule = RuleRow {
-            icon_path: wave_trait.icon_path(),
-            title: trait_label(wave_trait),
-            rule: wave_trait.rule(balance),
-        };
-        spawn_rule_row(parent, asset_server, rule, style);
+        spawn_rule_row(parent, asset_server, trait_row(wave_trait, balance), style);
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuleRow {
     pub icon_path: &'static str,
     pub title: String,
     pub rule: String,
+}
+
+pub fn trait_row(wave_trait: WaveTrait, balance: &TraitBalance) -> RuleRow {
+    RuleRow {
+        icon_path: wave_trait.icon_path(),
+        title: trait_label(wave_trait),
+        rule: wave_trait.rule(balance),
+    }
 }
 
 pub fn embargo_row(notice: EmbargoNotice, round: u32) -> RuleRow {
