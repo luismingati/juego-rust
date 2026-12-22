@@ -565,6 +565,28 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Amarela | Pensão, Clareira, Celeiro |
 | Roxa | Moenda, Mesma lâmina, Segundo amanhecer, Vendaval |
 
+**Decretos de Facção**
+
+| Decreto | Facção | Raridade e preço | Efeito | Arquétipo |
+|---|---|---|---|---|
+| Vira-casaca | Vermelha | Rara, 60 | A cada 10 abates de um Esquadrão, o último inimigo volta lutando do seu lado até o fim da Batalha | Abate |
+| Milícia | Vermelha | Incomum, 35 | Tropas de construções de nível 1 têm vida e dano em dobro | — |
+| Décimo golpe | Vermelha | Incomum, 35 | O décimo ataque de cada Esquadrão causa 5× de dano | — |
+| Pensão | Amarela | Comum, 35 | A cada 5 tropas mortas na Batalha, +1 de ouro no Espólio | Morte |
+| Clareira | Amarela | Incomum, 35 | +8% de vida e dano para cada Lote vazio na Cruz da construção | — |
+| Mesma lâmina | Roxa | Rara, 60 | Todas as tropas que atacam usam o dano do Esquadrão mais forte | — |
+
+- **Cópias** se somam: Milícia ×3, Décimo golpe 10×, o dobro do ouro da Pensão e +16% da Clareira com duas. A Vira-casaca converte a cada 10 abates divididos pelas cópias, arredondando para cima. A Mesma lâmina não acumula: ativa, não é mais oferecida e não aparece na Cópia régia, e nunca vem com o Selo Gêmea.
+- **Vira-casaca**: o convertido volta com metade da vida máxima e o mesmo dano, com a Força extra da Onda, mas sem Traços nem Papel. Luta como tropa comum até morrer ou a Batalha acabar.
+  - A conversão vem depois do abate, que vale normal, com ouro e reações. O Chefe não é convertido; os Reforços podem ser.
+  - O convertido é do Esquadrão que o converteu: os abates dele contam para esse Esquadrão, inclusive para a próxima conversão. A contagem zera a cada Batalha.
+  - Conta como tropa no teto de tropas vivas, no Pacto de sangue, na Morte explosiva e na Pensão. Com o teto cheio, a conversão se perde. Não recebe Melhorias, não volta pelo Cemitério nem pela Legião e não entra na Mesma lâmina.
+- **Milícia**: vale enquanto a construção está no nível 1; ao subir, perde o bônus. Só é oferecida com uma construção de tropa no nível 1.
+- **Décimo golpe**: a contagem é do Esquadrão inteiro e zera a cada Batalha. Cada golpe ou disparo conta um ataque, mesmo com vários alvos, e a rajada da Chuva eterna conta um só. Monges e Torres ficam de fora. Vale para a Façanha de maior golpe.
+- **Pensão**: a tropa que volta e morre de novo conta outra vez; a que morre de Exaustão, não. O ouro entra no Espólio numa linha própria e a Onda Miserável não o corta.
+- **Clareira**: só conta Lote do Tabuleiro sem nada; a borda não conta. Vale para as tropas e para o dano da Torre, na camada dos bônus somados. A Grande obra não a amplia.
+- **Mesma lâmina**: o dano copiado é o da construção, com nível, bônus somados e multiplicadores. Os fatores de cada tropa, como Fúria, Pacto de sangue e Santuário, entram depois. Vale enquanto houver uma tropa viva do Esquadrão mais forte; quando ele cai, vale o próximo. Não tem teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
+
 ### Demolição
 
 - No Planejamento, o painel do Lote ganha "Demolir", ao lado de "Mover" e "Subir nível". Vale para qualquer Lote ocupado: construção, Melhoria, construção inicial e Lendária, menos a construção com o Selo Fincada, em que o botão aparece apagado com o motivo.
