@@ -119,6 +119,7 @@ Rodada = Planejamento → Batalha → Espólio
 
 - A escolha usa a tela da Cópia régia, com uma opção por tipo de Planta formado e o bônus de antes e de depois. Nada é pago antes da escolha.
 - O nível é do tipo de Planta e não se perde quando o desenho se desfaz. Não tem teto. A carta não aparece sem Planta formada; guardada na Reserva sem nenhuma, fica apagada com o motivo.
+- **Bot de balanceamento**: não procura Plantas nem Terrenos, só ganha se acontecer, e usa o Traçado régio na Planta formada com mais Lotes. O relatório conta, até o primeiro Chefe cair, quantas runs formaram cada Planta e a vitória delas, e a vitória por quantidade de expansões.
 - **Selos**: a Melhoria Gêmea no Pátio conta quatro vezes, porque as duas contagens se multiplicam, e seis com o Pátio no nível 1. A Arena Gêmea no Pátio soma cada abate uma vez só. O Traçado régio Gêmeo sobe 2 níveis da Planta escolhida.
 
 ### Terrenos
