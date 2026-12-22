@@ -211,19 +211,19 @@ pub struct DoctrineTally {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PactTally {
-    pub pact: Pact,
+pub struct SealTally {
+    pub seal: Seal,
     pub offered: u32,
-    pub struck: u32,
+    pub played: u32,
     pub runs: u32,
     pub victories: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SealTally {
-    pub seal: Seal,
+pub struct PactTally {
+    pub pact: Pact,
     pub offered: u32,
-    pub played: u32,
+    pub struck: u32,
     pub runs: u32,
     pub victories: u32,
 }
@@ -857,24 +857,6 @@ fn render_doctrines(text: &mut String, report: &PolicyReport) {
     }
 }
 
-fn render_pacts(text: &mut String, report: &PolicyReport) {
-    let _ = writeln!(
-        text,
-        "\nPactos (aceito/oferecido, taxa de escolha, runs que aceitaram, vitórias dessas runs):"
-    );
-    for tally in &report.pacts {
-        let _ = writeln!(
-            text,
-            "  {:<32} {:>12} {:>5.1}% {:>5} {:>5.1}%",
-            tally.pact.full_name(),
-            format!("{}/{}", tally.struck, tally.offered),
-            ratio(tally.struck, tally.offered) * 100.0,
-            tally.runs,
-            ratio(tally.victories, tally.runs) * 100.0
-        );
-    }
-}
-
 fn render_seals(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(
         text,
@@ -887,6 +869,24 @@ fn render_seals(text: &mut String, report: &PolicyReport) {
             tally.seal.name(),
             format!("{}/{}", tally.played, tally.offered),
             ratio(tally.played, tally.offered) * 100.0,
+            tally.runs,
+            ratio(tally.victories, tally.runs) * 100.0
+        );
+    }
+}
+
+fn render_pacts(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nPactos (aceito/oferecido, taxa de escolha, runs que aceitaram, vitórias dessas runs):"
+    );
+    for tally in &report.pacts {
+        let _ = writeln!(
+            text,
+            "  {:<32} {:>12} {:>5.1}% {:>5} {:>5.1}%",
+            tally.pact.full_name(),
+            format!("{}/{}", tally.struck, tally.offered),
+            ratio(tally.struck, tally.offered) * 100.0,
             tally.runs,
             ratio(tally.victories, tally.runs) * 100.0
         );
