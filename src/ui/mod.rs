@@ -17,6 +17,8 @@ pub mod pointer;
 pub mod powers_view;
 pub mod round_view;
 pub mod speed_view;
+mod spoils_demo;
+pub mod spoils_drawer;
 pub mod spoils_view;
 pub mod wave_preview;
 

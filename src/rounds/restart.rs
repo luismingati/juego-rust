@@ -18,6 +18,7 @@ use crate::meta::victory_news::VictoryNews;
 use crate::rounds::battle_report::BattleReport;
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::enemy_choice::EnemyChoice;
+use crate::rounds::run_effects::RunEffects;
 use crate::rounds::run_stats::{RunDamage, RunStats};
 use crate::rounds::trait_choice::TraitChoice;
 use crate::rounds::traits::PermanentTraits;
@@ -97,6 +98,7 @@ fn reset_run_resources(world: &mut World) {
     reset::<Reserve>(world);
     reset::<RoundGold>(world);
     reset::<EnemyChoice>(world);
+    reset::<RunEffects>(world);
     reset::<PermanentTraits>(world);
     reset::<TraitChoice>(world);
     reset::<BattleReport>(world);

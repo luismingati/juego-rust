@@ -38,6 +38,7 @@ use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
 use crate::rounds::reign::KeepReigning;
+use crate::rounds::run_effects::RunEffects;
 use crate::rounds::speed::{BattleSpeed, CycleBattleSpeed};
 use crate::rounds::trait_choice::{ChooseTrait, TRAIT_OPTIONS};
 use crate::rounds::waves::{WaveKind, wave_preview};
@@ -149,7 +150,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
         gold: world.resource::<Treasury>().gold,
         hand: hand.slots.clone(),
         reserve: world.resource::<Reserve>().spaces().to_vec(),
-        reroll_price: hand.reroll_price(balance, loadout),
+        reroll_price: hand.reroll_price(balance, loadout, world.resource::<RunEffects>()),
         board: board.clone(),
         decrees: decrees.clone(),
         powers: world.resource::<PlayerCards>().collection.clone(),

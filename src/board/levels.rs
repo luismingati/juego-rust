@@ -348,10 +348,11 @@ fn move_constructions(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::refinements::{ChooseRefinement, pending_refinement};
-    use crate::board::{STARTING_SIZE, raised};
+    use crate::board::STARTING_SIZE;
+    use crate::board::refinements::{ChooseRefinement, level_up, pending_refinement};
     use crate::cards::CardId;
     use crate::cards::hand::{Hand, PlayCard};
+    use crate::core::rng::GameRng;
     use crate::core::sim::Sim;
 
     fn balance() -> ConstructionBalance {
@@ -364,19 +365,25 @@ mod tests {
         assert!(can_level_up(Some(archery), ConstructionKind::Archery));
         assert!(!can_level_up(Some(archery), ConstructionKind::Barracks));
         assert!(!can_level_up(None, ConstructionKind::Archery));
-        let top = raised(Some(raised(Some(archery), archery.kind)), archery.kind);
+        let raised = |current| level_up(Some(current), archery.kind, &mut GameRng::seeded(1));
+        let top = raised(raised(archery));
         assert_eq!(top.level, MAX_CARD_LEVEL);
         assert!(!can_level_up(Some(top), ConstructionKind::Archery));
-        assert_eq!(raised(Some(top), archery.kind).level, MAX_CARD_LEVEL);
+        assert_eq!(raised(top).level, MAX_CARD_LEVEL);
         let paid = Construction::at_level(archery.kind, 7);
         assert!(!can_level_up(Some(paid), archery.kind));
-        assert_eq!(raised(Some(paid), archery.kind), paid);
+        assert_eq!(raised(paid), paid);
     }
 
     #[test]
     fn raising_keeps_the_chosen_specialization() {
         let tower = Construction::specialized(ConstructionKind::Tower, Specialization::RapidFire);
-        assert_eq!(raised(Some(tower), ConstructionKind::Tower), tower);
+        let raised = level_up(
+            Some(tower),
+            ConstructionKind::Tower,
+            &mut GameRng::seeded(1),
+        );
+        assert_eq!(raised, tower);
     }
 
     #[test]
