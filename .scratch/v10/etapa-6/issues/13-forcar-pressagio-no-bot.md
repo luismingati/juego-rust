@@ -10,15 +10,21 @@
 
 **Área de código:** bot e o comando do bot
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] O argumento de forçar aceita os oito Presságios pelo nome; um nome desconhecido dá erro com a lista dos aceitos
-- [ ] Forçar ignora a liberação do Perfil e o sorteio, e vale para qualquer política
-- [ ] O relatório mostra vitória e rodada final com e sem o Presságio, nas mesmas seeds, e a diferença em pontos
-- [ ] Sem o argumento, o relatório da gulosa e o da poupadora ficam iguais aos de antes
-- [ ] Testes: forçar cada um dos oito joga uma run até o fim com ele ativo, e a mesma seed dá a mesma run
+- [x] O argumento de forçar aceita os oito Presságios pelo nome; um nome desconhecido dá erro com a lista dos aceitos
+- [x] Forçar ignora a liberação do Perfil e o sorteio, e vale para qualquer política
+- [x] O relatório mostra vitória e rodada final com e sem o Presságio, nas mesmas seeds, e a diferença em pontos
+- [x] Sem o argumento, o relatório da gulosa e o da poupadora ficam iguais aos de antes
+- [x] Testes: forçar cada um dos oito joga uma run até o fim com ele ativo, e a mesma seed dá a mesma run
 - [ ] `CLAUDE.md` e GDD descrevem o argumento
 
 ## Notas para quem implementa
 
 - Se um Presságio ainda não tem efeito no jogo, o comando avisa em vez de medir uma run comum.
+
+## Notas
+
+- Como os oito têm efeito, o aviso de Presságio sem efeito não foi preciso.
+- Dá para forçar uma Provação e um Presságio juntos, repetindo `--force`.
+- GDD, glossário e `CLAUDE.md` fecham juntos no fim da etapa.
