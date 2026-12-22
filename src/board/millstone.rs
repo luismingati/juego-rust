@@ -344,6 +344,21 @@ mod tests {
     }
 
     #[test]
+    fn a_battle_inside_the_courtyard_takes_the_same_troops_and_doubles_the_bonus() {
+        let fought = [ConstructionKind::Barracks, ConstructionKind::Lancery].map(|fourth| {
+            let mut board = yard(true);
+            board.place(Lot::new(2, 1), Construction::new(fourth));
+            let mut sim = planning(board, &[]);
+            cry(&mut sim);
+            sim.step();
+            (ground(&sim, MILL), tower_bonus(&mut sim))
+        });
+        assert_eq!(fought.map(|(growth, _)| growth), [3, 3]);
+        assert!((fought[0].1 - 0.06).abs() < 1e-6);
+        assert!((fought[1].1 - 0.12).abs() < 1e-6);
+    }
+
+    #[test]
     fn the_great_work_enlarges_the_growth_only_for_towers() {
         let mut board = yard(true);
         board.feed_upgrade(MILL, 10);

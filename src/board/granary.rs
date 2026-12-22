@@ -186,6 +186,30 @@ mod tests {
     }
 
     #[test]
+    fn a_wave_held_inside_the_courtyard_is_stored_once() {
+        let middle = Lot::new(1, 1);
+        let above = Lot::new(1, 2);
+        let fought = [ConstructionKind::Barracks, ConstructionKind::Tower].map(|fourth| {
+            let mut board = Board::new(UVec2::new(3, 3));
+            board.place_upgrade(middle, UpgradeKind::Granary);
+            board.feed_upgrade(middle, 2);
+            board.place(above, Construction::new(ConstructionKind::Barracks));
+            board.place(Lot::new(0, 1), Construction::new(ConstructionKind::Archery));
+            board.place(Lot::new(1, 0), Construction::new(ConstructionKind::Lancery));
+            board.place(Lot::new(2, 1), Construction::new(fourth));
+            let mut sim = Sim::new_run();
+            sim.step();
+            *sim.world_mut().resource_mut::<Board>() = board;
+            sim.step();
+            let before = size(sim.resource::<Board>(), above);
+            end_battle(&mut sim);
+            let grown = size(sim.resource::<Board>(), above) - before;
+            (stored_waves(&sim, middle), grown)
+        });
+        assert_eq!(fought, [(3, 1), (3, 2)]);
+    }
+
+    #[test]
     fn three_held_waves_give_a_troop_a_leak_gives_none_and_moving_keeps_them() {
         let mut sim = Sim::new_run();
         sim.step();
