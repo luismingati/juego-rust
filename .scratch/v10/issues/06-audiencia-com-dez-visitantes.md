@@ -1,7 +1,7 @@
 # Audiência com dez visitantes
 
 Type: grilling
-Status: open
+Status: claimed
 Blocked by: 01, 02, 03
 
 ## Question
