@@ -460,7 +460,7 @@ mod tests {
                 0,
                 &Balance::default(),
             )[0]
-            .1
+            .squad
             .size
         };
         let doubled = size(&board);
