@@ -6,18 +6,19 @@ use crate::board::refinements::level_up_by;
 use crate::board::ruins::lot_entry_extra;
 use crate::board::{Board, Lot};
 use crate::buildings::works::Works;
-use crate::buildings::{Building, BuildingKind};
+use crate::buildings::{Building, BuildingKind, healed_castle};
 use crate::cards::decrees::Decrees;
-use crate::cards::effects::{PlayerCards, heal_fraction};
+use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
     Fusion, FusionRecord, fusion_progress, legendary_offer, legendary_on_board,
 };
 use crate::cards::gates::CardOrders;
 use crate::cards::pyre::burns;
 use crate::cards::reserve::Reserve;
+use crate::cards::run_rules::{Checkout, run_rules};
 use crate::cards::seals::{Card, Landing, effect_copies, passed_seal};
 use crate::cards::{
-    CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, card_price, deal_hand, landing,
+    CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, deal_hand, landing,
     reroll_price, validate_play,
 };
 use crate::core::balance::Balance;
@@ -178,6 +179,7 @@ impl Dealer<'_, '_> {
             collection,
             decrees: &self.decrees,
             castle_wounded: wounded,
+            rules: run_rules(&self.loadout, &self.balance),
             dawn: *self.dawn,
         };
         let deal = Deal {
@@ -239,8 +241,9 @@ pub(crate) struct Kingdoms<'w, 's> {
     board: ResMut<'w, Board>,
     cards: ResMut<'w, PlayerCards>,
     decrees: Res<'w, Decrees>,
+    checkout: Checkout<'w>,
+    loadout: Res<'w, RunLoadout>,
     dawn: Res<'w, SecondDawn>,
-    treasury: ResMut<'w, Treasury>,
     rng: ResMut<'w, GameRng>,
     demolisher: Demolisher<'w>,
     buildings: Query<'w, 's, (&'static Building, &'static mut Health)>,
@@ -261,15 +264,21 @@ impl Kingdoms<'_, '_> {
             collection: &self.cards.collection,
             decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
+            rules: self.checkout.rules(&self.decrees),
             dawn: *self.dawn,
         };
-        validate_play(card, lot, self.treasury.gold, &kingdom, &balance.cards)
+        validate_play(
+            card,
+            lot,
+            self.checkout.treasury.gold,
+            &kingdom,
+            &balance.cards,
+        )
     }
 
     fn apply(&mut self, card: Card, lot: Option<Lot>, balance: &Balance) {
         let landing = landing(card.id, lot, &self.board, &self.cards.collection);
-        let price = card_price(card, landing, &balance.cards);
-        self.treasury.gold -= price;
+        let price = self.checkout.buy(card, landing, lot, &self.decrees);
         let seal = passed_seal(card.seal, landing);
         let copies = effect_copies(seal);
         match (card.id.def().kind, lot) {
@@ -307,21 +316,28 @@ impl Kingdoms<'_, '_> {
     }
 
     fn burn(&mut self, lot: Lot) {
-        self.demolisher
-            .demolish(&mut self.board, &mut self.treasury, lot, Refund::Whole);
+        self.demolisher.demolish(
+            &mut self.board,
+            &mut self.checkout.treasury,
+            lot,
+            Refund::Whole,
+        );
     }
 
     pub(crate) fn burn_pair(&mut self, card: Card, lots: [Lot; 2], balance: &Balance) -> bool {
-        let price = card_price(card, Landing::Fresh, &balance.cards);
+        let rules = self.checkout.rules(&self.decrees);
+        let price = rules.price(card, Landing::Fresh, &balance.cards);
         let allowed = lots[0] != lots[1]
+            && rules.refusal().is_none()
             && burns(card, &self.board) == lots.len()
             && lots
                 .iter()
                 .all(|lot| validate_demolition(&self.board, *lot).is_ok());
-        if !allowed || self.treasury.gold < price {
+        if !allowed || self.checkout.treasury.gold < price {
             return false;
         }
-        self.treasury.gold -= price;
+        self.checkout
+            .buy(card, Landing::Fresh, Some(lots[0]), &self.decrees);
         for lot in lots {
             self.burn(lot);
         }
@@ -331,7 +347,7 @@ impl Kingdoms<'_, '_> {
     fn grant_boon(&mut self, card: CardId, copies: u32) {
         let amount = card.def().values.amount * copies as f32;
         match card {
-            CardId::GoldChest => self.treasury.earn(amount as u32),
+            CardId::GoldChest => self.checkout.treasury.earn(amount as u32),
             CardId::CastleRepair => self.repair_castle(amount),
             _ => {}
         }
@@ -340,7 +356,7 @@ impl Kingdoms<'_, '_> {
     fn repair_castle(&mut self, amount: f32) {
         for (building, mut health) in &mut self.buildings {
             if building.kind == BuildingKind::Castle {
-                *health = heal_fraction(*health, amount);
+                *health = healed_castle(*health, health.max * amount, &self.loadout);
             }
         }
     }
@@ -351,7 +367,6 @@ fn play_cards(
     mut requests: CardOrders<PlayCard>,
     mut hand: ResMut<Hand>,
     mut kingdoms: Kingdoms,
-    mut played: MessageWriter<CardPlayed>,
 ) {
     for &PlayCard { slot_in_hand, lot } in requests.read() {
         let Some(card) = hand.card(slot_in_hand) else {
@@ -361,7 +376,6 @@ fn play_cards(
             continue;
         }
         hand.slots[slot_in_hand] = None;
-        played.write(CardPlayed { card, lot });
     }
 }
 
@@ -372,6 +386,7 @@ mod tests {
     use crate::board::{Construction, ConstructionKind, MAX_SIZE, squads::SquadMember};
     use crate::buildings::works::Work;
     use crate::cards::Rarity;
+    use crate::cards::card_price;
     use crate::cards::decrees::Decree;
     use crate::cards::seals::Landing;
     use crate::core::sim::Sim;

@@ -8,7 +8,7 @@ use crate::board::doctrines::{ChooseDoctrine, pending_doctrine};
 use crate::board::levels::{ChooseSpecialization, pending_specialization, specialization_options};
 use crate::board::plans::formed_kinds;
 use crate::board::raising::{RaiseConstruction, raise_terms};
-use crate::board::refinements::{ChooseRefinement, pending_refinement};
+use crate::board::refinements::{ChooseRefinement, closed_refinement, pending_refinement};
 use crate::board::{Board, expansions};
 use crate::bot::forced::Forced;
 use crate::bot::policy::{Move, Policy, answer_omen, choose_doctrine, choose_pact, next_move};
@@ -18,9 +18,9 @@ use crate::bot::report::{
     RoundRecord, RunEnding, RunRecord,
 };
 use crate::bot::view::PlanningView;
-use crate::buildings::works::{BuyWork, Works};
+use crate::buildings::works::{BuyWork, Work, Works};
 use crate::buildings::{Building, BuildingKind};
-use crate::cards::decree_choice::{ChooseDecree, DECREE_OPTIONS};
+use crate::cards::decree_choice::{ChooseDecree, DecreeChoice};
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::faction::FactionCards;
@@ -31,6 +31,7 @@ use crate::cards::reserve::{
 };
 use crate::cards::royal_copy::CopyDecree;
 use crate::cards::royal_design::RaisePlan;
+use crate::cards::run_rules::{CardTally, day_rules};
 use crate::cards::seals::Card;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
@@ -179,6 +180,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
             .map(wave_preview),
         interest_goal: balance.rounds.interest_step.saturating_mul(cap),
         works: world.resource::<Works>().clone(),
+        rules: day_rules(loadout, *world.resource::<CardTally>(), decrees, balance),
         embargo: world.resource::<Embargoes>().on(round),
         reigning: world.resource::<BossHistory>().won(),
         dawn: *world.resource::<SecondDawn>(),
@@ -326,6 +328,7 @@ impl BotRun {
                     self.purchase(Purchase::Level, RaiseConstruction { lot });
                 }
                 Move::Buy(work) => self.purchase(Purchase::Work(work), BuyWork(work)),
+                Move::Seal(order) => self.purchase(Purchase::Work(Work::SealHouse), order),
                 Move::Play { source, lot } => match source {
                     CardSource::Hand(slot_in_hand) => {
                         self.play(source, PlayCard { slot_in_hand, lot });
@@ -481,14 +484,20 @@ impl BotRun {
                 self.send(ChooseTrait { option });
             }
             PendingDecision::Decree => {
-                let option = self.rng.below(DECREE_OPTIONS);
+                let options = self.sim.world().resource::<DecreeChoice>().options.len();
+                let option = self.rng.below(options);
                 self.send(ChooseDecree { option });
             }
             PendingDecision::Ark => self.open_ark(),
             PendingDecision::Refinement => {
                 let pending = pending_refinement(self.sim.world().resource::<Board>());
                 if let Some((lot, _, offered)) = pending {
-                    let refinement = offered[self.rng.below(offered.len())];
+                    let rule = self.sim.world().resource::<RunLoadout>().rule();
+                    let open: Vec<_> = offered
+                        .into_iter()
+                        .filter(|refinement| closed_refinement(*refinement, rule).is_none())
+                        .collect();
+                    let refinement = open[self.rng.below(open.len())];
                     self.send(ChooseRefinement { lot, refinement });
                 }
             }
@@ -650,8 +659,6 @@ mod tests {
     use crate::board::levels::Specialization;
     use crate::board::plans::PlanKind;
     use crate::board::{Construction, ConstructionKind, Lot};
-    use crate::buildings::works::Work;
-    use crate::cards::decree_choice::DecreeChoice;
     use crate::cards::decrees::Decree;
     use crate::cards::seals::Landing;
     use crate::cards::{CardId, card_price};
@@ -819,6 +826,26 @@ mod tests {
     }
 
     #[test]
+    fn the_card_trials_never_leave_the_bot_stuck() {
+        for trial in [Trial::Inflation, Trial::SingleHand] {
+            for policy in [Policy::Random, Policy::Greedy, Policy::Saver] {
+                let mut run = BotRun::start(RunConfig {
+                    forced: Forced {
+                        trial: Some(trial),
+                        ..Forced::default()
+                    },
+                    ..config(policy, 5)
+                });
+                run.safety_round = 3;
+                while !run.finished() {
+                    run.advance();
+                }
+                assert_ne!(run.finish().ending, RunEnding::Stalled, "{trial:?}");
+            }
+        }
+    }
+
+    #[test]
     fn a_forced_pact_is_struck_even_by_who_always_refuses() {
         let forced = Forced {
             pact: Some(Pact::SwornTroops),
@@ -852,7 +879,7 @@ mod tests {
             ..config(Policy::Greedy, 3)
         };
         let record = played_out(BotRun::start_with(config, |balance| {
-            balance.pacts.shipment_price = 1_000_000;
+            balance.pacts.shipment_price = u32::MAX;
         }));
         assert_eq!(record.ending, RunEnding::Fallen);
         assert!(!record.struck(Pact::RareShipment));
@@ -1108,6 +1135,41 @@ mod tests {
         advance_to(&mut run, RunPhase::Planning);
         assert_eq!(run.round(), 2);
         assert_eq!(run.finish().victory, Some(1));
+    }
+
+    #[test]
+    fn a_rich_reign_buys_the_four_second_grade_works_without_stalling() {
+        for policy in Policy::ALL {
+            let mut run = BotRun::start(config(policy, 5));
+            advance_to(&mut run, RunPhase::Planning);
+            let world = run.sim.world_mut();
+            world.resource_mut::<BossHistory>().record_fall(1);
+            world.resource_mut::<Treasury>().gold = 60_000;
+            world.insert_resource(Works::owning(&[
+                (Work::Walls, 1),
+                (Work::Keep, 1),
+                (Work::SecondReserve, 1),
+                (Work::WiderCourt, 1),
+            ]));
+            world.insert_resource(Reserve::holding(&[
+                Some(CardId::CastleRepair),
+                Some(CardId::CastleRepair),
+            ]));
+            run.plan();
+            let chanceries = run.sim.resource::<Works>().count(Work::Chancery);
+            assert!(chanceries <= 1, "{policy:?}");
+            if policy != Policy::Random {
+                for work in [
+                    Work::Battlements,
+                    Work::Armory,
+                    Work::SealHouse,
+                    Work::Chancery,
+                ] {
+                    assert!(run.sim.resource::<Works>().has(work), "{policy:?} {work:?}");
+                }
+            }
+            assert!(run.record.purchases.len() > 1, "{policy:?}");
+        }
     }
 
     #[test]

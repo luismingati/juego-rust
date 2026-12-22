@@ -317,6 +317,7 @@ mod tests {
             decrees: &decrees,
             castle_wounded: false,
             dawn: default(),
+            rules: crate::cards::run_rules::RunRules::STANDARD,
         };
         let refusal = |card| playable_somewhere(card, &kingdom).err();
         assert_eq!(

@@ -3,12 +3,15 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::Board;
+use crate::board::plan_outline::FUSION_LABEL;
+use crate::board::scorched::{ScorchedEarth, scorch_the_strongest};
 use crate::buildings::works::{Work, Works};
-use crate::cards::Rarity;
 use crate::cards::decree_choice::DECREE_OPTIONS;
 use crate::cards::faction::{
     FactionCardBalance, FactionCards, ShownCard, chance_label, faction_chance, shown_set,
 };
+use crate::cards::fusions::{FusionHint, FusionSight};
+use crate::cards::{CardId, Rarity};
 use crate::core::balance::Balance;
 use crate::core::text::percent;
 use crate::economy::bounty::RoundGold;
@@ -17,13 +20,13 @@ use crate::rounds::battle_report::{BattleReport, report_lines};
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::embargo::{EmbargoNotice, Embargoes};
 use crate::rounds::enemy_choice::{
-    ChooseFaction, EnemyChoice, FactionOption, FactionReward, offer_factions, reward_times,
+    ChooseFaction, EnemyChoice, FactionOption, FactionReward, War, offer_factions, reward_times,
 };
 use crate::rounds::prizes::day_prize;
 use crate::rounds::traits::{PermanentTraits, TraitBalance, WaveTraits};
 use crate::rounds::waves::{PreviewEntry, WaveBalance, WaveKind, WavePreview, wave_preview};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, begin_spoils};
-use crate::ui::hand_view::rarity_glow;
+use crate::ui::hand_view::{card_glows, fusion_note, glows_shadow, rarity_glow};
 use crate::ui::kit::{
     CREAM, Icon, SHADE, Skin, Tint, Tone, bold_text, icon, kit_button, set_text, skin_image, text,
 };
@@ -50,6 +53,7 @@ impl Plugin for SpoilsViewPlugin {
                 show_spoils
                     .after(begin_spoils)
                     .after(offer_factions)
+                    .after(scorch_the_strongest)
                     .after(stage_offers),
             )
             .add_systems(OnExit(RunPhase::Spoils), hide_spoils)
@@ -152,6 +156,13 @@ pub fn no_traits_label(traits: &WaveTraits, permanent: &PermanentTraits) -> Opti
     }
 }
 
+pub fn war_label(war: War) -> String {
+    match war.extra_traits {
+        0 => "Guerra".to_string(),
+        traits => format!("Guerra: +{traits} Traço"),
+    }
+}
+
 struct Offer {
     index: Option<usize>,
     preview: WavePreview,
@@ -160,6 +171,7 @@ struct Offer {
     prize: Option<String>,
     prize_icon: Icon,
     set: Option<OfferedSet>,
+    war: Option<String>,
 }
 
 struct OfferedSet {
@@ -210,7 +222,12 @@ impl NextDay<'_> {
     }
 
     fn offered_set(&self, option: &FactionOption) -> Option<OfferedSet> {
-        let chance = faction_chance(option.faction, option.traits.len(), self.faction_odds)?;
+        let chance = faction_chance(
+            option.faction,
+            option.traits.len(),
+            option.war.is_some(),
+            self.faction_odds,
+        )?;
         Some(OfferedSet {
             chance,
             cards: shown_set(option.faction, self.faction_cards),
@@ -240,6 +257,7 @@ impl NextDay<'_> {
                 .or(fixed_reward_label(option.calendar.kind, self.reigning)),
             prize_icon: reward_icon(option.reward),
             set: self.offered_set(option),
+            war: option.war.map(war_label),
         }
     }
 }
@@ -269,11 +287,13 @@ struct SpoilsData<'w> {
     board: Res<'w, Board>,
     report: Res<'w, BattleReport>,
     works: Res<'w, Works>,
+    scorched: Res<'w, ScorchedEarth>,
     choice: Res<'w, EnemyChoice>,
     permanent: Res<'w, PermanentTraits>,
     faction_cards: Res<'w, FactionCards>,
     bosses: Res<'w, BossHistory>,
     embargoes: Res<'w, Embargoes>,
+    fusions: FusionSight<'w>,
 }
 
 fn show_spoils(
@@ -282,8 +302,13 @@ fn show_spoils(
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     data: SpoilsData,
 ) {
-    let leak = leak_line(data.round.last_leak);
-    let lines = report_lines(&data.board, &data.report, data.works.has(Work::Keep));
+    let losses: Vec<String> = leak_line(data.round.last_leak)
+        .into_iter()
+        .chain(data.scorched.0.map(|scorched| scorched.line()))
+        .collect();
+    let pays_interest = !data.loadout.rule().without_interest();
+    let fought = data.scorched.board_in_battle(&data.board);
+    let lines = report_lines(&fought, &data.report, data.works.has(Work::Keep));
     let next_round = data.round.round + 1;
     let waves = data
         .loadout
@@ -304,6 +329,7 @@ fn show_spoils(
     };
     let offers = offers(&data.choice, &day);
     let awaiting = data.choice.awaiting();
+    let hint = |card| data.fusions.card_hint(card, &data.board);
     commands
         .spawn((
             Name::new("SpoilsPanel"),
@@ -325,7 +351,7 @@ fn show_spoils(
             GlobalZIndex(5),
         ))
         .with_children(|screen| {
-            spawn_result_bar(screen, &asset_server, &data.gold, &lines, leak.as_deref());
+            spawn_result_bar(screen, &asset_server, &data.gold, &lines, &losses);
             screen.spawn(bold_text(enemy_title(next_round, awaiting), 28.0));
             screen
                 .spawn(Node {
@@ -342,13 +368,21 @@ fn show_spoils(
                             &data.balance,
                             hides_the_wave(&data.loadout),
                             offer,
+                            &hint,
                         );
                     }
                 });
             if !awaiting {
                 spawn_continue(screen, &asset_server);
             }
-            spawn_drawer(screen, &asset_server, &data.gold, &lines, leak.as_deref());
+            spawn_drawer(
+                screen,
+                &asset_server,
+                &data.gold,
+                pays_interest,
+                &lines,
+                &losses,
+            );
         });
 }
 
@@ -359,6 +393,7 @@ fn spawn_faction_card(
     balance: &Balance,
     hidden: bool,
     offer: &Offer,
+    hint: &impl Fn(CardId) -> Option<FusionHint>,
 ) {
     let height = if offer.index.is_some() {
         CARD_SIZE.y
@@ -398,6 +433,9 @@ fn spawn_faction_card(
             Pickable::IGNORE,
         ))
         .with_child(bold_text(faction_label(preview.faction), 22.0));
+        if let Some(label) = &offer.war {
+            spawn_war_banner(body, label);
+        }
         if hidden {
             body.spawn((text(HIDDEN_ENTRIES, 17.0, CREAM), Pickable::IGNORE));
         }
@@ -461,12 +499,33 @@ fn spawn_faction_card(
             });
         }
         if let Some(set) = &offer.set {
-            spawn_faction_set(body, set);
+            spawn_faction_set(body, set, hint);
         }
     });
 }
 
-fn spawn_faction_set(body: &mut ChildSpawnerCommands, set: &OfferedSet) {
+fn spawn_war_banner(body: &mut ChildSpawnerCommands, label: &str) {
+    body.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            padding: UiRect::vertical(Val::Px(3.0)),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        BackgroundColor(WAR_RED),
+        Pickable::IGNORE,
+    ))
+    .with_child((text(label, 17.0, CREAM), Pickable::IGNORE));
+}
+
+const WAR_RED: Color = Color::srgb(0.62, 0.13, 0.12);
+
+fn spawn_faction_set(
+    body: &mut ChildSpawnerCommands,
+    set: &OfferedSet,
+    hint: &impl Fn(CardId) -> Option<FusionHint>,
+) {
     let line = || Node {
         width: Val::Percent(100.0),
         ..default()
@@ -478,6 +537,7 @@ fn spawn_faction_set(body: &mut ChildSpawnerCommands, set: &OfferedSet) {
     ));
     for shown in &set.cards {
         let def = shown.id.def();
+        let hint = hint(shown.id);
         let alpha = if shown.offered { OFFERED_ALPHA } else { 1.0 };
         body.spawn((
             text(
@@ -486,13 +546,23 @@ fn spawn_faction_set(body: &mut ChildSpawnerCommands, set: &OfferedSet) {
                 rarity_ink(def.rarity).with_alpha(alpha),
             ),
             line(),
+            glows_shadow(card_glows(None, hint == Some(FusionHint::Glow), 1.0)),
             Pickable::IGNORE,
         ))
-        .with_child((
-            TextSpan::new(def.text),
-            TextFont::from_font_size(SET_SIZE),
-            TextColor(CREAM.with_alpha(alpha)),
-        ));
+        .with_children(|row| {
+            row.spawn((
+                TextSpan::new(def.text),
+                TextFont::from_font_size(SET_SIZE),
+                TextColor(CREAM.with_alpha(alpha)),
+            ));
+            if let Some(note) = fusion_note(hint) {
+                row.spawn((
+                    TextSpan::new(format!(" · {note}")),
+                    TextFont::from_font_size(SET_SIZE),
+                    TextColor(FUSION_LABEL),
+                ));
+            }
+        });
     }
 }
 
@@ -616,7 +686,6 @@ fn press_faction_card(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::CardId;
     use crate::core::rng::GameRng;
     use crate::rounds::bosses::Boss;
     use crate::rounds::calendar::calendar;
@@ -624,6 +693,12 @@ mod tests {
     use crate::rounds::enemy_choice::fixed_option;
     use crate::rounds::traits::WaveTrait;
     use crate::units::combat::Health;
+
+    #[test]
+    fn the_war_banner_says_whether_the_trait_came() {
+        assert_eq!(war_label(War { extra_traits: 1 }), "Guerra: +1 Traço");
+        assert_eq!(war_label(War { extra_traits: 0 }), "Guerra");
+    }
 
     #[test]
     fn enemy_title_names_the_next_day() {
@@ -745,6 +820,7 @@ mod tests {
             reward: FactionReward::Nothing,
             seed: 1,
             traits: WaveTraits::NONE,
+            war: None,
         };
         let choice = EnemyChoice {
             options: [Faction::Red, Faction::Black].map(option).to_vec(),

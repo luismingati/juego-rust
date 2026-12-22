@@ -101,6 +101,13 @@ impl Health {
         Self { current: max, max }
     }
 
+    pub fn raised(self, extra: f32) -> Self {
+        Self {
+            current: self.current + extra,
+            max: self.max + extra,
+        }
+    }
+
     pub fn fraction(&self) -> f32 {
         if self.max <= 0.0 {
             return 0.0;

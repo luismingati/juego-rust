@@ -1,9 +1,12 @@
 use crate::board::Board;
 use crate::board::raising::RaiseBalance;
-use crate::buildings::works::Works;
+use crate::buildings::seal_house::{SealReserved, seal_targets};
+use crate::buildings::works::{WorkDay, Works};
 use crate::cards::decrees::Decrees;
 use crate::cards::gates::gates_refusal;
-use crate::cards::seals::Card;
+use crate::cards::reserve::Reserve;
+use crate::cards::run_rules::RunRules;
+use crate::cards::seals::{Card, SealRoom};
 use crate::cards::{CardCollection, Kingdom};
 use crate::rounds::embargo::Embargo;
 use crate::rounds::second_dawn::SecondDawn;
@@ -25,6 +28,7 @@ pub struct PlanningView {
     pub wave: Option<WavePreview>,
     pub interest_goal: u32,
     pub works: Works,
+    pub rules: RunRules,
     pub embargo: Option<Embargo>,
     pub reigning: bool,
     pub dawn: SecondDawn,
@@ -37,7 +41,20 @@ impl PlanningView {
             collection: &self.powers,
             decrees: &self.decrees,
             castle_wounded: self.castle.is_wounded(),
+            rules: self.rules,
             dawn: self.dawn,
+        }
+    }
+
+    pub fn seal_targets(&self) -> Vec<SealReserved> {
+        seal_targets(&Reserve::holding(&self.reserve), SealRoom::of(&self.board))
+    }
+
+    pub fn work_day(&self) -> WorkDay {
+        WorkDay {
+            round: self.round,
+            reigning: self.reigning,
+            sealable: !self.seal_targets().is_empty(),
         }
     }
 

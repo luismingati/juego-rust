@@ -5,16 +5,16 @@ use crate::board::influence::{
 use crate::board::plans::{PlanKind, widest_plan};
 use crate::board::raising::{raise_refusal, validate_raise};
 use crate::board::refinements::{house_shape, houses_affecting};
-use crate::board::sheet::benefits_from;
+use crate::board::sheet::{benefits_from, gains_from};
 use crate::board::{Board, ConstructionKind, Lot};
 use crate::bot::view::PlanningView;
-use crate::buildings::works::{Work, WorkDay, validate_work};
+use crate::buildings::seal_house::SealReserved;
+use crate::buildings::works::{Work, validate_work};
 use crate::cards::decrees::Decree;
 use crate::cards::reserve::CardSource;
-use crate::cards::seals::{Card, Landing};
+use crate::cards::seals::{Card, Landing, Seal};
 use crate::cards::{
-    CardId, CardKind, Construct, Refusal, card_def, card_price, landing, validate_play,
-    validate_replacement,
+    CardId, CardKind, Construct, Refusal, card_def, landing, validate_play, validate_replacement,
 };
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
@@ -69,6 +69,7 @@ pub enum Move {
         lot: Lot,
     },
     Buy(Work),
+    Seal(SealReserved),
     Reroll,
     Battle,
 }
@@ -125,7 +126,10 @@ pub fn valid_moves(view: &PlanningView, balance: &Balance) -> Vec<Move> {
     let works = Work::ALL
         .into_iter()
         .filter(|work| can_buy(view, *work, view.gold, balance))
-        .map(Move::Buy);
+        .flat_map(|work| match work {
+            Work::SealHouse => view.seal_targets().into_iter().map(Move::Seal).collect(),
+            work => vec![Move::Buy(work)],
+        });
     let reroll = reroll_move(view, view.gold);
     plays.chain(raises).chain(works).chain(reroll).collect()
 }
@@ -135,11 +139,7 @@ fn can_raise(view: &PlanningView, lot: Lot, budget: u32) -> bool {
 }
 
 fn price_of(view: &PlanningView, work: Work, budget: u32, balance: &Balance) -> Option<u32> {
-    let day = WorkDay {
-        round: view.round,
-        reigning: view.reigning,
-    };
-    validate_work(work, &view.works, day, budget, &balance.works).ok()
+    validate_work(work, &view.works, view.work_day(), budget, &balance.works).ok()
 }
 
 fn can_buy(view: &PlanningView, work: Work, budget: u32, balance: &Balance) -> bool {
@@ -192,7 +192,8 @@ fn source_moves(
         Ok(()) => vec![Move::Play { source, lot: None }],
         Err(Refusal::PowerSlotsFull) => (0..view.powers.powers().len())
             .filter(|discard| {
-                validate_replacement(card, *discard, budget, &view.powers, cards).is_ok()
+                validate_replacement(card, *discard, budget, &view.powers, view.rules, cards)
+                    .is_ok()
             })
             .map(|discard| Move::ReplacePower { source, discard })
             .collect(),
@@ -250,7 +251,7 @@ fn move_price(view: &PlanningView, card: Card, step: Move, cards: &CardBalance) 
         _ => None,
     };
     let landing = landing(card.id, lot, &view.board, &view.powers);
-    card_price(card, landing, cards)
+    view.rules.price(card, landing, cards)
 }
 
 fn raise_move(view: &PlanningView, budget: u32) -> Option<Move> {
@@ -289,22 +290,42 @@ fn work_move(view: &PlanningView, budget: u32, balance: &Balance) -> Option<Move
         .into_iter()
         .filter(|work| *work != Work::Walls || walls_wanted)
         .find(|work| can_buy(view, *work, budget, balance))
-        .or_else(|| cheapest_second_grade(view, budget, balance))
         .map(Move::Buy)
+        .or_else(|| cheapest_second_grade(view, budget, balance))
 }
 
-fn cheapest_second_grade(view: &PlanningView, budget: u32, balance: &Balance) -> Option<Work> {
+fn cheapest_second_grade(view: &PlanningView, budget: u32, balance: &Balance) -> Option<Move> {
     Work::ALL
         .into_iter()
         .filter(|work| work.opened_by().is_some())
-        .filter_map(|work| Some((price_of(view, work, budget, balance)?, work)))
+        .filter_map(|work| {
+            let price = price_of(view, work, budget, balance)?;
+            let bought = match work {
+                Work::SealHouse => Move::Seal(dearest_twin(view, &balance.cards)?),
+                work => Move::Buy(work),
+            };
+            Some((price, bought))
+        })
         .min_by_key(|(price, _)| *price)
-        .map(|(_, work)| work)
+        .map(|(_, bought)| bought)
+}
+
+fn dearest_twin(view: &PlanningView, cards: &CardBalance) -> Option<SealReserved> {
+    let price = |target: &SealReserved| {
+        view.reserved(target.space)
+            .map(|held| view.rules.price(held.id, Landing::Fresh, cards))
+    };
+    view.seal_targets()
+        .into_iter()
+        .filter(|target| target.seal == Seal::Twin)
+        .rev()
+        .max_by_key(price)
 }
 
 fn reroll_move(view: &PlanningView, budget: u32) -> Option<Move> {
     let price = view.reroll_price?;
-    (!view.gates_closed() && budget >= price).then_some(Move::Reroll)
+    let playable = view.rules.refusal().is_none() && !view.gates_closed();
+    (playable && budget >= price).then_some(Move::Reroll)
 }
 
 fn trains_troops(card: CardId) -> bool {
@@ -318,7 +339,7 @@ fn stash_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Option<M
     let (space, held) = view
         .reserve
         .iter()
-        .map(|held| held.map(|card| card_price(card, Landing::Fresh, cards)))
+        .map(|held| held.map(|card| view.rules.price(card, Landing::Fresh, cards)))
         .enumerate()
         .min_by_key(|(_, held)| *held)?;
     let mut dearest: Option<(usize, u32)> = None;
@@ -326,7 +347,7 @@ fn stash_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Option<M
         let Some(price) = view
             .card(slot)
             .filter(|card| card.id != CardId::Pyre)
-            .map(|card| card_price(card, Landing::Fresh, cards))
+            .map(|card| view.rules.price(card, Landing::Fresh, cards))
         else {
             continue;
         };
@@ -395,7 +416,7 @@ fn upgrade_reach(upgrade: UpgradeKind, lot: Lot, board: &Board) -> usize {
 fn construction_reach(kind: ConstructionKind, lot: Lot, board: &Board) -> usize {
     let upgrades = placed_upgrades_affecting(board, lot)
         .into_iter()
-        .filter(|(_, placed)| benefits_from(kind, placed.kind))
+        .filter(|(_, placed)| gains_from(kind, *placed))
         .count();
     let houses = match kind.troop() {
         Some(_) => houses_affecting(board, lot).count(),
@@ -413,6 +434,7 @@ mod tests {
     use crate::board::{Board, Construction, ConstructionKind};
     use crate::buildings::works::Works;
     use crate::cards::decrees::Decrees;
+    use crate::cards::run_rules::RunRules;
     use crate::cards::seals::Seal;
     use crate::cards::{CardCollection, CardId, card_price};
     use crate::rounds::embargo::Embargo;
@@ -437,6 +459,7 @@ mod tests {
             wave: None,
             interest_goal: 50,
             works: Works::default(),
+            rules: RunRules::STANDARD,
             embargo: None,
             reigning: false,
             dawn: Default::default(),
@@ -1031,6 +1054,59 @@ mod tests {
         assert_eq!(decide(Policy::Greedy, &state), Move::Buy(Work::Chancery));
         state.reigning = false;
         assert_eq!(decide(Policy::Greedy, &state), Move::Reroll);
+    }
+
+    fn sealing(reserve: &[Card]) -> PlanningView {
+        let mut state = view(5_000, &[]);
+        state.reigning = true;
+        state.reserve = reserve.iter().copied().map(Some).collect();
+        state.works = Works::owning(&[
+            (Work::Keep, 50),
+            (Work::SecondReserve, 1),
+            (Work::WiderCourt, 1),
+        ]);
+        state.gold = 600;
+        state
+    }
+
+    #[test]
+    fn the_seal_house_twins_the_dearest_card_of_the_reserve() {
+        let bought =
+            |reserve: &[Card]| cheapest_second_grade(&sealing(reserve), 600, &Balance::default());
+        let twin = |space| {
+            Some(Move::Seal(SealReserved {
+                space,
+                seal: Seal::Twin,
+            }))
+        };
+        let (cheap, dear) = (CardId::Barracks.into(), CardId::ExplosiveDeath.into());
+        assert_eq!(bought(&[cheap, dear]), Some(Move::Buy(Work::Armory)));
+        let sealed_only = |reserve: &[Card]| {
+            let mut state = sealing(reserve);
+            state.works = Works::owning(&[(Work::SecondReserve, 1)]);
+            cheapest_second_grade(&state, 600, &Balance::default())
+        };
+        assert_eq!(sealed_only(&[cheap, dear]), twin(1));
+        assert_eq!(sealed_only(&[dear, cheap]), twin(0));
+        let twinned = Card::sealed(CardId::ExplosiveDeath, Seal::Twin);
+        assert_eq!(sealed_only(&[twinned, cheap]), twin(1));
+        assert_eq!(sealed_only(&[twinned, CardId::EternalRain.into()]), None);
+    }
+
+    #[test]
+    fn the_random_bot_sees_every_card_and_seal_of_the_seal_house() {
+        let state = sealing(&[CardId::Tower.into(), CardId::GoldChest.into()]);
+        let seals = valid_moves(&state, &Balance::default())
+            .into_iter()
+            .filter(|step| matches!(step, Move::Seal(_)))
+            .count();
+        assert_eq!(seals, 4);
+        let bare = sealing(&[]);
+        assert!(
+            !valid_moves(&bare, &Balance::default())
+                .iter()
+                .any(|step| matches!(step, Move::Seal(_) | Move::Buy(Work::SealHouse)))
+        );
     }
 
     #[test]

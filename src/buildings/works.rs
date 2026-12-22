@@ -1,13 +1,19 @@
 use std::collections::BTreeMap;
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::board::Board;
 use crate::board::levels::tower_damage_factor;
 use crate::board::sheet::times;
 use crate::board::specializations::TowerRank;
+use crate::buildings::seal_house::{SealReserved, seal_targets};
 use crate::buildings::tower::{TowerGun, tower_center};
-use crate::buildings::{Building, BuildingKind, founding_castle_health};
+use crate::buildings::{
+    Building, BuildingKind, castle_heals, founding_castle_health, healed_castle,
+};
 use crate::cards::reserve::Reserve;
+use crate::cards::seals::SealRoom;
 use crate::core::balance::Balance;
 use crate::economy::{CompoundPrice, Treasury};
 use crate::game::GameSet;
@@ -25,6 +31,7 @@ impl Plugin for WorksPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Works>()
             .add_message::<BuyWork>()
+            .add_message::<SealReserved>()
             .add_message::<WorkBuilt>()
             .add_systems(
                 FixedUpdate,
@@ -34,7 +41,8 @@ impl Plugin for WorksPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                buy_works
+                (buy_works, seal_reserved)
+                    .chain()
                     .in_set(GameSet::Orders)
                     .run_if(in_state(RunPhase::Planning)),
             );
@@ -49,17 +57,19 @@ pub enum Work {
     WiderCourt,
     Battlements,
     Armory,
+    SealHouse,
     Chancery,
 }
 
 impl Work {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Walls,
         Self::Keep,
         Self::SecondReserve,
         Self::WiderCourt,
         Self::Battlements,
         Self::Armory,
+        Self::SealHouse,
         Self::Chancery,
     ];
 
@@ -68,6 +78,7 @@ impl Work {
             Self::Walls | Self::Keep | Self::SecondReserve | Self::WiderCourt => None,
             Self::Battlements => Some(Self::Walls),
             Self::Armory => Some(Self::Keep),
+            Self::SealHouse => Some(Self::SecondReserve),
             Self::Chancery => Some(Self::WiderCourt),
         }
     }
@@ -90,6 +101,7 @@ impl Work {
             Self::WiderCourt => "Corte ampliada",
             Self::Battlements => "Ameias",
             Self::Armory => "Armaria",
+            Self::SealHouse => "Casa dos selos",
             Self::Chancery => "Chancelaria",
         }
     }
@@ -170,6 +182,7 @@ pub struct WorkBalance {
     pub battlements_health: f32,
     pub armory: WorkTerms,
     pub armory_damage: f32,
+    pub seal_house: WorkTerms,
     pub chancery: WorkTerms,
 }
 
@@ -210,6 +223,13 @@ impl Default for WorkBalance {
                 limit: None,
             },
             armory_damage: 1.1,
+            seal_house: WorkTerms {
+                price: CompoundPrice {
+                    base: 500,
+                    growth: 1.4,
+                },
+                limit: None,
+            },
             chancery: WorkTerms {
                 price: CompoundPrice {
                     base: 600,
@@ -230,6 +250,7 @@ impl WorkBalance {
             Work::WiderCourt => self.wider_court,
             Work::Battlements => self.battlements,
             Work::Armory => self.armory,
+            Work::SealHouse => self.seal_house,
             Work::Chancery => self.chancery,
         }
     }
@@ -241,6 +262,7 @@ pub enum WorkRefusal {
     ClosedUntilReign,
     Needs(Work),
     OncePerDay,
+    NothingToSeal,
     NotEnoughGold,
 }
 
@@ -251,6 +273,7 @@ impl WorkRefusal {
             Self::ClosedUntilReign => "Abre no Reinado".to_string(),
             Self::Needs(work) => format!("Abre com {}", work.name()),
             Self::OncePerDay => "Só uma por dia".to_string(),
+            Self::NothingToSeal => "Nenhuma carta da Reserva aceita Selo".to_string(),
             Self::NotEnoughGold => "Ouro insuficiente".to_string(),
         }
     }
@@ -269,6 +292,17 @@ pub fn work_completed(bought: u32, terms: WorkTerms) -> bool {
 pub struct WorkDay {
     pub round: u32,
     pub reigning: bool,
+    pub sealable: bool,
+}
+
+impl WorkDay {
+    pub fn of(round: &RoundState, bosses: &BossHistory, reserve: &Reserve, board: &Board) -> Self {
+        Self {
+            round: round.round,
+            reigning: bosses.won(),
+            sealable: !seal_targets(reserve, SealRoom::of(board)).is_empty(),
+        }
+    }
 }
 
 pub fn closed_work(work: Work, works: &Works, day: WorkDay) -> Option<WorkRefusal> {
@@ -279,8 +313,11 @@ pub fn closed_work(work: Work, works: &Works, day: WorkDay) -> Option<WorkRefusa
     if !works.has(opener) {
         return Some(WorkRefusal::Needs(opener));
     }
-    let used_today = work == Work::Chancery && works.chancery_round == Some(day.round);
-    used_today.then_some(WorkRefusal::OncePerDay)
+    match work {
+        Work::Chancery if works.chancery_round == Some(day.round) => Some(WorkRefusal::OncePerDay),
+        Work::SealHouse if !day.sealable => Some(WorkRefusal::NothingToSeal),
+        _ => None,
+    }
 }
 
 pub fn validate_work(
@@ -327,10 +364,14 @@ fn keep_gain(works: &Works, balance: &Balance) -> String {
 
 pub fn work_gain(work: Work, works: &Works, balance: &Balance, loadout: &RunLoadout) -> String {
     match work {
-        Work::Walls => format!(
-            "+{} de vida máxima, já curada",
-            walls_bonus(balance, loadout).round() as u32
-        ),
+        Work::Walls => {
+            let cure = match castle_heals(loadout) {
+                true => "já curada",
+                false => "sem curar: no Reino de vidro, nada cura o castelo",
+            };
+            let bonus = walls_bonus(balance, loadout).round() as u32;
+            format!("+{bonus} de vida máxima, {cure}")
+        }
         Work::Keep => keep_gain(works, balance),
         Work::SecondReserve => "Guarda mais 1 carta entre os dias".to_string(),
         Work::WiderCourt => format!(
@@ -345,14 +386,8 @@ pub fn work_gain(work: Work, works: &Works, balance: &Balance, loadout: &RunLoad
             "Dano das tropas, Torres e Torreão {}",
             times(balance.works.armory_damage)
         ),
+        Work::SealHouse => "Põe um Selo numa carta da Reserva, à escolha".to_string(),
         Work::Chancery => "Escolha 1 Decreto entre 3, na hora".to_string(),
-    }
-}
-
-fn reinforced(health: Health, bonus: f32) -> Health {
-    Health {
-        current: health.current + bonus,
-        max: health.max + bonus,
     }
 }
 
@@ -367,58 +402,85 @@ fn charge_dear_works(balance: Res<Balance>, effects: Res<RunEffects>, mut works:
     works.surcharge = effects.work_surcharge(&balance.effects);
 }
 
-#[allow(clippy::too_many_arguments)]
+#[derive(SystemParam)]
+pub struct WorkOffice<'w> {
+    balance: Res<'w, Balance>,
+    round: Res<'w, RoundState>,
+    bosses: Res<'w, BossHistory>,
+    board: Res<'w, Board>,
+    works: ResMut<'w, Works>,
+    effects: ResMut<'w, RunEffects>,
+    treasury: ResMut<'w, Treasury>,
+    reserve: ResMut<'w, Reserve>,
+    built: MessageWriter<'w, WorkBuilt>,
+}
+
+impl WorkOffice<'_> {
+    fn sell(&mut self, work: Work) -> bool {
+        let day = WorkDay::of(&self.round, &self.bosses, &self.reserve, &self.board);
+        let gold = self.treasury.gold;
+        let Ok(price) = validate_work(work, &self.works, day, gold, &self.balance.works) else {
+            return false;
+        };
+        self.treasury.gold -= price;
+        self.works.add(work);
+        self.effects.use_up(RunEffect::DearWork);
+        self.works.surcharge = self.effects.work_surcharge(&self.balance.effects);
+        self.built.write(WorkBuilt(work));
+        true
+    }
+}
+
 pub fn buy_works(
     mut commands: Commands,
-    balance: Res<Balance>,
     loadout: Res<RunLoadout>,
-    bosses: Res<BossHistory>,
-    round: Res<RoundState>,
     mut requests: PlanningOrders<BuyWork>,
-    mut works: ResMut<Works>,
-    mut effects: ResMut<RunEffects>,
-    mut treasury: ResMut<Treasury>,
-    mut reserve: ResMut<Reserve>,
-    mut built: MessageWriter<WorkBuilt>,
+    mut office: WorkOffice,
     mut buildings: Query<(Entity, &Building, &Footprint, &mut Health)>,
 ) {
-    let day = WorkDay {
-        round: round.round,
-        reigning: bosses.won(),
-    };
     for &BuyWork(work) in requests.read() {
-        let checked = validate_work(work, &works, day, treasury.gold, &balance.works);
-        let Ok(price) = checked else {
-            continue;
-        };
         let Some((castle, _, footprint, mut health)) = buildings
             .iter_mut()
             .find(|(_, building, ..)| building.kind == BuildingKind::Castle)
         else {
             continue;
         };
-        treasury.gold -= price;
-        works.add(work);
-        effects.use_up(RunEffect::DearWork);
-        works.surcharge = effects.work_surcharge(&balance.effects);
-        built.write(WorkBuilt(work));
+        if work == Work::SealHouse || !office.sell(work) {
+            continue;
+        }
+        let balance = &office.balance;
         match work {
-            Work::Walls => *health = reinforced(*health, walls_bonus(&balance, &loadout)),
+            Work::Walls => {
+                let bonus = walls_bonus(balance, &loadout);
+                health.max += bonus;
+                *health = healed_castle(*health, bonus, &loadout);
+            }
             Work::Keep => {
                 commands.entity(castle).insert((
                     TowerGun {
                         center: tower_center(footprint),
                     },
                     AttackCooldown::default(),
-                    keep_rank(&works, &balance),
+                    keep_rank(&office.works, balance),
                 ));
             }
-            Work::SecondReserve => reserve.open_space(),
+            Work::SecondReserve => office.reserve.open_space(),
             Work::Armory => {
-                commands.entity(castle).insert(keep_rank(&works, &balance));
+                commands
+                    .entity(castle)
+                    .insert(keep_rank(&office.works, balance));
             }
-            Work::Chancery => works.chancery_round = Some(day.round),
-            Work::WiderCourt | Work::Battlements => {}
+            Work::Chancery => office.works.chancery_round = Some(office.round.round),
+            Work::WiderCourt | Work::Battlements | Work::SealHouse => {}
+        }
+    }
+}
+
+fn seal_reserved(mut requests: PlanningOrders<SealReserved>, mut office: WorkOffice) {
+    for &order in requests.read() {
+        let room = SealRoom::of(&office.board);
+        if seal_targets(&office.reserve, room).contains(&order) && office.sell(Work::SealHouse) {
+            office.reserve.reseal(order.space, order.seal);
         }
     }
 }
@@ -722,6 +784,7 @@ mod tests {
                 WorkDay {
                     round: 20,
                     reigning,
+                    sealable: true,
                 },
                 gold,
                 &balance,
@@ -764,6 +827,7 @@ mod tests {
         let tomorrow = WorkDay {
             round: 21,
             reigning: true,
+            sealable: true,
         };
         assert_eq!(
             validate_work(Work::Chancery, &spent, tomorrow, 9_999, &balance),

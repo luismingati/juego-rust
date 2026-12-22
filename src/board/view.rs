@@ -37,6 +37,11 @@ impl Plugin for BoardSpritesPlugin {
             app.add_systems(Update, run_legendary_board_demo);
         }
         if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("new-legendaries")
+        {
+            app.add_systems(Update, run_new_legendaries_demo);
+        }
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
             && std::env::var("JUEGO_DEMO").as_deref() == Ok("board-marks")
         {
             app.add_systems(Update, run_board_marks_demo);
@@ -391,6 +396,33 @@ fn shade_by_stance(mut buildings: Query<(&BoardBuilding, &Stance, &mut Sprite), 
 }
 
 const DEMO_FRAME: u32 = 30;
+
+fn run_new_legendaries_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
+    use crate::board::influence::UpgradeKind;
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    let barracks =
+        Construction::specialized(ConstructionKind::Barracks, Specialization::Berserkers);
+    for column in 0..3 {
+        board.place(Lot::new(column, 0), barracks);
+    }
+    let tower = Construction::specialized(ConstructionKind::Tower, Specialization::RapidFire);
+    board.place(Lot::new(1, 2), tower);
+    board.place_upgrade(Lot::new(0, 1), UpgradeKind::Millstone);
+    board.place_upgrade(Lot::new(1, 1), UpgradeKind::Forge);
+    let legendaries = [
+        (0, 0, Fusion::Renegades),
+        (2, 0, Fusion::BrothersInArms),
+        (1, 2, Fusion::WildsTower),
+        (0, 1, Fusion::BoneEngine),
+        (1, 1, Fusion::RuinForge),
+    ];
+    for (column, row, fusion) in legendaries {
+        board.transform(Lot::new(column, row), fusion);
+    }
+}
 
 fn run_legendary_board_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
     use crate::board::influence::UpgradeKind;

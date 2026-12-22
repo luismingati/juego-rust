@@ -33,6 +33,7 @@ pub enum RunEffect {
     FewerPowerUses,
     SilentMonks,
     Peace(Faction),
+    War(Faction),
     HotTemper,
 }
 
@@ -46,7 +47,7 @@ impl RunEffect {
             Self::WaveTrait(_, source) => source,
             Self::RicherWave => Visitor::Herald,
             Self::SilentMonks => Visitor::Abbess,
-            Self::Peace(_) => Visitor::Ambassador,
+            Self::Peace(_) | Self::War(_) => Visitor::Ambassador,
             Self::HotTemper => Visitor::Smith,
         }
     }
@@ -64,6 +65,7 @@ impl RunEffect {
             Self::FewerPowerUses => "Poderes com 1 uso a menos".to_string(),
             Self::SilentMonks => "monges não curam".to_string(),
             Self::Peace(faction) => format!("Paz com a Facção {}", faction.name()),
+            Self::War(faction) => format!("Guerra com a Facção {}", faction.name()),
             Self::HotTemper => temper_text(balance),
         }
     }
@@ -221,6 +223,13 @@ impl RunEffects {
 
     pub fn shape_the_wave(&self) -> bool {
         self.has(RunEffect::BiggerWave) || self.wave_traits().next().is_some()
+    }
+
+    pub fn at_war(&self) -> impl Iterator<Item = Faction> + '_ {
+        self.active.iter().filter_map(|active| match active.effect {
+            RunEffect::War(faction) => Some(faction),
+            _ => None,
+        })
     }
 
     pub fn at_peace(&self) -> impl Iterator<Item = Faction> + '_ {
@@ -437,6 +446,10 @@ mod tests {
             label(RunEffect::Peace(Faction::Red), Term::Forever, 5),
             "Embaixador: Paz com a Facção Vermelha, para sempre"
         );
+        assert_eq!(
+            label(RunEffect::War(Faction::Purple), Term::Forever, 5),
+            "Embaixador: Guerra com a Facção Roxa, para sempre"
+        );
     }
 
     fn option(traits: WaveTraits) -> FactionOption {
@@ -448,6 +461,7 @@ mod tests {
             reward: FactionReward::RareCard,
             seed: 11,
             traits,
+            war: None,
         }
     }
 

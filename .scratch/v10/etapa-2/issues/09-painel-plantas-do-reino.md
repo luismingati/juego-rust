@@ -19,4 +19,4 @@
 - [x] Demo `plans`: painel aberto num Tabuleiro 5×5 com as quatro Plantas formadas
 - [x] Captura conferida contra a versão A do protótipo em `.scratch/v10/prototipos/tabuleiro.html`, sem cobrir a Mão nem a prévia da Onda
 - [x] Testes: o texto do bônus de cada Planta e quais Plantas são contornadas com o painel aberto, fechado e com o mouse sobre um Lote
-- [ ] GDD (Interface) e a lista de demos do CLAUDE.md atualizados _(documentos: feitos de uma vez no fim da etapa)_
+- [x] GDD (Interface) e a lista de demos do CLAUDE.md atualizados

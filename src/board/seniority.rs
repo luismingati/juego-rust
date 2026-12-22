@@ -1,13 +1,19 @@
 use std::cmp::Reverse;
 
-use crate::board::{Board, ConstructionKind, Lot};
+use crate::board::{Board, Construction, ConstructionKind, Lot};
 
-pub fn leading_lot(board: &Board, kind: ConstructionKind) -> Option<Lot> {
+pub fn leader(
+    board: &Board,
+    contends: impl Fn(Construction) -> bool,
+) -> Option<(Lot, Construction)> {
     board
         .constructions()
-        .filter(|(_, construction)| construction.kind == kind)
+        .filter(|(_, construction)| contends(*construction))
         .max_by_key(|(lot, construction)| (construction.level, Reverse(board.build_order(*lot))))
-        .map(|(lot, _)| lot)
+}
+
+pub fn leading_lot(board: &Board, kind: ConstructionKind) -> Option<Lot> {
+    leader(board, |construction| construction.kind == kind).map(|(lot, _)| lot)
 }
 
 pub fn leading_lots(board: &Board) -> impl Iterator<Item = (ConstructionKind, Lot)> + '_ {
@@ -35,7 +41,7 @@ mod tests {
         board
     }
 
-    fn leader(board: &Board) -> Option<Lot> {
+    fn leading_archery(board: &Board) -> Option<Lot> {
         leading_lot(board, ConstructionKind::Archery)
     }
 
@@ -51,11 +57,11 @@ mod tests {
     #[test]
     fn the_highest_level_leads_and_the_oldest_breaks_the_tie() {
         let mut board = two_archeries();
-        assert_eq!(leader(&board), Some(FIRST));
+        assert_eq!(leading_archery(&board), Some(FIRST));
         board.place(SECOND, Construction::at_level(ConstructionKind::Archery, 2));
-        assert_eq!(leader(&board), Some(SECOND));
+        assert_eq!(leading_archery(&board), Some(SECOND));
         board.place(FIRST, Construction::at_level(ConstructionKind::Archery, 2));
-        assert_eq!(leader(&board), Some(FIRST));
+        assert_eq!(leading_archery(&board), Some(FIRST));
     }
 
     #[test]
@@ -92,16 +98,16 @@ mod tests {
     fn moving_takes_the_order_along() {
         let mut board = two_archeries();
         board.swap(FIRST, SECOND);
-        assert_eq!(leader(&board), Some(SECOND));
+        assert_eq!(leading_archery(&board), Some(SECOND));
         board.swap(SECOND, Lot::new(1, 0));
-        assert_eq!(leader(&board), Some(Lot::new(1, 0)));
+        assert_eq!(leading_archery(&board), Some(Lot::new(1, 0)));
     }
 
     #[test]
     fn expanding_keeps_the_order_and_the_next_one_is_still_the_newest() {
         let mut board = two_archeries();
         assert!(board.expand() && board.expand());
-        assert_eq!(leader(&board), Some(FIRST));
+        assert_eq!(leading_archery(&board), Some(FIRST));
         let newest = Lot::new(1, 0);
         board.place(newest, Construction::new(ConstructionKind::Archery));
         assert!(board.build_order(newest) > board.build_order(SECOND));

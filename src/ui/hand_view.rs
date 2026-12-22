@@ -26,10 +26,11 @@ use crate::cards::gates::gates_refusal;
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded, omen_cards};
 use crate::cards::pyre::{BurnPair, burns, pyre_refund};
 use crate::cards::reserve::{CardSource, PlayReserved, Reserve, StashCard};
+use crate::cards::run_rules::{CardTally, RunRules, day_rules};
 use crate::cards::seals::{Card, Landing, Seal, SealBalance, extra_levels, passed_seal};
 use crate::cards::{
-    CardId, CardType, Kingdom, Rarity, Refusal, card_def, card_price, landing, lot_refusal,
-    needs_discard, validate_play,
+    CardId, CardType, Kingdom, Rarity, Refusal, card_def, landing, lot_refusal, needs_discard,
+    validate_play,
 };
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
@@ -50,7 +51,7 @@ use crate::ui::kit::{
     centered_text, hint_plate, icon, kit_button, set_button_enabled, set_display, set_text,
     skin_image, text,
 };
-use crate::ui::play_choice_view::PlayChoice;
+use crate::ui::play_choice_view::{ChoiceMatter, PlayChoice};
 use crate::ui::pointer::{
     BlocksWorldPointer, FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world,
 };
@@ -917,6 +918,8 @@ fn spawn_card(
 #[derive(SystemParam)]
 struct HandState<'w, 's> {
     balance: Res<'w, Balance>,
+    loadout: Res<'w, RunLoadout>,
+    tally: Res<'w, CardTally>,
     hand: Res<'w, Hand>,
     reserve: Res<'w, Reserve>,
     board: Res<'w, Board>,
@@ -938,11 +941,17 @@ impl HandState<'_, '_> {
             || self.reserve.is_changed()
             || self.board.is_changed()
             || self.treasury.is_changed()
+            || self.loadout.is_changed()
+            || self.tally.is_changed()
             || self.cards.is_changed()
             || self.decrees.is_changed()
             || self.fusions.is_changed()
             || self.profile.is_changed()
             || self.embargo.is_changed()
+    }
+
+    fn rules(&self) -> RunRules {
+        day_rules(&self.loadout, *self.tally, &self.decrees, &self.balance)
     }
 
     fn now(&self) -> f32 {
@@ -959,6 +968,7 @@ impl HandState<'_, '_> {
             collection: &self.cards.collection,
             decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
+            rules: self.rules(),
             dawn: *self.dawn,
         };
         if let Some(closed) = gates_refusal(self.embargo.get()) {
@@ -1000,7 +1010,7 @@ impl HandState<'_, '_> {
             seal_note: seal_note(card, landing, &self.balance.cards.seals),
             level_up: entry_note(card, aimed, &self.board, &self.decrees)
                 .or_else(|| level_up_note(card.id, &self.board)),
-            price: card_price(card, landing, &self.balance.cards),
+            price: self.rules().price(card, landing, &self.balance.cards),
             refusal: self.refusal(card),
             selected,
             pose,
@@ -1615,7 +1625,7 @@ fn press_card(
                     || needs_discard(card.id, &state.cards.collection, &state.balance.cards)
             });
             if opens_choice {
-                choice.0 = Some(source);
+                choice.0 = Some(ChoiceMatter::Play(source));
             } else {
                 orders.play(source, None);
             }
