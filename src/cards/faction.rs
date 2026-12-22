@@ -139,7 +139,6 @@ fn earn_faction_card(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn deliver_faction_card(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,

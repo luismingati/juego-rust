@@ -454,6 +454,7 @@ mod tests {
     use crate::cards::hand::PlayCard;
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
+    use crate::rounds::run_effects::Term;
     use crate::units::UnitKind;
     use crate::units::combat::Health;
 
