@@ -87,6 +87,7 @@ pub struct WaveBalance {
     pub boss_interval: u32,
     pub boss_escort_share: f32,
     pub boss_notice_rounds: u32,
+    pub elite_notice_rounds: u32,
     pub boss_rest_rounds: u32,
     pub opening_red_rounds: u32,
     pub warrior: EnemyKindStats,
@@ -132,6 +133,7 @@ impl Default for WaveBalance {
             boss_interval: 5,
             boss_escort_share: 0.6,
             boss_notice_rounds: 3,
+            elite_notice_rounds: 2,
             boss_rest_rounds: 3,
             opening_red_rounds: 2,
             warrior: EnemyKindStats {

@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::core::balance::Balance;
 use crate::core::grid::tile_center;
 use crate::rounds::bosses::Boss;
+use crate::rounds::embargo::{EmbargoNotice, Embargoes};
 use crate::rounds::traits::{TraitBalance, WaveTrait, WaveTraits};
 use crate::rounds::waves::{EnemySpec, PreviewEntry, PreviewHighlight, WavePreview, wave_preview};
 use crate::rounds::{ENTRY_TILE, RunPhase, WaveSchedule};
@@ -160,48 +161,80 @@ pub fn spawn_trait_rows(
     style: TraitRowStyle,
 ) {
     for wave_trait in traits.drawn() {
-        parent
-            .spawn((
+        spawn_rule_row(parent, asset_server, trait_row(wave_trait, balance), style);
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleRow {
+    pub icon_path: &'static str,
+    pub title: String,
+    pub rule: String,
+}
+
+pub fn trait_row(wave_trait: WaveTrait, balance: &TraitBalance) -> RuleRow {
+    RuleRow {
+        icon_path: wave_trait.icon_path(),
+        title: trait_label(wave_trait),
+        rule: wave_trait.rule(balance),
+    }
+}
+
+pub fn embargo_row(notice: EmbargoNotice, round: u32) -> RuleRow {
+    RuleRow {
+        icon_path: notice.embargo.icon_path(),
+        title: notice.title(round),
+        rule: notice.embargo.rule().to_string(),
+    }
+}
+
+pub fn spawn_rule_row(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    content: RuleRow,
+    style: TraitRowStyle,
+) {
+    parent
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(6.0),
+                margin: UiRect::top(Val::Px(4.0)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|row| {
+            row.spawn((
+                ImageNode::new(asset_server.load(content.icon_path)),
                 Node {
-                    width: Val::Percent(100.0),
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(6.0),
-                    margin: UiRect::top(Val::Px(4.0)),
+                    width: Val::Px(TRAIT_ICON),
+                    height: Val::Px(TRAIT_ICON),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
+            row.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    flex_shrink: 1.0,
                     ..default()
                 },
                 Pickable::IGNORE,
             ))
-            .with_children(|row| {
-                row.spawn((
-                    ImageNode::new(asset_server.load(wave_trait.icon_path())),
-                    Node {
-                        width: Val::Px(TRAIT_ICON),
-                        height: Val::Px(TRAIT_ICON),
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
+            .with_children(|lines| {
+                lines.spawn((
+                    text(content.title, style.name_size, style.name_ink),
                     Pickable::IGNORE,
                 ));
-                row.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        flex_shrink: 1.0,
-                        ..default()
-                    },
+                lines.spawn((
+                    text(content.rule, style.rule_size, style.rule_ink),
                     Pickable::IGNORE,
-                ))
-                .with_children(|lines| {
-                    lines.spawn((
-                        text(trait_label(wave_trait), style.name_size, style.name_ink),
-                        Pickable::IGNORE,
-                    ));
-                    lines.spawn((
-                        text(wave_trait.rule(balance), style.rule_size, style.rule_ink),
-                        Pickable::IGNORE,
-                    ));
-                });
+                ));
             });
-    }
+        });
 }
 
 fn entry_icon_size(preview: &WavePreview) -> f32 {
@@ -294,6 +327,7 @@ pub fn unit_icon(
 fn fill_panel(
     panel: &mut ChildSpawnerCommands,
     preview: &WavePreview,
+    notice: Option<EmbargoNotice>,
     balance: &Balance,
     asset_server: &AssetServer,
     layouts: &mut Assets<TextureAtlasLayout>,
@@ -363,6 +397,10 @@ fn fill_panel(
         &balance.traits,
         PREVIEW_TRAITS,
     );
+    if let Some(notice) = notice {
+        let row = embargo_row(notice, preview.round);
+        spawn_rule_row(panel, asset_server, row, PREVIEW_TRAITS);
+    }
     spawn_permanent_icons(panel, asset_server, preview.traits);
 }
 
@@ -427,14 +465,18 @@ fn entry_arrow(
 fn rebuild_preview(
     mut commands: Commands,
     schedule: Res<WaveSchedule>,
+    embargoes: Res<Embargoes>,
     balance: Res<Balance>,
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
-    mut shown: Local<Option<WavePreview>>,
+    mut shown: Local<Option<(WavePreview, Option<EmbargoNotice>)>>,
     panel: Single<Entity, With<PreviewPanel>>,
     arrows: Query<Entity, With<EntryArrow>>,
 ) {
-    let preview = schedule.plan.as_ref().map(wave_preview);
+    let preview = schedule
+        .plan
+        .as_ref()
+        .map(|plan| (wave_preview(plan), embargoes.notice));
     if *shown == preview {
         return;
     }
@@ -442,9 +484,16 @@ fn rebuild_preview(
     for arrow in &arrows {
         commands.entity(arrow).despawn();
     }
-    if let Some(preview) = &preview {
+    if let Some((preview, notice)) = &preview {
         commands.entity(*panel).with_children(|panel| {
-            fill_panel(panel, preview, &balance, &asset_server, &mut layouts);
+            fill_panel(
+                panel,
+                preview,
+                *notice,
+                &balance,
+                &asset_server,
+                &mut layouts,
+            );
         });
         commands.spawn(entry_arrow(&asset_server, preview.faction));
     }

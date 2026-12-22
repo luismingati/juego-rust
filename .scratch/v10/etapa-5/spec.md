@@ -55,7 +55,7 @@ As regras estão em "Embargo e Arca" e "Calendário da run", na seção 12 do `d
 - Cada Embargo age num ponto só:
   - Flanco fechado, Um de cada e Torres mudas entram na formação dos Esquadrões e nas Torres;
   - Silêncio recusa o uso de Poder;
-  - Jejum usa a trava de cura que a Exaustão já usa, num ponto único por onde passa toda cura de tropa. Sem cura, também não nasce Escudo;
+  - Jejum usa a trava de cura da Exaustão, que passa a ser só de cura e a aceitar os dois motivos (Exaustão e Jejum), num ponto único por onde passa toda cura de unidade. O começo da Exaustão, com o aviso, e o silêncio do Profeta leem a própria Exaustão, não a trava: no dia do Jejum os dois continuam como nos outros dias. Sem cura, também não nasce Escudo;
   - Portões fechados recusa jogar carta no Planejamento do dia, da Mão e da Reserva. Níveis, Obras, mover, demolir e trocar a Mão continuam livres.
 - **Um de cada**: no empate de nível, vale a construção mais antiga.
 - O atraso do Segundo amanhecer leva junto o Embargo já anunciado.

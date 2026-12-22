@@ -8,10 +8,14 @@ use crate::bot::forced::Forced;
 use crate::bot::policy::Policy;
 use crate::buildings::works::Work;
 use crate::cards::CardId;
+use crate::cards::faction::faction_set;
 use crate::cards::fusions::Fusion;
 use crate::cards::seals::{Card, Seal};
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::bosses::Boss;
+use crate::rounds::embargo::Embargo;
+use crate::ui::wave_preview::faction_label;
+use crate::units::Faction;
 use crate::units::combat::Health;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -26,6 +30,20 @@ pub struct BossBattle {
     pub boss: Boss,
     pub rematch: bool,
     pub fell: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FactionWave {
+    pub faction: Faction,
+    pub traits: usize,
+    pub won: bool,
+    pub card: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EmbargoBattle {
+    pub embargo: Embargo,
+    pub won: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +76,8 @@ pub struct RoundRecord {
     pub castle: Health,
     pub gold_saved: u32,
     pub boss: Option<BossBattle>,
+    pub faction: Option<FactionWave>,
+    pub embargo: Option<EmbargoBattle>,
     pub exhausted: bool,
 }
 
@@ -87,6 +107,7 @@ pub struct RunRecord {
     pub offered: Vec<Card>,
     pub played: Vec<Card>,
     pub purchases: Vec<Purchase>,
+    pub arks: Vec<u32>,
     pub doctrines: Vec<DoctrinePick>,
     pub audiences: Vec<PactAnswer>,
     pub milestones: [u32; MILESTONE_LEVELS.len()],
@@ -194,6 +215,34 @@ pub struct ExhaustionTally {
     pub runs: u32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BattleTally {
+    pub battles: u32,
+    pub won: u32,
+}
+
+impl BattleTally {
+    fn of(battles: impl Iterator<Item = EmbargoBattle>) -> Self {
+        battles.fold(Self::default(), |tally, battle| Self {
+            battles: tally.battles + 1,
+            won: tally.won + u32::from(battle.won),
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EmbargoTally {
+    pub embargo: Embargo,
+    pub elites: BattleTally,
+    pub bosses: BattleTally,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ArkTally {
+    pub opened: u32,
+    pub levels: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PurchaseTally {
     pub purchase: Purchase,
@@ -245,6 +294,23 @@ pub struct FusionTally {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FactionCardTally {
+    pub card: CardId,
+    pub offered: u32,
+    pub played: u32,
+    pub runs: u32,
+    pub victories: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FactionWaveTally {
+    pub faction: Faction,
+    pub traits: usize,
+    pub won: u32,
+    pub cards: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlanTally {
     pub plan: PlanKind,
     pub runs: u32,
@@ -277,6 +343,8 @@ pub struct PolicyReport {
     pub arrival_bands: Vec<ArrivalBand>,
     pub exhaustion: ExhaustionTally,
     pub purchases: Vec<PurchaseTally>,
+    pub embargoes: Vec<EmbargoTally>,
+    pub arks: ArkTally,
     pub rounds: Vec<RoundAverage>,
     pub cards: Vec<CardRate>,
     pub seals: Vec<SealTally>,
@@ -284,6 +352,8 @@ pub struct PolicyReport {
     pub pacts: Vec<PactTally>,
     pub fusions: Vec<FusionTally>,
     pub milestones: Vec<MilestoneTally>,
+    pub faction_cards: Vec<FactionCardTally>,
+    pub faction_waves: Vec<FactionWaveTally>,
     pub plans: Vec<PlanTally>,
     pub expansions: Vec<ExpansionTally>,
 }
@@ -361,6 +431,11 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
         purchases: Purchase::all()
             .map(|purchase| purchase_tally(purchase, runs))
             .collect(),
+        embargoes: Embargo::ENABLED
+            .into_iter()
+            .map(|embargo| embargo_tally(embargo, runs))
+            .collect(),
+        arks: ark_tally(runs),
         rounds: round_averages(runs),
         cards: card_rates(runs),
         seals: Seal::ALL.map(|seal| seal_tally(seal, runs)).to_vec(),
@@ -370,6 +445,12 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
             .map(|fusion| fusion_tally(fusion, runs))
             .to_vec(),
         milestones: milestone_tallies(runs),
+        faction_cards: Faction::ALL
+            .into_iter()
+            .flat_map(faction_set)
+            .map(|card| faction_card_tally(card, runs))
+            .collect(),
+        faction_waves: faction_wave_tallies(runs),
         plans: PlanKind::ALL.map(|plan| plan_tally(plan, runs)).to_vec(),
         expansions: expansion_tallies(runs),
     }
@@ -474,6 +555,31 @@ fn purchase_tally(purchase: Purchase, runs: &[RunRecord]) -> PurchaseTally {
     }
 }
 
+fn embargo_tally(embargo: Embargo, runs: &[RunRecord]) -> EmbargoTally {
+    let against = |boss: bool| {
+        BattleTally::of(
+            runs.iter()
+                .flat_map(|run| &run.rounds)
+                .filter(|record| record.boss.is_some() == boss)
+                .filter_map(|record| record.embargo)
+                .filter(|battle| battle.embargo == embargo),
+        )
+    };
+    EmbargoTally {
+        embargo,
+        elites: against(false),
+        bosses: against(true),
+    }
+}
+
+fn ark_tally(runs: &[RunRecord]) -> ArkTally {
+    let arks = || runs.iter().flat_map(|run| &run.arks);
+    ArkTally {
+        opened: arks().count() as u32,
+        levels: arks().sum(),
+    }
+}
+
 fn victories_among<'a>(runs: impl Iterator<Item = &'a RunRecord>) -> (u32, u32) {
     runs.fold((0, 0), |(count, won), run| {
         (count + 1, won + u32::from(run.victory.is_some()))
@@ -557,6 +663,44 @@ fn fusion_tally(fusion: Fusion, runs: &[RunRecord]) -> FusionTally {
         played,
         victories,
     }
+}
+
+fn faction_card_tally(card: CardId, runs: &[RunRecord]) -> FactionCardTally {
+    let times = |cards: &[Card]| cards.iter().filter(|other| other.id == card).count() as u32;
+    let (buyers, victories) = victories_among(runs.iter().filter(|run| times(&run.played) > 0));
+    FactionCardTally {
+        card,
+        offered: runs.iter().map(|run| times(&run.offered)).sum(),
+        played: runs.iter().map(|run| times(&run.played)).sum(),
+        runs: buyers,
+        victories,
+    }
+}
+
+const TRAIT_COUNTS: usize = 3;
+
+fn faction_wave_tallies(runs: &[RunRecord]) -> Vec<FactionWaveTally> {
+    let won: Vec<FactionWave> = runs
+        .iter()
+        .flat_map(|run| &run.rounds)
+        .filter_map(|round| round.faction.filter(|wave| wave.won))
+        .collect();
+    Faction::ALL
+        .into_iter()
+        .filter(|faction| !faction_set(*faction).is_empty())
+        .flat_map(|faction| (0..TRAIT_COUNTS).map(move |traits| (faction, traits)))
+        .map(|(faction, traits)| {
+            let same = won
+                .iter()
+                .filter(|wave| wave.faction == faction && wave.traits == traits);
+            FactionWaveTally {
+                faction,
+                traits,
+                won: same.clone().count() as u32,
+                cards: same.filter(|wave| wave.card).count() as u32,
+            }
+        })
+        .collect()
 }
 
 fn milestone_tallies(runs: &[RunRecord]) -> Vec<MilestoneTally> {
@@ -786,6 +930,36 @@ fn render_purchases(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn render_embargoes(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nEmbargos (Batalhas de elite, vencidas, % vencida, Batalhas de Chefe do Reinado, vezes derrotado, % derrotado):"
+    );
+    for tally in &report.embargoes {
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>5} {:>5} {:>5.1}% {:>5} {:>5} {:>5.1}%",
+            tally.embargo.name(),
+            tally.elites.battles,
+            tally.elites.won,
+            ratio(tally.elites.won, tally.elites.battles) * 100.0,
+            tally.bosses.battles,
+            tally.bosses.won,
+            ratio(tally.bosses.won, tally.bosses.battles) * 100.0
+        );
+    }
+}
+
+fn render_arks(text: &mut String, report: &PolicyReport) {
+    let ArkTally { opened, levels } = report.arks;
+    let _ = writeln!(
+        text,
+        "\nArcas abertas: {opened} ({:.2} por run), níveis dados: {levels} ({:.2} por run)",
+        ratio(opened, report.runs),
+        ratio(levels, report.runs)
+    );
+}
+
 fn render_milestones(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(
         text,
@@ -911,6 +1085,38 @@ fn render_fusions(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn render_faction_cards(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nCartas de Facção (comprada/oferecida, taxa de compra, runs que compraram, vitórias dessas runs):"
+    );
+    for tally in &report.faction_cards {
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>12} {:>5.1}% {:>5} {:>5.1}%",
+            tally.card.def().name,
+            format!("{}/{}", tally.played, tally.offered),
+            ratio(tally.played, tally.offered) * 100.0,
+            tally.runs,
+            ratio(tally.victories, tally.runs) * 100.0
+        );
+    }
+    let _ = writeln!(
+        text,
+        "\nOndas de Facção vencidas, por número de Traços (trouxeram carta/vencidas, taxa):"
+    );
+    for tally in &report.faction_waves {
+        let _ = writeln!(
+            text,
+            "  {:<16} {} Traços {:>12} {:>5.1}%",
+            faction_label(tally.faction),
+            tally.traits,
+            format!("{}/{}", tally.cards, tally.won),
+            ratio(tally.cards, tally.won) * 100.0
+        );
+    }
+}
+
 fn render_policy(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(text, "\n== {} ==", report.policy.name());
     let _ = writeln!(
@@ -966,10 +1172,13 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
     render_bosses(text, report);
     render_arrival_bands(text, report);
     render_purchases(text, report);
+    render_embargoes(text, report);
+    render_arks(text, report);
     render_milestones(text, report);
     render_doctrines(text, report);
     render_pacts(text, report);
     render_fusions(text, report);
+    render_faction_cards(text, report);
     render_seals(text, report);
     render_plans(text, report);
     render_expansions(text, report);
@@ -1019,6 +1228,8 @@ mod tests {
             },
             gold_saved,
             boss: None,
+            faction: None,
+            embargo: None,
             exhausted: false,
         }
     }
@@ -1035,6 +1246,7 @@ mod tests {
             offered: Vec::new(),
             played: Vec::new(),
             purchases: Vec::new(),
+            arks: Vec::new(),
             doctrines: Vec::new(),
             audiences: Vec::new(),
             milestones: Default::default(),
@@ -1225,6 +1437,52 @@ mod tests {
         let text = render("Bot", &[report]);
         assert!(text.contains("Legião dos Mártires"), "{text}");
         assert!(text.contains("3     2  50.0%  50.0%"), "{text}");
+    }
+
+    #[test]
+    fn faction_cards_count_deliveries_purchases_and_the_waves_that_paid_them() {
+        let militia = CardId::Militia;
+        let bought = Card::sealed(militia, Seal::Golden);
+        let mut runs = sample();
+        runs[0].offered = vec![bought, militia.into()];
+        runs[0].played = vec![bought];
+        runs[1].offered = vec![bought];
+        runs[1].played = vec![bought];
+        let wave = |won, card| {
+            Some(FactionWave {
+                faction: Faction::Red,
+                traits: 1,
+                won,
+                card,
+            })
+        };
+        runs[0].rounds[0].faction = wave(true, true);
+        runs[0].rounds[1].faction = wave(true, false);
+        runs[1].rounds[0].faction = wave(false, false);
+        let report = aggregate(Policy::Greedy, &runs);
+        let sets: Vec<CardId> = Faction::ALL.into_iter().flat_map(faction_set).collect();
+        let listed: Vec<CardId> = report
+            .faction_cards
+            .iter()
+            .map(|tally| tally.card)
+            .collect();
+        assert_eq!(listed, sets);
+        assert!(report.faction_cards.contains(&FactionCardTally {
+            card: militia,
+            offered: 3,
+            played: 2,
+            runs: 2,
+            victories: 1,
+        }));
+        assert!(report.faction_waves.contains(&FactionWaveTally {
+            faction: Faction::Red,
+            traits: 1,
+            won: 2,
+            cards: 1,
+        }));
+        let text = render("Bot", &[report]);
+        assert!(text.contains("2/3  66.7%     2  50.0%"), "{text}");
+        assert!(text.contains("1 Traços          1/2  50.0%"), "{text}");
     }
 
     #[test]
@@ -1470,6 +1728,9 @@ mod tests {
         assert_eq!(report.win_rate(), 0.0);
         assert!(report.rounds.is_empty());
         assert!(report.cards.is_empty());
+        assert!(report.faction_waves.iter().all(|tally| tally.won == 0));
+        assert!(report.faction_cards.iter().all(|tally| tally.offered == 0));
+        assert!(render("Bot", &[report]).contains("Cartas de Facção"));
     }
 
     #[test]
@@ -1539,6 +1800,60 @@ mod tests {
         );
         assert!(text.contains("   4     2  50.0%"), "{text}");
         assert!(!text.contains("NaN"), "{text}");
+    }
+
+    #[test]
+    fn each_embargo_counts_its_elites_and_its_bosses_apart() {
+        let under = |record: RoundRecord, embargo, won| RoundRecord {
+            embargo: Some(EmbargoBattle { embargo, won }),
+            ..record
+        };
+        let boss = facing(round(20, 90.0, 0), Boss::Guardian, false, true);
+        let runs = vec![
+            run(
+                RunEnding::Fallen,
+                vec![
+                    under(round(5, 90.0, 0), Embargo::Silence, true),
+                    under(round(10, 90.0, 0), Embargo::Silence, false),
+                    under(boss, Embargo::Silence, true),
+                ],
+            ),
+            run(
+                RunEnding::Fallen,
+                vec![under(round(5, 90.0, 0), Embargo::Fasting, true)],
+            ),
+        ];
+        let report = aggregate(Policy::Greedy, &runs);
+        let tally = |embargo| {
+            let found = report.embargoes.iter().find(|own| own.embargo == embargo);
+            let found = found.expect("Embargo ligado");
+            [found.elites, found.bosses].map(|tally| (tally.battles, tally.won))
+        };
+        assert_eq!(report.embargoes.len(), Embargo::ENABLED.len());
+        assert_eq!(tally(Embargo::Silence), [(2, 1), (1, 1)]);
+        assert_eq!(tally(Embargo::Fasting), [(1, 1), (0, 0)]);
+        assert_eq!(tally(Embargo::MuteTowers), [(0, 0), (0, 0)]);
+        let text = render("Relatório", &[report]);
+        assert!(text.contains("Torres mudas"));
+        assert!(!text.contains("NaN"));
+    }
+
+    #[test]
+    fn the_arks_count_how_many_opened_and_the_levels_they_gave() {
+        let mut runs = sample();
+        runs[0].arks = vec![1, 5];
+        runs[1].arks = vec![3];
+        let report = aggregate(Policy::Greedy, &runs);
+        assert_eq!(
+            report.arks,
+            ArkTally {
+                opened: 3,
+                levels: 9
+            }
+        );
+        let text = render("Relatório", &[report]);
+        assert!(text.contains("Arcas abertas: 3 (0.75 por run), níveis dados: 9 (2.25 por run)"));
+        assert_eq!(aggregate(Policy::Greedy, &[]).arks, ArkTally::default());
     }
 
     #[test]

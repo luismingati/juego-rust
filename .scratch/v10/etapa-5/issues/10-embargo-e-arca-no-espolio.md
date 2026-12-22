@@ -10,12 +10,12 @@
 
 **Área de código:** ui (tela do Espólio), rounds, debug
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Na elite, o Embargo ocupa o lugar do Traço na carta, com ícone, nome e regra
-- [ ] No Chefe do Reinado, o Embargo aparece junto dos Traços permanentes
-- [ ] O prêmio mostra "1 Decreto entre 3" e "Arca" nos dias que dão os dois. O primeiro Chefe promete só o que ele dá, e a revanche do Reinado promete a Arca sem mostrar Embargo
-- [ ] O texto do prêmio lê a mesma regra que entrega a Arca, para a carta nunca prometer o que não vem
-- [ ] A carta com o Embargo de texto mais longo e 3 Traços permanentes cabe na tela, conferida por captura
-- [ ] Testes do conteúdo da carta para elite, Chefe do Reinado, primeiro Chefe e revanche
-- [ ] GDD: a linha do dia de inimigo fixo vai para a seção definitiva da tela do Espólio
+- [x] Na elite, o Embargo ocupa o lugar do Traço na carta, com ícone, nome e regra
+- [x] No Chefe do Reinado, o Embargo aparece junto dos Traços permanentes
+- [x] O prêmio mostra "1 Decreto entre 3" e "Arca" nos dias que dão os dois. O primeiro Chefe promete só o que ele dá, e a revanche do Reinado promete a Arca sem mostrar Embargo
+- [x] O texto do prêmio lê a mesma regra que entrega a Arca, para a carta nunca prometer o que não vem
+- [x] A carta com o Embargo de texto mais longo e 3 Traços permanentes cabe na tela, conferida por captura
+- [x] Testes do conteúdo da carta para elite, Chefe do Reinado, primeiro Chefe e revanche
+- [ ] GDD: a linha do dia de inimigo fixo vai para a seção definitiva da tela do Espólio _(vai no commit de documentos da etapa)_

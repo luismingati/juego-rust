@@ -328,6 +328,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Linha | A linha horizontal inteira |
 | Coluna | A coluna vertical inteira |
 | Anel | Os 8 ao redor |
+| Acima | O Lote de cima; nada na linha do topo |
 
 - Ao posicionar uma carta, o Tabuleiro destaca a área.
 - Efeitos iguais se somam.
@@ -389,8 +390,8 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - A raridade é sorteada por carta, com um contador de azar escondido que garante raras de tempos em tempos.
 - Uma construção que já está no Tabuleiro e ainda pode subir de nível por carta pesa o dobro.
 - Cada carta pode ter a marca de um Arquétipo: Morte, Abate, Cura ou Ouro. A marca não aparece para o jogador.
-  - Morte: Pacto de sangue, Morte explosiva, Mártires, Cemitério, Espólio das ruínas, Alicerces e Pira.
-  - Abate: Espólio de guerra, Tesouraria, Sede de sangue, Troféus, Golpe de misericórdia e Arena.
+  - Morte: Pacto de sangue, Morte explosiva, Mártires, Cemitério, Espólio das ruínas, Alicerces, Pira, Pensão e Moenda.
+  - Abate: Espólio de guerra, Tesouraria, Sede de sangue, Troféus, Golpe de misericórdia, Arena e Vira-casaca.
   - Cura: Monastério, Altar, Cura divina, Égide, Santuário e Retribuição.
   - Ouro: Mercado, Usura, Mercenários, Cofre-forte, Soldo e Banco real.
 - O jogador tem um Arquétipo quando tem uma carta dele: construção ou Melhoria no Tabuleiro, Decreto ativo ou Poder num espaço.
@@ -474,6 +475,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - A Pira Gêmea demole dois Lotes, escolhidos antes de qualquer Demolição; cancelar no meio não gasta a carta. Se só restar um Lote possível, demole esse. Só vem Gêmea com dois Lotes que possam ser demolidos.
 
 **Cartas que crescem**
+- O Celeiro e a Moenda também crescem; as regras deles estão em "Cartas de Facção".
 - Arena, Crônica de guerra, Banco real e Espólio das ruínas acumulam valor durante a run inteira. Nenhuma tem teto de valor (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)), e o acumulado zera na run nova.
 - O acumulado fica guardado na carta. O da Arena acompanha a carta quando uma construção movida troca de Lote com ela; o de um Decreto só se perde quando a última cópia some (Selo Efêmera).
 - **Crônica de guerra**: cresce no fim da Batalha em que a Onda foi eliminada sem Vazamento, inclusive quando a Exaustão derruba os dois lados ao mesmo tempo. Com Vazamento, não cresce. Multiplica o dano das tropas junto dos outros Decretos; Torres não recebem.
@@ -488,6 +490,68 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - O ouro guardado é medido uma vez, quando a Batalha começa, e nada é gasto. Ouro ganho durante a Batalha só conta na próxima.
 - Mercenários e Soldo têm teto; cópias repetidas multiplicam o bônus e o teto.
 - Com o Cofre-forte, o ouro guardado conta em dobro para as construções na Cruz (dois Cofres, em triplo); o teto não muda. Torres não recebem nada do ouro guardado.
+
+### Cartas de Facção
+
+- Vermelha, Amarela e Roxa têm cada uma um conjunto próprio de cartas, que nunca sai no sorteio normal da Mão. A Facção Preta não tem conjunto: elites, Chefes e revanches não dão carta de Facção.
+- Eliminar uma Onda escolhida no Espólio pode trazer uma carta do conjunto daquela Facção na Mão do Planejamento seguinte. A Exaustão que derruba os dois lados conta; Vazamento não. O dia 1, de Onda fixa, não dá carta.
+- A chance vem dos Traços da opção escolhida, sem contar os permanentes: 1 em 4 sem Traço, 1 em 2 com um e certeza com dois.
+- A carta tem a mesma chance de Selo das outras e substitui uma carta da Mão, sem dar carta a mais. Nunca ocupa o lugar da Lendária nem o da Rara garantida. Some se o jogador trocar a Mão e pode ser guardada na Reserva.
+- O sorteio é entre as cartas úteis do conjunto, sem olhar a Raridade, com o peso dobrado de Arquétipo. O contador de azar não muda. A Raridade vale para o preço e o brilho. Sem carta útil, a Mão vem normal.
+- Uma carta já oferecida só volta depois que todas as úteis do conjunto tiverem saído. Então o ciclo recomeça, também no Reinado. O registro zera na run nova.
+- Vencer a Facção é o único caminho até a carta: o Decreto de prêmio do Espólio, as escolhas de Decreto depois da elite e do Chefe e o Decreto aleatório de um Pacto nunca trazem um Decreto de Facção. A Cópia régia pode copiar um que já esteja ativo.
+- A carta do Espólio mostra o conjunto inteiro da Facção e a chance daquela opção.
+
+| Facção | Conjunto |
+|---|---|
+| Vermelha | Vira-casaca, Milícia, Décimo golpe |
+| Amarela | Pensão, Clareira, Celeiro |
+| Roxa | Moenda, Mesma lâmina, Segundo amanhecer, Vendaval |
+
+**Decretos de Facção**
+
+| Decreto | Facção | Raridade e preço | Efeito | Arquétipo |
+|---|---|---|---|---|
+| Vira-casaca | Vermelha | Rara, 60 | A cada 10 abates de um Esquadrão, o último inimigo volta lutando do seu lado até o fim da Batalha | Abate |
+| Milícia | Vermelha | Incomum, 35 | Tropas de construções de nível 1 têm vida e dano em dobro | — |
+| Décimo golpe | Vermelha | Incomum, 35 | O décimo ataque de cada Esquadrão causa 5× de dano | — |
+| Pensão | Amarela | Comum, 35 | A cada 5 tropas mortas na Batalha, +1 de ouro no Espólio | Morte |
+| Clareira | Amarela | Incomum, 35 | +8% de vida e dano para cada Lote vazio na Cruz da construção | — |
+| Mesma lâmina | Roxa | Rara, 60 | Todas as tropas que atacam usam o dano do Esquadrão mais forte | — |
+
+- **Cópias** se somam: Milícia ×3, Décimo golpe 10×, o dobro do ouro da Pensão e +16% da Clareira com duas. A Vira-casaca converte a cada 10 abates divididos pelas cópias, arredondando para cima. A Mesma lâmina não acumula: ativa, não é mais oferecida e não aparece na Cópia régia, e nunca vem com o Selo Gêmea.
+- **Vira-casaca**: o convertido volta com metade da vida máxima e o mesmo dano, com a Força extra da Onda, mas sem Traços nem Papel. Luta como tropa comum até morrer ou a Batalha acabar.
+  - A conversão vem depois do abate, que vale normal, com ouro e reações. O Chefe não é convertido; os Reforços podem ser.
+  - O convertido é do Esquadrão que o converteu: os abates dele contam para esse Esquadrão, inclusive para a próxima conversão. A contagem zera a cada Batalha.
+  - Conta como tropa no Pacto de sangue, na Morte explosiva e na Pensão, e tem 50 vagas próprias, fora das 250 do teto de tropas vivas. Com elas cheias, a conversão se perde. Não recebe Melhorias, não volta pelo Cemitério nem pela Legião e não entra na Mesma lâmina.
+- **Milícia**: vale enquanto a construção está no nível 1; ao subir, perde o bônus. Só é oferecida com uma construção de tropa no nível 1. Não vale para a construção Fincada, que já entra acima do nível 1.
+- **Décimo golpe**: a contagem é do Esquadrão inteiro e zera a cada Batalha. Cada golpe ou disparo conta um ataque, mesmo com vários alvos, e a rajada da Chuva eterna conta um só. Monges e Torres ficam de fora. Vale para a Façanha de maior golpe.
+- **Pensão**: a tropa que volta e morre de novo conta outra vez; a que morre de Exaustão, não. O ouro entra no Espólio numa linha própria e a Onda Miserável não o corta.
+- **Clareira**: só conta Lote do Tabuleiro sem nada; a borda não conta. Vale para as tropas e para o dano da Torre, na camada dos bônus somados. A Grande obra não a amplia.
+- **Mesma lâmina**: o dano copiado é o da construção, com nível, bônus somados e multiplicadores. Os fatores de cada tropa, como Fúria, Pacto de sangue e Santuário, entram depois. Vale enquanto houver uma tropa viva do Esquadrão mais forte; quando ele cai, vale o próximo. Não tem teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
+
+**Outras cartas de Facção**
+
+| Carta | Facção | Raridade e preço | Efeito | Arquétipo |
+|---|---|---|---|---|
+| Celeiro (Melhoria) | Amarela | Rara, 60 | A cada 3 Ondas eliminadas, +1 tropa para sempre no Esquadrão do Lote de cima | — |
+| Moenda (Melhoria) | Roxa | Rara, 60 | No Grito, sacrifica 1 tropa de cada Esquadrão na Cruz; cada uma dá +2% de dano para sempre às Torres na Cruz | Morte |
+| Segundo amanhecer (Dádiva) | Roxa | Rara, 60 | O calendário dos inimigos atrasa um dia | — |
+| Vendaval (Poder) | Roxa | Incomum, 40 | Leva todos os inimigos de volta à entrada, menos o Chefe | — |
+
+- **Celeiro**: tem um formato de Área de influência próprio, **Acima**, que é só o Lote de cima. Na linha do topo, não afeta nada até o Tabuleiro crescer. Conta as Ondas eliminadas sem Vazamento, como a Crônica de guerra.
+  - O acumulado fica na carta, como na Arena: vale na hora para qualquer construção de tropa posta acima, acompanha a carta quando ela troca de Lote e se perde ao demolir o Celeiro. Não tem teto de valor.
+  - As tropas somam junto do Alojamento, antes de a Cidadela dobrar, dentro do teto de tropas vivas. O Espelho dá o mesmo número ao Lote de cima dele.
+  - No meio de um Pátio, com a Gêmea ou com os dois, as tropas dadas se multiplicam; as Ondas contadas, não.
+  - Só é sorteado com uma construção de tropa e um Lote livre.
+- **Moenda**: o sacrifício é uma morte aliada normal, que conta para Pacto de sangue, Morte explosiva, Mártires e Pensão, e a tropa pode voltar pelo Cemitério. Sai a última tropa da fila. O Esquadrão com uma só tropa não perde ninguém, e sem Torre na Cruz não há sacrifício.
+  - O dano já vale naquela Batalha. O acumulado fica na carta, na camada dos bônus somados, e a Grande obra o amplia. O Espelho repete o dano, e os sacrifícios na Cruz dele também contam. O Torreão não recebe. O Pátio e a Gêmea multiplicam o dano dado, não as tropas sacrificadas.
+  - Só é sorteada com uma Torre, uma construção de tropa e um Lote livre.
+- **Segundo amanhecer**: o dia seguinte repete a posição de hoje no calendário, com o mesmo orçamento e a mesma vida dos inimigos. Elites, respiros, Audiências ainda não abertas, a Vidente e o Chefe vão um dia para a frente, e a Vitória passa a ser no dia 16. A Facção e os Traços continuam sendo escolhidos no Espólio; o teto de Juros, os prêmios e o recorde seguem o dia de verdade.
+  - O atraso vale até o fim da run: no Reinado, os Chefes vêm nos dias 21, 26 e 31, as Audiências no 19 e no 24, e a força das Ondas fica sempre um dia atrás. A quantidade de Traços das opções também segue o calendário atrasado.
+  - Vale uma vez por run, também no Reinado. Não pode ser jogado em dia de elite, de Chefe ou de revanche: nesses dias, e depois de usado, não é sorteado e fica apagado na Reserva. O Gêmeo atrasa dois dias.
+  - Com a carta selecionada ou sob o mouse, a tela lista os próximos dias empurrados, como "Elite: dia 10 → 11" e "Chefe: dia 15 → 16".
+- **Vendaval**: 1 uso por Batalha. Leva também Corredores, Sitiantes, Reforços e quem já está no castelo. O Gêmeo tem 2 usos. Os convertidos também ficam onde estão. Não causa dano e não conta como o empurrão da Estocada. A Exaustão continua correndo.
 
 ## 7. Ondas
 
@@ -571,9 +635,11 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - nomes e regras de tudo ficam na Ficha.
 - **Batalha**: Poderes embaixo à direita e velocidade 1×/2×/4×.
 - **Espólio**:
-  - ouro ganho, separado por fonte;
-  - relatório por construção, com dano e abates;
-  - três facções para escolher, cada carta com composição, Traços e prêmio.
+  - A escolha do inimigo ocupa a tela, com uma carta grande por Facção. Cada uma mostra, de cima para baixo: composição, Traços com a regra escrita, prêmio, chance da carta de Facção e o conjunto com o efeito de cada carta.
+  - As cartas do conjunto que já saíram ficam apagadas, com "já saiu", até o ciclo recomeçar.
+  - O resultado do dia vira uma barra no topo, com o ouro total, as maiores fontes e a melhor construção. "Ver tudo" abre uma gaveta com o ouro por fonte e o relatório de todas as construções.
+  - Um clique na carta escolhe e segue.
+  - No dia de inimigo fixo há uma carta só, com o botão "Continuar". Na elite, o Embargo fica no lugar do Traço, e o Decreto e a Arca aparecem como prêmio.
 - **Telas finais**: Vitória, com "Continuar reinando" e "Encerrar"; Fim do reinado, que diz que o jogador venceu e até que dia reinou; Derrota. Todas mostram as estatísticas e as três Façanhas da run, com destaque nas que superaram o Perfil, e as duas últimas, o recorde e o Tributo.
 - **Pausa**: Continuar, Reiniciar, Sair e, depois da Vitória, "Encerrar reinado".
 
@@ -703,74 +769,10 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Abadessa**: curar o castelo só é oferecido com ele ferido.
 - **Arauto**: os 2 Traços da Onda nunca incluem Miserável.
 
-### Cartas de Facção
+### Tela do Espólio: o que falta
 
-- Vermelha, Amarela e Roxa têm cada uma um conjunto próprio de cartas, que nunca sai no sorteio normal da Mão. A Facção Preta não tem conjunto: elites, Chefes e revanches não dão carta de Facção.
-- Eliminar uma Onda escolhida no Espólio pode trazer uma carta do conjunto daquela Facção na Mão do Planejamento seguinte. A Exaustão que derruba os dois lados conta; Vazamento não. O dia 1, de Onda fixa, não dá carta.
-- A chance vem dos Traços da opção escolhida, sem contar os permanentes: 1 em 4 sem Traço, 1 em 2 com um e certeza com dois.
-- A carta substitui uma carta da Mão, sem dar carta a mais. Nunca ocupa o lugar da Lendária nem o da Rara garantida. Some se o jogador trocar a Mão e pode ser guardada na Reserva.
-- O sorteio é entre as cartas úteis do conjunto, sem olhar a Raridade, com o peso dobrado de Arquétipo. O contador de azar não muda. A Raridade vale para o preço e o brilho. Sem carta útil, a Mão vem normal.
-- Uma carta já oferecida só volta depois que todas as úteis do conjunto tiverem saído. Então o ciclo recomeça, também no Reinado. O registro zera na run nova.
-- Vencer a Facção é o único caminho até a carta: o Decreto de prêmio do Espólio, as escolhas de Decreto depois da elite e do Chefe e o Decreto aleatório de um Pacto nunca trazem um Decreto de Facção. A Cópia régia pode copiar um que já esteja ativo.
-- A carta do Espólio mostra o conjunto inteiro da Facção e a chance daquela opção.
-
-| Facção | Conjunto |
-|---|---|
-| Vermelha | Vira-casaca, Milícia, Décimo golpe |
-| Amarela | Pensão, Clareira, Celeiro |
-| Roxa | Moenda, Mesma lâmina, Segundo amanhecer, Vendaval |
-
-**Decretos de Facção**
-
-| Decreto | Facção | Raridade e preço | Efeito | Arquétipo |
-|---|---|---|---|---|
-| Vira-casaca | Vermelha | Rara, 60 | A cada 10 abates de um Esquadrão, o último inimigo volta lutando do seu lado até o fim da Batalha | Abate |
-| Milícia | Vermelha | Incomum, 35 | Tropas de construções de nível 1 têm vida e dano em dobro | — |
-| Décimo golpe | Vermelha | Incomum, 35 | O décimo ataque de cada Esquadrão causa 5× de dano | — |
-| Pensão | Amarela | Comum, 35 | A cada 5 tropas mortas na Batalha, +1 de ouro no Espólio | Morte |
-| Clareira | Amarela | Incomum, 35 | +8% de vida e dano para cada Lote vazio na Cruz da construção | — |
-| Mesma lâmina | Roxa | Rara, 60 | Todas as tropas que atacam usam o dano do Esquadrão mais forte | — |
-
-- **Cópias** se somam: Milícia ×3, Décimo golpe 10×, o dobro do ouro da Pensão e +16% da Clareira com duas. A Vira-casaca converte a cada 10 abates divididos pelas cópias, arredondando para cima. A Mesma lâmina não acumula: ativa, não é mais oferecida e não aparece na Cópia régia, e nunca vem com o Selo Gêmea.
-- **Vira-casaca**: o convertido volta com metade da vida máxima e o mesmo dano, com a Força extra da Onda, mas sem Traços nem Papel. Luta como tropa comum até morrer ou a Batalha acabar.
-  - A conversão vem depois do abate, que vale normal, com ouro e reações. O Chefe não é convertido; os Reforços podem ser.
-  - O convertido é do Esquadrão que o converteu: os abates dele contam para esse Esquadrão, inclusive para a próxima conversão. A contagem zera a cada Batalha.
-  - Conta como tropa no Pacto de sangue, na Morte explosiva e na Pensão, e tem vagas próprias (ver "Vagas dos convertidos"). Não recebe Melhorias, não volta pelo Cemitério nem pela Legião e não entra na Mesma lâmina.
-- **Milícia**: vale enquanto a construção está no nível 1; ao subir, perde o bônus. Só é oferecida com uma construção de tropa no nível 1.
-- **Décimo golpe**: a contagem é do Esquadrão inteiro e zera a cada Batalha. Cada golpe ou disparo conta um ataque, mesmo com vários alvos, e a rajada da Chuva eterna conta um só. Monges e Torres ficam de fora. Vale para a Façanha de maior golpe.
-- **Pensão**: a tropa que volta e morre de novo conta outra vez; a que morre de Exaustão, não. O ouro entra no Espólio numa linha própria e a Onda Miserável não o corta.
-- **Clareira**: só conta Lote do Tabuleiro sem nada; a borda não conta. Vale para as tropas e para o dano da Torre, na camada dos bônus somados. A Grande obra não a amplia.
-- **Mesma lâmina**: o dano copiado é o da construção, com nível, bônus somados e multiplicadores. Os fatores de cada tropa, como Fúria, Pacto de sangue e Santuário, entram depois. Vale enquanto houver uma tropa viva do Esquadrão mais forte; quando ele cai, vale o próximo. Não tem teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
-
-**Outras cartas de Facção**
-
-| Carta | Facção | Raridade e preço | Efeito | Arquétipo |
-|---|---|---|---|---|
-| Celeiro (Melhoria) | Amarela | Rara, 60 | A cada 3 Ondas eliminadas, +1 tropa para sempre no Esquadrão do Lote de cima | — |
-| Moenda (Melhoria) | Roxa | Rara, 60 | No Grito, sacrifica 1 tropa de cada Esquadrão na Cruz; cada uma dá +2% de dano para sempre às Torres na Cruz | Morte |
-| Segundo amanhecer (Dádiva) | Roxa | Rara, 60 | O calendário dos inimigos atrasa um dia | — |
-| Vendaval (Poder) | Roxa | Incomum, 40 | Leva todos os inimigos de volta à entrada, menos o Chefe | — |
-
-- **Celeiro**: tem um formato de Área de influência novo, **Acima**, que é só o Lote de cima. Na linha do topo, não afeta nada até o Tabuleiro crescer. Conta as Ondas eliminadas sem Vazamento, como a Crônica de guerra.
-  - O acumulado fica na carta, como na Arena: vale na hora para qualquer construção de tropa posta acima, acompanha a carta quando ela troca de Lote e se perde ao demolir o Celeiro. Não tem teto de valor.
-  - As tropas somam junto do Alojamento, antes de a Cidadela dobrar, dentro do teto de tropas vivas. O Espelho dá o mesmo número ao Lote de cima dele.
-  - Só é sorteado com uma construção de tropa e um Lote livre.
-- **Moenda**: o sacrifício é uma morte aliada normal, que conta para Pacto de sangue, Morte explosiva, Mártires e Pensão, e a tropa pode voltar pelo Cemitério. Sai a última tropa da fila. O Esquadrão com uma só tropa não perde ninguém, e sem Torre na Cruz não há sacrifício.
-  - O dano já vale naquela Batalha. O acumulado fica na carta, na camada dos bônus somados, e a Grande obra o amplia. O Espelho repete o dano, e os sacrifícios na Cruz dele também contam. O Torreão não recebe.
-  - Só é sorteada com uma Torre, uma construção de tropa e um Lote livre.
-- **Segundo amanhecer**: o dia seguinte repete a posição de hoje no calendário, com o mesmo orçamento e a mesma vida dos inimigos. Elites, respiros, Audiências ainda não abertas, a Vidente e o Chefe vão um dia para a frente, e a Vitória passa a ser no dia 16. A Facção e os Traços continuam sendo escolhidos no Espólio; o teto de Juros, os prêmios e o recorde seguem o dia de verdade.
-  - O atraso vale até o fim da run: no Reinado, os Chefes vêm nos dias 21, 26 e 31, as Audiências no 19 e no 24, e a força das Ondas fica sempre um dia atrás. A quantidade de Traços das opções também segue o calendário atrasado.
-  - Vale uma vez por run, também no Reinado. Não pode ser jogado em dia de elite, de Chefe ou de revanche: nesses dias, e depois de usado, não é sorteado e fica apagado na Reserva. O Gêmeo atrasa dois dias.
-- **Vendaval**: 1 uso por Batalha. Leva também Corredores, Sitiantes, Reforços e quem já está no castelo. Não causa dano e não conta como o empurrão da Estocada. A Exaustão continua correndo.
-
-### Tela do Espólio
-
-- A escolha do inimigo ocupa a tela, com uma carta grande por Facção. Cada uma mostra, de cima para baixo: composição, Traços com a regra escrita, prêmio, chance da carta de Facção e o conjunto com o efeito de cada carta.
-- As cartas do conjunto que já saíram ficam apagadas, com "já saiu", até o ciclo recomeçar. A opção em Guerra leva uma faixa "Guerra: +1 Traço".
-- O resultado do dia vira uma barra no topo, com o ouro total, as maiores fontes e a melhor construção. "Ver tudo" abre uma gaveta com o ouro por fonte e o relatório de todas as construções.
-- Um clique na carta escolhe e segue, como hoje.
+- A opção em Guerra leva uma faixa "Guerra: +1 Traço".
 - Com a Paz são duas cartas, centralizadas. Com Olhos vendados, a composição e os nomes dos Traços ficam escondidos.
-- No dia de inimigo fixo há uma carta só, com o botão "Continuar". Na elite, o Embargo fica no lugar do Traço, e o Decreto e a Arca aparecem como prêmio.
 
 ### Embargo e Arca
 
@@ -825,11 +827,10 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Dica da Planta**: quando só falta a Fileira, o contorno dela fica roxo na prévia, antes de confirmar a jogada. Se ela se desfizer com a Lendária na Mão, a carta fica apagada até a Fileira voltar.
 - **Códice**: passa a 6 colunas por 3 fileiras, para 17 Fusões. Cada espaço mostra o nome e os Ingredientes, e o efeito aparece ao passar o mouse.
 
-### Vagas dos convertidos
+### Verificação do desempenho
 
-- **Convertidos** da Vira-casaca e dos Renegados têm 50 vagas próprias, fora das 250 do teto de tropas vivas. Com elas cheias, a conversão se perde.
-- Eles contam como tropas nos efeitos por tropa, como Pacto de sangue, Morte explosiva e Pensão.
-- **Verificação**: quando existirem, medir o FPS da demo `horde` com 250 tropas, 50 convertidos e 250 inimigos. Se cair demais, o teto desce, e a Força extra mantém o poder. Se o Reinado ficar longo demais, as Ondas dele crescem mais rápido.
+- Os Renegados usam as mesmas 50 vagas da Vira-casaca.
+- Medir o FPS da demo `horde` com 250 tropas, 50 convertidos e 250 inimigos. Se cair demais, o teto desce, e a Força extra mantém o poder. Se o Reinado ficar longo demais, as Ondas dele crescem mais rápido.
 
 ### Obras de segundo grau
 
@@ -911,6 +912,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Obras de segundo grau | Sorteia entre as compras possíveis | Compra a mais barata que couber, depois das Obras atuais |
 
 - **Opção de forçar**: o comando ganha um argumento que obriga o bot a usar um Presságio, um Pacto ou uma Provação. A gulosa joga 200 runs com cada um, e o relatório compara a taxa de vitória com a da run comum. Diferença acima de 15 pontos vira ajuste, menos nas Provações, que são difíceis de propósito.
+- O relatório mostra, por carta de Facção, quantas vezes foi oferecida e comprada e a vitória das runs que a compraram, e, por Facção e número de Traços, quantas Ondas vencidas trouxeram carta.
 - O relatório ganha a taxa de escolha de cada Pacto e a comparação das opções forçadas.
 
 ### Dificuldade

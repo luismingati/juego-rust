@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::board::Lot;
 use crate::cards::CardId;
 use crate::cards::effects::PlayerCards;
+use crate::cards::gates::CardOrders;
 use crate::cards::hand::{CardPlayed, Hand, Kingdoms, reroll_hand};
 use crate::cards::powers::replace_power;
 use crate::cards::seals::Card;
@@ -136,7 +137,7 @@ fn stash_cards(
 
 fn play_reserved(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<PlayReserved>,
+    mut requests: CardOrders<PlayReserved>,
     mut reserve: ResMut<Reserve>,
     mut kingdoms: Kingdoms,
     mut played: MessageWriter<CardPlayed>,
@@ -155,7 +156,7 @@ fn play_reserved(
 
 fn replace_power_with_reserved(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<ReplacePowerWithReserved>,
+    mut requests: CardOrders<ReplacePowerWithReserved>,
     mut reserve: ResMut<Reserve>,
     mut cards: ResMut<PlayerCards>,
     mut treasury: ResMut<Treasury>,

@@ -3,11 +3,13 @@ use bevy::prelude::{App, Plugin};
 use crate::board::demolition::{DemolishRefusal, validate_demolition};
 use crate::board::influence::UpgradeKind;
 use crate::board::levels::{can_level_up, has_upgradable};
+use crate::board::millstone::has_tower;
 use crate::board::plans::{formed_kinds, plans_of};
 use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
 use crate::cards::archetypes::{Archetype, Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::catalog::CATALOG;
-use crate::cards::decrees::Decrees;
+use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::faction_decrees::has_militia;
 use crate::cards::fusions::{Fusion, Ingredient, missing_ingredients, transformable_lots};
 use crate::cards::pyre::{burnable_lots, burns};
 use crate::cards::seals::{
@@ -15,6 +17,7 @@ use crate::cards::seals::{
 };
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::units::Faction;
 
 pub mod archetypes;
@@ -24,7 +27,12 @@ pub mod decrees;
 pub mod effects;
 pub mod expiry;
 pub mod faction;
+pub mod faction_decrees;
+#[cfg(test)]
+mod faction_seal_drill;
 pub mod fusions;
+pub mod gale;
+pub mod gates;
 pub mod growth;
 pub mod hand;
 pub mod powers;
@@ -43,7 +51,7 @@ impl Plugin for CardsPlugin {
         app.add_plugins((
             effects::CardEffectsPlugin,
             hand::HandPlugin,
-            powers::PowersPlugin,
+            (powers::PowersPlugin, gale::GalePlugin),
             growth::GrowthPlugin,
             expiry::ExpiryPlugin,
             reserve::ReservePlugin,
@@ -113,7 +121,16 @@ pub enum CardId {
     RoyalBank,
     RuinSpoils,
     Foundations,
+    Turncoat,
+    Militia,
+    TenthBlow,
     Pension,
+    Clearing,
+    Granary,
+    Millstone,
+    SameBlade,
+    SecondDawn,
+    Gale,
     MartyrLegion,
     EternalRain,
     IronFortress,
@@ -378,6 +395,10 @@ impl CardCollection {
         &self.powers
     }
 
+    pub fn has_power(&self, card: CardId) -> bool {
+        self.powers.iter().any(|power| power.card == card)
+    }
+
     pub fn set_bonus_uses(&mut self, bonus_uses: u32) {
         self.bonus_uses = bonus_uses;
     }
@@ -476,6 +497,7 @@ pub struct Kingdom<'a> {
     pub collection: &'a CardCollection,
     pub decrees: &'a Decrees,
     pub castle_wounded: bool,
+    pub dawn: SecondDawn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -502,8 +524,14 @@ pub enum Refusal {
     RowTransformed,
     NoActiveDecree,
     NeedsDecree,
+    ClosedGates,
     NoFormedPlan,
     NeedsPlan,
+    NoMilitia,
+    BladeAlreadyShared,
+    NoTower,
+    DawnBarredToday,
+    DawnAlreadyUsed,
 }
 
 impl Refusal {
@@ -531,8 +559,14 @@ impl Refusal {
             Self::RowTransformed => "A Fileira já tem Lendária",
             Self::NoActiveDecree => "Nenhum Decreto ativo",
             Self::NeedsDecree => "Escolha um Decreto",
+            Self::ClosedGates => "Portões fechados: nenhuma carta hoje",
             Self::NoFormedPlan => "Nenhuma Planta formada",
             Self::NeedsPlan => "Escolha uma Planta",
+            Self::NoMilitia => "Nenhuma construção de tropa no nível 1",
+            Self::BladeAlreadyShared => "Mesma lâmina já ativa",
+            Self::NoTower => "Nenhuma Torre no Tabuleiro",
+            Self::DawnBarredToday => "Não em dia de elite ou de Chefe",
+            Self::DawnAlreadyUsed => "Já usado nesta run",
         }
     }
 
@@ -588,15 +622,25 @@ pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal
         CardKind::Boon if card == CardId::RoyalDesign && formed_kinds(kingdom.board).is_empty() => {
             Err(Refusal::NoFormedPlan)
         }
-        CardKind::Boon if card == CardId::RoyalCopy && kingdom.decrees.is_empty() => {
+        CardKind::Boon
+            if card == CardId::RoyalCopy && kingdom.decrees.copyable().next().is_none() =>
+        {
             Err(Refusal::NoActiveDecree)
         }
+        CardKind::Boon if card == CardId::SecondDawn => kingdom.dawn.refusal().map_or(Ok(()), Err),
         CardKind::Boon if card == CardId::Pyre && burnable_lots(kingdom.board).next().is_none() => {
             Err(Refusal::NothingToDemolish)
         }
         CardKind::Boon => Ok(()),
         CardKind::Upgrade(UpgradeKind::Mirror) => mirror_playable(kingdom.board),
+        CardKind::Upgrade(UpgradeKind::Millstone) => millstone_playable(kingdom.board),
         CardKind::Upgrade(_) => upgrade_playable(kingdom.board),
+        CardKind::Decree if card == CardId::Militia && !has_militia(kingdom.board) => {
+            Err(Refusal::NoMilitia)
+        }
+        CardKind::Decree if card == CardId::SameBlade && kingdom.decrees.has(Decree::SameBlade) => {
+            Err(Refusal::BladeAlreadyShared)
+        }
         CardKind::Decree if decrees::decree_dealable(card) => Ok(()),
         CardKind::Decree => Err(Refusal::NotYetPlayable),
         CardKind::Legendary(fusion) => legendary_playable(fusion, kingdom),
@@ -624,6 +668,14 @@ pub fn upgrade_playable(board: &Board) -> Result<(), Refusal> {
         Err(Refusal::NothingToUpgrade)
     } else {
         Ok(())
+    }
+}
+
+pub fn millstone_playable(board: &Board) -> Result<(), Refusal> {
+    upgrade_playable(board)?;
+    match has_tower(board) {
+        true => Ok(()),
+        false => Err(Refusal::NoTower),
     }
 }
 
@@ -905,6 +957,7 @@ mod tests {
             collection,
             decrees: &NO_DECREES,
             castle_wounded: true,
+            dawn: SecondDawn::default(),
         }
     }
 
@@ -987,7 +1040,7 @@ mod tests {
 
     #[test]
     fn catalog_has_the_constructions_powers_boons_and_decrees() {
-        let common = |d: &&CardDef| d.faction.is_none() && d.rarity != Rarity::Legendary;
+        let common = |d: &&CardDef| d.rarity != Rarity::Legendary && d.faction.is_none();
         let count = |t| {
             catalog()
                 .iter()
@@ -1390,6 +1443,7 @@ mod tests {
             collection: &full_powers,
             decrees: &NO_DECREES,
             castle_wounded: false,
+            dawn: SecondDawn::default(),
         };
         let cases = [
             (CardId::Expand, Refusal::BoardAtMaxSize),

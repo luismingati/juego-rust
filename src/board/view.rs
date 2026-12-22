@@ -4,6 +4,7 @@ use bevy::sprite::{Anchor, Text2dShadow};
 use crate::board::doctrines::{DOCTRINE_LEVEL, has_apex, offered_doctrines};
 use crate::board::levels::{Specialization, specialization_options};
 use crate::board::slots::{LotSlot, LotSlotsPlugin};
+use crate::board::stance::Stance;
 use crate::board::terrain::Terrain;
 use crate::board::{
     BUILDING_BASE_DROP, Board, BoardBuilding, Construction, ConstructionKind, LOT_SIZE, Lot,
@@ -26,6 +27,7 @@ impl Plugin for BoardSpritesPlugin {
                 draw_lots.run_if(resource_changed::<Board>),
                 paint_lot_highlights.in_set(PaintLotHighlights),
                 attach_board_building_sprites,
+                shade_by_stance,
             )
                 .chain(),
         );
@@ -351,6 +353,32 @@ fn attach_board_building_sprites(
                     ));
             });
         }
+    }
+}
+
+const HALVED_SHADE: Srgba = Srgba::new(0.72, 0.72, 0.78, 0.8);
+const SILENT_SHADE: Srgba = Srgba::new(0.36, 0.38, 0.46, 0.55);
+
+pub fn shaded(tint: Color, stance: Stance) -> Color {
+    let shade = match stance {
+        Stance::Full => return tint,
+        Stance::Halved => HALVED_SHADE,
+        Stance::Silent => SILENT_SHADE,
+    };
+    let tint = tint.to_srgba();
+    Color::srgba(
+        tint.red * shade.red,
+        tint.green * shade.green,
+        tint.blue * shade.blue,
+        tint.alpha * shade.alpha,
+    )
+}
+
+type Restyled = Or<(Changed<Stance>, Added<Sprite>)>;
+
+fn shade_by_stance(mut buildings: Query<(&BoardBuilding, &Stance, &mut Sprite), Restyled>) {
+    for (building, stance, mut sprite) in &mut buildings {
+        sprite.color = shaded(building_tint(building.construction), *stance);
     }
 }
 
@@ -699,5 +727,13 @@ mod tests {
             let path = construction_image_path(kind);
             assert!(std::path::Path::new("assets").join(path).exists(), "{path}");
         }
+    }
+
+    #[test]
+    fn who_does_not_fight_is_darker_than_who_fights_with_half() {
+        let alpha = |stance| shaded(Color::WHITE, stance).alpha();
+        assert_eq!(shaded(LEGENDARY_TINT, Stance::Full), LEGENDARY_TINT);
+        assert!(alpha(Stance::Full) > alpha(Stance::Halved));
+        assert!(alpha(Stance::Halved) > alpha(Stance::Silent));
     }
 }

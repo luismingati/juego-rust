@@ -361,7 +361,7 @@ mod tests {
         let full = sim.get::<Health>(warrior).max;
         let start = if decrees.is_empty() { full / 2.0 } else { full };
         left_with(&mut sim, warrior, start);
-        sim.world_mut().resource_mut::<TroopHealing>().halted = halted;
+        sim.world_mut().resource_mut::<TroopHealing>().exhausted = halted;
         let foe = sturdy_foe(&mut sim, FOE);
         let dealt = first_loss(&mut sim, foe);
         let gained = sim.get::<Health>(warrior).current - start;

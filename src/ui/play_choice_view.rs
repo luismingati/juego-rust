@@ -109,7 +109,7 @@ const OVERLAY_SHADE: Color = Color::srgba(0.04, 0.05, 0.07, 0.55);
 const PANEL_SIZE: Vec2 = Vec2::new(560.0, 330.0);
 const OPTION_SIZE: Vec2 = Vec2::new(104.0, 120.0);
 const OPTION_GAP: f32 = 10.0;
-const OPTIONS_PER_ROW: usize = 7;
+const OPTIONS_PER_ROW: usize = 8;
 const PANEL_SIDE: f32 = 46.0;
 const OPTION_ART: f32 = 44.0;
 
@@ -228,7 +228,7 @@ fn plan_options(levels: u32, board: &Board, balance: &PlanBalance) -> Vec<PlayOp
 fn play_options(card: CardId, powers: &[PowerSlot], decrees: &Decrees) -> Vec<PlayOption> {
     if card == CardId::RoyalCopy {
         return decrees
-            .active()
+            .copyable()
             .map(|(decree, count)| {
                 let button = PlayChoiceButton::Copy(decree);
                 PlayOption::of_card(button, decree.card(), count_label(count))
@@ -500,7 +500,12 @@ mod tests {
 
     #[test]
     fn the_royal_copy_offers_each_active_decree_once() {
-        let decrees = Decrees::with(&[Decree::Usury, Decree::Fury, Decree::Usury]);
+        let decrees = Decrees::with(&[
+            Decree::Usury,
+            Decree::Fury,
+            Decree::Usury,
+            Decree::SameBlade,
+        ]);
         let offered: Vec<_> = play_options(CardId::RoyalCopy, &[], &decrees)
             .into_iter()
             .map(|option| (option.button, option.detail))
@@ -529,8 +534,8 @@ mod tests {
         assert_eq!(panel_size(4), PANEL_SIZE);
         assert!(panel_size(6).x > PANEL_SIZE.x);
         assert_eq!(panel_size(6).y, PANEL_SIZE.y);
-        assert_eq!(panel_size(8).x, panel_size(7).x);
-        assert!(panel_size(15).y > panel_size(14).y);
+        assert_eq!(panel_size(9).x, panel_size(8).x);
+        assert!(panel_size(17).y > panel_size(16).y);
     }
 
     #[test]
