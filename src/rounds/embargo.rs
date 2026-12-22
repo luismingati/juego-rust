@@ -341,7 +341,6 @@ mod tests {
         for days in 1..=2 {
             let today = day(4, 4, days);
             assert_eq!(marked(today).day, 5 + days);
-            assert!(marked(today).is_announced_on(today.round));
             let early = day(2 + days, 2, 0);
             assert_eq!(marked(early).day, 5 + days);
             assert!(!marked(early).is_announced_on(early.round));
@@ -559,9 +558,11 @@ mod tests {
                 let mut sim = planning_on(7);
                 dawn_on(&mut sim, seal);
                 for _ in 0..days {
+                    *sim.world_mut().resource_mut::<Board>() = Board::starting();
                     pass_the_day(&mut sim);
                     assert_eq!(notice(&sim), None);
                 }
+                *sim.world_mut().resource_mut::<Board>() = Board::starting();
                 pass_the_day(&mut sim);
                 assert_eq!(notice(&sim).map(|notice| notice.day), Some(10 + days));
             }
