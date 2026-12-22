@@ -74,7 +74,13 @@ pub struct MultiplierSource {
     pub lot: Option<Lot>,
     pub count: u32,
     pub gives: Multipliers,
-    pub demolitions: Option<u32>,
+    pub because: Option<Because>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Because {
+    Demolitions(u32),
+    EmptyLots,
 }
 
 impl MultiplierSource {
@@ -134,7 +140,30 @@ fn temper_source(run: RunSources, kind: ConstructionKind, balance: &Balance) -> 
         lot: None,
         count: run.effects.count(RunEffect::HotTemper),
         gives,
-        demolitions: None,
+        because: None,
+    }
+}
+
+pub fn empty_lots(board: &Board) -> u32 {
+    board
+        .lots()
+        .filter(|lot| board.content(*lot).is_none())
+        .count() as u32
+}
+
+fn wilds_source(board: &Board, lot: Lot, balance: &UpgradeBalance) -> MultiplierSource {
+    MultiplierSource {
+        name: Fusion::WildsTower.name(),
+        lot: None,
+        count: match board.legendary(lot) {
+            Some(Fusion::WildsTower) => empty_lots(board),
+            _ => 0,
+        },
+        gives: Multipliers {
+            damage: balance.wilds_tower_damage,
+            ..Multipliers::default()
+        },
+        because: Some(Because::EmptyLots),
     }
 }
 
@@ -154,7 +183,7 @@ pub fn multiplier_sources(
         name: Decree::Militia.name(),
         lot: None,
         count: 1,
-        demolitions: None,
+        because: None,
         gives: militia_multipliers(board, lot, run.decrees, &balance.cards.faction_decrees),
     };
     let works = Work::ALL.into_iter().map(|work| MultiplierSource {
@@ -162,7 +191,7 @@ pub fn multiplier_sources(
         lot: None,
         count: run.works.count(work),
         gives: work_multipliers(work, construction.kind, &balance.works),
-        demolitions: None,
+        because: None,
     });
     placed_upgrades_affecting(board, lot)
         .into_iter()
@@ -171,10 +200,15 @@ pub fn multiplier_sources(
             lot: Some(origin),
             count: times_counted(board, origin, &balance.board.plans),
             gives: upgrade_multipliers(placed, run.demolitions, &balance.board.upgrades),
-            demolitions: (placed.legendary == Some(Fusion::RuinForge)).then_some(run.demolitions),
+            because: (placed.legendary == Some(Fusion::RuinForge))
+                .then_some(Because::Demolitions(run.demolitions)),
         })
         .chain(works)
-        .chain([militia, temper_source(run, construction.kind, balance)])
+        .chain([
+            wilds_source(board, lot, &balance.board.upgrades),
+            militia,
+            temper_source(run, construction.kind, balance),
+        ])
         .filter(|source| source.count > 0 && source.gives != Multipliers::default())
         .collect()
 }
@@ -230,7 +264,7 @@ mod tests {
                 damage: 1.5,
                 health: 1.0,
             },
-            demolitions: None,
+            because: None,
         };
         for kind in [ConstructionKind::Barracks, ConstructionKind::Tower] {
             assert_eq!(sources(kind), vec![arsenal], "{kind:?}");
@@ -238,6 +272,31 @@ mod tests {
         for kind in [ConstructionKind::Market, ConstructionKind::House] {
             assert!(sources(kind).is_empty(), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn the_wilds_tower_multiplies_for_every_empty_lot_of_the_whole_board() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        let (tower, other) = (Lot::new(0, 0), Lot::new(2, 2));
+        board.place(tower, Construction::new(ConstructionKind::Tower));
+        board.place(other, Construction::new(ConstructionKind::Tower));
+        board.transform(tower, Fusion::WildsTower);
+        let none = Decrees::default();
+        let balance = Balance::default();
+        let damage = |board: &Board, lot| {
+            fielded_boost(board, lot, (&none).into(), &balance)
+                .multipliers
+                .damage
+        };
+        let grown = |empty: i32| 1.15f32.powi(empty);
+        assert!((damage(&board, tower) - grown(7)).abs() < 1e-4);
+        assert_eq!(damage(&board, other), 1.0);
+        board.place_upgrade(Lot::new(1, 1), UpgradeKind::Forge);
+        assert!((damage(&board, tower) - grown(6)).abs() < 1e-4);
+        board.expand();
+        let empty = board.lots().count() as i32 - 3;
+        assert!(empty > 6);
+        assert!((damage(&board, tower) - grown(empty)).abs() < 1e-3);
     }
 
     fn ruined_forge(kind: ConstructionKind) -> Board {

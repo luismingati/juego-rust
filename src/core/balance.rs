@@ -187,6 +187,9 @@ impl CardPrices {
             | CardId::WarDrums
             | CardId::Inferno
             | CardId::StormEye
+            | CardId::Renegades
+            | CardId::WildsTower
+            | CardId::BoneEngine
             | CardId::RuinForge
             | CardId::BrothersInArms => self.legendary,
         }

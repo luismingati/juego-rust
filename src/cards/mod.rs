@@ -145,6 +145,9 @@ pub enum CardId {
     WarDrums,
     Inferno,
     StormEye,
+    Renegades,
+    WildsTower,
+    BoneEngine,
     RuinForge,
     BrothersInArms,
 }

@@ -2,9 +2,14 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 
-use crate::board::influence::{UpgradeBalance, UpgradeKind, copied_lot, effective_upgrades};
+use crate::board::influence::{
+    UpgradeBalance, UpgradeBoost, UpgradeKind, copied_lot, effective_upgrades,
+};
+use crate::board::multipliers::{RunSources, RunState, fielded_boost};
 use crate::board::squads::SquadMember;
 use crate::board::{Board, ConstructionKind, Lot};
+use crate::cards::fusions::Fusion;
+use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::units::battle_cry::{BattleCry, FormationStep};
 use crate::units::burst::{Burst, spawn_burst};
@@ -75,6 +80,9 @@ fn grind_troops(
     mut cries: MessageReader<BattleCry>,
     mut board: ResMut<Board>,
     mut troops: Query<(Entity, &SquadMember, &Transform, &mut Health)>,
+    mut boosts: Query<(&SquadMember, &mut UpgradeBoost)>,
+    run: RunState,
+    balance: Res<Balance>,
     mut ground: MessageWriter<TroopGround>,
 ) {
     if cries.read().count() == 0 {
@@ -84,6 +92,7 @@ fn grind_troops(
     if offered.is_empty() {
         return;
     }
+    let weaker = troop_damage(&board, run.sources(), &balance);
     let mut ranks: BTreeMap<Lot, Vec<(Entity, Vec2)>> = BTreeMap::new();
     for (entity, member, transform, health) in &troops {
         if !health.is_dead() {
@@ -111,6 +120,23 @@ fn grind_troops(
         board.feed_upgrade(millstone, 1);
         ground.write(TroopGround { position });
     }
+    let stronger = troop_damage(&board, run.sources(), &balance);
+    for (member, mut boost) in &mut boosts {
+        if let (Some(before), Some(after)) = (weaker.get(&member.lot), stronger.get(&member.lot)) {
+            boost.damage += after - before;
+        }
+    }
+}
+
+fn troop_damage(board: &Board, run: RunSources, balance: &Balance) -> BTreeMap<Lot, f32> {
+    if !board.has_legendary(Fusion::BoneEngine) {
+        return BTreeMap::new();
+    }
+    board
+        .constructions()
+        .filter(|(_, construction)| construction.kind.troop().is_some())
+        .map(|(lot, _)| (lot, fielded_boost(board, lot, run, balance).damage))
+        .collect()
 }
 
 const GROUND_BURST: Burst = Burst {
@@ -144,13 +170,11 @@ fn show_ground_troops(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::influence::{UpgradeBoost, boosted_tower};
+    use crate::board::influence::boosted_tower;
     use crate::board::levels::MoveConstruction;
-    use crate::board::multipliers::fielded_boost;
     use crate::board::{BoardBuilding, Construction};
     use crate::cards::decrees::{Decree, Decrees};
     use crate::cards::faction::days::{end_battle, next_day};
-    use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::rounds::StartBattle;
     use crate::rounds::enemy_choice::FactionReward;

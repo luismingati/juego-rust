@@ -5,7 +5,7 @@ use crate::board::influence::{
 use crate::board::plans::{PlanKind, widest_plan};
 use crate::board::raising::{raise_refusal, validate_raise};
 use crate::board::refinements::{house_shape, houses_affecting};
-use crate::board::sheet::benefits_from;
+use crate::board::sheet::{benefits_from, gains_from};
 use crate::board::{Board, ConstructionKind, Lot};
 use crate::bot::view::PlanningView;
 use crate::buildings::seal_house::SealReserved;
@@ -414,7 +414,7 @@ fn upgrade_reach(upgrade: UpgradeKind, lot: Lot, board: &Board) -> usize {
 fn construction_reach(kind: ConstructionKind, lot: Lot, board: &Board) -> usize {
     let upgrades = placed_upgrades_affecting(board, lot)
         .into_iter()
-        .filter(|(_, placed)| benefits_from(kind, placed.kind))
+        .filter(|(_, placed)| gains_from(kind, *placed))
         .count();
     let houses = match kind.troop() {
         Some(_) => houses_affecting(board, lot).count(),

@@ -3,12 +3,14 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::Board;
+use crate::board::plan_outline::FUSION_LABEL;
 use crate::buildings::works::{Work, Works};
-use crate::cards::Rarity;
 use crate::cards::decree_choice::DECREE_OPTIONS;
 use crate::cards::faction::{
     FactionCardBalance, FactionCards, ShownCard, chance_label, faction_chance, shown_set,
 };
+use crate::cards::fusions::{FusionHint, FusionSight};
+use crate::cards::{CardId, Rarity};
 use crate::core::balance::Balance;
 use crate::economy::bounty::RoundGold;
 use crate::meta::loadout::RunLoadout;
@@ -22,7 +24,7 @@ use crate::rounds::prizes::day_prize;
 use crate::rounds::traits::{PermanentTraits, TraitBalance, WaveTraits};
 use crate::rounds::waves::{PreviewEntry, WaveBalance, WaveKind, WavePreview, wave_preview};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, begin_spoils};
-use crate::ui::hand_view::rarity_glow;
+use crate::ui::hand_view::{card_glows, fusion_note, glows_shadow, rarity_glow};
 use crate::ui::kit::{
     CREAM, Icon, SHADE, Skin, Tint, Tone, bold_text, icon, kit_button, set_text, skin_image, text,
 };
@@ -257,6 +259,7 @@ struct SpoilsData<'w> {
     faction_cards: Res<'w, FactionCards>,
     bosses: Res<'w, BossHistory>,
     embargoes: Res<'w, Embargoes>,
+    fusions: FusionSight<'w>,
 }
 
 fn show_spoils(
@@ -285,6 +288,7 @@ fn show_spoils(
     };
     let offers = offers(&data.choice, &day);
     let awaiting = data.choice.awaiting();
+    let hint = |card| data.fusions.card_hint(card, &data.board);
     commands
         .spawn((
             Name::new("SpoilsPanel"),
@@ -322,6 +326,7 @@ fn show_spoils(
                             &mut layouts,
                             &data.balance,
                             offer,
+                            &hint,
                         );
                     }
                 });
@@ -338,6 +343,7 @@ fn spawn_faction_card(
     layouts: &mut Assets<TextureAtlasLayout>,
     balance: &Balance,
     offer: &Offer,
+    hint: &impl Fn(CardId) -> Option<FusionHint>,
 ) {
     let height = if offer.index.is_some() {
         CARD_SIZE.y
@@ -431,12 +437,16 @@ fn spawn_faction_card(
             });
         }
         if let Some(set) = &offer.set {
-            spawn_faction_set(body, set);
+            spawn_faction_set(body, set, hint);
         }
     });
 }
 
-fn spawn_faction_set(body: &mut ChildSpawnerCommands, set: &OfferedSet) {
+fn spawn_faction_set(
+    body: &mut ChildSpawnerCommands,
+    set: &OfferedSet,
+    hint: &impl Fn(CardId) -> Option<FusionHint>,
+) {
     let line = || Node {
         width: Val::Percent(100.0),
         ..default()
@@ -448,6 +458,7 @@ fn spawn_faction_set(body: &mut ChildSpawnerCommands, set: &OfferedSet) {
     ));
     for shown in &set.cards {
         let def = shown.id.def();
+        let hint = hint(shown.id);
         let alpha = if shown.offered { OFFERED_ALPHA } else { 1.0 };
         body.spawn((
             text(
@@ -456,13 +467,23 @@ fn spawn_faction_set(body: &mut ChildSpawnerCommands, set: &OfferedSet) {
                 rarity_ink(def.rarity).with_alpha(alpha),
             ),
             line(),
+            glows_shadow(card_glows(None, hint == Some(FusionHint::Glow), 1.0)),
             Pickable::IGNORE,
         ))
-        .with_child((
-            TextSpan::new(def.text),
-            TextFont::from_font_size(SET_SIZE),
-            TextColor(CREAM.with_alpha(alpha)),
-        ));
+        .with_children(|row| {
+            row.spawn((
+                TextSpan::new(def.text),
+                TextFont::from_font_size(SET_SIZE),
+                TextColor(CREAM.with_alpha(alpha)),
+            ));
+            if let Some(note) = fusion_note(hint) {
+                row.spawn((
+                    TextSpan::new(format!(" · {note}")),
+                    TextFont::from_font_size(SET_SIZE),
+                    TextColor(FUSION_LABEL),
+                ));
+            }
+        });
     }
 }
 
@@ -586,7 +607,6 @@ fn press_faction_card(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::CardId;
     use crate::core::rng::GameRng;
     use crate::rounds::bosses::Boss;
     use crate::rounds::calendar::calendar;
