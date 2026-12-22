@@ -334,7 +334,7 @@ fn run_plans_demo(mut frame: Local<u32>, mut board: ResMut<Board>, mut open: Res
     if *frame != DEMO_FRAME {
         return;
     }
-    let terrains = board.terrains().clone();
+    let terrains = board.terrains().collect();
     *board = demo_board();
     board.set_terrains(terrains);
     *open = OpenPanel::Plans;

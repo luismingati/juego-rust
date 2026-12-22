@@ -271,7 +271,9 @@ fn played_changes(
 fn moved_changes(board: &Board, carried: &Carried, hovered: Option<Lot>) -> Option<PlanChanges> {
     let from = carried.from(hovered)?;
     let to = hovered.filter(|to| carried.accepts(board, from, *to))?;
-    Some(foresee(board, |next| next.swap(from, to)))
+    Some(foresee(board, |next| {
+        next.swap(from, to);
+    }))
 }
 
 fn choose_plan_outlines(
@@ -405,7 +407,7 @@ fn run_plan_preview_demo(
     if *frame != DEMO_FRAME {
         return;
     }
-    let terrains = board.terrains().clone();
+    let terrains = board.terrains().collect();
     *board = demo_board();
     board.set_terrains(terrains);
     treasury.gold = treasury.gold.max(100);
