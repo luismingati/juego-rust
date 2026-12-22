@@ -599,8 +599,11 @@ mod tests {
             let board = sim.resource::<Board>();
             try_every_play(&mut sim);
             assert_eq!(gold(&sim), GOLD);
-            assert_eq!(sim.resource::<Hand>().cards().collect::<Vec<_>>(), hand);
-            assert_eq!(sim.resource::<Reserve>().card(0), Some(CardId::Archery));
+            assert_eq!(sim.resource::<Hand>(), Hand::dealt(hand.to_vec()));
+            assert_eq!(
+                sim.resource::<Reserve>().card(0),
+                Some(CardId::Archery.into())
+            );
             assert_eq!(sim.resource::<Board>(), board);
 
             pass_the_day(&mut sim);
@@ -658,7 +661,10 @@ mod tests {
                     space: 0,
                 },
             );
-            assert_eq!(sim.resource::<Reserve>().card(0), Some(CardId::Tower));
+            assert_eq!(
+                sim.resource::<Reserve>().card(0),
+                Some(CardId::Tower.into())
+            );
             send(&mut sim, RerollHand);
             assert_eq!(sim.resource::<Hand>().rerolls, 1);
         }

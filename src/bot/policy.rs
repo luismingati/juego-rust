@@ -823,8 +823,8 @@ mod tests {
     #[test]
     fn with_the_gates_closed_nobody_plays_or_rerolls_and_the_gold_buys_levels() {
         let mut state = developed(10_000);
-        state.hand = vec![Some(CardId::Tower)];
-        state.reserve = vec![Some(CardId::Forge)];
+        state.hand = vec![Some(CardId::Tower.into())];
+        state.reserve = vec![Some(CardId::Forge.into())];
         state.embargo = Some(Embargo::ClosedGates);
         assert_eq!(
             decide(Policy::Greedy, &state),
