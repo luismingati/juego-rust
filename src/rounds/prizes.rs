@@ -1,7 +1,7 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::cards::decree_choice::FallenRival;
+use crate::cards::decree_choice::DecreeOrigin;
 use crate::core::balance::Balance;
 use crate::rounds::calendar::{BossHistory, CalendarDay, calendar};
 use crate::rounds::waves::{WaveBalance, WaveKind};
@@ -9,18 +9,18 @@ use crate::rounds::{BattleEnded, BattleOutcome, RoundState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DayPrize {
-    pub rival: FallenRival,
+    pub origin: DecreeOrigin,
     pub ark: bool,
 }
 
 pub fn day_prize(kind: WaveKind, reigning: bool) -> Option<DayPrize> {
     match kind {
         WaveKind::Elite => Some(DayPrize {
-            rival: FallenRival::Elite,
+            origin: DecreeOrigin::Elite,
             ark: true,
         }),
         WaveKind::Boss | WaveKind::Rematch => Some(DayPrize {
-            rival: FallenRival::Boss,
+            origin: DecreeOrigin::Boss,
             ark: reigning,
         }),
         WaveKind::Normal | WaveKind::Breather => None,

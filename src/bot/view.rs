@@ -23,6 +23,7 @@ pub struct PlanningView {
     pub interest_goal: u32,
     pub works: Works,
     pub embargo: Option<Embargo>,
+    pub reigning: bool,
 }
 
 impl PlanningView {

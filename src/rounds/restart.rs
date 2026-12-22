@@ -15,6 +15,7 @@ use crate::economy::bounty::RoundGold;
 use crate::economy::fill_starting_gold;
 use crate::game::Scenario;
 use crate::meta::feats::RunFeats;
+use crate::meta::victory_news::VictoryNews;
 use crate::rounds::ark::Ark;
 use crate::rounds::battle_report::BattleReport;
 use crate::rounds::calendar::BossHistory;
@@ -92,6 +93,7 @@ fn reset_run_resources(world: &mut World) {
     reset::<RunStats>(world);
     reset::<RunDamage>(world);
     reset::<RunFeats>(world);
+    reset::<VictoryNews>(world);
     reset::<RoundState>(world);
     reset::<BossHistory>(world);
     reset::<WaveSchedule>(world);

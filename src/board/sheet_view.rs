@@ -2,6 +2,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
+use crate::board::multipliers::RunState;
 use crate::board::sheet::{BattleTally, LotSheet, SheetLayer, battle_lot_sheet, fighting_figures};
 use crate::board::stance::{stance, stance_note};
 use crate::board::tower_doctrines::HeatedAim;
@@ -145,7 +146,7 @@ struct SheetSource<'w, 's> {
     hover: Res<'w, SheetHover>,
     time: Res<'w, Time<Real>>,
     board: Res<'w, Board>,
-    decrees: Res<'w, Decrees>,
+    run: RunState<'w>,
     balance: Res<'w, Balance>,
     embargo: TodaysEmbargo<'w>,
     thirst: Res<'w, Bloodthirst>,
@@ -176,7 +177,7 @@ impl SheetSource<'_, '_> {
         }
         let figures = fighting_figures(
             &self.board,
-            &self.decrees,
+            self.run.sources(),
             lot,
             &self.balance,
             &self.loadout,
@@ -190,7 +191,7 @@ impl SheetSource<'_, '_> {
         sheet_lot(*self.hover, self.time.elapsed_secs()).and_then(|lot| {
             battle_lot_sheet(
                 &self.board,
-                &self.decrees,
+                self.run.sources(),
                 lot,
                 &self.balance,
                 &self.loadout,

@@ -4,9 +4,10 @@ use crate::cards::fusions::Fusion;
 use crate::meta::feats::{Feat, Feats, RunFeats};
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
-use crate::meta::mastery::HouseWins;
+use crate::meta::mastery::{HouseWins, reached_milestone};
 use crate::meta::relics::RelicId;
 use crate::meta::trials::{Trial, TrialMarks};
+use crate::meta::victory_news::VictoryNews;
 use crate::rounds::reign::VictoryWon;
 use crate::rounds::{RoundState, RunPhase};
 
@@ -19,6 +20,7 @@ pub struct ProfilePlugin;
 impl Plugin for ProfilePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Profile>()
+            .init_resource::<VictoryNews>()
             .add_systems(Update, record_victory.run_if(on_message::<VictoryWon>))
             .add_systems(OnEnter(RunPhase::Retired), record_run_end)
             .add_systems(OnEnter(RunPhase::Defeat), record_run_end);
@@ -49,11 +51,23 @@ impl Profile {
         self.feats.outdo(feats);
     }
 
-    pub fn record_victory(&mut self, lineage: Lineage, trial: Option<Trial>, crest: u32) {
+    pub fn record_victory(
+        &mut self,
+        lineage: Lineage,
+        trial: Option<Trial>,
+        crest: u32,
+    ) -> VictoryNews {
         self.victories += 1;
         self.house_wins.add(lineage);
-        if let Some(trial) = trial {
-            self.trial_marks.raise(trial, crest);
+        let already_crowned = self.trial_marks.complete();
+        let mark = trial
+            .filter(|trial| self.trial_marks.raise(*trial, crest))
+            .map(|trial| (trial, crest));
+        VictoryNews {
+            milestone: reached_milestone(self.house_wins.of(lineage))
+                .map(|milestone| (lineage, milestone)),
+            mark,
+            title: self.trial_marks.complete() && !already_crowned,
         }
     }
 
@@ -267,8 +281,12 @@ fn lineage_list(lineages: &[Lineage]) -> String {
         .join(",")
 }
 
-fn record_victory(loadout: Res<RunLoadout>, mut profile: ResMut<Profile>) {
-    profile.record_victory(loadout.lineage, loadout.trial, loadout.crest);
+fn record_victory(
+    loadout: Res<RunLoadout>,
+    mut profile: ResMut<Profile>,
+    mut news: ResMut<VictoryNews>,
+) {
+    *news = profile.record_victory(loadout.lineage, loadout.trial, loadout.crest);
 }
 
 pub fn record_run_end(round: Res<RoundState>, feats: Res<RunFeats>, mut profile: ResMut<Profile>) {

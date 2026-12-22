@@ -3,6 +3,10 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::board::specializations::{DamageBlock, unblocked};
+use crate::core::balance::Balance;
+use crate::economy::Treasury;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::trials::blow_limit;
 use crate::units::Team;
 use crate::units::combat::Health;
 use crate::units::damage_guard::{ArrowGuard, DamageGuard, DamageSource, guarded_damage};
@@ -128,10 +132,30 @@ impl Hit {
     }
 }
 
+pub fn weighed_by_gold(amount: f32, team: Option<Team>, origin: DamageOrigin, limit: f32) -> f32 {
+    if team == Some(Team::Enemy) && origin != DamageOrigin::Reaction {
+        amount.min(limit)
+    } else {
+        amount
+    }
+}
+
 #[derive(SystemParam)]
 pub struct HitLedger<'w> {
+    treasury: Res<'w, Treasury>,
+    loadout: Res<'w, RunLoadout>,
+    balance: Res<'w, Balance>,
     broken: MessageWriter<'w, ShieldBroken>,
     dealt: MessageWriter<'w, DamageDealt>,
+}
+
+impl HitLedger<'_> {
+    fn weigh(&self, amount: f32, team: Option<Team>, origin: DamageOrigin) -> f32 {
+        match blow_limit(self.loadout.trial, self.treasury.gold, &self.balance.trials) {
+            Some(limit) => weighed_by_gold(amount, team, origin, limit as f32),
+            None => amount,
+        }
+    }
 }
 
 #[derive(QueryData)]
@@ -148,11 +172,12 @@ pub struct Defenses {
 
 impl DefensesItem<'_, '_> {
     pub fn finish(&mut self, victim: Entity, origin: DamageOrigin, ledger: &mut HitLedger) {
-        let amount = self.health.current.max(0.0);
-        self.health.current = 0.0;
+        let team = self.team.copied();
+        let amount = ledger.weigh(self.health.current.max(0.0), team, origin);
+        self.health.current -= amount;
         ledger.dealt.write(DamageDealt {
             target: victim,
-            team: self.team.copied(),
+            team,
             origin,
             amount,
         });
@@ -165,6 +190,7 @@ impl DefensesItem<'_, '_> {
             arrow_guard: self.arrow_guard,
             block: self.block,
         });
+        let received = ledger.weigh(received, self.team.copied(), hit.origin);
         let amount = match &mut self.shield {
             Some(shield) if hit.meets_shield => {
                 shield_blow(victim, shield, received, &mut ledger.broken)
@@ -195,9 +221,9 @@ mod tests {
     use crate::cards::CardId;
     use crate::cards::effects::PlayerCards;
     use crate::cards::powers::UsePower;
-    use crate::core::balance::Balance;
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
+    use crate::meta::trials::Trial;
     use crate::units::UnitKind;
     use crate::units::combat::Strike;
     use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
@@ -411,6 +437,66 @@ mod tests {
         assert_eq!(hit.origin, DamageOrigin::Power);
         assert_eq!(hit.amount, CardId::ArrowRain.def().values.amount);
         assert_eq!(lost(&sim, enemy), hit.amount);
+    }
+
+    fn weighing(gold: u32) -> Sim {
+        let mut sim = Sim::with_balance(peaceful);
+        sim.world_mut().resource_mut::<RunLoadout>().trial = Some(Trial::GoldWeight);
+        sim.world_mut().resource_mut::<Treasury>().gold = gold;
+        sim
+    }
+
+    #[test]
+    fn under_the_weight_of_gold_no_blow_passes_the_gold_of_the_moment() {
+        let mut sim = weighing(30);
+        let troop = sim.spawn_player(UnitKind::Warrior, TILE + IVec2::new(-6, 0));
+        let enemy = sturdy_enemy(&mut sim, TILE);
+        sim.step();
+        let mut watch = Watch::start(&sim);
+        strike(&mut sim, troop, enemy, 80.0);
+        assert_eq!(only_hit(&mut watch, &sim).amount, 30.0);
+        sim.world_mut().resource_mut::<Treasury>().earn(15);
+        strike(&mut sim, troop, enemy, 80.0);
+        assert_eq!(only_hit(&mut watch, &sim).amount, 45.0);
+        sim.world_mut().resource_mut::<Treasury>().gold = 0;
+        strike(&mut sim, troop, enemy, 80.0);
+        assert_eq!(only_hit(&mut watch, &sim).amount, 10.0);
+        strike(&mut sim, enemy, troop, 60.0);
+        assert_eq!(only_hit(&mut watch, &sim).amount, 60.0);
+    }
+
+    #[test]
+    fn a_chain_reaction_passes_the_weight_of_gold() {
+        let mut sim = weighing(30);
+        let enemy = sturdy_enemy(&mut sim, TILE);
+        sim.step();
+        let mut watch = Watch::start(&sim);
+        let blast = DeathTrigger::Explosion {
+            at: tile_center(TILE),
+            damage: 80.0,
+            radius: 50.0,
+            target: Team::Enemy,
+            origin: None,
+        };
+        fire(&mut sim, blast);
+        assert_eq!(only_hit(&mut watch, &sim).amount, 80.0);
+        assert_eq!(lost(&sim, enemy), 80.0);
+    }
+
+    #[test]
+    fn the_weight_of_gold_holds_every_blow_against_an_enemy() {
+        let weighed = |team, origin| weighed_by_gold(80.0, team, origin, 30.0);
+        for origin in [
+            DamageOrigin::Troop,
+            DamageOrigin::Tower,
+            DamageOrigin::Keep,
+            DamageOrigin::Power,
+            DamageOrigin::Unknown,
+        ] {
+            assert_eq!(weighed(Some(Team::Enemy), origin), 30.0);
+            assert_eq!(weighed(Some(Team::Player), origin), 80.0);
+        }
+        assert_eq!(weighed(Some(Team::Enemy), DamageOrigin::Reaction), 80.0);
     }
 
     fn fire(sim: &mut Sim, trigger: DeathTrigger) {
