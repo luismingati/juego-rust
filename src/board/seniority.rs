@@ -20,7 +20,8 @@ pub fn leading_lots(board: &Board) -> impl Iterator<Item = (ConstructionKind, Lo
 mod tests {
     use super::*;
     use crate::board::Construction;
-    use crate::board::levels::{Specialization, level_up};
+    use crate::board::levels::Specialization;
+    use crate::board::refinements::level_up;
     use crate::cards::fusions::Fusion;
     use crate::core::rng::GameRng;
 
