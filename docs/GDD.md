@@ -87,12 +87,57 @@ Rodada = Planejamento → Batalha → Espólio
 ## 3. Tabuleiro
 
 - O Tabuleiro é uma grade de Lotes à direita do castelo. Começa 3×3 e cresce com a carta "Expandir território", até 5×5.
-- Cada "Expandir território" alterna: primeiro uma coluna a leste, depois uma linha (3×3 → 4×3 → 4×4 → 5×4 → 5×5). As construções ficam nos seus Lotes.
+- Cada "Expandir território" alterna: primeiro uma coluna a leste, depois uma linha (3×3 → 4×3 → 4×4 → 5×4 → 5×5). As construções ficam nos seus Lotes, e a parte nova traz 2 Lotes com Terreno.
 - Cada Lote recebe uma construção ou uma Melhoria.
 - O campo de batalha fica à direita do Tabuleiro, e os inimigos entram pela borda leste.
 - Construções do Tabuleiro não bloqueiam a passagem nem são alvo de inimigos. O alvo inimigo são as tropas e o castelo.
 - **Painel da construção**: no Planejamento, sem carta selecionada, clicar numa construção abre um painel com "Mover", "Subir nível" e "Demolir", com preço e ganho. Clicar numa Melhoria abre um painel só com "Demolir". Clique direito, Esc ou um clique fora fecham. Com uma carta selecionada, o clique joga a carta.
 - **Mover**: uma construção pode ser trocada de Lote durante o Planejamento, pagando ouro, pelo painel ou arrastando.
+
+### Plantas do reino
+
+- Uma Planta é um desenho formado no Tabuleiro que dá um bônus a quem está nele. As quatro são visíveis desde a primeira run, num botão ao lado do Tabuleiro.
+
+| Planta | Desenho | Bônus |
+|---|---|---|
+| Fileira | 3 ou mais construções iguais seguidas na horizontal | +40% de dano nelas; o Monastério ganha cura no lugar |
+| Praça | 4 construções diferentes em 2×2 | +40% de vida nelas; a Torre ganha dano no lugar |
+| Guarnição | 1 construção com 4 iguais entre si na Cruz, diferentes dela | A do meio luta 2 níveis acima |
+| Pátio | 1 Melhoria com 4 construções diferentes na Cruz | A Melhoria do meio conta duas vezes |
+
+- **Sobreposição**: uma construção pode estar em Plantas diferentes e recebe todas. A mesma Planta conta uma vez só por construção.
+- **O que conta no desenho**: o tipo original da construção; nível, Selo e Lendária não mudam nada. Mercado e Alojamento contam. O Espelho não forma Pátio: ele copia a Melhoria da esquerda, e ali o Pátio pede uma construção.
+- **Conta**: Fileira e Praça entram na soma, junto da Forja e da Muralha. A Grande obra não as aumenta.
+- **Guarnição**: os níveis a mais dão só tropas e atributos, sem Aprimoramento, Especialização, Doutrina nem Ápice, e não mudam o preço do próximo nível. A Ficha mostra os dois números: o Nível pago e o nível em que a construção luta. O Mercado rende como se tivesse esses níveis. O Alojamento continua parando no 3.
+- **Pátio**: a Melhoria repete o efeito em toda a Área de influência, não só nas 4 do desenho. No Celeiro e na Moenda dobra o bônus, não o que elas acumulam.
+- **Mudanças**: o Tabuleiro é relido a cada jogada, movimento, Demolição ou expansão, e a Planta se forma ou se desfaz na hora. Demolir uma construção do desenho tira o bônus já na Batalha seguinte. Antes de confirmar, o Lote mostra o que vai se formar ou se desfazer.
+- **No Tabuleiro**: o contorno aparece ao formar e ao passar o mouse ou tocar; no resto do tempo, só uma marca de cor no canto do Lote.
+
+| Carta | Raridade e preço | Efeito |
+|---|---|---|
+| Traçado régio (Dádiva) | Incomum, 35 | Uma Planta formada, à escolha, sobe 1 nível até o fim da run: +20 pontos na Fileira ou na Praça, +1 nível na Guarnição, ou a Melhoria do Pátio conta mais uma vez |
+
+- A escolha usa a tela da Cópia régia, com uma opção por tipo de Planta formado e o bônus de antes e de depois. Nada é pago antes da escolha.
+- O nível é do tipo de Planta e não se perde quando o desenho se desfaz. Não tem teto. A carta não aparece sem Planta formada; guardada na Reserva sem nenhuma, fica apagada com o motivo.
+- **Selos**: a Melhoria Gêmea no Pátio conta quatro vezes, porque as duas contagens se multiplicam, e seis com o Pátio no nível 1. A Arena Gêmea no Pátio soma cada abate uma vez só. O Traçado régio Gêmeo sobe 2 níveis da Planta escolhida.
+
+### Terrenos
+
+- Cada expansão do Tabuleiro, comprada ou grátis, traz 2 Lotes com Terreno, de tipos diferentes entre si. São 8 no 5×5. O 3×3 inicial não tem nenhum.
+- Os Terrenos são sorteados no começo da run. Os da próxima expansão aparecem apagados, fora da borda do Tabuleiro.
+
+| Terreno | Efeito na construção que está nele |
+|---|---|
+| Bosque | Arqueiros e Torres com +20% de alcance |
+| Veio de ouro | Os abates dela pagam +50% de ouro; o Mercado rende +50% |
+| Pasto | +1 tropa no Esquadrão |
+
+- **Conta**: o Bosque entra na soma, junto do Farol. O Pasto soma como o Alojamento, antes do que dobra o Esquadrão, dentro do teto de tropas vivas. O Veio vale sobre tudo o que o abate paga, já com os bônus; com a Onda Miserável, não paga nada. A fração de ouro que sobra fica guardada no Lote e entra nos abates seguintes, até o fim da run. No Mercado, o +50% vale sobre a renda já com o nível de luta e o Aprimoramento, arredondada para o inteiro mais próximo.
+- **O que não combina**: uma Melhoria ou uma construção que não aproveita o Terreno ocupa o Lote normalmente e não ganha nada.
+- **O Terreno nunca some**: mover ou demolir só o libera, e a construção seguinte o aproveita. Um Lote vazio com Terreno conta como vazio para a Clareira.
+- **Plantas**: o Terreno não entra no desenho, e os dois bônus se somam.
+- No Tabuleiro, árvores, pedras de ouro ou ovelhas ficam no canto do Lote. A Ficha mostra o efeito, também com o Lote vazio.
+- **Selos**: "Expandir território" Gêmea revela os Terrenos das duas expansões, e os quatro aparecem apagados enquanto ela está selecionada. Na construção Gêmea, o Pasto soma antes de o Esquadrão dobrar, e o Mercado Gêmeo no Veio rende o dobro com o +50%. O Veio não muda o ouro da Dourada nem a cobrança da Arrendada.
 
 ### Demolição
 
@@ -139,6 +184,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
   - Cada nível pago multiplica por 1,25 a vida e o dano das tropas ou o dano da Torre. No Monastério, também a cura dos monges, incluindo a Cura em área e o Relicário. No Mercado, soma a mesma renda dos níveis anteriores.
   - O número de tropas para de crescer no nível 3, e o Alojamento não passa dele.
   - Uma construção com Aprimoramento, Especialização ou Doutrina pendente não sobe até a escolha ser feita. Uma construção Lendária sobe e mantém o efeito.
+- **Nível pago e nível de luta**: o nível pago é o que o jogador comprou, e dele dependem o preço, o Aprimoramento, a Especialização, a Doutrina e o Ápice. O nível de luta decide tropas, atributos e a renda do Mercado. Os dois são iguais, menos na construção do meio de uma Guarnição, que luta 2 níveis acima.
 - No nível 2, o jogador escolhe 1 entre 2 Aprimoramentos, sorteados de um conjunto de 3 da construção. São bônus pequenos de atributo, sem mudar o comportamento. Todas as construções têm Aprimoramento.
 - No nível 3, o jogador escolhe 1 entre 3 Especializações que mudam o comportamento da construção. A terceira opção de cada uma é uma ponte com outra mecânica do jogo. Mercado e Alojamento não têm Especialização.
 - As escolhas usam a mesma tela, e o Planejamento só continua depois da escolha.
@@ -287,10 +333,10 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Efeitos iguais se somam.
 
 **Ordem da conta**
-- Os atributos de uma construção são calculados em duas camadas. Primeiro a soma: todos os bônus do mesmo atributo se somam (Melhorias, Aprimoramento, Alojamento, Casa). Depois os multiplicadores, que multiplicam o resultado da soma e multiplicam entre si. Um Quartel com Forja e dois Arsenais bate `dano × (1 + 0,25) × 1,5 × 1,5`.
+- Os atributos de uma construção são calculados em duas camadas. Primeiro a soma: todos os bônus do mesmo atributo se somam (Melhorias, Aprimoramento, Alojamento, Casa, Fileira, Praça e Bosque). Depois os multiplicadores, que multiplicam o resultado da soma e multiplicam entre si. Um Quartel com Forja e dois Arsenais bate `dano × (1 + 0,25) × 1,5 × 1,5`.
 - Multiplicadores não têm teto de valor (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)); o que segura essas cartas é o preço e a Raridade Rara.
 - **Arsenal** é o multiplicador de dano: vale para as tropas e para a Torre na Cruz.
-- **Grande obra** multiplica por 1,5 a parte da soma que vem de Melhorias, só nos bônus em porcentagem (Forja, Estandarte, Muralha, Oficina, Farol e Santuário). Não mexe em bônus de Aprimoramento, Alojamento ou Casa, em valores que não são porcentagem (regeneração do Altar, retornos do Cemitério, ouro da Tesouraria, Troféus, Cofre-forte) nem em multiplicadores. Cópias do Decreto multiplicam entre si: duas valem ×2,25.
+- **Grande obra** multiplica por 1,5 a parte da soma que vem de Melhorias, só nos bônus em porcentagem (Forja, Estandarte, Muralha, Oficina, Farol e Santuário). Não mexe em bônus de Aprimoramento, Alojamento, Casa, Planta ou Terreno, em valores que não são porcentagem (regeneração do Altar, retornos do Cemitério, ouro da Tesouraria, Troféus, Cofre-forte) nem em multiplicadores. Cópias do Decreto multiplicam entre si: duas valem ×2,25.
 - Os fatores que já existiam fora dessa conta (nível, Grito de guerra, Fúria, Pacto de sangue, Mercenários, Santuário) continuam multiplicando o golpe depois dela.
 
 **Cópia**
@@ -351,7 +397,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - Cartas de um Arquétipo que o jogador tem pesam o dobro. Os dois pesos se multiplicam: um Monastério no Tabuleiro faz a carta Monastério pesar 4 vezes.
 - O peso de Arquétipo vale também para o Decreto de prêmio do Espólio e para as 3 opções de Decreto depois da Onda de elite.
 - O peso muda só a chance entre cartas da mesma raridade; a chance de cada raridade não muda.
-- Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia. O Espelho só é sorteado com outra Melhoria, que não seja Espelho, no Tabuleiro; sem nenhuma, a carta guardada na Reserva fica apagada com "Nenhuma Melhoria para copiar". A Cópia régia só é sorteada com um Decreto ativo; sem nenhum, fica apagada com "Nenhum Decreto ativo". A Pira só é sorteada com um Lote que possa ser demolido.
+- Cartas inúteis nunca aparecem. Exemplo: uma Melhoria de arqueiros sem nenhuma Arquearia. O Espelho só é sorteado com outra Melhoria, que não seja Espelho, no Tabuleiro; sem nenhuma, a carta guardada na Reserva fica apagada com "Nenhuma Melhoria para copiar". A Cópia régia só é sorteada com um Decreto ativo; sem nenhum, fica apagada com "Nenhum Decreto ativo". A Pira só é sorteada com um Lote que possa ser demolido. O Traçado régio só é sorteado com uma Planta formada.
 - As raridades sorteadas são Comum, Incomum e Rara. A Lendária fica fora do sorteio e do contador de azar e só sai por Fusão (ver [ADR 0001](adr/0001-lendaria-so-por-fusao.md)).
 
 **Reserva**
@@ -411,7 +457,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Melhorias | Forja (Cruz: +dano), Estandarte (Linha: +velocidade), Altar (Diagonais: regeneração), Muralha (Coluna: +vida), Cemitério (Anel: mortos voltam uma vez por Batalha), Oficina (Cruz: +cadência), Farol (Coluna: +alcance), Tesouraria (Anel: abates dão +ouro), Santuário (Coluna: tropas com Escudo causam +25% de dano), Troféus (Linha: abates das construções contam em dobro, para os efeitos de abate e para o ouro), Cofre-forte (Cruz: o ouro guardado conta em dobro em Mercenários e Soldo), Arsenal (Rara, Cruz: ×1,5 no dano, depois dos bônus somados), Espelho (Rara: repete a Melhoria do Lote à esquerda, a partir do próprio Lote), Arena (Rara, Cruz: a cada 10 abates das construções na área, +1% de dano para elas, para sempre) |
 | Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3), Grande obra (Rara: os bônus em porcentagem das Melhorias valem ×1,5), Crônica de guerra (Rara: +1% de dano das tropas, para sempre, a cada Onda eliminada sem Vazamento), Banco real (Rara: +1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto), Espólio das ruínas (Rara: cada Demolição dá +3% de dano às tropas, para sempre), Alicerces (Incomum: a construção jogada num Lote que já teve uma Demolição entra um nível acima) |
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
-| Dádivas | Reparo do castelo, Baú de ouro, Cópia régia (Rara: dá uma cópia de um Decreto ativo, à escolha), Pira (Incomum: demole um Lote à escolha e devolve 100% do ouro gasto nele) |
+| Dádivas | Reparo do castelo, Baú de ouro, Cópia régia (Rara: dá uma cópia de um Decreto ativo, à escolha), Traçado régio (Incomum: sobe 1 nível de uma Planta formada, à escolha), Pira (Incomum: demole um Lote à escolha e devolve 100% do ouro gasto nele) |
 
 **Cópia régia**
 - Jogar a carta abre a tela de escolha com os Decretos ativos, um de cada, com quantas cópias já valem. Escolher paga a carta e soma uma cópia, que vale na hora, como um Decreto jogado da Mão.
@@ -509,14 +555,19 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - a Reserva à esquerda da Mão, num quadro com o nome e um ou dois espaços;
   - quando a Mão e a Reserva não cabem na largura da tela, as cartas encolhem juntas; a maior Mão tem 6 cartas (3, Corte, Cálice e Lendária) ao lado de 2 espaços;
   - arrastar ou clicar para posicionar, com a Área de influência destacada no Tabuleiro;
+  - antes de confirmar uma jogada, um movimento, uma Demolição ou uma expansão, o Tabuleiro contorna as Plantas que vão se formar e, tracejadas, as que vão se desfazer;
+  - botão "Plantas do reino", acima do Tabuleiro, à esquerda. Abre os quatro desenhos com o bônus de cada um e, enquanto está aberto, todas as Plantas formadas ficam com o contorno;
+  - Terrenos da próxima expansão fora da borda, apagados e com borda tracejada. Tocar neles mostra o efeito na Ficha;
   - botões "Trocar Mão (preço)" e "Batalhar", com o aviso do teto de tropas embaixo quando ele corta;
   - Poderes numa grade 2×2 entre o Tabuleiro e a prévia da Onda, sem cobrir a prévia, a Mão nem o maior Tabuleiro.
 - **Cantos do Lote**: cada informação tem um lugar fixo no Tabuleiro.
   - em cima, à esquerda: Selo, com o efeito: "+5" na Dourada, "×2" na Gêmea, "−5" na Arrendada, um cadeado na Fincada e os dias que faltam na Efêmera;
+  - em cima, à direita: Terreno;
+  - embaixo, à esquerda, acima da fita: uma marca de cor por Planta; o contorno dela aparece ao formar e ao passar o mouse ou tocar;
   - à direita, acima da fita: marca dos Alicerces;
   - embaixo, no centro: nível, com o nome quando é Lendária;
   - o ícone da Melhoria copiada pelo Espelho não ocupa nenhum desses lugares;
-  - na Batalha, Selo e marcas somem, e ficam a construção e o nível;
+  - na Batalha, Selo, Planta e marcas somem, e ficam a construção, o nível e o Terreno;
   - nomes e regras de tudo ficam na Ficha.
 - **Batalha**: Poderes embaixo à direita e velocidade 1×/2×/4×.
 - **Espólio**:
@@ -614,7 +665,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Sem volta:** a tela passa a aceitar 7 cartas na Mão. Não é oferecido com o Mapa do Batedor equipado, e o Pacto que encarece a troca de Mão não aparece.
 - **Olhos vendados:** continuam à mostra a Facção, a quantidade de Traços e o Embargo. Dobra o que a opção do Espólio promete: ouro, Raras, reparo, Decretos ou expansões.
 - **Segunda vida:** soma com o Cemitério.
-- **Reino pequeno:** "Expandir território" não sai em lugar nenhum. Não é oferecido com as Terras Férteis equipadas.
+- **Reino pequeno:** "Expandir território" não sai em lugar nenhum. Sem expansão, não há Terrenos. Não é oferecido com as Terras Férteis equipadas.
 - **Liberação:** os cinco primeiros já vêm liberados. Segunda vida abre na 1ª Vitória, Reino pequeno ao chegar ao dia 20 e Tempestade ao vencer no Brasão I, inclusive para quem já passou por isso no Perfil.
 
 ### Audiência
@@ -745,62 +796,15 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - Abre no Planejamento seguinte, depois da escolha do Decreto, com brilho dourado e a mesma festa da Lendária. Antes de confirmar, o jogador pode recusar o nível de cada construção.
 - As escolhas que os níveis abrem entram na fila normal, uma de cada vez.
 
-### Plantas do reino
-
-- Uma Planta é um desenho formado no Tabuleiro que dá um bônus a quem está nele. As quatro são visíveis desde a primeira run, num botão ao lado do Tabuleiro.
-
-| Planta | Desenho | Bônus |
-|---|---|---|
-| Fileira | 3 ou mais construções iguais seguidas na horizontal | +40% de dano nelas; o Monastério ganha cura no lugar |
-| Praça | 4 construções diferentes em 2×2 | +40% de vida nelas; a Torre ganha dano no lugar |
-| Guarnição | 1 construção com 4 iguais entre si na Cruz, diferentes dela | A do meio luta 2 níveis acima |
-| Pátio | 1 Melhoria com 4 construções diferentes na Cruz | A Melhoria do meio conta duas vezes |
-
-- **Sobreposição**: uma construção pode estar em Plantas diferentes e recebe todas. A mesma Planta conta uma vez só por construção.
-- **O que conta no desenho**: o tipo original da construção; nível, Selo e Lendária não mudam nada. Mercado e Alojamento contam. O Espelho não forma Pátio: ele copia a Melhoria da esquerda, e ali o Pátio pede uma construção.
-- **Conta**: Fileira e Praça entram na soma, junto da Forja e da Muralha. A Grande obra não as aumenta.
-- **Guarnição**: os níveis a mais dão só tropas e atributos, sem Aprimoramento, Especialização, Doutrina nem Ápice, e não mudam o preço do próximo nível. O Mercado rende como se tivesse esses níveis. O Alojamento continua parando no 3.
-- **Pátio**: a Melhoria repete o efeito em toda a Área de influência, não só nas 4 do desenho. No Celeiro e na Moenda dobra o bônus, não o que elas acumulam.
-- **Mudanças**: o Tabuleiro é relido a cada jogada, movimento, demolição ou expansão, e a Planta se forma ou se desfaz na hora. Antes de confirmar, o Lote mostra o que vai se formar ou se desfazer.
-- **No Tabuleiro**: o contorno aparece ao formar e ao passar o mouse ou tocar; no resto do tempo, só uma marca de cor no canto do Lote.
-
-| Carta | Raridade e preço | Efeito |
-|---|---|---|
-| Traçado régio (Dádiva) | Incomum, 35 | Uma Planta formada, à escolha, sobe 1 nível até o fim da run: +20 pontos na Fileira ou na Praça, +1 nível na Guarnição, ou a Melhoria do Pátio conta mais uma vez |
-
-- O nível é do tipo de Planta e não se perde quando o desenho se desfaz. Não tem teto. A carta não aparece sem Planta formada.
-
-### Terrenos
-
-- Cada expansão do Tabuleiro, comprada ou grátis, traz 2 Lotes com Terreno, de tipos diferentes entre si. São 8 no 5×5. O 3×3 inicial não tem nenhum.
-- Os Terrenos são sorteados no começo da run. Os da próxima expansão aparecem apagados, fora da borda do Tabuleiro.
-
-| Terreno | Efeito na construção que está nele |
-|---|---|
-| Bosque | Arqueiros e Torres com +20% de alcance |
-| Veio de ouro | Os abates dela pagam +50% de ouro; o Mercado rende +50% |
-| Pasto | +1 tropa no Esquadrão |
-
-- **Conta**: o Bosque entra na soma, junto do Farol. O Pasto soma como o Alojamento, antes do que dobra o Esquadrão, dentro do teto de tropas vivas. O Veio vale sobre tudo o que o abate paga, já com os bônus; com a Onda Miserável, não paga nada.
-- **O que não combina**: uma Melhoria ou uma construção que não aproveita o Terreno ocupa o Lote normalmente e não ganha nada.
-- **O Terreno nunca some**: mover ou demolir só o libera. Um Lote vazio com Terreno conta como vazio para a Clareira.
-- **Plantas**: o Terreno não entra no desenho, e os dois bônus se somam.
-- No Tabuleiro, árvores, pedras de ouro ou ovelhas ficam no canto do Lote. A Ficha mostra o efeito, também com o Lote vazio.
-- Com o Presságio Reino pequeno, não há Terrenos.
-
 ### Informação no Tabuleiro
 
-- Os lugares que faltam ocupar, além dos que já estão na seção 8:
+- O lugar que falta ocupar, além dos que já estão na seção 8:
 
 | Lugar | O que mostra |
 |---|---|
-| Em cima, à direita | Terreno |
-| Embaixo, à esquerda, acima da fita | Marca de cor de cada Planta |
 | À direita, acima da fita | Marca da Vidente, ao lado da dos Alicerces |
 
-- **Na Batalha**: Planta e marca da Vidente somem. O Terreno fica.
-- **Terrenos da próxima expansão**: apagados, com borda tracejada, só no Planejamento. Tocar neles mostra o efeito na Ficha.
-- **Botão "Plantas do reino"**: acima do Tabuleiro, à esquerda. Abre os quatro desenhos com o bônus de cada um e, enquanto está aberto, todas as Plantas formadas ficam com o contorno.
+- **Na Batalha**: a marca da Vidente some.
 
 ### Fusões novas
 
@@ -900,7 +904,6 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Sistema | Aleatória | Gulosa e poupadora |
 |---|---|---|
 | Selos e cartas de Facção | Joga como qualquer carta | Joga como qualquer carta |
-| Plantas e Terrenos | Só ganha se acontecer | Só ganha se acontecer |
 | Demolição | Nunca | Nunca |
 | Presságio | Sorteia, com a recusa entre as opções | Recusa |
 | Audiência | Sorteia entre os dois Pactos e a recusa | Recusa |

@@ -18,4 +18,4 @@
 - [x] Demolir por qualquer caminho (painel, Pira, fim da Efêmera) relê as Plantas na hora e mantém o Terreno do Lote
 - [x] A construção nova no mesmo Lote aproveita o Terreno que ficou
 - [x] Cenários no `Sim`: três Quartéis em linha, demolir o do meio tira o bônus na Batalha seguinte; o nível do Traçado régio não muda; demolir num Pasto e reconstruir dá a tropa a mais
-- [ ] GDD: a regra "Mudanças" das Plantas e "O Terreno nunca some" passam a citar a Demolição na forma definitiva _(documentos: feitos de uma vez no fim da etapa)_
+- [x] GDD: a regra "Mudanças" das Plantas e "O Terreno nunca some" passam a citar a Demolição na forma definitiva

@@ -20,7 +20,7 @@
 - [x] Jogar, mover e qualquer ordem futura chamam a mesma função de Tabuleiro hipotético e comparação; o Tabuleiro real não muda antes da confirmação
 - [x] Testes puros da prévia ao jogar construção, jogar Melhoria, mover para Lote vazio e trocar com Lote ocupado; um cenário no `Sim` confere que o resultado da jogada é o que a prévia dizia
 - [x] Demo `plan-preview`: uma carta selecionada sobre um Lote que forma uma Planta e desfaz outra
-- [ ] GDD e a lista de demos do CLAUDE.md atualizados _(documentos: feitos de uma vez no fim da etapa)_
+- [x] GDD e a lista de demos do CLAUDE.md atualizados
 
 ## Notas
 

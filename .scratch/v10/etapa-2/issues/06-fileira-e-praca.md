@@ -19,4 +19,4 @@
 - [x] A Planta se forma ou se desfaz na hora, também para as Torres já de pé
 - [x] A Ficha mostra o bônus com "Fileira" ou "Praça" como origem, contorna os outros Lotes do desenho, e o total bate com o que a tropa recebe
 - [x] Cenários no `Sim`: três Quartéis em linha causam mais dano, e tirar o do meio (movendo) tira o bônus na Batalha seguinte; a Praça aumenta a vida das tropas e o dano da Torre; a Fileira de Monastérios cura mais; com nível 1, o bônus passa a 60%
-- [ ] GDD: as regras gerais das Plantas e estas duas saem da seção 12 e vão para a do Tabuleiro; "Planta" sai de "Planejado" no glossário _(documentos: feitos de uma vez no fim da etapa)_
+- [x] GDD: as regras gerais das Plantas e estas duas saem da seção 12 e vão para a do Tabuleiro; "Planta" sai de "Planejado" no glossário
