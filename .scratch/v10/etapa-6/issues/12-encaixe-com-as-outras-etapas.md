@@ -13,15 +13,23 @@
 **Status:** ready-for-agent
 
 - [ ] Com Reino pequeno, os Terrenos da próxima expansão não aparecem fora da borda, e o botão ou a dica deles não fica na tela
-- [ ] Com Reino pequeno, o Pacto da expansão grátis não é oferecido; com Sem volta, o Pacto que encarece a troca da Mão também não. O visitante aparece só com o outro Pacto
+- [x] Com Reino pequeno, o Pacto da expansão grátis não é oferecido; com Sem volta, o Pacto que encarece a troca da Mão também não. O visitante aparece só com o outro Pacto
 - [ ] Com Primogênitos, o Selo Gêmea e a Cidadela se multiplicam com o dobro ou a metade, e o que passa do teto vira Força extra
-- [ ] Com Tempestade e o Pacto que tira um uso, a recarga para no máximo já reduzido daquela Batalha
-- [ ] Com Olhos vendados, a tela nova do Espólio e a prévia depois de um Pacto que muda a Onda escondem composição, nomes dos Traços e do Chefe, e mostram a quantidade certa de Traços
-- [ ] Com Olhos vendados, o prêmio da opção dobra, e a carta de Facção não
-- [ ] No dia 1, o Presságio vem antes de qualquer outra escolha da fila
+- [x] Com Tempestade e o Pacto que tira um uso, a recarga para no máximo já reduzido daquela Batalha
+- [x] Com Olhos vendados, a tela nova do Espólio e a prévia depois de um Pacto que muda a Onda escondem composição, nomes dos Traços e do Chefe, e mostram a quantidade certa de Traços
+- [x] Com Olhos vendados, o prêmio da opção dobra, e a carta de Facção não
+- [x] No dia 1, o Presságio vem antes de qualquer outra escolha da fila
 - [ ] Um cenário no `Sim` por item, e a demo `blindfold` refeita na tela nova
 - [ ] GDD: as interações acima na forma definitiva
 
 ## Notas para quem implementa
 
 - Se só uma das etapas externas estiver pronta, dá para fazer os itens dela e deixar os outros abertos.
+
+## Notas
+
+- Com Sem volta, o Pacto recusado é a Venda apressada: sem troca da Mão, o preço dele não custaria nada.
+- Com Olhos vendados, os Pactos que sorteiam Traços mostram no preço só quantos vêm. A Égide profana e o Presságio duradouro continuam citando o Traço, porque um é sempre o mesmo e o outro é escolhido pelo jogador.
+- Com Olhos vendados, a carta de Facção não ocupa o espaço de nenhuma das duas Raras prometidas.
+- Os Terrenos da próxima expansão já vêm vazios com Reino pequeno (`next_terrains`); falta conferir a tela quando a etapa 2, 05 chegar.
+- Abertos até chegarem as etapas 1 (05 e 10) e 2 (05): a dica dos Terrenos na tela e o Selo Gêmea com a Força extra.
