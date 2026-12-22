@@ -859,7 +859,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Fé | A Égide vale desde o início; os monges curam 25% menos | Procissão (Decreto): cada monge vivo no fim da Batalha cura 1% do castelo |
 
 - As cartas exclusivas entram no sorteio normal, sem disputar o lugar da carta de Facção.
-- Com a regra alternativa da Moeda, que não tem Juros, os dois Pactos do Agiota não são oferecidos.
+- Com a regra alternativa da Moeda, que não tem Juros, os dois Pactos do Agiota não são oferecidos, e Usura e Banco real não são sorteados. A Bolsa do Usurário e o Pacto do Avarento ficam apagados no Conselho, com o motivo. O Tesouro do Rei fica fora de alcance, porque precisa da Usura.
 
 ### Provações
 
@@ -883,8 +883,53 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 
 ### Bot
 
-- As três políticas respondem à Audiência: a aleatória sorteia entre os dois Pactos e a recusa; a gulosa e a poupadora sempre recusam. Nenhuma demole.
-- O relatório ganha a taxa de escolha de cada Pacto.
+- Joga sempre com a regra original das Casas e sem Provação.
+
+| Sistema | Aleatória | Gulosa e poupadora |
+|---|---|---|
+| Selos e cartas de Facção | Joga como qualquer carta | Joga como qualquer carta |
+| Plantas e Terrenos | Só ganha se acontecer | Só ganha se acontecer |
+| Demolição | Nunca | Nunca |
+| Presságio | Sorteia, com a recusa entre as opções | Recusa |
+| Audiência | Sorteia entre os dois Pactos e a recusa | Recusa |
+| Arca | Aceita todos os níveis | Aceita todos os níveis |
+| Obras de segundo grau | Sorteia entre as compras possíveis | Compra a mais barata que couber, depois das Obras atuais |
+
+- **Opção de forçar**: o comando ganha um argumento que obriga o bot a usar um Presságio, um Pacto ou uma Provação. A gulosa joga 200 runs com cada um, e o relatório compara a taxa de vitória com a da run comum. Diferença acima de 15 pontos vira ajuste, menos nas Provações, que são difíceis de propósito.
+- O relatório ganha a taxa de escolha de cada Pacto e a comparação das opções forçadas.
+
+### Dificuldade
+
+Medida no fim de cada etapa, com 1.000 runs por política no Brasão 0, sempre contra o relatório final da v9.
+
+| Política | Vitórias na v9 | Aceito na v10 |
+|---|---|---|
+| Aleatória | 3,2% | 1% a 5% |
+| Gulosa | 42,8% | 38% a 48% |
+| Poupadora | 29,8% | 25% a 35% |
+
+- **Reinado**: em cada política, no máximo 10% das runs que venceram passam da rodada 50, e nenhuma chega à 100.
+- **Fora da margem**: ajusta-se primeiro o conteúdo novo e só depois as Ondas.
+
+### Etapas
+
+Cada etapa termina com o jogo jogável, e as que mais mudam as decisões da run vêm primeiro.
+
+| Etapa | O que entra | Precisa de |
+|---|---|---|
+| 1 | Selos, Demolição, teto de tropas vivas e os cantos do Lote | nada |
+| 2 | Plantas e Terrenos | 1 |
+| 3 | Cartas de Facção e a Tela do Espólio | 1 |
+| 4 | Audiência e a ordem das escolhas | 1, 3 |
+| 5 | Embargo e Arca | 4 |
+| 6 | Presságios | 2, 4 |
+| 7 | Fusões novas, Códice e Obras de segundo grau | 1, 2, 3 |
+| 8 | Maestria, Provações e a Tela do Conselho | 4, 5, 6, 7 |
+| 9 | Acerto final dos números e da duração | todas |
+
+- **Capturas**: cada etapa cria uma demo de `JUEGO_SCREENSHOT` por tela nova, com o caso mais cheio dos protótipos. A etapa 1 também mede o FPS da `horde`.
+- **Duração**: cada etapa pede uma run cronometrada por uma pessoa, porque o bot só mede as Batalhas.
+- **Specs**: uma pasta por etapa, em `.scratch/v10/etapa-N/`, com `spec.md` e os tickets em `issues/`. A spec de uma etapa só é escrita quando a anterior termina.
 
 ## 13. Depois do MVP
 

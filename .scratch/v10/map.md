@@ -43,10 +43,11 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - [Fusões com o conteúdo novo](issues/19-fusoes-com-o-conteudo-novo.md): cinco Lendárias novas (uma por Facção, uma da Demolição e uma das Plantas), a Planta formada vira Ingrediente, e o Espelho deixa de formar Pátio.
 - [Teto de tropas vivas](issues/20-teto-de-tropas-vivas.md): sobe de 80 para 250, a sobra vira Força extra por Esquadrão em vez de se perder, e os convertidos ganham 50 vagas próprias.
 - [Protótipo da informação no Tabuleiro](issues/21-prototipo-da-informacao-no-tabuleiro.md): a versão A, com um canto fixo do Lote para Selo, Terreno, Planta e marcas; na Batalha ficam só construção, nível e Terreno.
+- [Etapas, bot e linha de base](issues/17-etapas-bot-e-linha-de-base.md): nove etapas com uma spec cada, bot simples com a opção de forçar o que ele recusa, e dificuldade perto da v9 medida no fim de cada etapa.
 
 ## Not yet specified
 
-Nada por enquanto: tudo o que se vê já virou ticket.
+Nada: o mapa está completo. O próximo passo é a spec da etapa 1.
 
 ## Out of scope
 
