@@ -162,6 +162,10 @@ impl Pact {
         }
     }
 
+    pub fn full_name(self) -> String {
+        format!("{}: {}", self.visitor().short_name(), self.name())
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::WildDecree => "Poção sem rótulo",

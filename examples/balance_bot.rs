@@ -7,7 +7,7 @@ use juego::bot::policy::Policy;
 use juego::bot::report::{PolicyReport, aggregate, render, render_comparison};
 
 const USAGE: &str = "uso: cargo run --release --features sim --example balance_bot -- \
-[--runs N] [--policy aleatoria|gulosa|poupadora|todas] [--crest N] [--seed N] [--threads N] [--force NOME] [--out ARQUIVO]";
+[--runs N] [--policy aleatoria|gulosa|poupadora|todas] [--crest N] [--seed N] [--threads N] [--force NOME]... [--out ARQUIVO]";
 
 struct Args {
     runs: u64,
@@ -91,9 +91,9 @@ fn main() -> ExitCode {
         args.first_seed + args.runs.saturating_sub(1)
     );
     let mut text = render(&title, &reports);
-    if let Some(forced) = args.forced.describe() {
+    if args.forced != Forced::default() {
         let common = play_policies(&args, Forced::default());
-        text.push_str(&render_comparison(&forced, &reports, &common));
+        text.push_str(&render_comparison(args.forced, &reports, &common));
     }
     print!("{text}");
     match args
