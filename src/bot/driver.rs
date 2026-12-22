@@ -11,7 +11,7 @@ use crate::board::raising::RaiseConstruction;
 use crate::board::refinements::{ChooseRefinement, pending_refinement};
 use crate::board::{Board, expansions};
 use crate::bot::forced::Forced;
-use crate::bot::policy::{Move, Policy, choose_doctrine, choose_pact, next_move};
+use crate::bot::policy::{Move, Policy, answer_omen, choose_doctrine, choose_pact, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
 use crate::bot::report::{
     BossBattle, DoctrinePick, MILESTONE_LEVELS, PactAnswer, Purchase, RoundRecord, RunEnding,
@@ -37,6 +37,7 @@ use crate::core::sim::{STEPS_PER_SEC, Sim};
 use crate::economy::Treasury;
 use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{OmenChoice, OmenStart};
 use crate::rounds::audience::offers::{Realms, draw_targets};
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::audience::{AnswerAudience, Audience};
@@ -193,6 +194,7 @@ impl BotRun {
         sim.step();
         sim.world_mut()
             .insert_resource(GameRng::seeded(config.seed));
+        sim.world_mut().insert_resource(OmenStart::Drawn);
         sim.world_mut().resource_mut::<RunLoadout>().crest = config.crest;
         config.forced.set_up(sim.world_mut());
         edit(&mut sim.world_mut().resource_mut::<Balance>());
@@ -300,6 +302,7 @@ impl BotRun {
     }
 
     fn plan(&mut self) {
+        self.settle_choices();
         let dealt: Vec<CardId> = self.hand().cards().map(|card| card.id).collect();
         self.record.offered.extend(dealt);
         for _ in 0..MAX_MOVES_PER_ROUND {
@@ -426,6 +429,11 @@ impl BotRun {
 
     fn settle(&mut self, decision: PendingDecision) {
         match decision {
+            PendingDecision::Omen => {
+                let options = self.sim.world().resource::<OmenChoice>().options.len();
+                let answer = answer_omen(self.record.policy, options, &mut self.rng);
+                self.send(answer);
+            }
             PendingDecision::Audience => self.attend(),
             PendingDecision::Trait => {
                 let option = self.rng.below(TRAIT_OPTIONS);

@@ -16,6 +16,7 @@ use crate::cards::{
 };
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
+use crate::meta::omens::OmenAnswer;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Policy {
@@ -90,6 +91,16 @@ pub fn choose_pact(policy: Policy, offers: usize, rng: &mut GameRng) -> Option<u
     match policy {
         Policy::Random => Some(rng.below(offers + 1)).filter(|option| *option < offers),
         Policy::Greedy | Policy::Saver => None,
+    }
+}
+
+pub fn answer_omen(policy: Policy, options: usize, rng: &mut GameRng) -> OmenAnswer {
+    match policy {
+        Policy::Random => match rng.below(options + 1) {
+            option if option < options => OmenAnswer::Take(option),
+            _ => OmenAnswer::Decline,
+        },
+        Policy::Greedy | Policy::Saver => OmenAnswer::Decline,
     }
 }
 
