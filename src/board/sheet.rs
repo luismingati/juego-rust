@@ -572,7 +572,7 @@ fn extra_troops(
         .construction(lot)
         .and_then(|construction| Some((construction.kind.troop()?, construction.level)))
         .map_or(0, |(troop, level)| balance.board.squad_size(troop, level));
-    fielded_squads(board, decrees, loadout, gold, balance)
+    fielded_squads(board, decrees, loadout, gold, balance, None)
         .into_iter()
         .find(|(fielded, _)| *fielded == lot)
         .map_or(0, |(_, squad)| squad.size.saturating_sub(base))

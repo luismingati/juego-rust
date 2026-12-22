@@ -1,7 +1,8 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::board::Board;
+use crate::board::stance::flank_fights;
+use crate::board::{Board, ConstructionKind};
 use crate::cards::Kingdom;
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
@@ -45,7 +46,12 @@ impl Embargo {
         Self::ClosedGates,
     ];
 
-    pub const ENABLED: [Self; 2] = [Self::Silence, Self::ClosedGates];
+    pub const ENABLED: [Self; 4] = [
+        Self::ClosedFlank,
+        Self::Silence,
+        Self::MuteTowers,
+        Self::ClosedGates,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -84,9 +90,11 @@ impl Embargo {
 
     pub fn reaches(self, kingdom: &Kingdom) -> bool {
         match self {
+            Self::ClosedFlank => flank_fights(kingdom.board),
+            Self::MuteTowers => kingdom.board.count(ConstructionKind::Tower) > 0,
             Self::Silence => !kingdom.collection.powers().is_empty(),
             Self::ClosedGates => true,
-            Self::ClosedFlank | Self::OneOfEach | Self::MuteTowers | Self::Fasting => false,
+            Self::OneOfEach | Self::Fasting => false,
         }
     }
 }
@@ -247,6 +255,7 @@ fn lift_embargo(round: Res<RoundState>, mut embargoes: ResMut<Embargoes>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::{Construction, Lot};
     use crate::cards::{CardCollection, CardId};
     use crate::units::combat::Health;
 
@@ -319,6 +328,28 @@ mod tests {
     }
 
     #[test]
+    fn a_closed_flank_reaches_the_fighters_of_the_east_column() {
+        let mut board = Board::starting();
+        let east = Lot::new(2, 0);
+        let reaches = |board: &Board| possible(board, &[]).contains(&Embargo::ClosedFlank);
+        assert!(!reaches(&board));
+        board.place(east, Construction::new(ConstructionKind::Market));
+        assert!(!reaches(&board));
+        for kind in [ConstructionKind::Monastery, ConstructionKind::Tower] {
+            board.place(east, Construction::new(kind));
+            assert!(reaches(&board), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn mute_towers_reach_who_has_a_tower() {
+        let mut board = Board::starting();
+        assert!(!possible(&board, &[]).contains(&Embargo::MuteTowers));
+        board.place(Lot::new(0, 0), Construction::new(ConstructionKind::Tower));
+        assert!(possible(&board, &[]).contains(&Embargo::MuteTowers));
+    }
+
+    #[test]
     fn silence_only_reaches_who_has_a_power() {
         let board = Board::starting();
         assert!(!possible(&board, &[]).contains(&Embargo::Silence));
@@ -379,7 +410,6 @@ mod tests {
     mod run {
         use super::*;
         use crate::board::raising::RaiseConstruction;
-        use crate::board::{Construction, ConstructionKind, Lot};
         use crate::cards::decrees::Decree;
         use crate::cards::hand::{Hand, PlayCard, RerollHand};
         use crate::cards::powers::ReplacePower;

@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::board::sheet::{BattleTally, LotSheet, SheetLayer, battle_lot_sheet};
+use crate::board::stance::stance_note;
 use crate::board::tower_doctrines::HeatedAim;
 use crate::board::view::{ChooseLotHighlights, LotHighlights, PaintLotHighlights};
 use crate::board::{Board, BoardBuilding, Lot, lot_at};
@@ -12,6 +13,7 @@ use crate::economy::Treasury;
 use crate::economy::hoard::{Hoard, hoard_in_effect};
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::RunPhase;
+use crate::rounds::embargo::TodaysEmbargo;
 use crate::ui::action_panel::OpenPanel;
 use crate::ui::hand_view::HandSelection;
 use crate::ui::kit::{INK, MUTED_INK, hint_plate, set_display, set_text, text};
@@ -141,6 +143,7 @@ struct SheetSource<'w, 's> {
     board: Res<'w, Board>,
     decrees: Res<'w, Decrees>,
     balance: Res<'w, Balance>,
+    embargo: TodaysEmbargo<'w>,
     thirst: Res<'w, Bloodthirst>,
     loadout: Res<'w, RunLoadout>,
     treasury: Res<'w, Treasury>,
@@ -161,6 +164,10 @@ impl SheetSource<'_, '_> {
             .map_or(0.0, |(_, aim)| aim.built_up())
     }
 
+    fn note(&self) -> Option<String> {
+        stance_note(&self.board, self.hover.lot?, self.embargo.get())
+    }
+
     fn shown(&self) -> Option<LotSheet> {
         sheet_lot(*self.hover, self.time.elapsed_secs()).and_then(|lot| {
             battle_lot_sheet(
@@ -177,6 +184,16 @@ impl SheetSource<'_, '_> {
             )
         })
     }
+}
+
+fn with_note(sheet: &LotSheet, note: Option<String>) -> (Vec<String>, Vec<SheetLayer>) {
+    let mut lines = sheet.lines();
+    let mut layers = sheet.layers();
+    if let Some(note) = note {
+        lines.insert(1, note);
+        layers.insert(1, SheetLayer::Multiplier);
+    }
+    (lines, layers)
 }
 
 fn highlight_sheet_lots(source: SheetSource, mut highlights: ResMut<LotHighlights>) {
@@ -273,7 +290,7 @@ fn show_sheet_panel(
     mut panels: Query<&mut Node, With<SheetPanel>>,
     mut lines: Query<(&SheetLine, &mut Text, &mut TextColor, &mut Node), Without<SheetPanel>>,
 ) {
-    let content = source.shown().map(|sheet| (sheet.lines(), sheet.layers()));
+    let content = source.shown().map(|sheet| with_note(&sheet, source.note()));
     for mut panel in &mut panels {
         set_display(&mut panel, content.is_some());
     }

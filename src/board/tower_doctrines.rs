@@ -380,13 +380,18 @@ pub fn alarm_at(pos: Vec2, alarms: impl IntoIterator<Item = (Vec2, f32, f32)>) -
         .sum()
 }
 
-pub fn ringing_alarms(
-    towers: &Query<(&TowerGun, &Alarm, Option<&UpgradeBoost>)>,
-    balance: &Balance,
-) -> Vec<(Vec2, f32, f32)> {
+pub type RingingTower<'a> = (
+    &'a TowerGun,
+    &'a Alarm,
+    Option<&'a UpgradeBoost>,
+    &'a Stance,
+);
+
+pub fn ringing_alarms(towers: &Query<RingingTower>, balance: &Balance) -> Vec<(Vec2, f32, f32)> {
     towers
         .iter()
-        .map(|(gun, alarm, boost)| {
+        .filter(|(.., stance)| !stance.is_silent())
+        .map(|(gun, alarm, boost, _)| {
             let range = boosted_tower(balance.tower_attack, boost).range;
             (gun.center, range, alarm.0)
         })

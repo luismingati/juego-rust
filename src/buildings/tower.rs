@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::influence::{UpgradeBoost, boosted_tower};
+use crate::board::stance::Stance;
 use crate::board::tower_doctrines::{HeatedAim, Salvo, StormEye};
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
@@ -128,13 +129,15 @@ fn fire_towers(
         Option<&mut Salvo>,
         Option<&mut HeatedAim>,
         Has<StormEye>,
+        Option<&Stance>,
     )>,
     spatial: Res<SpatialGrid>,
     units: Query<(Entity, &Team, &Transform, &Health, Option<&Role>), With<Unit>>,
 ) {
-    for (tower, team, gun, mut cooldown, boost, barrage, salvo, aim, storm) in &mut towers {
+    for (tower, team, gun, mut cooldown, boost, barrage, salvo, aim, storm, stance) in &mut towers {
         let stats = boosted_tower(balance.tower_attack, boost);
-        if cooldown.0 > 0.0 || stats.damage <= 0.0 {
+        let strength = stance.copied().unwrap_or_default().strength();
+        if cooldown.0 > 0.0 || stats.damage * strength <= 0.0 {
             continue;
         }
         let center = gun.center;
@@ -167,7 +170,7 @@ fn fire_towers(
                 Projectile {
                     shooter: tower,
                     target,
-                    damage: stats.damage * heat,
+                    damage: stats.damage * heat * strength,
                     speed: balance.arrow_speed,
                     faction: Faction::Blue,
                     heading: (target_pos - muzzle).normalize_or(Vec2::X),

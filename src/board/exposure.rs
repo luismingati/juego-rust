@@ -117,7 +117,7 @@ fn expose_enemies(
     mut commands: Commands,
     board: Res<Board>,
     balance: Res<Balance>,
-    towers: Query<(&TowerGun, &Alarm, Option<&UpgradeBoost>)>,
+    towers: Query<RingingTower>,
     mut enemies: Query<Endangered, With<Unit>>,
 ) {
     let heat = furnace_heat(&board, &balance);

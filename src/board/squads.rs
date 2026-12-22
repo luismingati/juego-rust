@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::board::legendaries::citadel_squad;
 use crate::board::refinements::amplified_construction_boost;
+use crate::board::stance::stance;
 use crate::board::{Board, Lot, Squad, squad_for, squad_origin};
 use crate::cards::decrees::{Decrees, great_work_factor, recruited};
 use crate::core::balance::Balance;
@@ -11,6 +12,7 @@ use crate::meta::lineage::lineage_squad;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
 use crate::rounds::RunPhase;
+use crate::rounds::embargo::{Embargo, TodaysEmbargo};
 use crate::units::decree_effects::troop_room;
 use crate::units::{Team, Unit, spawn_player_unit};
 use crate::world::map::walkable_rect;
@@ -61,10 +63,14 @@ pub fn fielded_squads(
     loadout: &RunLoadout,
     gold: u32,
     balance: &Balance,
+    embargo: Option<Embargo>,
 ) -> Vec<(Lot, Squad)> {
     let mut fielded = 0;
     let mut squads = Vec::new();
     for (lot, _) in board.constructions() {
+        if stance(board, lot, embargo).is_silent() {
+            continue;
+        }
         let Some(squad) = mustered_squad(board, lot, decrees, loadout, gold, balance) else {
             continue;
         };
@@ -82,9 +88,18 @@ pub fn field_squads(
     decrees: Res<Decrees>,
     loadout: Res<RunLoadout>,
     hoard: Res<Hoard>,
+    embargo: TodaysEmbargo,
 ) {
     let bounds = walkable_rect();
-    for (lot, squad) in fielded_squads(&board, &decrees, &loadout, hoard.gold, &balance) {
+    let squads = fielded_squads(
+        &board,
+        &decrees,
+        &loadout,
+        hoard.gold,
+        &balance,
+        embargo.get(),
+    );
+    for (lot, squad) in squads {
         let size = squad.size;
         let origin = squad_origin(board.size(), lot);
         for offset in formation_offsets(size as usize, balance.formation_spacing) {
