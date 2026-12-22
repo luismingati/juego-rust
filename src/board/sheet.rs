@@ -738,8 +738,8 @@ fn extra_troops(
         .map_or(0, |(troop, level)| balance.board.squad_size(troop, level));
     fielded_squads(board, decrees, loadout, gold, balance)
         .into_iter()
-        .find(|(fielded, _)| *fielded == lot)
-        .map_or(0, |(_, squad)| squad.size.saturating_sub(base))
+        .find(|fielded| fielded.lot == lot)
+        .map_or(0, |fielded| fielded.squad.size.saturating_sub(base))
 }
 
 fn decree_total(attribute: SheetAttribute, decrees: &Decrees, balance: &DecreeBalance) -> f32 {

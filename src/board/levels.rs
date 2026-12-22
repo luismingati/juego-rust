@@ -190,6 +190,16 @@ impl Default for TroopRank {
     }
 }
 
+impl TroopRank {
+    pub fn strengthened(self, strength: f32) -> Self {
+        Self {
+            health: self.health * strength,
+            damage: self.damage * strength,
+            healing: self.healing * strength,
+        }
+    }
+}
+
 pub fn rank_healing(rank: Option<&TroopRank>) -> f32 {
     rank.map_or(1.0, |rank| rank.healing)
 }

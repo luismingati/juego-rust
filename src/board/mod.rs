@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::cathedral::CathedralBalance;
+use crate::board::demolition::DemolitionBalance;
 use crate::board::doctrines::{Doctrine, DoctrineBalance};
 use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind};
 use crate::board::levels::{Specialization, fighting_level};
@@ -26,6 +27,7 @@ pub mod archery_doctrines;
 pub mod barracks_doctrines;
 pub mod cathedral;
 pub mod construction_panel;
+pub mod demolition;
 #[cfg(test)]
 pub mod doctrine_drill;
 pub mod doctrine_view;
@@ -36,6 +38,7 @@ pub mod lancery_doctrines;
 pub mod legendaries;
 pub mod levels;
 pub mod monastery_doctrines;
+pub mod muster;
 pub mod path_tree;
 pub mod plan_outline;
 pub mod plans;
@@ -46,6 +49,7 @@ pub mod refinements;
 pub mod seniority;
 pub mod sheet;
 pub mod sheet_view;
+pub mod slots;
 pub mod specialization_view;
 pub mod specializations;
 pub mod squads;
@@ -70,6 +74,7 @@ impl Plugin for BoardPlugin {
             squads::SquadsPlugin,
             influence::InfluencePlugin,
             levels::LevelsPlugin,
+            demolition::DemolitionPlugin,
             raising::RaisingPlugin,
             refinements::RefinementsPlugin,
             specializations::SpecializationsPlugin,
@@ -234,6 +239,12 @@ pub enum LotContent {
     Upgrade(PlacedUpgrade),
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct LotRecord {
+    pub paid: u32,
+    pub fought: bool,
+}
+
 #[derive(Resource, Clone, Debug)]
 pub struct Board {
     size: UVec2,
@@ -242,6 +253,7 @@ pub struct Board {
     terrains: Terrains,
     build_order: Vec<u32>,
     next_in_order: u32,
+    records: Vec<LotRecord>,
 }
 
 impl PartialEq for Board {
@@ -270,6 +282,7 @@ impl Board {
             terrains: Terrains::new(),
             build_order: vec![0; (size.x * size.y) as usize],
             next_in_order: 0,
+            records: vec![LotRecord::default(); (size.x * size.y) as usize],
         }
     }
 
@@ -333,6 +346,31 @@ impl Board {
 
     pub fn content(&self, lot: Lot) -> Option<LotContent> {
         self.index(lot).and_then(|i| self.lots[i])
+    }
+
+    pub fn record(&self, lot: Lot) -> LotRecord {
+        self.index(lot).map_or_else(default, |i| self.records[i])
+    }
+
+    pub fn pay(&mut self, lot: Lot, gold: u32) {
+        if let Some(i) = self.index(lot) {
+            let paid = &mut self.records[i].paid;
+            *paid = paid.saturating_add(gold);
+        }
+    }
+
+    pub fn mark_fought(&mut self) {
+        for (record, content) in self.records.iter_mut().zip(&self.lots) {
+            record.fought |= content.is_some();
+        }
+    }
+
+    pub fn clear(&mut self, lot: Lot) -> LotRecord {
+        let Some(i) = self.index(lot) else {
+            return default();
+        };
+        self.lots[i] = None;
+        std::mem::take(&mut self.records[i])
     }
 
     pub fn construction(&self, lot: Lot) -> Option<Construction> {
@@ -438,6 +476,7 @@ impl Board {
         };
         self.lots.swap(a, b);
         self.build_order.swap(a, b);
+        self.records.swap(a, b);
         true
     }
 
@@ -473,6 +512,7 @@ impl Board {
             if let (Some(old), Some(new)) = (self.index(lot), grown.index(lot)) {
                 grown.lots[new] = self.lots[old];
                 grown.build_order[new] = self.build_order[old];
+                grown.records[new] = self.records[old];
             }
         }
         *self = grown;
@@ -588,6 +628,7 @@ pub struct BoardBalance {
     pub cathedral: CathedralBalance,
     pub plans: PlanBalance,
     pub terrains: TerrainBalance,
+    pub demolition: DemolitionBalance,
 }
 
 impl Default for BoardBalance {
@@ -603,6 +644,7 @@ impl Default for BoardBalance {
             cathedral: CathedralBalance::default(),
             plans: PlanBalance::default(),
             terrains: TerrainBalance::default(),
+            demolition: DemolitionBalance::default(),
         }
     }
 }

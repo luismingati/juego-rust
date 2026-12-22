@@ -388,6 +388,6 @@ mod tests {
     #[test]
     fn the_guide_is_a_panel_like_the_others() {
         assert!(OpenPanel::Plans.is_open());
-        assert_eq!(OpenPanel::Plans.construction(), None);
+        assert_eq!(OpenPanel::Plans.lot(), None);
     }
 }

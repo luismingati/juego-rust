@@ -698,7 +698,7 @@ mod tests {
         balance.limits.max_allied_troops = 10;
         let fielded: u32 = fielded_squads(&board, &decrees, &loadout, 0, &balance)
             .into_iter()
-            .map(|(_, squad)| squad.size)
+            .map(|fielded| fielded.squad.size)
             .sum();
         assert_eq!(fielded, 10);
     }
@@ -760,7 +760,10 @@ mod tests {
         assert_eq!(valid_lots(CardId::EternalRain, &board), vec![FIRST, SECOND]);
         for refused in [YOUNG, LIGHTHOUSE, board.center()] {
             play(&mut sim, CardId::EternalRain, refused);
-            assert_eq!(sim.resource::<Hand>().card(0), Some(CardId::EternalRain));
+            assert_eq!(
+                sim.resource::<Hand>().card(0),
+                Some(CardId::EternalRain.into())
+            );
         }
         play(&mut sim, CardId::EternalRain, SECOND);
         let board = sim.resource::<Board>();

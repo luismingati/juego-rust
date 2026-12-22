@@ -76,6 +76,7 @@ pub enum MoveStep {
 pub fn press_step(grab: MoveGrab, pressed_on: Option<Lot>, board: &Board) -> MoveStep {
     match (grab.from, pressed_on) {
         (None, Some(lot)) if board.construction(lot).is_some() => MoveStep::Grab(lot),
+        (None, Some(lot)) if board.upgrade(lot).is_some() => MoveStep::Open(lot),
         (None, _) => MoveStep::Keep,
         (Some(from), Some(to)) if to != from => MoveStep::Move { from, to },
         (Some(_), _) => MoveStep::Release,
@@ -299,7 +300,7 @@ pub fn grab_and_drop(
         MoveStep::Release => *grab = MoveGrab::default(),
         MoveStep::Open(lot) => {
             *grab = MoveGrab::default();
-            *open = OpenPanel::Construction(lot);
+            *open = OpenPanel::Lot(lot);
         }
         MoveStep::Keep => {}
     }
@@ -401,6 +402,17 @@ mod tests {
             MoveStep::Keep
         );
         assert_eq!(press_step(none, None, &board), MoveStep::Keep);
+    }
+
+    #[test]
+    fn pressing_an_upgrade_opens_its_panel_at_once() {
+        let mut board = Board::starting();
+        let corner = Lot::new(0, 0);
+        board.place_upgrade(corner, crate::board::influence::UpgradeKind::Forge);
+        assert_eq!(
+            press_step(MoveGrab::default(), Some(corner), &board),
+            MoveStep::Open(corner)
+        );
     }
 
     #[test]

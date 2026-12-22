@@ -1,0 +1,1 @@
+(troca a descrição que já existe) `horde` põe em campo 250 tropas com a Força extra de 500 contra a força de 500 inimigos dentro do teto (250, com o dobro de vida e dano), com a Bastilha e as Lanças do horizonte no Tabuleiro, com o FPS na tela e registra no log a média de FPS na luta depois do Grito; meça em release com `cargo run --release`;

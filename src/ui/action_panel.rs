@@ -38,7 +38,7 @@ pub struct ActionPanelSet;
 pub enum OpenPanel {
     #[default]
     Closed,
-    Construction(Lot),
+    Lot(Lot),
     Works,
     Plans,
 }
@@ -48,9 +48,9 @@ impl OpenPanel {
         self != Self::Closed
     }
 
-    pub fn construction(self) -> Option<Lot> {
+    pub fn lot(self) -> Option<Lot> {
         match self {
-            Self::Construction(lot) => Some(lot),
+            Self::Lot(lot) => Some(lot),
             Self::Closed | Self::Works | Self::Plans => None,
         }
     }
@@ -60,6 +60,7 @@ impl OpenPanel {
 pub enum PanelCommand {
     Move(Lot),
     Raise(Lot),
+    Demolish(Lot),
     Buy(Work),
 }
 
@@ -171,8 +172,8 @@ fn close_with_cancel(
 
 pub fn close_stale_panel(hands: PlanningHands, mut open: ResMut<OpenPanel>) {
     let vacant = open
-        .construction()
-        .is_some_and(|lot| hands.board.construction(lot).is_none());
+        .lot()
+        .is_some_and(|lot| hands.board.content(lot).is_none());
     if open.is_open() && (vacant || !hands.free()) {
         *open = OpenPanel::Closed;
     }
@@ -358,7 +359,7 @@ mod tests {
         for panel in [
             OpenPanel::Works,
             OpenPanel::Plans,
-            OpenPanel::Construction(Lot::new(0, 0)),
+            OpenPanel::Lot(Lot::new(0, 0)),
         ] {
             let mut app = App::new();
             app.insert_resource(panel)
