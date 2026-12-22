@@ -6,6 +6,8 @@ Blocked by: 01, 02, 03, 04, 05, 06, 08, 09, 10, 11, 12, 13, 14, 15, 16
 
 ## Question
 
+Já decidido em Presságios: as políticas gulosa e poupadora recusam o Presságio, e a aleatória sorteia.
+
 Em que etapas a v10 é implementada, em que ordem, e como o bot mede cada uma?
 
 - As etapas, cada uma deixando o jogo jogável, pelos critérios das Notas do mapa. Abrir o código para estimar o esforço de cada sistema.

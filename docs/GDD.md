@@ -528,6 +528,30 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Fusão**: a construção ou Melhoria transformada em Lendária mantém o Selo, menos a Efêmera, que perde o Selo e fica permanente.
 - **Cópias**: o Espelho copia o efeito em dobro da Gêmea, mas não o ouro da Dourada, a cobrança nem o prazo. Um Espelho Gêmeo dobra o que copia. A Cópia régia dá uma cópia sem Selo.
 
+### Presságios
+
+- No dia 1, antes da primeira Mão, o jogador escolhe 1 entre 3 Presságios sorteados dos liberados, ou recusa. É um por run, vale até o fim dela e fica no topo da tela, com a regra ao passar o mouse.
+
+| Presságio | Regra |
+|---|---|
+| Febre do ouro | Cada vez que o ouro base dos abates soma um quinto do que a Onda paga, as tropas atacam no dobro da cadência por 5 s; os tempos se somam |
+| Maré | A partir do Grito, a cadência das tropas alterna +50% por 10 s e −25% por 10 s, até o fim da Batalha |
+| Primogênitos | De cada tipo de construção de tropa, a de maior nível gera Esquadrão em dobro, e as outras geram metade |
+| Sem volta | +1 carta por Mão, e trocar a Mão não existe mais |
+| Olhos vendados | A composição da Onda, os Traços e o nome do Chefe ficam escondidos; o prêmio do Espólio vem em dobro |
+| Segunda vida | As tropas têm metade da vida, e cada uma volta uma vez por Batalha |
+| Reino pequeno | O Tabuleiro fica em 3×3 para sempre; os níveis pagos custam metade |
+| Tempestade | Começa com um Poder aleatório; cada Poder ganha 1 uso a cada 30 s de Batalha, até o máximo dele; as tropas têm −20% de dano |
+
+- **Febre do ouro:** o valor do dia aparece na tela, e bônus de ouro contam para juntar mais rápido. Onda Miserável não paga, então não ativa.
+- **Maré:** só afeta as tropas e continua na Exaustão. Um aviso mostra a fase.
+- **Primogênitos:** no empate de nível, vale a mais antiga. A metade arredonda para cima. Soma com Gêmea e Cidadela, dentro do teto de tropas vivas.
+- **Sem volta:** a tela passa a aceitar 7 cartas na Mão. Não é oferecido com o Mapa do Batedor equipado, e o Pacto que encarece a troca de Mão não aparece.
+- **Olhos vendados:** continuam à mostra a Facção, a quantidade de Traços e o Embargo. Dobra o que a opção do Espólio promete: ouro, Raras, reparo, Decretos ou expansões.
+- **Segunda vida:** soma com o Cemitério.
+- **Reino pequeno:** "Expandir território" não sai em lugar nenhum. Não é oferecido com as Terras Férteis equipadas.
+- **Liberação:** os cinco primeiros já vêm liberados. Segunda vida abre na 1ª Vitória, Reino pequeno ao chegar ao dia 20 e Tempestade ao vencer no Brasão I, inclusive para quem já passou por isso no Perfil.
+
 ### Audiência
 
 - Abre no começo do Planejamento das rodadas 3, 8 e 13 e, no Reinado, a cada 5 rodadas a partir da 18. Bloqueia a Batalha até ser respondida e vem antes das outras escolhas da fila.

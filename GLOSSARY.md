@@ -282,6 +282,10 @@ Termos já decididos e ainda não implementados; as regras estão na seção 12 
 Uma marca sorteada numa carta da Mão que muda o preço ou o efeito dela: Dourada, Gêmea, Efêmera, Arrendada ou Fincada.
 _Evitar_: edição, variante, encantamento
 
+**Presságio**:
+Uma regra escolhida no dia 1, entre três ou nenhuma, que muda a run inteira.
+_Evitar_: mutação, modificador, profecia, Traço
+
 **Audiência**:
 O momento do Planejamento em que um visitante oferece dois Pactos e o jogador aceita um ou recusa.
 _Evitar_: evento, encontro, mercador
