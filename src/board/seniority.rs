@@ -19,9 +19,10 @@ pub fn leading_lots(board: &Board) -> impl Iterator<Item = (ConstructionKind, Lo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::levels::Specialization;
-    use crate::board::{Construction, raised};
+    use crate::board::Construction;
+    use crate::board::levels::{Specialization, level_up};
     use crate::cards::fusions::Fusion;
+    use crate::core::rng::GameRng;
 
     const FIRST: Lot = Lot::new(2, 2);
     const SECOND: Lot = Lot::new(0, 0);
@@ -72,7 +73,11 @@ mod tests {
     fn growing_specializing_and_fusing_keep_the_order() {
         let mut board = two_archeries();
         let before = board.build_order(FIRST);
-        let grown = raised(board.construction(FIRST), ConstructionKind::Archery);
+        let grown = level_up(
+            board.construction(FIRST),
+            ConstructionKind::Archery,
+            &mut GameRng::seeded(1),
+        );
         board.place(FIRST, grown);
         board.place(
             FIRST,
