@@ -1,7 +1,7 @@
 # Calendário da run e fila de escolhas
 
 Type: grilling
-Status: open
+Status: claimed
 Blocked by: 05, 06, 08, 09
 
 ## Question
