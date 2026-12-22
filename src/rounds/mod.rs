@@ -614,7 +614,7 @@ pub fn scale_wave_enemies(
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
-struct Battlefield<'w, 's> {
+pub struct Battlefield<'w, 's> {
     units: Query<
         'w,
         's,
