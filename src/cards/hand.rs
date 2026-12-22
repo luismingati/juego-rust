@@ -228,15 +228,18 @@ impl Kingdoms<'_, '_> {
 
     fn apply(&mut self, card: Card, lot: Option<Lot>, balance: &Balance) {
         let landing = landing(card.id, lot, &self.board, &self.cards.collection);
-        self.treasury.gold -= card_price(card, landing, &balance.cards);
+        let price = card_price(card, landing, &balance.cards);
+        self.treasury.gold -= price;
         let card = card.id;
         match (card.def().kind, lot) {
             (CardKind::Construction(Construct::Building(kind)), Some(lot)) => {
                 let built = level_up(self.board.construction(lot), kind, &mut self.rng);
                 self.board.place(lot, built);
+                self.board.pay(lot, price);
             }
             (CardKind::Upgrade(kind), Some(lot)) => {
                 self.board.place_upgrade(lot, kind);
+                self.board.pay(lot, price);
             }
             (CardKind::Construction(Construct::Expand), _) => {
                 self.board.expand();
@@ -249,6 +252,7 @@ impl Kingdoms<'_, '_> {
             (CardKind::Boon, _) => self.grant_boon(card),
             (CardKind::Legendary(fusion), Some(lot)) => {
                 self.board.transform(lot, fusion);
+                self.board.pay(lot, price);
             }
             _ => {}
         }

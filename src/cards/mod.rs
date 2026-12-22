@@ -6,7 +6,7 @@ use crate::board::{Board, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
 use crate::cards::archetypes::{Archetype, Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::catalog::CATALOG;
 use crate::cards::decrees::Decrees;
-use crate::cards::fusions::{Fusion, Ingredient, transformable_lots};
+use crate::cards::fusions::{Fusion, Ingredient, missing_ingredients, transformable_lots};
 use crate::cards::seals::{Card, Landing, passed_seal, sealed_price};
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
@@ -427,6 +427,7 @@ pub enum Refusal {
     NothingToUpgrade,
     NothingToMirror,
     NeedsIngredient,
+    MissingIngredient,
     NoActiveDecree,
     NeedsDecree,
 }
@@ -447,6 +448,7 @@ impl Refusal {
             Self::NothingToUpgrade => "Nenhuma tropa para melhorar",
             Self::NothingToMirror => "Nenhuma Melhoria para copiar",
             Self::NeedsIngredient => "Jogue sobre o Ingrediente",
+            Self::MissingIngredient => "Falta um Ingrediente",
             Self::NoActiveDecree => "Nenhum Decreto ativo",
             Self::NeedsDecree => "Escolha um Decreto",
         }
@@ -507,10 +509,18 @@ pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal
         CardKind::Upgrade(_) => upgrade_playable(kingdom.board),
         CardKind::Decree if decrees::decree_dealable(card) => Ok(()),
         CardKind::Decree => Err(Refusal::NotYetPlayable),
-        CardKind::Legendary(fusion) => match transformable_lots(fusion, kingdom.board).is_empty() {
-            true => Err(Refusal::NeedsIngredient),
-            false => Ok(()),
-        },
+        CardKind::Legendary(fusion) => legendary_playable(fusion, kingdom),
+    }
+}
+
+fn legendary_playable(fusion: Fusion, kingdom: &Kingdom) -> Result<(), Refusal> {
+    let missing = missing_ingredients(fusion, kingdom.board, kingdom.decrees, kingdom.collection);
+    if !missing.is_empty() {
+        Err(Refusal::MissingIngredient)
+    } else if transformable_lots(fusion, kingdom.board).is_empty() {
+        Err(Refusal::NeedsIngredient)
+    } else {
+        Ok(())
     }
 }
 

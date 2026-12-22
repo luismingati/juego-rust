@@ -149,6 +149,7 @@ fn raise_constructions(
             ..construction
         };
         board.place(lot, raised);
+        board.pay(lot, price);
         reached.write_batch(apex_reached(lot, construction, raised));
     }
 }

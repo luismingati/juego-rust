@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::cathedral::CathedralBalance;
+use crate::board::demolition::DemolitionBalance;
 use crate::board::doctrines::{Doctrine, DoctrineBalance};
 use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind};
 use crate::board::levels::Specialization;
@@ -21,6 +22,7 @@ pub mod archery_doctrines;
 pub mod barracks_doctrines;
 pub mod cathedral;
 pub mod construction_panel;
+pub mod demolition;
 #[cfg(test)]
 pub mod doctrine_drill;
 pub mod doctrine_view;
@@ -31,12 +33,14 @@ pub mod lancery_doctrines;
 pub mod legendaries;
 pub mod levels;
 pub mod monastery_doctrines;
+pub mod muster;
 pub mod path_tree;
 pub mod raising;
 pub mod refinement_view;
 pub mod refinements;
 pub mod sheet;
 pub mod sheet_view;
+pub mod slots;
 pub mod specialization_view;
 pub mod specializations;
 pub mod squads;
@@ -59,6 +63,7 @@ impl Plugin for BoardPlugin {
             squads::SquadsPlugin,
             influence::InfluencePlugin,
             levels::LevelsPlugin,
+            demolition::DemolitionPlugin,
             raising::RaisingPlugin,
             refinements::RefinementsPlugin,
             specializations::SpecializationsPlugin,
@@ -221,11 +226,26 @@ pub enum LotContent {
     Upgrade(PlacedUpgrade),
 }
 
-#[derive(Resource, Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct LotRecord {
+    pub paid: u32,
+    pub fought: bool,
+}
+
+#[derive(Resource, Clone, Debug)]
 pub struct Board {
     size: UVec2,
     lots: Vec<Option<LotContent>>,
+    records: Vec<LotRecord>,
 }
+
+impl PartialEq for Board {
+    fn eq(&self, other: &Self) -> bool {
+        self.size == other.size && self.lots == other.lots
+    }
+}
+
+impl Eq for Board {}
 
 impl Default for Board {
     fn default() -> Self {
@@ -238,6 +258,7 @@ impl Board {
         Self {
             size,
             lots: vec![None; (size.x * size.y) as usize],
+            records: vec![LotRecord::default(); (size.x * size.y) as usize],
         }
     }
 
@@ -270,6 +291,31 @@ impl Board {
 
     pub fn content(&self, lot: Lot) -> Option<LotContent> {
         self.index(lot).and_then(|i| self.lots[i])
+    }
+
+    pub fn record(&self, lot: Lot) -> LotRecord {
+        self.index(lot).map_or_else(default, |i| self.records[i])
+    }
+
+    pub fn pay(&mut self, lot: Lot, gold: u32) {
+        if let Some(i) = self.index(lot) {
+            let paid = &mut self.records[i].paid;
+            *paid = paid.saturating_add(gold);
+        }
+    }
+
+    pub fn mark_fought(&mut self) {
+        for (record, content) in self.records.iter_mut().zip(&self.lots) {
+            record.fought |= content.is_some();
+        }
+    }
+
+    pub fn clear(&mut self, lot: Lot) -> LotRecord {
+        let Some(i) = self.index(lot) else {
+            return default();
+        };
+        self.lots[i] = None;
+        std::mem::take(&mut self.records[i])
     }
 
     pub fn construction(&self, lot: Lot) -> Option<Construction> {
@@ -362,6 +408,7 @@ impl Board {
             return false;
         };
         self.lots.swap(a, b);
+        self.records.swap(a, b);
         true
     }
 
@@ -389,8 +436,9 @@ impl Board {
         };
         let mut grown = Self::new(size);
         for lot in self.lots() {
-            if let (Some(i), content) = (grown.index(lot), self.content(lot)) {
-                grown.lots[i] = content;
+            if let (Some(old), Some(new)) = (self.index(lot), grown.index(lot)) {
+                grown.lots[new] = self.lots[old];
+                grown.records[new] = self.records[old];
             }
         }
         *self = grown;
@@ -494,6 +542,7 @@ pub struct BoardBalance {
     pub refinements: RefinementBalance,
     pub doctrines: DoctrineBalance,
     pub cathedral: CathedralBalance,
+    pub demolition: DemolitionBalance,
 }
 
 impl Default for BoardBalance {
@@ -507,6 +556,7 @@ impl Default for BoardBalance {
             refinements: RefinementBalance::default(),
             doctrines: DoctrineBalance::default(),
             cathedral: CathedralBalance::default(),
+            demolition: DemolitionBalance::default(),
         }
     }
 }
