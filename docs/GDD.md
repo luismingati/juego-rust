@@ -919,7 +919,7 @@ Cada etapa termina com o jogo jogável, e as que mais mudam as decisões da run 
 |---|---|---|
 | 1 | Selos, Demolição, teto de tropas vivas e os cantos do Lote | nada |
 | 2 | Plantas e Terrenos | 1 |
-| 3 | Cartas de Facção e a Tela do Espólio | 1 |
+| 3 | Cartas de Facção e a Tela do Espólio | 1, 2 |
 | 4 | Audiência e a ordem das escolhas | 1, 3 |
 | 5 | Embargo e Arca | 4 |
 | 6 | Presságios | 2, 4 |
@@ -929,7 +929,7 @@ Cada etapa termina com o jogo jogável, e as que mais mudam as decisões da run 
 
 - **Capturas**: cada etapa cria uma demo de `JUEGO_SCREENSHOT` por tela nova, com o caso mais cheio dos protótipos. A etapa 1 também mede o FPS da `horde`.
 - **Duração**: cada etapa pede uma run cronometrada por uma pessoa, porque o bot só mede as Batalhas.
-- **Specs**: uma pasta por etapa, em `.scratch/v10/etapa-N/`, com `spec.md` e os tickets em `issues/`. A spec de uma etapa só é escrita quando a anterior termina.
+- **Specs**: uma pasta por etapa, em `.scratch/v10/etapa-N/`, com `spec.md` e os tickets em `issues/`. As nove specs já estão escritas; ao terminar uma etapa, a spec da seguinte é revista antes de virar tickets.
 
 ## 13. Depois do MVP
 

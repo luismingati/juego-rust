@@ -43,15 +43,15 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - [Fusões com o conteúdo novo](issues/19-fusoes-com-o-conteudo-novo.md): cinco Lendárias novas (uma por Facção, uma da Demolição e uma das Plantas), a Planta formada vira Ingrediente, e o Espelho deixa de formar Pátio.
 - [Teto de tropas vivas](issues/20-teto-de-tropas-vivas.md): sobe de 80 para 250, a sobra vira Força extra por Esquadrão em vez de se perder, e os convertidos ganham 50 vagas próprias.
 - [Protótipo da informação no Tabuleiro](issues/21-prototipo-da-informacao-no-tabuleiro.md): a versão A, com um canto fixo do Lote para Selo, Terreno, Planta e marcas; na Batalha ficam só construção, nível e Terreno.
-- [Etapas, bot e linha de base](issues/17-etapas-bot-e-linha-de-base.md): nove etapas com uma spec cada, bot simples com a opção de forçar o que ele recusa, e dificuldade perto da v9 medida no fim de cada etapa.
+- [Etapas, bot e linha de base](issues/17-etapas-bot-e-linha-de-base.md): nove etapas com uma [spec cada](etapa-1/spec.md), bot simples com a opção de forçar o que ele recusa, e dificuldade perto da v9 medida no fim de cada etapa.
 
 ## Not yet specified
 
-Nada: o mapa está completo. O próximo passo é a spec da etapa 1.
+Nada: o mapa está completo, e as nove specs estão em `etapa-1/` a `etapa-9/`.
 
 ## Out of scope
 
 - **[Trégua](issues/07-tregua.md)**: cortada. No Reinado, o ouro do dia pulado não custa nada e o prêmio não atrai; no começo, só aumenta o buraco de quem já está mal.
-- **Specs das etapas e implementação:** começam depois deste mapa.
+- **Implementação:** começa depois deste mapa, pelas specs das nove etapas.
 - **Desafio diário, PvP assíncrono, som e música, mais combinações de inimigos** (seção 13 do GDD): ficam para depois da v10. As Provações não precisam deixar nada pronto para o desafio diário.
 - **A tabela "O que ficou de fora" do documento de ideias:** continua fora, pelos motivos escritos lá.
