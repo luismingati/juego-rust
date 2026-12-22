@@ -457,7 +457,7 @@ fn crowded_board() -> Board {
         ((2, 0), ConstructionKind::Market),
     ];
     for ((x, y), kind) in planned {
-        board.place(Lot::new(x, y), Construction::at_level(kind, 8));
+        board.place(Lot::new(x, y), settled(kind, 8));
     }
     board.place_upgrade(Lot::new(2, 1), UpgradeKind::Forge);
     let grounds = [
@@ -510,29 +510,23 @@ fn run_board_marks_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-<<<<<<< HEAD
-    use crate::board::lot_marks::plan_kinds_at;
-    use crate::board::plans::PlanKind;
-=======
     use crate::board::doctrines::pending_doctrine;
     use crate::board::levels::pending_specialization;
->>>>>>> v10/e1-02
+    use crate::board::lot_marks::plan_kinds_at;
+    use crate::board::plans::PlanKind;
 
     #[test]
     fn the_crowded_board_of_the_demo_has_every_lot_taken() {
         let board = crowded_board();
         assert_eq!(board.size(), MAX_SIZE);
         assert!(board.lots().all(|lot| board.content(lot).is_some()));
-<<<<<<< HEAD
         let crowded = plan_kinds_at(&board, Lot::new(2, 2));
         assert_eq!(
             crowded,
             [PlanKind::Row, PlanKind::Square, PlanKind::Courtyard]
         );
-=======
         assert_eq!(pending_specialization(&board), None);
         assert_eq!(pending_doctrine(&board), None);
->>>>>>> v10/e1-02
     }
 
     #[test]
