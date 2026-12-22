@@ -1,7 +1,7 @@
 # Protótipo do Espólio
 
 Type: prototype
-Status: open
+Status: claimed
 Blocked by: 01, 06
 
 ## Question
