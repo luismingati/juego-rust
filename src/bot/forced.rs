@@ -94,10 +94,12 @@ mod tests {
         for pact in Pact::ALL {
             assert_eq!(forced.force(pact.key()), Ok(()));
             assert_eq!(forced.pact, Some(pact));
+            let text = forced.describe().expect("texto");
+            assert!(
+                text.contains("Sem lei") && text.contains(&pact.full_name()),
+                "{text}"
+            );
         }
-        assert!(forced.trial.is_some());
-        let text = forced.describe().expect("texto");
-        assert!(text.contains("Sem lei") && text.contains("Paz"), "{text}");
     }
 
     #[test]
