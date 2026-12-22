@@ -36,6 +36,8 @@ pub mod gates;
 pub mod growth;
 pub mod hand;
 pub mod house_cards;
+#[cfg(test)]
+mod legendary_drill;
 pub mod powers;
 pub mod pyre;
 pub mod reserve;
@@ -153,6 +155,10 @@ pub enum CardId {
     WarDrums,
     Inferno,
     StormEye,
+    Renegades,
+    WildsTower,
+    BoneEngine,
+    RuinForge,
     BrothersInArms,
 }
 

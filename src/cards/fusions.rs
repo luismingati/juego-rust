@@ -173,6 +173,26 @@ fusion_catalog! {
         transforms: Ingredient::Doctrine(Doctrine::HeatedAim),
         with: [Ingredient::Decree(Decree::Bloodthirst)],
     }
+    Renegades {
+        key: "renegades",
+        transforms: Ingredient::Construction(ConstructionKind::Barracks),
+        with: [Ingredient::Decree(Decree::Turncoat)],
+    }
+    WildsTower {
+        key: "wilds_tower",
+        transforms: Ingredient::Construction(ConstructionKind::Tower),
+        with: [Ingredient::Decree(Decree::Clearing)],
+    }
+    BoneEngine {
+        key: "bone_engine",
+        transforms: Ingredient::Upgrade(UpgradeKind::Millstone),
+        with: [Ingredient::Decree(Decree::BloodPact)],
+    }
+    RuinForge {
+        key: "ruin_forge",
+        transforms: Ingredient::Upgrade(UpgradeKind::Forge),
+        with: [Ingredient::Decree(Decree::RuinSpoils)],
+    }
     BrothersInArms {
         key: "brothers_in_arms",
         transforms: Ingredient::Plan(PlanKind::Row),
@@ -451,6 +471,11 @@ impl FusionSight<'_> {
             || self.cards.is_changed()
             || self.profile.is_changed()
             || self.record.is_changed()
+    }
+
+    pub fn card_hint(&self, card: CardId, board: &Board) -> Option<FusionHint> {
+        let (progress, discovered) = self.known(board);
+        fusion_hint(card, &progress, &discovered, &self.record)
     }
 
     pub fn doctrine_hint(&self, doctrine: Doctrine, board: &Board) -> Option<FusionHint> {
@@ -941,12 +966,21 @@ mod tests {
             interest: false,
             ..RunRules::STANDARD
         };
-        assert!(!fusion_is_possible(Fusion::KingsTreasure, &coin));
-        assert!(fusion_is_possible(
-            Fusion::KingsTreasure,
-            &RunRules::STANDARD
-        ));
-        assert!(fusion_is_possible(Fusion::MartyrLegion, &coin));
+        let lost = |rules: &RunRules| {
+            let mut fusions = Fusion::ALL.to_vec();
+            fusions.retain(|fusion| !fusion_is_possible(*fusion, rules));
+            fusions
+        };
+        let with_a_decree = |fusion: &Fusion| {
+            let mut ingredients = fusion.recipe().ingredients.iter();
+            ingredients.any(|ingredient| matches!(ingredient, Ingredient::Decree(_)))
+        };
+        let mut decreed = Fusion::ALL.to_vec();
+        decreed.retain(with_a_decree);
+        assert_eq!(decreed.len(), 10);
+        assert_eq!(lost(&RunRules::STANDARD), []);
+        assert_eq!(lost(&coin), [Fusion::KingsTreasure]);
+        assert_eq!(lost(&lawless), decreed);
     }
 
     #[test]
@@ -1438,7 +1472,7 @@ mod tests {
                 .collect()
         }
 
-        const NEW_FUSIONS: [Fusion; 8] = [
+        const NEW_FUSIONS: [Fusion; 12] = [
             Fusion::HorizonSpears,
             Fusion::Bastille,
             Fusion::Citadel,
@@ -1446,6 +1480,10 @@ mod tests {
             Fusion::WarDrums,
             Fusion::Inferno,
             Fusion::StormEye,
+            Fusion::Renegades,
+            Fusion::WildsTower,
+            Fusion::BoneEngine,
+            Fusion::RuinForge,
             Fusion::BrothersInArms,
         ];
 
@@ -1623,6 +1661,46 @@ mod tests {
                 next_planning(&mut sim);
                 assert_eq!(hand(&sim).legendary(), None, "{fusion:?}");
             }
+        }
+
+        #[test]
+        fn the_yellow_set_hints_the_wilds_tower_with_a_ripe_tower() {
+            use crate::cards::faction::faction_set;
+            use crate::units::Faction;
+            use bevy::ecs::system::SystemState;
+            let mut sim = planning(0.0);
+            sim.world_mut()
+                .resource_mut::<Board>()
+                .place(INGREDIENT_LOT, ripe(ConstructionKind::Tower));
+            let hinted = |sim: &mut Sim| {
+                let mut state = SystemState::<(FusionSight, Res<Board>)>::new(sim.world_mut());
+                let (sight, board) = state.get(sim.world()).expect("as dicas");
+                [
+                    Faction::Red,
+                    Faction::Yellow,
+                    Faction::Purple,
+                    Faction::Black,
+                ]
+                .map(|faction| {
+                    faction_set(faction)
+                        .into_iter()
+                        .filter_map(|card| Some((card, sight.card_hint(card, &board)?)))
+                        .collect::<Vec<_>>()
+                })
+            };
+            let only_yellow = |hint| [vec![], vec![(CardId::Clearing, hint)], vec![], vec![]];
+            assert_eq!(hinted(&mut sim), only_yellow(FusionHint::Glow));
+            sim.world_mut()
+                .resource_mut::<Profile>()
+                .discover(Fusion::WildsTower);
+            let known = FusionHint::CombinesWith(Fusion::WildsTower);
+            assert_eq!(hinted(&mut sim)[1][0], (CardId::Clearing, known));
+            sim.world_mut()
+                .resource_mut::<Decrees>()
+                .enact(Decree::Clearing);
+            give_hand(&mut sim, &[CardId::WildsTower]);
+            play(&mut sim, 0, Some(INGREDIENT_LOT));
+            assert!(hinted(&mut sim).iter().all(Vec::is_empty));
         }
 
         #[test]

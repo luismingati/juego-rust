@@ -282,6 +282,8 @@ pub struct UpgradeBalance {
     pub revives_per_step: usize,
     pub sanctuary_damage: f32,
     pub arsenal_damage: f32,
+    pub ruin_forge_step: f32,
+    pub wilds_tower_damage: f32,
     pub arena_kills_per_step: u32,
     pub arena_damage_per_step: f32,
     pub millstone_damage_per_troop: f32,
@@ -304,6 +306,8 @@ impl Default for UpgradeBalance {
             revives_per_step: 8,
             sanctuary_damage: 0.25,
             arsenal_damage: 1.5,
+            ruin_forge_step: 0.1,
+            wilds_tower_damage: 1.15,
             arena_kills_per_step: 10,
             arena_damage_per_step: 0.01,
             millstone_damage_per_troop: 0.02,
@@ -406,6 +410,10 @@ impl UpgradeBoost {
             },
             (UpgradeKind::Arena, _) => Self {
                 damage: self.damage + arena_damage(placed.growth, balance),
+                ..self
+            },
+            (UpgradeKind::Millstone, Some(Fusion::BoneEngine)) => Self {
+                damage: self.damage + millstone_damage(placed.growth, balance),
                 ..self
             },
             (UpgradeKind::Millstone, _) => Self {
