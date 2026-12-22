@@ -1,7 +1,7 @@
 # Celeiro, Moenda, Segundo amanhecer e Vendaval
 
 Type: grilling
-Status: open
+Status: claimed
 Blocked by: 01
 
 ## Question
