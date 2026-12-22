@@ -2,7 +2,8 @@ use crate::board::Board;
 use crate::buildings::works::Works;
 use crate::cards::decrees::Decrees;
 use crate::cards::gates::gates_refusal;
-use crate::cards::{CardCollection, CardId, Kingdom};
+use crate::cards::seals::Card;
+use crate::cards::{CardCollection, Kingdom};
 use crate::rounds::embargo::Embargo;
 use crate::rounds::waves::WavePreview;
 use crate::units::combat::Health;
@@ -11,8 +12,8 @@ use crate::units::combat::Health;
 pub struct PlanningView {
     pub round: u32,
     pub gold: u32,
-    pub hand: Vec<Option<CardId>>,
-    pub reserve: Vec<Option<CardId>>,
+    pub hand: Vec<Option<Card>>,
+    pub reserve: Vec<Option<Card>>,
     pub reroll_price: u32,
     pub board: Board,
     pub decrees: Decrees,
@@ -38,11 +39,11 @@ impl PlanningView {
         gates_refusal(self.embargo).is_some()
     }
 
-    pub fn card(&self, slot: usize) -> Option<CardId> {
+    pub fn card(&self, slot: usize) -> Option<Card> {
         self.hand.get(slot).copied().flatten()
     }
 
-    pub fn reserved(&self, space: usize) -> Option<CardId> {
+    pub fn reserved(&self, space: usize) -> Option<Card> {
         self.reserve.get(space).copied().flatten()
     }
 }

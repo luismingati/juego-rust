@@ -396,11 +396,11 @@ pub fn enemy_points(spec: EnemySpec, balance: &WaveBalance) -> f32 {
 
 pub fn faction_for_round(calendar: CalendarRound, balance: &WaveBalance) -> Faction {
     const ROTATION: [Faction; 3] = [Faction::Yellow, Faction::Red, Faction::Purple];
-    let round = calendar.round;
+    let position = calendar.position;
     match calendar.kind {
         kind if kind.has_fixed_faction() => Faction::Black,
-        _ if round <= balance.opening_red_rounds => Faction::Red,
-        _ => ROTATION[round as usize % ROTATION.len()],
+        _ if position <= balance.opening_red_rounds => Faction::Red,
+        _ => ROTATION[position as usize % ROTATION.len()],
     }
 }
 
@@ -584,14 +584,14 @@ pub fn plan_wave_for(
     balance: &WaveBalance,
     rng: &mut GameRng,
 ) -> WavePlan {
-    let CalendarRound { round, kind, .. } = calendar;
+    let CalendarRound { position, kind, .. } = calendar;
     let mut units = Vec::new();
     let boss = calendar.boss.filter(|_| kind.brings_a_boss());
     units.extend(boss.map(EnemySpec::boss));
     let boss_points = points_of(&units, balance);
-    let budget = round_budget(round, kind, balance);
+    let budget = round_budget(position, kind, balance);
     let spent = budget.min(budget_that_fills_the_cap(balance));
-    units.extend(buy_wave(spent, faction, round, balance, rng));
+    units.extend(buy_wave(spent, faction, position, balance, rng));
     add_extra_units(&mut units, balance.unit_multiplier, rng);
     let escort_points = points_of(&units, balance) - boss_points;
     let total_points = boss_points + escort_points * (budget / spent.max(f32::EPSILON));
@@ -1077,6 +1077,7 @@ mod tests {
     fn reign_wave(round: u32, kind: WaveKind, faction: Faction, balance: &WaveBalance) -> WavePlan {
         let entry = CalendarRound {
             round,
+            position: round,
             kind,
             boss_due: round,
             boss: kind.brings_a_boss().then_some(Boss::Guardian),

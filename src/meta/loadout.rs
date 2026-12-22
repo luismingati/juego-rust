@@ -2,8 +2,10 @@ use bevy::prelude::*;
 
 use crate::core::balance::Balance;
 use crate::meta::crests::{CrestRules, crest_rules};
+use crate::meta::house_rules::{HouseRule, RuleVariant};
 use crate::meta::lineage::Lineage;
 use crate::meta::relics::RelicId;
+use crate::meta::trials::Trial;
 
 pub struct LoadoutPlugin;
 
@@ -18,9 +20,18 @@ pub struct RunLoadout {
     pub relics: Vec<RelicId>,
     pub crest: u32,
     pub lineage: Lineage,
+    pub variant: RuleVariant,
+    pub trial: Option<Trial>,
 }
 
 impl RunLoadout {
+    pub fn rule(&self) -> HouseRule {
+        HouseRule {
+            lineage: self.lineage,
+            variant: self.variant,
+        }
+    }
+
     pub fn crest_rules(&self, balance: &Balance) -> CrestRules {
         crest_rules(self.crest, &balance.crests)
     }
@@ -40,7 +51,10 @@ mod tests {
         sim.step();
         assert_eq!(sim.resource::<RunLoadout>(), RunLoadout::default());
         sim.begin_run();
-        assert_eq!(sim.resource::<Board>(), Board::starting());
+        assert_eq!(
+            sim.resource::<Board>().without_terrains(),
+            Board::starting()
+        );
         let balance = sim.resource::<Balance>();
         assert_eq!(sim.resource::<Treasury>().gold, balance.starting_gold);
     }

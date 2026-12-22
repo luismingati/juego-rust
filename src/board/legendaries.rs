@@ -549,7 +549,7 @@ mod tests {
             LastAttacker(hunter),
             crate::rounds::WaveEnemy {
                 spec: crate::rounds::waves::EnemySpec::regular(UnitKind::Warrior),
-                round: 1,
+                position: 1,
             },
         ));
         sim.edit::<Health>(enemy, |h| h.current = 0.0);
@@ -760,7 +760,10 @@ mod tests {
         assert_eq!(valid_lots(CardId::EternalRain, &board), vec![FIRST, SECOND]);
         for refused in [YOUNG, LIGHTHOUSE, board.center()] {
             play(&mut sim, CardId::EternalRain, refused);
-            assert_eq!(sim.resource::<Hand>().card(0), Some(CardId::EternalRain));
+            assert_eq!(
+                sim.resource::<Hand>().card(0),
+                Some(CardId::EternalRain.into())
+            );
         }
         play(&mut sim, CardId::EternalRain, SECOND);
         let board = sim.resource::<Board>();

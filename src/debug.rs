@@ -14,15 +14,12 @@ use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 use crate::core::grid::Grid;
 use crate::core::rng::GameRng;
-use crate::economy::Treasury;
-use crate::economy::bounty::RoundGold;
 use crate::meta::council::{ChooseCouncilTab, CouncilTab, SkipCouncilAtStart};
 use crate::meta::feats::{Feats, RunFeats};
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
-use crate::rounds::battle_report::{BattleReport, Hit};
 use crate::rounds::bosses::Boss;
 use crate::rounds::calendar::{BossHistory, calendar};
 use crate::rounds::embargo::{Embargo, Embargoes};
@@ -61,7 +58,6 @@ impl Plugin for DebugPlugin {
             Ok("charge") => Some(Demo::Charge),
             Ok("shield") => Some(Demo::Shield),
             Ok("exhaustion") => Some(Demo::Exhaustion),
-            Ok("spoils") => Some(Demo::Spoils),
             Ok("victory") => Some(Demo::End(VICTORY_DEMO)),
             Ok("defeat") => Some(Demo::End(DEFEAT_DEMO)),
             Ok("conqueror") => Some(Demo::Boss(Boss::Conqueror)),
@@ -149,7 +145,6 @@ impl Plugin for DebugPlugin {
                     run_battle_demo,
                     time_battle_capture,
                     exhaustion::run_exhaustion_demo,
-                    run_spoils_demo,
                     run_chain_demo,
                     run_chronicles_demo,
                 ),
@@ -166,7 +161,6 @@ enum Demo {
     Tower,
     Wave,
     Battle,
-    Spoils,
     End(EndDemo),
     Boss(Boss),
     BossNotice,
@@ -296,9 +290,6 @@ const HUNTRESS_CAPTURE_FRAME: u32 = 70;
 const BATTLE_CAPTURE_SECS: f32 = 11.0;
 const CHARGE_CAPTURE_SECS: f32 = 7.0;
 const SHIELD_CAPTURE_SECS: f32 = 10.0;
-const SPOILS_DEMO_KILL_GOLD: u32 = 14;
-const SPOILS_DEMO_LEAK: f32 = 120.0;
-const SPOILS_DEMO_SAVED_GOLD: u32 = 37;
 const BATTLE_DEMO_ROUND: u32 = 4;
 const EMPOWERED_DEMO_ROUND: u32 = 38;
 const BATTLE_DEMO_BOARD: [(Lot, ConstructionKind, u8); 6] = [
@@ -496,35 +487,6 @@ fn run_chain_demo(
     if let Some((_, _, mut health)) = frontmost {
         health.current = 0.0;
     }
-}
-
-fn run_spoils_demo(
-    plan: Res<ScreenshotPlan>,
-    mut round: ResMut<RoundState>,
-    mut gold: ResMut<RoundGold>,
-    mut board: ResMut<Board>,
-    mut report: ResMut<BattleReport>,
-    mut treasury: ResMut<Treasury>,
-    mut next: ResMut<NextState<RunPhase>>,
-) {
-    if plan.demo != Some(Demo::Spoils) || plan.frame != COMBAT_DEMO_FRAME {
-        return;
-    }
-    for (index, (lot, kind, level)) in BATTLE_DEMO_BOARD.into_iter().enumerate() {
-        board.place(lot, Construction::at_level(kind, level));
-        let hit = Hit {
-            damage: 40.0 * (index as f32 + 1.5),
-            killed: true,
-        };
-        for _ in 0..=index % 3 {
-            report.record(lot, hit);
-        }
-    }
-    treasury.gold = SPOILS_DEMO_SAVED_GOLD;
-    gold.from_kills = SPOILS_DEMO_KILL_GOLD;
-    round.round = BATTLE_DEMO_ROUND - 1;
-    round.last_leak = SPOILS_DEMO_LEAK;
-    next.set(RunPhase::Spoils);
 }
 
 fn time_battle_capture(

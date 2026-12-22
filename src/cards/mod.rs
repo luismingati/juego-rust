@@ -2,19 +2,22 @@ use bevy::prelude::{App, Plugin};
 
 use crate::board::influence::UpgradeKind;
 use crate::board::levels::{can_level_up, has_upgradable};
-use crate::board::{Board, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
+use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
 use crate::cards::archetypes::{Archetype, Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::catalog::CATALOG;
 use crate::cards::decrees::Decrees;
 use crate::cards::fusions::{Fusion, Ingredient, transformable_lots};
+use crate::cards::seals::{Card, Landing, passed_seal, sealed_price};
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
+use crate::units::Faction;
 
 pub mod archetypes;
 pub mod catalog;
 pub mod decree_choice;
 pub mod decrees;
 pub mod effects;
+pub mod faction;
 pub mod fusions;
 pub mod gates;
 pub mod growth;
@@ -22,6 +25,7 @@ pub mod hand;
 pub mod powers;
 pub mod reserve;
 pub mod royal_copy;
+pub mod seals;
 
 pub struct CardsPlugin;
 
@@ -37,6 +41,7 @@ impl Plugin for CardsPlugin {
             decrees::DecreesPlugin,
             decree_choice::DecreeChoicePlugin,
             fusions::FusionsPlugin,
+            faction::FactionCardsPlugin,
         ));
     }
 }
@@ -92,6 +97,7 @@ pub enum CardId {
     GreatWork,
     WarChronicle,
     RoyalBank,
+    Pension,
     MartyrLegion,
     EternalRain,
     IronFortress,
@@ -107,7 +113,7 @@ pub enum CardId {
 }
 
 impl CardId {
-    pub const COUNT: usize = 59;
+    pub const COUNT: usize = 60;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -260,12 +266,20 @@ pub struct CardDef {
     pub text: &'static str,
     pub values: EffectValues,
     pub archetype: Option<Archetype>,
+    pub faction: Option<Faction>,
 }
 
 impl CardDef {
     pub const fn marked(self, archetype: Archetype) -> Self {
         Self {
             archetype: Some(archetype),
+            ..self
+        }
+    }
+
+    pub const fn of_faction(self, faction: Faction) -> Self {
+        Self {
+            faction: Some(faction),
             ..self
         }
     }
@@ -462,8 +476,29 @@ impl Refusal {
     }
 }
 
-pub fn card_price(card: CardId, balance: &CardBalance) -> u32 {
-    balance.prices.of(card)
+pub fn landing(
+    card: CardId,
+    lot: Option<Lot>,
+    board: &Board,
+    collection: &CardCollection,
+) -> Landing {
+    let levels_up = match card_def(card).kind {
+        CardKind::Construction(Construct::Building(_)) => {
+            lot.is_some_and(|lot| board.construction(lot).is_some())
+        }
+        CardKind::Power => collection.power_slot_of(card).is_some(),
+        _ => false,
+    };
+    match levels_up {
+        true => Landing::Over(None),
+        false => Landing::Fresh,
+    }
+}
+
+pub fn card_price(card: impl Into<Card>, landing: Landing, balance: &CardBalance) -> u32 {
+    let Card { id, seal } = card.into();
+    let price = balance.prices.of(id);
+    sealed_price(price, passed_seal(seal, landing), &balance.seals)
 }
 
 pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal> {
@@ -533,6 +568,21 @@ pub fn lot_refusal(card: CardId, lot: Option<Lot>, board: &Board) -> Option<Refu
     }
 }
 
+pub fn lay_card(board: &mut Board, card: CardId, lot: Lot) {
+    match card_def(card).kind {
+        CardKind::Construction(Construct::Building(kind)) if board.content(lot).is_none() => {
+            board.place(lot, Construction::new(kind));
+        }
+        CardKind::Construction(Construct::Expand) => {
+            board.expand();
+        }
+        CardKind::Upgrade(kind) => {
+            board.place_upgrade(lot, kind);
+        }
+        _ => {}
+    }
+}
+
 fn legendary_refusal(fusion: Fusion, lot: Lot, board: &Board) -> Option<Refusal> {
     (!transformable_lots(fusion, board).contains(&lot)).then_some(Refusal::NeedsIngredient)
 }
@@ -557,13 +607,16 @@ fn occupied_refusal(card: CardId, content: Option<LotContent>) -> Option<Refusal
 }
 
 pub fn validate_play(
-    card: CardId,
+    card: impl Into<Card>,
     lot: Option<Lot>,
     gold: u32,
     kingdom: &Kingdom,
     balance: &CardBalance,
 ) -> Result<(), Refusal> {
-    if gold < card_price(card, balance) {
+    let sealed = card.into();
+    let card = sealed.id;
+    let landing = landing(card, lot, kingdom.board, kingdom.collection);
+    if gold < card_price(sealed, landing, balance) {
         return Err(Refusal::NotEnoughGold);
     }
     playable_somewhere(card, kingdom)?;
@@ -582,16 +635,16 @@ pub fn needs_discard(card: CardId, collection: &CardCollection, balance: &CardBa
 }
 
 pub fn validate_replacement(
-    card: CardId,
+    card: Card,
     discard: usize,
     gold: u32,
     collection: &CardCollection,
     balance: &CardBalance,
 ) -> Result<(), Refusal> {
-    if gold < card_price(card, balance) {
+    if gold < card_price(card, Landing::Fresh, balance) {
         return Err(Refusal::NotEnoughGold);
     }
-    let fits = needs_discard(card, collection, balance) && discard < collection.powers().len();
+    let fits = needs_discard(card.id, collection, balance) && discard < collection.powers().len();
     if fits {
         Ok(())
     } else {
@@ -632,6 +685,7 @@ pub fn card_weight(card: CardId, board: &Board, owned: Archetypes, balance: &Car
 pub fn dealable_cards(kingdom: &Kingdom) -> Vec<CardId> {
     catalog()
         .iter()
+        .filter(|def| def.faction.is_none())
         .map(|def| def.id)
         .filter(|id| playable_somewhere(*id, kingdom).is_ok())
         .collect()
@@ -647,7 +701,7 @@ pub fn deal_hand(
     pity: &mut PityCounter,
     deal: Deal,
     balance: &CardBalance,
-) -> Vec<CardId> {
+) -> Vec<Card> {
     let pool = dealable_cards(kingdom);
     let owned = kingdom.archetypes();
     let weigh = |card| card_weight(card, kingdom.board, owned, balance);
@@ -660,7 +714,7 @@ pub fn deal_hand(
         pity.record(card_def(card).rarity, balance);
         hand.push(card);
     }
-    hand
+    hand.into_iter().map(Card::from).collect()
 }
 
 fn pick_card(
@@ -729,6 +783,9 @@ mod tests {
             regular(),
             &b,
         )
+        .into_iter()
+        .map(|card| card.id)
+        .collect()
     }
 
     fn regular() -> Deal {
@@ -744,7 +801,12 @@ mod tests {
         let mut rng = GameRng::seeded(42);
         let mut pity = PityCounter::new(b);
         (0..SAMPLES)
-            .map(|_| deal_hand(&mut rng, kingdom, &mut pity, regular(), b))
+            .map(|_| {
+                deal_hand(&mut rng, kingdom, &mut pity, regular(), b)
+                    .into_iter()
+                    .map(|card| card.id)
+                    .collect()
+            })
             .collect()
     }
 
@@ -788,7 +850,12 @@ mod tests {
 
     #[test]
     fn catalog_has_the_constructions_powers_boons_and_decrees() {
-        let count = |t| catalog().iter().filter(|d| d.card_type() == t).count();
+        let count = |t| {
+            catalog()
+                .iter()
+                .filter(|d| d.faction.is_none() && d.card_type() == t)
+                .count()
+        };
         assert_eq!(count(CardType::Construction), 17);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 3);
@@ -827,13 +894,13 @@ mod tests {
         let cheapest_build = ConstructionKind::ALL
             .iter()
             .filter_map(|kind| catalog().iter().find(|d| d.id.building() == Some(*kind)))
-            .map(|def| card_price(def.id, &b))
+            .map(|def| card_price(def.id, Landing::Fresh, &b))
             .min()
             .unwrap();
         let priciest_build = catalog()
             .iter()
             .filter(|d| d.card_type() == CardType::Construction && d.rarity != Rarity::Legendary)
-            .map(|def| card_price(def.id, &b))
+            .map(|def| card_price(def.id, Landing::Fresh, &b))
             .max()
             .unwrap();
         assert!(cheapest_build > 0);
@@ -846,9 +913,14 @@ mod tests {
         let b = balance();
         for card in [CardId::Arsenal, CardId::GreatWork] {
             assert_eq!(card.def().rarity, Rarity::Rare);
-            assert_eq!(card_price(card, &b), 60);
-            assert!(card_price(card, &b) > card_price(CardId::Graveyard, &b));
-            assert!(card_price(card, &b) > card_price(CardId::Pay, &b));
+            assert_eq!(card_price(card, Landing::Fresh, &b), 60);
+            assert!(
+                card_price(card, Landing::Fresh, &b)
+                    > card_price(CardId::Graveyard, Landing::Fresh, &b)
+            );
+            assert!(
+                card_price(card, Landing::Fresh, &b) > card_price(CardId::Pay, Landing::Fresh, &b)
+            );
         }
         assert_eq!(CardId::Arsenal.upgrade(), Some(UpgradeKind::Arsenal));
         assert_eq!(CardId::GreatWork.def().card_type(), CardType::Decree);
@@ -863,7 +935,7 @@ mod tests {
         let b = balance();
         assert_eq!(CardId::Mirror.def().rarity, Rarity::Rare);
         assert_eq!(CardId::Mirror.upgrade(), Some(UpgradeKind::Mirror));
-        assert_eq!(card_price(CardId::Mirror, &b), 60);
+        assert_eq!(card_price(CardId::Mirror, Landing::Fresh, &b), 60);
         let collection = CardCollection::default();
         let mut board = Board::starting();
         let dealt =
@@ -888,7 +960,7 @@ mod tests {
         let b = balance();
         let copy = CardId::RoyalCopy;
         assert_eq!(copy.def().rarity, Rarity::Rare);
-        assert_eq!(card_price(copy, &b), 60);
+        assert_eq!(card_price(copy, Landing::Fresh, &b), 60);
         let board = Board::starting();
         let collection = CardCollection::default();
         let without = kingdom(&board, &collection);
@@ -916,7 +988,7 @@ mod tests {
         let b = balance();
         for card in [CardId::Arena, CardId::WarChronicle, CardId::RoyalBank] {
             assert_eq!(card.def().rarity, Rarity::Rare);
-            assert_eq!(card_price(card, &b), 60);
+            assert_eq!(card_price(card, Landing::Fresh, &b), 60);
         }
         assert_eq!(CardId::Arena.upgrade(), Some(UpgradeKind::Arena));
         assert_eq!(CardId::WarChronicle.def().card_type(), CardType::Decree);
@@ -929,11 +1001,14 @@ mod tests {
         let priciest_rare = catalog()
             .iter()
             .filter(|d| d.rarity == Rarity::Rare)
-            .map(|d| card_price(d.id, &b))
+            .map(|d| card_price(d.id, Landing::Fresh, &b))
             .max()
             .unwrap();
         for fusion in Fusion::ALL {
-            assert!(card_price(fusion.card(), &b) > priciest_rare, "{fusion:?}");
+            assert!(
+                card_price(fusion.card(), Landing::Fresh, &b) > priciest_rare,
+                "{fusion:?}"
+            );
         }
     }
 
@@ -1018,7 +1093,7 @@ mod tests {
         let board = Board::starting();
         let collection = CardCollection::default();
         let kingdom = kingdom(&board, &collection);
-        let price = card_price(CardId::Archery, &b);
+        let price = card_price(CardId::Archery, Landing::Fresh, &b);
         let free = Some(Lot::new(0, 0));
         assert_eq!(
             validate_play(CardId::Archery, free, price, &kingdom, &b),
@@ -1192,16 +1267,16 @@ mod tests {
         assert!(!needs_discard(CardId::WarCry, &full, &b));
         assert!(!needs_discard(CardId::Explosion, &powers(&[]), &b));
         assert_eq!(
-            validate_replacement(CardId::Explosion, 3, 1000, &full, &b),
+            validate_replacement(CardId::Explosion.into(), 3, 1000, &full, &b),
             Ok(())
         );
         assert_eq!(
-            validate_replacement(CardId::Explosion, 0, 0, &full, &b),
+            validate_replacement(CardId::Explosion.into(), 0, 0, &full, &b),
             Err(Refusal::NotEnoughGold)
         );
-        assert!(validate_replacement(CardId::Explosion, 4, 1000, &full, &b).is_err());
-        assert!(validate_replacement(CardId::WarCry, 0, 1000, &full, &b).is_err());
-        assert!(validate_replacement(CardId::Tower, 0, 1000, &full, &b).is_err());
+        assert!(validate_replacement(CardId::Explosion.into(), 4, 1000, &full, &b).is_err());
+        assert!(validate_replacement(CardId::WarCry.into(), 0, 1000, &full, &b).is_err());
+        assert!(validate_replacement(CardId::Tower.into(), 0, 1000, &full, &b).is_err());
     }
 
     #[test]

@@ -148,13 +148,27 @@ pub fn trait_label(wave_trait: WaveTrait) -> String {
     format!("Onda {}", wave_trait.name())
 }
 
+#[derive(Clone, Copy)]
+pub struct TraitRowStyle {
+    pub name_ink: Color,
+    pub rule_ink: Color,
+    pub name_size: f32,
+    pub rule_size: f32,
+}
+
+const PREVIEW_TRAITS: TraitRowStyle = TraitRowStyle {
+    name_ink: ALERT_INK,
+    rule_ink: MUTED_INK,
+    name_size: 15.0,
+    rule_size: 12.0,
+};
+
 pub fn spawn_trait_rows(
     parent: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
     traits: WaveTraits,
     balance: &TraitBalance,
-    name_ink: Color,
-    rule_ink: Color,
+    style: TraitRowStyle,
 ) {
     for wave_trait in traits.drawn() {
         let rule = RuleRow {
@@ -162,7 +176,7 @@ pub fn spawn_trait_rows(
             title: trait_label(wave_trait),
             rule: wave_trait.rule(balance),
         };
-        spawn_rule_row(parent, asset_server, rule, name_ink, rule_ink);
+        spawn_rule_row(parent, asset_server, rule, style);
     }
 }
 
@@ -184,8 +198,7 @@ pub fn spawn_rule_row(
     parent: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
     content: RuleRow,
-    title_ink: Color,
-    rule_ink: Color,
+    style: TraitRowStyle,
 ) {
     parent
         .spawn((
@@ -218,8 +231,14 @@ pub fn spawn_rule_row(
                 Pickable::IGNORE,
             ))
             .with_children(|lines| {
-                lines.spawn((text(content.title, 15.0, title_ink), Pickable::IGNORE));
-                lines.spawn((text(content.rule, 12.0, rule_ink), Pickable::IGNORE));
+                lines.spawn((
+                    text(content.title, style.name_size, style.name_ink),
+                    Pickable::IGNORE,
+                ));
+                lines.spawn((
+                    text(content.rule, style.rule_size, style.rule_ink),
+                    Pickable::IGNORE,
+                ));
             });
         });
 }
@@ -382,12 +401,11 @@ fn fill_panel(
         asset_server,
         preview.traits,
         &balance.traits,
-        ALERT_INK,
-        MUTED_INK,
+        PREVIEW_TRAITS,
     );
     if let Some(notice) = notice {
         let row = embargo_row(notice, preview.round);
-        spawn_rule_row(panel, asset_server, row, ALERT_INK, MUTED_INK);
+        spawn_rule_row(panel, asset_server, row, PREVIEW_TRAITS);
     }
     spawn_permanent_icons(panel, asset_server, preview.traits);
 }

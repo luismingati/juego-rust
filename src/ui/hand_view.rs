@@ -19,6 +19,7 @@ use crate::cards::fusions::{
 use crate::cards::gates::gates_refusal;
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
 use crate::cards::reserve::{CardSource, PlayReserved, Reserve, StashCard};
+use crate::cards::seals::{Card, Landing};
 use crate::cards::{
     CardId, CardType, Kingdom, Rarity, Refusal, card_def, card_price, lot_refusal, needs_discard,
     validate_play,
@@ -29,6 +30,7 @@ use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::decisions::{Decisions, PendingDecision};
 use crate::rounds::embargo::TodaysEmbargo;
+use crate::rounds::run_effects::RunEffects;
 use crate::rounds::{PauseState, RunPhase, StartBattle};
 use crate::ui::decrees_view::decree_art;
 use crate::ui::hand_reveal::{
@@ -540,7 +542,7 @@ fn art_node(asset_server: &AssetServer, art: CardArt, tint: Color) -> impl Bundl
 }
 
 struct CardFace {
-    card: CardId,
+    card: Card,
     level_up: Option<String>,
     price: u32,
     refusal: Option<Refusal>,
@@ -732,7 +734,7 @@ fn spawn_card(
     face: CardFace,
     now: f32,
 ) {
-    let def = card_def(face.card);
+    let def = card_def(face.card.id);
     let enabled = face.refusal.is_none();
     let tint = if enabled { Color::WHITE } else { DISABLED_TINT };
     let glowing = (enabled && !face.selected).then_some(def.rarity);
@@ -807,7 +809,7 @@ fn spawn_card(
             align_items: AlignItems::Center,
             ..default()
         })
-        .with_child(art_node(asset_server, card_art(face.card), tint));
+        .with_child(art_node(asset_server, card_art(face.card.id), tint));
         body.spawn(centered_text(def.name, 17.0, text_color));
         body.spawn(centered_text(def.text, 12.0, text_color));
         if let Some(note) = face.level_up {
@@ -877,46 +879,49 @@ impl HandState<'_, '_> {
         self.reveal.pose(index, self.now()).face_up()
     }
 
-    fn refusal(&self, card: CardId) -> Option<Refusal> {
+    fn refusal(&self, card: Card) -> Option<Refusal> {
         let kingdom = Kingdom {
             board: &self.board,
             collection: &self.cards.collection,
             decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
         };
-        let lot = card_def(card)
-            .needs_lot()
-            .then(|| valid_lots(card, &self.board).first().copied())
-            .flatten();
-        gates_refusal(self.embargo.get())
-            .or_else(|| {
-                validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards).err()
-            })
-            .filter(|refusal| !refusal.opens_choice())
+        if let Some(closed) = gates_refusal(self.embargo.get()) {
+            return Some(closed);
+        }
+        let refused =
+            |lot| validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards).err();
+        let lots = valid_lots(card.id, &self.board);
+        let refusal = if lots.iter().any(|lot| refused(Some(*lot)).is_none()) {
+            None
+        } else {
+            refused(lots.first().copied())
+        };
+        refusal.filter(|refusal| !refusal.opens_choice())
     }
 
-    fn card(&self, source: CardSource) -> Option<CardId> {
+    fn card(&self, source: CardSource) -> Option<Card> {
         source.card(&self.hand, &self.reserve)
     }
 
     fn clicked(&self, source: CardSource) -> Option<Clicked> {
         self.card(source).map(|card| Clicked {
-            needs_lot: card_def(card).needs_lot(),
+            needs_lot: card_def(card.id).needs_lot(),
             playable: self.refusal(card).is_none(),
         })
     }
 
-    fn face(&self, card: CardId, selected: bool, pose: CardPose) -> CardFace {
+    fn face(&self, card: Card, selected: bool, pose: CardPose) -> CardFace {
         let progress = fusion_progress(&self.board, &self.decrees, &self.cards.collection);
         let discovered = &self.profile.discovered_fusions;
         CardFace {
             card,
-            level_up: level_up_note(card, &self.board),
-            price: card_price(card, &self.balance.cards),
+            level_up: level_up_note(card.id, &self.board),
+            price: card_price(card, Landing::Fresh, &self.balance.cards),
             refusal: self.refusal(card),
             selected,
             pose,
-            hint: fusion_hint(card, &progress, discovered, &self.fusions),
+            hint: fusion_hint(card.id, &progress, discovered, &self.fusions),
         }
     }
 
@@ -1086,6 +1091,7 @@ fn refresh_hand_bar(
     phase: Res<State<RunPhase>>,
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
+    effects: Res<RunEffects>,
     hand: Res<Hand>,
     board: Res<Board>,
     decisions: Decisions,
@@ -1096,7 +1102,7 @@ fn refresh_hand_bar(
     mut buttons: Query<(&HandButton, &mut KitButton)>,
 ) {
     set_display(&mut bar, *phase.get() == RunPhase::Planning);
-    let price = hand.reroll_price(&balance, &loadout);
+    let price = hand.reroll_price(&balance, &loadout, &effects);
     set_text(&mut label, reroll_label(price));
     let pending = decisions.next(&board);
     let blocked = pending.is_some();
@@ -1160,7 +1166,10 @@ fn lift_cards(
 }
 
 fn selected_card(selection: &HandSelection, hand: &Hand, reserve: &Reserve) -> Option<CardId> {
-    selection.0.and_then(|source| source.card(hand, reserve))
+    selection
+        .0
+        .and_then(|source| source.card(hand, reserve))
+        .map(|card| card.id)
 }
 
 pub fn stale_selection(selection: Option<CardSource>, hand: &Hand) -> bool {
@@ -1190,6 +1199,7 @@ pub fn peeked_card(
     hovered
         .filter(|index| reveal.pose(*index, now).face_up())
         .and_then(|index| hand.card(index))
+        .map(|card| card.id)
 }
 
 fn hovered_slot(cards: &Query<(&HandButton, &Hovered)>) -> Option<usize> {
@@ -1379,8 +1389,8 @@ fn press_card(
         }
         CardClick::Play => {
             let opens_choice = state.card(source).is_some_and(|card| {
-                card == CardId::RoyalCopy
-                    || needs_discard(card, &state.cards.collection, &state.balance.cards)
+                card.id == CardId::RoyalCopy
+                    || needs_discard(card.id, &state.cards.collection, &state.balance.cards)
             });
             if opens_choice {
                 choice.0 = Some(source);
@@ -1709,23 +1719,23 @@ mod tests {
         assert_eq!(hand_hint(None), CANCEL_HINT);
         assert_eq!(
             hand_hint(Some(PendingDecision::Trait)),
-            "Escolha o Traço antes de batalhar"
+            "Escolha o Traço: nada mais pode ser feito antes da resposta"
         );
         assert_eq!(
             hand_hint(Some(PendingDecision::Decree)),
-            "Escolha o Decreto antes de batalhar"
+            "Escolha o Decreto: nada mais pode ser feito antes da resposta"
         );
         assert_eq!(
             hand_hint(Some(PendingDecision::Refinement)),
-            "Escolha o Aprimoramento antes de batalhar"
+            "Escolha o Aprimoramento: só o \"Batalhar\" espera a resposta"
         );
         assert_eq!(
             hand_hint(Some(PendingDecision::Specialization)),
-            "Escolha a Especialização antes de batalhar"
+            "Escolha a Especialização: só o \"Batalhar\" espera a resposta"
         );
         assert_eq!(
             hand_hint(Some(PendingDecision::Doctrine)),
-            "Escolha a Doutrina antes de batalhar"
+            "Escolha a Doutrina: só o \"Batalhar\" espera a resposta"
         );
     }
 
@@ -1750,7 +1760,7 @@ mod tests {
     #[test]
     fn only_a_hand_slot_that_lost_its_card_makes_the_selection_stale() {
         let hand = Hand {
-            slots: vec![Some(CardId::Tower), None],
+            slots: vec![Some(CardId::Tower.into()), None],
             ..default()
         };
         assert!(!stale_selection(Some(CardSource::Hand(0)), &hand));

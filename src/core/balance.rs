@@ -6,14 +6,19 @@ use crate::buildings::BuildingKind;
 use crate::buildings::works::WorkBalance;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
+use crate::cards::faction::FactionCardBalance;
 use crate::cards::growth::GrowthBalance;
+use crate::cards::seals::SealBalance;
 use crate::economy::hoard::HoardBalance;
+use crate::economy::pension::PensionBalance;
 use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
 use crate::meta::relics::RelicBalance;
+use crate::meta::trials::TrialBalance;
 use crate::rounds::RoundBalance;
 use crate::rounds::embargo::EmbargoBalance;
 use crate::rounds::enemy_looks::EnemyLooks;
+use crate::rounds::run_effects::RunEffectBalance;
 use crate::rounds::speed::SpeedBalance;
 use crate::rounds::traits::TraitBalance;
 use crate::rounds::waves::WaveBalance;
@@ -142,7 +147,8 @@ impl CardPrices {
             | CardId::Bloodthirst
             | CardId::MercyBlow
             | CardId::Mercenaries
-            | CardId::Pay => self.decree,
+            | CardId::Pay
+            | CardId::Pension => self.decree,
             CardId::MartyrLegion
             | CardId::EternalRain
             | CardId::IronFortress
@@ -172,6 +178,8 @@ pub struct CardBalance {
     pub reroll_price_step: u32,
     pub legendary_return_chance: f32,
     pub prices: CardPrices,
+    pub seals: SealBalance,
+    pub faction: FactionCardBalance,
 }
 
 impl Default for CardBalance {
@@ -192,6 +200,8 @@ impl Default for CardBalance {
             reroll_price_step: 10,
             legendary_return_chance: 0.3,
             prices: CardPrices::default(),
+            seals: SealBalance::default(),
+            faction: FactionCardBalance::default(),
         }
     }
 }
@@ -230,6 +240,7 @@ pub struct Balance {
     pub looks: EnemyLooks,
     pub traits: TraitBalance,
     pub rounds: RoundBalance,
+    pub effects: RunEffectBalance,
     pub board: BoardBalance,
     pub constructions: ConstructionBalance,
     pub burning: BurningBalance,
@@ -251,11 +262,13 @@ pub struct Balance {
     pub kills: KillBalance,
     pub exhaustion: ExhaustionBalance,
     pub hoard: HoardBalance,
+    pub pension: PensionBalance,
     pub speed: SpeedBalance,
     pub embargoes: EmbargoBalance,
     pub relics: RelicBalance,
     pub crests: CrestBalance,
     pub lineages: LineageBalance,
+    pub trials: TrialBalance,
     pub retarget_margin: f32,
     pub separation_rate: f32,
     pub runner_alarm_radius: f32,
@@ -309,6 +322,7 @@ impl Default for Balance {
             looks: EnemyLooks::default(),
             traits: TraitBalance::default(),
             rounds: RoundBalance::default(),
+            effects: RunEffectBalance::default(),
             board: BoardBalance::default(),
             constructions: ConstructionBalance::default(),
             burning: BurningBalance::default(),
@@ -352,11 +366,13 @@ impl Default for Balance {
             kills: KillBalance::default(),
             exhaustion: ExhaustionBalance::default(),
             hoard: HoardBalance::default(),
+            pension: PensionBalance::default(),
             speed: SpeedBalance::default(),
             embargoes: EmbargoBalance::default(),
             relics: RelicBalance::default(),
             crests: CrestBalance::default(),
             lineages: LineageBalance::default(),
+            trials: TrialBalance::default(),
             retarget_margin: 1.5 * TILE,
             separation_rate: 12.0,
             runner_alarm_radius: 10.0 * TILE,
