@@ -83,7 +83,7 @@ O painel que aparece ao passar o mouse num Lote ocupado: mostra o que há nele e
 _Evitar_: tooltip, detalhes, inspeção
 
 **Área de influência**:
-Os Lotes afetados por uma Melhoria, num dos formatos Cruz, Diagonais, Linha, Coluna ou Anel.
+Os Lotes afetados por uma Melhoria, num dos formatos Cruz, Diagonais, Linha, Coluna, Anel ou Acima (só o Lote de cima).
 _Evitar_: aura, alcance, raio
 
 ## Unidades
@@ -95,6 +95,10 @@ _Evitar_: soldado, unidade (quando o sentido é só do jogador)
 **Esquadrão**:
 O grupo de tropas que uma construção gera no início de cada Batalha; quem morre volta na Batalha seguinte.
 _Evitar_: pelotão, grupo, time
+
+**Convertido**:
+Um inimigo morto que volta lutando do lado do jogador até cair ou a Batalha acabar; ocupa vagas próprias, fora do teto de tropas.
+_Evitar_: traidor, recruta, tropa invocada
 
 **Onda**:
 Os inimigos de uma rodada, que entram juntos pela direita como um único exército de até 250; fica mais forte a cada rodada.
@@ -123,6 +127,14 @@ _Evitar_: classe, comportamento, tipo
 **Facção**:
 A cor e a composição de uma Onda; o jogador escolhe a facção da próxima rodada no Espólio.
 _Evitar_: reino inimigo, time
+
+**Carta de Facção**:
+Uma carta do conjunto de uma Facção, que só pode aparecer na Mão depois de eliminar uma Onda dela.
+_Evitar_: despojo, saque, troféu, carta exclusiva (que é a da Casa)
+
+**Conjunto da Facção**:
+As cartas de Facção de uma mesma Facção: Vermelha, Amarela ou Roxa; a Preta não tem.
+_Evitar_: baralho, coleção, pool
 
 **Traço**:
 Uma regra extra que vale para todos os inimigos de uma Onda, independente da Facção e do Papel.
@@ -297,14 +309,6 @@ _Evitar_: evento, encontro, mercador
 **Pacto**:
 A oferta de um visitante numa Audiência, com um ganho e um custo.
 _Evitar_: barganha, contrato, maldição
-
-**Carta de Facção**:
-Uma carta do conjunto de uma Facção, que só pode aparecer na Mão depois de eliminar uma Onda dela.
-_Evitar_: despojo, saque, troféu, carta exclusiva (que é a da Casa)
-
-**Conjunto da Facção**:
-As cartas de Facção de uma mesma Facção: Vermelha, Amarela ou Roxa; a Preta não tem.
-_Evitar_: baralho, coleção, pool
 
 **Embargo**:
 Uma proibição, anunciada antes, que vale só na Batalha de uma elite ou de um Chefe do Reinado.

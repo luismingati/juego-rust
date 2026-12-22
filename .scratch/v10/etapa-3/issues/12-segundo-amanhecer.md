@@ -21,10 +21,12 @@
 - [x] Ao selecionar a carta ou passar o mouse nela, a tela lista os próximos dias empurrados, como "Elite: dia 10 → 11" e "Chefe: dia 15 → 16". A lista vem de uma função pura e só mostra o que ainda não aconteceu
 - [x] A run nova começa sem atraso e com a carta liberada
 - [x] Cenários no `Sim`: jogar no dia 9 e conferir a força do dia 10, a elite no 11 e o Chefe no 16; vencer no dia 16; recusar no dia de elite e na segunda vez; o prêmio da elite no dia certo; jogar no Reinado
-- [x] Uma captura mostra a carta selecionada com a lista de dias
+- [ ] Uma captura mostra a carta selecionada com a lista de dias
 - [x] GDD: a carta e as regras do atraso vão para as seções definitivas
 
 ## Notas
 
 - Um Chefe anunciado continua o mesmo porque o sorteio dele é guardado na run, e o aviso lê a posição nova.
 - GDD, glossário e a lista de demos do CLAUDE.md são escritos de uma vez no fechamento da etapa; os itens de documento valem por essa entrega.
+- Falta: conferir a captura de `second-dawn`. A demo está escrita.
+- O Embargo anunciado acompanha o atraso assim que a carta é jogada (adianta parte do 5/12).
