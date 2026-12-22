@@ -3,11 +3,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
-use crate::board::Board;
 use crate::board::doctrines::{ChooseDoctrine, pending_doctrine};
 use crate::board::levels::{ChooseSpecialization, pending_specialization, specialization_options};
+use crate::board::plans::formed_kinds;
 use crate::board::raising::RaiseConstruction;
 use crate::board::refinements::{ChooseRefinement, pending_refinement};
+use crate::board::{Board, expansions};
 use crate::bot::policy::{Move, Policy, choose_doctrine, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
 use crate::bot::report::{
@@ -192,6 +193,8 @@ impl BotRun {
                 purchases: Vec::new(),
                 doctrines: Vec::new(),
                 milestones: Default::default(),
+                plans: Default::default(),
+                expansions: 0,
             },
             safety_round: SAFETY_ROUND,
             ended: false,
@@ -326,7 +329,18 @@ impl BotRun {
             exhausted: false,
         };
         self.record.rounds.push(record);
+        self.note_the_board();
         self.sim.world_mut().write_message(StartBattle);
+    }
+
+    fn note_the_board(&mut self) {
+        let world = self.sim.world();
+        if world.resource::<BossHistory>().first_fall.is_some() {
+            return;
+        }
+        let board = world.resource::<Board>();
+        self.record.plans.extend(formed_kinds(board));
+        self.record.expansions = expansions(board.size());
     }
 
     fn gold(&self) -> u32 {
@@ -497,7 +511,8 @@ impl BotRun {
 mod tests {
     use super::*;
     use crate::board::levels::Specialization;
-    use crate::board::{Construction, ConstructionKind};
+    use crate::board::plans::PlanKind;
+    use crate::board::{Construction, ConstructionKind, Lot};
     use crate::buildings::works::Work;
     use crate::cards::decree_choice::DecreeChoice;
     use crate::cards::decrees::Decree;
@@ -704,6 +719,30 @@ mod tests {
                 return;
             }
         }
+    }
+
+    #[test]
+    fn the_record_notes_plans_and_expansions_only_until_the_first_boss_falls() {
+        let mut run = BotRun::start(config(Policy::Greedy, 6));
+        advance_to(&mut run, RunPhase::Planning);
+        let row = |run: &mut BotRun, y| {
+            let mut board = run.sim.world_mut().resource_mut::<Board>();
+            board.expand();
+            for x in 0..3 {
+                board.place(Lot::new(x, y), Construction::new(ConstructionKind::Tower));
+            }
+        };
+        row(&mut run, 0);
+        run.note_the_board();
+        assert_eq!(run.record.plans, [PlanKind::Row].into());
+        assert_eq!(run.record.expansions, 1);
+        run.sim
+            .world_mut()
+            .resource_mut::<BossHistory>()
+            .record_fall(6);
+        row(&mut run, 1);
+        run.note_the_board();
+        assert_eq!(run.record.expansions, 1);
     }
 
     #[test]

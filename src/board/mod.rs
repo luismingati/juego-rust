@@ -466,6 +466,10 @@ pub fn expanded_size(size: UVec2) -> Option<UVec2> {
     }
 }
 
+pub fn expansions(size: UVec2) -> u32 {
+    (size - STARTING_SIZE).element_sum()
+}
+
 pub fn cross(board: &Board, lot: Lot) -> impl Iterator<Item = Lot> + '_ {
     let offsets = [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y];
     let origin = IVec2::new(lot.x as i32, lot.y as i32);
@@ -778,6 +782,10 @@ mod tests {
             steps.push(next);
             size = next;
         }
+        assert_eq!(
+            steps.iter().copied().map(expansions).collect::<Vec<_>>(),
+            vec![1, 2, 3, 4]
+        );
         assert_eq!(
             steps,
             vec![
