@@ -16,7 +16,8 @@ use crate::game::GameSet;
 use crate::rounds::calendar::{BossHistory, CalendarRound, calendar};
 use crate::rounds::run_effects::RunEffects;
 use crate::rounds::traits::{
-    PermanentTraits, TraitBalance, WaveTraits, draw_traits, fixed_wave_traits,
+    PermanentTraits, TraitBalance, WaveTrait, WaveTraits, draw_extra_traits, draw_traits,
+    fixed_wave_traits,
 };
 use crate::rounds::waves::{WaveBalance, WavePlan, faction_for_round, plan_wave_for};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, leave_spoils};
@@ -259,24 +260,22 @@ pub fn faction_options(
             }
         })
         .collect();
+    let mut drawn: Vec<WaveTrait> = options.iter().flat_map(|o| o.traits.drawn()).collect();
     for option in &mut options {
-        if effects.at_war().any(|enemy| enemy == option.faction) {
-            let extra = draw_traits(
-                rounds
-                    .war_traits
-                    .min(option.traits.with_permanent(permanent).room()),
-                taken,
-                rng,
-            );
-            taken = extra.iter().fold(taken, WaveTraits::with);
-            option.traits = extra.iter().fold(option.traits, WaveTraits::with);
-            option.war = Some(War {
-                extra_traits: extra.len(),
-            });
-            if !extra.is_empty() {
-                option.reward = draw_reward(option.traits.len(), round, rounds, limits, rng);
-            }
+        if effects.at_war().all(|enemy| enemy != option.faction) {
+            continue;
         }
+        let mut free = option.traits.with_permanent(permanent).free_traits();
+        free.retain(|wave_trait| !drawn.contains(wave_trait));
+        let extra = draw_extra_traits(rounds.war_traits, free, rng).unwrap_or_default();
+        option.traits = extra.iter().copied().fold(option.traits, WaveTraits::with);
+        option.war = Some(War {
+            extra_traits: extra.len(),
+        });
+        if !extra.is_empty() {
+            option.reward = draw_reward(option.traits.len(), round, rounds, limits, rng);
+        }
+        drawn.extend(extra);
     }
     options
 }
@@ -463,7 +462,6 @@ mod tests {
     use crate::meta::loadout::RunLoadout;
     use crate::meta::relics::RelicId;
     use crate::rounds::run_effects::{RunEffect, Term};
-    use crate::rounds::traits::WaveTrait;
     use crate::rounds::waves::{WaveKind, wave_preview};
     use crate::rounds::{StartBattle, WaveEnemy, WaveSchedule};
 
