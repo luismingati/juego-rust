@@ -656,7 +656,7 @@ impl Battlefield<'_, '_> {
     }
 }
 
-fn conclude_battle(
+pub fn conclude_battle(
     mut commands: Commands,
     balance: Res<Balance>,
     mut round: ResMut<RoundState>,

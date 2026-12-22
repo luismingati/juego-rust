@@ -89,6 +89,10 @@ pub fn decree_art(decree: Decree) -> CardArt {
             "tiny_swords/Units/Red Units/Warrior/Warrior_Idle.png",
             UNIT_CROP,
         ),
+        Decree::Turncoat => CardArt::frame(
+            "tiny_swords/Units/Black Units/Warrior/Warrior_Run.png",
+            UNIT_CROP,
+        ),
         Decree::TenthBlow => CardArt::frame(
             "tiny_swords/Units/Red Units/Warrior/Warrior_Attack1.png",
             UNIT_CROP,

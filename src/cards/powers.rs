@@ -162,7 +162,7 @@ pub struct Wildfire {
 }
 
 pub fn needs_target(card: CardId) -> bool {
-    card != CardId::WarCry
+    !matches!(card, CardId::WarCry | CardId::Gale)
 }
 
 pub fn area_radius(card: CardId) -> Option<f32> {
@@ -193,7 +193,7 @@ fn recharge_powers(
     }
 }
 
-fn use_powers(
+pub fn use_powers(
     mut commands: Commands,
     mut requests: MessageReader<UsePower>,
     cards: Res<PlayerCards>,
@@ -229,6 +229,7 @@ fn use_powers(
             }
             CardId::DivineHeal => heal_allies_in_area(&mut units, center, values, &healing),
             CardId::WarCry => rally_troops(&mut commands, &units, values),
+            CardId::Gale => {}
             CardId::Wildfire => {
                 commands.spawn((
                     Name::new("Wildfire"),

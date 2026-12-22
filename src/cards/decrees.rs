@@ -42,10 +42,11 @@ pub enum Decree {
     Clearing,
     TenthBlow,
     SameBlade,
+    Turncoat,
 }
 
 impl Decree {
-    pub const COUNT: usize = 22;
+    pub const COUNT: usize = 23;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -69,6 +70,7 @@ impl Decree {
         Self::Clearing,
         Self::TenthBlow,
         Self::SameBlade,
+        Self::Turncoat,
     ];
 
     pub fn drawable() -> Vec<Decree> {
@@ -102,6 +104,7 @@ impl Decree {
             Self::Clearing => CardId::Clearing,
             Self::TenthBlow => CardId::TenthBlow,
             Self::SameBlade => CardId::SameBlade,
+            Self::Turncoat => CardId::Turncoat,
         }
     }
 

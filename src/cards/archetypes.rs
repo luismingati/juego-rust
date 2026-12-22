@@ -184,7 +184,8 @@ mod tests {
                 CardId::Graveyard,
                 CardId::BloodPact,
                 CardId::ExplosiveDeath,
-                CardId::Martyrs
+                CardId::Martyrs,
+                CardId::Millstone
             ]
         );
         assert_eq!(
@@ -195,7 +196,8 @@ mod tests {
                 CardId::Arena,
                 CardId::WarSpoils,
                 CardId::Bloodthirst,
-                CardId::MercyBlow
+                CardId::MercyBlow,
+                CardId::Turncoat
             ]
         );
         assert_eq!(

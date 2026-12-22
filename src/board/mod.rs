@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::board::cathedral::CathedralBalance;
 use crate::board::doctrines::{Doctrine, DoctrineBalance};
+use crate::board::granary::stored_troops;
 use crate::board::influence::{UpgradeBalance, UpgradeBoost, UpgradeKind};
 use crate::board::levels::Specialization;
 use crate::board::refinements::{
@@ -26,10 +27,12 @@ pub mod doctrine_drill;
 pub mod doctrine_view;
 pub mod doctrines;
 pub mod exposure;
+pub mod granary;
 pub mod influence;
 pub mod lancery_doctrines;
 pub mod legendaries;
 pub mod levels;
+pub mod millstone;
 pub mod monastery_doctrines;
 pub mod multipliers;
 pub mod path_tree;
@@ -72,7 +75,11 @@ impl Plugin for BoardPlugin {
             lancery_doctrines::LanceryDoctrinesPlugin,
             barracks_doctrines::BarracksDoctrinesPlugin,
             legendaries::LegendariesPlugin,
-            cathedral::CathedralPlugin,
+            (
+                cathedral::CathedralPlugin,
+                millstone::MillstonePlugin,
+                granary::GranaryPlugin,
+            ),
         ));
     }
 }
@@ -85,6 +92,7 @@ impl Plugin for BoardViewPlugin {
             view::BoardSpritesPlugin,
             influence::InfluenceViewPlugin,
             cathedral::CathedralViewPlugin,
+            millstone::MillstoneViewPlugin,
             construction_panel::ConstructionPanelPlugin,
             sheet_view::SheetViewPlugin,
             specialization_view::SpecializationViewPlugin,
@@ -208,7 +216,7 @@ impl Construction {
 pub struct PlacedUpgrade {
     pub kind: UpgradeKind,
     pub legendary: Option<Fusion>,
-    pub kills: u32,
+    pub growth: u32,
 }
 
 impl PlacedUpgrade {
@@ -216,7 +224,7 @@ impl PlacedUpgrade {
         Self {
             kind,
             legendary: None,
-            kills: 0,
+            growth: 0,
         }
     }
 }
@@ -319,10 +327,10 @@ impl Board {
         true
     }
 
-    pub fn feed_upgrade(&mut self, lot: Lot, kills: u32) {
+    pub fn feed_upgrade(&mut self, lot: Lot, growth: u32) {
         let content = self.index(lot).and_then(|i| self.lots[i].as_mut());
         if let Some(LotContent::Upgrade(placed)) = content {
-            placed.kills = placed.kills.saturating_add(kills);
+            placed.growth = placed.growth.saturating_add(growth);
         }
     }
 
@@ -569,9 +577,10 @@ pub fn squad_for(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<Squa
     let kind = construction.kind.troop()?;
     let housing = housing_troops(board, lot, balance);
     let refined = refinement_troops(construction, &balance.refinements);
+    let stored = stored_troops(board, lot, &balance.upgrades);
     Some(Squad {
         kind,
-        size: balance.squad_size(kind, construction.level) + housing + refined,
+        size: balance.squad_size(kind, construction.level) + housing + refined + stored,
         boost: construction_boost(board, lot, balance),
     })
 }

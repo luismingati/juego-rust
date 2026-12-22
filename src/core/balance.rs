@@ -28,6 +28,7 @@ use crate::units::decree_effects::BattleLimits;
 use crate::units::exhaustion::ExhaustionBalance;
 use crate::units::kills::KillBalance;
 use crate::units::squad_blows::SquadBlowBalance;
+use crate::units::turncoats::TurncoatBalance;
 use crate::world::map::TILE;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -118,7 +119,8 @@ impl CardPrices {
             | CardId::WarCry
             | CardId::DivineHeal
             | CardId::Wildfire
-            | CardId::Explosion => self.power,
+            | CardId::Explosion
+            | CardId::Gale => self.power,
             CardId::CastleRepair => self.castle_repair,
             CardId::GoldChest => self.gold_chest,
             CardId::RoyalCopy => self.royal_copy,
@@ -154,7 +156,11 @@ impl CardPrices {
             | CardId::Pension
             | CardId::Clearing
             | CardId::TenthBlow => self.decree,
-            CardId::SameBlade | CardId::SecondDawn => self.rare_faction,
+            CardId::Turncoat
+            | CardId::Granary
+            | CardId::Millstone
+            | CardId::SameBlade
+            | CardId::SecondDawn => self.rare_faction,
             CardId::MartyrLegion
             | CardId::EternalRain
             | CardId::IronFortress
@@ -271,6 +277,7 @@ pub struct Balance {
     pub hoard: HoardBalance,
     pub pension: PensionBalance,
     pub squad_blows: SquadBlowBalance,
+    pub turncoats: TurncoatBalance,
     pub speed: SpeedBalance,
     pub relics: RelicBalance,
     pub crests: CrestBalance,
@@ -374,6 +381,7 @@ impl Default for Balance {
             hoard: HoardBalance::default(),
             pension: PensionBalance::default(),
             squad_blows: SquadBlowBalance::default(),
+            turncoats: TurncoatBalance::default(),
             speed: SpeedBalance::default(),
             relics: RelicBalance::default(),
             crests: CrestBalance::default(),

@@ -7,7 +7,7 @@ use crate::board::influence::UpgradeBoost;
 use crate::board::specializations::Pierced;
 use crate::board::squads::{SquadMember, field_squads};
 use crate::cards::decrees::{
-    DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor, martyr_heal,
+    Decree, DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor, martyr_heal,
     vanguard_health,
 };
 use crate::cards::growth::chronicle_factor;
@@ -310,7 +310,7 @@ fn crown_vanguards(
     decrees: Res<Decrees>,
     mut troops: Query<(Entity, &SquadMember, &Transform, &mut Health)>,
 ) {
-    if decrees.count(crate::cards::decrees::Decree::Vanguard) == 0 {
+    if decrees.count(Decree::Vanguard) == 0 {
         return;
     }
     let leaders =
@@ -728,7 +728,6 @@ fn show_death_triggers(
 mod tests {
     use super::*;
     use crate::board::Board;
-    use crate::cards::decrees::Decree;
     use crate::core::sim::Sim;
     use crate::game::Scenario;
     use crate::rounds::StartBattle;

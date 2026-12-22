@@ -23,7 +23,7 @@ use crate::ui::wave_preview::PREVIEW_SPAN;
 use crate::units::combat::EffectLifetime;
 use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
 use crate::world::camera::MainCamera;
-use crate::world::map::tile_to_world;
+use crate::world::map::{tile_to_world, walkable_rect};
 use crate::world::sprites::{Sheet, y_sort_z};
 
 pub struct PowersViewPlugin;
@@ -50,6 +50,7 @@ impl Plugin for PowersViewPlugin {
                     spawn_power_effects,
                     light_wildfires,
                     drop_arrows,
+                    drive_wind,
                     grant_debug_powers,
                 ),
             );
@@ -61,6 +62,18 @@ impl Plugin for PowersViewPlugin {
         }
     }
 }
+
+const WIND_STREAKS: usize = 48;
+const WIND_STRIDE: usize = 19;
+const WIND_START_SHARE: f32 = 0.7;
+const WIND_LENGTH: f32 = 220.0;
+const WIND_THICKNESS: f32 = 5.0;
+const WIND_SECS: f32 = 0.7;
+const WIND_SPEED: f32 = 1400.0;
+const WIND_COLOR: Color = Color::srgba(0.95, 0.98, 1.0, 0.75);
+
+#[derive(Component)]
+struct WindStreak;
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PowerAim(pub Option<usize>);
@@ -651,8 +664,36 @@ fn spawn_power_effects(
                     }
                 }
             }
+            CardId::Gale => blow_wind(&mut fx),
             _ => {}
         }
+    }
+}
+
+fn blow_wind(fx: &mut FxAssets<'_, '_, '_>) {
+    let field = walkable_rect();
+    for index in 0..WIND_STREAKS {
+        let along = (index * WIND_STRIDE % WIND_STREAKS) as f32 / WIND_STREAKS as f32;
+        let across = (index as f32 + 0.5) / WIND_STREAKS as f32;
+        let start = field.min + field.size() * Vec2::new(along * WIND_START_SHARE, across);
+        let length = WIND_LENGTH * (0.6 + 0.8 * along);
+        fx.commands.spawn((
+            Name::new("WindStreak"),
+            WindStreak,
+            Sprite::from_color(WIND_COLOR, Vec2::new(length, WIND_THICKNESS)),
+            Transform::from_translation(start.extend(FX_Z)),
+            EffectLifetime(Timer::from_seconds(WIND_SECS, TimerMode::Once)),
+        ));
+    }
+}
+
+fn drive_wind(
+    time: Res<Time>,
+    mut streaks: Query<(&EffectLifetime, &mut Transform, &mut Sprite), With<WindStreak>>,
+) {
+    for (life, mut transform, mut sprite) in &mut streaks {
+        transform.translation.x += WIND_SPEED * time.delta_secs();
+        sprite.color = WIND_COLOR.with_alpha(WIND_COLOR.alpha() * life.0.fraction_remaining());
     }
 }
 

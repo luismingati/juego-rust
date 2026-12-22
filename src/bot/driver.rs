@@ -11,7 +11,8 @@ use crate::board::refinements::{ChooseRefinement, pending_refinement};
 use crate::bot::policy::{Move, Policy, choose_doctrine, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
 use crate::bot::report::{
-    BossBattle, DoctrinePick, MILESTONE_LEVELS, Purchase, RoundRecord, RunEnding, RunRecord,
+    BossBattle, DoctrinePick, FactionWave, MILESTONE_LEVELS, Purchase, RoundRecord, RunEnding,
+    RunRecord,
 };
 use crate::bot::view::PlanningView;
 use crate::buildings::works::{BuyWork, Works};
@@ -20,6 +21,7 @@ use crate::cards::CardId;
 use crate::cards::decree_choice::{ChooseDecree, DECREE_OPTIONS};
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
+use crate::cards::faction::FactionCards;
 use crate::cards::hand::{Hand, PlayCard, RerollHand};
 use crate::cards::powers::{PowerCharges, ReplacePower};
 use crate::cards::reserve::{
@@ -327,6 +329,7 @@ impl BotRun {
             castle: castle_health(&mut self.sim),
             gold_saved: self.gold(),
             boss: self.expected_boss(),
+            faction: self.expected_faction(),
             exhausted: false,
         };
         self.record.rounds.push(record);
@@ -345,6 +348,17 @@ impl BotRun {
             boss,
             rematch: calendar.kind == WaveKind::Rematch,
             fell: false,
+        })
+    }
+
+    fn expected_faction(&self) -> Option<FactionWave> {
+        let choice = self.sim.world().resource::<EnemyChoice>();
+        let option = choice.chosen_for(self.round())?;
+        Some(FactionWave {
+            faction: option.faction,
+            traits: option.traits.len(),
+            won: false,
+            card: false,
         })
     }
 
@@ -464,9 +478,15 @@ impl BotRun {
 
     fn conclude(&mut self, exhausted: bool) {
         let bosses = self.sim.resource::<BossHistory>();
+        let won = self.sim.resource::<RoundState>().last_leak <= 0.0;
+        let card = self.sim.resource::<FactionCards>().earned.is_some();
         let Some(record) = self.record.rounds.last_mut() else {
             return;
         };
+        if let Some(wave) = &mut record.faction {
+            wave.won = won;
+            wave.card = card;
+        }
         record.exhausted = exhausted;
         if let Some(battle) = &mut record.boss {
             battle.fell = bosses.just_fell(record.round);
@@ -565,6 +585,21 @@ mod tests {
                 .iter()
                 .all(|card| record.offered.contains(card))
         );
+    }
+
+    #[test]
+    fn some_run_receives_a_faction_card_and_plays_on_until_the_end() {
+        let runs: Vec<RunRecord> = (1..=4)
+            .map(|seed| play_run(config(Policy::Greedy, seed)))
+            .collect();
+        assert!(runs.iter().all(|run| run.ending != RunEnding::Stalled));
+        let offered = runs.iter().flat_map(|run| &run.offered);
+        assert!(offered.clone().any(|card| card.def().faction.is_some()));
+        let paid = |run: &RunRecord| {
+            let waves = run.rounds.iter().filter_map(|round| round.faction);
+            waves.filter(|wave| wave.card).all(|wave| wave.won)
+        };
+        assert!(runs.iter().all(paid));
     }
 
     #[test]

@@ -154,6 +154,10 @@ const SCROLL: CardArt = CardArt::frame(
 const GOLD: CardArt =
     CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png");
 const CASTLE: CardArt = CardArt::image("tiny_swords/Buildings/Blue Buildings/Castle.png");
+const WIND: CardArt = CardArt::frame(
+    "tiny_swords/Particle FX/Dust_02.png",
+    [192.0, 0.0, 256.0, 64.0],
+);
 const DAWN: CardArt = CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_10.png");
 const LAND: CardArt = CardArt::frame(
     "tiny_swords/Terrain/Tileset/Tilemap_color1.png",
@@ -194,6 +198,7 @@ pub fn card_art(card: CardId) -> CardArt {
         CardId::Explosion => EXPLOSION,
         CardId::CastleRepair => CASTLE,
         CardId::SecondDawn => DAWN,
+        CardId::Gale => WIND,
         CardId::RoyalCopy => SCROLL,
         _ => GOLD,
     }

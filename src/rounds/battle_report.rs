@@ -11,6 +11,7 @@ use crate::rounds::RunPhase;
 use crate::units::Team;
 use crate::units::combat::{CombatStep, Health, Strike, apply_strikes};
 use crate::units::kills::{EnemyKilled, credit_kills};
+use crate::units::turncoats::Turncoat;
 
 pub struct BattleReportPlugin;
 
@@ -159,11 +160,15 @@ fn clear_tallies(mut report: ResMut<BattleReport>) {
 fn register_sources(
     mut report: ResMut<BattleReport>,
     members: Query<(Entity, &SquadMember), Added<SquadMember>>,
+    turncoats: Query<(Entity, &Turncoat), Added<Turncoat>>,
     buildings: Query<(Entity, &BoardBuilding), Added<BoardBuilding>>,
     guns: Query<(Entity, &Building), Added<TowerGun>>,
 ) {
     for (entity, member) in &members {
         report.register(entity, member.lot);
+    }
+    for (entity, turncoat) in &turncoats {
+        report.register(entity, turncoat.lot);
     }
     for (entity, building) in &buildings {
         report.register(entity, building.lot);

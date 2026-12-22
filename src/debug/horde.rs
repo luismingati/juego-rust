@@ -13,6 +13,7 @@ use crate::rounds::waves::{EnemySpec, WaveBalance, WaveKind, WavePlan, empowerme
 use crate::rounds::{RoundState, StartBattle, WaveSchedule};
 use crate::ui::kit::{CREAM, shadowed_text};
 use crate::units::battle_cry::BattleCry;
+use crate::units::turncoats::Turncoat;
 use crate::units::{Faction, Unit, UnitKind, spawn_player_unit};
 use crate::world::map::{TILE, walkable_rect};
 
@@ -136,6 +137,7 @@ fn run_horde_demo(
     }
     raise_horde_legendaries(&mut board);
     muster_horde(&mut commands, &grid, HORDE_SIZE);
+    muster_turncoats(&mut commands, &grid, balance.turncoats.slots);
     round.round = HORDE_ROUND;
     schedule.plan = Some(horde_wave(HORDE_SIZE, &balance.waves));
     start_battle.write(StartBattle);
@@ -169,6 +171,16 @@ pub fn muster_horde(commands: &mut Commands, grid: &Grid, count: usize) {
     let positions = camp_positions(count, player_camp(), PLAYER_SPACING);
     for (kind, pos) in horde_kinds(count).into_iter().zip(positions) {
         spawn_player_unit(commands, kind, free_spot(grid, pos));
+    }
+}
+
+fn muster_turncoats(commands: &mut Commands, grid: &Grid, count: usize) {
+    let positions = camp_positions(count, player_camp(), PLAYER_SPACING);
+    for (kind, pos) in horde_kinds(count).into_iter().zip(positions) {
+        let turncoat = spawn_player_unit(commands, kind, free_spot(grid, pos));
+        commands
+            .entity(turncoat)
+            .insert(Turncoat { lot: HORDE_LANCERY });
     }
 }
 

@@ -423,6 +423,14 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
     )
     .marked(Archetype::Gold),
     decree(
+        CardId::Turncoat,
+        Rare,
+        "Vira-casaca",
+        "A cada 10 abates de um Esquadrão, o último inimigo morto volta lutando por você",
+    )
+    .marked(Archetype::Kill)
+    .of_faction(Faction::Red),
+    decree(
         CardId::Militia,
         Uncommon,
         "Milícia",
@@ -451,6 +459,21 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "+8% de vida e dano por Lote vazio na Cruz da construção",
     )
     .of_faction(Faction::Yellow),
+    upgrade(
+        CardId::Granary,
+        UpgradeKind::Granary,
+        Rare,
+        "A cada 3 Ondas eliminadas, +1 tropa para sempre na construção do Lote de cima",
+    )
+    .of_faction(Faction::Yellow),
+    upgrade(
+        CardId::Millstone,
+        UpgradeKind::Millstone,
+        Rare,
+        "No Grito, sacrifica 1 tropa de cada Esquadrão na Cruz: +2% de dano cada, para sempre, às Torres na Cruz",
+    )
+    .marked(Archetype::Death)
+    .of_faction(Faction::Purple),
     decree(
         CardId::SameBlade,
         Rare,
@@ -464,6 +487,14 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Segundo amanhecer",
         "O calendário dos inimigos atrasa um dia",
         0.0,
+    )
+    .of_faction(Faction::Purple),
+    power(
+        CardId::Gale,
+        Uncommon,
+        "Vendaval",
+        "Leva todos os inimigos de volta à entrada, menos o Chefe",
+        EffectValues::power(0.0, 0.0, 0.0, 1),
     )
     .of_faction(Faction::Purple),
     legendary(

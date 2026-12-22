@@ -17,6 +17,7 @@ pub mod battle_cry;
 pub mod battle_cry_view;
 pub mod battle_fx;
 pub mod burning;
+pub mod burst;
 pub mod chains;
 pub mod combat;
 pub mod control;
@@ -38,6 +39,7 @@ pub mod siege;
 pub mod spatial;
 pub mod squad_blows;
 pub mod troops;
+pub mod turncoats;
 
 pub struct UnitsPlugin;
 
@@ -64,6 +66,7 @@ impl Plugin for UnitsPlugin {
             shield::ShieldPlugin,
             kills::KillsPlugin,
             squad_blows::SquadBlowsPlugin,
+            turncoats::TurncoatsPlugin,
         ));
     }
 }
@@ -83,6 +86,7 @@ impl Plugin for UnitsViewPlugin {
             decree_effects::DecreeEffectsViewPlugin,
             battle_cry_view::BattleCryViewPlugin,
             exhaustion_view::ExhaustionViewPlugin,
+            turncoats::TurncoatsViewPlugin,
         ));
     }
 }

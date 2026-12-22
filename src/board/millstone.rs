@@ -1,0 +1,338 @@
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+
+use crate::board::influence::{UpgradeBalance, UpgradeKind, copied_lot, effective_upgrades};
+use crate::board::squads::SquadMember;
+use crate::board::{Board, ConstructionKind, Lot};
+use crate::game::GameSet;
+use crate::units::battle_cry::{BattleCry, FormationStep};
+use crate::units::burst::{Burst, spawn_burst};
+use crate::units::combat::Health;
+
+pub struct MillstonePlugin;
+
+impl Plugin for MillstonePlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<TroopGround>().add_systems(
+            FixedUpdate,
+            grind_troops.in_set(GameSet::Ai).after(FormationStep),
+        );
+    }
+}
+
+pub struct MillstoneViewPlugin;
+
+impl Plugin for MillstoneViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Update, show_ground_troops);
+    }
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct TroopGround {
+    pub position: Vec2,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sacrifice {
+    pub millstone: Lot,
+    pub squad: Lot,
+}
+
+pub fn millstone_damage(ground: u32, balance: &UpgradeBalance) -> f32 {
+    ground as f32 * balance.millstone_damage_per_troop
+}
+
+pub fn has_tower(board: &Board) -> bool {
+    board
+        .constructions()
+        .any(|(_, construction)| construction.kind == ConstructionKind::Tower)
+}
+
+pub fn sacrifices(board: &Board) -> Vec<Sacrifice> {
+    effective_upgrades(board)
+        .filter(|(_, placed)| placed.kind == UpgradeKind::Millstone)
+        .filter_map(|(origin, _)| Some((origin, copied_lot(board, origin)?)))
+        .flat_map(|(origin, millstone)| {
+            let reached: Vec<(Lot, ConstructionKind)> = UpgradeKind::Millstone
+                .area(origin, board.size())
+                .into_iter()
+                .filter_map(|lot| Some((lot, board.construction(lot)?.kind)))
+                .collect();
+            let feeds = reached
+                .iter()
+                .any(|(_, kind)| *kind == ConstructionKind::Tower);
+            reached
+                .into_iter()
+                .filter(move |(_, kind)| feeds && kind.troop().is_some())
+                .map(move |(squad, _)| Sacrifice { millstone, squad })
+        })
+        .collect()
+}
+
+fn grind_troops(
+    mut cries: MessageReader<BattleCry>,
+    mut board: ResMut<Board>,
+    mut troops: Query<(Entity, &SquadMember, &Transform, &mut Health)>,
+    mut ground: MessageWriter<TroopGround>,
+) {
+    if cries.read().count() == 0 {
+        return;
+    }
+    let offered = sacrifices(&board);
+    if offered.is_empty() {
+        return;
+    }
+    let mut ranks: BTreeMap<Lot, Vec<(Entity, Vec2)>> = BTreeMap::new();
+    for (entity, member, transform, health) in &troops {
+        if !health.is_dead() {
+            let position = transform.translation.truncate();
+            ranks
+                .entry(member.lot)
+                .or_default()
+                .push((entity, position));
+        }
+    }
+    for rank in ranks.values_mut() {
+        rank.sort_by(|a, b| b.1.x.total_cmp(&a.1.x).then(a.0.cmp(&b.0)));
+    }
+    for Sacrifice { millstone, squad } in offered {
+        let last = ranks
+            .get_mut(&squad)
+            .filter(|rank| rank.len() > 1)
+            .and_then(Vec::pop);
+        let Some((troop, position)) = last else {
+            continue;
+        };
+        if let Ok((.., mut health)) = troops.get_mut(troop) {
+            health.current = 0.0;
+        }
+        board.feed_upgrade(millstone, 1);
+        ground.write(TroopGround { position });
+    }
+}
+
+const GROUND_BURST: Burst = Burst {
+    name: "TroopGround",
+    path: "tiny_swords/Particle FX/Explosion_02.png",
+    frame: 192,
+    frames: 10,
+    fps: 16.0,
+    scale: 0.7,
+    tint: Color::srgb(0.8, 0.5, 1.0),
+    lift: 20.0,
+};
+
+fn show_ground_troops(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+    mut ground: MessageReader<TroopGround>,
+) {
+    for troop in ground.read() {
+        spawn_burst(
+            &mut commands,
+            &asset_server,
+            &mut layouts,
+            GROUND_BURST,
+            troop.position,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::influence::{UpgradeBoost, boosted_tower};
+    use crate::board::levels::MoveConstruction;
+    use crate::board::multipliers::fielded_boost;
+    use crate::board::{BoardBuilding, Construction};
+    use crate::cards::decrees::{Decree, Decrees};
+    use crate::cards::faction::days::{end_battle, next_day};
+    use crate::core::balance::Balance;
+    use crate::core::sim::Sim;
+    use crate::rounds::StartBattle;
+    use crate::rounds::enemy_choice::FactionReward;
+    use crate::units::decree_effects::BloodPactTally;
+
+    const MILL: Lot = Lot::new(1, 1);
+    const TOWER: Lot = Lot::new(1, 2);
+    const BARRACKS: Lot = Lot::new(0, 1);
+    const ARCHERY: Lot = Lot::new(1, 0);
+
+    fn yard(tower: bool) -> Board {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place_upgrade(MILL, UpgradeKind::Millstone);
+        board.place(BARRACKS, Construction::new(ConstructionKind::Barracks));
+        board.place(ARCHERY, Construction::new(ConstructionKind::Archery));
+        if tower {
+            board.place(TOWER, Construction::new(ConstructionKind::Tower));
+        }
+        board
+    }
+
+    fn planning(board: Board, decrees: &[Decree]) -> Sim {
+        let mut sim = Sim::new_run();
+        sim.step();
+        *sim.world_mut().resource_mut::<Board>() = board;
+        sim.world_mut().insert_resource(Decrees::with(decrees));
+        sim.step();
+        sim
+    }
+
+    fn cry(sim: &mut Sim) {
+        sim.world_mut().write_message(StartBattle);
+        assert!(sim.run_until(20.0, |sim| {
+            !sim.world().resource::<Messages<BattleCry>>().is_empty()
+        }));
+        sim.step();
+    }
+
+    fn squad(sim: &mut Sim, lot: Lot) -> usize {
+        sim.world_mut()
+            .query::<&SquadMember>()
+            .iter(sim.world())
+            .filter(|member| member.lot == lot)
+            .count()
+    }
+
+    fn ground(sim: &Sim, lot: Lot) -> u32 {
+        sim.resource::<Board>()
+            .placed_upgrade(lot)
+            .expect("Moenda")
+            .growth
+    }
+
+    fn tower_bonus(sim: &mut Sim) -> f32 {
+        sim.world_mut()
+            .query::<(&BoardBuilding, &UpgradeBoost)>()
+            .iter(sim.world())
+            .find(|(building, _)| building.lot == TOWER)
+            .map_or(0.0, |(_, boost)| boost.tower_damage)
+    }
+
+    #[test]
+    fn the_cry_takes_one_troop_of_each_squad_and_the_tower_grows() {
+        let mut sim = planning(yard(true), &[Decree::BloodPact]);
+        sim.world_mut().write_message(StartBattle);
+        sim.step();
+        sim.step();
+        let before = [squad(&mut sim, BARRACKS), squad(&mut sim, ARCHERY)];
+        assert!(before.iter().all(|size| *size > 1));
+        cry(&mut sim);
+        let after = [squad(&mut sim, BARRACKS), squad(&mut sim, ARCHERY)];
+        assert_eq!(after, before.map(|size| size - 1));
+        assert_eq!(ground(&sim, MILL), 2);
+        sim.step();
+        assert!((tower_bonus(&mut sim) - 0.04).abs() < 1e-6);
+        assert_eq!(sim.resource::<BloodPactTally>().allied_deaths, 2);
+    }
+
+    #[test]
+    fn without_a_tower_nobody_is_taken() {
+        let mut sim = planning(yard(false), &[]);
+        cry(&mut sim);
+        assert_eq!(ground(&sim, MILL), 0);
+        assert!(sacrifices(&yard(false)).is_empty());
+    }
+
+    #[test]
+    fn a_lonely_troop_is_spared_even_by_two_millstones() {
+        let mut board = yard(true);
+        board.place(
+            Lot::new(1, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Millstone);
+        board.place_upgrade(Lot::new(2, 0), UpgradeKind::Millstone);
+        board.place(Lot::new(2, 1), Construction::new(ConstructionKind::Tower));
+        board.place(BARRACKS, Construction::new(ConstructionKind::Tower));
+        assert_eq!(
+            sacrifices(&board),
+            [Lot::new(0, 0), Lot::new(2, 0)].map(|millstone| Sacrifice {
+                millstone,
+                squad: ARCHERY
+            })
+        );
+        let mut sim = planning(board, &[]);
+        sim.world_mut().write_message(StartBattle);
+        sim.step();
+        sim.step();
+        let size = squad(&mut sim, ARCHERY);
+        let extra: Vec<Entity> = sim
+            .world_mut()
+            .query::<(Entity, &SquadMember)>()
+            .iter(sim.world())
+            .filter(|(_, member)| member.lot == ARCHERY)
+            .map(|(entity, _)| entity)
+            .skip(1)
+            .collect();
+        assert_eq!(extra.len(), size - 1);
+        for troop in extra {
+            sim.world_mut().despawn(troop);
+        }
+        cry(&mut sim);
+        assert_eq!(squad(&mut sim, ARCHERY), 1);
+        assert_eq!(
+            ground(&sim, Lot::new(0, 0)) + ground(&sim, Lot::new(2, 0)),
+            0
+        );
+    }
+
+    #[test]
+    fn the_growth_survives_the_night_and_follows_the_millstone() {
+        let mut sim = planning(yard(true), &[]);
+        cry(&mut sim);
+        end_battle(&mut sim);
+        next_day(&mut sim, FactionReward::Nothing);
+        assert_eq!(ground(&sim, MILL), 2);
+        let to = Lot::new(2, 2);
+        sim.world_mut()
+            .write_message(MoveConstruction { from: MILL, to });
+        sim.step();
+        sim.step();
+        assert_eq!(ground(&sim, to), 2);
+        assert!((tower_bonus(&mut sim) - 0.04).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_mirror_repeats_the_damage_and_feeds_the_copied_millstone() {
+        let mut board = Board::new(UVec2::new(4, 3));
+        board.place_upgrade(MILL, UpgradeKind::Millstone);
+        board.place_upgrade(Lot::new(2, 1), UpgradeKind::Mirror);
+        board.place(TOWER, Construction::new(ConstructionKind::Tower));
+        board.place(Lot::new(2, 2), Construction::new(ConstructionKind::Tower));
+        board.place(BARRACKS, Construction::new(ConstructionKind::Barracks));
+        board.place(
+            Lot::new(3, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        let squads: Vec<Sacrifice> = sacrifices(&board);
+        assert_eq!(
+            squads,
+            [BARRACKS, Lot::new(3, 1)].map(|squad| Sacrifice {
+                millstone: MILL,
+                squad
+            })
+        );
+        board.feed_upgrade(MILL, 10);
+        let balance = Balance::default();
+        for tower in [TOWER, Lot::new(2, 2)] {
+            let boost = fielded_boost(&board, tower, (&Decrees::default()).into(), &balance);
+            let shot = boosted_tower(balance.tower_attack, Some(&boost));
+            assert!((shot.damage - balance.tower_attack.damage * 1.2).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn the_great_work_enlarges_the_growth_only_for_towers() {
+        let mut board = yard(true);
+        board.feed_upgrade(MILL, 10);
+        let balance = Balance::default();
+        let decrees = Decrees::with(&[Decree::GreatWork]);
+        let boost = |lot| fielded_boost(&board, lot, (&decrees).into(), &balance);
+        assert!((boost(TOWER).tower_damage - 0.3).abs() < 1e-6);
+        assert_eq!(boost(BARRACKS).damage, 0.0);
+    }
+}
