@@ -106,6 +106,7 @@ mod tests {
             collection: &collection,
             decrees: &Decrees::with(decrees),
             castle_wounded: false,
+            dawn: Default::default(),
         })
     }
 

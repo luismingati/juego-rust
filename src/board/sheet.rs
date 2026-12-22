@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::doctrines::{Doctrine, has_apex};
+use crate::board::granary::{granary_troops, waves_to_next_troop};
 use crate::board::influence::{
     AreaShape, Multipliers, UpgradeBalance, UpgradeBoost, UpgradeKind, arena_damage, boosted,
     boosted_tower, effective_upgrade, kill_count, source_name, times_counted, upgrade_boost,
@@ -9,6 +10,7 @@ use crate::board::influence::{
 use crate::board::levels::{
     Specialization, brotherhood_of, fighting_level, tower_damage_factor, troop_rank,
 };
+use crate::board::millstone::millstone_damage;
 use crate::board::multipliers::{RunSources, fielded_boost, multiplier_sources};
 use crate::board::plans::{PlanBalance, PlanKind, plans_of};
 use crate::board::refinements::{Refinement, RefinementBalance, house_area, houses_affecting};
@@ -23,6 +25,7 @@ use crate::cards::decrees::{
     Decree, DecreeBalance, Decrees, aegis_cap, blood_pact_factor, explosion_damage,
     great_work_factor, martyr_heal, retribution_damage,
 };
+use crate::cards::faction_decrees::{clearing_boost, empty_lots_around};
 use crate::cards::fusions::Fusion;
 use crate::cards::growth::{chronicle_factor, ruin_factor};
 use crate::cards::seals::Seal;
@@ -35,6 +38,8 @@ use crate::rounds::audience::visitors::Visitor;
 use crate::rounds::embargo::Embargo;
 use crate::units::UnitKind;
 use crate::units::kills::{KillBalance, bloodthirst_cadence};
+use crate::units::squad_blows::{blade_damage, strong_blow, strongest_blade};
+use crate::units::turncoats::{TurncoatBalance, kills_needed};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum LotSheet {
@@ -236,6 +241,9 @@ pub enum SheetAttribute {
     CadencePerKill,
     KillCadence,
     HeatedAim,
+    TenthBlow,
+    SharedBlade,
+    TurnedFoes,
     HoardWeight,
     DamageMultiplier,
     HealthMultiplier,
@@ -281,6 +289,9 @@ impl SheetAttribute {
             Self::CadencePerKill => "Cadência por abate",
             Self::KillCadence => "Cadência acumulada",
             Self::HeatedAim => "Dano no mesmo alvo",
+            Self::TenthBlow => "A cada 10 ataques",
+            Self::SharedBlade => "Dano de cada golpe",
+            Self::TurnedFoes => "Convertidos",
             Self::HoardDamage => "Dano do ouro guardado",
             Self::GrownDamage => "Dano acumulado",
             Self::HoardWeight => "Ouro guardado",
@@ -317,6 +328,9 @@ impl SheetAttribute {
             Self::DamageMultiplier | Self::HealthMultiplier | Self::UpgradeMultiplier => {
                 times(total)
             }
+            Self::TenthBlow => format!("{} de dano", times(total)),
+            Self::TurnedFoes => format!("1 a cada {} abates", total.round() as u32),
+            Self::SharedBlade => format!("{}", total.round() as i32),
             Self::Regen => format!("+{}/s", total.round() as i32),
             Self::ArrowDamage => format!("-{}%", (total * 100.0).round() as i32),
             Self::DeathBlast | Self::DeathHeal => format!("{}", total.round() as i32),
@@ -330,7 +344,8 @@ impl SheetAttribute {
 fn upgrade_attribute(kind: UpgradeKind) -> Option<SheetAttribute> {
     Some(match kind {
         UpgradeKind::Mirror | UpgradeKind::Arsenal => return None,
-        UpgradeKind::Forge | UpgradeKind::Arena => SheetAttribute::Damage,
+        UpgradeKind::Forge | UpgradeKind::Arena | UpgradeKind::Millstone => SheetAttribute::Damage,
+        UpgradeKind::Granary => SheetAttribute::Troops,
         UpgradeKind::Banner => SheetAttribute::Speed,
         UpgradeKind::Altar => SheetAttribute::Regen,
         UpgradeKind::Wall => SheetAttribute::Health,
@@ -641,6 +656,27 @@ fn add_upgrades(
     }
 }
 
+fn add_clearing(
+    list: &mut EffectList,
+    board: &Board,
+    decrees: &Decrees,
+    lot: Lot,
+    balance: &Balance,
+) {
+    let boost = clearing_boost(board, lot, decrees, &balance.cards.faction_decrees);
+    for (attribute, bonus) in [
+        (SheetAttribute::Damage, boost.damage),
+        (SheetAttribute::Health, boost.health),
+    ] {
+        if bonus <= 0.0 {
+            continue;
+        }
+        for empty in empty_lots_around(board, lot) {
+            list.add(attribute, Decree::Clearing.name(), Some(empty));
+        }
+    }
+}
+
 fn courtyard_note(count: u32) -> Option<&'static str> {
     (count > 1).then_some(PlanKind::Courtyard.name())
 }
@@ -793,6 +829,52 @@ fn add_hoard(list: &mut EffectList, decrees: &Decrees, vaults: u32, gold: u32, b
     }
 }
 
+fn add_faction_blows(
+    list: &mut EffectList,
+    board: &Board,
+    run: RunSources,
+    lot: Lot,
+    balance: &Balance,
+    loadout: &RunLoadout,
+    gold: u32,
+) {
+    let copies = run.decrees.count(Decree::TenthBlow);
+    for _ in 0..copies {
+        list.add(SheetAttribute::TenthBlow, Decree::TenthBlow.name(), None);
+    }
+    list.set_total(
+        SheetAttribute::TenthBlow,
+        strong_blow(copies, &balance.squad_blows),
+    );
+    if !run.decrees.has(Decree::SameBlade) {
+        return;
+    }
+    let blades = fielded_squads(board, run, loadout, gold, balance, None)
+        .into_iter()
+        .filter(|fielded| fielded.squad.size > 0)
+        .map(|FieldedSquad { lot, squad, .. }| {
+            (lot, blade_damage(squad.kind, Some(&squad.boost), balance))
+        });
+    if let Some((origin, damage)) = strongest_blade(blades).filter(|(origin, _)| *origin != lot) {
+        list.add(
+            SheetAttribute::SharedBlade,
+            Decree::SameBlade.name(),
+            Some(origin),
+        );
+        list.set_total(SheetAttribute::SharedBlade, damage);
+    }
+}
+
+fn add_turncoats(list: &mut EffectList, decrees: &Decrees, balance: &TurncoatBalance) {
+    let Some(needed) = kills_needed(decrees, balance) else {
+        return;
+    };
+    for _ in 0..decrees.count(Decree::Turncoat) {
+        list.add(SheetAttribute::TurnedFoes, Decree::Turncoat.name(), None);
+    }
+    list.set_total(SheetAttribute::TurnedFoes, needed as f32);
+}
+
 fn add_relics(list: &mut EffectList, loadout: &RunLoadout, balance: &Balance) {
     if loadout_effects(loadout, balance).squad_troops > 0 {
         list.add(SheetAttribute::Troops, RelicId::WarHorn.name(), None);
@@ -852,9 +934,16 @@ fn fill_totals(
         .unwrap_or_default();
     let boost = fielded_boost(board, lot, run, balance).plus(house);
     let troops = extra_troops(board, run, lot, balance, loadout, gold);
+    let is_tower = board
+        .construction(lot)
+        .is_some_and(|construction| construction.kind == ConstructionKind::Tower);
+    let summed_damage = match is_tower {
+        true => boost.damage + boost.tower_damage,
+        false => boost.damage,
+    };
     let totals = [
         (SheetAttribute::Troops, troops as f32),
-        (SheetAttribute::Damage, boost.damage),
+        (SheetAttribute::Damage, summed_damage),
         (
             SheetAttribute::HoardDamage,
             mercenary_bonus(gold, boost.vaults, decrees, &balance.hoard),
@@ -1101,6 +1190,10 @@ pub fn battle_building_sheet<'a>(
         add_decrees(&mut list, decrees, troop);
         add_hoard(&mut list, decrees, vaults, gold, balance);
         add_relics(&mut list, loadout, balance);
+        if troop != UnitKind::Monk {
+            add_faction_blows(&mut list, board, run, lot, balance, loadout, gold);
+            add_turncoats(&mut list, decrees, &balance.turncoats);
+        }
         add_pacts(&mut list, construction);
     }
     if kills_enemies(construction.kind) {
@@ -1124,6 +1217,7 @@ pub fn battle_building_sheet<'a>(
         construction.kind,
         &balance.board.terrains,
     );
+    add_clearing(&mut list, board, decrees, lot, balance);
     add_multipliers(&mut list, board, lot, run, balance);
     add_great_work(&mut list, board, decrees, lot, construction.kind);
     add_refinement(&mut list, construction.refinement.chosen());
@@ -1238,6 +1332,14 @@ pub fn upgrade_effect(kind: UpgradeKind, balance: &UpgradeBalance) -> String {
             percent(balance.arena_damage_per_step),
             balance.arena_kills_per_step
         ),
+        UpgradeKind::Millstone => format!(
+            "{} de dano das Torres por tropa sacrificada",
+            percent(balance.millstone_damage_per_troop)
+        ),
+        UpgradeKind::Granary => format!(
+            "+1 tropa a cada {} Ondas eliminadas",
+            balance.granary_waves_per_troop
+        ),
         UpgradeKind::Mirror => "repete a Melhoria à esquerda".to_string(),
     }
 }
@@ -1246,6 +1348,27 @@ fn kills_label(kills: u32) -> String {
     match kills {
         1 => "1 abate acumulado".to_string(),
         kills => format!("{kills} abates acumulados"),
+    }
+}
+
+fn ground_label(troops: u32) -> String {
+    match troops {
+        1 => "1 tropa sacrificada".to_string(),
+        troops => format!("{troops} tropas sacrificadas"),
+    }
+}
+
+fn troops_label(troops: u32) -> String {
+    match troops {
+        1 => "1 tropa".to_string(),
+        troops => format!("{troops} tropas"),
+    }
+}
+
+fn waves_label(waves: u32) -> String {
+    match waves {
+        1 => "falta 1 Onda para a próxima".to_string(),
+        waves => format!("faltam {waves} Ondas para a próxima"),
     }
 }
 
@@ -1271,8 +1394,18 @@ pub fn placed_upgrade_effect(placed: PlacedUpgrade, balance: &UpgradeBalance) ->
         ),
         (UpgradeKind::Arena, _) => format!(
             "{} de dano, {}",
-            percent(arena_damage(placed.kills, balance)),
-            kills_label(placed.kills)
+            percent(arena_damage(placed.growth, balance)),
+            kills_label(placed.growth)
+        ),
+        (UpgradeKind::Millstone, _) => format!(
+            "{} de dano das Torres, {}",
+            percent(millstone_damage(placed.growth, balance)),
+            ground_label(placed.growth)
+        ),
+        (UpgradeKind::Granary, _) => format!(
+            "+{}, {}",
+            troops_label(granary_troops(placed.growth, balance)),
+            waves_label(waves_to_next_troop(placed.growth, balance))
         ),
         (kind, _) => upgrade_effect(kind, balance),
     }
@@ -1288,8 +1421,9 @@ pub fn benefits_from(construction: ConstructionKind, upgrade: UpgradeKind) -> bo
                 | UpgradeKind::Trophies
                 | UpgradeKind::Arsenal
                 | UpgradeKind::Arena
+                | UpgradeKind::Millstone
         ),
-        kind => kind.troop().is_some(),
+        kind => kind.troop().is_some() && upgrade != UpgradeKind::Millstone,
     }
 }
 
@@ -2686,6 +2820,8 @@ mod tests {
                 "×1,5 de dano",
                 "repete a Melhoria à esquerda",
                 "+1% de dano a cada 10 abates",
+                "+2% de dano das Torres por tropa sacrificada",
+                "+1 tropa a cada 3 Ondas eliminadas",
             ]
         );
     }
@@ -2705,6 +2841,7 @@ mod tests {
                 UpgradeKind::Trophies,
                 UpgradeKind::Arsenal,
                 UpgradeKind::Arena,
+                UpgradeKind::Millstone,
             ]
         );
         assert!(!benefits_from(ConstructionKind::House, UpgradeKind::Forge));
@@ -2883,6 +3020,90 @@ mod tests {
             let fighting = sheet_now(&sim, sim.resource::<Hoard>().gold);
             assert_eq!(fighting.total(SheetAttribute::Troops), total as f32);
         }
+    }
+
+    fn faction_yard() -> Board {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place(
+            Lot::new(0, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.place(
+            Lot::new(1, 2),
+            Construction::at_level(ConstructionKind::Barracks, 3),
+        );
+        board.place(Lot::new(2, 1), Construction::new(ConstructionKind::Tower));
+        board.place_upgrade(Lot::new(1, 1), UpgradeKind::Millstone);
+        board.feed_upgrade(Lot::new(1, 1), 7);
+        board.place_upgrade(Lot::new(2, 2), UpgradeKind::Forge);
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Granary);
+        board.feed_upgrade(Lot::new(0, 0), 7);
+        board
+    }
+
+    fn faction_lines(lot: Lot, decrees: &[Decree]) -> Vec<String> {
+        building_sheet(
+            &faction_yard(),
+            &decreed(decrees),
+            lot,
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("Ficha")
+        .effect_lines()
+    }
+
+    #[test]
+    fn the_faction_decrees_show_their_rule_and_the_lot_of_the_shared_blade() {
+        let weak = Lot::new(0, 1);
+        let decrees = [
+            Decree::TenthBlow,
+            Decree::TenthBlow,
+            Decree::SameBlade,
+            Decree::Turncoat,
+        ];
+        let lines = faction_lines(weak, &decrees).join("\n");
+        assert!(lines.contains("A cada 10 ataques ×10 de dano"), "{lines}");
+        assert!(lines.contains("Convertidos 1 a cada 10 abates"), "{lines}");
+        assert!(lines.contains("Dano de cada golpe"), "{lines}");
+        let sheet = building_sheet(
+            &faction_yard(),
+            &decreed(&decrees),
+            weak,
+            &Balance::default(),
+            &RunLoadout::default(),
+            0,
+        )
+        .expect("Ficha");
+        assert!(sheet.source_lots().contains(&Lot::new(1, 2)));
+        let strongest = faction_lines(Lot::new(1, 2), &decrees).join("\n");
+        assert!(!strongest.contains("Dano de cada golpe"), "{strongest}");
+    }
+
+    #[test]
+    fn the_millstone_and_the_granary_show_what_they_gathered_and_whom_they_reach() {
+        let tower = faction_lines(Lot::new(2, 1), &[]).join("\n");
+        assert!(tower.contains("Moenda"), "{tower}");
+        assert!(tower.contains("Dano +39% Moenda, Forja"), "{tower}");
+        let above = faction_lines(Lot::new(0, 1), &[]).join("\n");
+        assert!(above.contains("Celeiro"), "{above}");
+        assert!(above.contains("Tropas +2"), "{above}");
+        assert!(!above.contains("Moenda"), "{above}");
+        let balance = BoardBalance::default();
+        let placed = |lot| upgrade_sheet(&faction_yard(), lot, &balance).expect("Melhoria");
+        let millstone = placed(Lot::new(1, 1));
+        assert_eq!(
+            millstone.title(),
+            "Moenda · Cruz · +14% de dano das Torres, 7 tropas sacrificadas"
+        );
+        assert_eq!(millstone.affected, [Lot::new(2, 1)]);
+        let granary = placed(Lot::new(0, 0));
+        assert_eq!(
+            granary.title(),
+            "Celeiro · Acima · +2 tropas, faltam 2 Ondas para a próxima"
+        );
+        assert_eq!(granary.area, [Lot::new(0, 1)]);
     }
 
     #[test]

@@ -385,7 +385,7 @@ mod tests {
 
         fn kills(sim: &Sim, lot: Lot) -> u32 {
             let placed = sim.world().resource::<Board>().placed_upgrade(lot);
-            placed.expect("an upgrade").kills
+            placed.expect("an upgrade").growth
         }
 
         fn wave_felled_by(sim: &mut Sim, killer: Entity) -> u32 {

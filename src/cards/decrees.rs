@@ -43,10 +43,15 @@ pub enum Decree {
     RuinSpoils,
     Foundations,
     Pension,
+    Militia,
+    Clearing,
+    TenthBlow,
+    SameBlade,
+    Turncoat,
 }
 
 impl Decree {
-    pub const COUNT: usize = 20;
+    pub const COUNT: usize = 25;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -68,6 +73,11 @@ impl Decree {
         Self::RuinSpoils,
         Self::Foundations,
         Self::Pension,
+        Self::Militia,
+        Self::Clearing,
+        Self::TenthBlow,
+        Self::SameBlade,
+        Self::Turncoat,
     ];
 
     pub fn drawable() -> Vec<Decree> {
@@ -99,7 +109,16 @@ impl Decree {
             Self::RuinSpoils => CardId::RuinSpoils,
             Self::Foundations => CardId::Foundations,
             Self::Pension => CardId::Pension,
+            Self::Militia => CardId::Militia,
+            Self::Clearing => CardId::Clearing,
+            Self::TenthBlow => CardId::TenthBlow,
+            Self::SameBlade => CardId::SameBlade,
+            Self::Turncoat => CardId::Turncoat,
         }
+    }
+
+    pub fn stacks(self) -> bool {
+        self != Self::SameBlade
     }
 
     pub fn of_card(card: CardId) -> Option<Decree> {
@@ -187,6 +206,10 @@ impl Decrees {
     pub fn grow(&mut self, decree: Decree) {
         let grown = &mut self.growth[decree as usize];
         *grown = grown.saturating_add(self.counts[decree as usize]);
+    }
+
+    pub fn copyable(&self) -> impl Iterator<Item = (Decree, u32)> + '_ {
+        self.active().filter(|(decree, _)| decree.stacks())
     }
 
     pub fn active(&self) -> impl Iterator<Item = (Decree, u32)> + '_ {
@@ -521,6 +544,7 @@ mod tests {
             collection: &collection,
             decrees: &Decrees::default(),
             castle_wounded: true,
+            dawn: Default::default(),
         };
         let pool = dealable_cards(&kingdom);
         for decree in Decree::ALL {

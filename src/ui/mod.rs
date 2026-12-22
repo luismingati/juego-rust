@@ -16,6 +16,7 @@ pub mod move_view;
 pub mod play_choice_view;
 pub mod pointer;
 pub mod powers_view;
+pub mod pushed_days_view;
 pub mod round_view;
 pub mod speed_view;
 mod spoils_demo;
@@ -47,7 +48,10 @@ impl Plugin for UiPlugin {
                 beam::BeamPlugin,
             ),
             play_choice_view::PlayChoiceViewPlugin,
-            speed_view::SpeedViewPlugin,
+            (
+                speed_view::SpeedViewPlugin,
+                pushed_days_view::PushedDaysViewPlugin,
+            ),
             choice_view::ChoiceViewPlugin,
             decree_choice_view::DecreeChoiceViewPlugin,
         ));

@@ -5,6 +5,7 @@ use crate::cards::gates::gates_refusal;
 use crate::cards::seals::Card;
 use crate::cards::{CardCollection, Kingdom};
 use crate::rounds::embargo::Embargo;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::waves::WavePreview;
 use crate::units::combat::Health;
 
@@ -24,6 +25,7 @@ pub struct PlanningView {
     pub works: Works,
     pub embargo: Option<Embargo>,
     pub reigning: bool,
+    pub dawn: SecondDawn,
 }
 
 impl PlanningView {
@@ -33,6 +35,7 @@ impl PlanningView {
             collection: &self.powers,
             decrees: &self.decrees,
             castle_wounded: self.castle.is_wounded(),
+            dawn: self.dawn,
         }
     }
 
