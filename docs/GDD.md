@@ -734,6 +734,23 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Alicerces**: a marca do Lote é para sempre. Cada cópia vale um nível, e soma com o Selo Fincada, até o nível 3. As escolhas dos níveis alcançados abrem na hora.
 - **Pira**: só é sorteada quando há um Lote que pode ser demolido. A Pira Gêmea demole dois Lotes.
 
+### Obras de segundo grau
+
+- Quatro Obras novas, compradas no painel do Castelo só no Reinado. Cada uma abre para quem já comprou ao menos uma vez a Obra correspondente, que continua à venda. Nenhuma tem limite de compras.
+
+| Obra | Abre com | Efeito por compra | Preço |
+|---|---|---|---|
+| Ameias | Muralhas reforçadas | Vida das tropas ×1,1 | 400, ×1,4 a cada compra |
+| Armaria | Torreão | Dano das tropas, das Torres e do Torreão ×1,1 | 400, ×1,4 a cada compra |
+| Casa dos selos | Segunda Reserva | Uma carta da Reserva ganha o Selo Dourada, Gêmea ou Fincada, à escolha | 500, ×1,4 a cada compra |
+| Chancelaria | Corte ampliada | 1 Decreto entre 3, na hora; uma vez por dia | 600, ×1,5 a cada compra |
+
+- **Ameias e Armaria**: entram na camada dos multiplicadores, junto do Arsenal, sem teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
+- **Casa dos selos**: só oferece os Selos que cabem na carta, e o novo substitui o que ela tem. Sem carta que aceite Selo, o botão fica apagado com o motivo.
+- **Chancelaria**: os Decretos são os do sorteio normal, sem os de Facção. Não abre na Provação Sem lei.
+- "A próxima Obra custa o dobro", do Mestre de obras, vale também para estas.
+- No painel, cada uma fica ao lado da que a abre. Antes da Vitória aparece apagada, com "Abre no Reinado".
+
 ### Maestria de Casa
 
 - O Perfil conta as vitórias com cada Casa, em qualquer Brasão. A contagem começa do zero.

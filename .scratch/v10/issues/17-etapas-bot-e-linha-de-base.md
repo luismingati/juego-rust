@@ -6,7 +6,7 @@ Blocked by: 01, 02, 03, 04, 05, 06, 08, 09, 10, 11, 12, 13, 14, 15, 16, 18, 19, 
 
 ## Question
 
-Já decidido em Presságios: as políticas gulosa e poupadora recusam o Presságio, e a aleatória sorteia. O bot joga sem Provação.
+Já decidido em Presságios: as políticas gulosa e poupadora recusam o Presságio, e a aleatória sorteia. O bot joga sem Provação. Falta decidir como as políticas compram as Obras de segundo grau, que só existem no Reinado.
 
 Em que etapas a v10 é implementada, em que ordem, e como o bot mede cada uma?
 

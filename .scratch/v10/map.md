@@ -36,6 +36,7 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - [Protótipo das Plantas](issues/11-prototipo-das-plantas.md): as Plantas ficam, com 40% em Fileira e Praça, Guarnição de centro diferente e contorno só ao formar e ao tocar.
 - [Regras das Plantas do reino](issues/12-regras-das-plantas-do-reino.md): Fileira, Praça, Guarnição e **Pátio**, visíveis desde o início; a mesma Planta não se soma, e a Dádiva **Traçado régio** sobe o nível de uma, sem teto.
 - [Terrenos](issues/13-terrenos.md): dois por expansão, sorteados no começo da run e visíveis antes de comprar; o Veio de ouro paga em porcentagem para valer no Reinado.
+- [Obras de segundo grau](issues/14-obras-de-segundo-grau.md): **Ameias**, **Armaria**, **Casa dos selos** e **Chancelaria**, só no Reinado e sem limite de compras, para o ouro parado virar exército.
 
 ## Not yet specified
 
