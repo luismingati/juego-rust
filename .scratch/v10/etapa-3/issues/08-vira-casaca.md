@@ -1,0 +1,26 @@
+# 08: Vira-casaca e os convertidos
+
+**What to build:** um Decreto da Vermelha: a cada 10 abates de um Esquadrão, o último inimigo morto volta lutando do lado do jogador até cair ou a Batalha acabar.
+
+**Blocked by:** 01 (Entrega da carta de Facção, com a Pensão)
+
+**Bloqueio externo:** nenhum
+
+**Encaixe:** As 50 vagas são separadas do teto de tropas, então valem com 80 ou com 250.
+
+**Área de código:** units, cards, rounds, debug, ui
+
+**Status:** ready-for-agent
+
+- [ ] Rara, 60, Arquétipo de Abate. Com várias cópias, converte a cada 10 abates divididos pelas cópias, arredondando para cima
+- [ ] A conversão vem depois do abate, no ponto único que credita os abates. O abate vale normal, com ouro e reações. A contagem é por Esquadrão e zera a cada Batalha; abates de Torre, castelo e Poder não contam
+- [ ] O Chefe nunca é convertido. Se o abate da vez é o Chefe, a conversão daquela vez se perde. Reforços do Profeta podem ser convertidos
+- [ ] O convertido nasce onde o inimigo caiu, com metade da vida máxima, o mesmo dano e a Força extra da Onda, sem Traços nem Papel, e luta como tropa comum
+- [ ] Os abates e o dano dele são do Lote que o converteu e contam para a próxima conversão. A morte dele conta como a de uma tropa no Pacto de sangue, na Morte explosiva e na Pensão
+- [ ] Não recebe Melhorias nem bônus da construção, não volta pelo Cemitério nem pela Legião, não vira Vanguarda e não entra na Mesma lâmina quando ela existir
+- [ ] Tem 50 vagas próprias, fora do teto de tropas e sem gastar o lugar delas; com 50 vivos, a conversão seguinte se perde. O número fica no `Balance`
+- [ ] Um convertido vivo mantém a Batalha. Se a última tropa cai no mesmo instante em que nasce um convertido, a Batalha continua. No fim da Batalha ele some
+- [ ] O convertido usa a cor azul do jogador e tem uma marca própria, para não ser confundido com um inimigo nem com uma tropa comum. Há um efeito curto na conversão
+- [ ] Demo `turncoats` com convertidos em plena Batalha; a demo `horde` ganha 50 convertidos e o FPS offscreen é registrado no ticket
+- [ ] Cenários no `Sim`: o décimo inimigo volta como aliado; o Chefe, não; com 50 vivos, a conversão se perde; os abates do convertido contam para o Esquadrão; ele não herda os Traços; a Batalha não acaba com só ele vivo
+- [ ] GDD: a carta e as vagas vão para as seções definitivas. Glossário: entra o termo "Convertido". `CLAUDE.md` lista a demo

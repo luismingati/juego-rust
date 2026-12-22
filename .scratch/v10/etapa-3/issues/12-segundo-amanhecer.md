@@ -1,0 +1,25 @@
+# 12: Segundo amanhecer
+
+**What to build:** uma Dádiva da Roxa que atrasa o calendário dos inimigos em um dia: amanhã repete a posição de hoje, e elites, respiros e Chefe vão um dia para a frente. A carta mostra os dias que empurra antes de ser jogada.
+
+**Blocked by:** 01 (Entrega da carta de Facção, com a Pensão); 02 (A posição no calendário separada da rodada)
+
+**Bloqueio externo:** nenhum
+
+**Encaixe:** As Audiências (etapa 4) e o Embargo (etapa 5) seguem o atraso nas etapas delas.
+
+**Área de código:** rounds, cards, ui
+
+**Status:** ready-for-agent
+
+- [ ] Rara, 60. Jogar no dia 9 leva a elite do dia 10 ao dia 11 e o Chefe do dia 15 ao 16. A Onda de hoje, já escolhida, não muda
+- [ ] O dia seguinte tem o mesmo orçamento e a mesma vida dos inimigos de hoje. Facção, Traços e prêmio continuam sendo escolhidos no Espólio
+- [ ] A Vitória continua sendo derrubar o primeiro Chefe, no dia 16. No Reinado, os Chefes passam aos dias 21, 26 e 31, e o atraso vale até o fim da run
+- [ ] Um Chefe já anunciado continua o mesmo, e o aviso mostra o dia novo
+- [ ] Juros, ouro do prêmio e recorde seguem o dia de verdade
+- [ ] Uma vez por run, também no Reinado. Em dia de elite, de Chefe ou de revanche, e depois de usado, não é sorteado, e na Mão ou na Reserva fica apagado com o motivo
+- [ ] Ao selecionar a carta ou passar o mouse nela, a tela lista os próximos dias empurrados, como "Elite: dia 10 → 11" e "Chefe: dia 15 → 16". A lista vem de uma função pura e só mostra o que ainda não aconteceu
+- [ ] A run nova começa sem atraso e com a carta liberada
+- [ ] Cenários no `Sim`: jogar no dia 9 e conferir a força do dia 10, a elite no 11 e o Chefe no 16; vencer no dia 16; recusar no dia de elite e na segunda vez; o prêmio da elite no dia certo; jogar no Reinado
+- [ ] Uma captura mostra a carta selecionada com a lista de dias
+- [ ] GDD: a carta e as regras do atraso vão para as seções definitivas

@@ -47,7 +47,7 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 
 ## Not yet specified
 
-Nada: o mapa está completo, e as nove specs estão em `etapa-1/` a `etapa-9/`.
+Nada: o mapa está completo, e as nove specs estão em `etapa-1/` a `etapa-9/`. A ordem dos tickets está no [plano de execução](plano.md).
 
 ## Out of scope
 
