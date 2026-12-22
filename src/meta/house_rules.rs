@@ -34,6 +34,13 @@ pub enum RuleVariant {
 
 impl RuleVariant {
     pub const ALL: [Self; 2] = [Self::Original, Self::Alternative];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Original => "Original",
+            Self::Alternative => "Alternativa",
+        }
+    }
 }
 
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +76,10 @@ impl HouseRule {
 
     pub fn is(self, lineage: Lineage, variant: RuleVariant) -> bool {
         self == Self { lineage, variant }
+    }
+
+    pub fn without_interest(self) -> bool {
+        self.is(Lineage::Coin, RuleVariant::Alternative)
     }
 
     pub fn starting_construction(self) -> ConstructionKind {
@@ -242,6 +253,7 @@ mod tests {
     use crate::meta::lineage::ChooseLineage;
     use crate::meta::relics::RelicId;
     use crate::rounds::StartBattle;
+    use crate::rounds::reign::VictoryWon;
     use crate::rounds::restart::RestartRun;
     use crate::rounds::run_stats::RunStats;
     use crate::units::battle_cry::BattleStage;
@@ -283,6 +295,25 @@ mod tests {
         choose(&mut sim, RuleVariant::Alternative);
         assert_eq!(rule(&sim), HouseRule::alternative(Lineage::Bow));
         choose(&mut sim, RuleVariant::Original);
+        assert_eq!(rule(&sim), HouseRule::original(Lineage::Bow));
+    }
+
+    #[test]
+    fn winning_a_run_opens_the_alternative_of_that_house_only() {
+        let mut sim = council_with(Profile {
+            best_round: 9,
+            ..Profile::default()
+        });
+        sim.begin_run();
+        sim.world_mut().write_message(VictoryWon);
+        sim.step();
+        sim.world_mut().write_message(RestartRun);
+        sim.step();
+        sim.step();
+        choose(&mut sim, RuleVariant::Alternative);
+        assert_eq!(rule(&sim), HouseRule::alternative(Lineage::Iron));
+        sim.world_mut().write_message(ChooseLineage(Lineage::Bow));
+        choose(&mut sim, RuleVariant::Alternative);
         assert_eq!(rule(&sim), HouseRule::original(Lineage::Bow));
     }
 

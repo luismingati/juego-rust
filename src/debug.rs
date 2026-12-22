@@ -73,7 +73,9 @@ impl Plugin for DebugPlugin {
             Ok("boss-notice") => Some(Demo::BossNotice),
             Ok("pause") => Some(Demo::Pause),
             Ok("chain") => Some(Demo::Chain),
-            Ok("council") => Some(Demo::Council),
+            Ok("council" | "council-kingdom" | "council-trials" | "council-trials-locked") => {
+                Some(Demo::Council)
+            }
             Ok("chronicles") => Some(Demo::Chronicles),
             Ok("tribute") => Some(Demo::End(DEFEAT_DEMO)),
             Ok("reign-end" | "feats") => Some(Demo::End(REIGN_END_DEMO)),
@@ -91,7 +93,6 @@ impl Plugin for DebugPlugin {
         if std::env::var("JUEGO_DEMO").as_deref() == Ok("feats") {
             app.insert_resource(chronicles_demo_profile());
         }
-        trials::prepare_trial_demo(app);
         if demo == Some(Demo::Council) {
             app.insert_resource(council_demo_profile());
         } else if demo == Some(Demo::Chronicles) {
@@ -99,6 +100,7 @@ impl Plugin for DebugPlugin {
         } else {
             app.insert_resource(SkipCouncilAtStart);
         }
+        trials::prepare_trial_demo(app);
         let capture_frame = std::env::var("JUEGO_CAPTURE_FRAME")
             .ok()
             .and_then(|f| f.parse().ok())
@@ -141,6 +143,7 @@ impl Plugin for DebugPlugin {
                     boss_preview::run_boss_preview_demo,
                     run_empowered_demo,
                     (run_end_demo, trials::run_mastery_unlock_demo).chain(),
+                    trials::run_council_demo,
                     run_boss_demo,
                     run_battle_demo,
                     time_battle_capture,

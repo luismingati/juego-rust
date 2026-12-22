@@ -4,11 +4,11 @@ use bevy::ui_widgets::{Activate, Button};
 
 use crate::meta::council::{BeginRun, ChooseCouncilTab, CouncilTab};
 use crate::meta::profile::{Profile, record_label};
+use crate::meta::run_summary::spawn_run_summary;
 use crate::rounds::RunPhase;
 use crate::ui::kit::{
-    CREAM, INK, Icon, MUTED_CREAM, MUTED_INK, Skin, Tint, Tone, bold_text, centered_text,
-    full_screen_shade, hint_plate, icon, kit_button, set_display, shadowed_text, skin_image,
-    skin_image_scaled, text,
+    CREAM, INK, Icon, MUTED_INK, Skin, Tint, Tone, bold_text, centered_text, full_screen_shade,
+    hint_plate, icon, kit_button, set_display, shadowed_text, skin_image, skin_image_scaled, text,
 };
 use crate::ui::pointer::BlocksWorldPointer;
 
@@ -44,16 +44,16 @@ pub enum CouncilSection {
     House,
     Crest,
     Relics,
+    Trials,
 }
 
 impl CouncilSection {
-    pub const ALL: [Self; 3] = [Self::House, Self::Crest, Self::Relics];
-
     pub fn title(self) -> &'static str {
         match self {
             Self::House => "Casa",
             Self::Crest => "Brasão",
             Self::Relics => "Relíquias",
+            Self::Trials => "Provações",
         }
     }
 
@@ -62,6 +62,7 @@ impl CouncilSection {
             Self::House => Tint::Yellow,
             Self::Crest => Tint::Red,
             Self::Relics => Tint::Purple,
+            Self::Trials => Tint::Black,
         }
     }
 }
@@ -109,10 +110,16 @@ enum CouncilButton {
 const BACKDROP: Color = Color::srgb(0.13, 0.1, 0.08);
 const TAB_CORNER_SCALE: f32 = 0.18;
 const TITLE_SIZE: Vec2 = Vec2::new(520.0, 84.0);
-const SECTION_SIZE: Vec2 = Vec2::new(300.0, 330.0);
+const CREST_SECTION: Vec2 = Vec2::new(480.0, 190.0);
+const RELICS_SECTION: Vec2 = Vec2::new(744.0, 190.0);
+const TRIALS_SECTION: Vec2 = Vec2::new(960.0, 410.0);
+const SECTION_RIBBON_WIDTH: f32 = 270.0;
+const SECTION_RIBBON_OVERHANG: f32 = 16.0;
+const HONOR_TOP: f32 = 60.0;
+const HONOR_INK: Color = Color::srgb(1.0, 0.88, 0.48);
 const TAB_SIZE: Vec2 = Vec2::new(190.0, 40.0);
-const PAGE_HEIGHT: f32 = 448.0;
-const PAGE_GAP: f32 = 12.0;
+const PAGE_HEIGHT: f32 = 484.0;
+const PAGE_GAP: f32 = 10.0;
 const IDLE_TAB: Color = Color::srgb(0.62, 0.59, 0.54);
 const IDLE_TAB_INK: Color = Color::srgb(0.16, 0.11, 0.07);
 const HOVERED_TAB: Color = Color::srgb(0.82, 0.79, 0.74);
@@ -182,7 +189,7 @@ fn spawn_council(mut commands: Commands, asset_server: Res<AssetServer>, profile
             GlobalZIndex(30),
         ))
         .with_children(|screen| {
-            spawn_title(screen, &asset_server);
+            spawn_title(screen, &asset_server, profile.trial_marks.title());
             screen
                 .spawn(Node {
                     flex_direction: FlexDirection::Column,
@@ -194,6 +201,7 @@ fn spawn_council(mut commands: Commands, asset_server: Res<AssetServer>, profile
                 .with_children(|panel| {
                     spawn_tabs(panel, &asset_server);
                     spawn_realm_page(panel, &asset_server, &profile);
+                    spawn_trials_page(panel, &asset_server);
                     spawn_chronicles_page(panel);
                     spawn_buttons(panel, &asset_server);
                 });
@@ -251,13 +259,29 @@ fn spawn_realm_page(
     panel
         .spawn(page_node(CouncilTab::Realm))
         .with_children(|page| {
-            page.spawn(shadowed_text(
-                "Prepare o reino antes da próxima defesa.",
-                20.0,
-                MUTED_CREAM,
-            ));
             spawn_plate_strip(page, asset_server, profile_lines(profile));
-            spawn_sections(page, asset_server);
+            page.spawn((
+                Name::new(CouncilSection::House.title()),
+                CouncilSection::House,
+                Node::default(),
+            ));
+            page.spawn(Node {
+                column_gap: Val::Px(PAGE_GAP),
+                margin: UiRect::top(Val::Px(SECTION_RIBBON_OVERHANG)),
+                ..default()
+            })
+            .with_children(|row| {
+                spawn_section(row, asset_server, CouncilSection::Crest, CREST_SECTION);
+                spawn_section(row, asset_server, CouncilSection::Relics, RELICS_SECTION);
+            });
+        });
+}
+
+fn spawn_trials_page(panel: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
+    panel
+        .spawn(page_node(CouncilTab::Trials))
+        .with_children(|page| {
+            spawn_section(page, asset_server, CouncilSection::Trials, TRIALS_SECTION);
         });
 }
 
@@ -318,7 +342,11 @@ fn press_tab(
     }
 }
 
-fn spawn_title(screen: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
+fn spawn_title(
+    screen: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    honor: Option<&'static str>,
+) {
     screen
         .spawn((
             Node {
@@ -332,7 +360,18 @@ fn spawn_title(screen: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
             skin_image(asset_server, Skin::Ribbon(Tint::Blue)),
             GlobalZIndex(31),
         ))
-        .with_child(bold_text("Conselho", 40.0));
+        .with_children(|ribbon| {
+            ribbon.spawn(bold_text("Conselho", 40.0));
+            if let Some(honor) = honor {
+                ribbon
+                    .spawn(Node {
+                        position_type: PositionType::Absolute,
+                        top: Val::Px(HONOR_TOP),
+                        ..default()
+                    })
+                    .with_child(shadowed_text(honor, 18.0, HONOR_INK));
+            }
+        });
 }
 
 pub fn spawn_plate_strip(
@@ -365,32 +404,19 @@ pub fn spawn_plate_strip(
         });
 }
 
-fn spawn_sections(panel: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
-    panel
-        .spawn(Node {
-            column_gap: Val::Px(18.0),
-            margin: UiRect::top(Val::Px(14.0)),
-            ..default()
-        })
-        .with_children(|row| {
-            for section in CouncilSection::ALL {
-                spawn_section(row, asset_server, section);
-            }
-        });
-}
-
 fn spawn_section(
     row: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
     section: CouncilSection,
+    size: Vec2,
 ) {
     row.spawn((
         Node {
-            width: Val::Px(SECTION_SIZE.x),
-            height: Val::Px(SECTION_SIZE.y),
+            width: Val::Px(size.x),
+            height: Val::Px(size.y),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            padding: UiRect::new(Val::Px(22.0), Val::Px(22.0), Val::Px(0.0), Val::Px(24.0)),
+            padding: UiRect::new(Val::Px(22.0), Val::Px(22.0), Val::Px(0.0), Val::Px(20.0)),
             ..default()
         },
         skin_image(asset_server, Skin::Paper),
@@ -399,9 +425,9 @@ fn spawn_section(
         column
             .spawn((
                 Node {
-                    width: Val::Px(SECTION_SIZE.x - 30.0),
+                    width: Val::Px(SECTION_RIBBON_WIDTH),
                     height: Val::Px(SECTION_RIBBON_HEIGHT),
-                    margin: UiRect::top(Val::Px(-16.0)),
+                    margin: UiRect::top(Val::Px(-SECTION_RIBBON_OVERHANG)),
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
                     padding: UiRect::bottom(Val::Px(8.0)),
@@ -430,11 +456,13 @@ fn spawn_section(
 fn spawn_buttons(panel: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
     panel
         .spawn(Node {
-            column_gap: Val::Px(24.0),
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(18.0),
             margin: UiRect::top(Val::Px(4.0)),
             ..default()
         })
         .with_children(|buttons| {
+            spawn_run_summary(buttons, asset_server);
             spawn_button(
                 buttons,
                 asset_server,
@@ -535,11 +563,5 @@ mod tests {
         );
         assert_eq!(tab_look(CouncilTab::Realm, chosen, true), TabLook::Hovered);
         assert_eq!(tab_look(CouncilTab::Realm, chosen, false), TabLook::Idle);
-    }
-
-    #[test]
-    fn every_section_has_its_own_title() {
-        let titles: Vec<&str> = CouncilSection::ALL.iter().map(|s| s.title()).collect();
-        assert_eq!(titles, ["Casa", "Brasão", "Relíquias"]);
     }
 }

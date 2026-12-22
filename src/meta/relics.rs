@@ -10,6 +10,7 @@ use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
+use crate::meta::trials::Trial;
 use crate::meta::tribute::TributeOdds;
 use crate::rounds::RunPhase;
 use crate::rounds::restart::RunSetup;
@@ -26,6 +27,10 @@ impl Plugin for RelicsPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ToggleRelic>()
             .add_systems(OnEnter(RunPhase::Council), restore_last_equipped)
+            .add_systems(
+                Update,
+                drop_unfit_relics.run_if(in_state(RunPhase::Council)),
+            )
             .add_systems(PreUpdate, toggle_relics.run_if(on_message::<ToggleRelic>))
             .add_systems(
                 RunSetup,
@@ -429,6 +434,28 @@ pub fn toggle_equipped(
     next
 }
 
+pub fn relic_conflict(relic: RelicId, loadout: &RunLoadout) -> Option<&'static str> {
+    match relic {
+        RelicId::UsurerPurse | RelicId::MiserPact if loadout.rule().without_interest() => {
+            Some("esta regra da Casa não tem Juros")
+        }
+        RelicId::RoyalSeal if loadout.trial == Some(Trial::Lawless) => {
+            Some("esta Provação não tem Decretos")
+        }
+        _ => None,
+    }
+}
+
+fn drop_unfit_relics(mut loadout: ResMut<RunLoadout>) {
+    let unfit = |relic: &RelicId| relic_conflict(*relic, &loadout).is_some();
+    if loadout.relics.iter().any(unfit) {
+        let chosen = loadout.clone();
+        loadout
+            .relics
+            .retain(|relic| relic_conflict(*relic, &chosen).is_none());
+    }
+}
+
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ToggleRelic(pub RelicId);
 
@@ -454,6 +481,9 @@ fn toggle_relics(world: &mut World) {
     let mut profile = world.resource::<Profile>().clone();
     let mut equipped = world.resource::<RunLoadout>().relics.clone();
     for ToggleRelic(relic) in toggles {
+        if relic_conflict(relic, world.resource::<RunLoadout>()).is_some() {
+            continue;
+        }
         equipped = toggle_equipped(&equipped, relic, &profile.relics, relic_slots(&profile));
     }
     world.resource_mut::<RunLoadout>().relics = equipped.clone();
@@ -537,6 +567,9 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::economy::bounty::RoundGold;
+    use crate::meta::house_rules::RuleVariant;
+    use crate::meta::lineage::Lineage;
+    use crate::meta::trials::ChooseTrial;
     use crate::rounds::{RoundState, StartBattle};
     use crate::units::UnitKind;
     use bevy::prelude::IVec2;
@@ -675,6 +708,46 @@ mod tests {
         assert_eq!(miser.fixed_income(40), 0);
         assert_eq!(plain.interest_multiplier, 1);
         assert_eq!(miser.interest_multiplier, 2);
+    }
+
+    #[test]
+    fn a_relic_that_does_not_fit_leaves_the_run_and_cannot_be_equipped() {
+        let mut sim = Sim::at_council();
+        let profile = Profile {
+            victories: 1,
+            relics: vec![RelicId::RoyalSeal, RelicId::Mill],
+            equipped_relics: vec![RelicId::RoyalSeal, RelicId::Mill],
+            ..Profile::default()
+        };
+        sim.world_mut().insert_resource(profile.clone());
+        sim.step();
+        sim.world_mut()
+            .write_message(ChooseTrial(Some(Trial::Lawless)));
+        sim.step();
+        assert_eq!(sim.resource::<RunLoadout>().relics, [RelicId::Mill]);
+        sim.world_mut()
+            .write_message(ToggleRelic(RelicId::RoyalSeal));
+        sim.step();
+        assert_eq!(sim.resource::<RunLoadout>().relics, [RelicId::Mill]);
+        sim.begin_run();
+        assert_eq!(sim.resource::<Decrees>(), Decrees::default());
+    }
+
+    #[test]
+    fn relics_of_interest_do_not_fit_a_house_without_interest() {
+        let mut loadout = RunLoadout {
+            lineage: Lineage::Coin,
+            ..RunLoadout::default()
+        };
+        let unfit = |loadout: &RunLoadout| {
+            RelicId::ALL
+                .into_iter()
+                .filter(|relic| relic_conflict(*relic, loadout).is_some())
+                .collect::<Vec<_>>()
+        };
+        assert!(unfit(&loadout).is_empty());
+        loadout.variant = RuleVariant::Alternative;
+        assert_eq!(unfit(&loadout), [RelicId::UsurerPurse, RelicId::MiserPact]);
     }
 
     fn run_with(relics: &[RelicId]) -> Sim {

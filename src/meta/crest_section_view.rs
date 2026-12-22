@@ -10,7 +10,7 @@ use crate::meta::crests::{
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::RunPhase;
-use crate::ui::kit::{ALERT_INK, INK, Icon, MUTED_INK, centered_text, icon, icon_path};
+use crate::ui::kit::{ALERT_INK, INK, Icon, MUTED_INK, centered_text, icon, icon_path, text};
 
 pub struct CrestSectionViewPlugin;
 
@@ -39,8 +39,10 @@ enum CrestArrow {
     Higher,
 }
 
-const ARROW_SIZE: f32 = 40.0;
-const CREST_ART_SIZE: f32 = 72.0;
+const ARROW_SIZE: f32 = 34.0;
+const CREST_ART_SIZE: f32 = 52.0;
+const PICKER_WIDTH: f32 = 180.0;
+const RULES_WIDTH: f32 = 240.0;
 const DISABLED_ARROW: Color = Color::srgba(1.0, 1.0, 1.0, 0.25);
 
 pub fn crest_hint(chosen: u32, unlocked: u32) -> String {
@@ -68,9 +70,8 @@ fn fill_crest_section(mut commands: Commands, sections: Query<(Entity, &CouncilS
     commands.entity(body).with_child((
         CrestContent::default(),
         Node {
-            flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: Val::Px(4.0),
+            column_gap: Val::Px(12.0),
             width: Val::Percent(100.0),
             ..default()
         },
@@ -98,19 +99,35 @@ fn refresh_crest_section(
         let mut entity = commands.entity(entity);
         entity.despawn_related::<Children>();
         entity.with_children(|content| {
-            spawn_crest_picker(content, &asset_server, loadout.crest, unlocked);
-            content.spawn(centered_text(crest_name(loadout.crest), 22.0, INK));
-            for line in details {
-                content.spawn(centered_text(line, 14.0, ALERT_INK));
-            }
-            content.spawn((
-                Node {
-                    margin: UiRect::top(Val::Px(4.0)),
-                    ..default()
-                },
-                centered_text(crest_hint(loadout.crest, unlocked), 14.0, MUTED_INK),
-            ));
+            content
+                .spawn(column_node(PICKER_WIDTH, AlignItems::Center))
+                .with_children(|picker| {
+                    spawn_crest_picker(picker, &asset_server, loadout.crest, unlocked);
+                    picker.spawn(centered_text(crest_name(loadout.crest), 20.0, INK));
+                    picker.spawn(centered_text(
+                        crest_hint(loadout.crest, unlocked),
+                        13.0,
+                        MUTED_INK,
+                    ));
+                });
+            content
+                .spawn(column_node(RULES_WIDTH, AlignItems::FlexStart))
+                .with_children(|rules| {
+                    for line in details {
+                        rules.spawn(text(line, 14.0, ALERT_INK));
+                    }
+                });
         });
+    }
+}
+
+fn column_node(width: f32, align_items: AlignItems) -> Node {
+    Node {
+        width: Val::Px(width),
+        flex_direction: FlexDirection::Column,
+        align_items,
+        row_gap: Val::Px(3.0),
+        ..default()
     }
 }
 
