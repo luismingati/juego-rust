@@ -310,6 +310,10 @@ _Evitar_: lei, decreto, maldição, Traço
 O prêmio de uma elite ou de um Chefe do Reinado que dá um nível a construções sorteadas.
 _Evitar_: baú (Baú de ouro é uma Dádiva), tesouro, loot
 
+**Planta**:
+Um desenho formado pelas construções no Tabuleiro que dá um bônus: Fileira, Praça, Guarnição ou Pátio.
+_Evitar_: padrão, combo, formação (que é a da Batalha)
+
 **Demolição**:
 A retirada de uma construção ou Melhoria do Tabuleiro pelo jogador, que libera o Lote e devolve parte do ouro gasto nele.
 _Evitar_: venda, sacrifício, destruição

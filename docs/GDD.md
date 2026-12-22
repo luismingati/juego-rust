@@ -669,6 +669,31 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - Abre no Planejamento seguinte, depois da escolha do Decreto, com brilho dourado e a mesma festa da Lendária. Antes de confirmar, o jogador pode recusar o nível de cada construção.
 - As escolhas que os níveis abrem entram na fila normal, uma de cada vez.
 
+### Plantas do reino
+
+- Uma Planta é um desenho formado no Tabuleiro que dá um bônus a quem está nele. As quatro são visíveis desde a primeira run, num botão ao lado do Tabuleiro.
+
+| Planta | Desenho | Bônus |
+|---|---|---|
+| Fileira | 3 ou mais construções iguais seguidas na horizontal | +40% de dano nelas; o Monastério ganha cura no lugar |
+| Praça | 4 construções diferentes em 2×2 | +40% de vida nelas; a Torre ganha dano no lugar |
+| Guarnição | 1 construção com 4 iguais entre si na Cruz, diferentes dela | A do meio luta 2 níveis acima |
+| Pátio | 1 Melhoria com 4 construções diferentes na Cruz | A Melhoria do meio conta duas vezes |
+
+- **Sobreposição**: uma construção pode estar em Plantas diferentes e recebe todas. A mesma Planta conta uma vez só por construção.
+- **O que conta no desenho**: o tipo original da construção; nível, Selo e Lendária não mudam nada. Mercado e Alojamento contam. O Espelho é Melhoria: só entra como centro do Pátio, que dobra a cópia.
+- **Conta**: Fileira e Praça entram na soma, junto da Forja e da Muralha. A Grande obra não as aumenta.
+- **Guarnição**: os níveis a mais dão só tropas e atributos, sem Aprimoramento, Especialização, Doutrina nem Ápice, e não mudam o preço do próximo nível. O Mercado rende como se tivesse esses níveis. O Alojamento continua parando no 3.
+- **Pátio**: a Melhoria repete o efeito em toda a Área de influência, não só nas 4 do desenho. No Celeiro e na Moenda dobra o bônus, não o que elas acumulam.
+- **Mudanças**: o Tabuleiro é relido a cada jogada, movimento, demolição ou expansão, e a Planta se forma ou se desfaz na hora. Antes de confirmar, o Lote mostra o que vai se formar ou se desfazer.
+- **No Tabuleiro**: o contorno aparece ao formar e ao passar o mouse ou tocar; no resto do tempo, só uma marca de cor no canto do Lote.
+
+| Carta | Raridade e preço | Efeito |
+|---|---|---|
+| Traçado régio (Dádiva) | Incomum, 35 | Uma Planta formada, à escolha, sobe 1 nível até o fim da run: +20 pontos na Fileira ou na Praça, +1 nível na Guarnição, ou a Melhoria do Pátio conta mais uma vez |
+
+- O nível é do tipo de Planta e não se perde quando o desenho se desfaz. Não tem teto. A carta não aparece sem Planta formada.
+
 ### Demolição
 
 - No Planejamento, o painel do Lote ganha "Demolir", ao lado de "Mover" e "Subir nível". Vale para qualquer Lote ocupado: construção, Melhoria, construção inicial e Lendária, menos a construção com o Selo Fincada, em que o botão aparece apagado com o motivo.

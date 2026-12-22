@@ -1,7 +1,7 @@
 # Regras das Plantas do reino
 
 Type: grilling
-Status: claimed
+Status: resolved
 Blocked by: 03, 11
 
 ## Question
@@ -17,3 +17,16 @@ Quais são as Plantas do reino e como elas funcionam, depois do que o protótipo
 - "2 níveis a mais" da Guarnição: só atributos, ou também Doutrina e Ápice?
 - A Dádiva que sobe o nível de uma Planta: Raridade, efeito e quando é inútil.
 - O que acontece ao mover, demolir ou expandir.
+
+## Answer
+
+As regras estão em "Plantas do reino", na [seção 12 do GDD](../../../docs/GDD.md). As decisões e os motivos:
+
+- **Quatro Plantas**: entra o Pátio, que premia variedade. No 4×4 simulado, planejar rende 12% de força com ele e 6% sem.
+- **Quartel**: sem regra a mais. Com cartas sorteadas, 1% das runs simuladas chega ao dia 15 com maioria de Quartéis, contra 5% sem Plantas.
+- **A mesma Planta não se soma** na mesma construção: a do meio de quatro Praças ganharia +160%.
+- **Trocas** no Monastério (cura) e na Torre (dano), porque monge não causa dano e Torre não tem vida.
+- **Traçado régio** sobe o nível de um tipo de Planta, sem teto, e por isso serve no Reinado.
+- A dúvida sobre Fusões saiu da névoa e virou o ticket [Fusões com o conteúdo novo](19-fusoes-com-o-conteudo-novo.md).
+
+As medições estão em `prototipos/medicao/` (`r12.js` e `s12.js`), com a mesma conta simplificada do protótipo.
