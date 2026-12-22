@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::core::sim::Sim;
+use crate::rounds::audience::AnswerAudience;
 use crate::rounds::embargo::{Embargo, EmbargoNotice, Embargoes};
 use crate::rounds::enemy_choice::ChooseFaction;
 use crate::rounds::{LeaveSpoils, RoundState, RunPhase, StartBattle, WaveEnemy};
@@ -21,6 +22,7 @@ pub fn planning_on(day: u32) -> Sim {
     sim.spawn_castle();
     sim.world_mut().resource_mut::<RoundState>().round = day;
     sim.start_rounds();
+    send(&mut sim, AnswerAudience::Refuse);
     sim
 }
 
@@ -58,6 +60,7 @@ pub fn next_planning(sim: &mut Sim) {
     sim.world_mut().write_message(ChooseFaction { option: 0 });
     sim.world_mut().write_message(LeaveSpoils);
     assert!(sim.run_until(2.0, |sim| phase(sim) == RunPhase::Planning));
+    send(sim, AnswerAudience::Refuse);
 }
 
 pub fn pass_the_day(sim: &mut Sim) {
