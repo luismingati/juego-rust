@@ -50,12 +50,12 @@ As regras estão em "Embargo e Arca" e "Calendário da run", na seção 12 do `d
 
 - O Embargo do próximo dia marcado fica no estado da run: sorteado no Planejamento do anúncio e guardado até a Batalha dele. O registro dos que já saíram evita repetição.
 - Uma função pura diz quais Embargos atingem o jogador, lendo Tabuleiro, Poderes e fontes de cura. "Portões fechados" sempre serve, então nunca falta opção.
-- Fontes de cura são as que curam tropas ou o castelo na Batalha: monges, Altar, Cura divina, Mártires e recuperações de Casa ou Relíquia que ajam na luta.
+- Fonte de cura é tudo o que cura tropas durante a Batalha: monges, Altar, Cura divina, Mártires, a Catedral e as Especializações e Doutrinas que curam, inclusive a do Quartel que cura com o próprio dano. A recuperação do castelo no Espólio, da Casa da Fé, não conta e não é cortada.
 - **Na elite**, ocupa o lugar do Traço sorteado. **No Chefe do Reinado**, soma aos Traços permanentes. A Paz e os outros Pactos não mexem nele.
 - Cada Embargo age num ponto só:
   - Flanco fechado, Um de cada e Torres mudas entram na formação dos Esquadrões e nas Torres;
   - Silêncio recusa o uso de Poder;
-  - Jejum zera a cura recebida, e o Escudo que nasce dela;
+  - Jejum usa a trava de cura que a Exaustão já usa, num ponto único por onde passa toda cura de tropa. Sem cura, também não nasce Escudo;
   - Portões fechados recusa jogar carta no Planejamento do dia, da Mão e da Reserva. Níveis, Obras, mover, demolir e trocar a Mão continuam livres.
 - **Um de cada**: no empate de nível, vale a construção mais antiga.
 - O atraso do Segundo amanhecer leva junto o Embargo já anunciado.
