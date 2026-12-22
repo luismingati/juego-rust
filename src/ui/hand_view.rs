@@ -16,6 +16,7 @@ use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
     Fusion, FusionHint, FusionRecord, Ingredient, fusion_hint, fusion_progress,
 };
+use crate::cards::gates::gates_refusal;
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
 use crate::cards::reserve::{CardSource, PlayReserved, Reserve, StashCard};
 use crate::cards::{
@@ -27,6 +28,7 @@ use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::decisions::{Decisions, PendingDecision};
+use crate::rounds::embargo::TodaysEmbargo;
 use crate::rounds::{PauseState, RunPhase, StartBattle};
 use crate::ui::decrees_view::decree_art;
 use crate::ui::hand_reveal::{
@@ -848,6 +850,7 @@ struct HandState<'w, 's> {
     decrees: Res<'w, Decrees>,
     fusions: Res<'w, FusionRecord>,
     profile: Res<'w, Profile>,
+    embargo: TodaysEmbargo<'w>,
     reveal: Res<'w, HandReveal>,
     time: Res<'w, Time<Real>>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
@@ -863,6 +866,7 @@ impl HandState<'_, '_> {
             || self.decrees.is_changed()
             || self.fusions.is_changed()
             || self.profile.is_changed()
+            || self.embargo.is_changed()
     }
 
     fn now(&self) -> f32 {
@@ -884,8 +888,10 @@ impl HandState<'_, '_> {
             .needs_lot()
             .then(|| valid_lots(card, &self.board).first().copied())
             .flatten();
-        validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards)
-            .err()
+        gates_refusal(self.embargo.get())
+            .or_else(|| {
+                validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards).err()
+            })
             .filter(|refusal| !refusal.opens_choice())
     }
 
@@ -1202,10 +1208,14 @@ fn highlight_lots(
     cards: Query<(&HandButton, &Hovered)>,
     reveal: Res<HandReveal>,
     time: Res<Time<Real>>,
+    embargo: TodaysEmbargo,
     mut highlights: ResMut<LotHighlights>,
 ) {
-    let peeked = peeked_card(&hand, hovered_slot(&cards), &reveal, time.elapsed_secs());
-    let wanted = match (selected_card(&selection, &hand, &reserve), peeked) {
+    let gates_open = gates_refusal(embargo.get()).is_none();
+    let selected = selected_card(&selection, &hand, &reserve).filter(|_| gates_open);
+    let peeked = peeked_card(&hand, hovered_slot(&cards), &reveal, time.elapsed_secs())
+        .filter(|_| gates_open);
+    let wanted = match (selected, peeked) {
         (Some(card), _) => {
             let valid = valid_lots(card, &board);
             let hovered = cursor.world().and_then(|pos| lot_at(board.size(), pos));

@@ -10,6 +10,7 @@ use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::fusions::{
     Fusion, FusionRecord, fusion_progress, legendary_offer, legendary_on_board,
 };
+use crate::cards::gates::CardOrders;
 use crate::cards::reserve::Reserve;
 use crate::cards::{
     CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, card_price, deal_hand,
@@ -267,7 +268,7 @@ impl Kingdoms<'_, '_> {
 
 fn play_cards(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<PlayCard>,
+    mut requests: CardOrders<PlayCard>,
     mut hand: ResMut<Hand>,
     mut kingdoms: Kingdoms,
     mut played: MessageWriter<CardPlayed>,

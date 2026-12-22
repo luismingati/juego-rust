@@ -36,6 +36,9 @@ pub mod battle_report;
 pub mod bosses;
 pub mod calendar;
 pub mod decisions;
+pub mod embargo;
+#[cfg(test)]
+pub mod embargo_drill;
 pub mod enemy_choice;
 pub mod enemy_looks;
 pub mod permanent_traits_view;
@@ -118,6 +121,7 @@ impl Plugin for RoundsPlugin {
             restart::RestartPlugin,
             battle_report::BattleReportPlugin,
             enemy_choice::EnemyChoicePlugin,
+            embargo::EmbargoPlugin,
             speed::SpeedPlugin,
             traits::TraitsPlugin,
             trait_choice::TraitChoicePlugin,

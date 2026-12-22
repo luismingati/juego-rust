@@ -16,6 +16,7 @@ pub mod decree_choice;
 pub mod decrees;
 pub mod effects;
 pub mod fusions;
+pub mod gates;
 pub mod growth;
 pub mod hand;
 pub mod powers;
@@ -427,6 +428,7 @@ pub enum Refusal {
     NeedsIngredient,
     NoActiveDecree,
     NeedsDecree,
+    ClosedGates,
 }
 
 impl Refusal {
@@ -447,6 +449,7 @@ impl Refusal {
             Self::NeedsIngredient => "Jogue sobre o Ingrediente",
             Self::NoActiveDecree => "Nenhum Decreto ativo",
             Self::NeedsDecree => "Escolha um Decreto",
+            Self::ClosedGates => "Portões fechados: nenhuma carta hoje",
         }
     }
 

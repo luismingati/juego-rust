@@ -34,6 +34,7 @@ use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
+use crate::rounds::embargo::Embargoes;
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
 use crate::rounds::reign::KeepReigning;
 use crate::rounds::speed::{BattleSpeed, CycleBattleSpeed};
@@ -151,6 +152,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
             .map(wave_preview),
         interest_goal: balance.rounds.interest_step.saturating_mul(cap),
         works: world.resource::<Works>().clone(),
+        embargo: world.resource::<Embargoes>().on(round),
     }
 }
 

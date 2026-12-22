@@ -1,12 +1,12 @@
 use bevy::prelude::*;
 
 use crate::cards::effects::PlayerCards;
+use crate::cards::gates::CardOrders;
 use crate::cards::hand::{CardPlayed, Hand};
 use crate::cards::{CardCollection, CardId, EffectValues, card_price, validate_replacement};
 use crate::core::balance::{Balance, CardBalance};
 use crate::economy::Treasury;
 use crate::game::GameSet;
-use crate::rounds::decisions::PlanningOrders;
 use crate::rounds::{PlanningStarted, RunPhase};
 use crate::units::burning::{Burning, kindle};
 use crate::units::damage::{Defenses, Hit, HitLedger};
@@ -247,7 +247,7 @@ fn use_powers(
 
 fn replace_powers(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<ReplacePower>,
+    mut requests: CardOrders<ReplacePower>,
     mut hand: ResMut<Hand>,
     mut cards: ResMut<PlayerCards>,
     mut treasury: ResMut<Treasury>,

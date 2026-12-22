@@ -16,6 +16,7 @@ use crate::game::Scenario;
 use crate::meta::feats::RunFeats;
 use crate::rounds::battle_report::BattleReport;
 use crate::rounds::calendar::BossHistory;
+use crate::rounds::embargo::Embargoes;
 use crate::rounds::enemy_choice::EnemyChoice;
 use crate::rounds::run_stats::{RunDamage, RunStats};
 use crate::rounds::trait_choice::TraitChoice;
@@ -95,6 +96,7 @@ fn reset_run_resources(world: &mut World) {
     reset::<Reserve>(world);
     reset::<RoundGold>(world);
     reset::<EnemyChoice>(world);
+    reset::<Embargoes>(world);
     reset::<PermanentTraits>(world);
     reset::<TraitChoice>(world);
     reset::<BattleReport>(world);

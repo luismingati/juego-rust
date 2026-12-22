@@ -101,7 +101,7 @@ pub fn valid_moves(view: &PlanningView, balance: &Balance) -> Vec<Move> {
         .into_iter()
         .filter(|work| can_buy(view, *work, view.gold, balance))
         .map(Move::Buy);
-    let reroll = (view.gold >= view.reroll_price).then_some(Move::Reroll);
+    let reroll = reroll_move(view, view.gold);
     plays.chain(raises).chain(works).chain(reroll).collect()
 }
 
@@ -136,7 +136,7 @@ fn source_moves(
     budget: u32,
     cards: &CardBalance,
 ) -> Vec<Move> {
-    let Some(card) = source_card(source, view) else {
+    let Some(card) = source_card(source, view).filter(|_| !view.gates_closed()) else {
         return Vec::new();
     };
     let kingdom = view.kingdom();
@@ -241,7 +241,7 @@ fn work_move(view: &PlanningView, budget: u32, balance: &Balance) -> Option<Move
 }
 
 fn reroll_move(view: &PlanningView, budget: u32) -> Option<Move> {
-    (budget >= view.reroll_price).then_some(Move::Reroll)
+    (!view.gates_closed() && budget >= view.reroll_price).then_some(Move::Reroll)
 }
 
 fn trains_troops(card: CardId) -> bool {
@@ -345,6 +345,7 @@ mod tests {
     use crate::buildings::works::Works;
     use crate::cards::decrees::Decrees;
     use crate::cards::{CardCollection, CardId, card_price};
+    use crate::rounds::embargo::Embargo;
     use crate::units::combat::Health;
 
     fn cards() -> CardBalance {
@@ -365,6 +366,7 @@ mod tests {
             wave: None,
             interest_goal: 50,
             works: Works::default(),
+            embargo: None,
         }
     }
 
@@ -800,6 +802,26 @@ mod tests {
         state.castle.current = 0.4 * state.castle.max;
         state.reroll_price = 5;
         state
+    }
+
+    #[test]
+    fn with_the_gates_closed_nobody_plays_or_rerolls_and_the_gold_buys_levels() {
+        let mut state = developed(10_000);
+        state.hand = vec![Some(CardId::Tower)];
+        state.reserve = vec![Some(CardId::Forge)];
+        state.embargo = Some(Embargo::ClosedGates);
+        assert_eq!(
+            decide(Policy::Greedy, &state),
+            Move::Raise { lot: STRONGER }
+        );
+        assert!(
+            valid_moves(&state, &Balance::default())
+                .iter()
+                .all(|action| matches!(action, Move::Raise { .. } | Move::Buy(_)))
+        );
+        state.gold = 0;
+        state.reroll_price = 0;
+        assert_eq!(decide(Policy::Greedy, &state), Move::Battle);
     }
 
     #[test]

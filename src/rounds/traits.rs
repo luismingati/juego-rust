@@ -5,7 +5,6 @@ use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::core::text::percent;
 use crate::game::GameSet;
-use crate::rounds::waves::WaveKind;
 use crate::units::Team;
 use crate::units::appearance::{Appearance, overlaid, sync_facing};
 use crate::units::battle_fx::HitFlash;
@@ -131,7 +130,6 @@ pub struct TraitBalance {
     pub regenerating_per_sec: f32,
     pub swift_bonus: f32,
     pub profane_healing: f32,
-    pub elite_traits: usize,
 }
 
 impl Default for TraitBalance {
@@ -143,7 +141,6 @@ impl Default for TraitBalance {
             regenerating_per_sec: 0.01,
             swift_bonus: 0.25,
             profane_healing: 0.5,
-            elite_traits: 1,
         }
     }
 }
@@ -257,13 +254,6 @@ pub fn draw_traits(count: usize, taken: WaveTraits, rng: &mut GameRng) -> WaveTr
         drawn = drawn.with(pool.remove(rng.below(pool.len())));
     }
     drawn
-}
-
-pub fn fixed_wave_traits(kind: WaveKind, balance: &TraitBalance, rng: &mut GameRng) -> WaveTraits {
-    match kind {
-        WaveKind::Elite => draw_traits(balance.elite_traits, WaveTraits::NONE, rng),
-        _ => WaveTraits::NONE,
-    }
 }
 
 pub fn trait_boost(traits: WaveTraits, balance: &TraitBalance) -> Option<UpgradeBoost> {
@@ -889,21 +879,6 @@ mod tests {
         }
         assert_eq!(seen.len(), WaveTrait::ALL.len() - 1);
         assert!(draw_traits(0, WaveTraits::NONE, &mut GameRng::seeded(1)).is_empty());
-    }
-
-    #[test]
-    fn only_elite_rounds_get_a_fixed_trait() {
-        let balance = TraitBalance::default();
-        let traits = |kind| fixed_wave_traits(kind, &balance, &mut GameRng::seeded(7)).len();
-        assert_eq!(traits(WaveKind::Elite), 1);
-        for kind in [
-            WaveKind::Normal,
-            WaveKind::Breather,
-            WaveKind::Boss,
-            WaveKind::Rematch,
-        ] {
-            assert_eq!(traits(kind), 0, "{kind:?}");
-        }
     }
 
     fn worn(tint: Color) -> Appearance {
