@@ -22,4 +22,4 @@
 - [x] Demo `terrains`: os três Terrenos no Tabuleiro, vazios e ocupados, e os da próxima expansão apagados fora da borda
 - [x] A demo `board-marks` da etapa 1 passa a incluir Terreno e Plantas no caso mais cheio
 - [x] Capturas conferidas contra a versão A do protótipo em `.scratch/v10/prototipos/tabuleiro.html`
-- [ ] GDD (Informação no Tabuleiro) e a lista de demos do CLAUDE.md atualizados _(documentos: feitos de uma vez no fim da etapa)_
+- [x] GDD (Informação no Tabuleiro) e a lista de demos do CLAUDE.md atualizados
