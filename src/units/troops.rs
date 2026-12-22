@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::board::barracks_doctrines::Gasping;
 use crate::board::influence::{UpgradeBoost, boosted};
 use crate::board::levels::{TroopRank, rank_healing};
+use crate::cards::decrees::{Decrees, eagle_eye_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::Regions;
 use crate::game::GameSet;
@@ -313,6 +314,7 @@ fn release_arrows(
     mut commands: Commands,
     time: Res<Time>,
     balance: Res<Balance>,
+    decrees: Res<Decrees>,
     mut arrows: Query<(Entity, &mut Nocked, &mut Projectile, &mut Transform)>,
     shooters: Query<Marksman, Without<Projectile>>,
     marks: Query<Mark, Without<Projectile>>,
@@ -346,8 +348,13 @@ fn release_arrows(
         {
             arrow.target = next;
         }
-        if let Ok((_, mark, ..)) = marks.get(arrow.target) {
-            arrow.heading = (mark.translation.truncate() - from).normalize_or(arrow.heading);
+        if let Ok((_, mark, _, footprint)) = marks.get(arrow.target) {
+            let mark = mark.translation.truncate();
+            arrow.heading = (mark - from).normalize_or(arrow.heading);
+            if (*team, *kind) == (Team::Player, UnitKind::Archer) {
+                let distance = from.distance(strike_point(from, mark, footprint));
+                arrow.damage *= eagle_eye_factor(distance, range, &decrees, &balance.decrees);
+            }
         }
         transform.translation = from.extend(transform.translation.z);
         commands.entity(entity).remove::<Nocked>();

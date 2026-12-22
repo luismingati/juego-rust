@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::core::text::percent;
+use crate::meta::crests::crest_name;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::RunPhase;
@@ -150,6 +151,14 @@ pub fn blow_limit(trial: Option<Trial>, gold: u32, balance: &TrialBalance) -> Op
     (trial == Some(Trial::GoldWeight)).then(|| gold.max(balance.gold_weight_minimum))
 }
 
+pub fn mark_label(mark: Option<u32>) -> String {
+    match mark {
+        None => "Sem marca".to_string(),
+        Some(0) => "Vencida sem Brasão".to_string(),
+        Some(crest) => format!("Vencida no {}", crest_name(crest)),
+    }
+}
+
 pub fn trials_are_open(profile: &Profile) -> bool {
     profile.victories > 0
 }
@@ -178,6 +187,7 @@ fn choose_trial(
 mod tests {
     use super::*;
     use crate::core::sim::Sim;
+    use crate::meta::council::{ChooseCouncilTab, CouncilTab};
     use crate::meta::lineage::Lineage;
     use crate::rounds::reign::VictoryWon;
     use crate::rounds::restart::RestartRun;
@@ -211,6 +221,27 @@ mod tests {
             .resource_mut::<NextState<RunPhase>>()
             .set(phase);
         sim.step();
+    }
+
+    #[test]
+    fn winning_a_trial_shows_its_mark_back_in_the_council() {
+        let mut sim = council_with(winner());
+        choose(&mut sim, Some(Trial::ScorchedEarth));
+        sim.world_mut()
+            .write_message(ChooseCouncilTab(CouncilTab::Chronicles));
+        sim.step();
+        assert_eq!(chosen(&sim), Some(Trial::ScorchedEarth));
+        sim.begin_run();
+        sim.world_mut().write_message(VictoryWon);
+        sim.step();
+        sim.world_mut().write_message(RestartRun);
+        sim.step();
+        sim.step();
+        let marks = sim.resource::<Profile>().trial_marks;
+        assert_eq!(marks.of(Trial::ScorchedEarth), Some(0));
+        assert_eq!(marks.iter().count(), 1);
+        assert_eq!(chosen(&sim), None);
+        assert_eq!(sim.resource::<CouncilTab>(), CouncilTab::Realm);
     }
 
     #[test]

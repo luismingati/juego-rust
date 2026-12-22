@@ -1,13 +1,15 @@
 use bevy::prelude::*;
 
 use crate::board::refinements::{
-    ChooseRefinement, Refinement, RefinementBalance, RefinementSlot, pending_refinement,
-    refinement_text,
+    ChooseRefinement, Refinement, RefinementBalance, RefinementSlot, closed_refinement,
+    pending_refinement, refinement_text,
 };
 use crate::board::specialization_view::SpecializationOfferSet;
 use crate::board::view::construction_image_path;
 use crate::board::{Board, Construction, ConstructionKind, Lot};
 use crate::core::balance::Balance;
+use crate::meta::house_rules::HouseRule;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PendingDecision;
 use crate::ui::choice_view::{
@@ -54,6 +56,7 @@ pub fn refinement_offer(
     phase: RunPhase,
     board: &Board,
     balance: &RefinementBalance,
+    rule: HouseRule,
 ) -> Option<ChoiceOffer> {
     let (_, construction, options) = refinement_choices(phase, board)?;
     Some(ChoiceOffer {
@@ -65,6 +68,7 @@ pub fn refinement_offer(
             .iter()
             .map(|refinement| ChoiceOption {
                 hint: None,
+                closed: closed_refinement(*refinement, rule),
                 name: refinement.name().into(),
                 text: refinement_text(*refinement, construction.kind, balance),
                 art: CardArt::image(construction_image_path(construction.kind)),
@@ -88,6 +92,7 @@ fn offer_refinement(
     phase: Res<State<RunPhase>>,
     board: Res<Board>,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     mut pending: ResMut<PendingChoice>,
 ) {
     if !board.is_changed() && !phase.is_changed() {
@@ -96,7 +101,12 @@ fn offer_refinement(
     offer_choice(
         &mut pending,
         PendingDecision::Refinement,
-        refinement_offer(*phase.get(), &board, &balance.board.refinements),
+        refinement_offer(
+            *phase.get(),
+            &board,
+            &balance.board.refinements,
+            loadout.rule(),
+        ),
     );
 }
 
@@ -122,6 +132,7 @@ fn run_refine_demo(
     mut frame: Local<u32>,
     phase: Res<State<RunPhase>>,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     mut board: ResMut<Board>,
     mut reveal: ResMut<ChoiceReveal>,
 ) {
@@ -134,7 +145,12 @@ fn run_refine_demo(
         ..Construction::at_level(ConstructionKind::Archery, 2)
     };
     board.place(Lot::new(0, 2), archery);
-    if let Some(offer) = refinement_offer(*phase.get(), &board, &balance.board.refinements) {
+    if let Some(offer) = refinement_offer(
+        *phase.get(),
+        &board,
+        &balance.board.refinements,
+        loadout.rule(),
+    ) {
         *reveal = ChoiceReveal::settled(&offer);
     }
 }
@@ -164,7 +180,8 @@ mod tests {
             ),
         );
         let balance = RefinementBalance::default();
-        let offer = refinement_offer(RunPhase::Planning, &board, &balance).expect("offer");
+        let offer = refinement_offer(RunPhase::Planning, &board, &balance, HouseRule::default())
+            .expect("offer");
         assert_eq!(offer.ribbon, "Aprimoramento");
         assert_eq!(offer.badge, "Nível 2");
         assert_eq!(
@@ -183,7 +200,10 @@ mod tests {
                 ("Fio afiado", "+20% de dano")
             ]
         );
-        assert_eq!(refinement_offer(RunPhase::Battle, &board, &balance), None);
+        assert_eq!(
+            refinement_offer(RunPhase::Battle, &board, &balance, HouseRule::default()),
+            None
+        );
         assert_eq!(
             picked_refinement(RunPhase::Planning, &board, 0),
             Some(ChooseRefinement {
@@ -209,6 +229,8 @@ mod tests {
         assert_eq!(specialization_offer(RunPhase::Planning, &board), None);
         assert_eq!(picked_specialization(RunPhase::Planning, &board, 0), None);
         let balance = RefinementBalance::default();
-        assert!(refinement_offer(RunPhase::Planning, &board, &balance).is_some());
+        assert!(
+            refinement_offer(RunPhase::Planning, &board, &balance, HouseRule::default()).is_some()
+        );
     }
 }

@@ -54,6 +54,7 @@ pub mod raising;
 pub mod refinement_view;
 pub mod refinements;
 pub mod ruins;
+pub mod scorched;
 pub mod seal_marks;
 pub mod seniority;
 pub mod sheet;
@@ -104,7 +105,7 @@ impl Plugin for BoardPlugin {
                 granary::GranaryPlugin,
             ),
         ));
-        app.add_plugins(demolition::DemolitionPlugin);
+        app.add_plugins((demolition::DemolitionPlugin, scorched::ScorchedPlugin));
     }
 }
 

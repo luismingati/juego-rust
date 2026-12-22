@@ -36,6 +36,7 @@ pub fn trait_offer(
         options: options
             .iter()
             .map(|wave_trait| ChoiceOption {
+                closed: None,
                 hint: None,
                 name: trait_label(*wave_trait),
                 text: wave_trait.rule(balance),

@@ -3,17 +3,19 @@ use std::collections::{HashMap, VecDeque};
 use bevy::prelude::*;
 
 use crate::board::Lot;
-use crate::board::influence::UpgradeBoost;
-use crate::board::specializations::Pierced;
+use crate::board::influence::{UpgradeBoost, fortify_new_troops};
+use crate::board::specializations::{Pierced, equip_squad_members};
 use crate::board::squads::{SquadMember, field_squads};
+use crate::buildings::{Building, BuildingKind};
 use crate::cards::decrees::{
-    Decree, DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor, martyr_heal,
-    vanguard_health,
+    Decree, DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor,
+    living_wall_health, martyr_heal, vanguard_health,
 };
 use crate::cards::growth::{chronicle_factor, ruin_factor};
 use crate::core::balance::Balance;
 use crate::economy::hoard::{Hoard, mercenary_factor};
 use crate::game::GameSet;
+use crate::meta::relics;
 use crate::rounds::RunPhase;
 use crate::units::burning::{Burning, kindle};
 use crate::units::chains::{ChainId, KillChains};
@@ -42,6 +44,14 @@ impl Plugin for DecreeEffectsPlugin {
                 (reset_battle_effects, crown_vanguards.after(field_squads)),
             )
             .add_systems(OnExit(RunPhase::Battle), reset_battle_effects)
+            .add_systems(
+                FixedUpdate,
+                raise_living_walls
+                    .after(equip_squad_members)
+                    .after(fortify_new_troops)
+                    .after(relics::fortify_new_troops)
+                    .before(GameSet::Ai),
+            )
             .add_systems(FixedUpdate, empower_troops.in_set(GameSet::Ai))
             .add_systems(
                 FixedUpdate,
@@ -319,6 +329,27 @@ fn crown_vanguards(
         };
         *health = Health::full(vanguard_health(health.max, &decrees, &balance.decrees));
         commands.entity(leader).insert(Vanguard);
+    }
+}
+
+fn raise_living_walls(
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+    castles: Query<(&Building, &Health), Without<SquadMember>>,
+    mut troops: Query<(&UnitKind, &mut Health), Added<SquadMember>>,
+) {
+    let castle = castles
+        .iter()
+        .find(|(building, _)| building.kind == BuildingKind::Castle)
+        .map_or(0.0, |(_, health)| health.max);
+    let extra = living_wall_health(castle, &decrees, &balance.decrees);
+    if extra <= 0.0 {
+        return;
+    }
+    for (kind, mut health) in &mut troops {
+        if matches!(kind, UnitKind::Warrior | UnitKind::Lancer) {
+            *health = health.raised(extra);
+        }
     }
 }
 

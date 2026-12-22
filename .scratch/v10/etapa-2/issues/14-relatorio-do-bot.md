@@ -17,4 +17,4 @@
 - [x] O bot continua sem procurar Plantas nem Terrenos
 - [x] A mesma seed com a mesma política dá o mesmo relatório, com uma ou várias threads
 - [x] Testes do registro e da conta do relatório
-- [ ] A descrição do bot no CLAUDE.md e no GDD cita as linhas novas _(documentos: feitos de uma vez no fim da etapa)_
+- [x] A descrição do bot no CLAUDE.md e no GDD cita as linhas novas _(no CLAUDE.md, a frase está em `.scratch/v10/demos/relatorio-do-bot-etapa-2.md`, para o coordenador juntar)_

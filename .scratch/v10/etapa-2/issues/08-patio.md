@@ -21,4 +21,4 @@
 - [x] Quem conta Melhorias distintas (abates da Arena, Lotes de origem na Ficha, alcance que o bot calcula) não vê a mesma Melhoria duas vezes
 - [x] A Ficha da construção mostra a Melhoria com "×2" e "Pátio"; a Ficha da Melhoria diz quantas vezes ela conta
 - [x] Cenários no `Sim`: o Pátio dobra a Forja do meio; um Estandarte no Pátio vale o dobro também na ponta da Linha, fora do desenho; dois Arsenais em um dão ×2,25; a Arena no Pátio dobra o bônus sem dobrar os abates; desfazer o desenho volta ao normal; com nível 1 a Melhoria conta três vezes
-- [ ] GDD: o Pátio passa para a forma definitiva _(documentos: feitos de uma vez no fim da etapa)_
+- [x] GDD: o Pátio passa para a forma definitiva
