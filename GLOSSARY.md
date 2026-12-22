@@ -50,6 +50,14 @@ _Evitar_: grid, mapa, território
 Uma casa do Tabuleiro; recebe no máximo uma construção.
 _Evitar_: slot, célula, terreno
 
+**Terreno**:
+O que um Lote ganho na expansão tem de especial: Bosque, Veio de ouro ou Pasto.
+_Evitar_: bioma, solo, Lote (que é a casa do Tabuleiro)
+
+**Planta**:
+Um desenho formado pelas construções no Tabuleiro que dá um bônus: Fileira, Praça, Guarnição ou Pátio.
+_Evitar_: padrão, combo, formação (que é a da Batalha)
+
 **Construção**:
 Estrutura posicionada num Lote; as de tropa geram um Esquadrão a cada Batalha, as outras têm efeitos próprios.
 _Evitar_: prédio, edifício, estrutura
@@ -309,14 +317,6 @@ _Evitar_: lei, decreto, maldição, Traço
 **Arca**:
 O prêmio de uma elite ou de um Chefe do Reinado que dá um nível a construções sorteadas.
 _Evitar_: baú (Baú de ouro é uma Dádiva), tesouro, loot
-
-**Planta**:
-Um desenho formado pelas construções no Tabuleiro que dá um bônus: Fileira, Praça, Guarnição ou Pátio.
-_Evitar_: padrão, combo, formação (que é a da Batalha)
-
-**Terreno**:
-O que um Lote ganho na expansão tem de especial: Bosque, Veio de ouro ou Pasto.
-_Evitar_: bioma, solo, Lote (que é a casa do Tabuleiro)
 
 **Demolição**:
 A retirada de uma construção ou Melhoria do Tabuleiro pelo jogador, que libera o Lote e devolve parte do ouro gasto nele.
