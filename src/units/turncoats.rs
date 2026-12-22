@@ -137,7 +137,7 @@ fn turn_the_fallen(
     }
 }
 
-const BADGE_HEIGHT: f32 = 108.0;
+const BADGE_HEIGHT: f32 = 30.0;
 const BADGE_Z: f32 = 0.07;
 const BADGE_SIZE: f32 = 17.0;
 const BADGE_CORE: f32 = 10.0;

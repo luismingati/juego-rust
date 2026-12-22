@@ -18,7 +18,7 @@
 - [x] Um Chefe já anunciado continua o mesmo, e o aviso mostra o dia novo
 - [x] Juros, ouro do prêmio e recorde seguem o dia de verdade
 - [x] Uma vez por run, também no Reinado. Em dia de elite, de Chefe ou de revanche, e depois de usado, não é sorteado, e na Mão ou na Reserva fica apagado com o motivo
-- [x] Ao selecionar a carta ou passar o mouse nela, a tela lista os próximos dias empurrados, como "Elite: dia 10 → 11" e "Chefe: dia 15 → 16". A lista vem de uma função pura e só mostra o que ainda não aconteceu
+- [x] Ao selecionar a carta ou passar o mouse nela, a tela lista os próximos dias empurrados, como "Elite: do dia 10 para o 11" e "Chefe: do dia 15 para o 16". A lista vem de uma função pura e só mostra o que ainda não aconteceu
 - [x] A run nova começa sem atraso e com a carta liberada
 - [x] Cenários no `Sim`: jogar no dia 9 e conferir a força do dia 10, a elite no 11 e o Chefe no 16; vencer no dia 16; recusar no dia de elite e na segunda vez; o prêmio da elite no dia certo; jogar no Reinado
 - [ ] Uma captura mostra a carta selecionada com a lista de dias

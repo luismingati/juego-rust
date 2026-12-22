@@ -504,7 +504,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - **Segundo amanhecer**: o dia seguinte repete a posição de hoje no calendário, com o mesmo orçamento e a mesma vida dos inimigos. Elites, respiros, Audiências ainda não abertas, a Vidente e o Chefe vão um dia para a frente, e a Vitória passa a ser no dia 16. A Facção e os Traços continuam sendo escolhidos no Espólio; o teto de Juros, os prêmios e o recorde seguem o dia de verdade.
   - O atraso vale até o fim da run: no Reinado, os Chefes vêm nos dias 21, 26 e 31, as Audiências no 19 e no 24, e a força das Ondas fica sempre um dia atrás. A quantidade de Traços das opções também segue o calendário atrasado.
   - Vale uma vez por run, também no Reinado. Não pode ser jogado em dia de elite, de Chefe ou de revanche: nesses dias, e depois de usado, não é sorteado e fica apagado na Reserva. O Gêmeo atrasa dois dias.
-  - Com a carta selecionada ou sob o mouse, a tela lista os próximos dias empurrados, como "Elite: dia 10 → 11" e "Chefe: dia 15 → 16".
+  - Com a carta selecionada ou sob o mouse, a tela lista os próximos dias empurrados, como "Elite: do dia 10 para o 11" e "Chefe: do dia 15 para o 16".
 - **Vendaval**: 1 uso por Batalha. Leva também Corredores, Sitiantes, Reforços e quem já está no castelo. O Gêmeo tem 2 usos. Os convertidos também ficam onde estão. Não causa dano e não conta como o empurrão da Estocada. A Exaustão continua correndo.
 
 ## 7. Ondas

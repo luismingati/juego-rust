@@ -311,7 +311,7 @@ fn show_spoils(
             screen
                 .spawn(Node {
                     column_gap: Val::Px(CARD_GAP),
-                    margin: UiRect::top(Val::Px(30.0)),
+                    margin: UiRect::top(Val::Px(24.0)),
                     ..default()
                 })
                 .with_children(|cards| {
@@ -350,7 +350,7 @@ fn spawn_faction_card(
             min_height: Val::Px(height),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: Val::Px(6.0),
+            row_gap: Val::Px(4.0),
             padding: UiRect::new(Val::Px(26.0), Val::Px(26.0), Val::Px(0.0), Val::Px(22.0)),
             ..default()
         },

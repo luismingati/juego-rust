@@ -111,7 +111,10 @@ pub fn decree_art(decree: Decree) -> CardArt {
         Decree::SameBlade => {
             CardArt::image("tiny_swords/UI Elements/UI Elements/Icons/Icon_05.png")
         }
-        Decree::Clearing => CardArt::image("tiny_swords/Terrain/Decorations/Bushes/Bushe1.png"),
+        Decree::Clearing => CardArt::frame(
+            "tiny_swords/Terrain/Decorations/Bushes/Bushe1.png",
+            [0.0, 0.0, 128.0, 128.0],
+        ),
         Decree::Pension => {
             CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 5.png")
         }
