@@ -1,6 +1,7 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::board::demolition::Demolitions;
 use crate::board::influence::{
     Multipliers, UpgradeBalance, UpgradeBoost, UpgradeKind, placed_upgrades_affecting, source_name,
     times_counted,
@@ -9,6 +10,7 @@ use crate::board::refinements::amplified_construction_boost;
 use crate::board::{Board, ConstructionKind, Lot, PlacedUpgrade};
 use crate::buildings::works::{Work, WorkBalance, Works};
 use crate::cards::decrees::{Decrees, great_work_factor};
+use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::run_effects::{RunEffect, RunEffects};
@@ -18,6 +20,7 @@ pub struct RunSources<'a> {
     pub decrees: &'a Decrees,
     pub works: &'a Works,
     pub effects: &'a RunEffects,
+    pub demolitions: u32,
 }
 
 #[cfg(test)]
@@ -33,6 +36,7 @@ impl<'a> From<&'a Decrees> for RunSources<'a> {
             decrees,
             works: &NO_WORKS,
             effects: &NO_EFFECTS,
+            demolitions: 0,
         }
     }
 }
@@ -42,6 +46,7 @@ pub struct RunState<'w> {
     decrees: Res<'w, Decrees>,
     works: Res<'w, Works>,
     effects: Res<'w, RunEffects>,
+    demolitions: Res<'w, Demolitions>,
 }
 
 impl RunState<'_> {
@@ -50,11 +55,15 @@ impl RunState<'_> {
             decrees: &self.decrees,
             works: &self.works,
             effects: &self.effects,
+            demolitions: self.demolitions.counted,
         }
     }
 
     pub fn changed(&self) -> bool {
-        self.decrees.is_changed() || self.works.is_changed() || self.effects.is_changed()
+        self.decrees.is_changed()
+            || self.works.is_changed()
+            || self.effects.is_changed()
+            || self.demolitions.is_changed()
     }
 }
 
@@ -64,6 +73,7 @@ pub struct MultiplierSource {
     pub lot: Option<Lot>,
     pub count: u32,
     pub gives: Multipliers,
+    pub demolitions: Option<u32>,
 }
 
 impl MultiplierSource {
@@ -76,13 +86,23 @@ impl MultiplierSource {
     }
 }
 
-fn upgrade_multipliers(placed: PlacedUpgrade, balance: &UpgradeBalance) -> Multipliers {
-    match placed.kind {
-        UpgradeKind::Arsenal => Multipliers {
-            damage: balance.arsenal_damage,
-            ..Multipliers::default()
-        },
-        _ => Multipliers::default(),
+pub fn ruin_forge_damage(demolitions: u32, balance: &UpgradeBalance) -> f32 {
+    1.0 + demolitions as f32 * balance.ruin_forge_step
+}
+
+fn upgrade_multipliers(
+    placed: PlacedUpgrade,
+    demolitions: u32,
+    balance: &UpgradeBalance,
+) -> Multipliers {
+    let damage = match (placed.kind, placed.legendary) {
+        (UpgradeKind::Arsenal, _) => balance.arsenal_damage,
+        (_, Some(Fusion::RuinForge)) => ruin_forge_damage(demolitions, balance),
+        _ => return Multipliers::default(),
+    };
+    Multipliers {
+        damage,
+        ..Multipliers::default()
     }
 }
 
@@ -113,6 +133,7 @@ fn temper_source(run: RunSources, kind: ConstructionKind, balance: &Balance) -> 
         lot: None,
         count: run.effects.count(RunEffect::HotTemper),
         gives,
+        demolitions: None,
     }
 }
 
@@ -133,6 +154,7 @@ pub fn multiplier_sources(
         lot: None,
         count: run.works.count(work),
         gives: work_multipliers(work, construction.kind, &balance.works),
+        demolitions: None,
     });
     placed_upgrades_affecting(board, lot)
         .into_iter()
@@ -140,7 +162,8 @@ pub fn multiplier_sources(
             name: source_name(board, origin, placed.kind),
             lot: Some(origin),
             count: times_counted(board, origin, &balance.board.plans),
-            gives: upgrade_multipliers(placed, &balance.board.upgrades),
+            gives: upgrade_multipliers(placed, run.demolitions, &balance.board.upgrades),
+            demolitions: (placed.legendary == Some(Fusion::RuinForge)).then_some(run.demolitions),
         })
         .chain(works)
         .chain([temper_source(run, construction.kind, balance)])
@@ -166,6 +189,7 @@ mod tests {
     use crate::board::Construction;
     use crate::board::influence::boosted_health;
     use crate::cards::decrees::Decree;
+    use crate::cards::seals::Seal;
 
     fn armed(kind: ConstructionKind) -> Board {
         let mut board = Board::new(UVec2::new(3, 3));
@@ -194,6 +218,7 @@ mod tests {
                 damage: 1.5,
                 health: 1.0,
             },
+            demolitions: None,
         };
         for kind in [ConstructionKind::Barracks, ConstructionKind::Tower] {
             assert_eq!(sources(kind), vec![arsenal], "{kind:?}");
@@ -201,6 +226,78 @@ mod tests {
         for kind in [ConstructionKind::Market, ConstructionKind::House] {
             assert!(sources(kind).is_empty(), "{kind:?}");
         }
+    }
+
+    fn ruined_forge(kind: ConstructionKind) -> Board {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place(Lot::new(1, 1), Construction::new(kind));
+        board.place_upgrade(Lot::new(1, 0), UpgradeKind::Forge);
+        board.transform(Lot::new(1, 0), Fusion::RuinForge);
+        board
+    }
+
+    fn ruined_boost(board: &Board, demolitions: u32, decrees: &Decrees) -> UpgradeBoost {
+        let run = RunSources {
+            demolitions,
+            ..decrees.into()
+        };
+        fielded_boost(board, Lot::new(1, 1), run, &Balance::default())
+    }
+
+    #[test]
+    fn the_ruin_forge_adds_ten_points_per_demolition_and_keeps_the_forge() {
+        let none = Decrees::default();
+        for kind in [ConstructionKind::Barracks, ConstructionKind::Tower] {
+            let board = ruined_forge(kind);
+            let multiplier =
+                |demolitions| ruined_boost(&board, demolitions, &none).multipliers.damage;
+            for (demolitions, expected) in [(0, 1.0), (1, 1.1), (10, 2.0), (100, 11.0)] {
+                assert!(
+                    (multiplier(demolitions) - expected).abs() < 1e-4,
+                    "{kind:?}"
+                );
+            }
+            assert_eq!(ruined_boost(&board, 10, &none).damage, 0.25);
+        }
+        let apart = {
+            let mut board = Board::new(UVec2::new(3, 3));
+            board.place(
+                Lot::new(1, 1),
+                Construction::new(ConstructionKind::Barracks),
+            );
+            board.place_upgrade(Lot::new(0, 0), UpgradeKind::Forge);
+            board.transform(Lot::new(0, 0), Fusion::RuinForge);
+            board
+        };
+        assert_eq!(ruined_boost(&apart, 10, &none), UpgradeBoost::default());
+    }
+
+    #[test]
+    fn a_mirror_and_a_twin_repeat_the_ruin_forge_and_the_great_work_leaves_it_alone() {
+        let mut board = ruined_forge(ConstructionKind::Barracks);
+        let plain = ruined_boost(&board, 10, &Decrees::default());
+        let worked = ruined_boost(&board, 10, &Decrees::with(&[Decree::GreatWork]));
+        assert!(worked.damage > plain.damage);
+        assert_eq!(worked.multipliers, plain.multipliers);
+        board.grant_seal(Lot::new(1, 0), Some(Seal::Twin));
+        let twin = ruined_boost(&board, 10, &Decrees::default());
+        assert_eq!((twin.damage, twin.multipliers.damage), (0.5, 4.0));
+
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place(
+            Lot::new(2, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.place_upgrade(Lot::new(0, 1), UpgradeKind::Forge);
+        board.transform(Lot::new(0, 1), Fusion::RuinForge);
+        board.place_upgrade(Lot::new(1, 1), UpgradeKind::Mirror);
+        let none = Decrees::default();
+        let run = RunSources {
+            demolitions: 10,
+            ..(&none).into()
+        };
+        let mirrored = fielded_boost(&board, Lot::new(2, 1), run, &Balance::default());
+        assert_eq!((mirrored.damage, mirrored.multipliers.damage), (0.25, 2.0));
     }
 
     #[test]

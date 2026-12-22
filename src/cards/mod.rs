@@ -27,6 +27,8 @@ pub mod faction;
 pub mod fusions;
 pub mod growth;
 pub mod hand;
+#[cfg(test)]
+mod legendary_drill;
 pub mod powers;
 pub mod pyre;
 pub mod reserve;
@@ -123,6 +125,7 @@ pub enum CardId {
     WarDrums,
     Inferno,
     StormEye,
+    RuinForge,
     BrothersInArms,
 }
 

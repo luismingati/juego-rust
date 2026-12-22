@@ -1,7 +1,9 @@
 use crate::board::Board;
-use crate::buildings::works::Works;
+use crate::buildings::seal_house::{SealReserved, seal_targets};
+use crate::buildings::works::{WorkDay, Works};
 use crate::cards::decrees::Decrees;
-use crate::cards::seals::Card;
+use crate::cards::reserve::Reserve;
+use crate::cards::seals::{Card, SealRoom};
 use crate::cards::{CardCollection, Kingdom};
 use crate::rounds::waves::WavePreview;
 use crate::units::combat::Health;
@@ -30,6 +32,18 @@ impl PlanningView {
             collection: &self.powers,
             decrees: &self.decrees,
             castle_wounded: self.castle.is_wounded(),
+        }
+    }
+
+    pub fn seal_targets(&self) -> Vec<SealReserved> {
+        seal_targets(&Reserve::holding(&self.reserve), SealRoom::of(&self.board))
+    }
+
+    pub fn work_day(&self) -> WorkDay {
+        WorkDay {
+            round: self.round,
+            reigning: self.reigning,
+            sealable: !self.seal_targets().is_empty(),
         }
     }
 

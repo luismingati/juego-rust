@@ -265,6 +265,7 @@ pub struct UpgradeBalance {
     pub revives_per_step: usize,
     pub sanctuary_damage: f32,
     pub arsenal_damage: f32,
+    pub ruin_forge_step: f32,
     pub arena_kills_per_step: u32,
     pub arena_damage_per_step: f32,
 }
@@ -285,6 +286,7 @@ impl Default for UpgradeBalance {
             revives_per_step: 8,
             sanctuary_damage: 0.25,
             arsenal_damage: 1.5,
+            ruin_forge_step: 0.1,
             arena_kills_per_step: 10,
             arena_damage_per_step: 0.01,
         }

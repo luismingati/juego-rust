@@ -170,6 +170,11 @@ fusion_catalog! {
         transforms: Ingredient::Doctrine(Doctrine::HeatedAim),
         with: [Ingredient::Decree(Decree::Bloodthirst)],
     }
+    RuinForge {
+        key: "ruin_forge",
+        transforms: Ingredient::Upgrade(UpgradeKind::Forge),
+        with: [Ingredient::Decree(Decree::RuinSpoils)],
+    }
     BrothersInArms {
         key: "brothers_in_arms",
         transforms: Ingredient::Plan(PlanKind::Row),
@@ -1373,7 +1378,7 @@ mod tests {
                 .collect()
         }
 
-        const NEW_FUSIONS: [Fusion; 8] = [
+        const NEW_FUSIONS: [Fusion; 9] = [
             Fusion::HorizonSpears,
             Fusion::Bastille,
             Fusion::Citadel,
@@ -1381,6 +1386,7 @@ mod tests {
             Fusion::WarDrums,
             Fusion::Inferno,
             Fusion::StormEye,
+            Fusion::RuinForge,
             Fusion::BrothersInArms,
         ];
 

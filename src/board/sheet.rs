@@ -6,7 +6,9 @@ use crate::board::influence::{
     effective_upgrade, kill_count, source_name, times_counted, upgrade_boost, upgrade_sources,
 };
 use crate::board::levels::{Specialization, brotherhood_of, fighting_level};
-use crate::board::multipliers::{RunSources, fielded_boost, multiplier_sources};
+use crate::board::multipliers::{
+    MultiplierSource, RunSources, fielded_boost, multiplier_sources, ruin_forge_damage,
+};
 use crate::board::plans::{PlanBalance, PlanKind, plans_of};
 use crate::board::refinements::{Refinement, RefinementBalance, house_area, houses_affecting};
 use crate::board::ruins::foundation_note;
@@ -150,6 +152,7 @@ pub fn battle_lot_sheet<'a>(
         .map(|sheet| UpgradeSheet {
             notes: seal_note(board, lot, "vale por duas", balance)
                 .into_iter()
+                .chain(ruin_forge_note(board, lot, run, balance))
                 .chain(foundation_note(board, lot, run.decrees))
                 .collect(),
             ..sheet
@@ -336,7 +339,7 @@ pub struct EffectSource {
     pub name: &'static str,
     pub count: u32,
     pub lots: Vec<Lot>,
-    pub note: Option<&'static str>,
+    pub note: Option<String>,
 }
 
 impl EffectSource {
@@ -345,7 +348,7 @@ impl EffectSource {
             1 => self.name.to_string(),
             count => format!("{} ×{count}", self.name),
         };
-        match self.note {
+        match &self.note {
             Some(note) => format!("{counted} ({note})"),
             None => counted,
         }
@@ -385,7 +388,7 @@ impl ReceivedEffect {
         let source = &mut self.sources[index];
         source.count += added.count;
         source.lots.extend(added.lots);
-        source.note = source.note.or(added.note);
+        source.note = source.note.take().or(added.note);
     }
 }
 
@@ -617,7 +620,7 @@ fn add_upgrades(
                 name,
                 count,
                 lots: vec![origin],
-                note: courtyard_note(count),
+                note: courtyard_note(count).map(str::to_string),
             },
         );
         match effective_upgrade(board, origin).and_then(|placed| placed.legendary) {
@@ -632,6 +635,35 @@ fn courtyard_note(count: u32) -> Option<&'static str> {
     (count > 1).then_some(PlanKind::Courtyard.name())
 }
 
+pub fn demolitions_label(demolitions: u32) -> String {
+    match demolitions {
+        1 => "1 Demolição".to_string(),
+        demolitions => format!("{demolitions} Demolições"),
+    }
+}
+
+fn multiplier_note(source: MultiplierSource) -> Option<String> {
+    let courtyard = source.lot.and_then(|_| courtyard_note(source.count));
+    let parts: Vec<String> = source
+        .demolitions
+        .map(demolitions_label)
+        .into_iter()
+        .chain(courtyard.map(str::to_string))
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(", "))
+}
+
+fn ruin_forge_note(board: &Board, lot: Lot, run: RunSources, balance: &Balance) -> Option<String> {
+    let placed = effective_upgrade(board, lot)?;
+    (placed.legendary == Some(Fusion::RuinForge)).then(|| {
+        format!(
+            "Multiplicador de dano hoje: {} ({})",
+            times(ruin_forge_damage(run.demolitions, &balance.board.upgrades)),
+            demolitions_label(run.demolitions)
+        )
+    })
+}
+
 fn add_multipliers(
     list: &mut EffectList,
     board: &Board,
@@ -644,7 +676,7 @@ fn add_multipliers(
             name: source.name,
             count: source.count,
             lots: source.lot.into_iter().collect(),
-            note: source.lot.and_then(|_| courtyard_note(source.count)),
+            note: multiplier_note(source),
         };
         if source.gives.damage != Multipliers::default().damage {
             list.add_counted(SheetAttribute::DamageMultiplier, shown.clone());
@@ -1412,6 +1444,44 @@ mod tests {
             SheetAttribute::HealthMultiplier.layer(),
             SheetAttribute::DamageMultiplier.layer()
         );
+    }
+
+    #[test]
+    fn the_ruin_forge_tells_its_multiplier_and_the_demolitions_behind_it() {
+        let mut board = Board::new(UVec2::new(3, 3));
+        board.place(
+            Lot::new(1, 1),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        board.place_upgrade(Lot::new(0, 1), UpgradeKind::Forge);
+        board.transform(Lot::new(0, 1), Fusion::RuinForge);
+        let decrees = Decrees::default();
+        let balance = Balance::default();
+        let lines = |lot, demolitions| {
+            let run = RunSources {
+                demolitions,
+                ..(&decrees).into()
+            };
+            lot_sheet(&board, run, lot, &balance, &RunLoadout::default(), 0)
+                .expect("ficha")
+                .lines()
+                .join("\n")
+        };
+        let barracks = lines(Lot::new(1, 1), 7);
+        assert!(
+            barracks.contains("Dano +25% Forja das ruínas"),
+            "{barracks}"
+        );
+        assert!(
+            barracks.contains("Multiplicador de dano ×1,7 Forja das ruínas (7 Demolições)"),
+            "{barracks}"
+        );
+        let forge = lines(Lot::new(0, 1), 1);
+        assert!(
+            forge.contains("Multiplicador de dano hoje: ×1,1 (1 Demolição)"),
+            "{forge}"
+        );
+        assert!(!lines(Lot::new(1, 1), 0).contains("Multiplicador"));
     }
 
     #[test]

@@ -525,6 +525,12 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "O Aquecimento da Torre não se perde ao trocar de alvo",
     ),
     legendary(
+        CardId::RuinForge,
+        Fusion::RuinForge,
+        "Forja das ruínas",
+        "Cada Demolição da run soma +10% a um multiplicador de dano na Cruz da Forja",
+    ),
+    legendary(
         CardId::BrothersInArms,
         Fusion::BrothersInArms,
         "Irmandade de armas",
