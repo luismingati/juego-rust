@@ -528,6 +528,28 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Fusão**: a construção ou Melhoria transformada em Lendária mantém o Selo, menos a Efêmera, que perde o Selo e fica permanente.
 - **Cópias**: o Espelho copia o efeito em dobro da Gêmea, mas não o ouro da Dourada, a cobrança nem o prazo. Um Espelho Gêmeo dobra o que copia. A Cópia régia dá uma cópia sem Selo.
 
+### Calendário da run
+
+| Dia | Onda | No começo do dia |
+|---|---|---|
+| 1 | Fixa | Presságio |
+| 2, 4, 7, 9 | Normal | Nada novo |
+| 3 | Normal | Audiência; anúncio do Embargo do dia 5 |
+| 5 | Elite | Embargo |
+| 6 | Respiro | Decreto e Arca |
+| 8 | Normal | Audiência; anúncio do Embargo do dia 10 |
+| 10 | Elite | Embargo; a marca da Vidente age |
+| 11 | Respiro | Decreto e Arca |
+| 12 | Normal | Anúncio do Chefe |
+| 13 | Normal | Audiência |
+| 14 | Respiro | Nada novo |
+| 15 | Chefe | Vitória, se ele cair |
+
+- **Reinado**, sem revanche, em ciclos de 5 dias: dia 16, respiro com Traço permanente e Decreto (a partir do 21, também a Arca); dia 17, anúncio do Chefe e do Embargo dele; dia 18, Audiência; dia 20, Chefe.
+- **Ordem no mesmo dia**: primeiro o automático (prêmios do Espólio, marca da Vidente e anúncios). Depois as escolhas, uma de cada vez: Presságio, Audiência com o que o Pacto pedir, Traço permanente, Decreto, Arca, Aprimoramento, Especialização, Doutrina.
+- **O que trava**: até a Arca, nada mais pode ser feito no Planejamento antes da resposta. Aprimoramento, Especialização e Doutrina só travam o "Batalhar".
+- **Duração**: a run até a Vitória fica em 15–25 min. Cada etapa da v10 pede uma run cronometrada por uma pessoa. Se passar de 25 min, a primeira a sair é a Audiência do dia 13.
+
 ### Presságios
 
 - No dia 1, antes da primeira Mão, o jogador escolhe 1 entre 3 Presságios sorteados dos liberados, ou recusa. É um por run, vale até o fim dela e fica no topo da tela, com a regra ao passar o mouse.
@@ -554,7 +576,8 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 
 ### Audiência
 
-- Abre no começo do Planejamento das rodadas 3, 8 e 13 e, no Reinado, a cada 5 rodadas a partir da 18. Bloqueia a Batalha até ser respondida e vem antes das outras escolhas da fila.
+- Abre no começo do Planejamento das rodadas 3, 8 e 13 e, no Reinado, a cada 5 rodadas a partir da 18. A ordem na fila está em "Calendário da run".
+- Não abre em dia de revanche nem no dia da recompensa de um Chefe: espera o primeiro dia livre. Se outra vencer enquanto isso, as duas viram uma só. Assim, nunca cai em dia de Chefe.
 - Um visitante, sorteado entre 10, oferece 2 Pactos. O jogador aceita um ou recusa; recusar não custa nada.
 - O mesmo visitante não volta na mesma run. Se todos já tiverem vindo, num Reinado longo, a lista recomeça sem a Vidente.
 - A Vidente só pode vir na primeira Audiência, com 1 chance em 3. Os outros podem vir em qualquer uma.
@@ -641,7 +664,8 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Moenda**: o sacrifício é uma morte aliada normal, que conta para Pacto de sangue, Morte explosiva, Mártires e Pensão, e a tropa pode voltar pelo Cemitério. Sai a última tropa da fila. O Esquadrão com uma só tropa não perde ninguém, e sem Torre na Cruz não há sacrifício.
   - O dano já vale naquela Batalha. O acumulado fica na carta, na camada dos bônus somados, e a Grande obra o amplia. O Espelho repete o dano, e os sacrifícios na Cruz dele também contam. O Torreão não recebe.
   - Só é sorteada com uma Torre, uma construção de tropa e um Lote livre.
-- **Segundo amanhecer**: o dia seguinte repete a posição de hoje no calendário, com o mesmo orçamento e a mesma vida dos inimigos. Elites, respiros, Audiências ainda não abertas, a Vidente e o Chefe vão um dia para a frente, e a Vitória passa a ser no dia 16. A Facção e os Traços continuam sendo escolhidos no Espólio; o teto de Juros e os prêmios seguem o dia de verdade.
+- **Segundo amanhecer**: o dia seguinte repete a posição de hoje no calendário, com o mesmo orçamento e a mesma vida dos inimigos. Elites, respiros, Audiências ainda não abertas, a Vidente e o Chefe vão um dia para a frente, e a Vitória passa a ser no dia 16. A Facção e os Traços continuam sendo escolhidos no Espólio; o teto de Juros, os prêmios e o recorde seguem o dia de verdade.
+  - O atraso vale até o fim da run: no Reinado, os Chefes vêm nos dias 21, 26 e 31, as Audiências no 19 e no 24, e a força das Ondas fica sempre um dia atrás. A quantidade de Traços das opções também segue o calendário atrasado.
   - Vale uma vez por run, também no Reinado. Não pode ser jogado em dia de elite, de Chefe ou de revanche: nesses dias, e depois de usado, não é sorteado e fica apagado na Reserva. O Gêmeo atrasa dois dias.
 - **Vendaval**: 1 uso por Batalha. Leva também Corredores, Sitiantes, Reforços e quem já está no castelo. Não causa dano e não conta como o empurrão da Estocada. A Exaustão continua correndo.
 
