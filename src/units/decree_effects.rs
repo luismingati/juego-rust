@@ -14,6 +14,8 @@ use crate::cards::growth::chronicle_factor;
 use crate::core::balance::Balance;
 use crate::economy::hoard::{Hoard, mercenary_factor};
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{Omen, OmenBalance};
 use crate::rounds::RunPhase;
 use crate::units::burning::{Burning, kindle};
 use crate::units::chains::{ChainId, KillChains};
@@ -325,12 +327,20 @@ fn crown_vanguards(
     }
 }
 
+pub fn omen_troop_damage(loadout: &RunLoadout, balance: &OmenBalance) -> f32 {
+    match loadout.has_omen(Omen::Storm) {
+        true => 1.0 + balance.storm_troop_damage,
+        false => 1.0,
+    }
+}
+
 fn empower_troops(
     mut commands: Commands,
     balance: Res<Balance>,
     decrees: Res<Decrees>,
     tally: Res<BloodPactTally>,
     hoard: Res<Hoard>,
+    loadout: Res<RunLoadout>,
     mut troops: Query<
         (
             Entity,
@@ -345,6 +355,7 @@ fn empower_troops(
 ) {
     let pact = blood_pact_factor(tally.allied_deaths, &decrees, &balance.decrees);
     let chronicle = chronicle_factor(&decrees, &balance.growth);
+    let omen = omen_troop_damage(&loadout, &balance.omens);
     for (entity, team, health, shield, boost, bonus) in &mut troops {
         if *team != Team::Player {
             continue;
@@ -352,6 +363,7 @@ fn empower_troops(
         let vaults = boost.map_or(0, |boost| boost.vaults);
         let factor = pact
             * chronicle
+            * omen
             * fury_factor(*health, &decrees, &balance.decrees)
             * sanctuary_factor(*shield, boost)
             * mercenary_factor(hoard.gold, vaults, &decrees, &balance.hoard);
@@ -709,6 +721,72 @@ fn show_death_triggers(
             )),
             ImpactFx(priorities[index]),
         ));
+    }
+}
+
+#[cfg(test)]
+mod storm_tests {
+    use super::*;
+    use crate::board::{Board, BoardBuilding, Construction, ConstructionKind};
+    use crate::core::sim::Sim;
+    use crate::units::combat::Swing;
+    use bevy::ecs::message::Messages;
+
+    fn first_blow(omen: Option<Omen>) -> f32 {
+        let mut sim = Sim::new();
+        sim.world_mut().resource_mut::<RunLoadout>().omen = omen;
+        let tile = IVec2::new(12, 8);
+        let troop = sim.spawn_player(UnitKind::Warrior, tile);
+        sim.spawn_enemy(UnitKind::Warrior, tile + IVec2::X);
+        let mut cursor = sim.world().resource::<Messages<Swing>>().get_cursor();
+        let mut damage = None;
+        sim.run_until(5.0, |sim| {
+            let swings = sim.world().resource::<Messages<Swing>>();
+            damage = cursor
+                .read(swings)
+                .find(|swing| swing.attacker == troop)
+                .map(|swing| swing.damage);
+            damage.is_some()
+        });
+        damage.expect("um golpe")
+    }
+
+    #[test]
+    fn under_the_storm_a_troop_deals_four_fifths_of_the_damage() {
+        let share = first_blow(Some(Omen::Storm)) / first_blow(None);
+        assert!((share - 0.8).abs() < 1e-3, "{share}");
+    }
+
+    fn tower_damage(omen: Option<Omen>) -> f32 {
+        let mut sim = Sim::new();
+        sim.world_mut().resource_mut::<RunLoadout>().omen = omen;
+        let lot = Lot::new(1, 1);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(lot, Construction::new(ConstructionKind::Tower));
+        sim.step();
+        sim.step();
+        let base = sim
+            .world_mut()
+            .query_filtered::<&Transform, With<BoardBuilding>>()
+            .single(sim.world())
+            .expect("uma torre")
+            .translation
+            .truncate();
+        let foe = sim.spawn_enemy(
+            UnitKind::Warrior,
+            crate::core::grid::world_to_tile(base) + IVec2::new(3, 0),
+        );
+        sim.edit::<Health>(foe, |health| *health = Health::full(100_000.0));
+        sim.run_secs(5.0);
+        100_000.0 - sim.get::<Health>(foe).current
+    }
+
+    #[test]
+    fn the_storm_leaves_the_tower_whole() {
+        let calm = tower_damage(None);
+        assert!(calm > 0.0);
+        assert_eq!(tower_damage(Some(Omen::Storm)), calm);
     }
 }
 

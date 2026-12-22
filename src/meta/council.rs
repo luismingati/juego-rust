@@ -1,6 +1,7 @@
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
+use crate::cards::effects::DealtCollection;
 use crate::game::Scenario;
 use crate::rounds::RunPhase;
 use crate::rounds::restart::RunSetup;
@@ -19,7 +20,9 @@ impl Plugin for CouncilPlugin {
             )
             .add_systems(
                 Startup,
-                open_council.run_if(resource_equals(Scenario::NewRun)),
+                open_council
+                    .after(DealtCollection)
+                    .run_if(resource_equals(Scenario::NewRun)),
             )
             .add_systems(PreUpdate, begin_run.run_if(on_message::<BeginRun>));
     }

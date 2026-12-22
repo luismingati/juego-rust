@@ -8,9 +8,12 @@ pub struct CardEffectsPlugin;
 
 impl Plugin for CardEffectsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, init_player_cards);
+        app.add_systems(Startup, init_player_cards.in_set(DealtCollection));
     }
 }
+
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DealtCollection;
 
 #[derive(Resource, Clone, Debug)]
 pub struct PlayerCards {

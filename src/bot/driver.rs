@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use crate::board::doctrines::{ChooseDoctrine, pending_doctrine};
 use crate::board::levels::{ChooseSpecialization, pending_specialization, specialization_options};
 use crate::board::plans::formed_kinds;
-use crate::board::raising::RaiseConstruction;
+use crate::board::raising::{RaiseConstruction, raise_terms};
 use crate::board::refinements::{ChooseRefinement, pending_refinement};
 use crate::board::{Board, expansions};
 use crate::bot::forced::Forced;
@@ -37,7 +37,7 @@ use crate::core::sim::{STEPS_PER_SEC, Sim};
 use crate::economy::Treasury;
 use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
-use crate::meta::omens::{OmenChoice, OmenStart};
+use crate::meta::omens::{Omen, OmenChoice};
 use crate::rounds::audience::offers::{Realms, draw_targets};
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::audience::{AnswerAudience, Audience};
@@ -160,6 +160,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
         hand: hand.slots.clone(),
         reserve: world.resource::<Reserve>().spaces().to_vec(),
         reroll_price: hand.reroll_price(balance, loadout, effects),
+        raising: raise_terms(loadout, balance),
         board: board.clone(),
         decrees: decrees.clone(),
         powers: world.resource::<PlayerCards>().collection.clone(),
@@ -194,7 +195,6 @@ impl BotRun {
         sim.step();
         sim.world_mut()
             .insert_resource(GameRng::seeded(config.seed));
-        sim.world_mut().insert_resource(OmenStart::Drawn);
         sim.world_mut().resource_mut::<RunLoadout>().crest = config.crest;
         config.forced.set_up(sim.world_mut());
         edit(&mut sim.world_mut().resource_mut::<Balance>());
@@ -512,6 +512,11 @@ impl BotRun {
 
     fn fight(&mut self) {
         let mut watch = CryWatch::default();
+        let stormy = self
+            .sim
+            .world()
+            .resource::<RunLoadout>()
+            .has_omen(Omen::Storm);
         let mut exhaustion = self
             .sim
             .world()
@@ -526,7 +531,8 @@ impl BotRun {
             if self.sim.resource::<BattleSpeed>() != BattleSpeed::Quadruple {
                 self.sim.world_mut().write_message(CycleBattleSpeed);
             }
-            if watch.sounded(self.sim.resource::<BattleStage>()) {
+            let stage = self.sim.resource::<BattleStage>();
+            if watch.sounded(stage) || (stormy && !stage.is_forming()) {
                 self.use_powers();
             }
             self.sim.step();
@@ -601,6 +607,7 @@ mod tests {
     fn advance_to(run: &mut BotRun, target: RunPhase) {
         for _ in 0..10 {
             if phase(&run.sim) == target {
+                run.settle_choices();
                 return;
             }
             run.advance();
@@ -674,6 +681,25 @@ mod tests {
         let mut run = run;
         let mut base = base;
         assert!(castle_health(&mut run.sim).max < castle_health(&mut base.sim).max);
+    }
+
+    #[test]
+    fn a_forced_omen_rules_the_run_from_its_first_hand_to_the_end() {
+        for omen in Omen::ALL {
+            let config = RunConfig {
+                forced: Forced {
+                    omen: Some(omen),
+                    ..Forced::default()
+                },
+                ..config(Policy::Greedy, 9)
+            };
+            let run = BotRun::start(config);
+            assert!(run.sim.resource::<RunLoadout>().has_omen(omen));
+            assert!(pending_decision(run.sim.world()).is_none());
+            let record = played_out(run);
+            assert_ne!(record.ending, RunEnding::Stalled, "{omen:?}");
+            assert_eq!(record, play_run(config), "{omen:?}");
+        }
     }
 
     #[test]

@@ -1,5 +1,7 @@
 use bevy::prelude::*;
 
+use crate::board::firstborns::firstborn_squad;
+use crate::board::influence::second_life;
 use crate::board::legendaries::multiplied_squad;
 use crate::board::multipliers::{RunSources, RunState, fielded_boost};
 use crate::board::{Board, Lot, Squad, squad_for, squad_origin};
@@ -47,12 +49,12 @@ pub fn mustered_squad<'a>(
     let squad = paid(squad, gold, run.decrees, &balance.hoard);
     let squad = ruled_squad(squad, loadout.rule(), &balance.lineages);
     let squad = loadout_effects(loadout, balance).reinforced(squad);
-    Some(multiplied_squad(
-        squad,
-        board,
-        lot,
-        &balance.constructions.legendaries,
-    ))
+    let squad = multiplied_squad(squad, board, lot, &balance.constructions.legendaries);
+    let squad = firstborn_squad(squad, board, lot, loadout, &balance.omens);
+    Some(Squad {
+        boost: second_life(squad.boost, loadout, &balance.omens),
+        ..squad
+    })
 }
 
 pub fn fielded_squads<'a>(

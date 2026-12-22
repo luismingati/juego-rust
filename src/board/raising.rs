@@ -6,9 +6,12 @@ use crate::board::refinements::{REFINEMENT_LEVEL, RefinementSlot, offer_refineme
 use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
+use crate::core::share::share_rounded_up;
 use crate::core::text::percent;
 use crate::economy::{CompoundPrice, Treasury};
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::Omen;
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PlanningOrders;
 
@@ -34,6 +37,7 @@ pub struct RaiseConstruction {
 pub struct RaiseBalance {
     pub price: CompoundPrice,
     pub growth: f32,
+    pub share: f32,
 }
 
 impl Default for RaiseBalance {
@@ -44,6 +48,7 @@ impl Default for RaiseBalance {
                 growth: 1.35,
             },
             growth: 1.25,
+            share: 1.0,
         }
     }
 }
@@ -77,7 +82,18 @@ impl RaiseRefusal {
 
 pub fn raise_price(level: u8, balance: &RaiseBalance) -> u32 {
     let paid_levels = u32::from(level.saturating_sub(MAX_CARD_LEVEL));
-    balance.price.after(paid_levels)
+    share_rounded_up(balance.price.after(paid_levels), balance.share)
+}
+
+pub fn raise_terms(loadout: &RunLoadout, balance: &Balance) -> RaiseBalance {
+    let raising = balance.constructions.raising;
+    match loadout.has_omen(Omen::SmallRealm) {
+        true => RaiseBalance {
+            share: raising.share * balance.omens.small_realm_level_price,
+            ..raising
+        },
+        false => raising,
+    }
 }
 
 pub fn raise_refusal(construction: Construction) -> Option<RaiseRefusal> {
@@ -165,15 +181,16 @@ pub fn raise_on_board(
 
 fn raise_constructions(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     mut requests: PlanningOrders<RaiseConstruction>,
     mut board: ResMut<Board>,
     mut treasury: ResMut<Treasury>,
     mut rng: ResMut<GameRng>,
     mut reached: MessageWriter<ApexReached>,
 ) {
+    let terms = raise_terms(&loadout, &balance);
     for &RaiseConstruction { lot } in requests.read() {
-        let price = validate_raise(&board, lot, treasury.gold, &balance.constructions.raising);
-        if let Ok(price) = price {
+        if let Ok(price) = validate_raise(&board, lot, treasury.gold, &terms) {
             treasury.gold -= price;
             reached.write_batch(raise_on_board(&mut board, lot, 1, &mut rng));
         }
@@ -210,6 +227,25 @@ mod tests {
         sim.world_mut().resource_mut::<Treasury>().gold = gold;
         sim.step();
         sim
+    }
+
+    #[test]
+    fn in_a_small_realm_the_level_costs_half_rounded_up() {
+        let mut sim = Sim::new_run_with(Omen::SmallRealm);
+        sim.step();
+        let balance = sim.resource::<Balance>();
+        let terms = raise_terms(&sim.resource::<RunLoadout>(), &balance);
+        let full = |level| raise_price(level, &balance.constructions.raising);
+        assert_eq!([full(3), full(4)], [100, 135]);
+        assert_eq!([raise_price(3, &terms), raise_price(4, &terms)], [50, 68]);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(CENTER, berserkers());
+        sim.world_mut().resource_mut::<Treasury>().gold = 60;
+        raise(&mut sim);
+        assert_eq!(sim.resource::<Treasury>().gold, 10);
+        let raised = sim.resource::<Board>().construction(CENTER).unwrap();
+        assert_eq!(raised.level, 4);
     }
 
     fn raise(sim: &mut Sim) {

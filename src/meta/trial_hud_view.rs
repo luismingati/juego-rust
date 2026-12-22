@@ -41,7 +41,7 @@ pub fn badge_label(trial: Trial, phase: RunPhase, gold: u32, balance: &TrialBala
     }
 }
 
-fn attach_trial_badge(
+pub fn attach_trial_badge(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     slots: Query<Entity, Added<HudBadgeSlot>>,

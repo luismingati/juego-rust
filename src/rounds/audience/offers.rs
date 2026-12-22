@@ -12,6 +12,8 @@ use crate::cards::{CardCollection, CardId, Kingdom, draw_power, power_pool};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::Omen;
 use crate::rounds::audience::seer::seer_day;
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::enemy_choice::CHOOSABLE_FACTIONS;
@@ -34,6 +36,7 @@ pub struct Realm<'a> {
     pub permanent: PermanentTraits,
     pub wave: WaveTraits,
     pub balance: &'a Balance,
+    pub omen: Option<Omen>,
 }
 
 impl Realm<'_> {
@@ -70,6 +73,7 @@ pub struct Realms<'w, 's> {
     effects: Res<'w, RunEffects>,
     permanent: Res<'w, PermanentTraits>,
     schedule: Res<'w, WaveSchedule>,
+    loadout: Res<'w, RunLoadout>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
 }
 
@@ -95,6 +99,7 @@ impl Realms<'_, '_> {
                 .as_ref()
                 .map_or(WaveTraits::NONE, |plan| plan.traits),
             balance: &self.balance,
+            omen: self.loadout.omen,
         }
     }
 }
@@ -172,9 +177,8 @@ impl Step {
 pub fn fits(pact: Pact, realm: &Realm) -> bool {
     let pacts = &realm.balance.pacts;
     match pact {
-        Pact::QuickSale | Pact::Loan | Pact::MarkedLevels | Pact::MarkedSquad | Pact::HotTemper => {
-            true
-        }
+        Pact::QuickSale => realm.omen != Some(Omen::NoReturn),
+        Pact::Loan | Pact::MarkedLevels | Pact::MarkedSquad | Pact::HotTemper => true,
         Pact::WildDecree => !realm.wave.free_traits().is_empty(),
         Pact::RareShipment => realm.gold >= pacts.shipment_price,
         Pact::InterestDeed => {
@@ -300,6 +304,7 @@ pub mod tests {
         pub permanent: PermanentTraits,
         pub wave: WaveTraits,
         pub balance: Balance,
+        pub omen: Option<Omen>,
     }
 
     impl Default for Court {
@@ -314,6 +319,7 @@ pub mod tests {
                 permanent: PermanentTraits::NONE,
                 wave: WaveTraits::NONE,
                 balance: Balance::default(),
+                omen: None,
             }
         }
     }
@@ -331,6 +337,7 @@ pub mod tests {
                 permanent: self.permanent,
                 wave: self.wave,
                 balance: &self.balance,
+                omen: self.omen,
             }
         }
 
@@ -399,6 +406,24 @@ pub mod tests {
         court.board = Board::new(MAX_SIZE);
         assert!(!court.fits(Pact::LandGrant));
         assert!(!court.fits(Pact::SwornTroops));
+    }
+
+    #[test]
+    fn a_small_realm_never_hears_of_free_land() {
+        let mut court = Court::default();
+        court.board.seal();
+        assert!(!court.fits(Pact::LandGrant));
+    }
+
+    #[test]
+    fn without_rerolls_the_quick_sale_would_cost_nothing_and_stays_out() {
+        let court = |omen| Court {
+            omen,
+            ..Court::default()
+        };
+        assert!(!court(Some(Omen::NoReturn)).fits(Pact::QuickSale));
+        assert!(court(Some(Omen::NoReturn)).fits(Pact::RareShipment));
+        assert!(court(None).fits(Pact::QuickSale));
     }
 
     #[test]

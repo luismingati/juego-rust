@@ -20,7 +20,7 @@ use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
 use crate::rounds::calendar::{BossHistory, CalendarDay, calendar};
 use crate::rounds::decisions::Decisions;
-use crate::rounds::enemy_choice::EnemyChoice;
+use crate::rounds::enemy_choice::{EnemyChoice, reward_times};
 use crate::rounds::reign::VictoryWon;
 use crate::rounds::restart::RunSetup;
 use crate::rounds::run_effects::{RunEffects, wave_of_the_day};
@@ -555,7 +555,7 @@ pub fn begin_spoils(
         .saturating_add(bank_income(&decrees, &balance.growth));
     round_gold.income = effects.fixed_income(income);
     round_gold.market = market_income(&board, &balance.board);
-    round_gold.reward = choice.gold_reward_for(round.round);
+    round_gold.reward = choice.gold_reward_for(round.round, reward_times(&loadout, &balance.omens));
     round_gold.pension = pension(*fallen, &decrees, &balance.pension);
     treasury.earn(round_gold.settled());
     round.spoils_left = rounds.spoils_secs;
