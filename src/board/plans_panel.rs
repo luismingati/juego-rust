@@ -263,7 +263,7 @@ fn spawn_plan_entry(root: &mut ChildSpawnerCommands, entry: &PlanEntry) {
     });
 }
 
-fn spawn_drawing(row: &mut ChildSpawnerCommands, kind: PlanKind) {
+pub fn spawn_drawing(row: &mut ChildSpawnerCommands, kind: PlanKind) {
     row.spawn(Node {
         width: Val::Px(DRAWING_SIZE),
         height: Val::Px(DRAWING_SIZE),

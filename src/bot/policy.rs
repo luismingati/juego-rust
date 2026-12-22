@@ -2,6 +2,7 @@ use crate::board::doctrines::Doctrine;
 use crate::board::influence::{
     AreaShape, UpgradeKind, area_lots, placed_upgrades_affecting, played_upgrade,
 };
+use crate::board::plans::{PlanKind, widest_plan};
 use crate::board::raising::{raise_refusal, validate_raise};
 use crate::board::refinements::{house_shape, houses_affecting};
 use crate::board::sheet::benefits_from;
@@ -53,6 +54,10 @@ pub enum Move {
     CopyDecree {
         source: CardSource,
         decree: Decree,
+    },
+    RaisePlan {
+        source: CardSource,
+        plan: PlanKind,
     },
     Stash {
         slot: usize,
@@ -165,6 +170,10 @@ fn source_moves(
             .decrees
             .active()
             .map(|(decree, _)| Move::CopyDecree { source, decree })
+            .collect(),
+        Err(Refusal::NeedsPlan) => widest_plan(&view.board)
+            .map(|plan| Move::RaisePlan { source, plan })
+            .into_iter()
             .collect(),
         Err(_) => Vec::new(),
     }
@@ -348,6 +357,7 @@ fn construction_reach(kind: ConstructionKind, lot: Lot, board: &Board) -> usize 
 mod tests {
     use super::*;
     use crate::board::levels::Specialization;
+    use crate::board::plans::tests::sketch;
     use crate::board::{Board, Construction, ConstructionKind};
     use crate::buildings::works::Works;
     use crate::cards::decrees::Decrees;
@@ -864,6 +874,29 @@ mod tests {
         assert_eq!(copies(&state), [Decree::Fury, Decree::Usury]);
         state.gold = 59;
         assert_eq!(copies(&state), []);
+    }
+
+    #[test]
+    fn the_royal_design_raises_the_widest_plan_in_every_policy() {
+        let mut state = view(35, &[CardId::RoyalDesign]);
+        let raises = |state: &PlanningView| {
+            valid_moves(state, &Balance::default())
+                .into_iter()
+                .filter(|step| matches!(step, Move::RaisePlan { .. }))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(raises(&state), []);
+        state.board = sketch(&["la.", "mt.", "qqq"]);
+        let widest = Move::RaisePlan {
+            source: CardSource::Hand(0),
+            plan: PlanKind::Square,
+        };
+        assert_eq!(raises(&state), [widest]);
+        assert_eq!(decide(Policy::Greedy, &state), widest);
+        state.gold += state.interest_goal;
+        assert_eq!(decide(Policy::Saver, &state), widest);
+        state.gold = 34;
+        assert_eq!(raises(&state), []);
     }
 
     #[test]

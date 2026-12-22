@@ -2,13 +2,18 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
+use crate::board::Board;
+use crate::board::plans::{PlanBalance, PlanKind, formed_kinds, plan_step_text};
+use crate::board::plans_panel::spawn_drawing;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::Hand;
 use crate::cards::powers::ReplacePower;
 use crate::cards::reserve::{CardSource, ReplacePowerWithReserved, Reserve};
 use crate::cards::royal_copy::CopyDecree;
+use crate::cards::royal_design::RaisePlan;
 use crate::cards::{CardId, PowerSlot, card_def};
+use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
 use crate::ui::decrees_view::count_label;
 use crate::ui::hand_view::card_art;
@@ -53,14 +58,33 @@ pub struct PlayChoice(pub Option<CardSource>);
 enum PlayChoiceButton {
     Discard(usize),
     Copy(Decree),
+    Design(PlanKind),
     Cancel,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OptionArt {
+    Card(CardId),
+    Plan(PlanKind),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 struct PlayOption {
     button: PlayChoiceButton,
-    card: CardId,
+    art: OptionArt,
+    name: &'static str,
     detail: String,
+}
+
+impl PlayOption {
+    fn of_card(button: PlayChoiceButton, card: CardId, detail: String) -> Self {
+        Self {
+            button,
+            art: OptionArt::Card(card),
+            name: card_def(card).name,
+            detail,
+        }
+    }
 }
 
 #[derive(Component)]
@@ -86,6 +110,9 @@ const OPTION_ART: f32 = 44.0;
 pub fn choice_title(card: CardId) -> String {
     if card == CardId::RoyalCopy {
         return "Escolha o Decreto que a Cópia régia repete".into();
+    }
+    if card == CardId::RoyalDesign {
+        return "Escolha a Planta que sobe 1 nível".into();
     }
     format!("Descarte um Poder para {}", card_def(card).name)
 }
@@ -180,24 +207,34 @@ fn spawn_choice_overlay(mut commands: Commands, asset_server: Res<AssetServer>) 
         });
 }
 
+fn plan_options(board: &Board, balance: &PlanBalance) -> Vec<PlayOption> {
+    formed_kinds(board)
+        .into_iter()
+        .map(|kind| PlayOption {
+            button: PlayChoiceButton::Design(kind),
+            art: OptionArt::Plan(kind),
+            name: kind.name(),
+            detail: plan_step_text(kind, board, balance),
+        })
+        .collect()
+}
+
 fn play_options(card: CardId, powers: &[PowerSlot], decrees: &Decrees) -> Vec<PlayOption> {
     if card == CardId::RoyalCopy {
         return decrees
             .active()
-            .map(|(decree, count)| PlayOption {
-                button: PlayChoiceButton::Copy(decree),
-                card: decree.card(),
-                detail: count_label(count),
+            .map(|(decree, count)| {
+                let button = PlayChoiceButton::Copy(decree);
+                PlayOption::of_card(button, decree.card(), count_label(count))
             })
             .collect();
     }
     powers
         .iter()
         .enumerate()
-        .map(|(slot, power)| PlayOption {
-            button: PlayChoiceButton::Discard(slot),
-            card: power.card,
-            detail: uses_text(*power),
+        .map(|(slot, power)| {
+            let button = PlayChoiceButton::Discard(slot);
+            PlayOption::of_card(button, power.card, uses_text(*power))
         })
         .collect()
 }
@@ -212,14 +249,34 @@ pub fn panel_size(options: usize) -> Vec2 {
     )
 }
 
+fn spawn_option_art(
+    button: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    option_art: OptionArt,
+) {
+    let card = match option_art {
+        OptionArt::Plan(kind) => return spawn_drawing(button, kind),
+        OptionArt::Card(card) => card,
+    };
+    let art = card_art(card);
+    let mut image = ImageNode::new(asset_server.load(art.path));
+    image.rect = art.frame.map(|[x0, y0, x1, y1]| Rect::new(x0, y0, x1, y1));
+    button.spawn((
+        image,
+        Node {
+            height: Val::Px(OPTION_ART),
+            max_width: Val::Px(OPTION_SIZE.x - 24.0),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ));
+}
+
 fn spawn_option(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer, option: PlayOption) {
     let tone = match option.button {
         PlayChoiceButton::Discard(_) => Tone::Red,
         _ => Tone::Blue,
     };
-    let art = card_art(option.card);
-    let mut image = ImageNode::new(asset_server.load(art.path));
-    image.rect = art.frame.map(|[x0, y0, x1, y1]| Rect::new(x0, y0, x1, y1));
     parent
         .spawn((
             option.button,
@@ -236,17 +293,9 @@ fn spawn_option(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer, o
             },
         ))
         .with_children(|button| {
+            spawn_option_art(button, asset_server, option.art);
             button.spawn((
-                image,
-                Node {
-                    height: Val::Px(OPTION_ART),
-                    max_width: Val::Px(OPTION_SIZE.x - 24.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ));
-            button.spawn((
-                centered_text(card_def(option.card).name, 13.0, Color::WHITE),
+                centered_text(option.name, 13.0, Color::WHITE),
                 Pickable::IGNORE,
             ));
             button.spawn((bold_text(&option.detail, 12.0), Pickable::IGNORE));
@@ -281,18 +330,23 @@ fn rebuild_options(
     reserve: Res<Reserve>,
     cards: Res<PlayerCards>,
     decrees: Res<Decrees>,
+    plans: (Res<Board>, Res<Balance>),
     row: Single<Entity, With<PlayChoiceOptions>>,
     mut panel: Single<&mut Node, With<PlayChoicePanel>>,
     mut title: Single<&mut Text, With<PlayChoiceTitle>>,
 ) {
-    if !choice.is_changed() && !cards.is_changed() && !decrees.is_changed() {
+    if !choice.is_changed() && !cards.is_changed() && !decrees.is_changed() && !plans.0.is_changed()
+    {
         return;
     }
     let Some(card) = chosen_card(&choice, &hand, &reserve) else {
         return;
     };
     title.0 = choice_title(card);
-    let options = play_options(card, cards.collection.powers(), &decrees);
+    let options = match card {
+        CardId::RoyalDesign => plan_options(&plans.0, &plans.1.board.plans),
+        _ => play_options(card, cards.collection.powers(), &decrees),
+    };
     let size = panel_size(options.len());
     panel.width = Val::Px(size.x);
     panel.height = Val::Px(size.y);
@@ -331,6 +385,7 @@ fn press_choice_button(
     mut replacements: MessageWriter<ReplacePower>,
     mut reserved: MessageWriter<ReplacePowerWithReserved>,
     mut copies: MessageWriter<CopyDecree>,
+    mut designs: MessageWriter<RaisePlan>,
 ) {
     let Ok(button) = buttons.get(activate.event().entity) else {
         return;
@@ -351,6 +406,9 @@ fn press_choice_button(
         (PlayChoiceButton::Copy(decree), source) => {
             copies.write(CopyDecree { source, decree });
         }
+        (PlayChoiceButton::Design(plan), source) => {
+            designs.write(RaisePlan { source, plan });
+        }
         (PlayChoiceButton::Cancel, _) => {}
     }
 }
@@ -365,7 +423,7 @@ const DEMO_POWERS: [CardId; 4] = [
 
 fn run_discard_demo(
     mut frame: Local<u32>,
-    balance: Res<crate::core::balance::Balance>,
+    balance: Res<Balance>,
     mut hand: ResMut<Hand>,
     mut cards: ResMut<PlayerCards>,
     mut choice: ResMut<PlayChoice>,
@@ -481,5 +539,22 @@ mod tests {
         let empty = Reserve::default();
         let source = PlayChoice(Some(CardSource::Reserve(0)));
         assert_eq!(chosen_card(&source, &hand, &empty), None);
+    }
+
+    #[test]
+    fn the_royal_design_offers_each_formed_plan_with_both_bonuses() {
+        let board = crate::board::plans::tests::sketch(&["la.", "mt.", "qqq"]);
+        let offered: Vec<_> = plan_options(&board, &PlanBalance::default())
+            .into_iter()
+            .map(|option| (option.button, option.name, option.detail))
+            .collect();
+        let step = || "+40% para +60%".to_string();
+        assert_eq!(
+            offered,
+            [
+                (PlayChoiceButton::Design(PlanKind::Row), "Fileira", step()),
+                (PlayChoiceButton::Design(PlanKind::Square), "Praça", step()),
+            ]
+        );
     }
 }

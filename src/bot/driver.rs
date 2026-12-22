@@ -27,6 +27,7 @@ use crate::cards::reserve::{
     CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
 };
 use crate::cards::royal_copy::CopyDecree;
+use crate::cards::royal_design::RaisePlan;
 use crate::cards::seals::Card;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
@@ -314,6 +315,9 @@ impl BotRun {
                 },
                 Move::CopyDecree { source, decree } => {
                     self.play(source, CopyDecree { source, decree });
+                }
+                Move::RaisePlan { source, plan } => {
+                    self.play(source, RaisePlan { source, plan });
                 }
                 Move::Stash { slot, space } => self.send(StashCard {
                     slot_in_hand: slot,

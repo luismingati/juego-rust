@@ -215,6 +215,13 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Copia um Decreto ativo à escolha",
         0.0,
     ),
+    boon(
+        CardId::RoyalDesign,
+        Uncommon,
+        "Traçado régio",
+        "Uma Planta formada sobe 1 nível até o fim da run",
+        1.0,
+    ),
     upgrade(
         CardId::Forge,
         UpgradeKind::Forge,
