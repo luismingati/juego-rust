@@ -111,7 +111,13 @@ pub struct PanelContent {
     pub tree: Vec<TreeStep>,
     pub anchor: Vec2,
     pub actions: Vec<PanelAction>,
-    pub columns: usize,
+    pub beside: Vec<Option<PanelAction>>,
+}
+
+impl PanelContent {
+    fn columns(&self) -> usize {
+        if self.beside.is_empty() { 1 } else { 2 }
+    }
 }
 
 #[derive(Component, Clone, Debug, Default, PartialEq)]
@@ -161,7 +167,7 @@ pub fn action_panel() -> impl Bundle {
 }
 
 pub fn panel_width(columns: usize) -> f32 {
-    let columns = columns.max(1) as f32;
+    let columns = columns as f32;
     columns * (COLUMN_WIDTH + COLUMN_GAP) - COLUMN_GAP + 2.0 * PANEL_PADDING
 }
 
@@ -197,7 +203,7 @@ fn rebuild_panels(
 ) {
     for (entity, panel, mut node) in &mut panels {
         set_display(&mut node, panel.0.is_some());
-        let columns = panel.0.as_ref().map_or(1, |content| content.columns);
+        let columns = panel.0.as_ref().map_or(1, PanelContent::columns);
         set_width(&mut node, Val::Px(panel_width(columns)));
         let mut root = commands.entity(entity);
         root.despawn_children();
@@ -214,8 +220,9 @@ fn rebuild_panels(
             for step in &content.tree {
                 spawn_tree_step(root, step);
             }
-            for actions in content.actions.chunks(content.columns.max(1)) {
-                spawn_actions(root, &asset_server, actions);
+            for (row, action) in content.actions.iter().enumerate() {
+                let beside = content.beside.get(row).and_then(Option::as_ref);
+                spawn_actions(root, &asset_server, [Some(action), beside]);
             }
         });
     }
@@ -289,14 +296,14 @@ fn spawn_branch(parent: &mut ChildSpawnerCommands, branch: &TreeBranch) {
 fn spawn_actions(
     root: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
-    actions: &[PanelAction],
+    actions: [Option<&PanelAction>; 2],
 ) {
     root.spawn(Node {
         column_gap: Val::Px(COLUMN_GAP),
         ..default()
     })
     .with_children(|row| {
-        for action in actions {
+        for action in actions.into_iter().flatten() {
             row.spawn(Node {
                 width: Val::Px(COLUMN_WIDTH),
                 flex_direction: FlexDirection::Column,

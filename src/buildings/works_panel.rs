@@ -98,16 +98,16 @@ pub fn works_content(
     balance: &Balance,
     loadout: &RunLoadout,
 ) -> PanelContent {
+    let action = |work| work_action(work, works, day, gold, balance, loadout);
+    let (actions, beside) = Work::beside_what_they_open()
+        .map(|(work, opened)| (action(work), opened.map(action)))
+        .unzip();
     PanelContent {
         title: "Obras do Castelo".to_string(),
         tree: Vec::new(),
         anchor,
-        actions: Work::beside_what_they_open()
-            .flatten()
-            .flatten()
-            .map(|work| work_action(work, works, day, gold, balance, loadout))
-            .collect(),
-        columns: 2,
+        actions,
+        beside,
     }
 }
 
@@ -234,10 +234,9 @@ fn run_reign_works_demo(
 mod tests {
     use super::*;
 
-    const BATTLEMENTS: usize = 1;
-    const KEEP: usize = 2;
-    const RESERVE: usize = 4;
-    const COURT: usize = 5;
+    const KEEP: usize = 1;
+    const RESERVE: usize = 2;
+    const COURT: usize = 3;
 
     fn actions(gold: u32, balance: &Balance) -> Vec<PanelAction> {
         let loadout = RunLoadout::default();
@@ -279,7 +278,15 @@ mod tests {
     #[test]
     fn a_second_grade_work_says_what_opens_it_and_how_much_it_already_gives() {
         let balance = Balance::default();
-        let closed = &actions(9_999, &balance)[BATTLEMENTS];
+        let early = works_content(
+            Vec2::ZERO,
+            &Works::default(),
+            WorkDay::default(),
+            9_999,
+            &balance,
+            &RunLoadout::default(),
+        );
+        let closed = early.beside[0].as_ref().expect("Ameias");
         assert_eq!(closed.label, "Ameias (400)");
         assert_eq!(closed.obstacle.as_deref(), Some("Abre no Reinado"));
         let works = Works::owning(&[(Work::Walls, 1), (Work::Battlements, 2)]);
@@ -294,14 +301,14 @@ mod tests {
             &balance,
             &RunLoadout::default(),
         );
-        assert_eq!(shown.columns, 2);
-        let open = &shown.actions[BATTLEMENTS];
+        let beside = |row: usize| shown.beside[row].as_ref();
+        let open = beside(0).expect("Ameias");
         assert_eq!(open.label, "Ameias (785)");
         assert_eq!(open.detail, "Vida das tropas ×1,1\nCompradas: 2");
         assert!(open.enabled());
         assert!(shown.actions[0].enabled());
         assert_eq!(
-            shown.actions[BATTLEMENTS + 2].obstacle.as_deref(),
+            beside(KEEP).and_then(|armory| armory.obstacle.as_deref()),
             Some("Abre com Torreão")
         );
     }

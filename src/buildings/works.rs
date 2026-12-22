@@ -65,13 +65,13 @@ impl Work {
         }
     }
 
-    pub fn beside_what_they_open() -> impl Iterator<Item = [Option<Self>; 2]> {
+    pub fn beside_what_they_open() -> impl Iterator<Item = (Self, Option<Self>)> {
         let first_grade = |work: &Self| work.opened_by().is_none();
         Self::ALL.into_iter().filter(first_grade).map(|work| {
             let opened = Self::ALL
                 .into_iter()
                 .find(|other| other.opened_by() == Some(work));
-            [Some(work), opened]
+            (work, opened)
         })
     }
 
@@ -334,7 +334,7 @@ pub fn work_gain(work: Work, works: &Works, balance: &Balance, loadout: &RunLoad
             times(balance.works.battlements_health)
         ),
         Work::Armory => format!(
-            "Dano das tropas, das Torres e do Torreão {}",
+            "Dano das tropas, Torres e Torreão {}",
             times(balance.works.armory_damage)
         ),
         Work::Chancery => "Escolha 1 Decreto entre 3, na hora".to_string(),
@@ -762,9 +762,9 @@ mod tests {
     #[test]
     fn every_second_grade_work_stands_beside_its_opener() {
         let pairs: Vec<_> = Work::beside_what_they_open().collect();
-        assert_eq!(pairs[0], [Some(Work::Walls), Some(Work::Battlements)]);
-        assert_eq!(pairs[1], [Some(Work::Keep), Some(Work::Armory)]);
-        let shown = pairs.iter().flatten().flatten().count();
+        assert_eq!(pairs[0], (Work::Walls, Some(Work::Battlements)));
+        assert_eq!(pairs[1], (Work::Keep, Some(Work::Armory)));
+        let shown = pairs.len() + pairs.iter().filter_map(|(_, opened)| *opened).count();
         assert_eq!(shown, Work::ALL.len());
     }
 

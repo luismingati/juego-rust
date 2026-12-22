@@ -881,10 +881,7 @@ mod tests {
         ];
         let after = |bought: &[(Work, u32)]| Works::owning(&[&opened[..], bought].concat());
         state.works = after(&[]);
-        assert_eq!(
-            decide(Policy::Greedy, &state),
-            Move::Buy(Work::Battlements)
-        );
+        assert_eq!(decide(Policy::Greedy, &state), Move::Buy(Work::Battlements));
         state.works = after(&[(Work::Battlements, 1)]);
         assert_eq!(decide(Policy::Greedy, &state), Move::Buy(Work::Armory));
         state.works = after(&[(Work::Battlements, 2), (Work::Armory, 2)]);

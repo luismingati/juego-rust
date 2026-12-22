@@ -95,7 +95,7 @@ pub fn construction_actions(
             move_action(lot, balance.constructions.move_price, gold),
             raise_action(board, lot, gold, balance)?,
         ],
-        columns: 1,
+        beside: Vec::new(),
     })
 }
 
