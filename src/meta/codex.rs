@@ -51,6 +51,7 @@ pub fn codex_count(profile: &Profile) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::sim::Sim;
     use crate::meta::profile::{parse, serialize};
 
     #[test]
@@ -75,6 +76,21 @@ mod tests {
             })
         );
         assert_eq!(entries[0], CodexEntry::Hidden);
+    }
+
+    #[test]
+    fn at_the_council_a_partial_profile_shows_only_what_it_discovered() {
+        let mut sim = Sim::at_council();
+        sim.world_mut()
+            .resource_mut::<Profile>()
+            .discover(Fusion::Bastille);
+        sim.step();
+        let entries = codex_entries(&sim.resource::<Profile>());
+        assert_eq!(entries.len(), Fusion::ALL.len());
+        for (fusion, entry) in Fusion::ALL.into_iter().zip(entries) {
+            let shown = entry != CodexEntry::Hidden;
+            assert_eq!(shown, fusion == Fusion::Bastille, "{fusion:?}");
+        }
     }
 
     #[test]

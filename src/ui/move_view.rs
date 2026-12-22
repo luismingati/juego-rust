@@ -76,7 +76,9 @@ pub enum MoveStep {
 pub fn press_step(grab: MoveGrab, pressed_on: Option<Lot>, board: &Board) -> MoveStep {
     match (grab.from, pressed_on) {
         (None, Some(lot)) if board.construction(lot).is_some() => MoveStep::Grab(lot),
-        (None, Some(lot)) if board.upgrade(lot).is_some() => MoveStep::Open(lot),
+        (None, Some(lot)) if board.upgrade(lot).is_some() || board.is_rooted(lot) => {
+            MoveStep::Open(lot)
+        }
         (None, _) => MoveStep::Keep,
         (Some(from), Some(to)) if to != from => MoveStep::Move { from, to },
         (Some(_), _) => MoveStep::Release,

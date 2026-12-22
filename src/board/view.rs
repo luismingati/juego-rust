@@ -10,7 +10,9 @@ use crate::board::{
     MAX_CARD_LEVEL, MAX_SIZE, lot_center,
 };
 use crate::buildings::{BuildingKind, building_sprite};
+use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::fusions::Fusion;
+use crate::cards::seals::Seal;
 use crate::world::sprites::YSort;
 
 pub struct BoardSpritesPlugin;
@@ -497,13 +499,23 @@ fn crowded_board() -> Board {
             },
         );
     }
+    let sealed: Vec<Lot> = board.lots().step_by(2).collect();
+    for (lot, seal) in sealed.into_iter().zip(Seal::ALL.into_iter().cycle()) {
+        board.grant_seal(lot, Some(seal));
+        board.ruin(lot);
+    }
     board
 }
 
-fn run_board_marks_demo(mut frame: Local<u32>, mut board: ResMut<Board>) {
+fn run_board_marks_demo(
+    mut frame: Local<u32>,
+    mut board: ResMut<Board>,
+    mut decrees: ResMut<Decrees>,
+) {
     *frame += 1;
     if *frame == DEMO_FRAME {
         *board = crowded_board();
+        decrees.enact(Decree::Foundations);
     }
 }
 

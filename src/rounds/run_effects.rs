@@ -1,7 +1,13 @@
 use bevy::prelude::*;
 
 use crate::core::balance::Balance;
+use crate::core::text::{percent, signed_percent};
+use crate::rounds::audience::visitors::Visitor;
+use crate::rounds::enemy_choice::FactionOption;
+use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits};
+use crate::rounds::waves::{WaveBalance, WavePlan};
 use crate::rounds::{RoundState, RunPhase, begin_planning};
+use crate::units::Faction;
 
 pub struct RunEffectsPlugin;
 
@@ -17,12 +23,94 @@ impl Plugin for RunEffectsPlugin {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RunEffect {
     DearReroll,
+    RareHand,
+    NoInterest,
+    InterestCap,
+    DearWork,
+    BiggerWave,
+    WaveTrait(WaveTrait, Visitor),
+    RicherWave,
+    FewerPowerUses,
+    SilentMonks,
+    Peace(Faction),
+    HotTemper,
+}
+
+impl RunEffect {
+    pub fn visitor(self) -> Visitor {
+        match self {
+            Self::DearReroll | Self::RareHand => Visitor::Merchant,
+            Self::NoInterest | Self::InterestCap => Visitor::Usurer,
+            Self::DearWork => Visitor::Builder,
+            Self::BiggerWave | Self::FewerPowerUses => Visitor::Deserter,
+            Self::WaveTrait(_, source) => source,
+            Self::RicherWave => Visitor::Herald,
+            Self::SilentMonks => Visitor::Abbess,
+            Self::Peace(_) => Visitor::Ambassador,
+            Self::HotTemper => Visitor::Smith,
+        }
+    }
+
+    pub fn text(self, balance: &RunEffectBalance) -> String {
+        match self {
+            Self::DearReroll => format!("troca de Mão {}", multiple(balance.reroll_price)),
+            Self::RareHand => format!("{} Raras na Mão", balance.hand_rares),
+            Self::NoInterest => "sem Juros".to_string(),
+            Self::InterestCap => format!("+{} no teto de Juros", balance.interest_cap),
+            Self::DearWork => format!("Obra {}", multiple(balance.work_price)),
+            Self::BiggerWave => format!("Onda {}% maior", percent(balance.wave_budget)),
+            Self::WaveTrait(wave_trait, _) => format!("Onda {}", wave_trait.name()),
+            Self::RicherWave => format!("abates pagam {}", multiple(balance.kill_gold)),
+            Self::FewerPowerUses => "Poderes com 1 uso a menos".to_string(),
+            Self::SilentMonks => "monges não curam".to_string(),
+            Self::Peace(faction) => format!("Paz com a Facção {}", faction.name()),
+            Self::HotTemper => temper_text(balance),
+        }
+    }
+
+    pub fn term_text(self, term: Term, round: u32) -> String {
+        match (self, term) {
+            (_, Term::Forever) => "para sempre".to_string(),
+            (_, Term::Battle(_)) => "nesta Batalha".to_string(),
+            (Self::RareHand, Term::NextUse) => "próxima Mão".to_string(),
+            (_, Term::NextUse) => "próxima Obra".to_string(),
+            (_, Term::Through(_)) => match term.days_left(round) {
+                Some(1) => "último dia".to_string(),
+                days => format!("{} dias", days.unwrap_or(0)),
+            },
+        }
+    }
+}
+
+pub fn temper_text(balance: &RunEffectBalance) -> String {
+    format!(
+        "tropas com {} de dano e {} de vida",
+        signed_percent(balance.temper_damage - 1.0),
+        signed_percent(balance.temper_health - 1.0)
+    )
+}
+
+pub fn multiple(factor: u32) -> String {
+    match factor {
+        2 => "em dobro".to_string(),
+        3 => "em triplo".to_string(),
+        factor => format!("×{factor}"),
+    }
+}
+
+pub fn multiple_price(factor: u32) -> String {
+    match factor {
+        2 => "o dobro".to_string(),
+        3 => "o triplo".to_string(),
+        factor => format!("{factor} vezes o preço"),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Term {
     Forever,
     Through(u32),
+    Battle(u32),
     NextUse,
 }
 
@@ -33,7 +121,7 @@ impl Term {
 
     pub fn days_left(self, round: u32) -> Option<u32> {
         match self {
-            Self::Through(last) => Some((last + 1).saturating_sub(round)),
+            Self::Through(last) | Self::Battle(last) => Some((last + 1).saturating_sub(round)),
             Self::Forever | Self::NextUse => None,
         }
     }
@@ -49,12 +137,28 @@ pub struct ActiveEffect {
     pub term: Term,
 }
 
+impl ActiveEffect {
+    pub fn label(self, round: u32, balance: &RunEffectBalance) -> String {
+        format!(
+            "{}: {}, {}",
+            self.effect.visitor().short_name(),
+            self.effect.text(balance),
+            self.effect.term_text(self.term, round)
+        )
+    }
+}
+
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct RunEffects {
     active: Vec<ActiveEffect>,
 }
 
 impl RunEffects {
+    #[cfg(test)]
+    pub const fn new() -> Self {
+        Self { active: Vec::new() }
+    }
+
     pub fn grant(&mut self, effect: RunEffect, term: Term) {
         self.active.push(ActiveEffect { effect, term });
     }
@@ -68,6 +172,10 @@ impl RunEffects {
             .iter()
             .filter(|active| active.effect == effect)
             .count() as u32
+    }
+
+    pub fn has(&self, effect: RunEffect) -> bool {
+        self.count(effect) > 0
     }
 
     pub fn use_up(&mut self, effect: RunEffect) {
@@ -85,16 +193,84 @@ impl RunEffects {
             .reroll_price
             .saturating_pow(self.count(RunEffect::DearReroll))
     }
+
+    pub fn work_surcharge(&self, balance: &RunEffectBalance) -> u32 {
+        self.count(RunEffect::DearWork) * (balance.work_price - 1)
+    }
+
+    pub fn interest_cap(&self, balance: &RunEffectBalance) -> u32 {
+        self.count(RunEffect::InterestCap) * balance.interest_cap
+    }
+
+    pub fn kill_gold_factor(&self, balance: &RunEffectBalance) -> u32 {
+        balance
+            .kill_gold
+            .saturating_pow(self.count(RunEffect::RicherWave))
+    }
+
+    pub fn wave_budget_factor(&self, balance: &RunEffectBalance) -> f32 {
+        1.0 + self.count(RunEffect::BiggerWave) as f32 * balance.wave_budget
+    }
+
+    pub fn wave_traits(&self) -> impl Iterator<Item = WaveTrait> + '_ {
+        self.active.iter().filter_map(|active| match active.effect {
+            RunEffect::WaveTrait(wave_trait, _) => Some(wave_trait),
+            _ => None,
+        })
+    }
+
+    pub fn shape_the_wave(&self) -> bool {
+        self.has(RunEffect::BiggerWave) || self.wave_traits().next().is_some()
+    }
+
+    pub fn at_peace(&self) -> impl Iterator<Item = Faction> + '_ {
+        self.active.iter().filter_map(|active| match active.effect {
+            RunEffect::Peace(faction) => Some(faction),
+            _ => None,
+        })
+    }
+}
+
+pub fn wave_of_the_day(
+    option: &FactionOption,
+    waves: &WaveBalance,
+    permanent: PermanentTraits,
+    effects: &RunEffects,
+    balance: &RunEffectBalance,
+) -> WavePlan {
+    let waves = WaveBalance {
+        budget_multiplier: waves.budget_multiplier * effects.wave_budget_factor(balance),
+        ..waves.clone()
+    };
+    let plan = option.plan(&waves).with_permanent_traits(permanent);
+    let traits = effects.wave_traits().fold(plan.traits, WaveTraits::with);
+    plan.with_traits(traits)
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunEffectBalance {
     pub reroll_price: u32,
+    pub hand_rares: usize,
+    pub interest_cap: u32,
+    pub work_price: u32,
+    pub wave_budget: f32,
+    pub kill_gold: u32,
+    pub temper_damage: f32,
+    pub temper_health: f32,
 }
 
 impl Default for RunEffectBalance {
     fn default() -> Self {
-        Self { reroll_price: 2 }
+        Self {
+            reroll_price: 2,
+            hand_rares: 2,
+            interest_cap: 10,
+            work_price: 2,
+            wave_budget: 0.3,
+            kill_gold: 3,
+            temper_damage: 1.1,
+            temper_health: 0.9,
+        }
     }
 }
 
@@ -184,11 +360,11 @@ mod tests {
     #[test]
     fn the_reroll_costs_twice_for_three_rounds_and_then_the_usual_price() {
         let mut sim = Sim::new_run();
-        planning(&mut sim, 3);
+        planning(&mut sim, 4);
         let base = sim.resource::<Balance>().cards.reroll_base_price;
-        grant(&mut sim, Term::days(3, 3));
+        grant(&mut sim, Term::days(3, 4));
         let mut costs = vec![reroll_cost(&mut sim)];
-        for round in 4..=6 {
+        for round in 5..=7 {
             planning(&mut sim, round);
             costs.push(reroll_cost(&mut sim));
         }
@@ -230,5 +406,94 @@ mod tests {
         sim.step();
         sim.step();
         assert_eq!(sim.resource::<RunEffects>(), RunEffects::default());
+    }
+
+    #[test]
+    fn every_effect_reads_with_its_visitor_and_its_deadline() {
+        let balance = RunEffectBalance::default();
+        let label = |effect, term, round| ActiveEffect { effect, term }.label(round, &balance);
+        let reroll = Term::days(3, 3);
+        assert_eq!(
+            label(RunEffect::DearReroll, reroll, 4),
+            "Mercador: troca de Mão em dobro, 2 dias"
+        );
+        assert_eq!(
+            label(RunEffect::NoInterest, reroll, 5),
+            "Agiota: sem Juros, último dia"
+        );
+        assert_eq!(
+            label(RunEffect::DearWork, Term::NextUse, 5),
+            "Mestre de obras: Obra em dobro, próxima Obra"
+        );
+        assert_eq!(
+            label(RunEffect::RareHand, Term::NextUse, 5),
+            "Mercador: 2 Raras na Mão, próxima Mão"
+        );
+        assert_eq!(
+            label(RunEffect::BiggerWave, Term::Battle(5), 5),
+            "Desertor: Onda 30% maior, nesta Batalha"
+        );
+        assert_eq!(
+            label(RunEffect::Peace(Faction::Red), Term::Forever, 5),
+            "Embaixador: Paz com a Facção Vermelha, para sempre"
+        );
+    }
+
+    fn option(traits: WaveTraits) -> FactionOption {
+        use crate::rounds::calendar::{BossHistory, calendar};
+        use crate::rounds::enemy_choice::FactionReward;
+        FactionOption {
+            calendar: calendar(4, &BossHistory::default(), &WaveBalance::default()),
+            faction: Faction::Purple,
+            reward: FactionReward::RareCard,
+            seed: 11,
+            traits,
+        }
+    }
+
+    fn todays(effects: &RunEffects, permanent: PermanentTraits) -> WavePlan {
+        wave_of_the_day(
+            &option(WaveTraits::one(WaveTrait::Armored)),
+            &WaveBalance::default(),
+            permanent,
+            effects,
+            &RunEffectBalance::default(),
+        )
+    }
+
+    #[test]
+    fn the_reshaped_wave_keeps_its_faction_and_calendar_and_only_grows() {
+        let plain = todays(&RunEffects::default(), PermanentTraits::NONE);
+        let bigger = todays(
+            &with(&[(RunEffect::BiggerWave, Term::Battle(4))]),
+            PermanentTraits::NONE,
+        );
+        assert_eq!(bigger.faction, plain.faction);
+        assert_eq!(bigger.calendar, plain.calendar);
+        assert_eq!(bigger.traits, plain.traits);
+        assert!(bigger.total_points > 1.1 * plain.total_points);
+    }
+
+    #[test]
+    fn one_or_two_traits_join_the_wave_until_the_limit_of_five() {
+        let join = |traits: &[WaveTrait], permanent: PermanentTraits| {
+            let effects: Vec<(RunEffect, Term)> = traits
+                .iter()
+                .map(|own| (RunEffect::WaveTrait(*own, Visitor::Herald), Term::Battle(4)))
+                .collect();
+            todays(&with(&effects), permanent).traits.len()
+        };
+        let none = PermanentTraits::NONE;
+        assert_eq!(join(&[WaveTrait::Swift], none), 2);
+        assert_eq!(join(&[WaveTrait::Swift, WaveTrait::Vengeful], none), 3);
+        let mut permanent = none;
+        for own in [
+            WaveTrait::Profane,
+            WaveTrait::Miserly,
+            WaveTrait::Regenerating,
+        ] {
+            permanent.add(own);
+        }
+        assert_eq!(join(&[WaveTrait::Swift, WaveTrait::Vengeful], permanent), 5);
     }
 }

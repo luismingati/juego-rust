@@ -171,8 +171,8 @@ mod tests {
     fn cards_of(archetype: Archetype) -> Vec<CardId> {
         catalog()
             .iter()
+            .filter(|def| def.faction.is_none() && def.archetype == Some(archetype))
             .map(|def| def.id)
-            .filter(|card| card_archetype(*card) == Some(archetype))
             .collect()
     }
 
@@ -181,10 +181,13 @@ mod tests {
         assert_eq!(
             cards_of(Archetype::Death),
             [
+                CardId::Pyre,
                 CardId::Graveyard,
                 CardId::BloodPact,
                 CardId::ExplosiveDeath,
-                CardId::Martyrs
+                CardId::Martyrs,
+                CardId::RuinSpoils,
+                CardId::Foundations
             ]
         );
         assert_eq!(

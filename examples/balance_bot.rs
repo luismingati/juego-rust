@@ -2,11 +2,12 @@ use std::process::ExitCode;
 use std::thread::available_parallelism;
 
 use juego::bot::driver::play_runs;
+use juego::bot::forced::Forced;
 use juego::bot::policy::Policy;
-use juego::bot::report::{aggregate, render};
+use juego::bot::report::{PolicyReport, aggregate, render, render_comparison};
 
 const USAGE: &str = "uso: cargo run --release --features sim --example balance_bot -- \
-[--runs N] [--policy aleatoria|gulosa|poupadora|todas] [--crest N] [--seed N] [--threads N] [--out ARQUIVO]";
+[--runs N] [--policy aleatoria|gulosa|poupadora|todas] [--crest N] [--seed N] [--threads N] [--force NOME]... [--out ARQUIVO]";
 
 struct Args {
     runs: u64,
@@ -14,6 +15,7 @@ struct Args {
     crest: u32,
     first_seed: u64,
     threads: usize,
+    forced: Forced,
     out: Option<String>,
 }
 
@@ -24,6 +26,7 @@ fn parse_args(mut raw: impl Iterator<Item = String>) -> Result<Args, String> {
         crest: 0,
         first_seed: 1,
         threads: available_parallelism().map_or(1, |cores| cores.get()),
+        forced: Forced::default(),
         out: None,
     };
     while let Some(flag) = raw.next() {
@@ -40,6 +43,7 @@ fn parse_args(mut raw: impl Iterator<Item = String>) -> Result<Args, String> {
             "--crest" => args.crest = number()? as u32,
             "--seed" => args.first_seed = number()?,
             "--threads" => args.threads = number()?.max(1) as usize,
+            "--force" => args.forced.force(&value)?,
             "--out" => args.out = Some(value),
             "--policy" if value == "todas" => args.policies = Policy::ALL.to_vec(),
             "--policy" => {
@@ -53,6 +57,23 @@ fn parse_args(mut raw: impl Iterator<Item = String>) -> Result<Args, String> {
     Ok(args)
 }
 
+fn play_policies(args: &Args, forced: Forced) -> Vec<PolicyReport> {
+    let seeds: Vec<u64> = (args.first_seed..args.first_seed + args.runs).collect();
+    args.policies
+        .iter()
+        .map(|policy| {
+            let label = forced.describe().unwrap_or_else(|| "run comum".to_string());
+            eprintln!(
+                "jogando {} runs da política {} ({label})",
+                args.runs,
+                policy.name()
+            );
+            let runs = play_runs(*policy, args.crest, forced, &seeds, args.threads);
+            aggregate(*policy, &runs)
+        })
+        .collect()
+}
+
 fn main() -> ExitCode {
     let args = match parse_args(std::env::args().skip(1)) {
         Ok(args) => args,
@@ -61,18 +82,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let seeds: Vec<u64> = (args.first_seed..args.first_seed + args.runs).collect();
-    let reports: Vec<_> = args
-        .policies
-        .iter()
-        .map(|policy| {
-            eprintln!("jogando {} runs da política {}", args.runs, policy.name());
-            aggregate(
-                *policy,
-                &play_runs(*policy, args.crest, &seeds, args.threads),
-            )
-        })
-        .collect();
+    let reports = play_policies(&args, args.forced);
     let title = format!(
         "Bot de balanceamento: Brasão {}, {} runs por política, seeds {} a {}",
         args.crest,
@@ -80,7 +90,11 @@ fn main() -> ExitCode {
         args.first_seed,
         args.first_seed + args.runs.saturating_sub(1)
     );
-    let text = render(&title, &reports);
+    let mut text = render(&title, &reports);
+    if args.forced != Forced::default() {
+        let common = play_policies(&args, Forced::default());
+        text.push_str(&render_comparison(args.forced, &reports, &common));
+    }
     print!("{text}");
     match args
         .out

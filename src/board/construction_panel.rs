@@ -63,12 +63,32 @@ fn forget_demolish_prompt(open: Res<OpenPanel>, mut prompt: ResMut<DemolishPromp
     }
 }
 
-fn move_action(lot: Lot, price: u32, gold: u32) -> PanelAction {
+fn move_obstacle(board: &Board, lot: Lot, price: u32, gold: u32) -> Option<MoveRefusal> {
+    if board.is_rooted(lot) {
+        Some(MoveRefusal::Rooted)
+    } else {
+        (gold < price).then_some(MoveRefusal::NotEnoughGold)
+    }
+}
+
+fn sealed_title(board: &Board, lot: Lot, title: String, balance: &Balance) -> String {
+    let record = board.record(lot);
+    match record.seal {
+        Some(seal) => format!(
+            "{title} · {}: {}",
+            seal.name(),
+            seal.note(record.battles, &balance.cards.seals)
+        ),
+        None => title,
+    }
+}
+
+fn move_action(board: &Board, lot: Lot, price: u32, gold: u32) -> PanelAction {
     PanelAction {
         command: PanelCommand::Move(lot),
         label: format!("Mover ({price})"),
         detail: "Troca de Lote, ou de lugar com outro".to_string(),
-        obstacle: (gold < price).then(|| MoveRefusal::NotEnoughGold.text().to_string()),
+        obstacle: move_obstacle(board, lot, price, gold).map(|refusal| refusal.text().to_string()),
     }
 }
 
@@ -123,27 +143,39 @@ pub fn lot_actions(
     let anchor = lot_center(board.size(), lot) + Vec2::new(LOT_SIZE, LOT_SIZE) / 2.0;
     match board.content(lot)? {
         LotContent::Construction(construction) => Some(PanelContent {
-            title: format!(
-                "{} · Nível {}",
-                construction.kind.name(),
-                construction.level
+            title: sealed_title(
+                board,
+                lot,
+                format!(
+                    "{} · Nível {}",
+                    construction.kind.name(),
+                    construction.level
+                ),
+                balance,
             ),
             tree: path_tree(construction),
             anchor,
             actions: vec![
-                move_action(lot, balance.constructions.move_price, gold),
+                move_action(board, lot, balance.constructions.move_price, gold),
                 raise_action(board, lot, gold, balance)?,
                 demolish,
             ],
+            beside: Vec::new(),
         }),
         LotContent::Upgrade(placed) => Some(PanelContent {
-            title: placed
-                .legendary
-                .map_or(placed.kind.name(), Fusion::name)
-                .to_string(),
+            title: sealed_title(
+                board,
+                lot,
+                placed
+                    .legendary
+                    .map_or(placed.kind.name(), Fusion::name)
+                    .to_string(),
+                balance,
+            ),
             tree: Vec::new(),
             anchor,
             actions: vec![demolish],
+            beside: Vec::new(),
         }),
     }
 }
@@ -275,6 +307,7 @@ fn run_demolish_demo(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::demolition::DemolishRefusal;
     use crate::board::raising::RaiseRefusal;
 
     const MOVE_ACTION: usize = 0;
@@ -361,6 +394,21 @@ mod tests {
         assert_eq!(content.title, "Forja");
         let commands: Vec<PanelCommand> = content.actions.iter().map(|a| a.command).collect();
         assert_eq!(commands, [PanelCommand::Demolish(LOT)]);
+    }
+
+    #[test]
+    fn a_rooted_construction_shows_why_it_neither_moves_nor_falls() {
+        let mut board = Board::default();
+        board.place(LOT, Construction::new(ConstructionKind::Tower));
+        board.grant_seal(LOT, Some(crate::cards::seals::Seal::Rooted));
+        let content = lot_actions(&board, LOT, 500, false, &Balance::default()).unwrap();
+        assert_eq!(
+            content.title,
+            "Torre · Nível 1 · Fincada: +1 nível, preso ao Lote"
+        );
+        let obstacle = |index: usize| content.actions[index].obstacle.as_deref();
+        assert_eq!(obstacle(0), Some(MoveRefusal::Rooted.text()));
+        assert_eq!(obstacle(2), Some(DemolishRefusal::Rooted.text()));
     }
 
     #[test]

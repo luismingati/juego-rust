@@ -1,10 +1,11 @@
 use bevy::prelude::*;
 
-use crate::board::legendaries::citadel_squad;
+use crate::board::legendaries::multiplied_squad;
+use crate::board::multipliers::{RunSources, RunState, fielded_boost};
 use crate::board::muster::{Muster, TroopStrength, mustered};
-use crate::board::refinements::amplified_construction_boost;
+use crate::board::sheet::percent;
 use crate::board::{Board, Lot, Squad, squad_for, squad_origin};
-use crate::cards::decrees::{Decrees, great_work_factor, recruited};
+use crate::cards::decrees::recruited;
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
 use crate::economy::hoard::{Hoard, paid};
@@ -29,50 +30,77 @@ pub struct SquadMember {
     pub lot: Lot,
 }
 
-pub fn mustered_squad(
+pub fn mustered_squad<'a>(
     board: &Board,
     lot: Lot,
-    decrees: &Decrees,
+    run: impl Into<RunSources<'a>>,
     loadout: &RunLoadout,
     gold: u32,
     balance: &Balance,
 ) -> Option<Squad> {
+    let run = run.into();
     let squad = squad_for(board, lot, &balance.board)?;
-    let works = great_work_factor(decrees, &balance.decrees);
     let squad = Squad {
-        boost: amplified_construction_boost(board, lot, &balance.board, works),
+        boost: fielded_boost(board, lot, run, balance),
         ..squad
     };
-    let squad = recruited(squad, decrees, &balance.decrees);
-    let squad = paid(squad, gold, decrees, &balance.hoard);
+    let squad = recruited(squad, run.decrees, &balance.decrees);
+    let squad = paid(squad, gold, run.decrees, &balance.hoard);
     let squad = ruled_squad(squad, loadout.rule(), &balance.lineages);
     let squad = loadout_effects(loadout, balance).reinforced(squad);
-    Some(citadel_squad(
-        squad,
-        board,
-        lot,
-        &balance.constructions.legendaries,
-    ))
+    let squad = multiplied_squad(squad, board, lot, &balance.constructions.legendaries);
+    Some(Squad {
+        size: squad.size * board.copies(lot),
+        ..squad
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FieldedSquad {
     pub lot: Lot,
     pub squad: Squad,
+    pub requested: u32,
     pub strength: f32,
 }
 
-pub fn fielded_squads(
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Crowd {
+    pub requested: u32,
+    pub fielded: u32,
+}
+
+impl Crowd {
+    pub fn of(squads: &[FieldedSquad]) -> Self {
+        Self {
+            requested: squads.iter().map(|fielded| fielded.requested).sum(),
+            fielded: squads.iter().map(|fielded| fielded.squad.size).sum(),
+        }
+    }
+
+    pub fn notice(self) -> Option<String> {
+        (self.requested > self.fielded).then(|| {
+            format!(
+                "Tropas {} de {} · Força extra {}",
+                self.requested,
+                self.fielded,
+                percent(self.requested as f32 / self.fielded.max(1) as f32 - 1.0)
+            )
+        })
+    }
+}
+
+pub fn fielded_squads<'a>(
     board: &Board,
-    decrees: &Decrees,
+    run: impl Into<RunSources<'a>>,
     loadout: &RunLoadout,
     gold: u32,
     balance: &Balance,
 ) -> Vec<FieldedSquad> {
+    let run = run.into();
     let squads: Vec<(Lot, Squad)> = board
         .constructions()
         .filter_map(|(lot, _)| {
-            let squad = mustered_squad(board, lot, decrees, loadout, gold, balance)?;
+            let squad = mustered_squad(board, lot, run, loadout, gold, balance)?;
             Some((lot, squad))
         })
         .collect();
@@ -83,6 +111,7 @@ pub fn fielded_squads(
         .map(|((lot, squad), Muster { size, strength })| FieldedSquad {
             lot,
             squad: Squad { size, ..squad },
+            requested: squad.size,
             strength,
         })
         .collect()
@@ -92,16 +121,17 @@ pub fn field_squads(
     mut commands: Commands,
     board: Res<Board>,
     balance: Res<Balance>,
-    decrees: Res<Decrees>,
+    run: RunState,
     loadout: Res<RunLoadout>,
     hoard: Res<Hoard>,
 ) {
     let bounds = walkable_rect();
-    for fielded in fielded_squads(&board, &decrees, &loadout, hoard.gold, &balance) {
+    for fielded in fielded_squads(&board, run.sources(), &loadout, hoard.gold, &balance) {
         let FieldedSquad {
             lot,
             squad,
             strength,
+            ..
         } = fielded;
         let origin = squad_origin(board.size(), lot);
         for offset in formation_offsets(squad.size as usize, balance.formation_spacing) {
@@ -236,6 +266,16 @@ mod tests {
         let earned = sim.resource::<Treasury>().gold - gold;
         let balance = sim.resource::<Balance>();
         assert!(earned > balance.rounds.round_income, "earned {earned}");
+    }
+
+    #[test]
+    fn the_notice_of_the_cap_only_shows_above_it() {
+        let crowd = |requested, fielded| Crowd { requested, fielded }.notice();
+        assert_eq!(crowd(250, 250), None);
+        assert_eq!(
+            crowd(500, 250).as_deref(),
+            Some("Tropas 500 de 250 · Força extra +100%")
+        );
     }
 
     fn overcrowded(revives: u32) -> Sim {

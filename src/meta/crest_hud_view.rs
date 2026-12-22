@@ -22,7 +22,7 @@ struct CrestBadgeLabel;
 const BADGE_ICON_SIZE: f32 = 28.0;
 const BADGE_FONT_SIZE: f32 = 20.0;
 
-fn attach_crest_badge(
+pub fn attach_crest_badge(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     slots: Query<Entity, Added<HudBadgeSlot>>,

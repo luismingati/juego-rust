@@ -1,7 +1,8 @@
 use bevy::prelude::*;
 
-use crate::board::LOT_SIZE;
+use crate::board::{LOT_SIZE, Lot, board_rect, lot_center};
 use crate::rounds::RunPhase;
+use crate::world::sprites::y_sort_z;
 
 pub struct LotSlotsPlugin;
 
@@ -61,6 +62,11 @@ impl LotSlot {
     pub fn shown_in_battle(self) -> bool {
         matches!(self, Self::Terrain | Self::Level)
     }
+}
+
+pub fn slot_position(board_size: UVec2, lot: Lot, slot: LotSlot) -> Vec3 {
+    let above_the_buildings = y_sort_z(board_rect(board_size).min.y - LOT_SIZE);
+    (lot_center(board_size, lot) + slot.center()).extend(above_the_buildings)
 }
 
 pub fn slot_visibility(slot: LotSlot, phase: RunPhase) -> Visibility {

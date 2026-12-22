@@ -4,6 +4,7 @@ use crate::cards::{CardDef, CardId, CardKind, Construct, EffectValues, Rarity};
 
 use crate::cards::archetypes::Archetype;
 use crate::cards::fusions::Fusion;
+use crate::units::Faction;
 
 use Rarity::{Common, Legendary, Rare, Uncommon};
 
@@ -22,6 +23,7 @@ const fn building(
         text,
         values: EffectValues::NONE,
         archetype: None,
+        faction: None,
     }
 }
 
@@ -40,6 +42,7 @@ const fn power(
         text,
         values,
         archetype: None,
+        faction: None,
     }
 }
 
@@ -58,6 +61,7 @@ const fn boon(
         text,
         values: EffectValues::amount(amount),
         archetype: None,
+        faction: None,
     }
 }
 
@@ -70,6 +74,7 @@ const fn upgrade(id: CardId, kind: UpgradeKind, rarity: Rarity, text: &'static s
         text,
         values: EffectValues::NONE,
         archetype: None,
+        faction: None,
     }
 }
 
@@ -82,6 +87,7 @@ const fn decree(id: CardId, rarity: Rarity, name: &'static str, text: &'static s
         text,
         values: EffectValues::NONE,
         archetype: None,
+        faction: None,
     }
 }
 
@@ -94,6 +100,7 @@ const fn legendary(id: CardId, fusion: Fusion, name: &'static str, text: &'stati
         text,
         values: EffectValues::NONE,
         archetype: None,
+        faction: None,
     }
 }
 
@@ -157,6 +164,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         text: "+1 coluna ou linha de Lotes, até 5×5",
         values: EffectValues::NONE,
         archetype: None,
+        faction: None,
     },
     power(
         CardId::ArrowRain,
@@ -222,6 +230,14 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Uma Planta formada sobe 1 nível até o fim da run",
         1.0,
     ),
+    boon(
+        CardId::Pyre,
+        Uncommon,
+        "Pira",
+        "Demole um Lote e devolve todo o ouro gasto nele",
+        0.0,
+    )
+    .marked(Archetype::Death),
     upgrade(
         CardId::Forge,
         UpgradeKind::Forge,
@@ -421,6 +437,28 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "+1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto",
     )
     .marked(Archetype::Gold),
+    decree(
+        CardId::RuinSpoils,
+        Rare,
+        "Espólio das ruínas",
+        "+3% de dano das tropas, para sempre, a cada Demolição do que já lutou",
+    )
+    .marked(Archetype::Death),
+    decree(
+        CardId::Foundations,
+        Uncommon,
+        "Alicerces",
+        "Construção num Lote vazio que já teve Demolição entra um nível acima",
+    )
+    .marked(Archetype::Death),
+    decree(
+        CardId::Pension,
+        Common,
+        "Pensão",
+        "A cada 5 tropas mortas na Batalha, +1 de ouro no Espólio",
+    )
+    .marked(Archetype::Death)
+    .of_faction(Faction::Yellow),
     legendary(
         CardId::MartyrLegion,
         Fusion::MartyrLegion,
@@ -492,5 +530,11 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Fusion::StormEye,
         "Olho da tormenta",
         "O Aquecimento da Torre não se perde ao trocar de alvo",
+    ),
+    legendary(
+        CardId::BrothersInArms,
+        Fusion::BrothersInArms,
+        "Irmandade de armas",
+        "As construções desta Fileira lutam no nível da maior delas",
     ),
 ];

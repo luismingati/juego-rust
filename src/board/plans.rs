@@ -16,6 +16,15 @@ impl PlanKind {
     pub const COUNT: usize = 4;
     pub const ALL: [Self; Self::COUNT] = [Self::Row, Self::Square, Self::Garrison, Self::Courtyard];
 
+    pub fn formed_name(self) -> &'static str {
+        match self {
+            Self::Row => "Fileira formada",
+            Self::Square => "Praça formada",
+            Self::Garrison => "Guarnição formada",
+            Self::Courtyard => "Pátio formado",
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Row => "Fileira",
@@ -712,12 +721,14 @@ pub(crate) mod tests {
 
     mod battle {
         use super::*;
-        use crate::board::influence::{boosted, boosted_tower, kill_count, upgrade_boost};
+        use crate::board::influence::{boosted, boosted_tower, kill_count};
         use crate::board::levels::{MoveConstruction, TroopRank, fighting_level, troop_rank};
+        use crate::board::multipliers::fielded_boost;
         use crate::board::refinements::housing_troops;
         use crate::board::specializations::TowerRank;
         use crate::board::squads::SquadMember;
         use crate::board::{BoardBuilding, market_income, squad_for};
+        use crate::cards::decrees::Decrees;
         use crate::cards::hand::{Hand, PlayCard};
         use crate::cards::{CardId, lay_card};
         use crate::core::balance::Balance;
@@ -913,7 +924,13 @@ pub(crate) mod tests {
         }
 
         fn received(board: &Board, x: u32, y: u32) -> UpgradeBoost {
-            upgrade_boost(board, Lot::new(x, y), &Balance::default().board)
+            let decrees = Decrees::default();
+            fielded_boost(
+                board,
+                Lot::new(x, y),
+                (&decrees).into(),
+                &Balance::default(),
+            )
         }
 
         #[test]

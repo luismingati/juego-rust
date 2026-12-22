@@ -50,6 +50,8 @@ pub fn gold_sources(gold: &RoundGold) -> Vec<(&'static str, u32)> {
         ("Abates", gold.from_kills, true),
         ("Juros", gold.interest, true),
         ("Prêmio", gold.reward, false),
+        ("Pensão", gold.pension, false),
+        ("Selos Dourados", gold.golden, false),
     ]
     .into_iter()
     .filter(|(_, amount, always)| *always || *amount > 0)
@@ -98,6 +100,10 @@ pub fn best_label(lines: &[ReportLine]) -> String {
         }
         None => "Nenhuma construção lutou".to_string(),
     }
+}
+
+pub fn leased_line(gold: &RoundGold) -> Option<String> {
+    (gold.leased > 0).then(|| format!("-{}", gold.leased))
 }
 
 pub fn leak_line(leak: f32) -> Option<String> {
@@ -226,6 +232,9 @@ fn spawn_gold_column(parent: &mut ChildSpawnerCommands, gold: &RoundGold, leak: 
                 spawn_gold_line(column, label, format!("+{amount}"), MUTED_INK);
             }
             spawn_gold_line(column, "Total", format!("+{} ouro", gold.total()), INK);
+            if let Some(leased) = leased_line(gold) {
+                spawn_gold_line(column, "Arrendadas", leased, ALERT_INK);
+            }
             if let Some(leak) = leak {
                 column.spawn(text(leak, 16.0, ALERT_INK));
             }
@@ -347,12 +356,25 @@ mod tests {
         let labels: Vec<&str> = gold_sources(&RoundGold {
             market: 30,
             reward: 24,
+            pension: 3,
+            golden: 5,
             ..gold
         })
         .iter()
         .map(|(label, _)| *label)
         .collect();
-        assert_eq!(labels, ["Renda", "Mercado", "Abates", "Juros", "Prêmio"]);
+        assert_eq!(
+            labels,
+            [
+                "Renda",
+                "Mercado",
+                "Abates",
+                "Juros",
+                "Prêmio",
+                "Pensão",
+                "Selos Dourados"
+            ]
+        );
     }
 
     #[test]
@@ -402,6 +424,17 @@ mod tests {
             ..archery
         };
         assert_eq!(report_row(&castle)[0], "Castelo");
+    }
+
+    #[test]
+    fn the_leased_fee_has_its_own_line_and_stays_out_of_the_sources() {
+        let gold = RoundGold {
+            leased: 10,
+            ..default()
+        };
+        assert_eq!(leased_line(&gold).as_deref(), Some("-10"));
+        assert_eq!(leased_line(&RoundGold::default()), None);
+        assert!(top_sources(&gold).is_empty());
     }
 
     #[test]
