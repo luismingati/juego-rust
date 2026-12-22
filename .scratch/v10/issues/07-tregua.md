@@ -8,7 +8,7 @@ Blocked by: 01
 
 Quais são as regras da Trégua, a opção de pular uma Batalha no Espólio?
 
-- O que conta como dia pulado: a rodada avança, a Onda cresce, a Trégua adia algum evento?
+- O que conta como dia pulado: a rodada avança, a Onda cresce, a Trégua adia algum evento? O Segundo amanhecer atrasa o calendário inteiro em um dia; a Trégua usa a mesma regra ou o oposto?
 - O que não acontece no dia: Mão, renda, Juros, carta de Facção, crescimento de Crônica de guerra, Banco real e Celeiro, Obras, contagem da Efêmera, da Arrendada e dos Juros suspensos do Agiota.
 - Em que dias não aparece: antes de elite, de Chefe e de revanche; e antes de Audiência ou do dia da Vidente?
 - Vale no Reinado? O limite de 2 por run inclui ele?

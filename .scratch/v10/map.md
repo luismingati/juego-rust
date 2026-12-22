@@ -28,6 +28,7 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - [Os cinco Selos](issues/02-os-cinco-selos.md): cada Selo só sai onde tem efeito; o que não passa vale como carta normal; a Fincada vale um nível a mais, a Arrendada cobra 5 por Espólio, e a Fusão torna a Efêmera permanente.
 - [Demolição junto das ideias novas](issues/03-demolicao-e-as-ideias-novas.md): devolve metade do ouro pago de fato, nada tira a Fincada, e as cartas de Demolição só contam o que já passou por uma Batalha.
 - [Os seis Decretos novos](issues/04-os-seis-decretos-novos.md): cópias somam; o convertido da Vira-casaca é tropa do Esquadrão que o converteu, a Milícia só vale no nível 1, e a Mesma lâmina dura enquanto o Esquadrão mais forte tiver alguém vivo.
+- [Celeiro, Moenda, Segundo amanhecer e Vendaval](issues/05-celeiro-moenda-segundo-amanhecer-e-vendaval.md): o Celeiro afeta o Lote de cima, ele e a Moenda guardam o ganho na carta, o sacrifício é morte de verdade, e o Segundo amanhecer atrasa o calendário inteiro em um dia.
 
 ## Not yet specified
 

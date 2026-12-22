@@ -587,12 +587,32 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Clareira**: só conta Lote do Tabuleiro sem nada; a borda não conta. Vale para as tropas e para o dano da Torre, na camada dos bônus somados. A Grande obra não a amplia.
 - **Mesma lâmina**: o dano copiado é o da construção, com nível, bônus somados e multiplicadores. Os fatores de cada tropa, como Fúria, Pacto de sangue e Santuário, entram depois. Vale enquanto houver uma tropa viva do Esquadrão mais forte; quando ele cai, vale o próximo. Não tem teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
 
+**Outras cartas de Facção**
+
+| Carta | Facção | Raridade e preço | Efeito | Arquétipo |
+|---|---|---|---|---|
+| Celeiro (Melhoria) | Amarela | Rara, 60 | A cada 3 Ondas eliminadas, +1 tropa para sempre no Esquadrão do Lote de cima | — |
+| Moenda (Melhoria) | Roxa | Rara, 60 | No Grito, sacrifica 1 tropa de cada Esquadrão na Cruz; cada uma dá +2% de dano para sempre às Torres na Cruz | Morte |
+| Segundo amanhecer (Dádiva) | Roxa | Rara, 60 | O calendário dos inimigos atrasa um dia | — |
+| Vendaval (Poder) | Roxa | Incomum, 40 | Leva todos os inimigos de volta à entrada, menos o Chefe | — |
+
+- **Celeiro**: tem um formato de Área de influência novo, **Acima**, que é só o Lote de cima. Na linha do topo, não afeta nada até o Tabuleiro crescer. Conta as Ondas eliminadas sem Vazamento, como a Crônica de guerra.
+  - O acumulado fica na carta, como na Arena: vale na hora para qualquer construção de tropa posta acima, acompanha a carta quando ela troca de Lote e se perde ao demolir o Celeiro. Não tem teto de valor.
+  - As tropas somam junto do Alojamento, antes de a Cidadela dobrar, dentro do teto de tropas vivas. O Espelho dá o mesmo número ao Lote de cima dele.
+  - Só é sorteado com uma construção de tropa e um Lote livre.
+- **Moenda**: o sacrifício é uma morte aliada normal, que conta para Pacto de sangue, Morte explosiva, Mártires e Pensão, e a tropa pode voltar pelo Cemitério. Sai a última tropa da fila. O Esquadrão com uma só tropa não perde ninguém, e sem Torre na Cruz não há sacrifício.
+  - O dano já vale naquela Batalha. O acumulado fica na carta, na camada dos bônus somados, e a Grande obra o amplia. O Espelho repete o dano, e os sacrifícios na Cruz dele também contam. O Torreão não recebe.
+  - Só é sorteada com uma Torre, uma construção de tropa e um Lote livre.
+- **Segundo amanhecer**: o dia seguinte repete a posição de hoje no calendário, com o mesmo orçamento e a mesma vida dos inimigos. Elites, respiros, Audiências ainda não abertas, a Vidente e o Chefe vão um dia para a frente, e a Vitória passa a ser no dia 16. A Facção e os Traços continuam sendo escolhidos no Espólio; o teto de Juros e os prêmios seguem o dia de verdade.
+  - Vale uma vez por run, também no Reinado. Não pode ser jogado em dia de elite, de Chefe ou de revanche: nesses dias, e depois de usado, não é sorteado e fica apagado na Reserva. O Gêmeo atrasa dois dias.
+- **Vendaval**: 1 uso por Batalha. Leva também Corredores, Sitiantes, Reforços e quem já está no castelo. Não causa dano e não conta como o empurrão da Estocada. A Exaustão continua correndo.
+
 ### Demolição
 
 - No Planejamento, o painel do Lote ganha "Demolir", ao lado de "Mover" e "Subir nível". Vale para qualquer Lote ocupado: construção, Melhoria, construção inicial e Lendária, menos a construção com o Selo Fincada, em que o botão aparece apagado com o motivo.
 - O botão mostra o ouro que volta e pede um segundo clique. A construção com Aprimoramento, Especialização ou Doutrina pendente só pode ser demolida depois da escolha. Demolir a última construção é permitido.
 - Demolir libera o Lote e devolve 50% do ouro pago de fato nele: carta, com o preço do Selo, níveis e Lendária. Não contam o que veio de graça, o custo de Mover e a cobrança da Arrendada. A construção inicial devolve só metade dos níveis pagos. A Efêmera demolida antes do prazo também devolve metade.
-- Vai junto tudo o que é do conteúdo do Lote: nível, escolhas, Selo e o acumulado da Arena. Ficam no Lote o Terreno, a marca da Vidente e a marca dos Alicerces.
+- Vai junto tudo o que é do conteúdo do Lote: nível, escolhas, Selo e o acumulado de Arena, Celeiro e Moenda. Ficam no Lote o Terreno, a marca da Vidente e a marca dos Alicerces.
 - A Lendária demolida não volta: cada uma sai uma vez por run. Se o Ingrediente de uma Fusão é demolido com a Lendária na Mão, ela fica apagada até ele voltar.
 - As cartas que reagem à Demolição só contam o que já passou por uma Batalha no Tabuleiro. Demolir o que foi jogado no mesmo dia só devolve o ouro.
 - A carta Efêmera que some conta como Demolição para as cartas que reagem a ela, sem devolver ouro.
