@@ -1318,6 +1318,7 @@ mod tests {
     use super::*;
     use crate::board::levels::Specialization;
     use crate::board::refinements::{Refinement, RefinementSlot};
+    use crate::board::squads::mustered_squad;
     use crate::board::{Construction, ConstructionKind, squad_for};
     use crate::buildings::works::{Work, Works};
     use crate::cards::decrees::{Decree, recruited};
