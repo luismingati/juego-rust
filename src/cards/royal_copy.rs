@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::hand::{CardPlayed, Hand, reroll_hand};
 use crate::cards::reserve::{CardSource, Reserve};
+use crate::cards::seals::{Card, Landing};
 use crate::cards::{CardId, Refusal, card_price};
 use crate::core::balance::{Balance, CardBalance};
 use crate::economy::Treasury;
@@ -31,12 +32,13 @@ pub struct CopyDecree {
 }
 
 pub fn validate_copy(
+    card: Card,
     decree: Decree,
     gold: u32,
     decrees: &Decrees,
     balance: &CardBalance,
 ) -> Result<(), Refusal> {
-    if gold < card_price(CardId::RoyalCopy, balance) {
+    if gold < card_price(card, Landing::Fresh, balance) {
         Err(Refusal::NotEnoughGold)
     } else if !decrees.has(decree) {
         Err(Refusal::NoActiveDecree)
@@ -55,13 +57,14 @@ fn copy_decrees(
     mut played: MessageWriter<CardPlayed>,
 ) {
     for &CopyDecree { source, decree } in requests.read() {
-        let card = CardId::RoyalCopy;
-        if source.card(&hand, &reserve) != Some(card)
-            || validate_copy(decree, treasury.gold, &decrees, &balance.cards).is_err()
-        {
+        let held = source.card(&hand, &reserve);
+        let Some(card) = held.filter(|card| card.id == CardId::RoyalCopy) else {
+            continue;
+        };
+        if validate_copy(card, decree, treasury.gold, &decrees, &balance.cards).is_err() {
             continue;
         }
-        treasury.gold -= card_price(card, &balance.cards);
+        treasury.gold -= card_price(card, Landing::Fresh, &balance.cards);
         decrees.enact(decree);
         source.spend(&mut hand, &mut reserve);
         played.write(CardPlayed { card, lot: None });
@@ -109,8 +112,10 @@ mod tests {
     fn only_an_active_decree_that_the_gold_pays_can_be_copied() {
         let balance = Balance::default().cards;
         let decrees = Decrees::with(&[Decree::Fury]);
-        let price = card_price(CardId::RoyalCopy, &balance);
-        let check = |decree, gold| validate_copy(decree, gold, &decrees, &balance);
+        let price = card_price(CardId::RoyalCopy, Landing::Fresh, &balance);
+        let check = |decree, gold| {
+            validate_copy(CardId::RoyalCopy.into(), decree, gold, &decrees, &balance)
+        };
         assert_eq!(check(Decree::Fury, price), Ok(()));
         assert_eq!(check(Decree::Fury, price - 1), Err(Refusal::NotEnoughGold));
         assert_eq!(check(Decree::Usury, price), Err(Refusal::NoActiveDecree));
@@ -135,7 +140,7 @@ mod tests {
         assert_eq!(gold(&sim), 40);
         assert_eq!(
             sim.resource::<Hand>().slots,
-            vec![None, Some(CardId::Tower)]
+            vec![None, Some(CardId::Tower.into())]
         );
     }
 
@@ -184,7 +189,7 @@ mod tests {
                 sim.world_mut().resource_mut::<Hand>().rerolls = 0;
                 send(&mut sim, RerollHand);
                 let hand = sim.resource::<Hand>();
-                hand.cards().any(|card| card == CardId::RoyalCopy)
+                hand.cards().any(|card| card.id == CardId::RoyalCopy)
             })
         };
         assert!(!brought(&[]));

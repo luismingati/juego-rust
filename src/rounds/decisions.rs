@@ -6,9 +6,10 @@ use crate::board::doctrines::pending_doctrine;
 use crate::board::levels::pending_specialization;
 use crate::board::refinements::pending_refinement;
 use crate::cards::decree_choice::DecreeChoice;
+use crate::rounds::RunPhase;
 use crate::rounds::trait_choice::TraitChoice;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PendingDecision {
     Trait,
     Decree,
@@ -17,40 +18,74 @@ pub enum PendingDecision {
     Doctrine,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    Planning,
+    Battle,
+}
+
 impl PendingDecision {
+    pub const COUNT: usize = 5;
+    pub const QUEUE: [(Self, Hold); Self::COUNT] = [
+        (Self::Trait, Hold::Planning),
+        (Self::Decree, Hold::Planning),
+        (Self::Refinement, Hold::Battle),
+        (Self::Specialization, Hold::Battle),
+        (Self::Doctrine, Hold::Battle),
+    ];
+
+    pub fn in_order() -> impl Iterator<Item = Self> {
+        Self::QUEUE.into_iter().map(|(decision, _)| decision)
+    }
+
     pub fn hint(self) -> &'static str {
         match self {
-            Self::Trait => "Escolha o Traço antes de batalhar",
-            Self::Decree => "Escolha o Decreto antes de batalhar",
-            Self::Refinement => "Escolha o Aprimoramento antes de batalhar",
-            Self::Specialization => "Escolha a Especialização antes de batalhar",
-            Self::Doctrine => "Escolha a Doutrina antes de batalhar",
+            Self::Trait => "Escolha o Traço: nada mais pode ser feito antes da resposta",
+            Self::Decree => "Escolha o Decreto: nada mais pode ser feito antes da resposta",
+            Self::Refinement => "Escolha o Aprimoramento: só o \"Batalhar\" espera a resposta",
+            Self::Specialization => "Escolha a Especialização: só o \"Batalhar\" espera a resposta",
+            Self::Doctrine => "Escolha a Doutrina: só o \"Batalhar\" espera a resposta",
         }
     }
 }
 
-fn reward_decision(
-    trait_choice: &TraitChoice,
-    decree_choice: &DecreeChoice,
-) -> Option<PendingDecision> {
-    if trait_choice.pending() {
-        Some(PendingDecision::Trait)
-    } else if decree_choice.pending() {
-        Some(PendingDecision::Decree)
-    } else {
-        None
+fn first_waiting(waits: impl Fn(PendingDecision) -> bool) -> Option<PendingDecision> {
+    PendingDecision::in_order().find(|decision| waits(*decision))
+}
+
+fn planning_held(waits: impl Fn(PendingDecision) -> bool) -> bool {
+    PendingDecision::QUEUE
+        .into_iter()
+        .any(|(decision, hold)| hold == Hold::Planning && waits(decision))
+}
+
+fn building_waits(decision: PendingDecision, board: &Board) -> bool {
+    match decision {
+        PendingDecision::Refinement => pending_refinement(board).is_some(),
+        PendingDecision::Specialization => pending_specialization(board).is_some(),
+        PendingDecision::Doctrine => pending_doctrine(board).is_some(),
+        PendingDecision::Trait | PendingDecision::Decree => false,
     }
 }
 
-fn building_decision(board: &Board) -> Option<PendingDecision> {
-    if pending_refinement(board).is_some() {
-        Some(PendingDecision::Refinement)
-    } else if pending_specialization(board).is_some() {
-        Some(PendingDecision::Specialization)
-    } else if pending_doctrine(board).is_some() {
-        Some(PendingDecision::Doctrine)
-    } else {
-        None
+struct RunChoices<'a> {
+    trait_choice: &'a TraitChoice,
+    decree_choice: &'a DecreeChoice,
+}
+
+impl RunChoices<'_> {
+    fn waits(&self, decision: PendingDecision) -> bool {
+        match decision {
+            PendingDecision::Trait => self.trait_choice.pending(),
+            PendingDecision::Decree => self.decree_choice.pending(),
+            PendingDecision::Refinement
+            | PendingDecision::Specialization
+            | PendingDecision::Doctrine => false,
+        }
+    }
+
+    fn next(&self, board: &Board) -> Option<PendingDecision> {
+        first_waiting(|decision| self.waits(decision) || building_waits(decision, board))
     }
 }
 
@@ -61,12 +96,28 @@ pub struct Decisions<'w> {
 }
 
 impl Decisions<'_> {
-    fn reward(&self) -> Option<PendingDecision> {
-        reward_decision(&self.trait_choice, &self.decree_choice)
+    fn choices(&self) -> RunChoices<'_> {
+        RunChoices {
+            trait_choice: &self.trait_choice,
+            decree_choice: &self.decree_choice,
+        }
     }
 
     pub fn next(&self, board: &Board) -> Option<PendingDecision> {
-        self.reward().or_else(|| building_decision(board))
+        self.choices().next(board)
+    }
+
+    pub fn hold_planning(&self) -> bool {
+        let choices = self.choices();
+        planning_held(|decision| choices.waits(decision))
+    }
+}
+
+pub fn its_turn(
+    decision: PendingDecision,
+) -> impl Fn(Res<State<RunPhase>>, Decisions, Res<Board>) -> bool + Clone {
+    move |phase, decisions, board| {
+        *phase.get() == RunPhase::Planning && decisions.next(&board) == Some(decision)
     }
 }
 
@@ -78,17 +129,18 @@ pub struct PlanningOrders<'w, 's, M: Message> {
 
 impl<M: Message> PlanningOrders<'_, '_, M> {
     pub fn read(&mut self) -> impl Iterator<Item = &M> {
-        let refused = self.decisions.reward().is_some();
+        let refused = self.decisions.hold_planning();
         self.requests.read().filter(move |_| !refused)
     }
 }
 
 #[cfg(any(test, feature = "sim"))]
 pub fn pending_decision(world: &World) -> Option<PendingDecision> {
-    let trait_choice = world.resource::<TraitChoice>();
-    let decree_choice = world.resource::<DecreeChoice>();
-    reward_decision(trait_choice, decree_choice)
-        .or_else(|| building_decision(world.resource::<Board>()))
+    let choices = RunChoices {
+        trait_choice: world.resource::<TraitChoice>(),
+        decree_choice: world.resource::<DecreeChoice>(),
+    };
+    choices.next(world.resource::<Board>())
 }
 
 #[cfg(test)]
@@ -99,22 +151,55 @@ mod tests {
     use crate::board::refinements::{Refinement, RefinementSlot, refine};
     use crate::board::{Construction, ConstructionKind, Lot};
 
+    fn next_building(board: &Board) -> Option<PendingDecision> {
+        first_waiting(|decision| building_waits(decision, board))
+    }
+
+    #[test]
+    fn with_everything_pending_the_choices_leave_one_by_one_in_the_fixed_order() {
+        use PendingDecision::{Decree, Doctrine, Refinement, Specialization, Trait};
+        let mut waiting = vec![Doctrine, Refinement, Decree, Specialization, Trait];
+        let mut answered = Vec::new();
+        while let Some(next) = first_waiting(|decision| waiting.contains(&decision)) {
+            waiting.retain(|decision| *decision != next);
+            answered.push(next);
+        }
+        assert_eq!(
+            answered,
+            [Trait, Decree, Refinement, Specialization, Doctrine]
+        );
+        assert!(waiting.is_empty());
+    }
+
+    #[test]
+    fn the_run_choices_hold_the_planning_and_the_building_ones_only_the_battle() {
+        for (decision, hold) in PendingDecision::QUEUE {
+            assert_eq!(
+                planning_held(|waiting| waiting == decision),
+                hold == Hold::Planning
+            );
+            let held = match hold {
+                Hold::Planning => "nada mais",
+                Hold::Battle => "só o \"Batalhar\"",
+            };
+            assert!(decision.hint().contains(held), "{}", decision.hint());
+        }
+        assert_eq!(first_waiting(|_| false), None);
+    }
+
     #[test]
     fn the_refinement_comes_before_the_specialization() {
         let mut board = Board::starting();
-        assert_eq!(building_decision(&board), None);
+        assert_eq!(next_building(&board), None);
         let lot = Lot::new(0, 0);
         let ripe = Construction {
             refinement: RefinementSlot::Offered([Refinement::Cadence, Refinement::Reach]),
             ..Construction::at_level(ConstructionKind::Archery, 3)
         };
         board.place(lot, ripe);
-        assert_eq!(building_decision(&board), Some(PendingDecision::Refinement));
+        assert_eq!(next_building(&board), Some(PendingDecision::Refinement));
         board.place(lot, refine(ripe, Refinement::Reach).unwrap());
-        assert_eq!(
-            building_decision(&board),
-            Some(PendingDecision::Specialization)
-        );
+        assert_eq!(next_building(&board), Some(PendingDecision::Specialization));
     }
 
     #[test]
@@ -127,9 +212,9 @@ mod tests {
         )
         .expect("an archery that specializes");
         board.place(lot, ripe);
-        assert_eq!(building_decision(&board), Some(PendingDecision::Doctrine));
+        assert_eq!(next_building(&board), Some(PendingDecision::Doctrine));
         assert!(PendingDecision::Doctrine.hint().contains("Doutrina"));
         board.place(lot, adopt(ripe, Doctrine::Ember).expect("a doctrine"));
-        assert_eq!(building_decision(&board), None);
+        assert_eq!(next_building(&board), None);
     }
 }
