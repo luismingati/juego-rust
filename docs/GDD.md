@@ -428,8 +428,6 @@ Uma Onda pode ter até 5 Traços diferentes, 2 da opção do Espólio e 3 perman
 | Regenerante | O inimigo recupera 1% da vida máxima por segundo. |
 | Veloz | +25% de velocidade e de cadência. |
 | Profana | A cura recebida pelas tropas vale metade enquanto houver inimigo da Onda vivo, e o Escudo gerado por ela também. |
-| Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra e Aprimoramento do Mercado. |
-| Profana | A cura recebida pelas tropas vale metade enquanto houver inimigo da Onda vivo. |
 | Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra, Aprimoramento do Mercado e Troféus. |
 
 - As elites das rodadas 5 e 10 vêm com 1 Traço sorteado, mostrado no Espólio da rodada anterior. O chefe nunca tem Traço. Nas outras rodadas os Traços vêm da opção escolhida no Espólio: nenhuma até a rodada 2, até 1 da rodada 3 à 8 e até 2 da 9 em diante.
@@ -622,6 +620,30 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - **Segundo amanhecer**: o dia seguinte repete a posição de hoje no calendário, com o mesmo orçamento e a mesma vida dos inimigos. Elites, respiros, Audiências ainda não abertas, a Vidente e o Chefe vão um dia para a frente, e a Vitória passa a ser no dia 16. A Facção e os Traços continuam sendo escolhidos no Espólio; o teto de Juros e os prêmios seguem o dia de verdade.
   - Vale uma vez por run, também no Reinado. Não pode ser jogado em dia de elite, de Chefe ou de revanche: nesses dias, e depois de usado, não é sorteado e fica apagado na Reserva. O Gêmeo atrasa dois dias.
 - **Vendaval**: 1 uso por Batalha. Leva também Corredores, Sitiantes, Reforços e quem já está no castelo. Não causa dano e não conta como o empurrão da Estocada. A Exaustão continua correndo.
+
+### Embargo e Arca
+
+- Valem para as elites dos dias 5 e 10 e para os Chefes do Reinado. O primeiro Chefe não tem Embargo nem Arca.
+
+**Embargo**
+- É uma proibição que vale só na Batalha daquele dia. É anunciado 2 dias antes da elite e, no Reinado, junto do anúncio do Chefe, na prévia da Onda.
+- Na elite, substitui o Traço sorteado. No Chefe, soma aos Traços permanentes. Não vale na revanche. Nenhum Pacto o muda ou cancela.
+- É sorteado entre os que atingem o jogador no dia do anúncio; se ele escapar depois, o Embargo não muda. Não repete até todos os possíveis terem saído.
+
+| Embargo | Regra naquele dia | Só sai se houver |
+|---|---|---|
+| Flanco fechado | A coluna leste do Tabuleiro não luta: não gera Esquadrão nem atira | Construção de tropa ou Torre nela |
+| Silêncio | Sem Poderes | Um Poder |
+| Um de cada | De cada tipo de construção, só a de maior nível luta com força total; as outras têm metade da vida e do dano | Construções repetidas |
+| Torres mudas | As Torres não atiram | Uma Torre |
+| Jejum | Nenhuma cura funciona, e nenhum Escudo nasce dela | Uma fonte de cura |
+| Portões fechados | Nenhuma carta pode ser jogada, nem da Reserva | Sempre |
+
+**Arca**
+- Eliminar a Onda de elite, pela mesma regra da escolha pós-elite, ou derrubar um Chefe do Reinado dá uma Arca, junto do Decreto.
+- Ela dá +1 nível a 1, 3 ou 5 construções sorteadas, com chances de 60%, 30% e 10%. Vale para qualquer construção, também acima do nível 3. Com menos construções que o sorteado, cada uma sobe uma vez só.
+- Abre no Planejamento seguinte, depois da escolha do Decreto, com brilho dourado e a mesma festa da Lendária. Antes de confirmar, o jogador pode recusar o nível de cada construção.
+- As escolhas que os níveis abrem entram na fila normal, uma de cada vez.
 
 ### Demolição
 

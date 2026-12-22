@@ -298,6 +298,14 @@ _Evitar_: despojo, saque, troféu, carta exclusiva (que é a da Casa)
 As cartas de Facção de uma mesma Facção: Vermelha, Amarela ou Roxa; a Preta não tem.
 _Evitar_: baralho, coleção, pool
 
+**Embargo**:
+Uma proibição, anunciada antes, que vale só na Batalha de uma elite ou de um Chefe do Reinado.
+_Evitar_: lei, decreto, maldição, Traço
+
+**Arca**:
+O prêmio de uma elite ou de um Chefe do Reinado que dá um nível a construções sorteadas.
+_Evitar_: baú (Baú de ouro é uma Dádiva), tesouro, loot
+
 **Demolição**:
 A retirada de uma construção ou Melhoria do Tabuleiro pelo jogador, que libera o Lote e devolve parte do ouro gasto nele.
 _Evitar_: venda, sacrifício, destruição

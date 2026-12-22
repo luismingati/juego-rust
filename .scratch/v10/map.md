@@ -18,7 +18,7 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - **Plano atual da seção 12:** só reabre onde uma ideia nova encosta nele.
 - **Critério de ordem:** dependência, depois o que mais muda as decisões dentro da run, depois esforço.
 - **Dificuldade:** a taxa de vitória do bot no Brasão 0 fica perto da v9 (`.scratch/v9/relatorio-final.txt`: aleatória 3,2%, gulosa 42,8%, poupadora 29,8%). Ajusta-se primeiro o conteúdo novo e, se não bastar, as Ondas.
-- **Duração:** a run até a Vitória continua em 15–25 min, com no máximo uma escolha grande nova por dia (Presságio, Audiência, Baú).
+- **Duração:** a run até a Vitória continua em 15–25 min, com no máximo uma escolha grande nova por dia (Presságio, Audiência, Arca).
 - **Primeira run:** tudo aparece, menos as Provações, que abrem na primeira Vitória, e parte dos Presságios, que o Perfil libera. A Maestria segue os marcos já decididos.
 - Fatos do código: o teto de tropas vivas é 80 (`src/units/decree_effects.rs`), as elites são só as rodadas 5 e 10 (`src/rounds/waves.rs`) e a fila de escolhas tem 5 tipos (`src/rounds/decisions.rs`).
 
@@ -30,6 +30,7 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - [Os seis Decretos novos](issues/04-os-seis-decretos-novos.md): cópias somam; o convertido da Vira-casaca é tropa do Esquadrão que o converteu, a Milícia só vale no nível 1, e a Mesma lâmina dura enquanto o Esquadrão mais forte tiver alguém vivo.
 - [Celeiro, Moenda, Segundo amanhecer e Vendaval](issues/05-celeiro-moenda-segundo-amanhecer-e-vendaval.md): o Celeiro afeta o Lote de cima, ele e a Moenda guardam o ganho na carta, o sacrifício é morte de verdade, e o Segundo amanhecer atrasa o calendário inteiro em um dia.
 - [Audiência com dez visitantes](issues/06-audiencia-com-dez-visitantes.md): dias 3, 8 e 13 mantidos; a Vidente só vem na primeira, com 1 chance em 3; a Paz deixa duas opções no Espólio, a Guerra garante a carta, e o Ferreiro custa 150.
+- [Leis de elite e Baú da elite](issues/08-leis-e-bau-da-elite.md): viram **Embargo** (seis proibições anunciadas antes) e **Arca** (+1 nível em 1, 3 ou 5 construções), nas elites e nos Chefes do Reinado.
 
 ## Not yet specified
 
