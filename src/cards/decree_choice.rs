@@ -4,9 +4,11 @@ use crate::board::Board;
 use crate::cards::archetypes::{Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
+use crate::cards::run_rules::run_rules;
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::calendar::{BossHistory, calendar};
 use crate::rounds::decisions::{PendingDecision, its_turn};
 use crate::rounds::restart::RunSetup;
@@ -50,16 +52,20 @@ pub fn draw_decree(
 }
 
 pub fn decree_options(
+    mut pool: Vec<Decree>,
     owned: Archetypes,
     balance: &CardBalance,
     rng: &mut GameRng,
-) -> [Decree; DECREE_OPTIONS] {
-    let mut pool = Decree::ALL.to_vec();
-    std::array::from_fn(|_| {
-        let decree = draw_decree(&pool, owned, balance, rng).unwrap_or(pool[0]);
+) -> Vec<Decree> {
+    let mut options = Vec::with_capacity(DECREE_OPTIONS);
+    while options.len() < DECREE_OPTIONS {
+        let Some(decree) = draw_decree(&pool, owned, balance, rng) else {
+            break;
+        };
         pool.retain(|other| *other != decree);
-        decree
-    })
+        options.push(decree);
+    }
+    options
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -69,16 +75,16 @@ pub enum FallenRival {
     Boss,
 }
 
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct DecreeChoice {
     pub rival: FallenRival,
-    pub options: Option<[Decree; DECREE_OPTIONS]>,
+    pub options: Vec<Decree>,
 }
 
 impl DecreeChoice {
-    pub fn offering(options: [Decree; DECREE_OPTIONS]) -> Self {
+    pub fn offering(options: impl Into<Vec<Decree>>) -> Self {
         Self {
-            options: Some(options),
+            options: options.into(),
             ..default()
         }
     }
@@ -88,11 +94,11 @@ impl DecreeChoice {
     }
 
     pub fn pending(&self) -> bool {
-        self.options.is_some()
+        !self.options.is_empty()
     }
 
     pub fn option(&self, index: usize) -> Option<Decree> {
-        self.options?.get(index).copied()
+        self.options.get(index).copied()
     }
 }
 
@@ -113,6 +119,7 @@ fn clear_decree_choice(mut choice: ResMut<DecreeChoice>) {
 #[allow(clippy::too_many_arguments)]
 pub fn offer_decree_choice(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     board: Res<Board>,
     decrees: Res<Decrees>,
     cards: Res<PlayerCards>,
@@ -134,8 +141,9 @@ pub fn offer_decree_choice(
     };
     if !choice.pending() {
         let owned = owned_archetypes(&board, &decrees, &cards.collection);
-        *choice = DecreeChoice::offering(decree_options(owned, &balance.cards, &mut rng))
-            .earned_from(rival);
+        let pool = run_rules(&loadout, &balance).decrees();
+        let options = decree_options(pool, owned, &balance.cards, &mut rng);
+        *choice = DecreeChoice::offering(options).earned_from(rival);
     }
 }
 
@@ -163,6 +171,7 @@ mod tests {
     use crate::cards::hand::{Hand, PlayCard, RerollHand};
     use crate::cards::powers::ReplacePower;
     use crate::cards::reserve::{PlayReserved, ReplacePowerWithReserved, Reserve, StashCard};
+    use crate::cards::run_rules::RunRules;
     use crate::cards::{CardCollection, CardId};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
@@ -645,7 +654,10 @@ mod tests {
     }
 
     fn options_owning(owned: Archetypes, rng: &mut GameRng) -> [Decree; DECREE_OPTIONS] {
-        decree_options(owned, &CardBalance::default(), rng)
+        let pool = RunRules::STANDARD.decrees();
+        decree_options(pool, owned, &CardBalance::default(), rng)
+            .try_into()
+            .expect("3 Decretos")
     }
 
     fn offers_owning(owned: Archetypes) -> Vec<[Decree; DECREE_OPTIONS]> {

@@ -12,7 +12,7 @@ use crate::cards::decrees::Decree;
 use crate::cards::reserve::CardSource;
 use crate::cards::seals::{Card, Landing};
 use crate::cards::{
-    CardId, CardKind, Construct, Refusal, card_def, card_price, validate_play, validate_replacement,
+    CardId, CardKind, Construct, Refusal, card_def, validate_play, validate_replacement,
 };
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
@@ -157,7 +157,8 @@ fn source_moves(
         Ok(()) => vec![Move::Play { source, lot: None }],
         Err(Refusal::PowerSlotsFull) => (0..view.powers.powers().len())
             .filter(|discard| {
-                validate_replacement(card, *discard, budget, &view.powers, cards).is_ok()
+                validate_replacement(card, *discard, budget, &view.powers, view.rules, cards)
+                    .is_ok()
             })
             .map(|discard| Move::ReplacePower { source, discard })
             .collect(),
@@ -195,7 +196,7 @@ fn card_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Option<Mo
         let moves = source_moves(view, source, budget, cards);
         let rank = (
             trains_troops(card.id),
-            card_price(card, Landing::Fresh, cards),
+            view.rules.price(card, Landing::Fresh, cards),
         );
         let better = best.as_ref().is_none_or(|(top, _)| rank > *top);
         if !moves.is_empty() && better {
@@ -259,14 +260,14 @@ fn stash_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Option<M
     let (space, held) = view
         .reserve
         .iter()
-        .map(|held| held.map(|card| card_price(card, Landing::Fresh, cards)))
+        .map(|held| held.map(|card| view.rules.price(card, Landing::Fresh, cards)))
         .enumerate()
         .min_by_key(|(_, held)| *held)?;
     let mut dearest: Option<(usize, u32)> = None;
     for slot in 0..view.hand.len() {
         let Some(price) = view
             .card(slot)
-            .map(|card| card_price(card, Landing::Fresh, cards))
+            .map(|card| view.rules.price(card, Landing::Fresh, cards))
         else {
             continue;
         };
@@ -351,6 +352,7 @@ mod tests {
     use crate::board::{Board, Construction, ConstructionKind};
     use crate::buildings::works::Works;
     use crate::cards::decrees::Decrees;
+    use crate::cards::run_rules::RunRules;
     use crate::cards::{CardCollection, CardId, card_price};
     use crate::units::combat::Health;
 
@@ -372,6 +374,7 @@ mod tests {
             wave: None,
             interest_goal: 50,
             works: Works::default(),
+            rules: RunRules::STANDARD,
         }
     }
 

@@ -1,11 +1,11 @@
 use bevy::prelude::*;
 
 use crate::cards::effects::PlayerCards;
-use crate::cards::hand::{CardPlayed, Hand};
+use crate::cards::hand::Hand;
+use crate::cards::run_rules::Checkout;
 use crate::cards::seals::{Card, Landing};
-use crate::cards::{CardCollection, CardId, EffectValues, card_price, validate_replacement};
+use crate::cards::{CardCollection, CardId, EffectValues, validate_replacement};
 use crate::core::balance::{Balance, CardBalance};
-use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::decisions::PlanningOrders;
 use crate::rounds::{PlanningStarted, RunPhase};
@@ -251,8 +251,7 @@ fn replace_powers(
     mut requests: PlanningOrders<ReplacePower>,
     mut hand: ResMut<Hand>,
     mut cards: ResMut<PlayerCards>,
-    mut treasury: ResMut<Treasury>,
-    mut played: MessageWriter<CardPlayed>,
+    mut checkout: Checkout,
 ) {
     for &ReplacePower {
         slot_in_hand,
@@ -262,11 +261,10 @@ fn replace_powers(
         let Some(card) = hand.card(slot_in_hand) else {
             continue;
         };
-        if !replace_power(card, discard, &mut cards, &mut treasury, &balance.cards) {
+        if !replace_power(card, discard, &mut cards, &mut checkout, &balance.cards) {
             continue;
         }
         hand.slots[slot_in_hand] = None;
-        played.write(CardPlayed { card, lot: None });
     }
 }
 
@@ -274,15 +272,22 @@ pub(crate) fn replace_power(
     card: Card,
     discard: usize,
     cards: &mut PlayerCards,
-    treasury: &mut Treasury,
+    checkout: &mut Checkout,
     balance: &CardBalance,
 ) -> bool {
-    let allowed = validate_replacement(card, discard, treasury.gold, &cards.collection, balance);
+    let allowed = validate_replacement(
+        card,
+        discard,
+        checkout.treasury.gold,
+        &cards.collection,
+        checkout.rules(),
+        balance,
+    );
     if allowed.is_err() {
         return false;
     }
     cards.collection.replace_power(discard, card.id);
-    treasury.gold -= card_price(card, Landing::Fresh, balance);
+    checkout.buy(card, Landing::Fresh, None);
     true
 }
 

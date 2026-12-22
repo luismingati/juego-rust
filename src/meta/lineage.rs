@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::seals::PriceShare;
 use crate::core::balance::Balance;
 use crate::meta::house_rules::RuleVariant;
 use crate::meta::loadout::RunLoadout;
@@ -54,8 +55,8 @@ pub struct LineageBalance {
     pub coin_troop_damage_penalty: f32,
     pub faith_monk_heal: f32,
     pub faith_castle_recovery: f32,
-    pub iron_melee_price: f32,
-    pub iron_ranged_price: f32,
+    pub iron_melee_price: PriceShare,
+    pub iron_ranged_price: PriceShare,
     pub bow_tower_range: f32,
     pub coin_bounty_multiplier: u32,
     pub faith_monk_heal_penalty: f32,
@@ -71,8 +72,8 @@ impl Default for LineageBalance {
             coin_troop_damage_penalty: 0.15,
             faith_monk_heal: 0.5,
             faith_castle_recovery: 0.15,
-            iron_melee_price: 0.5,
-            iron_ranged_price: 2.0,
+            iron_melee_price: PriceShare { parts: 1, whole: 2 },
+            iron_ranged_price: PriceShare { parts: 2, whole: 1 },
             bow_tower_range: 0.2,
             coin_bounty_multiplier: 2,
             faith_monk_heal_penalty: 0.25,

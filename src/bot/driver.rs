@@ -18,7 +18,7 @@ use crate::bot::view::PlanningView;
 use crate::buildings::works::{BuyWork, Works};
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::CardId;
-use crate::cards::decree_choice::{ChooseDecree, DECREE_OPTIONS};
+use crate::cards::decree_choice::{ChooseDecree, DecreeChoice};
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::{Hand, PlayCard, RerollHand};
@@ -27,6 +27,7 @@ use crate::cards::reserve::{
     CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
 };
 use crate::cards::royal_copy::CopyDecree;
+use crate::cards::run_rules::run_rules;
 use crate::cards::seals::Card;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
@@ -161,6 +162,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
             .map(wave_preview),
         interest_goal: balance.rounds.interest_step.saturating_mul(cap),
         works: world.resource::<Works>().clone(),
+        rules: run_rules(loadout, balance),
     }
 }
 
@@ -406,7 +408,8 @@ impl BotRun {
                 self.send(ChooseTrait { option });
             }
             PendingDecision::Decree => {
-                let option = self.rng.below(DECREE_OPTIONS);
+                let options = self.sim.world().resource::<DecreeChoice>().options.len();
+                let option = self.rng.below(options);
                 self.send(ChooseDecree { option });
             }
             PendingDecision::Refinement => {
@@ -511,7 +514,6 @@ mod tests {
     use crate::board::levels::Specialization;
     use crate::board::{Construction, ConstructionKind};
     use crate::buildings::works::Work;
-    use crate::cards::decree_choice::DecreeChoice;
     use crate::cards::decrees::Decree;
     use crate::cards::seals::Landing;
     use crate::cards::{CardId, card_price};

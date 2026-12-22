@@ -2,17 +2,19 @@ use bevy::prelude::*;
 
 use crate::board::Board;
 use crate::buildings::{Building, BuildingKind};
-use crate::cards::archetypes::{Archetypes, owned_archetypes};
+use crate::cards::archetypes::owned_archetypes;
 use crate::cards::decree_choice::draw_decree;
-use crate::cards::decrees::{Decree, Decrees};
+use crate::cards::decrees::Decrees;
 use crate::cards::effects::{PlayerCards, heal_fraction};
 use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, castle_wounded, deal_new_hand};
+use crate::cards::run_rules::run_rules;
 use crate::cards::seals::Card;
 use crate::cards::{CardId, Kingdom, Rarity, card_def, dealable_cards};
-use crate::core::balance::{Balance, CardBalance};
+use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::calendar::{BossHistory, CalendarRound, calendar};
 use crate::rounds::traits::{
     PermanentTraits, TraitBalance, WaveTraits, draw_traits, fixed_wave_traits,
@@ -190,10 +192,6 @@ pub fn reward_at_delivery(
     }
 }
 
-pub fn draw_reward_decree(owned: Archetypes, balance: &CardBalance, rng: &mut GameRng) -> Decree {
-    draw_decree(&Decree::ALL, owned, balance, rng).unwrap_or(Decree::ALL[0])
-}
-
 fn shuffled<const N: usize>(mut items: [usize; N], rng: &mut GameRng) -> [usize; N] {
     for last in (1..N).rev() {
         items.swap(last, rng.below(last + 1));
@@ -313,6 +311,7 @@ fn choose_faction(
 
 fn deliver_reward(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     round: Res<RoundState>,
     cards: Res<PlayerCards>,
     mut choice: ResMut<EnemyChoice>,
@@ -325,6 +324,7 @@ fn deliver_reward(
     let Some(option) = choice.chosen_for(round.round) else {
         return;
     };
+    let rules = run_rules(&loadout, &balance);
     let limits = RewardLimits {
         castle_wounded: castle_wounded(buildings.iter()),
         can_expand: board.can_expand(),
@@ -345,6 +345,7 @@ fn deliver_reward(
                 collection: &cards.collection,
                 decrees: &decrees,
                 castle_wounded: limits.castle_wounded,
+                rules,
             };
             let pool = dealable_cards(&kingdom);
             let dealt: Vec<Card> = hand.cards().collect();
@@ -362,7 +363,9 @@ fn deliver_reward(
         }
         FactionReward::FreeDecree => {
             let owned = owned_archetypes(&board, &decrees, &cards.collection);
-            decrees.enact(draw_reward_decree(owned, &balance.cards, &mut rng));
+            if let Some(decree) = draw_decree(&rules.decrees(), owned, &balance.cards, &mut rng) {
+                decrees.enact(decree);
+            }
         }
         FactionReward::FreeExpansion => {
             board.expand();

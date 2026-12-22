@@ -9,6 +9,7 @@ use crate::cards::effects::init_player_cards;
 use crate::cards::hand::Hand;
 use crate::cards::powers::{PowerCharges, Wildfire};
 use crate::cards::reserve::Reserve;
+use crate::cards::run_rules::CardTally;
 use crate::core::grid::Grid;
 use crate::economy::bounty::RoundGold;
 use crate::economy::fill_starting_gold;
@@ -95,6 +96,7 @@ fn reset_run_resources(world: &mut World) {
     reset::<PowerCharges>(world);
     reset::<Hand>(world);
     reset::<Reserve>(world);
+    reset::<CardTally>(world);
     reset::<RoundGold>(world);
     reset::<EnemyChoice>(world);
     reset::<PermanentTraits>(world);

@@ -3,11 +3,11 @@ use bevy::prelude::*;
 use crate::board::Lot;
 use crate::cards::CardId;
 use crate::cards::effects::PlayerCards;
-use crate::cards::hand::{CardPlayed, Hand, Kingdoms, reroll_hand};
+use crate::cards::hand::{Hand, Kingdoms, reroll_hand};
 use crate::cards::powers::replace_power;
+use crate::cards::run_rules::Checkout;
 use crate::cards::seals::Card;
 use crate::core::balance::Balance;
-use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PlanningOrders;
@@ -139,7 +139,6 @@ fn play_reserved(
     mut requests: PlanningOrders<PlayReserved>,
     mut reserve: ResMut<Reserve>,
     mut kingdoms: Kingdoms,
-    mut played: MessageWriter<CardPlayed>,
 ) {
     for &PlayReserved { space, lot } in requests.read() {
         let Some(card) = reserve.card(space) else {
@@ -149,7 +148,6 @@ fn play_reserved(
             continue;
         }
         reserve.clear(space);
-        played.write(CardPlayed { card, lot });
     }
 }
 
@@ -158,18 +156,16 @@ fn replace_power_with_reserved(
     mut requests: PlanningOrders<ReplacePowerWithReserved>,
     mut reserve: ResMut<Reserve>,
     mut cards: ResMut<PlayerCards>,
-    mut treasury: ResMut<Treasury>,
-    mut played: MessageWriter<CardPlayed>,
+    mut checkout: Checkout,
 ) {
     for &ReplacePowerWithReserved { space, discard } in requests.read() {
         let Some(card) = reserve.card(space) else {
             continue;
         };
-        if !replace_power(card, discard, &mut cards, &mut treasury, &balance.cards) {
+        if !replace_power(card, discard, &mut cards, &mut checkout, &balance.cards) {
             continue;
         }
         reserve.clear(space);
-        played.write(CardPlayed { card, lot: None });
     }
 }
 

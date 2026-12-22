@@ -31,13 +31,14 @@ pub fn decree_choice_title(rival: FallenRival) -> &'static str {
 }
 
 pub fn decree_offer(phase: RunPhase, choice: &DecreeChoice) -> Option<ChoiceOffer> {
-    let options = choice.options.filter(|_| phase == RunPhase::Planning)?;
-    Some(ChoiceOffer {
+    let offered = phase == RunPhase::Planning && choice.pending();
+    offered.then(|| ChoiceOffer {
         ribbon: "Decreto".into(),
         title: decree_choice_title(choice.rival).into(),
         badge: "Grátis".into(),
         hint: PendingDecision::Decree.hint().into(),
-        options: options
+        options: choice
+            .options
             .iter()
             .map(|decree| ChoiceOption {
                 hint: None,

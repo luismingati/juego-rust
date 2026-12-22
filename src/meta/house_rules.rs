@@ -191,8 +191,8 @@ fn alternative_rule(lineage: Lineage, balance: &LineageBalance) -> String {
     match lineage {
         Lineage::Iron => format!(
             "Quartel e Lançaria custam {}% do preço; Arquearia e Monastério, {}%.",
-            percent(balance.iron_melee_price),
-            percent(balance.iron_ranged_price)
+            percent(balance.iron_melee_price.factor()),
+            percent(balance.iron_ranged_price.factor())
         ),
         Lineage::Bow => format!(
             "Começa com uma Torre; Torres com +{}% de alcance.",

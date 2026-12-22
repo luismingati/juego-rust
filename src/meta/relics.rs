@@ -3,8 +3,9 @@ use bevy::prelude::*;
 
 use crate::board::refinements::offer_refinement;
 use crate::board::{Board, Construction, Squad, set_starting_board};
-use crate::cards::decrees::{Decree, Decrees, repeal_decrees};
+use crate::cards::decrees::{Decrees, repeal_decrees};
 use crate::cards::effects::PlayerCards;
+use crate::cards::run_rules::run_rules;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
@@ -499,8 +500,12 @@ fn grant_starting_decrees(
     mut rng: ResMut<GameRng>,
     mut decrees: ResMut<Decrees>,
 ) {
+    let pool = run_rules(&loadout, &balance).decrees();
+    if pool.is_empty() {
+        return;
+    }
     for _ in 0..loadout_effects(&loadout, &balance).starting_decrees {
-        decrees.enact(Decree::ALL[rng.below(Decree::COUNT)]);
+        decrees.enact(pool[rng.below(pool.len())]);
     }
 }
 
@@ -562,6 +567,7 @@ mod tests {
     use crate::board::squad_for;
     use crate::board::squads::SquadMember;
     use crate::buildings::{Building, BuildingKind};
+    use crate::cards::decrees::Decree;
     use crate::cards::hand::{Hand, RerollHand};
     use crate::cards::{CardId, HAND_SIZE};
     use crate::core::sim::Sim;

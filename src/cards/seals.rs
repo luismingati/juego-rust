@@ -63,6 +63,12 @@ pub struct PriceShare {
 }
 
 impl PriceShare {
+    pub const FULL: Self = Self { parts: 1, whole: 1 };
+
+    pub fn factor(self) -> f32 {
+        self.parts as f32 / self.whole as f32
+    }
+
     pub fn of(self, price: u32) -> u32 {
         (price * self.parts).div_ceil(self.whole)
     }

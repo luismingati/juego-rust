@@ -265,6 +265,7 @@ mod tests {
     use crate::board::squads::SquadMember;
     use crate::board::{Board, squad_for};
     use crate::cards::hand::{Hand, PlayCard};
+    use crate::cards::run_rules::RunRules;
     use crate::cards::seals::Landing;
     use crate::cards::{CardCollection, CardKind, CardType, Kingdom, card_price, dealable_cards};
     use crate::core::balance::Balance;
@@ -467,6 +468,7 @@ mod tests {
             collection: &collection,
             decrees: &Decrees::default(),
             castle_wounded: true,
+            rules: RunRules::STANDARD,
         };
         let pool = dealable_cards(&kingdom);
         for decree in Decree::ALL.into_iter() {

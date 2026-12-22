@@ -11,9 +11,10 @@ use crate::cards::fusions::{
     Fusion, FusionRecord, fusion_progress, legendary_offer, legendary_on_board,
 };
 use crate::cards::reserve::Reserve;
+use crate::cards::run_rules::{Checkout, run_rules};
 use crate::cards::seals::Card;
 use crate::cards::{
-    CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, card_price, deal_hand, landing,
+    CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, deal_hand, landing,
     reroll_price, validate_play,
 };
 use crate::core::balance::Balance;
@@ -153,6 +154,7 @@ impl Dealer<'_, '_> {
             collection,
             decrees: &self.decrees,
             castle_wounded: wounded,
+            rules: run_rules(&self.loadout, &self.balance),
         };
         let deal = Deal {
             size: loadout_effects(&self.loadout, &self.balance).hand_size(HAND_SIZE)
@@ -202,7 +204,7 @@ pub(crate) struct Kingdoms<'w, 's> {
     board: ResMut<'w, Board>,
     cards: ResMut<'w, PlayerCards>,
     decrees: Res<'w, Decrees>,
-    treasury: ResMut<'w, Treasury>,
+    checkout: Checkout<'w>,
     rng: ResMut<'w, GameRng>,
     buildings: Query<'w, 's, (&'static Building, &'static mut Health)>,
 }
@@ -222,13 +224,20 @@ impl Kingdoms<'_, '_> {
             collection: &self.cards.collection,
             decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
+            rules: self.checkout.rules(),
         };
-        validate_play(card, lot, self.treasury.gold, &kingdom, &balance.cards)
+        validate_play(
+            card,
+            lot,
+            self.checkout.treasury.gold,
+            &kingdom,
+            &balance.cards,
+        )
     }
 
     fn apply(&mut self, card: Card, lot: Option<Lot>, balance: &Balance) {
         let landing = landing(card.id, lot, &self.board, &self.cards.collection);
-        self.treasury.gold -= card_price(card, landing, &balance.cards);
+        self.checkout.buy(card, landing, lot);
         let card = card.id;
         match (card.def().kind, lot) {
             (CardKind::Construction(Construct::Building(kind)), Some(lot)) => {
@@ -257,7 +266,7 @@ impl Kingdoms<'_, '_> {
     fn grant_boon(&mut self, card: CardId) {
         let amount = card.def().values.amount;
         if card == CardId::GoldChest {
-            self.treasury.earn(amount as u32);
+            self.checkout.treasury.earn(amount as u32);
             return;
         }
         for (building, mut health) in &mut self.buildings {
@@ -273,7 +282,6 @@ fn play_cards(
     mut requests: PlanningOrders<PlayCard>,
     mut hand: ResMut<Hand>,
     mut kingdoms: Kingdoms,
-    mut played: MessageWriter<CardPlayed>,
 ) {
     for &PlayCard { slot_in_hand, lot } in requests.read() {
         let Some(card) = hand.card(slot_in_hand) else {
@@ -283,7 +291,6 @@ fn play_cards(
             continue;
         }
         hand.slots[slot_in_hand] = None;
-        played.write(CardPlayed { card, lot });
     }
 }
 

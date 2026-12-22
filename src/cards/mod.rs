@@ -7,7 +7,8 @@ use crate::cards::archetypes::{Archetype, Archetypes, archetype_weight, owned_ar
 use crate::cards::catalog::CATALOG;
 use crate::cards::decrees::Decrees;
 use crate::cards::fusions::{Fusion, Ingredient, transformable_lots};
-use crate::cards::seals::{Card, Landing, passed_seal, sealed_price};
+use crate::cards::run_rules::RunRules;
+use crate::cards::seals::{Card, Landing};
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
 
@@ -22,6 +23,7 @@ pub mod hand;
 pub mod powers;
 pub mod reserve;
 pub mod royal_copy;
+pub mod run_rules;
 pub mod seals;
 
 pub struct CardsPlugin;
@@ -35,6 +37,7 @@ impl Plugin for CardsPlugin {
             growth::GrowthPlugin,
             reserve::ReservePlugin,
             royal_copy::RoyalCopyPlugin,
+            run_rules::RunRulesPlugin,
             decrees::DecreesPlugin,
             decree_choice::DecreeChoicePlugin,
             fusions::FusionsPlugin,
@@ -410,6 +413,7 @@ pub struct Kingdom<'a> {
     pub collection: &'a CardCollection,
     pub decrees: &'a Decrees,
     pub castle_wounded: bool,
+    pub rules: RunRules,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -476,10 +480,9 @@ pub fn landing(
     }
 }
 
+#[cfg(test)]
 pub fn card_price(card: impl Into<Card>, landing: Landing, balance: &CardBalance) -> u32 {
-    let Card { id, seal } = card.into();
-    let price = balance.prices.of(id);
-    sealed_price(price, passed_seal(seal, landing), &balance.seals)
+    RunRules::STANDARD.price(card, landing, balance)
 }
 
 pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal> {
@@ -582,7 +585,10 @@ pub fn validate_play(
     let sealed = card.into();
     let card = sealed.id;
     let landing = landing(card, lot, kingdom.board, kingdom.collection);
-    if gold < card_price(sealed, landing, balance) {
+    if let Some(refusal) = kingdom.rules.refusal() {
+        return Err(refusal);
+    }
+    if gold < kingdom.rules.price(sealed, landing, balance) {
         return Err(Refusal::NotEnoughGold);
     }
     playable_somewhere(card, kingdom)?;
@@ -605,9 +611,13 @@ pub fn validate_replacement(
     discard: usize,
     gold: u32,
     collection: &CardCollection,
+    rules: RunRules,
     balance: &CardBalance,
 ) -> Result<(), Refusal> {
-    if gold < card_price(card, Landing::Fresh, balance) {
+    if let Some(refusal) = rules.refusal() {
+        return Err(refusal);
+    }
+    if gold < rules.price(card, Landing::Fresh, balance) {
         return Err(Refusal::NotEnoughGold);
     }
     let fits = needs_discard(card.id, collection, balance) && discard < collection.powers().len();
@@ -652,7 +662,7 @@ pub fn dealable_cards(kingdom: &Kingdom) -> Vec<CardId> {
     catalog()
         .iter()
         .map(|def| def.id)
-        .filter(|id| playable_somewhere(*id, kingdom).is_ok())
+        .filter(|id| kingdom.rules.allows(*id) && playable_somewhere(*id, kingdom).is_ok())
         .collect()
 }
 
@@ -733,6 +743,7 @@ mod tests {
             collection,
             decrees: &NO_DECREES,
             castle_wounded: true,
+            rules: RunRules::STANDARD,
         }
     }
 
@@ -1190,6 +1201,7 @@ mod tests {
             collection: &full_powers,
             decrees: &NO_DECREES,
             castle_wounded: false,
+            rules: RunRules::STANDARD,
         };
         let cases = [
             (CardId::Expand, Refusal::BoardAtMaxSize),
@@ -1223,20 +1235,67 @@ mod tests {
         let board = Board::starting();
         let realm = kingdom(&board, &full);
         assert!(dealable_cards(&realm).contains(&CardId::Explosion));
-        assert!(needs_discard(CardId::Explosion, &full, &b));
-        assert!(!needs_discard(CardId::WarCry, &full, &b));
+        assert!(needs_discard(
+            CardId::Explosion,
+            &full,
+            RunRules::STANDARD,
+            &b
+        ));
+        assert!(!needs_discard(
+            CardId::WarCry,
+            &full,
+            RunRules::STANDARD,
+            &b
+        ));
         assert!(!needs_discard(CardId::Explosion, &powers(&[]), &b));
         assert_eq!(
-            validate_replacement(CardId::Explosion.into(), 3, 1000, &full, &b),
+            validate_replacement(
+                CardId::Explosion.into(),
+                3,
+                1000,
+                &full,
+                RunRules::STANDARD,
+                &b
+            ),
             Ok(())
         );
         assert_eq!(
-            validate_replacement(CardId::Explosion.into(), 0, 0, &full, &b),
+            validate_replacement(
+                CardId::Explosion.into(),
+                0,
+                0,
+                &full,
+                RunRules::STANDARD,
+                &b
+            ),
             Err(Refusal::NotEnoughGold)
         );
-        assert!(validate_replacement(CardId::Explosion.into(), 4, 1000, &full, &b).is_err());
-        assert!(validate_replacement(CardId::WarCry.into(), 0, 1000, &full, &b).is_err());
-        assert!(validate_replacement(CardId::Tower.into(), 0, 1000, &full, &b).is_err());
+        assert!(
+            validate_replacement(
+                CardId::Explosion.into(),
+                4,
+                1000,
+                &full,
+                RunRules::STANDARD,
+                &b
+            )
+            .is_err()
+        );
+        assert!(
+            validate_replacement(
+                CardId::WarCry.into(),
+                0,
+                1000,
+                &full,
+                RunRules::STANDARD,
+                &b
+            )
+            .is_err()
+        );
+        assert!(
+            validate_replacement(CardId::Tower.into(), 0, 1000, &full, RunRules::STANDARD, &b)
+                .is_err()
+        );
     }
 
     #[test]

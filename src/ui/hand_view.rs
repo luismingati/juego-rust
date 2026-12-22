@@ -18,13 +18,14 @@ use crate::cards::fusions::{
 };
 use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
 use crate::cards::reserve::{CardSource, PlayReserved, Reserve, StashCard};
+use crate::cards::run_rules::{CardTally, RunRules, run_rules};
 use crate::cards::seals::{Card, Landing};
 use crate::cards::{
-    CardId, CardType, Kingdom, Rarity, Refusal, card_def, card_price, lot_refusal, needs_discard,
-    validate_play,
+    CardId, CardType, Kingdom, Rarity, Refusal, card_def, lot_refusal, needs_discard, validate_play,
 };
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
+use crate::meta::loadout::RunLoadout;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::decisions::{Decisions, PendingDecision};
@@ -841,6 +842,8 @@ fn spawn_card(
 #[derive(SystemParam)]
 struct HandState<'w, 's> {
     balance: Res<'w, Balance>,
+    loadout: Res<'w, RunLoadout>,
+    tally: Res<'w, CardTally>,
     hand: Res<'w, Hand>,
     reserve: Res<'w, Reserve>,
     board: Res<'w, Board>,
@@ -860,10 +863,16 @@ impl HandState<'_, '_> {
             || self.reserve.is_changed()
             || self.board.is_changed()
             || self.treasury.is_changed()
+            || self.loadout.is_changed()
+            || self.tally.is_changed()
             || self.cards.is_changed()
             || self.decrees.is_changed()
             || self.fusions.is_changed()
             || self.profile.is_changed()
+    }
+
+    fn rules(&self) -> RunRules {
+        run_rules(&self.loadout, &self.balance)
     }
 
     fn now(&self) -> f32 {
@@ -880,6 +889,7 @@ impl HandState<'_, '_> {
             collection: &self.cards.collection,
             decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
+            rules: self.rules(),
         };
         let refused =
             |lot| validate_play(card, lot, self.treasury.gold, &kingdom, &self.balance.cards).err();
@@ -909,7 +919,9 @@ impl HandState<'_, '_> {
         CardFace {
             card,
             level_up: level_up_note(card.id, &self.board),
-            price: card_price(card, Landing::Fresh, &self.balance.cards),
+            price: self
+                .rules()
+                .price(card, Landing::Fresh, &self.balance.cards),
             refusal: self.refusal(card),
             selected,
             pose,
