@@ -247,8 +247,9 @@ mod tests {
         sim
     }
 
-    fn offered(sim: &Sim) -> Option<[Decree; DECREE_OPTIONS]> {
-        sim.resource::<DecreeChoice>().options
+    fn offered(sim: &Sim) -> Option<Vec<Decree>> {
+        let options = sim.resource::<DecreeChoice>().options;
+        (!options.is_empty()).then_some(options)
     }
 
     fn pending(sim: &Sim) -> Option<PendingDecision> {

@@ -567,7 +567,6 @@ mod tests {
     use crate::board::squad_for;
     use crate::board::squads::SquadMember;
     use crate::buildings::{Building, BuildingKind};
-    use crate::cards::decrees::Decree;
     use crate::cards::hand::{Hand, RerollHand};
     use crate::cards::{CardId, HAND_SIZE};
     use crate::core::sim::Sim;

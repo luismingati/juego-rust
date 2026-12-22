@@ -397,9 +397,11 @@ fn burn_wildfires(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cards::card_price;
     use crate::cards::hand::PlayCard;
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
+    use crate::economy::Treasury;
     use crate::units::UnitKind;
     use crate::units::combat::Health;
 

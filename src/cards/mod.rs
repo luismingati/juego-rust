@@ -1252,18 +1252,8 @@ mod tests {
         let board = Board::starting();
         let realm = kingdom(&board, &full);
         assert!(dealable_cards(&realm).contains(&CardId::Explosion));
-        assert!(needs_discard(
-            CardId::Explosion,
-            &full,
-            RunRules::STANDARD,
-            &b
-        ));
-        assert!(!needs_discard(
-            CardId::WarCry,
-            &full,
-            RunRules::STANDARD,
-            &b
-        ));
+        assert!(needs_discard(CardId::Explosion, &full, &b));
+        assert!(!needs_discard(CardId::WarCry, &full, &b));
         assert!(!needs_discard(CardId::Explosion, &powers(&[]), &b));
         assert_eq!(
             validate_replacement(

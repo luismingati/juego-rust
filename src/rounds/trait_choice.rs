@@ -218,7 +218,7 @@ mod tests {
             .place(lot, Construction::at_level(ConstructionKind::Archery, 3));
         assert_eq!(pending(&sim), Some(PendingDecision::Trait));
         assert_eq!(sim.resource::<DecreeChoice>().rival, FallenRival::Boss);
-        let decrees = sim.resource::<DecreeChoice>().options.expect("3 Decretos");
+        let decrees = sim.resource::<DecreeChoice>().options;
         send(&mut sim, StartBattle);
         assert_eq!(phase(&sim), RunPhase::Planning);
         send(&mut sim, ChooseDecree { option: 0 });

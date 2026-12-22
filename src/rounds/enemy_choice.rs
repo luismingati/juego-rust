@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::Board;
-use crate::buildings::{Building, BuildingKind};
+use crate::buildings::{Building, BuildingKind, healed_castle};
 use crate::cards::archetypes::owned_archetypes;
 use crate::cards::decree_choice::{RareOwed, draw_decree};
 use crate::cards::decrees::Decrees;
@@ -646,6 +646,10 @@ mod tests {
             reward_at_delivery(FactionReward::FreeDecree, 6, &b, closed),
             FactionReward::FreeDecree
         );
+    }
+
+    fn draw_reward_decree(owned: Archetypes, balance: &CardBalance, rng: &mut GameRng) -> Decree {
+        draw_decree(&Decree::ALL, owned, balance, rng).unwrap()
     }
 
     #[test]

@@ -300,6 +300,7 @@ mod tests {
     use super::*;
     use crate::board::{Construction, ConstructionKind, MAX_SIZE, squads::SquadMember};
     use crate::cards::Rarity;
+    use crate::cards::card_price;
     use crate::cards::decrees::Decree;
     use crate::cards::seals::Landing;
     use crate::core::sim::Sim;

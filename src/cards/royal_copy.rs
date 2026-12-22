@@ -85,8 +85,10 @@ fn copy_decrees(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cards::card_price;
     use crate::cards::hand::{PlayCard, RerollHand};
     use crate::core::sim::Sim;
+    use crate::economy::Treasury;
 
     fn planning(decrees: &[Decree], cards: &[CardId], gold: u32) -> Sim {
         let mut sim = Sim::new_run();

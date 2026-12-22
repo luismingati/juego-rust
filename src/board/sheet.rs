@@ -513,7 +513,6 @@ fn squad_decrees(troop: UnitKind) -> Vec<(Decree, SheetAttribute)> {
         UnitKind::Warrior | UnitKind::Lancer => {
             decrees.push((Decree::LivingWall, SheetAttribute::CastleHealth));
         }
-        _ => {}
     }
     decrees
 }

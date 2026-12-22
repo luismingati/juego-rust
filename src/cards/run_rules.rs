@@ -9,7 +9,7 @@ use crate::cards::seals::{Card, Landing, PriceShare, passed_seal, sealed_price};
 use crate::cards::{CardId, CardType, Refusal};
 use crate::core::balance::{Balance, CardBalance};
 use crate::economy::Treasury;
-use crate::meta::house_rules::{HouseRule, RuleVariant};
+use crate::meta::house_rules::HouseRule;
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::trials::Trial;

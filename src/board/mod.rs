@@ -62,7 +62,6 @@ impl Plugin for BoardPlugin {
             influence::InfluencePlugin,
             levels::LevelsPlugin,
             raising::RaisingPlugin,
-            scorched::ScorchedPlugin,
             refinements::RefinementsPlugin,
             specializations::SpecializationsPlugin,
             doctrines::DoctrinesPlugin,
@@ -74,7 +73,8 @@ impl Plugin for BoardPlugin {
             barracks_doctrines::BarracksDoctrinesPlugin,
             legendaries::LegendariesPlugin,
             cathedral::CathedralPlugin,
-        ));
+        ))
+        .add_plugins(scorched::ScorchedPlugin);
     }
 }
 

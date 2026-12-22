@@ -181,6 +181,7 @@ fn replace_power_with_reserved(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cards::hand::CardPlayed;
 
     fn hand(cards: &[CardId]) -> Hand {
         Hand::dealt(cards.to_vec())

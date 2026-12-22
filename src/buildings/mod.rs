@@ -229,7 +229,6 @@ mod tests {
     use crate::cards::decrees::{Decree, Decrees};
     use crate::cards::hand::{Hand, deal_new_hand};
     use crate::core::sim::Sim;
-    use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::meta::lineage::Lineage;
     use crate::meta::profile::Profile;

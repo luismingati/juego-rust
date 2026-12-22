@@ -216,7 +216,7 @@ mod tests {
         sim.world_mut().resource_mut::<Treasury>().gold = 999;
         sim.world_mut().resource_mut::<RoundState>().round = 7;
         sim.world_mut()
-            .insert_resource(DecreeChoice::offering(Decree::ALL[..3].try_into().unwrap()));
+            .insert_resource(DecreeChoice::offering(&Decree::ALL[..3]));
         sim.world_mut().insert_resource(TraitChoice::offering([
             WaveTrait::Swift,
             WaveTrait::Profane,
