@@ -22,6 +22,7 @@ use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
 use crate::rounds::decisions::PlanningOrders;
+use crate::rounds::run_effects::RunEffects;
 use crate::rounds::{RunPhase, begin_planning};
 use crate::units::combat::Health;
 
@@ -76,10 +77,17 @@ impl Hand {
         self.cards().find(|card| Fusion::of_card(*card).is_some())
     }
 
-    pub fn reroll_price(&self, balance: &Balance, loadout: &RunLoadout) -> u32 {
+    pub fn reroll_price(
+        &self,
+        balance: &Balance,
+        loadout: &RunLoadout,
+        effects: &RunEffects,
+    ) -> u32 {
         match self.rerolls.checked_sub(self.free_rerolls) {
             Some(paid) => {
-                reroll_price(paid, &balance.cards) * loadout.crest_rules(balance).reroll_price
+                reroll_price(paid, &balance.cards)
+                    * loadout.crest_rules(balance).reroll_price
+                    * effects.reroll_price_factor(balance)
             }
             None => 0,
         }
@@ -177,11 +185,12 @@ pub(crate) fn reroll_hand(
     mut requests: PlanningOrders<RerollHand>,
     mut dealer: Dealer,
     loadout: Res<RunLoadout>,
+    effects: Res<RunEffects>,
     mut hand: ResMut<Hand>,
     mut treasury: ResMut<Treasury>,
 ) {
     for RerollHand in requests.read() {
-        let price = hand.reroll_price(&dealer.balance, &loadout);
+        let price = hand.reroll_price(&dealer.balance, &loadout, &effects);
         if treasury.gold < price {
             continue;
         }
