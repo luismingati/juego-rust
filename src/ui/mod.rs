@@ -9,6 +9,7 @@ pub mod end_screen;
 pub mod hand_reveal;
 pub mod hand_view;
 pub mod hud;
+pub mod hud_note;
 pub mod kit;
 pub mod move_view;
 pub mod play_choice_view;
@@ -29,7 +30,7 @@ impl Plugin for UiPlugin {
         app.add_plugins((
             kit::UiKitPlugin,
             pointer::PointerPlugin,
-            hud::HudPlugin,
+            (hud::HudPlugin, hud_note::HudNotePlugin),
             powers_view::PowersViewPlugin,
             round_view::RoundViewPlugin,
             spoils_view::SpoilsViewPlugin,

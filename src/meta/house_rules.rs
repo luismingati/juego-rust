@@ -60,6 +60,13 @@ impl HouseRule {
         }
     }
 
+    pub fn label(self) -> String {
+        match self.variant {
+            RuleVariant::Original => self.lineage.name().to_string(),
+            RuleVariant::Alternative => format!("{} (alternativa)", self.lineage.name()),
+        }
+    }
+
     pub fn is(self, lineage: Lineage, variant: RuleVariant) -> bool {
         self == Self { lineage, variant }
     }
@@ -389,7 +396,7 @@ mod tests {
         let center = sim.resource::<Board>().center();
         sim.world_mut()
             .resource_mut::<Board>()
-            .place_upgrade(Lot::new(center.x - 1, center.y), UpgradeKind::Lighthouse);
+            .place_upgrade(Lot::new(center.x, center.y - 1), UpgradeKind::Lighthouse);
         sim.step();
         sim.step();
         let balance = sim.resource::<Balance>();
@@ -402,6 +409,11 @@ mod tests {
     fn a_battle_without_a_single_squad_goes_from_the_formation_to_the_end() {
         let mut sim = started(Lineage::Bow, RuleVariant::Alternative, Vec::new());
         sim.world_mut().write_message(StartBattle);
+        sim.run_secs(0.2);
+        assert!(matches!(
+            sim.world().resource::<BattleStage>(),
+            BattleStage::Forming { .. }
+        ));
         let sounded = sim.run_until(20.0, |sim| {
             *sim.world().resource::<BattleStage>() == BattleStage::Fighting
         });
@@ -419,7 +431,7 @@ mod tests {
         let sim = started(
             Lineage::Bow,
             RuleVariant::Alternative,
-            vec![RelicId::FoundationStone],
+            vec![RelicId::Cornerstone],
         );
         let tower = starting_construction(&sim);
         assert_eq!((tower.kind, tower.level), (ConstructionKind::Tower, 2));

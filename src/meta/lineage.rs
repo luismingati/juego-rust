@@ -93,6 +93,15 @@ impl Lineage {
         }
     }
 
+    pub fn exclusive_card(self) -> &'static str {
+        match self {
+            Self::Iron => "Muralha viva",
+            Self::Bow => "Olho de águia",
+            Self::Coin => "Mesada",
+            Self::Faith => "Procissão",
+        }
+    }
+
     pub fn key(self) -> &'static str {
         match self {
             Self::Iron => "iron",
