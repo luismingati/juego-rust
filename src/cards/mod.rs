@@ -114,7 +114,7 @@ pub enum CardId {
 }
 
 impl CardId {
-    pub const COUNT: usize = 60;
+    pub const COUNT: usize = Self::BrothersInArms as usize + 1;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)

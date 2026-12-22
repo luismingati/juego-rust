@@ -92,6 +92,13 @@ impl PlanOutline {
         }
     }
 
+    fn label_color(&self) -> Color {
+        match self.completes_fusion {
+            true => FUSION_LABEL,
+            false => plan_color(self.kind),
+        }
+    }
+
     fn color(&self) -> Color {
         match self.completes_fusion {
             true => LEGENDARY_PURPLE,
@@ -165,6 +172,7 @@ const LABEL_CHAR_WIDTH: f32 = 12.5;
 const LABEL_PADDING: f32 = 20.0;
 const LABEL_BACK: Color = Color::srgba(0.07, 0.07, 0.1, 0.88);
 const LABEL_Z: f32 = 21.0;
+const FUSION_LABEL: Color = Color::srgb(0.86, 0.66, 1.0);
 
 fn inset(kind: PlanKind) -> f32 {
     FIRST_INSET + INSET_STEP * kind as usize as f32
@@ -364,7 +372,7 @@ fn draw_plan_outlines(
     let labels = outlines
         .0
         .iter()
-        .filter_map(|outline| Some((outline.label.as_ref()?, outline.color())));
+        .filter_map(|outline| Some((outline.label.as_ref()?, outline.label_color())));
     for ((label, color), spot) in labels.zip(label_spots(board.size(), &outlines.0)) {
         draw_label(&mut commands, label, color, spot);
     }
@@ -410,6 +418,7 @@ fn draw_label(commands: &mut Commands, label: &str, color: Color, spot: Vec2) {
             Text2d::new(label),
             TextFont::from_font_size(LABEL_SIZE),
             TextColor(color),
+            TextLayout::justify(Justify::Center),
             Transform::from_xyz(0.0, 0.0, 0.1),
         ));
 }
