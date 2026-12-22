@@ -28,22 +28,6 @@ impl Plugin for FusionsPlugin {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Fusion {
-    MartyrLegion,
-    EternalRain,
-    IronFortress,
-    Cathedral,
-    KingsTreasure,
-    HorizonSpears,
-    Bastille,
-    Citadel,
-    HolyBulwark,
-    WarDrums,
-    Inferno,
-    StormEye,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Ingredient {
     Construction(ConstructionKind),
@@ -93,138 +77,99 @@ pub struct Recipe {
     pub legendary: CardId,
     pub ingredients: &'static [Ingredient],
     pub transformed: Ingredient,
+    pub key: &'static str,
 }
 
-pub static RECIPES: [Recipe; Fusion::COUNT] = [
-    Recipe {
-        fusion: Fusion::MartyrLegion,
-        legendary: CardId::MartyrLegion,
-        ingredients: &[
-            Ingredient::Upgrade(UpgradeKind::Graveyard),
-            Ingredient::Decree(Decree::ExplosiveDeath),
-        ],
-        transformed: Ingredient::Upgrade(UpgradeKind::Graveyard),
-    },
-    Recipe {
-        fusion: Fusion::EternalRain,
-        legendary: CardId::EternalRain,
-        ingredients: &[
-            Ingredient::Construction(ConstructionKind::Archery),
-            Ingredient::Upgrade(UpgradeKind::Lighthouse),
-        ],
-        transformed: Ingredient::Construction(ConstructionKind::Archery),
-    },
-    Recipe {
-        fusion: Fusion::IronFortress,
-        legendary: CardId::IronFortress,
-        ingredients: &[
-            Ingredient::Construction(ConstructionKind::Barracks),
-            Ingredient::Upgrade(UpgradeKind::Wall),
-        ],
-        transformed: Ingredient::Construction(ConstructionKind::Barracks),
-    },
-    Recipe {
-        fusion: Fusion::Cathedral,
-        legendary: CardId::Cathedral,
-        ingredients: &[
-            Ingredient::Construction(ConstructionKind::Monastery),
-            Ingredient::Upgrade(UpgradeKind::Altar),
-        ],
-        transformed: Ingredient::Construction(ConstructionKind::Monastery),
-    },
-    Recipe {
-        fusion: Fusion::KingsTreasure,
-        legendary: CardId::KingsTreasure,
-        ingredients: &[
-            Ingredient::Construction(ConstructionKind::Market),
-            Ingredient::Upgrade(UpgradeKind::Treasury),
-            Ingredient::Decree(Decree::Usury),
-        ],
-        transformed: Ingredient::Construction(ConstructionKind::Market),
-    },
-    Recipe {
-        fusion: Fusion::HorizonSpears,
-        legendary: CardId::HorizonSpears,
-        ingredients: &[
-            Ingredient::Construction(ConstructionKind::Lancery),
-            Ingredient::Upgrade(UpgradeKind::Banner),
-        ],
-        transformed: Ingredient::Construction(ConstructionKind::Lancery),
-    },
-    Recipe {
-        fusion: Fusion::Bastille,
-        legendary: CardId::Bastille,
-        ingredients: &[
-            Ingredient::Construction(ConstructionKind::Tower),
-            Ingredient::Upgrade(UpgradeKind::Workshop),
-        ],
-        transformed: Ingredient::Construction(ConstructionKind::Tower),
-    },
-    Recipe {
-        fusion: Fusion::Citadel,
-        legendary: CardId::Citadel,
-        ingredients: &[
-            Ingredient::Construction(ConstructionKind::House),
-            Ingredient::Decree(Decree::Recruitment),
-        ],
-        transformed: Ingredient::Construction(ConstructionKind::House),
-    },
-    Recipe {
-        fusion: Fusion::HolyBulwark,
-        legendary: CardId::HolyBulwark,
-        ingredients: &[
-            Ingredient::Upgrade(UpgradeKind::Sanctuary),
-            Ingredient::Decree(Decree::Aegis),
-            Ingredient::Decree(Decree::Retribution),
-        ],
-        transformed: Ingredient::Upgrade(UpgradeKind::Sanctuary),
-    },
-    Recipe {
-        fusion: Fusion::WarDrums,
-        legendary: CardId::WarDrums,
-        ingredients: &[
-            Ingredient::Upgrade(UpgradeKind::Banner),
-            Ingredient::Power(CardId::WarCry),
-        ],
-        transformed: Ingredient::Upgrade(UpgradeKind::Banner),
-    },
-    Recipe {
-        fusion: Fusion::Inferno,
-        legendary: CardId::Inferno,
-        ingredients: &[
-            Ingredient::Doctrine(Doctrine::Furnace),
-            Ingredient::Power(CardId::Wildfire),
-        ],
-        transformed: Ingredient::Doctrine(Doctrine::Furnace),
-    },
-    Recipe {
-        fusion: Fusion::StormEye,
-        legendary: CardId::StormEye,
-        ingredients: &[
-            Ingredient::Doctrine(Doctrine::HeatedAim),
-            Ingredient::Decree(Decree::Bloodthirst),
-        ],
-        transformed: Ingredient::Doctrine(Doctrine::HeatedAim),
-    },
-];
+macro_rules! fusion_catalog {
+    ($($fusion:ident {
+        key: $key:literal,
+        transforms: $transformed:expr,
+        with: [$($other:expr),+ $(,)?],
+    })+) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub enum Fusion {
+            $($fusion,)+
+        }
+
+        impl Fusion {
+            pub const COUNT: usize = [$(Self::$fusion),+].len();
+            pub const ALL: [Fusion; Self::COUNT] = [$(Self::$fusion),+];
+        }
+
+        static RECIPES: [Recipe; Fusion::COUNT] = [$(Recipe {
+            fusion: Fusion::$fusion,
+            legendary: CardId::$fusion,
+            ingredients: &[$transformed, $($other),+],
+            transformed: $transformed,
+            key: $key,
+        }),+];
+    };
+}
+
+fusion_catalog! {
+    MartyrLegion {
+        key: "martyr_legion",
+        transforms: Ingredient::Upgrade(UpgradeKind::Graveyard),
+        with: [Ingredient::Decree(Decree::ExplosiveDeath)],
+    }
+    EternalRain {
+        key: "eternal_rain",
+        transforms: Ingredient::Construction(ConstructionKind::Archery),
+        with: [Ingredient::Upgrade(UpgradeKind::Lighthouse)],
+    }
+    IronFortress {
+        key: "iron_fortress",
+        transforms: Ingredient::Construction(ConstructionKind::Barracks),
+        with: [Ingredient::Upgrade(UpgradeKind::Wall)],
+    }
+    Cathedral {
+        key: "cathedral",
+        transforms: Ingredient::Construction(ConstructionKind::Monastery),
+        with: [Ingredient::Upgrade(UpgradeKind::Altar)],
+    }
+    KingsTreasure {
+        key: "kings_treasure",
+        transforms: Ingredient::Construction(ConstructionKind::Market),
+        with: [Ingredient::Upgrade(UpgradeKind::Treasury), Ingredient::Decree(Decree::Usury)],
+    }
+    HorizonSpears {
+        key: "horizon_spears",
+        transforms: Ingredient::Construction(ConstructionKind::Lancery),
+        with: [Ingredient::Upgrade(UpgradeKind::Banner)],
+    }
+    Bastille {
+        key: "bastille",
+        transforms: Ingredient::Construction(ConstructionKind::Tower),
+        with: [Ingredient::Upgrade(UpgradeKind::Workshop)],
+    }
+    Citadel {
+        key: "citadel",
+        transforms: Ingredient::Construction(ConstructionKind::House),
+        with: [Ingredient::Decree(Decree::Recruitment)],
+    }
+    HolyBulwark {
+        key: "holy_bulwark",
+        transforms: Ingredient::Upgrade(UpgradeKind::Sanctuary),
+        with: [Ingredient::Decree(Decree::Aegis), Ingredient::Decree(Decree::Retribution)],
+    }
+    WarDrums {
+        key: "war_drums",
+        transforms: Ingredient::Upgrade(UpgradeKind::Banner),
+        with: [Ingredient::Power(CardId::WarCry)],
+    }
+    Inferno {
+        key: "inferno",
+        transforms: Ingredient::Doctrine(Doctrine::Furnace),
+        with: [Ingredient::Power(CardId::Wildfire)],
+    }
+    StormEye {
+        key: "storm_eye",
+        transforms: Ingredient::Doctrine(Doctrine::HeatedAim),
+        with: [Ingredient::Decree(Decree::Bloodthirst)],
+    }
+}
 
 impl Fusion {
-    pub const COUNT: usize = 12;
-    pub const ALL: [Fusion; Self::COUNT] = [
-        Self::MartyrLegion,
-        Self::EternalRain,
-        Self::IronFortress,
-        Self::Cathedral,
-        Self::KingsTreasure,
-        Self::HorizonSpears,
-        Self::Bastille,
-        Self::Citadel,
-        Self::HolyBulwark,
-        Self::WarDrums,
-        Self::Inferno,
-        Self::StormEye,
-    ];
-
     pub fn recipe(self) -> &'static Recipe {
         &RECIPES[self as usize]
     }
@@ -242,20 +187,7 @@ impl Fusion {
     }
 
     pub fn key(self) -> &'static str {
-        match self {
-            Self::MartyrLegion => "martyr_legion",
-            Self::EternalRain => "eternal_rain",
-            Self::IronFortress => "iron_fortress",
-            Self::Cathedral => "cathedral",
-            Self::KingsTreasure => "kings_treasure",
-            Self::HorizonSpears => "horizon_spears",
-            Self::Bastille => "bastille",
-            Self::Citadel => "citadel",
-            Self::HolyBulwark => "holy_bulwark",
-            Self::WarDrums => "war_drums",
-            Self::Inferno => "inferno",
-            Self::StormEye => "storm_eye",
-        }
+        self.recipe().key
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
@@ -486,6 +418,7 @@ fn record_played_fusions(mut played: MessageReader<CardPlayed>, mut record: ResM
 mod tests {
     use super::*;
     use crate::board::levels::Specialization;
+    use crate::cards::CardKind;
 
     fn legion_board() -> Board {
         let mut board = Board::starting();
@@ -588,16 +521,60 @@ mod tests {
     }
 
     #[test]
-    fn the_table_holds_the_twelve_recipes_each_with_its_own_legendary() {
-        assert_eq!(Fusion::ALL.len(), 12);
+    fn every_fusion_has_its_own_card_recipe_and_profile_key() {
+        let mut keys = Vec::new();
+        let mut cards = Vec::new();
         for fusion in Fusion::ALL {
             let recipe = fusion.recipe();
             assert_eq!(recipe.fusion, fusion);
             assert_eq!(Fusion::of_card(recipe.legendary), Some(fusion));
+            assert_eq!(recipe.legendary.def().kind, CardKind::Legendary(fusion));
             assert!(recipe.ingredients.contains(&recipe.transformed));
             assert!(!fusion.name().is_empty());
             assert_eq!(Fusion::from_key(fusion.key()), Some(fusion));
+            assert!(!keys.contains(&fusion.key()), "{fusion:?}");
+            assert!(!cards.contains(&fusion.card()), "{fusion:?}");
+            keys.push(fusion.key());
+            cards.push(fusion.card());
         }
+        assert_eq!(keys.len(), Fusion::COUNT);
+    }
+
+    #[test]
+    fn every_recipe_needs_something_on_the_board() {
+        let on_board = |ingredient: &Ingredient| {
+            !matches!(ingredient, Ingredient::Decree(_) | Ingredient::Power(_))
+        };
+        for fusion in Fusion::ALL {
+            let recipe = fusion.recipe();
+            assert!(recipe.ingredients.iter().any(on_board), "{fusion:?}");
+            assert!(on_board(&recipe.transformed), "{fusion:?}");
+        }
+    }
+
+    #[test]
+    fn the_saved_keys_keep_their_order_and_spelling() {
+        let keys: Vec<&str> = Fusion::ALL.map(Fusion::key).to_vec();
+        let first = [
+            "martyr_legion",
+            "eternal_rain",
+            "iron_fortress",
+            "cathedral",
+            "kings_treasure",
+            "horizon_spears",
+            "bastille",
+            "citadel",
+            "holy_bulwark",
+            "war_drums",
+            "inferno",
+            "storm_eye",
+        ];
+        assert!(keys.starts_with(&first));
+        assert_eq!(Fusion::from_key("lixo"), None);
+    }
+
+    #[test]
+    fn a_recipe_lists_the_transformed_ingredient_first() {
         assert_eq!(
             Fusion::MartyrLegion.recipe().ingredients,
             &[

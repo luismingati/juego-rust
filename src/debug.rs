@@ -16,6 +16,7 @@ use crate::core::grid::Grid;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
+use crate::meta::codex_view::TappedPage;
 use crate::meta::council::{ChooseCouncilTab, CouncilTab, SkipCouncilAtStart};
 use crate::meta::feats::{Feats, RunFeats};
 use crate::meta::lineage::Lineage;
@@ -72,6 +73,7 @@ impl Plugin for DebugPlugin {
             Ok("chain") => Some(Demo::Chain),
             Ok("council") => Some(Demo::Council),
             Ok("chronicles") => Some(Demo::Chronicles),
+            Ok("codex") => Some(Demo::Codex),
             Ok("tribute") => Some(Demo::End(DEFEAT_DEMO)),
             Ok("reign-end" | "feats") => Some(Demo::End(REIGN_END_DEMO)),
             Ok("rematch") => Some(Demo::Rematch),
@@ -92,6 +94,8 @@ impl Plugin for DebugPlugin {
             app.insert_resource(council_demo_profile());
         } else if demo == Some(Demo::Chronicles) {
             app.insert_resource(chronicles_demo_profile());
+        } else if demo == Some(Demo::Codex) {
+            app.insert_resource(codex_demo_profile());
         } else {
             app.insert_resource(SkipCouncilAtStart);
         }
@@ -143,7 +147,7 @@ impl Plugin for DebugPlugin {
                     exhaustion::run_exhaustion_demo,
                     run_spoils_demo,
                     run_chain_demo,
-                    run_chronicles_demo,
+                    (run_chronicles_demo, run_codex_demo),
                 ),
             )
                 .chain(),
@@ -170,6 +174,7 @@ enum Demo {
     Chain,
     Council,
     Chronicles,
+    Codex,
     Charge,
     Shield,
     Exhaustion,
@@ -229,8 +234,25 @@ fn chronicles_demo_profile() -> Profile {
     }
 }
 
+fn codex_demo_profile() -> Profile {
+    Profile {
+        discovered_fusions: Fusion::ALL
+            .into_iter()
+            .filter(|fusion| !CODEX_DEMO_HIDDEN.contains(fusion))
+            .collect(),
+        ..chronicles_demo_profile()
+    }
+}
+
+fn run_codex_demo(plan: Res<ScreenshotPlan>, mut tapped: ResMut<TappedPage>) {
+    if plan.demo == Some(Demo::Codex) && plan.frame == COMBAT_DEMO_FRAME {
+        tapped.0 = Some(Fusion::Inferno);
+    }
+}
+
 fn run_chronicles_demo(plan: Res<ScreenshotPlan>, mut choose: MessageWriter<ChooseCouncilTab>) {
-    if plan.demo == Some(Demo::Chronicles) && plan.frame == COMBAT_DEMO_FRAME {
+    let shown = matches!(plan.demo, Some(Demo::Chronicles | Demo::Codex));
+    if shown && plan.frame == COMBAT_DEMO_FRAME {
         choose.write(ChooseCouncilTab(CouncilTab::Chronicles));
     }
 }
@@ -244,6 +266,12 @@ fn tribute_demo_profile() -> Profile {
     }
 }
 
+const CODEX_DEMO_HIDDEN: [Fusion; 4] = [
+    Fusion::IronFortress,
+    Fusion::Bastille,
+    Fusion::Citadel,
+    Fusion::StormEye,
+];
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
     (KeyCode::F1, UnitKind::Warrior),
     (KeyCode::F2, UnitKind::Lancer),
