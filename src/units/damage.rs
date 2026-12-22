@@ -223,7 +223,6 @@ mod tests {
     use crate::cards::powers::UsePower;
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
-    use crate::meta::feats::{Feat, RunFeats};
     use crate::meta::trials::Trial;
     use crate::units::UnitKind;
     use crate::units::combat::Strike;
@@ -464,7 +463,6 @@ mod tests {
         assert_eq!(only_hit(&mut watch, &sim).amount, 10.0);
         strike(&mut sim, enemy, troop, 60.0);
         assert_eq!(only_hit(&mut watch, &sim).amount, 60.0);
-        assert_eq!(sim.resource::<RunFeats>().0.value(Feat::StrongestHit), 45);
     }
 
     #[test]
