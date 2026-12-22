@@ -469,8 +469,9 @@ fn grant_starting_decrees(
     mut rng: ResMut<GameRng>,
     mut decrees: ResMut<Decrees>,
 ) {
+    let pool = Decree::drawable();
     for _ in 0..loadout_effects(&loadout, &balance).starting_decrees {
-        decrees.enact(Decree::ALL[rng.below(Decree::COUNT)]);
+        decrees.enact(pool[rng.below(pool.len())]);
     }
 }
 

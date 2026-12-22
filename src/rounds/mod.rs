@@ -14,6 +14,7 @@ use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::economy::bounty::RoundGold;
 use crate::economy::interest::round_interest;
+use crate::economy::pension::{FallenTroops, pension};
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
@@ -488,6 +489,7 @@ pub fn begin_spoils(
     choice: Res<EnemyChoice>,
     decrees: Res<Decrees>,
     loadout: Res<RunLoadout>,
+    fallen: Res<FallenTroops>,
     mut round: ResMut<RoundState>,
     mut treasury: ResMut<Treasury>,
     mut round_gold: ResMut<RoundGold>,
@@ -510,6 +512,7 @@ pub fn begin_spoils(
     round_gold.income = effects.fixed_income(income);
     round_gold.market = market_income(&board, &balance.board);
     round_gold.reward = choice.gold_reward_for(round.round);
+    round_gold.pension = pension(*fallen, &decrees, &balance.pension);
     treasury.earn(round_gold.settled());
     round.spoils_left = rounds.spoils_secs;
     round.report_open = false;
