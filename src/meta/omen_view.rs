@@ -67,6 +67,7 @@ pub fn omen_offer(
             art: omen_art(*omen),
             notes: Vec::new(),
             hint: None,
+            closed: None,
         })
         .collect();
     Some(ChoiceOffer {

@@ -6,10 +6,12 @@ use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, castle_wounded};
+use crate::cards::run_rules::run_rules;
 use crate::cards::seals::{Card, SealRoom, roll_seal};
 use crate::cards::{CardId, Kingdom, Rarity, catalog, playable_somewhere};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::enemy_choice::{EnemyChoice, FactionReward, deliver_reward, offer_factions};
 use crate::rounds::restart::RunSetup;
 use crate::rounds::second_dawn::{SecondDawn, look_at_today};
@@ -111,9 +113,13 @@ pub fn faction_card_chance(traits: usize, balance: &FactionCardBalance) -> f32 {
 pub fn faction_chance(
     faction: Faction,
     traits: usize,
+    at_war: bool,
     balance: &FactionCardBalance,
 ) -> Option<f32> {
-    (!faction_set(faction).is_empty()).then(|| faction_card_chance(traits, balance))
+    (!faction_set(faction).is_empty()).then(|| match at_war {
+        true => 1.0,
+        false => faction_card_chance(traits, balance),
+    })
 }
 
 pub fn chance_label(chance: f32) -> String {
@@ -169,7 +175,12 @@ fn earn_faction_card(
         return;
     };
     let traits = option.traits.len();
-    let Some(chance) = faction_chance(option.faction, traits, &balance.cards.faction) else {
+    let Some(chance) = faction_chance(
+        option.faction,
+        traits,
+        option.war.is_some(),
+        &balance.cards.faction,
+    ) else {
         return;
     };
     if rng.next_f32() < chance {
@@ -177,8 +188,9 @@ fn earn_faction_card(
     }
 }
 
-fn deliver_faction_card(
+pub fn deliver_faction_card(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     round: Res<RoundState>,
     choice: Res<EnemyChoice>,
     board: Res<Board>,
@@ -198,12 +210,14 @@ fn deliver_faction_card(
         collection: &cards.collection,
         decrees: &decrees,
         castle_wounded: castle_wounded(buildings.iter()),
+        rules: run_rules(&loadout, &balance),
         dawn: *dawn,
     };
     let set = faction_set(faction);
     let useful: Vec<CardId> = set
         .iter()
         .copied()
+        .filter(|card| kingdom.rules.allows(*card))
         .filter(|card| playable_somewhere(*card, &kingdom).is_ok())
         .collect();
     let pool = faction_cards.left_in_cycle(&useful);
@@ -233,6 +247,7 @@ mod tests {
     use crate::cards::reserve::{Reserve, StashCard};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::rounds::enemy_choice::War;
     use crate::rounds::traits::{WaveTrait, WaveTraits};
 
     const A: CardId = CardId::Forge;
@@ -254,8 +269,15 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["1 em 4", "1 em 2", "Certa"]
         );
-        assert_eq!(faction_chance(Faction::Yellow, 1, &balance), Some(0.5));
-        assert_eq!(faction_chance(Faction::Black, 1, &balance), None);
+        assert_eq!(
+            faction_chance(Faction::Yellow, 1, false, &balance),
+            Some(0.5)
+        );
+        assert_eq!(
+            faction_chance(Faction::Yellow, 0, true, &balance),
+            Some(1.0)
+        );
+        assert_eq!(faction_chance(Faction::Black, 1, true, &balance), None);
     }
 
     #[test]
@@ -379,8 +401,27 @@ mod tests {
     }
 
     #[test]
+    fn beating_the_faction_at_war_always_brings_its_card_even_without_a_trait() {
+        for seed in 0..6 {
+            let mut sim = yellow_day(&[]);
+            declare_war(&mut sim);
+            *sim.world_mut().resource_mut::<GameRng>() = GameRng::seeded(seed);
+            days::end_battle(&mut sim);
+            days::next_day(&mut sim, FactionReward::Gold(1));
+            assert!(yellow_card(&sim).is_some(), "seed {seed}");
+        }
+    }
+
+    fn declare_war(sim: &mut Sim) {
+        let mut choice = sim.world_mut().resource_mut::<EnemyChoice>();
+        let chosen = choice.chosen.as_mut().expect("Onda escolhida");
+        chosen.war = Some(War { extra_traits: 0 });
+    }
+
+    #[test]
     fn a_leak_brings_no_faction_card() {
         let mut sim = yellow_day(&TWO_TRAITS);
+        declare_war(&mut sim);
         days::day_after(&mut sim);
         assert_eq!(yellow_card(&sim), None);
     }

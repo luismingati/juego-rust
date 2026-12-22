@@ -1,0 +1,1 @@
+`council-kingdom` mostra a aba Reino no caso mais cheio: as quatro Casas com as duas regras, a alternativa do Arco escolhida, Brasão V, 3 Espaços e as 13 Relíquias, com o Selo Real apagado pela Provação Sem lei

@@ -14,8 +14,7 @@ use crate::cards::decrees::Decree;
 use crate::cards::reserve::CardSource;
 use crate::cards::seals::{Card, Landing, Seal};
 use crate::cards::{
-    CardId, CardKind, Construct, Refusal, card_def, card_price, landing, validate_play,
-    validate_replacement,
+    CardId, CardKind, Construct, Refusal, card_def, landing, validate_play, validate_replacement,
 };
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
@@ -193,7 +192,8 @@ fn source_moves(
         Ok(()) => vec![Move::Play { source, lot: None }],
         Err(Refusal::PowerSlotsFull) => (0..view.powers.powers().len())
             .filter(|discard| {
-                validate_replacement(card, *discard, budget, &view.powers, cards).is_ok()
+                validate_replacement(card, *discard, budget, &view.powers, view.rules, cards)
+                    .is_ok()
             })
             .map(|discard| Move::ReplacePower { source, discard })
             .collect(),
@@ -251,7 +251,7 @@ fn move_price(view: &PlanningView, card: Card, step: Move, cards: &CardBalance) 
         _ => None,
     };
     let landing = landing(card.id, lot, &view.board, &view.powers);
-    card_price(card, landing, cards)
+    view.rules.price(card, landing, cards)
 }
 
 fn raise_move(view: &PlanningView, budget: u32, balance: &Balance) -> Option<Move> {
@@ -313,7 +313,7 @@ fn cheapest_second_grade(view: &PlanningView, budget: u32, balance: &Balance) ->
 fn dearest_twin(view: &PlanningView, cards: &CardBalance) -> Option<SealReserved> {
     let price = |target: &SealReserved| {
         view.reserved(target.space)
-            .map(|held| card_price(held.id, Landing::Fresh, cards))
+            .map(|held| view.rules.price(held.id, Landing::Fresh, cards))
     };
     view.seal_targets()
         .into_iter()
@@ -323,7 +323,8 @@ fn dearest_twin(view: &PlanningView, cards: &CardBalance) -> Option<SealReserved
 }
 
 fn reroll_move(view: &PlanningView, budget: u32) -> Option<Move> {
-    (!view.gates_closed() && budget >= view.reroll_price).then_some(Move::Reroll)
+    let playable = view.rules.refusal().is_none() && !view.gates_closed();
+    (playable && budget >= view.reroll_price).then_some(Move::Reroll)
 }
 
 fn trains_troops(card: CardId) -> bool {
@@ -337,7 +338,7 @@ fn stash_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Option<M
     let (space, held) = view
         .reserve
         .iter()
-        .map(|held| held.map(|card| card_price(card, Landing::Fresh, cards)))
+        .map(|held| held.map(|card| view.rules.price(card, Landing::Fresh, cards)))
         .enumerate()
         .min_by_key(|(_, held)| *held)?;
     let mut dearest: Option<(usize, u32)> = None;
@@ -345,7 +346,7 @@ fn stash_move(view: &PlanningView, budget: u32, cards: &CardBalance) -> Option<M
         let Some(price) = view
             .card(slot)
             .filter(|card| card.id != CardId::Pyre)
-            .map(|card| card_price(card, Landing::Fresh, cards))
+            .map(|card| view.rules.price(card, Landing::Fresh, cards))
         else {
             continue;
         };
@@ -431,6 +432,7 @@ mod tests {
     use crate::board::{Board, Construction, ConstructionKind};
     use crate::buildings::works::Works;
     use crate::cards::decrees::Decrees;
+    use crate::cards::run_rules::RunRules;
     use crate::cards::seals::Seal;
     use crate::cards::{CardCollection, CardId, card_price};
     use crate::rounds::embargo::Embargo;
@@ -454,6 +456,7 @@ mod tests {
             wave: None,
             interest_goal: 50,
             works: Works::default(),
+            rules: RunRules::STANDARD,
             embargo: None,
             reigning: false,
             dawn: Default::default(),

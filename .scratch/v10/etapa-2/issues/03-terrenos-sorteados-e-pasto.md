@@ -20,7 +20,7 @@
 - [x] A Ficha mostra o nome e o efeito do Terreno em Lote vazio, com construção e com Melhoria; no Pasto, a linha de Tropas cita a origem
 - [x] Cenários no `Sim`: a primeira expansão revela dois Terrenos diferentes, já conhecidos antes; mover deixa o Terreno no lugar; o Pasto soma antes de a Cidadela dobrar; a Relíquia que expande já mostra os Terrenos dela
 - [x] Testes puros do sorteio em muitas seeds, com número, posição e tipos
-- [ ] GDD: regras gerais dos Terrenos e o Pasto saem da seção 12 e vão para a do Tabuleiro; "Terreno" sai de "Planejado" no glossário _(documentos: feitos de uma vez no fim da etapa)_
+- [x] GDD: regras gerais dos Terrenos e o Pasto saem da seção 12 e vão para a do Tabuleiro; "Terreno" sai de "Planejado" no glossário
 
 Bosque e Veio de ouro já são sorteados aqui, mas só passam a ter efeito no ticket 04. O sorteio novo muda a sequência aleatória: testes com seed fixa podem precisar de seed nova.
 

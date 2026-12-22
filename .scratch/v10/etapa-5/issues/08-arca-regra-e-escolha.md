@@ -22,4 +22,4 @@
 - [x] O bot aceita todos os níveis
 - [x] Cenários no `Sim`: vencer a elite abre o Decreto e depois a Arca; Vazamento não abre nenhum; o Chefe do dia 15 não dá Arca e o do dia 20 dá, também na revanche; do nível 4 para o 5 abre a Doutrina; recusar mantém o nível; menos construções que o sorteado sobem uma vez cada; ordens recusadas enquanto a Arca espera
 - [x] Testes puros da quantidade, do sorteio e da ordem da fila com tudo pendente
-- [ ] GDD: a regra da Arca vai para a seção definitiva, junto da escolha pós-elite. "Arca" sai de "Planejado" no glossário _(vai no commit de documentos da etapa)_
+- [x] GDD: a regra da Arca vai para a seção definitiva, junto da escolha pós-elite. "Arca" sai de "Planejado" no glossário

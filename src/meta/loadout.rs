@@ -24,6 +24,7 @@ pub struct RunLoadout {
     pub omen: Option<Omen>,
     pub variant: RuleVariant,
     pub trial: Option<Trial>,
+    pub exclusive_card: bool,
 }
 
 impl RunLoadout {

@@ -39,15 +39,17 @@ fn decree_choice_badge(origin: DecreeOrigin) -> &'static str {
 }
 
 pub fn decree_offer(phase: RunPhase, choice: &DecreeChoice) -> Option<ChoiceOffer> {
-    let options = choice.options.filter(|_| phase == RunPhase::Planning)?;
-    Some(ChoiceOffer {
+    let offered = phase == RunPhase::Planning && choice.pending();
+    offered.then(|| ChoiceOffer {
         ribbon: "Decreto".into(),
         title: decree_choice_title(choice.origin).into(),
         badge: decree_choice_badge(choice.origin).into(),
         hint: PendingDecision::Decree.hint().into(),
-        options: options
+        options: choice
+            .options
             .iter()
             .map(|decree| ChoiceOption {
+                closed: None,
                 hint: None,
                 name: decree.name().into(),
                 text: decree.card().def().text.into(),

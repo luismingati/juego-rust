@@ -4,6 +4,7 @@ use crate::buildings::works::{WorkDay, Works};
 use crate::cards::decrees::Decrees;
 use crate::cards::gates::gates_refusal;
 use crate::cards::reserve::Reserve;
+use crate::cards::run_rules::RunRules;
 use crate::cards::seals::{Card, SealRoom};
 use crate::cards::{CardCollection, Kingdom};
 use crate::rounds::embargo::Embargo;
@@ -25,6 +26,7 @@ pub struct PlanningView {
     pub wave: Option<WavePreview>,
     pub interest_goal: u32,
     pub works: Works,
+    pub rules: RunRules,
     pub embargo: Option<Embargo>,
     pub reigning: bool,
     pub dawn: SecondDawn,
@@ -37,6 +39,7 @@ impl PlanningView {
             collection: &self.powers,
             decrees: &self.decrees,
             castle_wounded: self.castle.is_wounded(),
+            rules: self.rules,
             dawn: self.dawn,
         }
     }

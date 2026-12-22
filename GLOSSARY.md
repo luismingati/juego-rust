@@ -50,6 +50,14 @@ _Evitar_: grid, mapa, território
 Uma casa do Tabuleiro; recebe no máximo uma construção.
 _Evitar_: slot, célula, terreno
 
+**Terreno**:
+O que um Lote ganho na expansão tem de especial: Bosque, Veio de ouro ou Pasto.
+_Evitar_: bioma, solo, Lote (que é a casa do Tabuleiro)
+
+**Planta**:
+Um desenho formado pelas construções no Tabuleiro que dá um bônus: Fileira, Praça, Guarnição ou Pátio.
+_Evitar_: padrão, combo, formação (que é a da Batalha)
+
 **Construção**:
 Estrutura posicionada num Lote; as de tropa geram um Esquadrão a cada Batalha, as outras têm efeitos próprios.
 _Evitar_: prédio, edifício, estrutura
@@ -143,6 +151,14 @@ _Evitar_: modificador, afixo, mutador
 **Traço permanente**:
 Um Traço que o jogador escolhe ao derrotar um Chefe e que vale para todas as Ondas seguintes da run, somado aos Traços do Espólio.
 _Evitar_: maldição, praga
+
+**Embargo**:
+Uma proibição, anunciada antes, que vale só na Batalha de uma elite ou de um Chefe do Reinado.
+_Evitar_: lei, decreto, maldição, Traço
+
+**Arca**:
+O prêmio de uma elite ou de um Chefe do Reinado que dá um nível a construções sorteadas.
+_Evitar_: baú (Baú de ouro é uma Dádiva), tesouro, loot
 
 **Escudo**:
 Vida extra temporária de uma tropa, criada pela cura que sobra; absorve dano antes da vida e some no fim da Batalha.
@@ -309,22 +325,6 @@ _Evitar_: evento, encontro, mercador
 **Pacto**:
 A oferta de um visitante numa Audiência, com um ganho e um custo.
 _Evitar_: barganha, contrato, maldição
-
-**Embargo**:
-Uma proibição, anunciada antes, que vale só na Batalha de uma elite ou de um Chefe do Reinado.
-_Evitar_: lei, decreto, maldição, Traço
-
-**Arca**:
-O prêmio de uma elite ou de um Chefe do Reinado que dá um nível a construções sorteadas.
-_Evitar_: baú (Baú de ouro é uma Dádiva), tesouro, loot
-
-**Planta**:
-Um desenho formado pelas construções no Tabuleiro que dá um bônus: Fileira, Praça, Guarnição ou Pátio.
-_Evitar_: padrão, combo, formação (que é a da Batalha)
-
-**Terreno**:
-O que um Lote ganho na expansão tem de especial: Bosque, Veio de ouro ou Pasto.
-_Evitar_: bioma, solo, Lote (que é a casa do Tabuleiro)
 
 **Maestria**:
 O progresso de uma Casa no Perfil, contado em vitórias com ela, que libera uma regra alternativa e uma carta exclusiva.
