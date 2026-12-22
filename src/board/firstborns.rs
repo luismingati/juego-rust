@@ -85,9 +85,11 @@ mod tests {
     use super::*;
     use crate::board::levels::Specialization;
     use crate::board::refinements::{Refinement, RefinementSlot};
-    use crate::board::squads::SquadMember;
+    use crate::board::squads::{SquadMember, fielded_squads};
     use crate::board::{Construction, ConstructionKind};
+    use crate::cards::decrees::Decrees;
     use crate::cards::fusions::Fusion;
+    use crate::cards::seals::Seal;
     use crate::core::sim::Sim;
     use crate::rounds::StartBattle;
 
@@ -200,5 +202,40 @@ mod tests {
         let capped = |balance: &mut Balance| balance.limits.max_allied_troops = 3;
         let board = board_of(&[(FIRST, settled(3))]);
         assert_eq!(fielded(Some(Omen::Firstborn), capped, board)[0], 3);
+    }
+
+    #[test]
+    fn the_twin_multiplies_too_and_what_passes_the_cap_becomes_strength() {
+        let mut board = board_of(&[(FIRST, settled(3)), (SECOND, settled(1))]);
+        let sizes = |board: &Board, omen, balance: &Balance| -> Vec<(u32, u32, f32)> {
+            let loadout = RunLoadout {
+                omen,
+                ..RunLoadout::default()
+            };
+            fielded_squads(board, &Decrees::default(), &loadout, 0, balance, None)
+                .into_iter()
+                .map(|fielded| (fielded.requested, fielded.squad.size, fielded.strength))
+                .collect()
+        };
+        let mut balance = Balance::default();
+        let single = sizes(&board, None, &balance);
+        for lot in [FIRST, SECOND] {
+            board.grant_seal(lot, Some(Seal::Twin));
+        }
+        let twins = sizes(&board, Some(Omen::Firstborn), &balance);
+        let order: Vec<Lot> = board.constructions().map(|(lot, _)| lot).collect();
+        for (index, lot) in order.into_iter().enumerate() {
+            let twin = 2 * single[index].0;
+            let expected = if lot == FIRST { 2 * twin } else { halved(twin) };
+            assert_eq!(twins[index].0, expected);
+        }
+        let requested: u32 = twins.iter().map(|(requested, ..)| requested).sum();
+        balance.limits.max_allied_troops = requested / 2;
+        let crowded = sizes(&board, Some(Omen::Firstborn), &balance);
+        assert_eq!(
+            crowded.iter().map(|(_, size, _)| size).sum::<u32>(),
+            requested / 2
+        );
+        assert!(crowded.iter().all(|(.., strength)| *strength > 1.0));
     }
 }

@@ -1082,7 +1082,7 @@ mod tests {
         );
         assert_eq!(cover_label(ready, false, None).as_deref(), None);
         assert_eq!(
-            cover_label(Some((CardId::WarCry, 0)), false),
+            cover_label(Some((CardId::WarCry, 0)), false, None).as_deref(),
             Some(RECHARGE_LABEL)
         );
         assert_eq!(cover_label(None, true, None).as_deref(), None);

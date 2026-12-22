@@ -390,7 +390,7 @@ mod tests {
             omen: Some(Omen::SmallRealm),
             ..RunLoadout::default()
         };
-        let panel = construction_actions(&board, LOT, 50, &Balance::default(), &loadout).unwrap();
+        let panel = lot_actions(&board, LOT, 50, false, &Balance::default(), &loadout).unwrap();
         assert_eq!(panel.actions[RAISE_ACTION].label, "Subir nível (50)");
         assert!(panel.actions[RAISE_ACTION].enabled());
         let (_, normal) = (panel, actions(tower, 500));

@@ -291,7 +291,7 @@ pub struct Board {
     terrains: Terrains,
     build_order: Vec<u32>,
     next_in_order: u32,
-    sealed: bool,
+    closed_borders: bool,
 }
 
 impl PartialEq for Board {
@@ -322,7 +322,7 @@ impl Board {
             terrains: Terrains::new(),
             build_order: vec![0; (size.x * size.y) as usize],
             next_in_order: 0,
-            sealed: false,
+            closed_borders: false,
         }
     }
 
@@ -589,12 +589,12 @@ impl Board {
             .count()
     }
 
-    pub fn seal(&mut self) {
-        self.sealed = true;
+    pub fn close_borders(&mut self) {
+        self.closed_borders = true;
     }
 
     pub fn next_size(&self) -> Option<UVec2> {
-        expanded_size(self.size).filter(|_| !self.sealed)
+        expanded_size(self.size).filter(|_| !self.closed_borders)
     }
 
     pub fn can_expand(&self) -> bool {

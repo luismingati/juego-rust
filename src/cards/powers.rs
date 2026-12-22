@@ -1035,7 +1035,6 @@ mod tests {
     fn the_wildfire_leaves_enemies_and_the_boss_in_flames_but_not_the_explosion() {
         use crate::rounds::WaveEnemy;
         use crate::rounds::bosses::Boss;
-        use crate::rounds::run_effects::Term;
         use crate::rounds::waves::EnemySpec;
         for (power, ablaze) in [(CardId::Wildfire, true), (CardId::Explosion, false)] {
             let mut sim = sim_with_powers(&[power]);

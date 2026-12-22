@@ -66,9 +66,11 @@ impl Plugin for UnitsPlugin {
             exhaustion::ExhaustionPlugin,
             shield::ShieldPlugin,
             kills::KillsPlugin,
-            squad_blows::SquadBlowsPlugin,
-            turncoats::TurncoatsPlugin,
-            tempo::TempoPlugin,
+            (
+                squad_blows::SquadBlowsPlugin,
+                turncoats::TurncoatsPlugin,
+                tempo::TempoPlugin,
+            ),
         ));
     }
 }

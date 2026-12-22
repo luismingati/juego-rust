@@ -365,7 +365,7 @@ fn answer_omen(
 
 fn seal_small_realm(loadout: Res<RunLoadout>, mut board: ResMut<Board>) {
     if loadout.has_omen(Omen::SmallRealm) {
-        board.seal();
+        board.close_borders();
     }
 }
 

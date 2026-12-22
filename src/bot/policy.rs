@@ -960,7 +960,7 @@ mod tests {
                 .all(|action| matches!(action, Move::Raise { .. } | Move::Buy(_)))
         );
         state.gold = 0;
-        state.reroll_price = 0;
+        state.reroll_price = Some(0);
         assert_eq!(decide(Policy::Greedy, &state), Move::Battle);
     }
 

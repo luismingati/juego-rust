@@ -724,6 +724,8 @@ mod tests {
     ) -> NextDay<'a> {
         NextDay {
             round,
+            hidden: false,
+            reward_times: 1,
             reigning: false,
             notice: None,
             permanent,
@@ -746,7 +748,7 @@ mod tests {
         };
         let choice = EnemyChoice {
             options: [Faction::Red, Faction::Black].map(option).to_vec(),
-            chosen: None,
+            ..EnemyChoice::default()
         };
         let (balance, cards) = (Balance::default(), FactionCards::default());
         let shown = offers(

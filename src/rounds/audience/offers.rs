@@ -413,7 +413,7 @@ pub mod tests {
     #[test]
     fn a_small_realm_never_hears_of_free_land() {
         let mut court = Court::default();
-        court.board.seal();
+        court.board.close_borders();
         assert!(!court.fits(Pact::LandGrant));
     }
 
