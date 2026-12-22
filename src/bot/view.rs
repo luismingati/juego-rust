@@ -22,6 +22,7 @@ pub struct PlanningView {
     pub wave: Option<WavePreview>,
     pub interest_goal: u32,
     pub works: Works,
+    pub reigning: bool,
 }
 
 impl PlanningView {
