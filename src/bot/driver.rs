@@ -27,6 +27,7 @@ use crate::cards::reserve::{
     CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
 };
 use crate::cards::royal_copy::CopyDecree;
+use crate::cards::seals::Card;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::core::sim::{STEPS_PER_SEC, Sim};
@@ -278,7 +279,7 @@ impl BotRun {
     }
 
     fn plan(&mut self) {
-        let dealt: Vec<CardId> = self.hand().cards().collect();
+        let dealt: Vec<CardId> = self.hand().cards().map(|card| card.id).collect();
         self.record.offered.extend(dealt);
         for _ in 0..MAX_MOVES_PER_ROUND {
             self.settle_choices();
@@ -366,7 +367,7 @@ impl BotRun {
         }
     }
 
-    fn card_at(&self, source: CardSource) -> Option<CardId> {
+    fn card_at(&self, source: CardSource) -> Option<Card> {
         let world = self.sim.world();
         source.card(world.resource::<Hand>(), world.resource::<Reserve>())
     }
@@ -377,7 +378,7 @@ impl BotRun {
         };
         self.send(message);
         if self.card_at(source).is_none() {
-            self.record.played.push(card);
+            self.record.played.push(card.id);
         }
     }
 
@@ -388,6 +389,7 @@ impl BotRun {
             .hand()
             .cards()
             .filter(|card| Some(*card) != kept)
+            .map(|card| card.id)
             .collect();
         self.record.offered.extend(dealt);
     }
@@ -516,6 +518,7 @@ mod tests {
     use crate::buildings::works::Work;
     use crate::cards::decree_choice::DecreeChoice;
     use crate::cards::decrees::Decree;
+    use crate::cards::seals::Landing;
     use crate::cards::{CardId, card_price};
     use crate::rounds::trait_choice::TraitChoice;
     use crate::rounds::traits::{PermanentTraits, WaveTrait};
@@ -638,11 +641,18 @@ mod tests {
         *run.sim.world_mut().resource_mut::<Hand>() = Hand::dealt(vec![CardId::Tower]);
         run.advance();
         assert_eq!(phase(&run.sim), RunPhase::Battle);
-        assert_eq!(run.sim.resource::<Reserve>().card(0), Some(CardId::Tower));
-        assert_eq!(observe(&mut run.sim).reserve, [Some(CardId::Tower)]);
+        assert_eq!(
+            run.sim.resource::<Reserve>().card(0),
+            Some(CardId::Tower.into())
+        );
+        assert_eq!(observe(&mut run.sim).reserve, [Some(CardId::Tower.into())]);
         assert!(!run.record.played.contains(&CardId::Tower));
         advance_to(&mut run, RunPhase::Planning);
-        let price = card_price(CardId::Tower, &run.sim.resource::<Balance>().cards);
+        let price = card_price(
+            CardId::Tower,
+            Landing::Fresh,
+            &run.sim.resource::<Balance>().cards,
+        );
         run.sim.world_mut().resource_mut::<Treasury>().gold = price;
         *run.sim.world_mut().resource_mut::<Hand>() = Hand::default();
         run.advance();
@@ -828,7 +838,7 @@ mod tests {
         assert_eq!(run.record.purchases, [Purchase::Work(Work::SecondReserve)]);
         assert_eq!(
             run.sim.resource::<Reserve>().spaces(),
-            [Some(CardId::Tower), Some(CardId::Monastery)]
+            [Some(CardId::Tower.into()), Some(CardId::Monastery.into())]
         );
     }
 

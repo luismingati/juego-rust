@@ -9,8 +9,7 @@ use crate::board::tower_doctrines::{TowerDoctrineBalance, equip_tower_doctrine};
 use crate::board::{Board, Construction, ConstructionKind, Lot};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
-use crate::rounds::RunPhase;
-use crate::rounds::decisions::{Decisions, PendingDecision};
+use crate::rounds::decisions::{PendingDecision, its_turn};
 
 pub struct DoctrinesPlugin;
 
@@ -20,9 +19,9 @@ impl Plugin for DoctrinesPlugin {
             .add_message::<ApexReached>()
             .add_systems(
                 FixedUpdate,
-                choose_doctrines
-                    .in_set(GameSet::Orders)
-                    .run_if(in_state(RunPhase::Planning)),
+                its_turn(PendingDecision::Doctrine)
+                    .pipe(choose_doctrines)
+                    .in_set(GameSet::Orders),
             );
     }
 }
@@ -303,15 +302,12 @@ pub fn apex_reached(lot: Lot, before: Construction, after: Construction) -> Opti
 }
 
 fn choose_doctrines(
-    decisions: Decisions,
+    In(its_turn): In<bool>,
     mut requests: MessageReader<ChooseDoctrine>,
     mut board: ResMut<Board>,
     mut reached: MessageWriter<ApexReached>,
 ) {
-    for &ChooseDoctrine { lot, doctrine } in requests.read() {
-        if decisions.next(&board) != Some(PendingDecision::Doctrine) {
-            continue;
-        }
+    for &ChooseDoctrine { lot, doctrine } in requests.read().filter(|_| its_turn) {
         let Some(current) = board.construction(lot) else {
             continue;
         };
@@ -332,6 +328,7 @@ mod tests {
     use crate::cards::fusions::Fusion;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::rounds::RunPhase;
     use crate::rounds::StartBattle;
     use crate::rounds::decisions::pending_decision;
     use bevy::ecs::message::Messages;

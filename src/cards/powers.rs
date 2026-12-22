@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::{CardPlayed, Hand};
+use crate::cards::seals::{Card, Landing};
 use crate::cards::{CardCollection, CardId, EffectValues, card_price, validate_replacement};
 use crate::core::balance::{Balance, CardBalance};
 use crate::economy::Treasury;
@@ -270,7 +271,7 @@ fn replace_powers(
 }
 
 pub(crate) fn replace_power(
-    card: CardId,
+    card: Card,
     discard: usize,
     cards: &mut PlayerCards,
     treasury: &mut Treasury,
@@ -280,8 +281,8 @@ pub(crate) fn replace_power(
     if allowed.is_err() {
         return false;
     }
-    cards.collection.replace_power(discard, card);
-    treasury.gold -= card_price(card, balance);
+    cards.collection.replace_power(discard, card.id);
+    treasury.gold -= card_price(card, Landing::Fresh, balance);
     true
 }
 
@@ -744,7 +745,10 @@ mod tests {
             },
         );
         assert_eq!(sim.resource::<Treasury>().gold, gold);
-        assert_eq!(sim.resource::<Hand>().card(0), Some(CardId::Explosion));
+        assert_eq!(
+            sim.resource::<Hand>().card(0),
+            Some(CardId::Explosion.into())
+        );
         send(
             &mut sim,
             ReplacePower {
@@ -752,7 +756,11 @@ mod tests {
                 discard: 1,
             },
         );
-        let price = card_price(CardId::Explosion, &sim.resource::<Balance>().cards);
+        let price = card_price(
+            CardId::Explosion,
+            Landing::Fresh,
+            &sim.resource::<Balance>().cards,
+        );
         assert_eq!(sim.resource::<Treasury>().gold, gold - price);
         assert_eq!(sim.resource::<Hand>().card(0), None);
         assert_eq!(
@@ -779,7 +787,10 @@ mod tests {
             },
         );
         assert_eq!(slots(&sim), vec![(CardId::ArrowRain, 1)]);
-        assert_eq!(sim.resource::<Hand>().card(0), Some(CardId::Explosion));
+        assert_eq!(
+            sim.resource::<Hand>().card(0),
+            Some(CardId::Explosion.into())
+        );
     }
 
     #[test]
