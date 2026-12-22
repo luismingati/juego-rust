@@ -18,7 +18,7 @@
 - [x] O argumento e o relatório tratam "o que é forçado" de forma geral, para receber Presságio e Provação sem mudar o formato
 - [x] O catálogo é lido de uma lista só: Pacto que entrar depois já pode ser forçado
 - [x] Testes: forçar um Pacto o aceita quando cabe; nunca cabendo, a run termina e conta zero; a mesma seed dá a mesma run; sem o argumento, as runs não mudam
-- [ ] `CLAUDE.md` documenta o argumento e as linhas novas do relatório; GDD: a linha da Audiência e a opção de forçar vão para a parte definitiva do Bot
+- [ ] (GDD feito; o texto do `CLAUDE.md` está em `.scratch/v10/demos/bot-pacto.md`, para o coordenador) `CLAUDE.md` documenta o argumento e as linhas novas do relatório; GDD: a linha da Audiência e a opção de forçar vão para a parte definitiva do Bot
 
 ## Notas
 
