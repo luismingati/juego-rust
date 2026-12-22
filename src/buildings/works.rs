@@ -5,7 +5,9 @@ use bevy::prelude::*;
 use crate::board::levels::tower_damage_factor;
 use crate::board::specializations::TowerRank;
 use crate::buildings::tower::{TowerGun, tower_center};
-use crate::buildings::{Building, BuildingKind, founding_castle_health};
+use crate::buildings::{
+    Building, BuildingKind, castle_heals, founding_castle_health, healed_castle,
+};
 use crate::cards::reserve::Reserve;
 use crate::core::balance::Balance;
 use crate::economy::{CompoundPrice, Treasury};
@@ -191,10 +193,14 @@ pub fn walls_bonus(balance: &Balance, loadout: &RunLoadout) -> f32 {
 
 pub fn work_gain(work: Work, bought: u32, balance: &Balance, loadout: &RunLoadout) -> String {
     match work {
-        Work::Walls => format!(
-            "+{} de vida máxima, já curada",
-            walls_bonus(balance, loadout).round() as u32
-        ),
+        Work::Walls => {
+            let cure = match castle_heals(loadout) {
+                true => "já curada",
+                false => "sem curar: no Reino de vidro, nada cura o castelo",
+            };
+            let bonus = walls_bonus(balance, loadout).round() as u32;
+            format!("+{bonus} de vida máxima, {cure}")
+        }
         Work::Keep => format!("O castelo atira como uma Torre de nível {}", bought + 1),
         Work::SecondReserve => "Guarda mais 1 carta entre os dias".to_string(),
         Work::WiderCourt => format!(
@@ -233,7 +239,11 @@ fn buy_works(
         treasury.gold -= price;
         works.add(work);
         match work {
-            Work::Walls => *health = health.raised(walls_bonus(&balance, &loadout)),
+            Work::Walls => {
+                let bonus = walls_bonus(&balance, &loadout);
+                health.max += bonus;
+                *health = healed_castle(*health, bonus, &loadout);
+            }
             Work::Keep => {
                 commands.entity(castle).insert((
                     TowerGun {

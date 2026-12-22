@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::buildings::{Building, BuildingKind};
+use crate::buildings::{Building, BuildingKind, healed_castle};
 use crate::cards::CardId;
 use crate::cards::seals::PriceShare;
 use crate::core::balance::Balance;
@@ -181,16 +181,6 @@ pub fn remembered_lineage(profile: &Profile) -> Lineage {
     }
 }
 
-pub fn recovered(health: Health, fraction: f32) -> Health {
-    if health.is_dead() || fraction <= 0.0 {
-        return health;
-    }
-    Health {
-        current: (health.current + health.max * fraction).min(health.max),
-        max: health.max,
-    }
-}
-
 fn recall_last_lineage(profile: Res<Profile>, mut loadout: ResMut<RunLoadout>) {
     let lineage = remembered_lineage(&profile);
     if loadout.lineage != lineage {
@@ -226,7 +216,7 @@ fn restore_faithful_castle(
     let fraction = loadout.rule().castle_recovery(&balance.lineages);
     for (building, mut health) in &mut buildings {
         if building.kind == BuildingKind::Castle {
-            *health = recovered(*health, fraction);
+            *health = healed_castle(*health, health.max * fraction, &loadout);
         }
     }
 }
@@ -311,22 +301,6 @@ mod tests {
         assert_eq!(Lineage::Bow.unlock().describe(), "Chegue ao dia 8.");
         assert_eq!(Lineage::Coin.unlock().describe(), "Vença uma run.");
         assert_eq!(Lineage::Faith.unlock().describe(), "Vença no Brasão II.");
-    }
-
-    #[test]
-    fn recovery_heals_a_fraction_of_max_without_raising_the_dead() {
-        let wounded = Health {
-            current: 500.0,
-            max: 2000.0,
-        };
-        assert_eq!(recovered(wounded, 0.15).current, 800.0);
-        assert_eq!(recovered(Health::full(2000.0), 0.15).current, 2000.0);
-        let dead = Health {
-            current: 0.0,
-            max: 2000.0,
-        };
-        assert_eq!(recovered(dead, 0.15), dead);
-        assert_eq!(recovered(wounded, 0.0), wounded);
     }
 
     fn run_with(lineage: Lineage, profile: Profile) -> Sim {

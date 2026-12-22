@@ -4,9 +4,9 @@ use bevy::prelude::*;
 use crate::board::refinements::level_up;
 use crate::board::{Board, Lot};
 use crate::buildings::works::Works;
-use crate::buildings::{Building, BuildingKind};
+use crate::buildings::{Building, BuildingKind, healed_castle};
 use crate::cards::decrees::Decrees;
-use crate::cards::effects::{PlayerCards, heal_fraction};
+use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
     Fusion, FusionRecord, fusion_progress, legendary_offer, legendary_on_board,
 };
@@ -205,6 +205,7 @@ pub(crate) struct Kingdoms<'w, 's> {
     cards: ResMut<'w, PlayerCards>,
     decrees: Res<'w, Decrees>,
     checkout: Checkout<'w>,
+    loadout: Res<'w, RunLoadout>,
     rng: ResMut<'w, GameRng>,
     buildings: Query<'w, 's, (&'static Building, &'static mut Health)>,
 }
@@ -271,7 +272,7 @@ impl Kingdoms<'_, '_> {
         }
         for (building, mut health) in &mut self.buildings {
             if building.kind == BuildingKind::Castle {
-                *health = heal_fraction(*health, amount);
+                *health = healed_castle(*health, health.max * amount, &self.loadout);
             }
         }
     }

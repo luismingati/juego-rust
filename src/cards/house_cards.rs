@@ -1,10 +1,9 @@
 use bevy::prelude::*;
 
 use crate::board::squads::dismiss_troops;
-use crate::buildings::{Building, BuildingKind};
+use crate::buildings::{Building, BuildingKind, healed_castle};
 use crate::cards::decrees::{Decrees, procession_heal, repeal_decrees};
 use crate::core::balance::Balance;
-use crate::meta::lineage::recovered;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::mastery::unlocks_exclusive_card;
 use crate::meta::profile::Profile;
@@ -35,6 +34,7 @@ fn open_exclusive_card(profile: Option<Res<Profile>>, mut loadout: ResMut<RunLoa
 
 fn walk_the_procession(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     decrees: Res<Decrees>,
     monks: Query<(&Team, &UnitKind, &Health), With<Unit>>,
     mut buildings: Query<(&Building, &mut Health), Without<Unit>>,
@@ -51,7 +51,7 @@ fn walk_the_procession(
     }
     for (building, mut health) in &mut buildings {
         if building.kind == BuildingKind::Castle {
-            *health = recovered(*health, healed);
+            *health = healed_castle(*health, health.max * healed, &loadout);
         }
     }
 }

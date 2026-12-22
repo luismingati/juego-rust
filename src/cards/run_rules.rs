@@ -2,6 +2,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::board::Lot;
+use crate::buildings::castle_heals;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::hand::CardPlayed;
 use crate::cards::seals::{Card, Landing, PriceShare, passed_seal, sealed_price};
@@ -52,6 +53,7 @@ pub struct RunRules {
     pub exclusive_of: Option<Lineage>,
     pub allowance: PriceShare,
     pub plays_left: Option<u32>,
+    pub castle_heals: bool,
 }
 
 impl RunRules {
@@ -64,6 +66,7 @@ impl RunRules {
         exclusive_of: None,
         allowance: PriceShare::FULL,
         plays_left: None,
+        castle_heals: true,
     };
 
     pub fn price(&self, card: impl Into<Card>, landing: Landing, balance: &CardBalance) -> u32 {
@@ -89,6 +92,7 @@ impl RunRules {
         match card {
             _ if card.def().card_type() == CardType::Decree && !self.decrees_open => false,
             CardId::Usury | CardId::RoyalBank => self.interest,
+            CardId::CastleRepair | CardId::Procession => self.castle_heals,
             _ => true,
         }
     }
@@ -119,6 +123,7 @@ pub fn run_rules(loadout: &RunLoadout, balance: &Balance) -> RunRules {
         ranged_price,
         surcharge: 0,
         plays_left: None,
+        castle_heals: castle_heals(loadout),
         interest: !loadout.rule().without_interest(),
         decrees_open: loadout.trial != Some(Trial::Lawless),
         exclusive_of: loadout.exclusive_card.then_some(loadout.lineage),

@@ -5,7 +5,7 @@ use crate::buildings::{Building, BuildingKind};
 use crate::cards::archetypes::owned_archetypes;
 use crate::cards::decree_choice::{RareOwed, draw_decree};
 use crate::cards::decrees::Decrees;
-use crate::cards::effects::{PlayerCards, heal_fraction};
+use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, castle_wounded, deal_new_hand};
 use crate::cards::run_rules::run_rules;
@@ -303,10 +303,11 @@ pub fn offer_factions(
 ) {
     bosses.announce(round.round + 1, &balance.waves, &mut rng);
     let next = calendar(round.round + 1, &bosses, &balance.waves);
+    let rules = run_rules(&loadout, &balance);
     let limits = RewardLimits {
-        castle_wounded: castle_wounded(buildings.iter()),
+        castle_wounded: rules.castle_heals && castle_wounded(buildings.iter()),
         can_expand: board.can_expand(),
-        decrees_open: run_rules(&loadout, &balance).decrees_open,
+        decrees_open: rules.decrees_open,
     };
     choice.options = faction_options(next, &balance.rounds, limits, *permanent, &mut rng);
     if !choice.awaiting() {
@@ -346,7 +347,7 @@ fn deliver_reward(
 ) {
     let rules = run_rules(&loadout, &balance);
     let limits = RewardLimits {
-        castle_wounded: castle_wounded(buildings.iter()),
+        castle_wounded: rules.castle_heals && castle_wounded(buildings.iter()),
         can_expand: board.can_expand(),
         decrees_open: rules.decrees_open,
     };
@@ -378,7 +379,8 @@ fn deliver_reward(
         FactionReward::CastleRepair => {
             for (building, mut health) in &mut buildings {
                 if building.kind == BuildingKind::Castle {
-                    *health = heal_fraction(*health, balance.rounds.reward_repair_fraction);
+                    let repaired = health.max * balance.rounds.reward_repair_fraction;
+                    *health = healed_castle(*health, repaired, &loadout);
                 }
             }
         }
