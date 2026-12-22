@@ -1,13 +1,16 @@
 use bevy::prelude::*;
 
 use crate::buildings::works::{
-    BuyWork, Work, Works, validate_work, work_completed, work_gain, work_price,
+    BuyWork, Work, WorkDay, WorkRefusal, Works, validate_work, work_completed, work_gain,
+    work_price,
 };
 use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
 use crate::core::grid::{footprint_rect, tile_center};
 use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
+use crate::rounds::RoundState;
+use crate::rounds::calendar::BossHistory;
 use crate::ui::action_panel::{
     ActionPanel, ActionPanelSet, ActionPressed, OpenPanel, PanelAction, PanelCommand, PanelContent,
     action_panel, close_stale_panel,
@@ -32,10 +35,16 @@ impl Plugin for WorksPanelPlugin {
                     .after(close_stale_panel)
                     .before(ActionPanelSet),
             );
-        if std::env::var("JUEGO_SCREENSHOT").is_ok()
-            && std::env::var("JUEGO_DEMO").as_deref() == Ok("works")
-        {
-            app.add_systems(Update, run_works_demo.before(grab_and_drop));
+        if std::env::var("JUEGO_SCREENSHOT").is_ok() {
+            match std::env::var("JUEGO_DEMO").as_deref() {
+                Ok("works") => {
+                    app.add_systems(Update, run_works_demo.before(grab_and_drop));
+                }
+                Ok("reign-works") => {
+                    app.add_systems(Update, run_reign_works_demo.before(grab_and_drop));
+                }
+                _ => {}
+            }
         }
     }
 }
@@ -54,6 +63,7 @@ pub fn castle_click_area(footprint: &Footprint) -> Rect {
 fn work_action(
     work: Work,
     works: &Works,
+    day: WorkDay,
     gold: u32,
     balance: &Balance,
     loadout: &RunLoadout,
@@ -65,7 +75,7 @@ fn work_action(
     } else {
         format!("{} ({})", work.name(), work_price(bought, terms))
     };
-    let gain = work_gain(work, bought, balance, loadout);
+    let gain = work_gain(work, works, balance, loadout);
     let detail = match terms.limit {
         Some(1) => gain,
         _ => format!("{gain}\nCompradas: {bought}"),
@@ -74,26 +84,30 @@ fn work_action(
         command: PanelCommand::Buy(work),
         label,
         detail,
-        obstacle: validate_work(bought, gold, terms)
+        obstacle: validate_work(work, works, day, gold, &balance.works)
             .err()
-            .map(|refusal| refusal.text().to_string()),
+            .map(WorkRefusal::text),
     }
 }
 
 pub fn works_content(
     anchor: Vec2,
     works: &Works,
+    day: WorkDay,
     gold: u32,
     balance: &Balance,
     loadout: &RunLoadout,
 ) -> PanelContent {
+    let action = |work| work_action(work, works, day, gold, balance, loadout);
+    let (actions, beside) = Work::beside_what_they_open()
+        .map(|(work, opened)| (action(work), opened.map(action)))
+        .unzip();
     PanelContent {
         title: "Obras do Castelo".to_string(),
         tree: Vec::new(),
         anchor,
-        actions: Work::ALL
-            .map(|work| work_action(work, works, gold, balance, loadout))
-            .to_vec(),
+        actions,
+        beside,
     }
 }
 
@@ -129,6 +143,8 @@ fn fill_works_panel(
     treasury: Res<Treasury>,
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
+    bosses: Res<BossHistory>,
+    round: Res<RoundState>,
     buildings: Query<(&Building, &Footprint)>,
     mut panel: Single<&mut ActionPanel, With<WorksPanel>>,
 ) {
@@ -137,7 +153,17 @@ fn fill_works_panel(
         .find(|(building, _)| *open == OpenPanel::Works && building.kind == BuildingKind::Castle)
         .map(|(_, footprint)| {
             let anchor = footprint_rect(footprint).max;
-            works_content(anchor, &works, treasury.gold, &balance, &loadout)
+            works_content(
+                anchor,
+                &works,
+                WorkDay {
+                    round: round.round,
+                    reigning: bosses.won(),
+                },
+                treasury.gold,
+                &balance,
+                &loadout,
+            )
         });
     panel.set_if_neq(ActionPanel(content));
 }
@@ -170,13 +196,59 @@ fn run_works_demo(
     mouse.press(MouseButton::Left);
 }
 
+const REIGN_DEMO_GOLD: u32 = 4_000;
+const REIGN_DEMO_DAY: u32 = 19;
+const REIGN_DEMO_WORKS: [Work; 8] = [
+    Work::Walls,
+    Work::Keep,
+    Work::Battlements,
+    Work::Battlements,
+    Work::Armory,
+    Work::Armory,
+    Work::SecondReserve,
+    Work::WiderCourt,
+];
+
+fn run_reign_works_demo(
+    mut frame: Local<u32>,
+    mut round: ResMut<RoundState>,
+    mut bosses: ResMut<BossHistory>,
+    mut treasury: ResMut<Treasury>,
+    mut purchases: MessageWriter<BuyWork>,
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
+    mut fallback: ResMut<FallbackCursor>,
+) {
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    round.round = REIGN_DEMO_DAY;
+    bosses.first_fall = Some(15);
+    treasury.gold = REIGN_DEMO_GOLD;
+    purchases.write_batch(REIGN_DEMO_WORKS.map(BuyWork));
+    fallback.0 = Some(tile_center(CASTLE_TILE));
+    mouse.press(MouseButton::Left);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const KEEP: usize = 1;
+    const RESERVE: usize = 2;
+    const COURT: usize = 3;
+
     fn actions(gold: u32, balance: &Balance) -> Vec<PanelAction> {
         let loadout = RunLoadout::default();
-        works_content(Vec2::ZERO, &Works::default(), gold, balance, &loadout).actions
+        works_content(
+            Vec2::ZERO,
+            &Works::default(),
+            WorkDay::default(),
+            gold,
+            balance,
+            &loadout,
+        )
+        .actions
     }
 
     #[test]
@@ -188,19 +260,57 @@ mod tests {
             "+500 de vida máxima, já curada\nCompradas: 0"
         );
         assert!(shown[0].enabled());
-        assert_eq!(shown[1].label, "Torreão (120)");
-        assert_eq!(shown[1].obstacle.as_deref(), Some("Ouro insuficiente"));
+        assert_eq!(shown[KEEP].label, "Torreão (120)");
+        assert_eq!(shown[KEEP].obstacle.as_deref(), Some("Ouro insuficiente"));
     }
 
     #[test]
     fn a_work_sold_once_shows_its_price_without_a_count() {
         let shown = actions(200, &Balance::default());
-        assert_eq!(shown[2].label, "Segunda Reserva (150)");
-        assert_eq!(shown[2].detail, "Guarda mais 1 carta entre os dias");
-        assert!(shown[2].enabled());
-        assert_eq!(shown[3].label, "Corte ampliada (250)");
-        assert_eq!(shown[3].detail, "+1 carta por Mão, a partir da próxima");
-        assert_eq!(shown[3].obstacle.as_deref(), Some("Ouro insuficiente"));
+        assert_eq!(shown[RESERVE].label, "Segunda Reserva (150)");
+        assert_eq!(shown[RESERVE].detail, "Guarda mais 1 carta entre os dias");
+        assert!(shown[RESERVE].enabled());
+        assert_eq!(shown[COURT].label, "Corte ampliada (250)");
+        assert_eq!(shown[COURT].detail, "+1 carta por Mão, a partir da próxima");
+        assert_eq!(shown[COURT].obstacle.as_deref(), Some("Ouro insuficiente"));
+    }
+
+    #[test]
+    fn a_second_grade_work_says_what_opens_it_and_how_much_it_already_gives() {
+        let balance = Balance::default();
+        let early = works_content(
+            Vec2::ZERO,
+            &Works::default(),
+            WorkDay::default(),
+            9_999,
+            &balance,
+            &RunLoadout::default(),
+        );
+        let closed = early.beside[0].as_ref().expect("Ameias");
+        assert_eq!(closed.label, "Ameias (400)");
+        assert_eq!(closed.obstacle.as_deref(), Some("Abre no Reinado"));
+        let works = Works::owning(&[(Work::Walls, 1), (Work::Battlements, 2)]);
+        let shown = works_content(
+            Vec2::ZERO,
+            &works,
+            WorkDay {
+                round: 20,
+                reigning: true,
+            },
+            9_999,
+            &balance,
+            &RunLoadout::default(),
+        );
+        let beside = |row: usize| shown.beside[row].as_ref();
+        let open = beside(0).expect("Ameias");
+        assert_eq!(open.label, "Ameias (785)");
+        assert_eq!(open.detail, "Vida das tropas ×1,1\nCompradas: 2");
+        assert!(open.enabled());
+        assert!(shown.actions[0].enabled());
+        assert_eq!(
+            beside(KEEP).and_then(|armory| armory.obstacle.as_deref()),
+            Some("Abre com Torreão")
+        );
     }
 
     #[test]

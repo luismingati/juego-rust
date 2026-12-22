@@ -8,10 +8,14 @@
 
 **Área de código:** bot
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Cada política mostra, por Fusão do catálogo, runs em que chegou, runs em que foi jogada e vitória das que jogaram; a mesma run conta uma vez só por Fusão
-- [ ] Uma Fusão que nunca chegou aparece com zero, e uma Fusão nova entra na tabela sem mudar o relatório
-- [ ] Um teste confere que as compras do relatório também seguem a lista de Obras, para as quatro novas aparecerem sozinhas
-- [ ] Testes com runs de exemplo; a mesma seed com a mesma política continua dando a mesma run
-- [ ] `CLAUDE.md`: a descrição do relatório cita a tabela de Fusões
+- [x] Cada política mostra, por Fusão do catálogo, runs em que chegou, runs em que foi jogada e vitória das que jogaram; a mesma run conta uma vez só por Fusão
+- [x] Uma Fusão que nunca chegou aparece com zero, e uma Fusão nova entra na tabela sem mudar o relatório
+- [x] Um teste confere que as compras do relatório também seguem a lista de Obras, para as quatro novas aparecerem sozinhas
+- [x] Testes com runs de exemplo; a mesma seed com a mesma política continua dando a mesma run
+- [x] `CLAUDE.md`: a descrição do relatório cita a tabela de Fusões (a frase está nas Notas; o `CLAUDE.md` é juntado no fim da v10)
+
+## Notas
+
+- A frase da tabela de Fusões para o `CLAUDE.md`: "por Fusão, runs em que a Lendária chegou à Mão, runs em que foi jogada e vitória das que jogaram".

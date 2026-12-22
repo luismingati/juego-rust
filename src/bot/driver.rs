@@ -165,6 +165,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
         interest_goal: balance.rounds.interest_step.saturating_mul(cap),
         works: world.resource::<Works>().clone(),
         embargo: world.resource::<Embargoes>().on(round),
+        reigning: world.resource::<BossHistory>().won(),
     }
 }
 

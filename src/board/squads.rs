@@ -1,10 +1,10 @@
 use bevy::prelude::*;
 
 use crate::board::legendaries::citadel_squad;
-use crate::board::refinements::amplified_construction_boost;
+use crate::board::multipliers::{RunSources, RunState, fielded_boost};
 use crate::board::stance::stance;
 use crate::board::{Board, Lot, Squad, squad_for, squad_origin};
-use crate::cards::decrees::{Decrees, great_work_factor, recruited};
+use crate::cards::decrees::recruited;
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
 use crate::economy::hoard::{Hoard, paid};
@@ -31,22 +31,22 @@ pub struct SquadMember {
     pub lot: Lot,
 }
 
-pub fn mustered_squad(
+pub fn mustered_squad<'a>(
     board: &Board,
     lot: Lot,
-    decrees: &Decrees,
+    run: impl Into<RunSources<'a>>,
     loadout: &RunLoadout,
     gold: u32,
     balance: &Balance,
 ) -> Option<Squad> {
+    let run = run.into();
     let squad = squad_for(board, lot, &balance.board)?;
-    let works = great_work_factor(decrees, &balance.decrees);
     let squad = Squad {
-        boost: amplified_construction_boost(board, lot, &balance.board, works),
+        boost: fielded_boost(board, lot, run, balance),
         ..squad
     };
-    let squad = recruited(squad, decrees, &balance.decrees);
-    let squad = paid(squad, gold, decrees, &balance.hoard);
+    let squad = recruited(squad, run.decrees, &balance.decrees);
+    let squad = paid(squad, gold, run.decrees, &balance.hoard);
     let squad = ruled_squad(squad, loadout.rule(), &balance.lineages);
     let squad = loadout_effects(loadout, balance).reinforced(squad);
     Some(citadel_squad(
@@ -57,14 +57,15 @@ pub fn mustered_squad(
     ))
 }
 
-pub fn fielded_squads(
+pub fn fielded_squads<'a>(
     board: &Board,
-    decrees: &Decrees,
+    run: impl Into<RunSources<'a>>,
     loadout: &RunLoadout,
     gold: u32,
     balance: &Balance,
     embargo: Option<Embargo>,
 ) -> Vec<(Lot, Squad)> {
+    let run = run.into();
     let mut fielded = 0;
     let mut squads = Vec::new();
     for (lot, _) in board.constructions() {
@@ -72,7 +73,7 @@ pub fn fielded_squads(
         if stance.is_silent() {
             continue;
         }
-        let Some(squad) = mustered_squad(board, lot, decrees, loadout, gold, balance) else {
+        let Some(squad) = mustered_squad(board, lot, run, loadout, gold, balance) else {
             continue;
         };
         let size = squad.size.min(troop_room(fielded, &balance.limits));
@@ -95,7 +96,7 @@ pub fn field_squads(
     mut commands: Commands,
     board: Res<Board>,
     balance: Res<Balance>,
-    decrees: Res<Decrees>,
+    run: RunState,
     loadout: Res<RunLoadout>,
     hoard: Res<Hoard>,
     embargo: TodaysEmbargo,
@@ -103,7 +104,7 @@ pub fn field_squads(
     let bounds = walkable_rect();
     let squads = fielded_squads(
         &board,
-        &decrees,
+        run.sources(),
         &loadout,
         hoard.gold,
         &balance,
