@@ -26,13 +26,14 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 
 - [Despojos de Facção](issues/01-despojos-de-faccao.md): viram **cartas de Facção**; eliminar a Onda escolhida traz uma na Mão seguinte com chance de 1/4, 1/2 ou certeza conforme os Traços, em rodízio e sem outro caminho.
 - [Os cinco Selos](issues/02-os-cinco-selos.md): cada Selo só sai onde tem efeito; o que não passa vale como carta normal; a Fincada vale um nível a mais, a Arrendada cobra 5 por Espólio, e a Fusão torna a Efêmera permanente.
+- [Demolição junto das ideias novas](issues/03-demolicao-e-as-ideias-novas.md): devolve metade do ouro pago de fato, nada tira a Fincada, e as cartas de Demolição só contam o que já passou por uma Batalha.
 
 ## Not yet specified
 
 - **Tela do Conselho:** como Maestria, Provações e o que o Perfil libera de Presságios cabem na aba Reino e nas Crônicas. Depende das regras de cada um.
 - **Fusões com o conteúdo novo:** se as cartas novas, as Plantas ou os Selos viram Ingredientes, e quais Lendárias sairiam daí.
 - **Teto de 80 tropas vivas:** Gêmea, Celeiro, Vira-casaca, Pasto, Primogênitos e a Vidente disputam o mesmo limite. Falta ver se ele aguenta ou se precisa mudar.
-- **Informação no Tabuleiro:** Selo, Terreno, marca da Vidente, Planta, Área de influência e fita da Lendária no mesmo Lote, e o que vai para a Ficha.
+- **Informação no Tabuleiro:** Selo, Terreno, marca da Vidente, marca dos Alicerces, Planta, Área de influência e fita da Lendária no mesmo Lote, e o que vai para a Ficha.
 
 ## Out of scope
 

@@ -567,17 +567,25 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 
 ### Demolição
 
-- No Planejamento, o painel da construção ganha "Demolir", ao lado de "Mover" e "Subir nível". Vale para qualquer Lote ocupado: construção, Melhoria, construção inicial e Lendária.
-- Demolir libera o Lote e devolve 50% do ouro gasto nele (carta e níveis pagos).
-- A Lendária demolida não volta: cada uma sai uma vez por run.
+- No Planejamento, o painel do Lote ganha "Demolir", ao lado de "Mover" e "Subir nível". Vale para qualquer Lote ocupado: construção, Melhoria, construção inicial e Lendária, menos a construção com o Selo Fincada, em que o botão aparece apagado com o motivo.
+- O botão mostra o ouro que volta e pede um segundo clique. A construção com Aprimoramento, Especialização ou Doutrina pendente só pode ser demolida depois da escolha. Demolir a última construção é permitido.
+- Demolir libera o Lote e devolve 50% do ouro pago de fato nele: carta, com o preço do Selo, níveis e Lendária. Não contam o que veio de graça, o custo de Mover e a cobrança da Arrendada. A construção inicial devolve só metade dos níveis pagos. A Efêmera demolida antes do prazo também devolve metade.
+- Vai junto tudo o que é do conteúdo do Lote: nível, escolhas, Selo e o acumulado da Arena. Ficam no Lote o Terreno, a marca da Vidente e a marca dos Alicerces.
+- A Lendária demolida não volta: cada uma sai uma vez por run. Se o Ingrediente de uma Fusão é demolido com a Lendária na Mão, ela fica apagada até ele voltar.
+- As cartas que reagem à Demolição só contam o que já passou por uma Batalha no Tabuleiro. Demolir o que foi jogado no mesmo dia só devolve o ouro.
 - A carta Efêmera que some conta como Demolição para as cartas que reagem a ela, sem devolver ouro.
+- Nada tira uma construção Fincada do Lote, nem a Pira nem um Pacto.
 - As cartas de Demolição são do Arquétipo de Morte.
 
-| Carta | Efeito |
-|---|---|
-| Espólio das ruínas (Decreto) | Cada Demolição dá +3% de dano às tropas, para sempre |
-| Alicerces (Decreto) | A construção jogada num Lote que já teve uma Demolição começa no nível 2 |
-| Pira (Dádiva) | Demole um Lote à escolha e devolve 100% do ouro gasto nele |
+| Carta | Raridade e preço | Efeito |
+|---|---|---|
+| Espólio das ruínas (Decreto) | Rara, 60 | Cada Demolição dá +3% de dano às tropas, para sempre |
+| Alicerces (Decreto) | Incomum, 35 | A construção jogada num Lote que já teve uma Demolição entra um nível acima |
+| Pira (Dádiva) | Incomum, 25 | Demole um Lote à escolha e devolve 100% do ouro gasto nele |
+
+- **Espólio das ruínas**: não tem teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)). Cresce uma vez por cópia ativa e multiplica o dano das tropas junto dos outros Decretos, como a Crônica de guerra; Torres não recebem.
+- **Alicerces**: a marca do Lote é para sempre. Cada cópia vale um nível, e soma com o Selo Fincada, até o nível 3. As escolhas dos níveis alcançados abrem na hora.
+- **Pira**: só é sorteada quando há um Lote que pode ser demolido. A Pira Gêmea demole dois Lotes.
 
 ### Maestria de Casa
 
