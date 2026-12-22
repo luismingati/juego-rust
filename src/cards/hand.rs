@@ -421,7 +421,8 @@ mod tests {
     fn the_fullest_hand_has_seven_cards() {
         let mut sim = Sim::new_run_with(Omen::NoReturn);
         sim.world_mut().resource_mut::<RunLoadout>().relics = vec![RelicId::GoldenChalice];
-        sim.world_mut().insert_resource(Works::with(&[Work::Court]));
+        sim.world_mut()
+            .insert_resource(Works::owning(&[(Work::WiderCourt, 1)]));
         sim.world_mut()
             .resource_mut::<Board>()
             .place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);

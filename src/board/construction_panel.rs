@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn in_a_small_realm_the_panel_shows_half_the_price_of_the_level() {
         let mut board = Board::default();
-        let tower = Construction::specialized(ConstructionKind::Tower, Specialization::Catapult);
+        let tower = Construction::specialized(ConstructionKind::Tower, Specialization::RapidFire);
         board.place(LOT, tower);
         let loadout = RunLoadout {
             omen: Some(Omen::SmallRealm),
