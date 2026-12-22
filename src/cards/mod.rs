@@ -3,7 +3,7 @@ use bevy::prelude::{App, Plugin};
 use crate::board::demolition::{DemolishRefusal, validate_demolition};
 use crate::board::influence::UpgradeKind;
 use crate::board::levels::{can_level_up, has_upgradable};
-use crate::board::plans::plans_of;
+use crate::board::plans::{formed_kinds, plans_of};
 use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
 use crate::cards::archetypes::{Archetype, Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::catalog::CATALOG;
@@ -32,6 +32,7 @@ pub mod powers;
 pub mod pyre;
 pub mod reserve;
 pub mod royal_copy;
+pub mod royal_design;
 #[cfg(test)]
 mod seal_drill;
 pub mod seals;
@@ -48,6 +49,7 @@ impl Plugin for CardsPlugin {
             expiry::ExpiryPlugin,
             reserve::ReservePlugin,
             royal_copy::RoyalCopyPlugin,
+            royal_design::RoyalDesignPlugin,
             pyre::PyrePlugin,
             decrees::DecreesPlugin,
             decree_choice::DecreeChoicePlugin,
@@ -77,6 +79,7 @@ pub enum CardId {
     CastleRepair,
     GoldChest,
     RoyalCopy,
+    RoyalDesign,
     Pyre,
     Forge,
     Banner,
@@ -505,6 +508,8 @@ pub enum Refusal {
     NoActiveDecree,
     NeedsDecree,
     ClosedGates,
+    NoFormedPlan,
+    NeedsPlan,
 }
 
 impl Refusal {
@@ -533,11 +538,16 @@ impl Refusal {
             Self::NoActiveDecree => "Nenhum Decreto ativo",
             Self::NeedsDecree => "Escolha um Decreto",
             Self::ClosedGates => "Portões fechados: nenhuma carta hoje",
+            Self::NoFormedPlan => "Nenhuma Planta formada",
+            Self::NeedsPlan => "Escolha uma Planta",
         }
     }
 
     pub fn opens_choice(self) -> bool {
-        matches!(self, Self::PowerSlotsFull | Self::NeedsDecree)
+        matches!(
+            self,
+            Self::PowerSlotsFull | Self::NeedsDecree | Self::NeedsPlan
+        )
     }
 }
 
@@ -581,6 +591,9 @@ pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal
         CardKind::Power => Ok(()),
         CardKind::Boon if card == CardId::CastleRepair && !kingdom.castle_wounded => {
             Err(Refusal::CastleUnhurt)
+        }
+        CardKind::Boon if card == CardId::RoyalDesign && formed_kinds(kingdom.board).is_empty() => {
+            Err(Refusal::NoFormedPlan)
         }
         CardKind::Boon if card == CardId::RoyalCopy && kingdom.decrees.is_empty() => {
             Err(Refusal::NoActiveDecree)
@@ -727,6 +740,9 @@ pub fn validate_play(
     }
     if card == CardId::RoyalCopy {
         return Err(Refusal::NeedsDecree);
+    }
+    if card == CardId::RoyalDesign {
+        return Err(Refusal::NeedsPlan);
     }
     if burns(sealed, kingdom.board) > 1 {
         return Err(Refusal::NeedsSecondLot);
@@ -988,7 +1004,7 @@ mod tests {
         };
         assert_eq!(count(CardType::Construction), 8);
         assert_eq!(count(CardType::Power), 5);
-        assert_eq!(count(CardType::Boon), 4);
+        assert_eq!(count(CardType::Boon), 5);
         assert_eq!(count(CardType::Upgrade), 14);
         assert_eq!(count(CardType::Decree), 19);
         let legendaries = catalog()
@@ -1084,6 +1100,26 @@ mod tests {
             lot_refusal(CardId::Mirror, Some(Lot::new(2, 2)), &Board::starting()),
             None
         );
+    }
+
+    #[test]
+    fn the_royal_design_is_uncommon_and_needs_a_formed_plan() {
+        let b = balance();
+        let design = CardId::RoyalDesign;
+        assert_eq!(design.def().rarity, Rarity::Uncommon);
+        assert_eq!(card_price(design, Landing::Fresh, &b), 35);
+        let collection = CardCollection::default();
+        let check = |rows: &[&str]| {
+            let board = crate::board::plans::tests::sketch(rows);
+            let kingdom = kingdom(&board, &collection);
+            let dealt = dealable_cards(&kingdom).contains(&design);
+            (dealt, validate_play(design, None, 100, &kingdom, &b))
+        };
+        assert_eq!(check(&["qq."]), (false, Err(Refusal::NoFormedPlan)));
+        assert_eq!(check(&["qqq"]), (true, Err(Refusal::NeedsPlan)));
+        assert!(Refusal::NeedsPlan.opens_choice());
+        assert!(!Refusal::NoFormedPlan.opens_choice());
+        assert_eq!(Refusal::NoFormedPlan.label(), "Nenhuma Planta formada");
     }
 
     #[test]

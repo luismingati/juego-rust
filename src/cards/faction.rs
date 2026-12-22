@@ -6,7 +6,7 @@ use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, castle_wounded};
-use crate::cards::seals::Card;
+use crate::cards::seals::{Card, SealRoom, roll_seal};
 use crate::cards::{CardId, Kingdom, Rarity, catalog, playable_somewhere};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
@@ -176,7 +176,8 @@ fn deliver_faction_card(
         .chosen_for(round.round)
         .is_some_and(|option| option.reward == FactionReward::RareCard);
     let held: Vec<Card> = hand.cards().collect();
-    if let Some(dealt) = with_faction_card(&held, card.into(), rare_guaranteed) {
+    let sealed = roll_seal(card, SealRoom::of(&board), &balance.cards.seals, &mut rng);
+    if let Some(dealt) = with_faction_card(&held, sealed, rare_guaranteed) {
         hand.slots = dealt.into_iter().map(Some).collect();
         faction_cards.mark_offered(card, &set, &useful);
     }
@@ -363,6 +364,17 @@ mod tests {
         assert!(hand.contains(&CardId::Pension), "{hand:?}");
         assert_eq!(hand.len(), before);
         assert!(hand.iter().any(|card| card.def().rarity == Rarity::Rare));
+    }
+
+    #[test]
+    fn the_faction_card_may_come_with_a_seal() {
+        let mut sim = yellow_day(&TWO_TRAITS, FactionReward::Gold(1));
+        sim.world_mut().resource_mut::<Balance>().cards.seals.chance = 1.0;
+        end_battle(&mut sim, true);
+        next_day(&mut sim, FactionReward::Gold(1));
+        let hand = sim.resource::<Hand>();
+        let pension = hand.cards().find(|card| card.id == CardId::Pension);
+        assert!(pension.is_some_and(|card| card.seal.is_some()));
     }
 
     #[test]

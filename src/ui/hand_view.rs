@@ -215,7 +215,7 @@ pub fn card_art(card: CardId) -> CardArt {
         CardId::WarCry => SWORD_ICON,
         CardId::Explosion => EXPLOSION,
         CardId::CastleRepair => CASTLE,
-        CardId::RoyalCopy => SCROLL,
+        CardId::RoyalCopy | CardId::RoyalDesign => SCROLL,
         CardId::Pyre => FIRE,
         _ => GOLD,
     }
@@ -1631,7 +1631,7 @@ fn press_card(
         }
         CardClick::Play => {
             let opens_choice = state.card(source).is_some_and(|card| {
-                card.id == CardId::RoyalCopy
+                matches!(card.id, CardId::RoyalCopy | CardId::RoyalDesign)
                     || needs_discard(card.id, &state.cards.collection, &state.balance.cards)
             });
             if opens_choice {
