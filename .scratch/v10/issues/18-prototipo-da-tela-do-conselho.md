@@ -1,7 +1,7 @@
 # Protótipo da tela do Conselho
 
 Type: prototype
-Status: claimed
+Status: resolved
 Blocked by: 10
 
 ## Question
@@ -23,3 +23,13 @@ Variações descartáveis da tela para comparar, no caso extremo: as quatro Casa
 - **C**: aba nova "Provações", com os Presságios ao lado. O Reino mostra as Casas em cartões grandes, e um resumo da run acompanha o "Começar" em todas as abas.
 
 A aba Crônicas de hoje já está cheia: Façanhas e três fileiras do Códice, com 12 Fusões.
+
+## Answer
+
+Fica a **versão C**, com uma aba nova para as Provações. As regras estão em "Tela do Conselho", na [seção 12 do GDD](../../../docs/GDD.md). Luis aceitou as cinco recomendações:
+
+1. **Versão C**: as Casas ganham cartões grandes no Reino, e as Crônicas ficam como estão.
+2. **Primeira run**: a aba Provações existe, fechada, sem nomes nem regras das seis.
+3. **Presságios**: os oito na mesma aba, só para consulta. O bloqueado mostra o nome e o marco, sem a regra.
+4. **Título**: Coroa Inabalável, embaixo de "Conselho", em todas as abas.
+5. **Memória**: ao abrir o Conselho, a Provação volta para "Nenhuma" e a regra da Casa, para a original.

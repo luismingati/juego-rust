@@ -39,6 +39,7 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - [Obras de segundo grau](issues/14-obras-de-segundo-grau.md): **Ameias**, **Armaria**, **Casa dos selos** e **Chancelaria**, só no Reinado e sem limite de compras, para o ouro parado virar exército.
 - [Protótipo do Espólio](issues/15-prototipo-do-espolio.md): a versão C, com uma carta grande por Facção e o efeito de cada carta do conjunto escrito; ouro e relatório viram uma barra que abre uma gaveta.
 - [Calendário da run](issues/16-calendario-da-run.md): no máximo uma escolha grande nova por dia, ordem fixa da fila, Audiência que espera a revanche acabar e atraso do Segundo amanhecer até o fim da run; as 15 Batalhas somam uns 5 min, então 15–25 min continua valendo.
+- [Protótipo da tela do Conselho](issues/18-prototipo-da-tela-do-conselho.md): a versão C, com uma aba nova para Provações e Presságios, as Casas em cartões grandes e o título Coroa Inabalável.
 
 ## Not yet specified
 

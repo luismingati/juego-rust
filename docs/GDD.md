@@ -784,6 +784,17 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - "A próxima Obra custa o dobro", do Mestre de obras, vale também para estas.
 - No painel, cada uma fica ao lado da que a abre. Antes da Vitória aparece apagada, com "Abre no Reinado".
 
+### Tela do Conselho
+
+- Três abas: Reino, Provações e Crônicas. O Conselho continua abrindo no Reino.
+- **Reino**: as quatro Casas em cartões grandes, cada uma com a contagem de vitórias, o próximo marco e as duas regras lado a lado. Embaixo, Brasão e Relíquias.
+- **Provações**: à esquerda, "Nenhuma" e as seis Provações, com a regra e a marca do maior Brasão de cada uma. À direita, os oito Presságios, só para consulta; o bloqueado mostra o nome e o marco que o libera, sem a regra.
+  - Antes da 1ª Vitória, a aba já existe, com "Fechadas" e "Vença uma run para abrir as Provações", sem os nomes nem as regras delas.
+- **Crônicas**: não muda.
+- Um resumo da run (Casa e regra, Brasão, Provação e Relíquias) fica ao lado de "Começar" em todas as abas.
+- Ao abrir o Conselho, a Provação volta para "Nenhuma" e a regra da Casa, para a original.
+- Quem venceu as seis Provações ganha o título **Coroa Inabalável**, em dourado, embaixo de "Conselho", em todas as abas.
+
 ### Maestria de Casa
 
 - O Perfil conta as vitórias com cada Casa, em qualquer Brasão. A contagem começa do zero.
@@ -816,7 +827,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Reino de vidro | O castelo tem metade da vida, e nada o cura |
 
 - **Vitória**: derrubar o primeiro Chefe grava a marca da Provação no Perfil, com o maior Brasão em que ela foi vencida. A run conta como qualquer outra para Maestria, Brasão, recorde, Façanhas e Tributo. A regra continua valendo no Reinado.
-- **Prêmio**: só a marca (ver [ADR 0003](adr/0003-progresso-entre-runs-so-variedade.md)). Vencer as seis dá um título no Conselho.
+- **Prêmio**: só a marca (ver [ADR 0003](adr/0003-progresso-entre-runs-so-variedade.md)). Vencer as seis dá o título Coroa Inabalável no Conselho.
 - **Peso do ouro**: vale para tropas, Torres, Torreão e Poderes; reações em cadeia ficam de fora. O ouro dos abates sobe o limite durante a Batalha, com o número à mostra.
 - **Sem lei**: Decretos não saem em lugar nenhum, nem os de Facção e os exclusivos das Casas. O prêmio de Decreto do Espólio vira expansão ou, com o Tabuleiro cheio, 1 Rara; a escolha pós-elite, também a do Reinado, vira 1 Rara garantida. Pactos que dão Decreto e o Selo Real não são oferecidos. A Égide da regra da Casa da Fé continua.
 - **Reino de vidro**: o Reparo e as outras cartas que só curam o castelo não saem, e a cura da Abadessa não é oferecida. O prêmio de reparo vira ouro. A recuperação da Casa da Fé não funciona.
