@@ -599,13 +599,12 @@ impl BotRun {
 
     fn conclude(&mut self, exhausted: bool, wave_defeated: bool) {
         let bosses = self.sim.resource::<BossHistory>();
-        let won = self.sim.resource::<RoundState>().last_leak <= 0.0;
         let card = self.sim.resource::<FactionCards>().earned.is_some();
         let Some(record) = self.record.rounds.last_mut() else {
             return;
         };
         if let Some(wave) = &mut record.faction {
-            wave.won = won;
+            wave.won = wave_defeated;
             wave.card = card;
         }
         record.exhausted = exhausted;
@@ -744,7 +743,10 @@ mod tests {
         assert!(offered.clone().any(|card| card.id.def().faction.is_some()));
         let paid = |run: &RunRecord| {
             let waves = run.rounds.iter().filter_map(|round| round.faction);
-            waves.filter(|wave| wave.card).all(|wave| wave.won)
+            waves.clone().all(|wave| wave.won || !wave.card)
+                && waves
+                    .filter(|wave| wave.traits >= 2)
+                    .all(|wave| wave.card == wave.won)
         };
         assert!(runs.iter().all(paid));
     }

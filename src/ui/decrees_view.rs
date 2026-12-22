@@ -34,10 +34,14 @@ const PANEL_TOP: f32 = 58.0;
 const PANEL_LEFT: f32 = 12.0;
 const RIBBON_SIZE: Vec2 = Vec2::new(150.0, 40.0);
 const CHIP_SIZE: f32 = 52.0;
-const CHIP_ART: f32 = 42.0;
+const SMALL_CHIP_SIZE: f32 = 38.0;
+const CHIP_ART_MARGIN: f32 = 10.0;
+const CHIP_GAP: f32 = 4.0;
+const CHIPS_WIDTH: f32 = 3.0 * CHIP_SIZE + 2.0 * CHIP_GAP;
+const CHIPS_HEIGHT: f32 = 8.0 * (CHIP_SIZE + CHIP_GAP);
 const SEAL_DOT: f32 = 15.0;
 const NOTE_SIZE: f32 = 13.0;
-const CHIPS_MAX_WIDTH: f32 = 4.0 * (CHIP_SIZE + 4.0);
+const NOTE_MAX_WIDTH: f32 = 224.0;
 
 const UNIT_CROP: [f32; 4] = [48.0, 40.0, 144.0, 152.0];
 
@@ -178,6 +182,18 @@ pub fn decree_seals(decree: Decree, decrees: &Decrees, balance: &SealBalance) ->
     (!notes.is_empty()).then(|| format!("{}\n{}", decree.name(), notes.join("\n")))
 }
 
+pub fn chip_grid(chip: f32) -> usize {
+    let fitting = |length: f32| ((length + CHIP_GAP) / (chip + CHIP_GAP)) as usize;
+    fitting(CHIPS_WIDTH) * fitting(CHIPS_HEIGHT - CHIP_GAP)
+}
+
+pub fn chip_size(decrees: usize) -> f32 {
+    match decrees <= chip_grid(CHIP_SIZE) {
+        true => CHIP_SIZE,
+        false => SMALL_CHIP_SIZE,
+    }
+}
+
 fn spawn_decree_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
     let column = commands
         .spawn((
@@ -228,16 +244,16 @@ fn spawn_decree_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
                 Node {
                     flex_direction: FlexDirection::Row,
                     flex_wrap: FlexWrap::Wrap,
-                    max_width: Val::Px(CHIPS_MAX_WIDTH),
-                    column_gap: Val::Px(4.0),
-                    row_gap: Val::Px(4.0),
-                    padding: UiRect::horizontal(Val::Px(6.0)),
+                    width: Val::Px(CHIPS_WIDTH),
+                    column_gap: Val::Px(CHIP_GAP),
+                    row_gap: Val::Px(CHIP_GAP),
+                    margin: UiRect::horizontal(Val::Px(6.0)),
                     ..default()
                 },
             ));
             panel
                 .spawn(Node {
-                    max_width: Val::Px(CHIPS_MAX_WIDTH),
+                    max_width: Val::Px(NOTE_MAX_WIDTH),
                     ..default()
                 })
                 .with_children(|limit| {
@@ -273,6 +289,7 @@ fn fill_decree_chips(
     chips: Single<Entity, With<DecreeChips>>,
 ) {
     commands.entity(*chips).despawn_children();
+    let size = chip_size(decrees.active().count());
     for (decree, count) in decrees.active() {
         commands
             .spawn((
@@ -280,8 +297,8 @@ fn fill_decree_chips(
                 DecreeChip(decree),
                 Hovered::default(),
                 Node {
-                    width: Val::Px(CHIP_SIZE),
-                    height: Val::Px(CHIP_SIZE),
+                    width: Val::Px(size),
+                    height: Val::Px(size),
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
                     ..default()
@@ -290,7 +307,11 @@ fn fill_decree_chips(
                 ChildOf(*chips),
             ))
             .with_children(|chip| {
-                chip.spawn(art_image(&asset_server, decree_art(decree)));
+                chip.spawn(art_image(
+                    &asset_server,
+                    decree_art(decree),
+                    size - CHIP_ART_MARGIN,
+                ));
                 chip.spawn((
                     Node {
                         position_type: PositionType::Absolute,
@@ -331,14 +352,14 @@ fn fill_decree_chips(
     }
 }
 
-fn art_image(asset_server: &AssetServer, art: CardArt) -> impl Bundle {
+fn art_image(asset_server: &AssetServer, art: CardArt, size: f32) -> impl Bundle {
     let mut image = ImageNode::new(asset_server.load(art.path));
     image.rect = art.frame.map(|[x0, y0, x1, y1]| Rect::new(x0, y0, x1, y1));
     (
         image,
         Node {
-            width: Val::Px(CHIP_ART),
-            height: Val::Px(CHIP_ART),
+            width: Val::Px(size),
+            height: Val::Px(size),
             ..default()
         },
     )
@@ -366,6 +387,14 @@ mod tests {
                 .join(art.path);
             assert!(path.exists(), "{decree:?}: {}", art.path);
         }
+    }
+
+    #[test]
+    fn every_decree_fits_above_the_reroll_button() {
+        assert_eq!(chip_grid(CHIP_SIZE), 24);
+        assert_eq!(chip_size(24), CHIP_SIZE);
+        assert_eq!(chip_size(25), SMALL_CHIP_SIZE);
+        assert!(Decree::COUNT <= chip_grid(SMALL_CHIP_SIZE));
     }
 
     #[test]

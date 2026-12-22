@@ -109,7 +109,7 @@ const OVERLAY_SHADE: Color = Color::srgba(0.04, 0.05, 0.07, 0.55);
 const PANEL_SIZE: Vec2 = Vec2::new(560.0, 330.0);
 const OPTION_SIZE: Vec2 = Vec2::new(104.0, 120.0);
 const OPTION_GAP: f32 = 10.0;
-const OPTIONS_PER_ROW: usize = 8;
+const OPTIONS_PER_ROW: usize = 10;
 const PANEL_SIDE: f32 = 46.0;
 const OPTION_ART: f32 = 44.0;
 
@@ -534,8 +534,11 @@ mod tests {
         assert_eq!(panel_size(4), PANEL_SIZE);
         assert!(panel_size(6).x > PANEL_SIZE.x);
         assert_eq!(panel_size(6).y, PANEL_SIZE.y);
-        assert_eq!(panel_size(9).x, panel_size(8).x);
-        assert!(panel_size(17).y > panel_size(16).y);
+        let row = OPTIONS_PER_ROW;
+        assert_eq!(panel_size(row + 1).x, panel_size(row).x);
+        assert!(panel_size(2 * row + 1).y > panel_size(2 * row).y);
+        let every_decree = panel_size(Decree::COUNT);
+        assert!(every_decree.x <= 1280.0 && every_decree.y <= 720.0);
     }
 
     #[test]
