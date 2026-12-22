@@ -1,7 +1,7 @@
 # Etapas da v10, bot e linha de base
 
 Type: grilling
-Status: open
+Status: claimed
 Blocked by: 01, 02, 03, 04, 05, 06, 08, 09, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21
 
 ## Question
