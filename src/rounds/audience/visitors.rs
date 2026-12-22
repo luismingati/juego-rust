@@ -1,6 +1,6 @@
 use crate::cards::CardId;
 use crate::core::balance::Balance;
-use crate::core::text::percent;
+use crate::core::text::{percent, signed_percent};
 use crate::rounds::audience::offers::{Drawn, PactOffer};
 use crate::rounds::run_effects::{multiple, multiple_price};
 use crate::rounds::traits::WaveTrait;
@@ -107,10 +107,11 @@ pub enum Pact {
     MarkedLevels,
     MarkedSquad,
     Peace,
+    HotTemper,
 }
 
 impl Pact {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::WildDecree,
         Self::RareShipment,
         Self::QuickSale,
@@ -126,6 +127,7 @@ impl Pact {
         Self::MarkedLevels,
         Self::MarkedSquad,
         Self::Peace,
+        Self::HotTemper,
     ];
 
     pub fn visitor(self) -> Visitor {
@@ -139,6 +141,7 @@ impl Pact {
             Self::Challenge | Self::LastingOmen => Visitor::Herald,
             Self::MarkedLevels | Self::MarkedSquad => Visitor::Seer,
             Self::Peace => Visitor::Ambassador,
+            Self::HotTemper => Visitor::Smith,
         }
     }
 
@@ -159,6 +162,7 @@ impl Pact {
             Self::MarkedLevels => "vidente-niveis",
             Self::MarkedSquad => "vidente-tropas",
             Self::Peace => "embaixador-paz",
+            Self::HotTemper => "ferreiro-tempera",
         }
     }
 
@@ -183,6 +187,7 @@ impl Pact {
             Self::MarkedLevels => "Dois caminhos",
             Self::MarkedSquad => "Legião prometida",
             Self::Peace => "Paz",
+            Self::HotTemper => "Têmpera quente",
         }
     }
 }
@@ -325,6 +330,16 @@ pub fn pact_terms(offer: &PactOffer, seer_day: u32, balance: &Balance) -> PactTe
             "Uma Facção à sua escolha nunca mais aparece no Espólio",
             "O Espólio passa a ter só duas opções",
         ),
+        Pact::HotTemper => PactTerms::new(
+            format!(
+                "Tropas com {} de dano, para sempre",
+                signed_percent(effects.temper_damage - 1.0)
+            ),
+            format!(
+                "Tropas com {} de vida, para sempre",
+                signed_percent(effects.temper_health - 1.0)
+            ),
+        ),
     }
 }
 
@@ -336,7 +351,7 @@ mod tests {
     fn every_visitor_has_its_name_and_at_most_two_pacts() {
         for visitor in Visitor::ALL {
             let pacts = visitor.pacts().count();
-            assert!(pacts <= 2, "{visitor:?} tem {pacts}");
+            assert!((1..=2).contains(&pacts), "{visitor:?} tem {pacts}");
             assert!(!visitor.short_name().is_empty());
             assert!((1..=25).contains(&visitor.avatar()));
         }

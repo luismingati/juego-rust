@@ -8,8 +8,8 @@ use crate::bot::forced::Forced;
 use crate::bot::policy::Policy;
 use crate::buildings::works::Work;
 use crate::cards::CardId;
-use crate::rounds::audience::visitors::Pact;
 use crate::cards::fusions::Fusion;
+use crate::rounds::audience::visitors::Pact;
 use crate::rounds::bosses::Boss;
 use crate::units::combat::Health;
 

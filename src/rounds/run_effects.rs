@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use crate::core::balance::Balance;
-use crate::core::text::percent;
+use crate::core::text::{percent, signed_percent};
 use crate::rounds::audience::visitors::Visitor;
 use crate::rounds::enemy_choice::FactionOption;
 use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits};
@@ -33,6 +33,7 @@ pub enum RunEffect {
     FewerPowerUses,
     SilentMonks,
     Peace(Faction),
+    HotTemper,
 }
 
 impl RunEffect {
@@ -46,6 +47,7 @@ impl RunEffect {
             Self::RicherWave => Visitor::Herald,
             Self::SilentMonks => Visitor::Abbess,
             Self::Peace(_) => Visitor::Ambassador,
+            Self::HotTemper => Visitor::Smith,
         }
     }
 
@@ -62,6 +64,7 @@ impl RunEffect {
             Self::FewerPowerUses => "Poderes com 1 uso a menos".to_string(),
             Self::SilentMonks => "monges não curam".to_string(),
             Self::Peace(faction) => format!("Paz com a Facção {}", faction.name()),
+            Self::HotTemper => temper_text(balance),
         }
     }
 
@@ -77,6 +80,14 @@ impl RunEffect {
             },
         }
     }
+}
+
+pub fn temper_text(balance: &RunEffectBalance) -> String {
+    format!(
+        "tropas com {} de dano e {} de vida",
+        signed_percent(balance.temper_damage - 1.0),
+        signed_percent(balance.temper_health - 1.0)
+    )
 }
 
 pub fn multiple(factor: u32) -> String {
@@ -143,6 +154,11 @@ pub struct RunEffects {
 }
 
 impl RunEffects {
+    #[cfg(test)]
+    pub const fn new() -> Self {
+        Self { active: Vec::new() }
+    }
+
     pub fn grant(&mut self, effect: RunEffect, term: Term) {
         self.active.push(ActiveEffect { effect, term });
     }
@@ -239,6 +255,8 @@ pub struct RunEffectBalance {
     pub work_price: u32,
     pub wave_budget: f32,
     pub kill_gold: u32,
+    pub temper_damage: f32,
+    pub temper_health: f32,
 }
 
 impl Default for RunEffectBalance {
@@ -250,6 +268,8 @@ impl Default for RunEffectBalance {
             work_price: 2,
             wave_budget: 0.3,
             kill_gold: 3,
+            temper_damage: 1.1,
+            temper_health: 0.9,
         }
     }
 }
