@@ -37,7 +37,9 @@ pub mod legendaries;
 pub mod levels;
 pub mod monastery_doctrines;
 pub mod path_tree;
+pub mod plan_outline;
 pub mod plans;
+pub mod plans_panel;
 pub mod raising;
 pub mod refinement_view;
 pub mod refinements;
@@ -93,6 +95,8 @@ impl Plugin for BoardViewPlugin {
             cathedral::CathedralViewPlugin,
             construction_panel::ConstructionPanelPlugin,
             sheet_view::SheetViewPlugin,
+            plan_outline::PlanOutlinePlugin,
+            plans_panel::PlansPanelPlugin,
             specialization_view::SpecializationViewPlugin,
             refinement_view::RefinementViewPlugin,
             doctrine_view::DoctrineViewPlugin,

@@ -2654,8 +2654,9 @@ mod tests {
         let sheet = sheet_under(&board, &[], Lot::new(1, 0));
         assert_eq!(sheet.effect_lines(), vec!["Dano +50% Forja ×2 (Pátio)"]);
         assert_eq!(sheet.source_lots(), vec![Lot::new(1, 1)]);
+        let forge = upgrade_sheet(&board, Lot::new(1, 1), &BoardBalance::default()).expect("forja");
         assert_eq!(
-            lines_at(&board, Lot::new(1, 1))[0],
+            LotSheet::Upgrade(forge).lines()[0],
             "Forja · Cruz · +25% de dano · conta 2 vezes (Pátio)"
         );
     }

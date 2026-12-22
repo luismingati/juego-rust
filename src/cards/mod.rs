@@ -2,7 +2,7 @@ use bevy::prelude::{App, Plugin};
 
 use crate::board::influence::UpgradeKind;
 use crate::board::levels::{can_level_up, has_upgradable};
-use crate::board::{Board, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
+use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
 use crate::cards::archetypes::{Archetype, Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::catalog::CATALOG;
 use crate::cards::decrees::Decrees;
@@ -523,6 +523,21 @@ pub fn lot_refusal(card: CardId, lot: Option<Lot>, board: &Board) -> Option<Refu
             Some(fusion) => legendary_refusal(fusion, lot, board),
             None => occupied_refusal(card, board.content(lot)),
         },
+    }
+}
+
+pub fn lay_card(board: &mut Board, card: CardId, lot: Lot) {
+    match card_def(card).kind {
+        CardKind::Construction(Construct::Building(kind)) if board.content(lot).is_none() => {
+            board.place(lot, Construction::new(kind));
+        }
+        CardKind::Construction(Construct::Expand) => {
+            board.expand();
+        }
+        CardKind::Upgrade(kind) => {
+            board.place_upgrade(lot, kind);
+        }
+        _ => {}
     }
 }
 

@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::board::influence::{UpgradeBoost, UpgradeKind};
 use crate::board::{Board, ConstructionKind, Lot, cross};
+use crate::core::text::percent;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PlanKind {
@@ -295,6 +296,33 @@ fn same_row(before: (&Board, &FormedPlan), after: (&Board, &FormedPlan)) -> bool
         && built(before.0, old.lots[0]) == built(after.0, new.lots[0])
 }
 
+pub fn foresee(board: &Board, change: impl FnOnce(&mut Board)) -> PlanChanges {
+    let mut next = board.clone();
+    change(&mut next);
+    plan_changes(board, &next)
+}
+
+pub fn plan_bonus_text(kind: PlanKind, board: &Board, balance: &PlanBalance) -> String {
+    match kind {
+        PlanKind::Row => {
+            let bonus = percent(row_bonus(board, balance));
+            format!("+{bonus}% de dano (Monastério: +{bonus}% de cura)")
+        }
+        PlanKind::Square => {
+            let bonus = percent(square_bonus(board, balance));
+            format!("+{bonus}% de vida (Torre: +{bonus}% de dano)")
+        }
+        PlanKind::Garrison => {
+            let levels = garrison_levels(board, balance);
+            format!("A do meio luta {levels} níveis acima")
+        }
+        PlanKind::Courtyard => {
+            let counts = courtyard_counts(board, balance);
+            format!("A Melhoria do meio conta {counts} vezes")
+        }
+    }
+}
+
 pub fn plan_changes(before: &Board, after: &Board) -> PlanChanges {
     let mut old = formed_plans(before);
     let mut new = formed_plans(after);
@@ -323,14 +351,14 @@ pub fn plan_changes(before: &Board, after: &Board) -> PlanChanges {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::board::Construction;
     use crate::board::levels::Specialization;
     use crate::cards::fusions::Fusion;
     use bevy::math::UVec2;
 
-    fn sketch(rows: &[&str]) -> Board {
+    pub(crate) fn sketch(rows: &[&str]) -> Board {
         let size = UVec2::new(rows[0].len() as u32, rows.len() as u32);
         let mut board = Board::new(size);
         for (from_top, row) in rows.iter().enumerate() {
@@ -629,6 +657,8 @@ mod tests {
         use crate::board::specializations::TowerRank;
         use crate::board::squads::SquadMember;
         use crate::board::{BoardBuilding, market_income, squad_for};
+        use crate::cards::hand::{Hand, PlayCard};
+        use crate::cards::{CardId, lay_card};
         use crate::core::balance::Balance;
         use crate::core::sim::Sim;
         use crate::economy::Treasury;
@@ -653,6 +683,35 @@ mod tests {
                 .resource_mut::<NextState<RunPhase>>()
                 .set(phase);
             sim.step();
+        }
+
+        #[test]
+        fn playing_a_card_and_moving_do_what_the_preview_said() {
+            let mut sim = planning(sketch(&["...", "tm.", "qq."]));
+            let corner = Lot::new(2, 0);
+            let before = sim.resource::<Board>();
+            let foreseen = foresee(&before, |next| lay_card(next, CardId::Barracks, corner));
+            assert_eq!(foreseen.formed.len(), 1);
+            sim.world_mut()
+                .insert_resource(Hand::dealt(vec![CardId::Barracks]));
+            sim.world_mut().write_message(PlayCard {
+                slot_in_hand: 0,
+                lot: Some(corner),
+            });
+            sim.step();
+            sim.step();
+            let played = sim.resource::<Board>();
+            assert_eq!(plan_changes(&before, &played), foreseen);
+
+            let (from, to) = (Lot::new(0, 0), Lot::new(0, 1));
+            let foreseen = foresee(&played, |next| {
+                next.swap(from, to);
+            });
+            assert_eq!(foreseen.broken.len(), 1);
+            sim.world_mut().write_message(MoveConstruction { from, to });
+            sim.step();
+            sim.step();
+            assert_eq!(plan_changes(&played, &sim.resource::<Board>()), foreseen);
         }
 
         fn fielded(sim: &mut Sim, lot: Lot) -> Vec<(UpgradeBoost, TroopRank, Health)> {
