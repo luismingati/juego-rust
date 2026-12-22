@@ -5,6 +5,7 @@ use bevy::ui_widgets::{Activate, Button};
 use crate::board::view::construction_image_path;
 use crate::core::balance::Balance;
 use crate::meta::council_view::{CouncilSection, CouncilViewSet, section_body};
+use crate::meta::house_rules::HouseRule;
 use crate::meta::lineage::{ChooseLineage, Lineage, LineageBalance, is_unlocked};
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
@@ -58,7 +59,7 @@ pub fn house_lines(profile: &Profile, chosen: Lineage, balance: &LineageBalance)
         .map(|lineage| {
             let unlocked = is_unlocked(lineage, profile);
             let detail = if unlocked {
-                lineage.rule(balance)
+                HouseRule::original(lineage).describe(balance)
             } else {
                 format!("Bloqueada. {}", lineage.unlock().describe())
             };
@@ -122,7 +123,8 @@ fn spawn_house_line(list: &mut ChildSpawnerCommands, asset_server: &AssetServer,
     } else {
         LOCKED_ART
     };
-    let art_path = construction_image_path(line.lineage.starting_construction());
+    let art_path =
+        construction_image_path(HouseRule::original(line.lineage).starting_construction());
     let mut row = list.spawn((
         Name::new(line.lineage.name()),
         Node {
