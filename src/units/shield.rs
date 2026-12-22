@@ -5,6 +5,7 @@ use crate::board::squads::SquadMember;
 use crate::cards::decrees::{Decrees, aegis_cap, retribution_damage};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::units::Team;
 use crate::units::chains::KillChains;
 use crate::units::combat::{CombatStep, Health};
@@ -63,8 +64,13 @@ pub fn sanctuary_factor(shield: Shield, boost: Option<&UpgradeBoost>) -> f32 {
     }
 }
 
-fn raise_aegis(balance: Res<Balance>, decrees: Res<Decrees>, mut healing: ResMut<TroopHealing>) {
-    let cap = aegis_cap(&decrees, &balance.decrees);
+fn raise_aegis(
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+    loadout: Res<RunLoadout>,
+    mut healing: ResMut<TroopHealing>,
+) {
+    let cap = aegis_cap(&decrees, &loadout, &balance);
     if healing.shield_cap != cap {
         healing.shield_cap = cap;
     }

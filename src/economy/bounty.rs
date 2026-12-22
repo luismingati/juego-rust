@@ -3,6 +3,7 @@ use bevy::prelude::*;
 
 use crate::board::Board;
 use crate::board::refinements::refined_kill_gold;
+use crate::board::terrain::VeinDust;
 use crate::cards::decrees::{Decrees, kill_gold};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
@@ -39,6 +40,7 @@ pub struct RoundGold {
     pub from_kills: u32,
     pub interest: u32,
     pub reward: u32,
+    pub pension: u32,
     pub interest_capped: bool,
 }
 
@@ -48,9 +50,15 @@ impl RoundGold {
     }
 
     pub fn settled(&self) -> u32 {
-        [self.income, self.market, self.interest, self.reward]
-            .into_iter()
-            .fold(0, u32::saturating_add)
+        [
+            self.income,
+            self.market,
+            self.interest,
+            self.reward,
+            self.pension,
+        ]
+        .into_iter()
+        .fold(0, u32::saturating_add)
     }
 }
 
@@ -91,6 +99,9 @@ pub struct KillGold<'w, 's> {
     effects: Res<'w, RunEffects>,
     balance: Res<'w, Balance>,
     reinforcements: Query<'w, 's, (), With<Reinforcement>>,
+    board: Res<'w, Board>,
+    balance: Res<'w, Balance>,
+    dust: ResMut<'w, VeinDust>,
 }
 
 impl KillGold<'_, '_> {
@@ -106,6 +117,11 @@ impl KillGold<'_, '_> {
         if amount == 0 || self.reinforcements.contains(kill.enemy) {
             return;
         }
+        let mined = kill.credit.lot().map_or(0, |lot| {
+            let terrains = &self.balance.board.terrains;
+            self.dust.mined(&self.board, lot, amount, terrains)
+        });
+        let amount = amount.saturating_add(mined);
         self.treasury.earn(amount);
         self.round_gold.from_kills = self.round_gold.from_kills.saturating_add(amount);
         self.earned.write(KillGoldEarned {

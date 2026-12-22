@@ -10,7 +10,8 @@ use crate::economy::interest::{InterestCap, InterestForecast, round_interest};
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::run_effects::RunEffects;
 use crate::rounds::{PauseState, RoundState, RunPhase};
-use crate::ui::kit::{Icon, Skin, bold_text, icon, skin_image_scaled};
+use crate::ui::hud_note::HudNote;
+use crate::ui::kit::{Icon, Skin, bold_text, icon, set_text, skin_image_scaled};
 use crate::ui::pointer::BlocksWorldPointer;
 
 pub struct HudPlugin;
@@ -25,6 +26,9 @@ impl Plugin for HudPlugin {
 
 #[derive(Component)]
 struct GoldLabel;
+
+#[derive(Component)]
+struct LineageBadge;
 
 #[derive(Component)]
 struct LineageLabel;
@@ -69,7 +73,8 @@ fn spawn_resource_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
                 item.spawn(icon(&asset_server, Icon::Gold, ICON_SIZE));
                 item.spawn((GoldLabel, bold_text("0", FONT_SIZE)));
             });
-            bar.spawn((LineageLabel, bold_text("", FONT_SIZE)));
+            bar.spawn((LineageBadge, HudNote::default(), Node::default()))
+                .with_child((LineageLabel, bold_text("", FONT_SIZE)));
             bar.spawn((
                 HudBadgeSlot,
                 Node {
@@ -139,13 +144,19 @@ fn update_resource_bar(
 
 fn update_lineage_label(
     loadout: Res<RunLoadout>,
+    balance: Res<Balance>,
     mut labels: Query<&mut Text, With<LineageLabel>>,
+    mut badges: Query<&mut HudNote, With<LineageBadge>>,
 ) {
-    let wanted = loadout.lineage.name();
-    for mut text in &mut labels {
-        if text.0 != wanted {
-            text.0 = wanted.to_string();
-        }
+    let rule = loadout.rule();
+    for mut label in &mut labels {
+        set_text(&mut label, rule.label());
+    }
+    for mut note in &mut badges {
+        note.set_if_neq(HudNote {
+            title: rule.label(),
+            rule: rule.describe(&balance.lineages),
+        });
     }
 }
 

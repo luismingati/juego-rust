@@ -1,7 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use crate::board::doctrines::{APEX_LEVEL, DOCTRINE_LEVEL, Doctrine};
+use crate::board::plans::PlanKind;
+use crate::board::{MAX_SIZE, expansions};
 use crate::bot::policy::Policy;
 use crate::buildings::works::Work;
 use crate::cards::CardId;
@@ -77,6 +79,8 @@ pub struct RunRecord {
     pub purchases: Vec<Purchase>,
     pub doctrines: Vec<DoctrinePick>,
     pub milestones: [u32; MILESTONE_LEVELS.len()],
+    pub plans: BTreeSet<PlanKind>,
+    pub expansions: u32,
 }
 
 impl RunRecord {
@@ -197,6 +201,22 @@ pub struct MilestoneTally {
     pub victories: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlanTally {
+    pub plan: PlanKind,
+    pub runs: u32,
+    pub victories: u32,
+    pub runs_without: u32,
+    pub victories_without: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExpansionTally {
+    pub expansions: u32,
+    pub runs: u32,
+    pub victories: u32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PolicyReport {
     pub policy: Policy,
@@ -218,6 +238,8 @@ pub struct PolicyReport {
     pub cards: Vec<CardRate>,
     pub doctrines: Vec<DoctrineTally>,
     pub milestones: Vec<MilestoneTally>,
+    pub plans: Vec<PlanTally>,
+    pub expansions: Vec<ExpansionTally>,
 }
 
 impl PolicyReport {
@@ -297,6 +319,8 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
         cards: card_rates(runs),
         doctrines: doctrine_tallies(runs),
         milestones: milestone_tallies(runs),
+        plans: PlanKind::ALL.map(|plan| plan_tally(plan, runs)).to_vec(),
+        expansions: expansion_tallies(runs),
     }
 }
 
@@ -457,6 +481,38 @@ fn milestone_tallies(runs: &[RunRecord]) -> Vec<MilestoneTally> {
         .collect()
 }
 
+fn plan_tally(plan: PlanKind, runs: &[RunRecord]) -> PlanTally {
+    let among = |formed: bool| {
+        victories_among(
+            runs.iter()
+                .filter(move |run| run.plans.contains(&plan) == formed),
+        )
+    };
+    let (with, victories) = among(true);
+    let (runs_without, victories_without) = among(false);
+    PlanTally {
+        plan,
+        runs: with,
+        victories,
+        runs_without,
+        victories_without,
+    }
+}
+
+fn expansion_tallies(runs: &[RunRecord]) -> Vec<ExpansionTally> {
+    (0..=expansions(MAX_SIZE))
+        .map(|expansions| {
+            let (runs, victories) =
+                victories_among(runs.iter().filter(|run| run.expansions == expansions));
+            ExpansionTally {
+                expansions,
+                runs,
+                victories,
+            }
+        })
+        .collect()
+}
+
 fn round_averages(runs: &[RunRecord]) -> Vec<RoundAverage> {
     let mut by_round: BTreeMap<u32, Vec<RoundRecord>> = BTreeMap::new();
     for record in runs.iter().flat_map(|run| &run.rounds) {
@@ -511,6 +567,27 @@ pub fn render(title: &str, reports: &[PolicyReport]) -> String {
     let mut text = format!("{title}\n");
     for report in reports {
         render_policy(&mut text, report);
+    }
+    text
+}
+
+pub fn render_comparison(forced: &str, with: &[PolicyReport], without: &[PolicyReport]) -> String {
+    let mut text = format!("\nForçado: {forced}, comparado com as mesmas seeds sem forçar\n");
+    for (with, without) in with.iter().zip(without) {
+        let _ = writeln!(
+            text,
+            "  {:<10} com {}/{} ({:.1}%), sem {}/{} ({:.1}%), diferença {:+.1} pontos; rodada final média {:.1} contra {:.1}",
+            with.policy.name(),
+            with.victories,
+            with.runs,
+            with.win_rate() * 100.0,
+            without.victories,
+            without.runs,
+            without.win_rate() * 100.0,
+            (with.win_rate() - without.win_rate()) * 100.0,
+            with.final_round.mean,
+            without.final_round.mean,
+        );
     }
     text
 }
@@ -615,6 +692,40 @@ fn render_milestones(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn render_plans(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nPlantas formadas até o primeiro Chefe cair (runs, % das runs, vitórias dessas runs, vitórias das outras):"
+    );
+    for tally in &report.plans {
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>5} {:>5.1}% {:>5.1}% {:>5.1}%",
+            tally.plan.name(),
+            tally.runs,
+            ratio(tally.runs, report.runs) * 100.0,
+            ratio(tally.victories, tally.runs) * 100.0,
+            ratio(tally.victories_without, tally.runs_without) * 100.0
+        );
+    }
+}
+
+fn render_expansions(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nExpansões até o primeiro Chefe cair (quantidade, runs, vitórias dessas runs):"
+    );
+    for tally in &report.expansions {
+        let _ = writeln!(
+            text,
+            "  {:>2} {:>5} {:>5.1}%",
+            tally.expansions,
+            tally.runs,
+            ratio(tally.victories, tally.runs) * 100.0
+        );
+    }
+}
+
 fn render_doctrines(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(
         text,
@@ -690,6 +801,8 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
     render_purchases(text, report);
     render_milestones(text, report);
     render_doctrines(text, report);
+    render_plans(text, report);
+    render_expansions(text, report);
     let _ = writeln!(
         text,
         "\nVida do castelo e ouro guardado ao Batalhar (rodada, runs, vida, vida %, ouro):"
@@ -724,6 +837,7 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::slice::from_ref;
 
     fn round(round: u32, castle: f32, gold_saved: u32) -> RoundRecord {
         RoundRecord {
@@ -752,7 +866,23 @@ mod tests {
             purchases: Vec::new(),
             doctrines: Vec::new(),
             milestones: Default::default(),
+            plans: BTreeSet::new(),
+            expansions: 0,
         }
+    }
+
+    #[test]
+    fn the_comparison_shows_both_rates_and_the_difference_in_points() {
+        let forced = aggregate(Policy::Greedy, &sample()[1..]);
+        let common = aggregate(Policy::Greedy, &sample());
+        let text = render_comparison("Provação Sem lei", from_ref(&forced), from_ref(&common));
+        assert!(text.contains("Forçado: Provação Sem lei"));
+        let difference = (forced.win_rate() - common.win_rate()) * 100.0;
+        assert!(difference < 0.0);
+        assert!(
+            text.contains(&format!("diferença {difference:+.1} pontos")),
+            "{text}"
+        );
     }
 
     fn sample() -> Vec<RunRecord> {
@@ -1118,5 +1248,44 @@ mod tests {
     fn the_same_runs_render_the_same_text() {
         let reports = [aggregate(Policy::Greedy, &sample())];
         assert_eq!(render("x", &reports), render("x", &reports));
+    }
+
+    #[test]
+    fn each_plan_compares_the_runs_that_formed_it_with_the_others() {
+        let played = |plans: &[PlanKind], expansions, won: bool| RunRecord {
+            plans: plans.iter().copied().collect(),
+            expansions,
+            victory: won.then_some(6),
+            ..run(RunEnding::Fallen, vec![round(6, 100.0, 0)])
+        };
+        let runs = [
+            played(&[PlanKind::Row, PlanKind::Square], 4, true),
+            played(&[PlanKind::Row], 4, false),
+            played(&[], 1, false),
+        ];
+        let report = aggregate(Policy::Greedy, &runs);
+        assert_eq!(
+            report.plans[0],
+            PlanTally {
+                plan: PlanKind::Row,
+                runs: 2,
+                victories: 1,
+                runs_without: 1,
+                victories_without: 0,
+            }
+        );
+        let by_expansions: Vec<(u32, u32)> = report
+            .expansions
+            .iter()
+            .map(|tally| (tally.runs, tally.victories))
+            .collect();
+        assert_eq!(by_expansions, vec![(0, 0), (1, 0), (0, 0), (0, 0), (2, 1)]);
+        let text = render("título", &[report]);
+        assert!(
+            text.contains("  Fileira                      2  66.7%  50.0%   0.0%"),
+            "{text}"
+        );
+        assert!(text.contains("   4     2  50.0%"), "{text}");
+        assert!(!text.contains("NaN"), "{text}");
     }
 }

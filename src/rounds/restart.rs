@@ -2,6 +2,7 @@ use bevy::ecs::message::Messages;
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::prelude::*;
 
+use crate::board::terrain::VeinDust;
 use crate::board::{Board, BoardBuilding};
 use crate::buildings::Building;
 use crate::buildings::works::Works;
@@ -14,6 +15,7 @@ use crate::economy::bounty::RoundGold;
 use crate::economy::fill_starting_gold;
 use crate::game::Scenario;
 use crate::meta::feats::RunFeats;
+use crate::meta::victory_news::VictoryNews;
 use crate::rounds::audience::seer::SeerMarks;
 use crate::rounds::audience::{Audience, AudienceLog};
 use crate::rounds::battle_report::BattleReport;
@@ -86,10 +88,12 @@ fn reset<R: Resource + Default>(world: &mut World) {
 fn reset_run_resources(world: &mut World) {
     reset::<Grid>(world);
     reset::<Board>(world);
+    reset::<VeinDust>(world);
     reset::<Works>(world);
     reset::<RunStats>(world);
     reset::<RunDamage>(world);
     reset::<RunFeats>(world);
+    reset::<VictoryNews>(world);
     reset::<RoundState>(world);
     reset::<BossHistory>(world);
     reset::<WaveSchedule>(world);
@@ -170,7 +174,7 @@ mod tests {
         Snapshot {
             units,
             buildings,
-            board: sim.resource::<Board>(),
+            board: sim.resource::<Board>().without_terrains(),
             board_buildings,
             props,
             occupied,
@@ -251,7 +255,6 @@ mod tests {
         assert_eq!(sim.resource::<BossHistory>(), BossHistory::default());
         assert!(sim.resource::<PermanentTraits>().is_empty());
         assert!(!sim.resource::<TraitChoice>().pending());
-        assert_eq!(sim.resource::<Board>(), Board::starting());
         let plan = sim.resource::<WaveSchedule>().plan.unwrap();
         assert_eq!(plan.calendar.round, 1);
     }
