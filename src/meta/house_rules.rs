@@ -65,10 +65,11 @@ impl HouseRule {
     }
 
     pub fn starting_construction(self) -> ConstructionKind {
-        match self.lineage {
-            Lineage::Iron | Lineage::Coin => ConstructionKind::Barracks,
-            Lineage::Bow => ConstructionKind::Archery,
-            Lineage::Faith => ConstructionKind::Monastery,
+        match (self.lineage, self.variant) {
+            (Lineage::Iron | Lineage::Coin, _) => ConstructionKind::Barracks,
+            (Lineage::Bow, RuleVariant::Original) => ConstructionKind::Archery,
+            (Lineage::Bow, RuleVariant::Alternative) => ConstructionKind::Tower,
+            (Lineage::Faith, _) => ConstructionKind::Monastery,
         }
     }
 
@@ -80,27 +81,51 @@ impl HouseRule {
     }
 
     pub fn troop_boost(self, kind: UnitKind, balance: &LineageBalance) -> UpgradeBoost {
-        if self.variant == RuleVariant::Alternative {
-            return UpgradeBoost::default();
-        }
-        match (self.lineage, kind) {
-            (Lineage::Iron, UnitKind::Warrior | UnitKind::Lancer) => UpgradeBoost {
+        use RuleVariant::{Alternative, Original};
+        match (self.lineage, self.variant, kind) {
+            (Lineage::Iron, Original, UnitKind::Warrior | UnitKind::Lancer) => UpgradeBoost {
                 health: balance.iron_melee_health,
                 ..default()
             },
-            (Lineage::Bow, UnitKind::Archer) => UpgradeBoost {
+            (Lineage::Bow, Original, UnitKind::Archer) => UpgradeBoost {
                 range: balance.bow_archer_range,
                 ..default()
             },
-            (Lineage::Coin, _) => UpgradeBoost {
+            (Lineage::Coin, Original, _) => UpgradeBoost {
                 damage: -balance.coin_troop_damage_penalty,
                 ..default()
             },
-            (Lineage::Faith, UnitKind::Monk) => UpgradeBoost {
+            (Lineage::Faith, Original, UnitKind::Monk) => UpgradeBoost {
                 heal: balance.faith_monk_heal,
                 ..default()
             },
+            (Lineage::Faith, Alternative, UnitKind::Monk) => UpgradeBoost {
+                heal: -balance.faith_monk_heal_penalty,
+                ..default()
+            },
             _ => UpgradeBoost::default(),
+        }
+    }
+
+    pub fn construction_boost(
+        self,
+        kind: ConstructionKind,
+        balance: &LineageBalance,
+    ) -> UpgradeBoost {
+        if kind == ConstructionKind::Tower && self.is(Lineage::Bow, RuleVariant::Alternative) {
+            return UpgradeBoost {
+                range: balance.bow_tower_range,
+                ..default()
+            };
+        }
+        UpgradeBoost::default()
+    }
+
+    pub fn innate_aegis(self, balance: &LineageBalance) -> u32 {
+        if self.is(Lineage::Faith, RuleVariant::Alternative) {
+            balance.faith_innate_aegis
+        } else {
+            0
         }
     }
 
@@ -160,7 +185,7 @@ fn alternative_rule(lineage: Lineage, balance: &LineageBalance) -> String {
             balance.coin_bounty_multiplier
         ),
         Lineage::Faith => format!(
-            "A cura que sobra vira Escudo desde o início; monges curam {}% menos.",
+            "A Égide vale desde o início: a cura que sobra vira Escudo. Monges curam {}% menos.",
             percent(balance.faith_monk_heal_penalty)
         ),
     }
@@ -197,9 +222,24 @@ fn choose_rule_variant(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::influence::{UpgradeKind, boosted_tower};
+    use crate::board::refinements::RefinementSlot;
+    use crate::board::sheet::building_sheet;
+    use crate::board::squads::SquadMember;
+    use crate::board::{Board, Construction, Lot};
+    use crate::buildings::tower::TowerGun;
+    use crate::buildings::{Building, BuildingKind};
+    use crate::cards::decrees::{Decree, Decrees};
+    use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::meta::lineage::ChooseLineage;
+    use crate::meta::relics::RelicId;
+    use crate::rounds::StartBattle;
     use crate::rounds::restart::RestartRun;
+    use crate::rounds::run_stats::RunStats;
+    use crate::units::battle_cry::BattleStage;
+    use crate::units::combat::Health;
+    use crate::units::troops::TroopHealing;
 
     fn council_with(profile: Profile) -> Sim {
         let mut sim = Sim::at_council();
@@ -300,6 +340,161 @@ mod tests {
         assert_eq!(
             iron.troop_boost(UnitKind::Warrior, &balance),
             UpgradeBoost::default()
+        );
+    }
+
+    fn started(lineage: Lineage, variant: RuleVariant, relics: Vec<RelicId>) -> Sim {
+        let mut sim = Sim::at_council();
+        sim.step();
+        let mut loadout = sim.world_mut().resource_mut::<RunLoadout>();
+        loadout.lineage = lineage;
+        loadout.variant = variant;
+        loadout.relics = relics;
+        sim.begin_run();
+        sim
+    }
+
+    fn starting_construction(sim: &Sim) -> Construction {
+        let board = sim.resource::<Board>();
+        assert_eq!(board.constructions().count(), 1);
+        board.constructions().next().unwrap().1
+    }
+
+    fn tower_range(sim: &mut Sim) -> f32 {
+        let boost = sim
+            .world_mut()
+            .query_filtered::<Option<&UpgradeBoost>, With<TowerGun>>()
+            .single(sim.world())
+            .unwrap()
+            .copied();
+        boosted_tower(sim.resource::<Balance>().tower_attack, boost.as_ref()).range
+    }
+
+    #[test]
+    fn the_alternative_of_the_bow_opens_with_a_tower_that_reaches_further() {
+        let mut sim = started(Lineage::Bow, RuleVariant::Alternative, Vec::new());
+        assert_eq!(starting_construction(&sim).kind, ConstructionKind::Tower);
+        sim.step();
+        let balance = sim.resource::<Balance>();
+        let base = balance.tower_attack.range;
+        assert!((tower_range(&mut sim) - base * 1.2).abs() < 1e-3);
+        let archers =
+            HouseRule::alternative(Lineage::Bow).troop_boost(UnitKind::Archer, &balance.lineages);
+        assert_eq!(archers, UpgradeBoost::default());
+    }
+
+    #[test]
+    fn the_longer_range_of_the_bow_adds_to_the_lighthouse() {
+        let mut sim = started(Lineage::Bow, RuleVariant::Alternative, Vec::new());
+        let center = sim.resource::<Board>().center();
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place_upgrade(Lot::new(center.x - 1, center.y), UpgradeKind::Lighthouse);
+        sim.step();
+        sim.step();
+        let balance = sim.resource::<Balance>();
+        let bonus = balance.board.upgrades.lighthouse_range + balance.lineages.bow_tower_range;
+        let expected = balance.tower_attack.range * (1.0 + bonus);
+        assert!((tower_range(&mut sim) - expected).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_battle_without_a_single_squad_goes_from_the_formation_to_the_end() {
+        let mut sim = started(Lineage::Bow, RuleVariant::Alternative, Vec::new());
+        sim.world_mut().write_message(StartBattle);
+        let sounded = sim.run_until(20.0, |sim| {
+            *sim.world().resource::<BattleStage>() == BattleStage::Fighting
+        });
+        assert!(sounded);
+        assert_eq!(sim.count::<SquadMember>(), 0);
+        let ended = sim.run_until(300.0, |sim| {
+            *sim.world().resource::<State<RunPhase>>().get() != RunPhase::Battle
+        });
+        assert!(ended);
+        assert!(sim.resource::<RunStats>().enemies_killed > 0);
+    }
+
+    #[test]
+    fn the_foundation_stone_raises_the_starting_tower_and_opens_its_refinement() {
+        let sim = started(
+            Lineage::Bow,
+            RuleVariant::Alternative,
+            vec![RelicId::FoundationStone],
+        );
+        let tower = starting_construction(&sim);
+        assert_eq!((tower.kind, tower.level), (ConstructionKind::Tower, 2));
+        assert!(matches!(tower.refinement, RefinementSlot::Offered(_)));
+    }
+
+    #[test]
+    fn the_alternative_of_the_faith_turns_spare_healing_into_shield_without_a_decree() {
+        let mut sim = started(Lineage::Faith, RuleVariant::Alternative, Vec::new());
+        sim.step();
+        let cap = sim.resource::<Balance>().decrees.aegis_shield_cap;
+        assert_eq!(sim.world().resource::<TroopHealing>().shield_cap, cap);
+        assert_eq!(sim.resource::<Decrees>(), Decrees::default());
+        sim.world_mut()
+            .insert_resource(Decrees::with(&[Decree::Aegis]));
+        sim.step();
+        assert_eq!(sim.world().resource::<TroopHealing>().shield_cap, 2.0 * cap);
+        let mut original = started(Lineage::Faith, RuleVariant::Original, Vec::new());
+        original.step();
+        assert_eq!(original.world().resource::<TroopHealing>().shield_cap, 0.0);
+    }
+
+    #[test]
+    fn the_monks_of_the_alternative_heal_less_and_the_castle_stays_hurt() {
+        let mut sim = started(Lineage::Faith, RuleVariant::Alternative, Vec::new());
+        sim.world_mut().write_message(StartBattle);
+        sim.run_secs(0.2);
+        let heals: Vec<f32> = sim
+            .world_mut()
+            .query_filtered::<&UpgradeBoost, With<SquadMember>>()
+            .iter(sim.world())
+            .map(|boost| boost.heal)
+            .collect();
+        assert!(!heals.is_empty());
+        assert!(heals.iter().all(|heal| *heal == -0.25));
+        let castle = sim
+            .world_mut()
+            .query::<(Entity, &Building)>()
+            .iter(sim.world())
+            .find(|(_, building)| building.kind == BuildingKind::Castle)
+            .map(|(entity, _)| entity)
+            .unwrap();
+        sim.edit::<Health>(castle, |health| health.current = 500.0);
+        sim.world_mut()
+            .resource_mut::<NextState<RunPhase>>()
+            .set(RunPhase::Spoils);
+        sim.step();
+        assert_eq!(sim.get::<Health>(castle).current, 500.0);
+    }
+
+    fn sheet_lines(sim: &Sim) -> Vec<String> {
+        let board = sim.resource::<Board>();
+        building_sheet(
+            &board,
+            &sim.resource::<Decrees>(),
+            board.center(),
+            &sim.resource::<Balance>(),
+            &sim.resource::<RunLoadout>(),
+            0,
+        )
+        .unwrap()
+        .effect_lines()
+    }
+
+    #[test]
+    fn the_sheet_names_the_house_behind_each_bonus() {
+        let bow = started(Lineage::Bow, RuleVariant::Alternative, Vec::new());
+        assert_eq!(sheet_lines(&bow), ["Alcance +20% Casa do Arco"]);
+        let faith = started(Lineage::Faith, RuleVariant::Alternative, Vec::new());
+        assert_eq!(
+            sheet_lines(&faith),
+            [
+                "Cura -25% Casa da Fé",
+                "Escudo da cura que sobra até 50% da vida Casa da Fé"
+            ]
         );
     }
 }

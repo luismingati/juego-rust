@@ -3,7 +3,9 @@ use bevy::prelude::*;
 use crate::board::Squad;
 use crate::cards::CardId;
 use crate::cards::hand::CardPlayed;
+use crate::core::balance::Balance;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::restart::RunSetup;
 use crate::units::combat::Health;
 use crate::world::map::TILE;
@@ -224,8 +226,9 @@ pub fn martyr_heal(decrees: &Decrees, balance: &DecreeBalance) -> f32 {
     decrees.count(Decree::Martyrs) as f32 * balance.martyr_heal
 }
 
-pub fn aegis_cap(decrees: &Decrees, balance: &DecreeBalance) -> f32 {
-    decrees.count(Decree::Aegis) as f32 * balance.aegis_shield_cap
+pub fn aegis_cap(decrees: &Decrees, loadout: &RunLoadout, balance: &Balance) -> f32 {
+    let innate = loadout.rule().innate_aegis(&balance.lineages);
+    (decrees.count(Decree::Aegis) + innate) as f32 * balance.decrees.aegis_shield_cap
 }
 
 pub fn retribution_damage(absorbed: f32, decrees: &Decrees, balance: &DecreeBalance) -> f32 {

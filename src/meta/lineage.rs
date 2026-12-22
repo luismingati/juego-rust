@@ -59,6 +59,7 @@ pub struct LineageBalance {
     pub bow_tower_range: f32,
     pub coin_bounty_multiplier: u32,
     pub faith_monk_heal_penalty: f32,
+    pub faith_innate_aegis: u32,
 }
 
 impl Default for LineageBalance {
@@ -75,6 +76,7 @@ impl Default for LineageBalance {
             bow_tower_range: 0.2,
             coin_bounty_multiplier: 2,
             faith_monk_heal_penalty: 0.25,
+            faith_innate_aegis: 1,
         }
     }
 }
