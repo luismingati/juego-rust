@@ -481,11 +481,7 @@ mod tests {
             with_promises(Some(sheet), vec![note.clone()]),
             Some((
                 vec!["Arquearia".to_string(), note, "dano".to_string()],
-                vec![
-                    SheetLayer::Title,
-                    SheetLayer::Sum,
-                    SheetLayer::Multiplier
-                ]
+                vec![SheetLayer::Title, SheetLayer::Sum, SheetLayer::Multiplier]
             ))
         );
     }

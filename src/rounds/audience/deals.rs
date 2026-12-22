@@ -77,8 +77,7 @@ fn raise(world: &mut World, lot: Lot, levels: u8) {
 }
 
 fn raze(world: &mut World, lot: Lot) {
-    let mut yard =
-        SystemState::<(ResMut<Board>, ResMut<Treasury>, Demolisher)>::new(world);
+    let mut yard = SystemState::<(ResMut<Board>, ResMut<Treasury>, Demolisher)>::new(world);
     let (mut board, mut treasury, mut demolisher) = yard.get_mut(world).expect("canteiro");
     demolisher.raze(&mut board, &mut treasury, lot, Refund::Nothing);
 }
@@ -214,6 +213,11 @@ pub fn strike(world: &mut World, offer: &PactOffer, targets: &[Target]) {
                 grant(world, RunEffect::Peace(*faction), Term::Forever);
             }
         }
+        Pact::War => {
+            if let [Target::Faction(faction)] = targets {
+                grant(world, RunEffect::War(*faction), Term::Forever);
+            }
+        }
     }
 }
 
@@ -325,7 +329,11 @@ mod tests {
             .resource_mut::<Board>()
             .place_upgrade(CORNER, UpgradeKind::Forge);
         let before = castle_health(&mut sim);
-        strike_deal(&mut sim, Pact::TwinReflection, vec![Target::Upgrade(CORNER)]);
+        strike_deal(
+            &mut sim,
+            Pact::TwinReflection,
+            vec![Target::Upgrade(CORNER)],
+        );
         assert_eq!(sim.resource::<Board>().seal(CORNER), Some(Seal::Twin));
         assert_eq!(sim.resource::<Board>().copies(CORNER), 2);
         let after = castle_health(&mut sim);
@@ -399,7 +407,11 @@ mod tests {
         strike_deal(&mut sim, Pact::RaiseAndRaze, vec![Target::Building(SIDE)]);
         assert_eq!(sim.resource::<Board>().legendary(CORNER), None);
         assert_eq!(level_at(&sim, CORNER), None);
-        assert!(sim.resource::<FusionRecord>().status(Fusion::EternalRain).played);
+        assert!(
+            sim.resource::<FusionRecord>()
+                .status(Fusion::EternalRain)
+                .played
+        );
     }
 
     #[test]

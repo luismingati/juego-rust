@@ -52,6 +52,19 @@ impl Realm<'_> {
         }
     }
 
+    fn neutral_factions(&self) -> Vec<Target> {
+        CHOOSABLE_FACTIONS
+            .into_iter()
+            .filter(|faction| {
+                self.effects
+                    .at_peace()
+                    .chain(self.effects.at_war())
+                    .all(|known| known != *faction)
+            })
+            .map(Target::Faction)
+            .collect()
+    }
+
     fn bare_constructions(&self) -> Vec<Target> {
         self.board
             .constructions()
@@ -258,7 +271,10 @@ pub fn fits(pact: Pact, realm: &Realm) -> bool {
                 && challenge_pool(realm.wave).len() >= pacts.challenge_traits
         }
         Pact::LastingOmen => !realm.permanent.is_full(),
-        Pact::Peace => realm.effects.at_peace().next().is_none(),
+        Pact::Peace => {
+            realm.effects.at_peace().next().is_none() && !realm.neutral_factions().is_empty()
+        }
+        Pact::War => !realm.neutral_factions().is_empty(),
     }
 }
 
@@ -302,6 +318,7 @@ pub fn draw_offer(pact: Pact, realm: &Realm, rng: &mut GameRng) -> Option<PactOf
         | Pact::SwornTroops
         | Pact::Convalescence
         | Pact::Peace
+        | Pact::War
         | Pact::TwinReflection
         | Pact::AnvilSeal
         | Pact::HotTemper => Drawn::Nothing,
@@ -343,7 +360,11 @@ pub fn next_step(offer: &PactOffer, chosen: &[Target], realm: &Realm) -> Option<
         )),
         (Pact::Peace, 0, _) => Some(Step::new(
             "Escolha a Facção que fica em Paz",
-            CHOOSABLE_FACTIONS.map(Target::Faction),
+            realm.neutral_factions(),
+        )),
+        (Pact::War, 0, _) => Some(Step::new(
+            "Escolha a Facção que entra em Guerra",
+            realm.neutral_factions(),
         )),
         (Pact::LastingOmen, 0, Drawn::Omen { traits, .. }) => Some(Step::new(
             "Escolha o Traço permanente",
@@ -626,6 +647,26 @@ pub mod tests {
             .effects
             .grant(RunEffect::Peace(Faction::Red), Term::Forever);
         assert!(!court.fits(Pact::Peace));
+    }
+
+    #[test]
+    fn war_takes_only_a_faction_without_a_treaty() {
+        let mut court = Court::default();
+        court
+            .effects
+            .grant(RunEffect::Peace(Faction::Red), Term::Forever);
+        court
+            .effects
+            .grant(RunEffect::War(Faction::Yellow), Term::Forever);
+        let step = next_step(&court.visit(&[Pact::War]).offers[0], &[], &court.realm());
+        assert_eq!(
+            step.expect("passo").targets,
+            [Target::Faction(Faction::Purple)]
+        );
+        court
+            .effects
+            .grant(RunEffect::War(Faction::Purple), Term::Forever);
+        assert!(!court.fits(Pact::War));
     }
 
     #[test]

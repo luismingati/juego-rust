@@ -103,6 +103,7 @@ fn pact_art(offer: &PactOffer) -> CardArt {
         Pact::MarkedLevels => decree_art(Decree::GreatWork),
         Pact::MarkedSquad => decree_art(Decree::Vanguard),
         Pact::Peace => faction_art(Faction::Red),
+        Pact::War => faction_art(Faction::Purple),
         Pact::HotTemper => decree_art(Decree::MercyBlow),
         Pact::TwinReflection => card_art(CardId::Mirror),
         Pact::AnvilSeal => card_art(CardId::Forge),
@@ -143,7 +144,7 @@ fn target_name(target: Target, realm: &Realm) -> String {
     }
 }
 
-fn target_card(target: Target, realm: &Realm) -> Option<SceneCard> {
+fn target_card(target: Target, pact: Pact, realm: &Realm) -> Option<SceneCard> {
     let (badge, art, text) = match target {
         Target::Squad(_) | Target::Building(_) | Target::Upgrade(_) => return None,
         Target::Seal(seal) => (
@@ -154,7 +155,11 @@ fn target_card(target: Target, realm: &Realm) -> Option<SceneCard> {
         Target::Faction(faction) => (
             "Facção",
             faction_art(faction),
-            "Some do Espólio até o fim da run".to_string(),
+            match pact {
+                Pact::War => "Vem mais forte e deixa uma carta do conjunto",
+                _ => "Some do Espólio até o fim da run",
+            }
+            .to_string(),
         ),
         Target::Trait(wave_trait) => (
             "Permanente",
@@ -233,7 +238,7 @@ fn step_scene(visitor: Visitor, offer: &PactOffer, step: &Step, realm: &Realm) -
         cards: step
             .targets
             .iter()
-            .filter_map(|target| target_card(*target, realm))
+            .filter_map(|target| target_card(*target, offer.pact, realm))
             .collect(),
         buttons: vec![Press::Back],
         targets: step.targets.clone(),

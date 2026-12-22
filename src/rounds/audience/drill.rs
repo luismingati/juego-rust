@@ -31,6 +31,7 @@ pub fn choose_wave(sim: &mut Sim, round: u32, traits: &[WaveTrait]) {
             .iter()
             .copied()
             .fold(WaveTraits::NONE, WaveTraits::with),
+        war: None,
     };
     sim.world_mut().resource_mut::<EnemyChoice>().chosen = Some(option);
 }
