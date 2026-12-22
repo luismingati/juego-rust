@@ -34,6 +34,7 @@ use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
 use crate::rounds::decisions::{Decisions, PendingDecision};
+use crate::rounds::run_effects::RunEffects;
 use crate::rounds::{PauseState, RunPhase, StartBattle};
 use crate::ui::decrees_view::decree_art;
 use crate::ui::hand_reveal::{
@@ -1232,6 +1233,7 @@ fn refresh_hand_bar(
     phase: Res<State<RunPhase>>,
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
+    effects: Res<RunEffects>,
     hand: Res<Hand>,
     board: Res<Board>,
     decisions: Decisions,
@@ -1242,7 +1244,7 @@ fn refresh_hand_bar(
     mut buttons: Query<(&HandButton, &mut KitButton)>,
 ) {
     set_display(&mut bar, *phase.get() == RunPhase::Planning);
-    let price = hand.reroll_price(&balance, &loadout);
+    let price = hand.reroll_price(&balance, &loadout, &effects);
     set_text(&mut label, reroll_label(price));
     let pending = decisions.next(&board);
     let blocked = pending.is_some();

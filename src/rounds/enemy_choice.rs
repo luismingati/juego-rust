@@ -191,7 +191,8 @@ pub fn reward_at_delivery(
 }
 
 pub fn draw_reward_decree(owned: Archetypes, balance: &CardBalance, rng: &mut GameRng) -> Decree {
-    draw_decree(&Decree::ALL, owned, balance, rng).unwrap_or(Decree::ALL[0])
+    let pool = Decree::drawable();
+    draw_decree(&pool, owned, balance, rng).unwrap_or(pool[0])
 }
 
 fn shuffled<const N: usize>(mut items: [usize; N], rng: &mut GameRng) -> [usize; N] {
@@ -212,7 +213,7 @@ pub fn faction_options(
         return Vec::new();
     }
     let round = calendar.round;
-    let counts = shuffled(option_trait_counts(round, rounds), rng);
+    let counts = shuffled(option_trait_counts(calendar.position, rounds), rng);
     let mut taken = WaveTraits::NONE.with_permanent(permanent);
     CHOOSABLE_FACTIONS
         .into_iter()
@@ -288,8 +289,9 @@ pub fn offer_factions(
     mut rng: ResMut<GameRng>,
     mut choice: ResMut<EnemyChoice>,
 ) {
-    bosses.announce(round.round + 1, &balance.waves, &mut rng);
-    let next = calendar(round.round + 1, &bosses, &balance.waves);
+    let tomorrow = round.tomorrow();
+    bosses.announce(tomorrow, &balance.waves, &mut rng);
+    let next = calendar(tomorrow, &bosses, &balance.waves);
     let limits = RewardLimits {
         castle_wounded: castle_wounded(buildings.iter()),
         can_expand: board.can_expand(),
@@ -317,7 +319,7 @@ fn choose_faction(
     }
 }
 
-fn deliver_reward(
+pub fn deliver_reward(
     balance: Res<Balance>,
     round: Res<RoundState>,
     cards: Res<PlayerCards>,
@@ -637,7 +639,7 @@ mod tests {
                 .count();
             deadly as f32 / 20_000.0
         };
-        let decrees = Decree::COUNT as f32;
+        let decrees = Decree::drawable().len() as f32;
         assert!((death_share(Archetypes::default()) - 5.0 / decrees).abs() < 0.015);
         let owning = death_share(Archetypes::with(&[Archetype::Death]));
         assert!((owning - 10.0 / (decrees + 5.0)).abs() < 0.015, "{owning}");
@@ -652,7 +654,7 @@ mod tests {
         let mut drawn: Vec<Decree> = (0..400).map(draw).collect();
         drawn.sort_by_key(|decree| *decree as u8);
         drawn.dedup();
-        assert_eq!(drawn.len(), Decree::COUNT);
+        assert_eq!(drawn.len(), Decree::drawable().len());
     }
 
     #[test]

@@ -3,7 +3,7 @@ use bevy::prelude::{App, Plugin};
 use crate::board::demolition::{DemolishRefusal, validate_demolition};
 use crate::board::influence::UpgradeKind;
 use crate::board::levels::{can_level_up, has_upgradable};
-use crate::board::{Board, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
+use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
 use crate::cards::archetypes::{Archetype, Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::catalog::CATALOG;
 use crate::cards::decrees::Decrees;
@@ -14,6 +14,7 @@ use crate::cards::seals::{
 };
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
+use crate::units::Faction;
 
 pub mod archetypes;
 pub mod catalog;
@@ -21,6 +22,7 @@ pub mod decree_choice;
 pub mod decrees;
 pub mod effects;
 pub mod expiry;
+pub mod faction;
 pub mod fusions;
 pub mod growth;
 pub mod hand;
@@ -48,6 +50,7 @@ impl Plugin for CardsPlugin {
             decrees::DecreesPlugin,
             decree_choice::DecreeChoicePlugin,
             fusions::FusionsPlugin,
+            faction::FactionCardsPlugin,
         ));
     }
 }
@@ -106,6 +109,7 @@ pub enum CardId {
     RoyalBank,
     RuinSpoils,
     Foundations,
+    Pension,
     MartyrLegion,
     EternalRain,
     IronFortress,
@@ -121,7 +125,7 @@ pub enum CardId {
 }
 
 impl CardId {
-    pub const COUNT: usize = 62;
+    pub const COUNT: usize = 63;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -274,12 +278,20 @@ pub struct CardDef {
     pub text: &'static str,
     pub values: EffectValues,
     pub archetype: Option<Archetype>,
+    pub faction: Option<Faction>,
 }
 
 impl CardDef {
     pub const fn marked(self, archetype: Archetype) -> Self {
         Self {
             archetype: Some(archetype),
+            ..self
+        }
+    }
+
+    pub const fn of_faction(self, faction: Faction) -> Self {
+        Self {
+            faction: Some(faction),
             ..self
         }
     }
@@ -619,6 +631,21 @@ pub fn lot_refusal(card: CardId, lot: Option<Lot>, board: &Board) -> Option<Refu
     }
 }
 
+pub fn lay_card(board: &mut Board, card: CardId, lot: Lot) {
+    match card_def(card).kind {
+        CardKind::Construction(Construct::Building(kind)) if board.content(lot).is_none() => {
+            board.place(lot, Construction::new(kind));
+        }
+        CardKind::Construction(Construct::Expand) => {
+            board.expand();
+        }
+        CardKind::Upgrade(kind) => {
+            board.place_upgrade(lot, kind);
+        }
+        _ => {}
+    }
+}
+
 fn legendary_refusal(fusion: Fusion, lot: Lot, board: &Board) -> Option<Refusal> {
     (!transformable_lots(fusion, board).contains(&lot)).then_some(Refusal::NeedsIngredient)
 }
@@ -730,6 +757,7 @@ pub fn card_weight(card: CardId, board: &Board, owned: Archetypes, balance: &Car
 pub fn dealable_cards(kingdom: &Kingdom) -> Vec<CardId> {
     catalog()
         .iter()
+        .filter(|def| def.faction.is_none())
         .map(|def| def.id)
         .filter(|id| playable_somewhere(*id, kingdom).is_ok())
         .collect()
@@ -897,7 +925,12 @@ mod tests {
 
     #[test]
     fn catalog_has_the_constructions_powers_boons_and_decrees() {
-        let count = |t| catalog().iter().filter(|d| d.card_type() == t).count();
+        let count = |t| {
+            catalog()
+                .iter()
+                .filter(|d| d.faction.is_none() && d.card_type() == t)
+                .count()
+        };
         assert_eq!(count(CardType::Construction), 17);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 4);

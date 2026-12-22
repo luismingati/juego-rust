@@ -3,6 +3,7 @@ use bevy::prelude::*;
 
 use crate::board::Board;
 use crate::board::refinements::refined_kill_gold;
+use crate::board::terrain::VeinDust;
 use crate::cards::decrees::{Decrees, kill_gold};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
@@ -40,6 +41,7 @@ pub struct RoundGold {
     pub reward: u32,
     pub golden: u32,
     pub leased: u32,
+    pub pension: u32,
     pub interest_capped: bool,
 }
 
@@ -55,6 +57,7 @@ impl RoundGold {
             self.interest,
             self.reward,
             self.golden,
+            self.pension,
         ]
         .into_iter()
         .fold(0, u32::saturating_add)
@@ -96,6 +99,9 @@ pub struct KillGold<'w, 's> {
     round_gold: ResMut<'w, RoundGold>,
     earned: MessageWriter<'w, KillGoldEarned>,
     reinforcements: Query<'w, 's, (), With<Reinforcement>>,
+    board: Res<'w, Board>,
+    balance: Res<'w, Balance>,
+    dust: ResMut<'w, VeinDust>,
 }
 
 impl KillGold<'_, '_> {
@@ -110,6 +116,11 @@ impl KillGold<'_, '_> {
         if amount == 0 || self.reinforcements.contains(kill.enemy) {
             return;
         }
+        let mined = kill.credit.lot().map_or(0, |lot| {
+            let terrains = &self.balance.board.terrains;
+            self.dust.mined(&self.board, lot, amount, terrains)
+        });
+        let amount = amount.saturating_add(mined);
         self.treasury.earn(amount);
         self.round_gold.from_kills = self.round_gold.from_kills.saturating_add(amount);
         self.earned.write(KillGoldEarned {

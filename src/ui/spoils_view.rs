@@ -3,36 +3,36 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
 use crate::board::Board;
-use crate::board::view::level_label;
 use crate::buildings::works::{Work, Works};
-use crate::buildings::{Building, BuildingKind};
 use crate::core::balance::Balance;
-use crate::core::rng::GameRng;
 use crate::economy::bounty::RoundGold;
 use crate::meta::loadout::RunLoadout;
-use crate::rounds::battle_report::{BattleReport, Fighter, ReportLine, report_lines};
+use crate::rounds::battle_report::{BattleReport, report_lines};
 use crate::rounds::enemy_choice::{
     ChooseFaction, EnemyChoice, FactionOption, FactionReward, offer_factions,
 };
 use crate::rounds::traits::{PermanentTraits, WaveTraits};
-use crate::rounds::waves::{WaveBalance, WavePreview, wave_preview};
+use crate::rounds::waves::{PreviewEntry, WaveBalance, WaveKind, WavePreview, wave_preview};
 use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, begin_spoils};
 use crate::ui::kit::{
-    ALERT_INK, CREAM, INK, Icon, MUTED_INK, Skin, Tint, Tone, bold_text, centered_text, icon,
-    kit_button, set_text, skin_image, text,
+    CREAM, Icon, SHADE, Skin, Tint, Tone, bold_text, icon, kit_button, set_text, skin_image, text,
 };
 use crate::ui::pointer::BlocksWorldPointer;
+use crate::ui::spoils_demo::SpoilsDemoPlugin;
+use crate::ui::spoils_drawer::{
+    BELOW_BAR, SpoilsDrawerPlugin, leak_line, spawn_drawer, spawn_result_bar,
+};
 use crate::ui::wave_preview::{
-    empowerment_label, entry_label, faction_label, spawn_trait_rows, unit_icon,
+    TraitRowStyle, empowerment_label, entry_label, faction_label, spawn_trait_rows, unit_icon,
 };
 use crate::units::Faction;
-use crate::units::combat::Health;
 
 pub struct SpoilsViewPlugin;
 
 impl Plugin for SpoilsViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_observer(press_continue)
+        app.add_plugins((SpoilsDrawerPlugin, SpoilsDemoPlugin))
+            .add_observer(press_continue)
             .add_observer(press_faction_card)
             .add_systems(
                 OnEnter(RunPhase::Spoils),
@@ -43,11 +43,6 @@ impl Plugin for SpoilsViewPlugin {
                 Update,
                 (count_down_spoils, glow_hovered_cards).run_if(in_state(RunPhase::Spoils)),
             );
-        if std::env::var("JUEGO_SCREENSHOT").is_ok()
-            && std::env::var("JUEGO_DEMO").as_deref() == Ok("traits")
-        {
-            app.add_systems(Update, run_traits_demo);
-        }
     }
 }
 
@@ -63,60 +58,17 @@ struct CountdownLabel;
 #[derive(Component, Clone, Copy)]
 struct FactionCard(usize);
 
-const RIBBON_SIZE: Vec2 = Vec2::new(360.0, 72.0);
-const VALUE_INK: Color = Color::srgb(0.45, 0.22, 0.08);
-const LINE_SIZE: f32 = 19.0;
-const TITLE_SIZE: f32 = 15.0;
-const COLUMN_WIDTH: f32 = 250.0;
-const CARD_SIZE: Vec2 = Vec2::new(250.0, 200.0);
-const ENEMY_ICON: f32 = 34.0;
+const CARD_SIZE: Vec2 = Vec2::new(396.0, 540.0);
+const FIXED_CARD_HEIGHT: f32 = 380.0;
+const CARD_GAP: f32 = 22.0;
+const ENEMY_ICON: f32 = 40.0;
 const HOVER_GLOW: Color = Color::srgb(1.0, 0.86, 0.35);
-
-pub fn spoils_lines(gold: &RoundGold) -> Vec<(&'static str, String)> {
-    let gain = |amount: u32| format!("+{amount}");
-    let mut lines = vec![("Renda", gain(gold.income))];
-    if gold.market > 0 {
-        lines.push(("Mercado", gain(gold.market)));
-    }
-    lines.push(("Abates", gain(gold.from_kills)));
-    lines.push(("Juros", gain(gold.interest)));
-    if gold.reward > 0 {
-        lines.push(("Prêmio", gain(gold.reward)));
-    }
-    if gold.golden > 0 {
-        lines.push(("Selos Dourados", gain(gold.golden)));
-    }
-    lines.push(("Total", format!("+{} ouro", gold.total())));
-    if gold.leased > 0 {
-        lines.push(("Arrendadas", format!("-{}", gold.leased)));
-    }
-    lines
-}
-
-pub fn leak_line(leak: f32) -> Option<String> {
-    (leak > 0.0).then(|| format!("Vazamento: o castelo perdeu {}", leak.round() as u32))
-}
 
 pub fn countdown_label(secs_left: f32) -> String {
     format!(
         "Espaço também continua · {}s",
         secs_left.max(0.0).ceil() as u32
     )
-}
-
-pub fn report_row(line: &ReportLine) -> [String; 3] {
-    let name = match line.fighter {
-        Fighter::Castle => BuildingKind::Castle.name().to_string(),
-        Fighter::Construction(construction) => match level_label(construction.level) {
-            Some(level) => format!("{} {level}", construction.kind.name()),
-            None => construction.kind.name().to_string(),
-        },
-    };
-    [
-        name,
-        format!("{}", line.tally.damage.round() as u32),
-        line.tally.kills.to_string(),
-    ]
 }
 
 pub fn enemy_title(next_round: u32, awaiting: bool) -> String {
@@ -141,12 +93,17 @@ pub fn reward_label(reward: FactionReward, balance: &RoundBalance) -> Option<Str
     }
 }
 
+pub fn fixed_reward_label(kind: WaveKind) -> Option<&'static str> {
+    kind.has_fixed_faction()
+        .then_some("Prêmio: 1 Decreto entre 3")
+}
+
 pub fn reward_icon(reward: FactionReward) -> Icon {
     match reward {
-        FactionReward::Gold(_) | FactionReward::Nothing => Icon::Gold,
+        FactionReward::Gold(_) => Icon::Gold,
         FactionReward::CastleRepair => Icon::Shield,
         FactionReward::FreeExpansion => Icon::Gear,
-        FactionReward::RareCard | FactionReward::FreeDecree => Icon::Info,
+        FactionReward::RareCard | FactionReward::FreeDecree | FactionReward::Nothing => Icon::Info,
     }
 }
 
@@ -160,24 +117,33 @@ pub fn faction_tint(faction: Faction) -> Tint {
     }
 }
 
-pub fn permanents_only_label(
-    traits: &WaveTraits,
-    permanent: &PermanentTraits,
-) -> Option<&'static str> {
-    (traits.is_empty() && !permanent.is_empty()).then_some("Só os permanentes")
+pub fn no_traits_label(traits: &WaveTraits, permanent: &PermanentTraits) -> Option<&'static str> {
+    match (traits.is_empty(), permanent.is_empty()) {
+        (false, _) => None,
+        (true, true) => Some("Sem Traço"),
+        (true, false) => Some("Sem Traço\nSó os permanentes"),
+    }
 }
 
 struct Offer {
     index: Option<usize>,
     preview: WavePreview,
-    reward: FactionReward,
+    prize: Option<String>,
+    prize_icon: Icon,
 }
 
-fn offers(choice: &EnemyChoice, next_round: u32, waves: &WaveBalance) -> Vec<Offer> {
+fn offers(
+    choice: &EnemyChoice,
+    next_round: u32,
+    waves: &WaveBalance,
+    rounds: &RoundBalance,
+) -> Vec<Offer> {
     let offer = |index: Option<usize>, option: &FactionOption| Offer {
         index,
         preview: wave_preview(&option.plan(waves)),
-        reward: option.reward,
+        prize: reward_label(option.reward, rounds)
+            .or(fixed_reward_label(option.calendar.kind).map(str::to_string)),
+        prize_icon: reward_icon(option.reward),
     };
     if choice.awaiting() {
         return choice
@@ -213,19 +179,14 @@ fn show_spoils(
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     data: SpoilsData,
 ) {
-    let lines = spoils_lines(&data.gold);
     let leak = leak_line(data.round.last_leak);
-    let rows: Vec<[String; 3]> =
-        report_lines(&data.board, &data.report, data.works.has(Work::Keep))
-            .iter()
-            .map(report_row)
-            .collect();
+    let lines = report_lines(&data.board, &data.report, data.works.has(Work::Keep));
     let next_round = data.round.round + 1;
     let waves = data
         .loadout
         .crest_rules(&data.balance)
         .waves(&data.balance.waves);
-    let offers = offers(&data.choice, next_round, &waves);
+    let offers = offers(&data.choice, next_round, &waves, &data.balance.rounds);
     let awaiting = data.choice.awaiting();
     commands
         .spawn((
@@ -240,159 +201,38 @@ fn show_spoils(
                 top: Val::Px(0.0),
                 bottom: Val::Px(0.0),
                 flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
+                padding: UiRect::top(Val::Px(BELOW_BAR)),
                 ..default()
             },
-            Pickable::IGNORE,
+            BackgroundColor(SHADE),
             GlobalZIndex(5),
         ))
         .with_children(|screen| {
+            spawn_result_bar(screen, &asset_server, &data.gold, &lines, leak.as_deref());
+            screen.spawn(bold_text(enemy_title(next_round, awaiting), 28.0));
             screen
-                .spawn((
-                    Node {
-                        width: Val::Px(RIBBON_SIZE.x),
-                        height: Val::Px(RIBBON_SIZE.y),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        padding: UiRect::bottom(Val::Px(10.0)),
-                        margin: UiRect::bottom(Val::Px(-12.0)),
-                        ..default()
-                    },
-                    skin_image(&asset_server, Skin::Ribbon(Tint::Yellow)),
-                    GlobalZIndex(6),
-                ))
-                .with_child(bold_text("Espólio", 32.0));
-            screen
-                .spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        row_gap: Val::Px(10.0),
-                        padding: UiRect::new(
-                            Val::Px(44.0),
-                            Val::Px(44.0),
-                            Val::Px(34.0),
-                            Val::Px(28.0),
-                        ),
-                        ..default()
-                    },
-                    skin_image(&asset_server, Skin::Paper),
-                ))
-                .with_children(|panel| {
-                    panel
-                        .spawn(Node {
-                            column_gap: Val::Px(40.0),
-                            align_items: AlignItems::FlexStart,
-                            ..default()
-                        })
-                        .with_children(|columns| {
-                            spawn_gold_column(columns, &lines, leak.as_deref());
-                            spawn_report_column(columns, &rows);
-                        });
-                    panel.spawn(text(
-                        enemy_title(next_round, awaiting),
-                        TITLE_SIZE,
-                        ALERT_INK,
-                    ));
-                    panel
-                        .spawn(Node {
-                            column_gap: Val::Px(24.0),
-                            margin: UiRect::top(Val::Px(12.0)),
-                            ..default()
-                        })
-                        .with_children(|cards| {
-                            for offer in &offers {
-                                spawn_faction_card(
-                                    cards,
-                                    &asset_server,
-                                    &mut layouts,
-                                    &data.balance,
-                                    &data.permanent,
-                                    offer,
-                                );
-                            }
-                        });
-                    if !awaiting {
-                        spawn_continue(panel, &asset_server);
+                .spawn(Node {
+                    column_gap: Val::Px(CARD_GAP),
+                    margin: UiRect::top(Val::Px(30.0)),
+                    ..default()
+                })
+                .with_children(|cards| {
+                    for offer in &offers {
+                        spawn_faction_card(
+                            cards,
+                            &asset_server,
+                            &mut layouts,
+                            &data.balance,
+                            &data.permanent,
+                            offer,
+                        );
                     }
                 });
-        });
-}
-
-fn spawn_gold_column(
-    parent: &mut ChildSpawnerCommands,
-    lines: &[(&'static str, String)],
-    leak: Option<&str>,
-) {
-    parent
-        .spawn(Node {
-            width: Val::Px(COLUMN_WIDTH),
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(4.0),
-            ..default()
-        })
-        .with_children(|column| {
-            column.spawn(text("OURO DO DIA", TITLE_SIZE, ALERT_INK));
-            for (label, value) in lines {
-                column
-                    .spawn(Node {
-                        justify_content: JustifyContent::SpaceBetween,
-                        ..default()
-                    })
-                    .with_children(|row| {
-                        let ink = if *label == "Total" { INK } else { MUTED_INK };
-                        row.spawn(text(*label, LINE_SIZE, ink));
-                        row.spawn(text(value.clone(), LINE_SIZE, VALUE_INK));
-                    });
+            if !awaiting {
+                spawn_continue(screen, &asset_server);
             }
-            if let Some(leak) = leak {
-                column.spawn(text(leak, 15.0, ALERT_INK));
-            }
-        });
-}
-
-fn spawn_report_column(parent: &mut ChildSpawnerCommands, rows: &[[String; 3]]) {
-    parent
-        .spawn(Node {
-            width: Val::Px(COLUMN_WIDTH + 40.0),
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(4.0),
-            ..default()
-        })
-        .with_children(|column| {
-            column.spawn(text("RELATÓRIO DA BATALHA", TITLE_SIZE, ALERT_INK));
-            spawn_report_row(
-                column,
-                &["Construção".into(), "Dano".into(), "Abates".into()],
-                MUTED_INK,
-            );
-            if rows.is_empty() {
-                column.spawn(text("Nenhuma construção lutou", 16.0, MUTED_INK));
-            }
-            for row in rows {
-                spawn_report_row(column, row, INK);
-            }
-        });
-}
-
-fn spawn_report_row(parent: &mut ChildSpawnerCommands, cells: &[String; 3], ink: Color) {
-    parent
-        .spawn(Node {
-            align_items: AlignItems::Center,
-            ..default()
-        })
-        .with_children(|row| {
-            let widths = [150.0, 70.0, 70.0];
-            for (cell, width) in cells.iter().zip(widths) {
-                row.spawn((
-                    Node {
-                        width: Val::Px(width),
-                        ..default()
-                    },
-                    children![text(cell.clone(), 17.0, ink)],
-                ));
-            }
+            spawn_drawer(screen, &asset_server, &data.gold, &lines, leak.as_deref());
         });
 }
 
@@ -404,14 +244,19 @@ fn spawn_faction_card(
     permanent: &PermanentTraits,
     offer: &Offer,
 ) {
+    let height = if offer.index.is_some() {
+        CARD_SIZE.y
+    } else {
+        FIXED_CARD_HEIGHT
+    };
     let mut card = parent.spawn((
         Node {
             width: Val::Px(CARD_SIZE.x),
-            min_height: Val::Px(CARD_SIZE.y),
+            min_height: Val::Px(height),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: Val::Px(2.0),
-            padding: UiRect::new(Val::Px(18.0), Val::Px(18.0), Val::Px(0.0), Val::Px(18.0)),
+            row_gap: Val::Px(6.0),
+            padding: UiRect::new(Val::Px(26.0), Val::Px(26.0), Val::Px(0.0), Val::Px(22.0)),
             ..default()
         },
         skin_image(asset_server, Skin::SpecialPaper),
@@ -425,8 +270,8 @@ fn spawn_faction_card(
         body.spawn((
             Node {
                 width: Val::Px(CARD_SIZE.x - 6.0),
-                height: Val::Px(44.0),
-                margin: UiRect::top(Val::Px(-16.0)),
+                height: Val::Px(56.0),
+                margin: UiRect::top(Val::Px(-18.0)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 padding: UiRect::bottom(Val::Px(8.0)),
@@ -436,49 +281,33 @@ fn spawn_faction_card(
             skin_image(asset_server, Skin::Ribbon(faction_tint(preview.faction))),
             Pickable::IGNORE,
         ))
-        .with_child(bold_text(faction_label(preview.faction), 17.0));
-        for entry in &preview.entries {
-            body.spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(6.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_children(|row| {
-                row.spawn((
-                    unit_icon(
-                        asset_server,
-                        layouts,
-                        &balance.looks.appearance(entry.spec, preview.faction),
-                    ),
-                    Node {
-                        width: Val::Px(ENEMY_ICON),
-                        height: Val::Px(ENEMY_ICON),
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ));
-                row.spawn((text(entry_label(entry), 15.0, CREAM), Pickable::IGNORE));
-            });
-        }
+        .with_child(bold_text(faction_label(preview.faction), 22.0));
+        body.spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_wrap: FlexWrap::Wrap,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|army| {
+            for entry in &preview.entries {
+                spawn_army_entry(army, asset_server, layouts, balance, preview.faction, entry);
+            }
+        });
         if let Some(label) = empowerment_label(preview.empowerment) {
-            body.spawn((text(label, 13.0, REWARD_INK), Pickable::IGNORE));
+            body.spawn((text(label, 16.0, REWARD_INK), Pickable::IGNORE));
         }
         spawn_trait_rows(
             body,
             asset_server,
             preview.traits,
             &balance.traits,
-            REWARD_INK,
-            CREAM,
+            CARD_TRAITS,
         );
-        if let Some(label) = permanents_only_label(&preview.traits, permanent) {
+        if let Some(label) = no_traits_label(&preview.traits, permanent) {
             body.spawn((
-                text(label, 15.0, REWARD_INK),
+                text(label, 17.0, REWARD_INK),
                 Node {
                     width: Val::Percent(100.0),
                     margin: UiRect::top(Val::Px(4.0)),
@@ -487,7 +316,7 @@ fn spawn_faction_card(
                 Pickable::IGNORE,
             ));
         }
-        if let Some(reward) = reward_label(offer.reward, &balance.rounds) {
+        if let Some(prize) = &offer.prize {
             body.spawn((
                 Node {
                     margin: UiRect::top(Val::Auto),
@@ -499,12 +328,9 @@ fn spawn_faction_card(
                 Pickable::IGNORE,
             ))
             .with_children(|footer| {
+                footer.spawn((icon(asset_server, offer.prize_icon, 28.0), Pickable::IGNORE));
                 footer.spawn((
-                    icon(asset_server, reward_icon(offer.reward), 22.0),
-                    Pickable::IGNORE,
-                ));
-                footer.spawn((
-                    text(reward, 13.0, REWARD_INK),
+                    text(prize.clone(), 17.0, REWARD_INK),
                     Node {
                         max_width: Val::Px(REWARD_TEXT_WIDTH),
                         ..default()
@@ -516,8 +342,50 @@ fn spawn_faction_card(
     });
 }
 
-const REWARD_TEXT_WIDTH: f32 = CARD_SIZE.x - 66.0;
+const REWARD_TEXT_WIDTH: f32 = CARD_SIZE.x - 90.0;
 const REWARD_INK: Color = Color::srgb(1.0, 0.86, 0.35);
+const CARD_TRAITS: TraitRowStyle = TraitRowStyle {
+    name_ink: REWARD_INK,
+    rule_ink: CREAM,
+    name_size: 17.0,
+    rule_size: 15.0,
+};
+
+fn spawn_army_entry(
+    army: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    layouts: &mut Assets<TextureAtlasLayout>,
+    balance: &Balance,
+    faction: Faction,
+    entry: &PreviewEntry,
+) {
+    army.spawn((
+        Node {
+            width: Val::Percent(50.0),
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(6.0),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ))
+    .with_children(|row| {
+        row.spawn((
+            unit_icon(
+                asset_server,
+                layouts,
+                &balance.looks.appearance(entry.spec, faction),
+            ),
+            Node {
+                width: Val::Px(ENEMY_ICON),
+                height: Val::Px(ENEMY_ICON),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
+        row.spawn((text(entry_label(entry), 17.0, CREAM), Pickable::IGNORE));
+    });
+}
 
 fn spawn_continue(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
     parent
@@ -527,6 +395,7 @@ fn spawn_continue(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer)
             Node {
                 min_width: Val::Px(200.0),
                 height: Val::Px(58.0),
+                margin: UiRect::vertical(Val::Px(12.0)),
                 padding: UiRect::new(Val::Px(24.0), Val::Px(24.0), Val::Px(0.0), Val::Px(6.0)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -534,7 +403,7 @@ fn spawn_continue(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer)
             },
         ))
         .with_child(text("Continuar", 22.0, CREAM));
-    parent.spawn((CountdownLabel, centered_text("", 14.0, INK)));
+    parent.spawn((CountdownLabel, bold_text("", 15.0)));
 }
 
 fn hide_spoils(mut commands: Commands, panels: Query<Entity, With<SpoilsPanel>>) {
@@ -588,103 +457,10 @@ fn press_faction_card(
     }
 }
 
-const DEMO_FRAME: u32 = 30;
-const DEMO_ROUND_WON: u32 = 10;
-const DEMO_SEED: u64 = 1;
-const DEMO_CASTLE_HEALTH: f32 = 0.6;
-
-fn run_traits_demo(
-    mut frame: Local<u32>,
-    mut round: ResMut<RoundState>,
-    mut rng: ResMut<GameRng>,
-    mut buildings: Query<(&Building, &mut Health)>,
-    mut next: ResMut<NextState<RunPhase>>,
-) {
-    *frame += 1;
-    if *frame != DEMO_FRAME {
-        return;
-    }
-    round.round = DEMO_ROUND_WON;
-    *rng = GameRng::seeded(DEMO_SEED);
-    for (building, mut health) in &mut buildings {
-        if building.kind == BuildingKind::Castle {
-            health.current = health.max * DEMO_CASTLE_HEALTH;
-        }
-    }
-    next.set(RunPhase::Spoils);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{Construction, ConstructionKind, Lot};
-    use crate::rounds::battle_report::{ReportSource, Tally};
     use crate::rounds::traits::WaveTrait;
-
-    #[test]
-    fn spoils_show_gold_by_source_and_total() {
-        let gold = RoundGold {
-            income: 40,
-            market: 0,
-            from_kills: 12,
-            interest: 3,
-            reward: 0,
-            ..default()
-        };
-        assert_eq!(
-            spoils_lines(&gold),
-            vec![
-                ("Renda", "+40".to_string()),
-                ("Abates", "+12".to_string()),
-                ("Juros", "+3".to_string()),
-                ("Total", "+55 ouro".to_string()),
-            ]
-        );
-    }
-
-    #[test]
-    fn market_and_reward_lines_show_only_when_they_paid() {
-        let gold = RoundGold {
-            income: 40,
-            market: 30,
-            from_kills: 12,
-            interest: 5,
-            reward: 24,
-            ..default()
-        };
-        let labels: Vec<&str> = spoils_lines(&gold).iter().map(|(l, _)| *l).collect();
-        assert_eq!(
-            labels,
-            vec!["Renda", "Mercado", "Abates", "Juros", "Prêmio", "Total"]
-        );
-        assert_eq!(spoils_lines(&gold)[5].1, "+111 ouro");
-    }
-
-    #[test]
-    fn report_row_names_the_level_and_rounds_the_damage() {
-        let line = ReportLine {
-            source: Lot::new(0, 0).into(),
-            fighter: Fighter::Construction(Construction::at_level(ConstructionKind::Archery, 2)),
-            tally: Tally {
-                damage: 123.6,
-                kills: 4,
-            },
-        };
-        assert_eq!(
-            report_row(&line),
-            [
-                "Arquearia II".to_string(),
-                "124".to_string(),
-                "4".to_string()
-            ]
-        );
-        let castle = ReportLine {
-            source: ReportSource::Castle,
-            fighter: Fighter::Castle,
-            ..line
-        };
-        assert_eq!(report_row(&castle)[0], "Castelo");
-    }
 
     #[test]
     fn enemy_title_names_the_next_day() {
@@ -726,22 +502,25 @@ mod tests {
     fn the_option_without_traits_says_when_the_permanents_still_apply() {
         let swift = WaveTraits::one(WaveTrait::Swift);
         let mut permanent = PermanentTraits::NONE;
-        assert_eq!(permanents_only_label(&WaveTraits::NONE, &permanent), None);
+        assert_eq!(
+            no_traits_label(&WaveTraits::NONE, &permanent),
+            Some("Sem Traço")
+        );
         permanent.add(WaveTrait::Profane);
         assert_eq!(
-            permanents_only_label(&WaveTraits::NONE, &permanent),
-            Some("Só os permanentes")
+            no_traits_label(&WaveTraits::NONE, &permanent),
+            Some("Sem Traço\nSó os permanentes")
         );
-        assert_eq!(permanents_only_label(&swift, &permanent), None);
+        assert_eq!(no_traits_label(&swift, &permanent), None);
     }
 
     #[test]
-    fn leak_line_only_when_the_castle_was_hit() {
-        assert_eq!(leak_line(0.0), None);
+    fn a_fixed_enemy_pays_a_decree() {
         assert_eq!(
-            leak_line(149.6).as_deref(),
-            Some("Vazamento: o castelo perdeu 150")
+            fixed_reward_label(WaveKind::Elite),
+            Some("Prêmio: 1 Decreto entre 3")
         );
+        assert_eq!(fixed_reward_label(WaveKind::Normal), None);
     }
 
     #[test]

@@ -8,6 +8,7 @@ use crate::rounds::restart::RunSetup;
 pub mod bounty;
 pub mod hoard;
 pub mod interest;
+pub mod pension;
 
 pub struct EconomyPlugin;
 
@@ -16,7 +17,11 @@ impl Plugin for EconomyPlugin {
         app.init_resource::<Treasury>()
             .add_systems(Startup, fill_starting_gold)
             .add_systems(RunSetup, fill_starting_gold);
-        app.add_plugins((bounty::BountyPlugin, hoard::HoardPlugin));
+        app.add_plugins((
+            bounty::BountyPlugin,
+            hoard::HoardPlugin,
+            pension::PensionPlugin,
+        ));
     }
 }
 

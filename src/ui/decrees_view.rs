@@ -96,6 +96,9 @@ pub fn decree_art(decree: Decree) -> CardArt {
         Decree::RoyalBank => CardArt::image("tiny_swords/Buildings/Yellow Buildings/Castle.png"),
         Decree::RuinSpoils => CardArt::image("tiny_swords/Buildings/Black Buildings/Tower.png"),
         Decree::Foundations => CardArt::image("tiny_swords/Terrain/Decorations/Rocks/Rock4.png"),
+        Decree::Pension => {
+            CardArt::image("tiny_swords/Terrain/Resources/Gold/Gold Stones/Gold Stone 5.png")
+        }
     }
 }
 

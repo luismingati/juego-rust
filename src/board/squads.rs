@@ -9,7 +9,7 @@ use crate::cards::decrees::{Decrees, great_work_factor, recruited};
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
 use crate::economy::hoard::{Hoard, paid};
-use crate::meta::lineage::lineage_squad;
+use crate::meta::house_rules::ruled_squad;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
 use crate::rounds::RunPhase;
@@ -46,7 +46,7 @@ pub fn mustered_squad(
     };
     let squad = recruited(squad, decrees, &balance.decrees);
     let squad = paid(squad, gold, decrees, &balance.hoard);
-    let squad = lineage_squad(squad, loadout.lineage, &balance.lineages);
+    let squad = ruled_squad(squad, loadout.rule(), &balance.lineages);
     let squad = loadout_effects(loadout, balance).reinforced(squad);
     let squad = citadel_squad(squad, board, lot, &balance.constructions.legendaries);
     Some(Squad {
