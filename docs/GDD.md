@@ -745,6 +745,24 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - No Tabuleiro, árvores, pedras de ouro ou ovelhas ficam no canto do Lote. A Ficha mostra o efeito, também com o Lote vazio.
 - Com o Presságio Reino pequeno, não há Terrenos.
 
+### Informação no Tabuleiro
+
+- Cada coisa tem um canto fixo do Lote:
+
+| Lugar | O que mostra |
+|---|---|
+| Em cima, à esquerda | Selo |
+| Em cima, à direita | Terreno |
+| Embaixo, à esquerda | Marca de cor de cada Planta |
+| À direita, acima da fita | Marcas da Vidente e dos Alicerces |
+| Embaixo, no centro | Nível, com o nome quando é Lendária |
+
+- **O Selo mostra o efeito**: "+5" na Dourada, "×2" na Gêmea, "−5" na Arrendada, um cadeado na Fincada e os dias que faltam na Efêmera. Nomes e regras de tudo ficam na Ficha.
+- O Espelho continua com o ícone da Melhoria copiada.
+- **Na Batalha**: Selo, Planta e marcas somem. Ficam a construção, o nível e o Terreno.
+- **Terrenos da próxima expansão**: apagados, com borda tracejada, só no Planejamento. Tocar neles mostra o efeito na Ficha.
+- **Botão "Plantas do reino"**: acima do Tabuleiro, à esquerda. Abre os quatro desenhos com o bônus de cada um e, enquanto está aberto, todas as Plantas formadas ficam com o contorno.
+
 ### Demolição
 
 - No Planejamento, o painel do Lote ganha "Demolir", ao lado de "Mover" e "Subir nível". Vale para qualquer Lote ocupado: construção, Melhoria, construção inicial e Lendária, menos a construção com o Selo Fincada, em que o botão aparece apagado com o motivo.

@@ -42,6 +42,7 @@ A seção 12 do `docs/GDD.md` com as regras fechadas de tudo o que entra na v10 
 - [Protótipo da tela do Conselho](issues/18-prototipo-da-tela-do-conselho.md): a versão C, com uma aba nova para Provações e Presságios, as Casas em cartões grandes e o título Coroa Inabalável.
 - [Fusões com o conteúdo novo](issues/19-fusoes-com-o-conteudo-novo.md): cinco Lendárias novas (uma por Facção, uma da Demolição e uma das Plantas), a Planta formada vira Ingrediente, e o Espelho deixa de formar Pátio.
 - [Teto de tropas vivas](issues/20-teto-de-tropas-vivas.md): sobe de 80 para 250, a sobra vira Força extra por Esquadrão em vez de se perder, e os convertidos ganham 50 vagas próprias.
+- [Protótipo da informação no Tabuleiro](issues/21-prototipo-da-informacao-no-tabuleiro.md): a versão A, com um canto fixo do Lote para Selo, Terreno, Planta e marcas; na Batalha ficam só construção, nível e Terreno.
 
 ## Not yet specified
 
