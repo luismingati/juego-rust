@@ -67,7 +67,7 @@ pub fn flourish(card: CardId) -> Flourish {
 pub fn hand_flourishes(hand: &Hand) -> Vec<Flourish> {
     hand.slots
         .iter()
-        .map(|slot| slot.map_or(Flourish::Plain, flourish))
+        .map(|slot| slot.map_or(Flourish::Plain, |card| flourish(card.id)))
         .collect()
 }
 
@@ -79,7 +79,7 @@ pub fn kept_slots(previous: &Hand, current: &Hand) -> Vec<bool> {
         .map(|slot| {
             slot.is_some_and(|card| {
                 rerolled
-                    && flourish(card) == Flourish::Legendary
+                    && flourish(card.id) == Flourish::Legendary
                     && previous.cards().any(|old| old == card)
             })
         })
