@@ -87,7 +87,7 @@ mod tests {
     use super::*;
 
     fn lots(count: usize) -> Vec<Lot> {
-        (0..count as i32).map(|x| Lot::new(x, 0)).collect()
+        (0..count as u32).map(|x| Lot::new(x, 0)).collect()
     }
 
     #[test]

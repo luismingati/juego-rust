@@ -79,4 +79,44 @@ mod tests {
             assert_eq!(day_prize(WaveKind::Breather, reigning), None);
         }
     }
+
+    #[test]
+    fn only_a_defeated_elite_wave_earns_the_choice() {
+        let waves = WaveBalance::default();
+        let ended = |round, outcome| BattleEnded {
+            round,
+            outcome,
+            leak: 0.0,
+        };
+        assert!(elite_won(
+            ended(5, BattleOutcome::WaveDefeated),
+            5,
+            &BossHistory::default(),
+            &waves
+        ));
+        assert!(elite_won(
+            ended(10, BattleOutcome::WaveDefeated),
+            10,
+            &BossHistory::default(),
+            &waves
+        ));
+        assert!(!elite_won(
+            ended(5, BattleOutcome::TroopsDefeated),
+            5,
+            &BossHistory::default(),
+            &waves
+        ));
+        assert!(!elite_won(
+            ended(6, BattleOutcome::WaveDefeated),
+            6,
+            &BossHistory::default(),
+            &waves
+        ));
+        assert!(!elite_won(
+            ended(15, BattleOutcome::WaveDefeated),
+            15,
+            &BossHistory::default(),
+            &waves
+        ));
+    }
 }

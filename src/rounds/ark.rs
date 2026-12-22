@@ -456,7 +456,7 @@ mod tests {
         let gold = 10_000;
         sim.world_mut().resource_mut::<Treasury>().gold = gold;
         sim.world_mut()
-            .insert_resource(Hand::dealt(vec![CardId::GoldChest.into()]));
+            .insert_resource(Hand::dealt(vec![CardId::GoldChest]));
         send(
             &mut sim,
             PlayCard {

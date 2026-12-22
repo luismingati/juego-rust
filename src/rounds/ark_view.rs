@@ -151,7 +151,7 @@ fn track_reveal(
     reveal.observe(lots, time.elapsed_secs());
 }
 
-fn skip_reveal(_: On<Pointer<Click>>, mut reveal: ResMut<ArkReveal>) {
+fn skip_reveal(_: On<PointerClick>, mut reveal: ResMut<ArkReveal>) {
     reveal.skip();
 }
 
