@@ -1,7 +1,7 @@
 # Regras das Plantas do reino
 
 Type: grilling
-Status: open
+Status: claimed
 Blocked by: 03, 11
 
 ## Question
