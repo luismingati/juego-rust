@@ -16,7 +16,11 @@ use crate::units::Faction;
 pub const DAY: u32 = 4;
 
 pub fn plan_day(sim: &mut Sim, round: u32) {
-    sim.world_mut().resource_mut::<RoundState>().round = round;
+    let mut state = sim.world_mut().resource_mut::<RoundState>();
+    while state.round < round {
+        state.advance();
+    }
+    state.round = round;
     sim.start_rounds();
     sim.step();
 }

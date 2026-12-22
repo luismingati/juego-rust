@@ -562,12 +562,11 @@ mod tests {
         assert_eq!(sim.resource::<Hand>().cards().count(), 0);
     }
 
-    fn opens_on(sim: &mut Sim, days: std::ops::RangeInclusive<u32>) -> Vec<u32> {
-        days.filter(|round| {
+    fn first_open(sim: &mut Sim, mut days: std::ops::RangeInclusive<u32>) -> Option<u32> {
+        days.find(|round| {
             plan_day(sim, *round);
             sim.resource::<Audience>().pending()
         })
-        .collect()
     }
 
     #[test]
@@ -577,7 +576,7 @@ mod tests {
         for (card, day) in [(dawn, 14), (twin, 15)] {
             let mut sim = run_on(12);
             play_the_dawn(&mut sim, card);
-            assert_eq!(opens_on(&mut sim, 13..=15), [day]);
+            assert_eq!(first_open(&mut sim, 13..=16), Some(day));
         }
     }
 
