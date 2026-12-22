@@ -120,9 +120,9 @@ struct GiftBack(Lot);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct GiftButton(Lot);
 
-const GIFT_SIZE: Vec2 = Vec2::new(188.0, 158.0);
+const GIFT_SIZE: Vec2 = Vec2::new(188.0, 146.0);
 const GIFT_GAP: f32 = 12.0;
-const GIFT_ART_HEIGHT: f32 = 58.0;
+const GIFT_ART_HEIGHT: f32 = 46.0;
 const ANSWER_HEIGHT: f32 = 34.0;
 const ANSWER_RISE: f32 = 12.0;
 const RIBBON_SIZE: Vec2 = Vec2::new(300.0, 56.0);
@@ -359,6 +359,7 @@ fn spawn_ark(
         .with_children(|body| {
             body.spawn(centered_text(ark_title(gifts.len()), 16.0, CREAM));
             body.spawn(Node {
+                align_items: AlignItems::Center,
                 column_gap: Val::Px(GIFT_GAP),
                 margin: UiRect::top(Val::Px(ANSWER_RISE)),
                 ..default()
@@ -369,8 +370,8 @@ fn spawn_ark(
                         spawn_gift(row, asset_server, *gift, construction, stage);
                     }
                 }
+                spawn_confirm(row, asset_server);
             });
-            spawn_confirm(body, asset_server);
         });
 }
 
@@ -437,13 +438,14 @@ fn spawn_gift(
     });
 }
 
-fn spawn_confirm(body: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
-    body.spawn((
+fn spawn_confirm(row: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
+    row.spawn((
         ConfirmButton,
         kit_button(asset_server, Tone::Blue),
         Node {
-            width: Val::Px(180.0),
+            width: Val::Px(150.0),
             height: Val::Px(50.0),
+            margin: UiRect::left(Val::Px(4.0)),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             padding: UiRect::bottom(Val::Px(6.0)),
