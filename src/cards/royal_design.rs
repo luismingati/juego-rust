@@ -201,7 +201,7 @@ mod tests {
                 sim.world_mut().resource_mut::<Hand>().rerolls = 0;
                 send(&mut sim, RerollHand);
                 let hand = sim.resource::<Hand>();
-                hand.cards().any(|card| card == CardId::RoyalDesign)
+                hand.cards().any(|card| card.id == CardId::RoyalDesign)
             })
         };
         assert!(!brought(&["...", "...", "qq."]));

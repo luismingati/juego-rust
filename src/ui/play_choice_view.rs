@@ -48,6 +48,11 @@ impl Plugin for PlayChoiceViewPlugin {
         {
             app.add_systems(Update, run_royal_copy_demo);
         }
+        if std::env::var("JUEGO_SCREENSHOT").is_ok()
+            && std::env::var("JUEGO_DEMO").as_deref() == Ok("royal-design")
+        {
+            app.add_systems(Update, run_royal_design_demo);
+        }
     }
 }
 
@@ -463,6 +468,28 @@ fn run_royal_copy_demo(
     }
     treasury.gold = 200;
     *hand = Hand::dealt(vec![CardId::RoyalCopy, CardId::Archery, CardId::GoldChest]);
+    *reveal = crate::ui::hand_reveal::HandReveal::settled(&hand);
+    choice.0 = Some(CardSource::Hand(0));
+}
+
+fn run_royal_design_demo(
+    mut frame: Local<u32>,
+    mut hand: ResMut<Hand>,
+    mut board: ResMut<Board>,
+    mut choice: ResMut<PlayChoice>,
+    mut reveal: ResMut<crate::ui::hand_reveal::HandReveal>,
+) {
+    *frame += 1;
+    if *frame != DEMO_FRAME {
+        return;
+    }
+    *board = crate::board::plans_panel::demo_board();
+    board.raise_plan(PlanKind::Row);
+    *hand = Hand::dealt(vec![
+        CardId::RoyalDesign,
+        CardId::Archery,
+        CardId::GoldChest,
+    ]);
     *reveal = crate::ui::hand_reveal::HandReveal::settled(&hand);
     choice.0 = Some(CardSource::Hand(0));
 }
