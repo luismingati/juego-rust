@@ -34,6 +34,7 @@ use crate::units::{Faction, Team, Unit, spawn_unit};
 use crate::world::map::walkable_rect;
 
 pub mod ark;
+mod ark_reveal;
 pub mod ark_view;
 pub mod battle_report;
 pub mod bosses;
