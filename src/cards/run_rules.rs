@@ -170,12 +170,20 @@ impl Checkout<'_> {
         day_rules(&self.loadout, *self.tally, decrees, &self.balance)
     }
 
-    pub fn buy(&mut self, card: Card, landing: Landing, lot: Option<Lot>, decrees: &Decrees) {
-        self.treasury.gold -= self
+    pub fn buy(
+        &mut self,
+        card: Card,
+        landing: Landing,
+        lot: Option<Lot>,
+        decrees: &Decrees,
+    ) -> u32 {
+        let price = self
             .rules(decrees)
             .price(card, landing, &self.balance.cards);
+        self.treasury.gold -= price;
         self.tally.count();
         self.played.write(CardPlayed { card, lot });
+        price
     }
 }
 

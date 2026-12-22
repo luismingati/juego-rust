@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::board::Squad;
 use crate::cards::CardId;
 use crate::cards::hand::CardPlayed;
-use crate::cards::seals::PriceShare;
+use crate::cards::seals::{PriceShare, Seal, effect_copies};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
@@ -40,6 +40,8 @@ pub enum Decree {
     GreatWork,
     WarChronicle,
     RoyalBank,
+    RuinSpoils,
+    Foundations,
     Pension,
     LivingWall,
     EagleEye,
@@ -48,7 +50,7 @@ pub enum Decree {
 }
 
 impl Decree {
-    pub const COUNT: usize = 22;
+    pub const COUNT: usize = 24;
     pub const ALL: [Decree; Self::COUNT] = [
         Self::BloodPact,
         Self::ExplosiveDeath,
@@ -67,6 +69,8 @@ impl Decree {
         Self::GreatWork,
         Self::WarChronicle,
         Self::RoyalBank,
+        Self::RuinSpoils,
+        Self::Foundations,
         Self::Pension,
         Self::LivingWall,
         Self::EagleEye,
@@ -103,6 +107,8 @@ impl Decree {
             Self::GreatWork => CardId::GreatWork,
             Self::WarChronicle => CardId::WarChronicle,
             Self::RoyalBank => CardId::RoyalBank,
+            Self::RuinSpoils => CardId::RuinSpoils,
+            Self::Foundations => CardId::Foundations,
             Self::Pension => CardId::Pension,
             Self::LivingWall => CardId::LivingWall,
             Self::EagleEye => CardId::EagleEye,
@@ -124,6 +130,14 @@ impl Decree {
 pub struct Decrees {
     counts: [u32; Decree::COUNT],
     growth: [u32; Decree::COUNT],
+    sealed: Vec<SealedDecree>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SealedDecree {
+    pub decree: Decree,
+    pub seal: Seal,
+    pub battles: u32,
 }
 
 impl Decrees {
@@ -149,6 +163,36 @@ impl Decrees {
 
     pub fn enact(&mut self, decree: Decree) {
         self.counts[decree as usize] += 1;
+    }
+
+    pub fn enact_sealed(&mut self, decree: Decree, seal: Option<Seal>) {
+        self.counts[decree as usize] += effect_copies(seal);
+        self.sealed.extend(seal.map(|seal| SealedDecree {
+            decree,
+            seal,
+            battles: 0,
+        }));
+    }
+
+    pub fn sealed(&self) -> &[SealedDecree] {
+        &self.sealed
+    }
+
+    pub fn count_battle(&mut self) {
+        for copy in &mut self.sealed {
+            copy.battles += 1;
+        }
+    }
+
+    pub fn expire(&mut self, term: u32) {
+        let expired = |copy: &SealedDecree| copy.seal == Seal::Ephemeral && copy.battles >= term;
+        for copy in self.sealed.extract_if(.., |copy| expired(copy)) {
+            let index = copy.decree as usize;
+            self.counts[index] -= 1;
+            if self.counts[index] == 0 {
+                self.growth[index] = 0;
+            }
+        }
     }
 
     pub fn growth(&self, decree: Decree) -> u32 {
@@ -301,12 +345,11 @@ pub fn repeal_decrees(mut decrees: ResMut<Decrees>) {
     *decrees = Decrees::default();
 }
 
-fn enact_decrees(mut played: MessageReader<CardPlayed>, mut decrees: ResMut<Decrees>) {
-    for decree in played
-        .read()
-        .filter_map(|play| Decree::of_card(play.card.id))
-    {
-        decrees.enact(decree);
+pub fn enact_decrees(mut played: MessageReader<CardPlayed>, mut decrees: ResMut<Decrees>) {
+    for play in played.read() {
+        if let Some(decree) = Decree::of_card(play.card.id) {
+            decrees.enact_sealed(decree, play.card.seal);
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 use bevy::prelude::{App, Plugin};
 
+use crate::board::demolition::{DemolishRefusal, validate_demolition};
 use crate::board::influence::UpgradeKind;
 use crate::board::levels::{can_level_up, has_upgradable};
 use crate::board::plans::plans_of;
@@ -7,9 +8,10 @@ use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_C
 use crate::cards::archetypes::{Archetype, Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::catalog::CATALOG;
 use crate::cards::decrees::Decrees;
-use crate::cards::fusions::{Fusion, Ingredient, transformable_lots};
+use crate::cards::fusions::{Fusion, Ingredient, missing_ingredients, transformable_lots};
+use crate::cards::pyre::{burnable_lots, burns};
 use crate::cards::run_rules::RunRules;
-use crate::cards::seals::{Card, Landing};
+use crate::cards::seals::{Card, Landing, Seal, SealRoom, effect_copies, passed_seal, roll_seal};
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
 use crate::meta::lineage::Lineage;
@@ -20,15 +22,19 @@ pub mod catalog;
 pub mod decree_choice;
 pub mod decrees;
 pub mod effects;
+pub mod expiry;
 pub mod faction;
 pub mod fusions;
 pub mod growth;
 pub mod hand;
 pub mod house_cards;
 pub mod powers;
+pub mod pyre;
 pub mod reserve;
 pub mod royal_copy;
 pub mod run_rules;
+#[cfg(test)]
+mod seal_drill;
 pub mod seals;
 
 pub struct CardsPlugin;
@@ -40,9 +46,11 @@ impl Plugin for CardsPlugin {
             hand::HandPlugin,
             powers::PowersPlugin,
             growth::GrowthPlugin,
+            expiry::ExpiryPlugin,
             reserve::ReservePlugin,
             royal_copy::RoyalCopyPlugin,
             run_rules::RunRulesPlugin,
+            pyre::PyrePlugin,
             decrees::DecreesPlugin,
             decree_choice::DecreeChoicePlugin,
             fusions::FusionsPlugin,
@@ -72,6 +80,7 @@ pub enum CardId {
     CastleRepair,
     GoldChest,
     RoyalCopy,
+    Pyre,
     Forge,
     Banner,
     Altar,
@@ -103,6 +112,8 @@ pub enum CardId {
     GreatWork,
     WarChronicle,
     RoyalBank,
+    RuinSpoils,
+    Foundations,
     Pension,
     LivingWall,
     EagleEye,
@@ -315,7 +326,7 @@ impl CardDef {
             CardKind::Construction(Construct::Building(_))
                 | CardKind::Upgrade(_)
                 | CardKind::Legendary(_)
-        )
+        ) || self.id == CardId::Pyre
     }
 }
 
@@ -331,6 +342,34 @@ pub fn card_def(id: CardId) -> &'static CardDef {
 pub struct PowerSlot {
     pub card: CardId,
     pub uses_per_round: u32,
+    pub seal: Option<Seal>,
+    pub battles: u32,
+}
+
+impl PowerSlot {
+    pub fn new(card: CardId, uses_per_round: u32) -> Self {
+        Self {
+            card,
+            uses_per_round,
+            seal: None,
+            battles: 0,
+        }
+    }
+
+    pub fn sealed(card: CardId, uses: u32, seal: Option<Seal>) -> Self {
+        Self {
+            seal,
+            ..Self::new(card, uses * effect_copies(seal))
+        }
+    }
+
+    fn reinforce(&mut self, uses: u32, seal: Option<Seal>) {
+        let own = self.uses_per_round / effect_copies(self.seal) + uses;
+        self.seal = self
+            .seal
+            .or_else(|| passed_seal(seal, Landing::Over(self.seal)));
+        self.uses_per_round = own * effect_copies(self.seal);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -368,14 +407,15 @@ impl CardCollection {
         self.power_slot_of(id).is_some() || self.powers.len() < max_slots
     }
 
-    pub fn take_power(&mut self, id: CardId, max_slots: usize) -> PowerOutcome {
+    pub fn take_power(&mut self, card: impl Into<Card>, max_slots: usize) -> PowerOutcome {
+        let Card { id, seal } = card.into();
         let def = card_def(id);
         if def.card_type() != CardType::Power {
             return PowerOutcome::NotAPower;
         }
         if let Some(slot) = self.power_slot_of(id) {
             let power = &mut self.powers[slot];
-            power.uses_per_round += def.values.uses_per_round;
+            power.reinforce(def.values.uses_per_round, seal);
             return PowerOutcome::MoreUses {
                 slot,
                 uses_per_round: power.uses_per_round,
@@ -384,28 +424,33 @@ impl CardCollection {
         if self.powers.len() >= max_slots {
             return PowerOutcome::SlotsFull;
         }
-        self.powers.push(PowerSlot {
-            card: id,
-            uses_per_round: self.starting_uses(def),
-        });
+        self.powers
+            .push(PowerSlot::sealed(id, self.starting_uses(def), seal));
         PowerOutcome::Added {
             slot: self.powers.len() - 1,
         }
     }
 
-    pub fn replace_power(&mut self, slot: usize, id: CardId) -> Option<CardId> {
+    pub fn replace_power(&mut self, slot: usize, card: impl Into<Card>) -> Option<CardId> {
+        let Card { id, seal } = card.into();
         let def = card_def(id);
         if def.card_type() != CardType::Power || self.power_slot_of(id).is_some() {
             return None;
         }
-        let uses_per_round = self.starting_uses(def);
+        let fresh = PowerSlot::sealed(id, self.starting_uses(def), seal);
         let old = self.powers.get_mut(slot)?;
-        let discarded = old.card;
-        *old = PowerSlot {
-            card: id,
-            uses_per_round,
-        };
-        Some(discarded)
+        Some(std::mem::replace(old, fresh).card)
+    }
+
+    pub fn count_battle(&mut self) {
+        for power in &mut self.powers {
+            power.battles += 1;
+        }
+    }
+
+    pub fn expire(&mut self, term: u32) {
+        self.powers
+            .retain(|power| power.seal != Some(Seal::Ephemeral) || power.battles < term);
     }
 }
 
@@ -456,12 +501,17 @@ pub enum Refusal {
     MaxLevel,
     NoFreeLot,
     BoardAtMaxSize,
+    SingleExpansion,
+    NothingToDemolish,
+    CannotDemolish(DemolishRefusal),
+    NeedsSecondLot,
     PowerSlotsFull,
     CastleUnhurt,
     NotYetPlayable,
     NothingToUpgrade,
     NothingToMirror,
     NeedsIngredient,
+    MissingIngredient,
     NeedsRow,
     RowTransformed,
     NoActiveDecree,
@@ -479,12 +529,17 @@ impl Refusal {
             Self::MaxLevel => "Nível máximo por carta",
             Self::NoFreeLot => "Nenhum Lote livre",
             Self::BoardAtMaxSize => "Tabuleiro no tamanho máximo",
+            Self::SingleExpansion => "Só cabe mais uma expansão",
+            Self::NothingToDemolish => "Nada para demolir",
+            Self::CannotDemolish(refusal) => refusal.text(),
+            Self::NeedsSecondLot => "Escolha dois Lotes",
             Self::PowerSlotsFull => "Espaços de Poder cheios",
             Self::CastleUnhurt => "Castelo com vida cheia",
             Self::NotYetPlayable => "Ainda não disponível",
             Self::NothingToUpgrade => "Nenhuma tropa para melhorar",
             Self::NothingToMirror => "Nenhuma Melhoria para copiar",
             Self::NeedsIngredient => "Jogue sobre o Ingrediente",
+            Self::MissingIngredient => "Falta um Ingrediente",
             Self::NeedsRow => "Falta a Fileira",
             Self::RowTransformed => "A Fileira já tem Lendária",
             Self::NoActiveDecree => "Nenhum Decreto ativo",
@@ -504,17 +559,16 @@ pub fn landing(
     board: &Board,
     collection: &CardCollection,
 ) -> Landing {
-    let levels_up = match card_def(card).kind {
-        CardKind::Construction(Construct::Building(_)) => {
-            lot.is_some_and(|lot| board.construction(lot).is_some())
-        }
-        CardKind::Power => collection.power_slot_of(card).is_some(),
-        _ => false,
+    let existing = match card_def(card).kind {
+        CardKind::Construction(Construct::Building(_)) => lot
+            .filter(|lot| board.construction(*lot).is_some())
+            .map(|lot| board.seal(lot)),
+        CardKind::Power => collection
+            .power_slot_of(card)
+            .map(|slot| collection.powers()[slot].seal),
+        _ => None,
     };
-    match levels_up {
-        true => Landing::Over(None),
-        false => Landing::Fresh,
-    }
+    existing.map_or(Landing::Fresh, Landing::Over)
 }
 
 #[cfg(test)]
@@ -542,15 +596,29 @@ pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal
         CardKind::Boon if card == CardId::RoyalCopy && kingdom.decrees.is_empty() => {
             Err(Refusal::NoActiveDecree)
         }
+        CardKind::Boon if card == CardId::Pyre && burnable_lots(kingdom.board).next().is_none() => {
+            Err(Refusal::NothingToDemolish)
+        }
         CardKind::Boon => Ok(()),
         CardKind::Upgrade(UpgradeKind::Mirror) => mirror_playable(kingdom.board),
         CardKind::Upgrade(_) => upgrade_playable(kingdom.board),
         CardKind::Decree if decrees::decree_dealable(card) => Ok(()),
         CardKind::Decree => Err(Refusal::NotYetPlayable),
-        CardKind::Legendary(fusion) => match transformable_lots(fusion, kingdom.board).is_empty() {
-            true => Err(closed_fusion(fusion, kingdom.board)),
-            false => Ok(()),
-        },
+        CardKind::Legendary(fusion) => legendary_playable(fusion, kingdom),
+    }
+}
+
+fn legendary_playable(fusion: Fusion, kingdom: &Kingdom) -> Result<(), Refusal> {
+    let missing = missing_ingredients(fusion, kingdom.board, kingdom.decrees, kingdom.collection);
+    let closed = transformable_lots(fusion, kingdom.board)
+        .is_empty()
+        .then(|| closed_fusion(fusion, kingdom.board));
+    match closed {
+        None | Some(Refusal::NeedsIngredient) if !missing.is_empty() => {
+            Err(Refusal::MissingIngredient)
+        }
+        Some(refusal) => Err(refusal),
+        None => Ok(()),
     }
 }
 
@@ -582,6 +650,9 @@ pub fn lot_refusal(card: CardId, lot: Option<Lot>, board: &Board) -> Option<Refu
     match lot {
         None => Some(Refusal::NeedsLot),
         Some(lot) if !board.contains(lot) => Some(Refusal::OutsideBoard),
+        Some(lot) if card == CardId::Pyre => validate_demolition(board, lot)
+            .err()
+            .map(Refusal::CannotDemolish),
         Some(lot) => match Fusion::of_card(card) {
             Some(fusion) => legendary_refusal(fusion, lot, board),
             None => occupied_refusal(card, board.content(lot)),
@@ -659,11 +730,20 @@ pub fn validate_play(
         return Err(Refusal::NotEnoughGold);
     }
     playable_somewhere(card, kingdom)?;
+    if card == CardId::Expand
+        && sealed.seal == Some(Seal::Twin)
+        && kingdom.board.expansions_left() < 2
+    {
+        return Err(Refusal::SingleExpansion);
+    }
     if needs_discard(card, kingdom.collection, balance) {
         return Err(Refusal::PowerSlotsFull);
     }
     if card == CardId::RoyalCopy {
         return Err(Refusal::NeedsDecree);
+    }
+    if burns(sealed, kingdom.board) > 1 {
+        return Err(Refusal::NeedsSecondLot);
     }
     lot_refusal(card, lot, kingdom.board).map_or(Ok(()), Err)
 }
@@ -757,7 +837,10 @@ pub fn deal_hand(
         pity.record(card_def(card).rarity, balance);
         hand.push(card);
     }
-    hand.into_iter().map(Card::from).collect()
+    let room = SealRoom::of(kingdom.board);
+    hand.into_iter()
+        .map(|card| roll_seal(card, room, &balance.seals, rng))
+        .collect()
 }
 
 pub fn power_pool(kingdom: &Kingdom, balance: &CardBalance) -> Vec<CardId> {
@@ -924,9 +1007,9 @@ mod tests {
         };
         assert_eq!(count(CardType::Construction), 8);
         assert_eq!(count(CardType::Power), 5);
-        assert_eq!(count(CardType::Boon), 3);
+        assert_eq!(count(CardType::Boon), 4);
         assert_eq!(count(CardType::Upgrade), 14);
-        assert_eq!(count(CardType::Decree), 17);
+        assert_eq!(count(CardType::Decree), 19);
         let legendaries = catalog()
             .iter()
             .filter(|d| d.rarity == Rarity::Legendary)
@@ -948,7 +1031,8 @@ mod tests {
             }
             let placed = def.id.building().is_some()
                 || def.id.upgrade().is_some()
-                || Fusion::of_card(def.id).is_some();
+                || Fusion::of_card(def.id).is_some()
+                || def.id == CardId::Pyre;
             assert_eq!(def.needs_lot(), placed);
         }
     }

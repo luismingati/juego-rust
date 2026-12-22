@@ -4,7 +4,7 @@ use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::hand::{Hand, reroll_hand};
 use crate::cards::reserve::{CardSource, Reserve};
 use crate::cards::run_rules::{Checkout, RunRules};
-use crate::cards::seals::{Card, Landing};
+use crate::cards::seals::{Card, Landing, effect_copies};
 use crate::cards::{CardId, Refusal};
 use crate::core::balance::{Balance, CardBalance};
 use crate::game::GameSet;
@@ -77,7 +77,9 @@ fn copy_decrees(
             continue;
         }
         checkout.buy(card, Landing::Fresh, None, &decrees);
-        decrees.enact(decree);
+        for _ in 0..effect_copies(card.seal) {
+            decrees.enact(decree);
+        }
         source.spend(&mut hand, &mut reserve);
     }
 }

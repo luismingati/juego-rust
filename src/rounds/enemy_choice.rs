@@ -9,7 +9,7 @@ use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, castle_wounded, deal_new_hand};
 use crate::cards::run_rules::run_rules;
-use crate::cards::seals::Card;
+use crate::cards::seals::{Card, SealBalance, SealRoom, roll_seal};
 use crate::cards::{CardId, Kingdom, Rarity, card_def, dealable_cards};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
@@ -282,7 +282,13 @@ pub fn fixed_option(
     }
 }
 
-pub fn with_rares(hand: &[Card], pool: &[CardId], wanted: usize, rng: &mut GameRng) -> Vec<Card> {
+pub fn with_rares(
+    hand: &[Card],
+    pool: &[CardId],
+    wanted: usize,
+    seal: impl Fn(CardId, &mut GameRng) -> Card,
+    rng: &mut GameRng,
+) -> Vec<Card> {
     let is_rare = |card: CardId| card_def(card).rarity == Rarity::Rare;
     let mut dealt = hand.to_vec();
     let mut rares: Vec<CardId> = pool
@@ -292,7 +298,8 @@ pub fn with_rares(hand: &[Card], pool: &[CardId], wanted: usize, rng: &mut GameR
         .collect();
     let missing = wanted.saturating_sub(hand.iter().filter(|card| is_rare(card.id)).count());
     for _ in 0..missing.min(rares.len()) {
-        let rare = Card::from(rares.remove(rng.below(rares.len())));
+        let rare = rares.remove(rng.below(rares.len()));
+        let rare = seal(rare, rng);
         match dealt
             .iter_mut()
             .rfind(|card| Fusion::of_card(card.id).is_none() && !is_rare(card.id))
@@ -356,9 +363,17 @@ fn choose_faction(
     }
 }
 
-pub fn guarantee_rares(hand: &mut Hand, kingdom: &Kingdom, wanted: usize, rng: &mut GameRng) {
+pub fn guarantee_rares(
+    hand: &mut Hand,
+    kingdom: &Kingdom,
+    wanted: usize,
+    balance: &SealBalance,
+    rng: &mut GameRng,
+) {
+    let room = SealRoom::of(kingdom.board);
+    let seal = |card, rng: &mut GameRng| roll_seal(card, room, balance, rng);
     let dealt: Vec<Card> = hand.cards().collect();
-    hand.slots = with_rares(&dealt, &dealable_cards(kingdom), wanted, rng)
+    hand.slots = with_rares(&dealt, &dealable_cards(kingdom), wanted, seal, rng)
         .into_iter()
         .map(Some)
         .collect();
@@ -400,7 +415,7 @@ pub fn deliver_reward(
             castle_wounded: limits.castle_wounded,
             rules,
         };
-        guarantee_rares(&mut hand, &kingdom, rares, &mut rng);
+        guarantee_rares(&mut hand, &kingdom, rares, &balance.cards.seals, &mut rng);
     }
     match reward {
         FactionReward::CastleRepair => {
@@ -427,10 +442,13 @@ pub fn deliver_reward(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn unsealed(card: CardId, _: &mut GameRng) -> Card {
+        card.into()
+    }
     use crate::board::{Construction, ConstructionKind, Lot};
     use crate::cards::CardType;
-    use crate::cards::archetypes::Archetype;
-    use crate::cards::archetypes::Archetypes;
+    use crate::cards::archetypes::{Archetype, Archetypes, card_archetype};
     use crate::cards::decree_choice::DecreeChoice;
     use crate::cards::decrees::Decree;
     use crate::core::balance::CardBalance;
@@ -695,19 +713,14 @@ mod tests {
             let mut rng = GameRng::seeded(42);
             let deadly = (0..20_000)
                 .map(|_| draw_reward_decree(owned, &cards, &mut rng))
-                .filter(|decree| {
-                    matches!(
-                        decree,
-                        Decree::BloodPact | Decree::ExplosiveDeath | Decree::Martyrs
-                    )
-                })
+                .filter(|decree| card_archetype(decree.card()) == Some(Archetype::Death))
                 .count();
             deadly as f32 / 20_000.0
         };
         let decrees = Decree::drawable().len() as f32;
-        assert!((death_share(Archetypes::default()) - 3.0 / decrees).abs() < 0.015);
+        assert!((death_share(Archetypes::default()) - 5.0 / decrees).abs() < 0.015);
         let owning = death_share(Archetypes::with(&[Archetype::Death]));
-        assert!((owning - 6.0 / (decrees + 3.0)).abs() < 0.015, "{owning}");
+        assert!((owning - 10.0 / (decrees + 5.0)).abs() < 0.015, "{owning}");
     }
 
     #[test]
@@ -751,13 +764,16 @@ mod tests {
         let mut rng = GameRng::seeded(1);
         let hand = [CardId::Barracks, CardId::Tower, CardId::House].map(Card::from);
         assert_eq!(
-            with_rares(&hand, &pool, 1, &mut rng),
+            with_rares(&hand, &pool, 1, unsealed, &mut rng),
             [CardId::Barracks, CardId::Tower, CardId::Market].map(Card::from)
         );
         let rare_already = [CardId::Market, CardId::Tower, CardId::House].map(Card::from);
-        assert_eq!(with_rares(&rare_already, &pool, 1, &mut rng), rare_already);
+        assert_eq!(
+            with_rares(&rare_already, &pool, 1, unsealed, &mut rng),
+            rare_already
+        );
         let no_rares = [CardId::Barracks];
-        assert_eq!(with_rares(&hand, &no_rares, 1, &mut rng), hand);
+        assert_eq!(with_rares(&hand, &no_rares, 1, unsealed, &mut rng), hand);
     }
 
     #[test]
@@ -771,7 +787,7 @@ mod tests {
         ]
         .map(Card::from);
         assert_eq!(
-            with_rares(&hand, &pool, 1, &mut GameRng::seeded(1)),
+            with_rares(&hand, &pool, 1, unsealed, &mut GameRng::seeded(1)),
             [
                 CardId::Barracks,
                 CardId::Tower,
@@ -1057,7 +1073,12 @@ mod tests {
             .place(Lot::new(0, 0), Construction::new(ConstructionKind::Market));
         reach_spoils(&mut sim, 1);
         choose_with_reward(&mut sim, FactionReward::FreeDecree);
-        assert_eq!(sim.resource::<Decrees>(), Decrees::with(&[Decree::Usury]));
+        let decrees = sim.resource::<Decrees>();
+        let rewarded: Vec<Option<Archetype>> = decrees
+            .active()
+            .map(|(decree, _)| card_archetype(decree.card()))
+            .collect();
+        assert_eq!(rewarded, [Some(Archetype::Gold)]);
     }
 
     #[test]
@@ -1177,7 +1198,7 @@ mod tests {
     fn two_promised_rare_cards_come_together() {
         let pool = [CardId::Barracks, CardId::Market, CardId::Arsenal];
         let hand = [CardId::Barracks, CardId::Tower, CardId::House].map(Card::from);
-        let dealt = with_rares(&hand, &pool, 2, &mut GameRng::seeded(1));
+        let dealt = with_rares(&hand, &pool, 2, unsealed, &mut GameRng::seeded(1));
         assert_eq!(dealt.len(), 3);
         assert_eq!(dealt[0].id, CardId::Barracks);
         assert!(dealt[1..].iter().all(|card| pool[1..].contains(&card.id)));

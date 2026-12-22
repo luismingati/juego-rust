@@ -65,6 +65,7 @@ pub struct CardPrices {
     pub castle_repair: u32,
     pub gold_chest: u32,
     pub royal_copy: u32,
+    pub pyre: u32,
     pub upgrade: u32,
     pub rare_upgrade: u32,
     pub arsenal: u32,
@@ -91,6 +92,7 @@ impl Default for CardPrices {
             castle_repair: 25,
             gold_chest: 0,
             royal_copy: 60,
+            pyre: 25,
             upgrade: 35,
             rare_upgrade: 50,
             arsenal: 60,
@@ -123,12 +125,15 @@ impl CardPrices {
             CardId::CastleRepair => self.castle_repair,
             CardId::GoldChest => self.gold_chest,
             CardId::RoyalCopy => self.royal_copy,
+            CardId::Pyre => self.pyre,
             CardId::Graveyard | CardId::Treasury => self.rare_upgrade,
             CardId::Arsenal => self.arsenal,
             CardId::Mirror => self.mirror,
             CardId::GreatWork => self.great_work,
             CardId::LivingWall | CardId::EagleEye => self.rare_house_card,
-            CardId::Arena | CardId::WarChronicle | CardId::RoyalBank => self.growing,
+            CardId::Arena | CardId::WarChronicle | CardId::RoyalBank | CardId::RuinSpoils => {
+                self.growing
+            }
             CardId::Forge
             | CardId::Banner
             | CardId::Altar
@@ -152,6 +157,7 @@ impl CardPrices {
             | CardId::MercyBlow
             | CardId::Mercenaries
             | CardId::Pay
+            | CardId::Foundations
             | CardId::Pension
             | CardId::Allowance
             | CardId::Procession => self.decree,
