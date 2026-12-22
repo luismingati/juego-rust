@@ -627,6 +627,32 @@ mod tests {
     }
 
     #[test]
+    fn war_adds_a_trait_from_the_next_spoils_on_and_leaves_today_alone() {
+        use crate::rounds::enemy_choice::{EnemyChoice, War};
+        use crate::units::Faction;
+        let mut sim = run_on(DAY);
+        let plan = wave_points(&sim);
+        let target = Target::Faction(Faction::Yellow);
+        strike_deal(&mut sim, Pact::War, vec![target]);
+        assert_eq!(wave_points(&sim), plan);
+        assert!(wave_traits(&sim).is_empty());
+        assert!(
+            sim.resource::<EnemyChoice>()
+                .chosen
+                .is_some_and(|today| today.war.is_none())
+        );
+        for round in [6, 7, 8] {
+            sim.world_mut().resource_mut::<RoundState>().round = round;
+            spoils_interest(&mut sim);
+            for option in sim.resource::<EnemyChoice>().options {
+                let enemy = option.faction == Faction::Yellow;
+                assert_eq!(option.war, enemy.then_some(War { extra_traits: 1 }));
+                assert!(!enemy || !option.traits.is_empty());
+            }
+        }
+    }
+
+    #[test]
     fn the_sworn_troops_survive_a_level_and_the_legendary_change() {
         use crate::board::raising::raise_on_board;
         use crate::cards::fusions::Fusion;

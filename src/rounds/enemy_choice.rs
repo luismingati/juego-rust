@@ -313,10 +313,10 @@ pub fn with_rares(
     for _ in 0..missing.min(rares.len()) {
         let rare = rares.remove(rng.below(rares.len()));
         let rare = seal(rare, rng);
-        match dealt
-            .iter_mut()
-            .rfind(|card| Fusion::of_card(card.id).is_none() && !is_rare(card.id))
-        {
+        match dealt.iter_mut().rfind(|card| {
+            let def = card.id.def();
+            Fusion::of_card(card.id).is_none() && def.faction.is_none() && !is_rare(card.id)
+        }) {
             Some(last) => *last = rare,
             None => dealt.insert(0, rare),
         }

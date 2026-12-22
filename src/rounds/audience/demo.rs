@@ -4,10 +4,11 @@ use crate::board::{Board, Construction, ConstructionKind, Lot, lot_center};
 use crate::cards::CardId;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
-use crate::rounds::audience::offers::{Drawn, PactOffer};
+use crate::core::rng::GameRng;
+use crate::rounds::audience::offers::{Drawn, PactOffer, Realms, draw_offer};
 use crate::rounds::audience::scene::AudienceTable;
 use crate::rounds::audience::seer::{Promise, SeerMarks};
-use crate::rounds::audience::visitors::Pact;
+use crate::rounds::audience::visitors::{Pact, pact_terms};
 use crate::rounds::audience::{Audience, Visit};
 use crate::rounds::run_effects::{RunEffect, RunEffects, Term};
 use crate::rounds::traits::{PermanentTraits, WaveTrait};
@@ -23,7 +24,10 @@ impl Plugin for AudienceDemoPlugin {
         }
         let demo = std::env::var("JUEGO_DEMO").unwrap_or_default();
         match demo.as_str() {
-            "audience" => app.add_systems(Update, receive_a_visitor.run_if(on_frame(DEMO_FRAME))),
+            "audience" => app.add_systems(
+                Update,
+                receive_the_longest_pacts.run_if(on_frame(DEMO_FRAME)),
+            ),
             "audience-target" => app.add_systems(
                 Update,
                 (
@@ -61,8 +65,22 @@ fn visit(offers: Vec<PactOffer>) -> Audience {
     }
 }
 
-fn receive_a_visitor(mut audience: ResMut<Audience>) {
-    *audience = visit(vec![plain(Pact::RareShipment), plain(Pact::QuickSale)]);
+fn receive_the_longest_pacts(
+    realms: Realms,
+    mut audience: ResMut<Audience>,
+    mut rng: ResMut<GameRng>,
+) {
+    let realm = realms.realm();
+    let mut offers: Vec<PactOffer> = Pact::ALL
+        .into_iter()
+        .filter_map(|pact| draw_offer(pact, &realm, &mut rng))
+        .collect();
+    offers.sort_by_key(|offer| {
+        let terms = pact_terms(offer, realm.seer_day, realm.balance);
+        std::cmp::Reverse(terms.gain.chars().count() + terms.cost.chars().count())
+    });
+    offers.truncate(2);
+    *audience = visit(offers);
 }
 
 fn build_an_army(mut board: ResMut<Board>) {
