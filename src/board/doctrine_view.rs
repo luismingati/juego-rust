@@ -84,6 +84,7 @@ pub fn doctrine_offer(phase: RunPhase, board: &Board) -> Option<ChoiceOffer> {
         options: options
             .iter()
             .map(|doctrine| ChoiceOption {
+                closed: None,
                 hint: None,
                 name: doctrine.name().into(),
                 text: doctrine.text().into(),

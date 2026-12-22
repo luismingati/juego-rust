@@ -47,6 +47,7 @@ pub struct ChoiceOption {
     pub art: CardArt,
     pub notes: Vec<ChoiceNote>,
     pub hint: Option<FusionHint>,
+    pub closed: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -176,6 +177,8 @@ struct ChoiceBack(usize);
 const RIBBON_SIZE: Vec2 = Vec2::new(420.0, 72.0);
 const CHOICE_SIZE: Vec2 = Vec2::new(230.0, 250.0);
 const ART_HEIGHT: f32 = 80.0;
+const CLOSED_TINT: Color = Color::srgb(0.42, 0.4, 0.4);
+const CLOSED_INK: Color = Color::srgb(1.0, 0.62, 0.5);
 const NOTE_COLOR: Color = Color::srgb(1.0, 0.82, 0.35);
 const BADGE_RISE: f32 = 14.0;
 const BACK_CREST_SIZE: f32 = 64.0;
@@ -299,6 +302,10 @@ fn spawn_choice(
     pose: CardPose,
     now: f32,
 ) {
+    let mut paper = skin_image(asset_server, Skin::SpecialPaper);
+    if option.closed.is_some() {
+        paper.color = CLOSED_TINT;
+    }
     parent
         .spawn((
             Button,
@@ -314,7 +321,7 @@ fn spawn_choice(
                 ..default()
             },
             pose_transform(pose, now),
-            skin_image(asset_server, Skin::SpecialPaper),
+            paper,
             glows_shadow(card_glows(None, option.hint == Some(FusionHint::Glow), 1.0)),
         ))
         .with_children(|body| {
@@ -347,6 +354,9 @@ fn spawn_choice(
             ));
             body.spawn(centered_text(option.name.clone(), 20.0, CREAM));
             body.spawn(centered_text(option.text.clone(), 14.0, CREAM));
+            if let Some(reason) = option.closed {
+                body.spawn(centered_text(reason, 14.0, CLOSED_INK));
+            }
             for note in &option.notes {
                 spawn_note(body, note);
             }
@@ -433,9 +443,16 @@ fn press_choice(
     let Ok(&ChoiceButton(option)) = buttons.get(activate.event().entity) else {
         return;
     };
-    let Some((origin, _)) = pending.shown() else {
+    let Some((origin, offer)) = pending.shown() else {
         return;
     };
+    if offer
+        .options
+        .get(option)
+        .is_some_and(|o| o.closed.is_some())
+    {
+        return;
+    }
     if reveal.pose(option, time.elapsed_secs()).face_up() {
         choices.write(ChoiceMade { origin, option });
     }
@@ -455,6 +472,7 @@ mod tests {
             options: names
                 .iter()
                 .map(|name| ChoiceOption {
+                    closed: None,
                     hint: None,
                     name: (*name).into(),
                     text: format!("{name} faz algo"),

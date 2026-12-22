@@ -82,6 +82,14 @@ impl HouseRule {
         self.is(Lineage::Coin, RuleVariant::Alternative)
     }
 
+    pub fn bounty_multiplier(self, balance: &LineageBalance) -> u32 {
+        if self.is(Lineage::Coin, RuleVariant::Alternative) {
+            balance.coin_bounty_multiplier
+        } else {
+            1
+        }
+    }
+
     pub fn starting_construction(self) -> ConstructionKind {
         match (self.lineage, self.variant) {
             (Lineage::Iron | Lineage::Coin, _) => ConstructionKind::Barracks,
@@ -241,15 +249,22 @@ fn choose_rule_variant(
 mod tests {
     use super::*;
     use crate::board::influence::{UpgradeKind, boosted_tower};
-    use crate::board::refinements::RefinementSlot;
+    use crate::board::refinements::{
+        ChooseRefinement, Refinement, RefinementSlot, pending_refinement,
+    };
     use crate::board::sheet::building_sheet;
     use crate::board::squads::SquadMember;
     use crate::board::{Board, Construction, Lot};
     use crate::buildings::tower::TowerGun;
     use crate::buildings::{Building, BuildingKind};
+    use crate::cards::CardId;
     use crate::cards::decrees::{Decree, Decrees};
+    use crate::cards::hand::Hand;
+    use crate::cards::reserve::{PlayReserved, Reserve};
     use crate::core::balance::Balance;
     use crate::core::sim::Sim;
+    use crate::economy::Treasury;
+    use crate::economy::bounty::RoundGold;
     use crate::meta::lineage::ChooseLineage;
     use crate::meta::relics::RelicId;
     use crate::rounds::StartBattle;
@@ -539,5 +554,94 @@ mod tests {
                 "Escudo da cura que sobra até 50% da vida Casa da Fé"
             ]
         );
+    }
+
+    fn run_under(rule: HouseRule) -> Sim {
+        let mut sim = council_with(Profile::default());
+        let mut loadout = sim.world_mut().resource_mut::<RunLoadout>();
+        loadout.lineage = rule.lineage;
+        loadout.variant = rule.variant;
+        sim.begin_run();
+        sim
+    }
+
+    #[test]
+    fn the_alternative_of_the_iron_trades_health_for_the_price_of_the_cards() {
+        let paid = |rule, card: CardId| {
+            let mut sim = run_under(rule);
+            sim.world_mut().resource_mut::<Treasury>().gold = 500;
+            sim.world_mut()
+                .insert_resource(Reserve::holding(&[Some(card)]));
+            sim.world_mut().write_message(PlayReserved {
+                space: 0,
+                lot: Some(Lot::new(0, 0)),
+            });
+            sim.step();
+            sim.step();
+            500 - sim.resource::<Treasury>().gold
+        };
+        let (original, alternative) = (
+            HouseRule::original(Lineage::Iron),
+            HouseRule::alternative(Lineage::Iron),
+        );
+        for card in [CardId::Barracks, CardId::Lancery] {
+            let full = paid(original, card);
+            assert!(full > 0);
+            assert_eq!(paid(alternative, card), full.div_ceil(2));
+        }
+        for card in [CardId::Archery, CardId::Monastery] {
+            assert_eq!(paid(alternative, card), paid(original, card) * 2);
+        }
+        assert_eq!(
+            paid(alternative, CardId::Tower),
+            paid(original, CardId::Tower)
+        );
+    }
+
+    #[test]
+    fn the_alternative_of_the_coin_earns_no_interest_and_closes_what_lives_of_it() {
+        let interest = |rule| {
+            let mut sim = run_under(rule);
+            sim.world_mut().resource_mut::<Treasury>().gold = 200;
+            sim.world_mut()
+                .resource_mut::<NextState<RunPhase>>()
+                .set(RunPhase::Spoils);
+            sim.step();
+            sim.resource::<RoundGold>().interest
+        };
+        assert!(interest(HouseRule::original(Lineage::Coin)) > 0);
+        assert_eq!(interest(HouseRule::alternative(Lineage::Coin)), 0);
+        let mut sim = run_under(HouseRule::alternative(Lineage::Coin));
+        for _ in 0..100 {
+            sim.world_mut()
+                .run_system_cached(crate::cards::hand::deal_new_hand)
+                .unwrap();
+            let hand = sim.resource::<Hand>();
+            let closed = [CardId::Usury, CardId::RoyalBank];
+            assert!(hand.cards().all(|card| !closed.contains(&card.id)));
+        }
+    }
+
+    #[test]
+    fn the_real_vault_cannot_be_chosen_without_interest() {
+        let mut sim = run_under(HouseRule::alternative(Lineage::Coin));
+        let lot = Lot::new(0, 0);
+        let offered = [Refinement::InterestCap, Refinement::Income];
+        sim.world_mut().resource_mut::<Board>().place(
+            lot,
+            Construction {
+                refinement: RefinementSlot::Offered(offered),
+                ..Construction::at_level(ConstructionKind::Market, 2)
+            },
+        );
+        sim.step();
+        for (refinement, refused) in offered.into_iter().zip([true, false]) {
+            sim.world_mut()
+                .write_message(ChooseRefinement { lot, refinement });
+            sim.step();
+            sim.step();
+            let pending = pending_refinement(&sim.resource::<Board>()).is_some();
+            assert_eq!(pending, refused, "{refinement:?}");
+        }
     }
 }

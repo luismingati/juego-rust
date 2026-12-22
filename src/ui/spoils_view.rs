@@ -72,14 +72,16 @@ const CARD_SIZE: Vec2 = Vec2::new(250.0, 200.0);
 const ENEMY_ICON: f32 = 34.0;
 const HOVER_GLOW: Color = Color::srgb(1.0, 0.86, 0.35);
 
-pub fn spoils_lines(gold: &RoundGold) -> Vec<(&'static str, String)> {
+pub fn spoils_lines(gold: &RoundGold, pays_interest: bool) -> Vec<(&'static str, String)> {
     let gain = |amount: u32| format!("+{amount}");
     let mut lines = vec![("Renda", gain(gold.income))];
     if gold.market > 0 {
         lines.push(("Mercado", gain(gold.market)));
     }
     lines.push(("Abates", gain(gold.from_kills)));
-    lines.push(("Juros", gain(gold.interest)));
+    if pays_interest {
+        lines.push(("Juros", gain(gold.interest)));
+    }
     if gold.reward > 0 {
         lines.push(("Prêmio", gain(gold.reward)));
     }
@@ -207,7 +209,7 @@ fn show_spoils(
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     data: SpoilsData,
 ) {
-    let lines = spoils_lines(&data.gold);
+    let lines = spoils_lines(&data.gold, !data.loadout.rule().without_interest());
     let leak = leak_line(data.round.last_leak);
     let rows: Vec<[String; 3]> =
         report_lines(&data.board, &data.report, data.works.has(Work::Keep))
@@ -626,7 +628,7 @@ mod tests {
             ..default()
         };
         assert_eq!(
-            spoils_lines(&gold),
+            spoils_lines(&gold, true),
             vec![
                 ("Renda", "+40".to_string()),
                 ("Abates", "+12".to_string()),
@@ -646,12 +648,14 @@ mod tests {
             reward: 24,
             ..default()
         };
-        let labels: Vec<&str> = spoils_lines(&gold).iter().map(|(l, _)| *l).collect();
+        let labels: Vec<&str> = spoils_lines(&gold, true).iter().map(|(l, _)| *l).collect();
         assert_eq!(
             labels,
             vec!["Renda", "Mercado", "Abates", "Juros", "Prêmio", "Total"]
         );
-        assert_eq!(spoils_lines(&gold)[5].1, "+111 ouro");
+        assert_eq!(spoils_lines(&gold, true)[5].1, "+111 ouro");
+        let without: Vec<&str> = spoils_lines(&gold, false).iter().map(|(l, _)| *l).collect();
+        assert!(!without.contains(&"Juros"));
     }
 
     #[test]

@@ -7,7 +7,7 @@ use crate::board::Board;
 use crate::board::doctrines::{ChooseDoctrine, pending_doctrine};
 use crate::board::levels::{ChooseSpecialization, pending_specialization, specialization_options};
 use crate::board::raising::RaiseConstruction;
-use crate::board::refinements::{ChooseRefinement, pending_refinement};
+use crate::board::refinements::{ChooseRefinement, closed_refinement, pending_refinement};
 use crate::bot::forced::Forced;
 use crate::bot::policy::{Move, Policy, choose_doctrine, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
@@ -415,7 +415,12 @@ impl BotRun {
             PendingDecision::Refinement => {
                 let pending = pending_refinement(self.sim.world().resource::<Board>());
                 if let Some((lot, _, offered)) = pending {
-                    let refinement = offered[self.rng.below(offered.len())];
+                    let rule = self.sim.world().resource::<RunLoadout>().rule();
+                    let open: Vec<_> = offered
+                        .into_iter()
+                        .filter(|refinement| closed_refinement(*refinement, rule).is_none())
+                        .collect();
+                    let refinement = open[self.rng.below(open.len())];
                     self.send(ChooseRefinement { lot, refinement });
                 }
             }

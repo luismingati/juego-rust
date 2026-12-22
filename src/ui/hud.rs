@@ -110,6 +110,7 @@ pub fn gold_label(gold: u32, forecast: InterestForecast) -> String {
     match forecast.ceiling {
         InterestCap::Limit(limit) => format!("{gold} (+{interest}/{limit})"),
         InterestCap::NoLimit => format!("{gold} (+{interest}, sem teto)"),
+        InterestCap::NoInterest => gold.to_string(),
     }
 }
 
@@ -178,5 +179,14 @@ mod tests {
             ceiling: InterestCap::NoLimit,
         };
         assert_eq!(gold_label(620, forecast), "620 (+62, sem teto)");
+    }
+
+    #[test]
+    fn a_house_without_interest_shows_only_the_gold() {
+        let forecast = InterestForecast {
+            amount: 0,
+            ceiling: InterestCap::NoInterest,
+        };
+        assert_eq!(gold_label(620, forecast), "620");
     }
 }

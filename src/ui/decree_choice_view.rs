@@ -41,6 +41,7 @@ pub fn decree_offer(phase: RunPhase, choice: &DecreeChoice) -> Option<ChoiceOffe
             .options
             .iter()
             .map(|decree| ChoiceOption {
+                closed: None,
                 hint: None,
                 name: decree.name().into(),
                 text: decree.card().def().text.into(),

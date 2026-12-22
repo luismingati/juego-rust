@@ -6,6 +6,8 @@ use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot, rai
 use crate::core::rng::GameRng;
 use crate::core::text::percent;
 use crate::game::GameSet;
+use crate::meta::house_rules::HouseRule;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::decisions::{PendingDecision, its_turn};
 
 pub struct RefinementsPlugin;
@@ -340,6 +342,11 @@ pub fn amplified_construction_boost(
     })
 }
 
+pub fn closed_refinement(refinement: Refinement, rule: HouseRule) -> Option<&'static str> {
+    (refinement == Refinement::InterestCap && rule.without_interest())
+        .then_some("Fechado: esta regra da Casa não tem Juros")
+}
+
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChooseRefinement {
     pub lot: Lot,
@@ -349,9 +356,13 @@ pub struct ChooseRefinement {
 fn choose_refinements(
     In(its_turn): In<bool>,
     mut requests: MessageReader<ChooseRefinement>,
+    loadout: Res<RunLoadout>,
     mut board: ResMut<Board>,
 ) {
     for &ChooseRefinement { lot, refinement } in requests.read().filter(|_| its_turn) {
+        if closed_refinement(refinement, loadout.rule()).is_some() {
+            continue;
+        }
         let chosen = board
             .construction(lot)
             .and_then(|current| refine(current, refinement));
