@@ -90,7 +90,13 @@ fn draw_omens(
             .entity(list)
             .despawn_related::<Children>()
             .with_children(|list| {
-                list.spawn(centered_text(omen_count_label(&lines), 15.0, MUTED_INK));
+                list.spawn((
+                    centered_text(omen_count_label(&lines), 15.0, MUTED_INK),
+                    Node {
+                        width: Val::Percent(100.0),
+                        ..default()
+                    },
+                ));
                 for line in lines {
                     spawn_omen_plate(list, line);
                 }
