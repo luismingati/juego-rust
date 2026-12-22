@@ -11,7 +11,7 @@ use crate::board::plans::{PlanBalance, PlanKind, plans_of};
 use crate::board::refinements::{Refinement, RefinementBalance, house_area, houses_affecting};
 use crate::board::ruins::foundation_note;
 use crate::board::squads::{FieldedSquad, fielded_squads};
-use crate::board::terrain::{Terrain, TerrainBalance, served_by, terrain_text};
+use crate::board::terrain::{Terrain, TerrainBalance, seen_terrain, served_by, terrain_text};
 use crate::board::{
     Board, BoardBalance, Construction, ConstructionKind, Lot, PlacedUpgrade, market_lot_income,
 };
@@ -47,7 +47,10 @@ impl LotSheet {
                 .chain(sheet.notes.iter().cloned())
                 .chain(std::iter::once(sheet.reach()))
                 .collect(),
-            Self::Terrain(sheet) => vec![sheet.terrain.name().to_string(), sheet.effect.clone()],
+            Self::Terrain(sheet) => [sheet.terrain.name().to_string(), sheet.effect.clone()]
+                .into_iter()
+                .chain(sheet.arriving.then(|| ARRIVING_TERRAIN.to_string()))
+                .collect(),
             Self::Ruin(rule, ground) => std::iter::once(Decree::Foundations.name().to_string())
                 .chain(ground.as_ref().map(TerrainSheet::line))
                 .chain(std::iter::once(rule.clone()))
@@ -70,7 +73,8 @@ impl LotSheet {
     pub fn layers(&self) -> Vec<SheetLayer> {
         let effects = match self {
             Self::Upgrade(sheet) => vec![SheetLayer::Sum; 1 + sheet.notes.len()],
-            Self::Terrain(_) | Self::Ruin(..) => vec![SheetLayer::Sum],
+            Self::Terrain(sheet) => vec![SheetLayer::Sum; 1 + usize::from(sheet.arriving)],
+            Self::Ruin(..) => vec![SheetLayer::Sum],
             Self::Building(sheet) if sheet.effects.is_empty() => {
                 vec![SheetLayer::Sum; 1 + sheet.notes.len()]
             }
@@ -169,7 +173,10 @@ pub fn battle_lot_sheet<'a>(
 pub struct TerrainSheet {
     pub terrain: Terrain,
     pub effect: String,
+    pub arriving: bool,
 }
+
+const ARRIVING_TERRAIN: &str = "Chega com a próxima expansão";
 
 impl TerrainSheet {
     fn line(&self) -> String {
@@ -178,10 +185,11 @@ impl TerrainSheet {
 }
 
 pub fn terrain_sheet(board: &Board, lot: Lot, balance: &TerrainBalance) -> Option<TerrainSheet> {
-    let terrain = board.terrain(lot)?;
+    let terrain = seen_terrain(board, lot)?;
     Some(TerrainSheet {
         terrain,
         effect: terrain_text(terrain, balance),
+        arriving: !board.contains(lot),
     })
 }
 
