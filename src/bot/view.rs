@@ -22,6 +22,7 @@ pub struct PlanningView {
     pub interest_goal: u32,
     pub works: Works,
     pub rules: RunRules,
+    pub reigning: bool,
 }
 
 impl PlanningView {

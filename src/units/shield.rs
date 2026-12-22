@@ -340,6 +340,24 @@ mod tests {
     }
 
     #[test]
+    fn silenced_monks_heal_nobody_until_the_effect_ends() {
+        use crate::rounds::run_effects::{RunEffect, RunEffects, Term};
+        let mut sim = Sim::new();
+        sim.world_mut()
+            .resource_mut::<RunEffects>()
+            .grant(RunEffect::SilentMonks, Term::NextUse);
+        sim.spawn_player(UnitKind::Monk, IVec2::new(6, 10));
+        let troop = sim.spawn_player(UnitKind::Warrior, IVec2::new(7, 10));
+        sim.edit::<Health>(troop, |health| health.current = 1.0);
+        sim.run_secs(5.0);
+        assert_eq!(sim.get::<Health>(troop).current, 1.0);
+        sim.world_mut()
+            .resource_mut::<RunEffects>()
+            .use_up(RunEffect::SilentMonks);
+        assert!(sim.run_until(5.0, |sim| sim.get::<Health>(troop).current > 1.0));
+    }
+
+    #[test]
     fn without_the_aegis_a_monk_ignores_full_troops() {
         let mut sim = Sim::new();
         let monk = sim.spawn_player(UnitKind::Monk, IVec2::new(6, 10));

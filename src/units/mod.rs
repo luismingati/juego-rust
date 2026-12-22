@@ -117,6 +117,16 @@ impl Faction {
         Self::Black,
     ];
 
+    pub fn name(self) -> &'static str {
+        match self {
+            Faction::Blue => "Azul",
+            Faction::Red => "Vermelha",
+            Faction::Yellow => "Amarela",
+            Faction::Purple => "Roxa",
+            Faction::Black => "Preta",
+        }
+    }
+
     pub fn folder(self) -> &'static str {
         match self {
             Faction::Blue => "Blue",

@@ -1,0 +1,1 @@
+`row-hint` mostra uma Lançaria prestes a ser jogada no Lote que completa a Fileira, com a Vanguarda ativa: o contorno da prévia fica roxo e o texto diz "Combina com Irmandade de armas", já descoberta no Perfil em memória;

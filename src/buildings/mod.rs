@@ -224,7 +224,7 @@ fn attach_building_sprites(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::buildings::works::{BuyWork, Work, work_gain};
+    use crate::buildings::works::{BuyWork, Work, Works, work_gain};
     use crate::cards::CardId;
     use crate::cards::decrees::{Decree, Decrees};
     use crate::cards::hand::{Hand, deal_new_hand};
@@ -367,7 +367,7 @@ mod tests {
             ..RunLoadout::default()
         };
         assert_eq!(
-            work_gain(Work::Walls, 0, &balance, &glass),
+            work_gain(Work::Walls, &Works::default(), &balance, &glass),
             "+250 de vida máxima, sem curar: no Reino de vidro, nada cura o castelo"
         );
     }

@@ -14,10 +14,12 @@ use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 use crate::core::grid::Grid;
 use crate::core::rng::GameRng;
+use crate::meta::codex_view::TappedPage;
 use crate::meta::council::{ChooseCouncilTab, CouncilTab, SkipCouncilAtStart};
 use crate::meta::feats::{Feats, RunFeats};
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{Omen, OmenStart};
 use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
 use crate::rounds::bosses::Boss;
@@ -49,6 +51,7 @@ impl Plugin for DebugPlugin {
         let Ok(path) = std::env::var("JUEGO_SCREENSHOT") else {
             return;
         };
+        let demo_name = std::env::var("JUEGO_DEMO").ok();
         let demo = match std::env::var("JUEGO_DEMO").as_deref() {
             Ok("combat") => Some(Demo::Combat),
             Ok("units") => Some(Demo::Units),
@@ -73,6 +76,7 @@ impl Plugin for DebugPlugin {
                 Some(Demo::Council)
             }
             Ok("chronicles") => Some(Demo::Chronicles),
+            Ok("codex") => Some(Demo::Codex),
             Ok("tribute") => Some(Demo::End(DEFEAT_DEMO)),
             Ok("reign-end" | "feats") => Some(Demo::End(REIGN_END_DEMO)),
             Ok("rematch") => Some(Demo::Rematch),
@@ -93,8 +97,11 @@ impl Plugin for DebugPlugin {
             app.insert_resource(council_demo_profile());
         } else if demo == Some(Demo::Chronicles) {
             app.insert_resource(chronicles_demo_profile());
+        } else if demo == Some(Demo::Codex) {
+            app.insert_resource(codex_demo_profile());
         } else {
             app.insert_resource(SkipCouncilAtStart);
+            app.insert_resource(omen_start_of(demo_name.as_deref()));
         }
         trials::prepare_trial_demo(app);
         let capture_frame = std::env::var("JUEGO_CAPTURE_FRAME")
@@ -146,7 +153,7 @@ impl Plugin for DebugPlugin {
                     time_battle_capture,
                     exhaustion::run_exhaustion_demo,
                     run_chain_demo,
-                    run_chronicles_demo,
+                    (run_chronicles_demo, run_codex_demo),
                 ),
             )
                 .chain(),
@@ -172,6 +179,7 @@ enum Demo {
     Chain,
     Council,
     Chronicles,
+    Codex,
     Charge,
     Shield,
     Exhaustion,
@@ -202,6 +210,15 @@ const REIGN_END_DEMO: EndDemo = EndDemo {
     boss_fall: Some(15),
 };
 
+const OMEN_DEMO: [Omen; 3] = [Omen::GoldRush, Omen::Storm, Omen::Tide];
+
+fn omen_start_of(demo: Option<&str>) -> OmenStart {
+    match demo {
+        Some("omen") => OmenStart::Offered(OMEN_DEMO.to_vec()),
+        _ => OmenStart::Declined,
+    }
+}
+
 fn council_demo_profile() -> Profile {
     Profile {
         runs_played: 12,
@@ -231,8 +248,25 @@ fn chronicles_demo_profile() -> Profile {
     }
 }
 
+fn codex_demo_profile() -> Profile {
+    Profile {
+        discovered_fusions: Fusion::ALL
+            .into_iter()
+            .filter(|fusion| !CODEX_DEMO_HIDDEN.contains(fusion))
+            .collect(),
+        ..chronicles_demo_profile()
+    }
+}
+
+fn run_codex_demo(plan: Res<ScreenshotPlan>, mut tapped: ResMut<TappedPage>) {
+    if plan.demo == Some(Demo::Codex) && plan.frame == COMBAT_DEMO_FRAME {
+        tapped.0 = Some(Fusion::Inferno);
+    }
+}
+
 fn run_chronicles_demo(plan: Res<ScreenshotPlan>, mut choose: MessageWriter<ChooseCouncilTab>) {
-    if plan.demo == Some(Demo::Chronicles) && plan.frame == COMBAT_DEMO_FRAME {
+    let shown = matches!(plan.demo, Some(Demo::Chronicles | Demo::Codex));
+    if shown && plan.frame == COMBAT_DEMO_FRAME {
         choose.write(ChooseCouncilTab(CouncilTab::Chronicles));
     }
 }
@@ -246,6 +280,12 @@ fn tribute_demo_profile() -> Profile {
     }
 }
 
+const CODEX_DEMO_HIDDEN: [Fusion; 4] = [
+    Fusion::IronFortress,
+    Fusion::Bastille,
+    Fusion::Citadel,
+    Fusion::StormEye,
+];
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
     (KeyCode::F1, UnitKind::Warrior),
     (KeyCode::F2, UnitKind::Lancer),

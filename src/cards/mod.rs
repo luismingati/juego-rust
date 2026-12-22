@@ -2,6 +2,7 @@ use bevy::prelude::{App, Plugin};
 
 use crate::board::influence::UpgradeKind;
 use crate::board::levels::{can_level_up, has_upgradable};
+use crate::board::plans::plans_of;
 use crate::board::{Board, Construction, ConstructionKind, Lot, LotContent, MAX_CARD_LEVEL};
 use crate::cards::archetypes::{Archetype, Archetypes, archetype_weight, owned_archetypes};
 use crate::cards::catalog::CATALOG;
@@ -119,10 +120,11 @@ pub enum CardId {
     WarDrums,
     Inferno,
     StormEye,
+    BrothersInArms,
 }
 
 impl CardId {
-    pub const COUNT: usize = 64;
+    pub const COUNT: usize = Self::BrothersInArms as usize + 1;
 
     pub fn def(self) -> &'static CardDef {
         card_def(self)
@@ -197,7 +199,9 @@ impl CardKind {
             Self::Power => CardType::Power,
             Self::Boon => CardType::Boon,
             Self::Legendary(fusion) => match fusion.recipe().transformed {
-                Ingredient::Construction(_) | Ingredient::Doctrine(_) => CardType::Construction,
+                Ingredient::Construction(_) | Ingredient::Doctrine(_) | Ingredient::Plan(_) => {
+                    CardType::Construction
+                }
                 Ingredient::Upgrade(_) => CardType::Upgrade,
                 Ingredient::Decree(_) => CardType::Decree,
                 Ingredient::Power(_) => CardType::Power,
@@ -458,6 +462,8 @@ pub enum Refusal {
     NothingToUpgrade,
     NothingToMirror,
     NeedsIngredient,
+    NeedsRow,
+    RowTransformed,
     NoActiveDecree,
     NeedsDecree,
     DayIsFull,
@@ -479,6 +485,8 @@ impl Refusal {
             Self::NothingToUpgrade => "Nenhuma tropa para melhorar",
             Self::NothingToMirror => "Nenhuma Melhoria para copiar",
             Self::NeedsIngredient => "Jogue sobre o Ingrediente",
+            Self::NeedsRow => "Falta a Fileira",
+            Self::RowTransformed => "A Fileira já tem Lendária",
             Self::NoActiveDecree => "Nenhum Decreto ativo",
             Self::NeedsDecree => "Escolha um Decreto",
             Self::DayIsFull => "Limite de cartas do dia",
@@ -540,7 +548,7 @@ pub fn playable_somewhere(card: CardId, kingdom: &Kingdom) -> Result<(), Refusal
         CardKind::Decree if decrees::decree_dealable(card) => Ok(()),
         CardKind::Decree => Err(Refusal::NotYetPlayable),
         CardKind::Legendary(fusion) => match transformable_lots(fusion, kingdom.board).is_empty() {
-            true => Err(Refusal::NeedsIngredient),
+            true => Err(closed_fusion(fusion, kingdom.board)),
             false => Ok(()),
         },
     }
@@ -596,8 +604,23 @@ pub fn lay_card(board: &mut Board, card: CardId, lot: Lot) {
     }
 }
 
+fn closed_fusion(fusion: Fusion, board: &Board) -> Refusal {
+    match fusion.recipe().transformed {
+        Ingredient::Plan(plan) if plans_of(board, plan).next().is_none() => Refusal::NeedsRow,
+        Ingredient::Plan(_) => Refusal::RowTransformed,
+        _ => Refusal::NeedsIngredient,
+    }
+}
+
 fn legendary_refusal(fusion: Fusion, lot: Lot, board: &Board) -> Option<Refusal> {
-    (!transformable_lots(fusion, board).contains(&lot)).then_some(Refusal::NeedsIngredient)
+    let open = transformable_lots(fusion, board);
+    if open.contains(&lot) {
+        return None;
+    }
+    Some(match open.is_empty() {
+        true => closed_fusion(fusion, board),
+        false => Refusal::NeedsIngredient,
+    })
 }
 
 fn occupied_refusal(card: CardId, content: Option<LotContent>) -> Option<Refusal> {
@@ -737,6 +760,26 @@ pub fn deal_hand(
     hand.into_iter().map(Card::from).collect()
 }
 
+pub fn power_pool(kingdom: &Kingdom, balance: &CardBalance) -> Vec<CardId> {
+    catalog()
+        .iter()
+        .filter(|def| def.card_type() == CardType::Power)
+        .map(|def| def.id)
+        .filter(|card| {
+            kingdom
+                .collection
+                .can_take_power(*card, balance.max_power_slots)
+        })
+        .collect()
+}
+
+pub fn draw_power(kingdom: &Kingdom, balance: &CardBalance, rng: &mut GameRng) -> Option<CardId> {
+    let owned = kingdom.archetypes();
+    let rarity = roll_rarity(rarity_weights(balance, 0.0), rng);
+    let weigh = |card| card_weight(card, kingdom.board, owned, balance);
+    pick_card(&power_pool(kingdom, balance), &[], rarity, weigh, rng)
+}
+
 fn pick_card(
     pool: &[CardId],
     hand: &[CardId],
@@ -871,16 +914,18 @@ mod tests {
 
     #[test]
     fn catalog_has_the_constructions_powers_boons_and_decrees() {
+        let common = |d: &&CardDef| d.faction.is_none() && d.rarity != Rarity::Legendary;
         let count = |t| {
             catalog()
                 .iter()
-                .filter(|d| d.faction.is_none() && d.house.is_none() && d.card_type() == t)
+                .filter(common)
+                .filter(|d| d.house.is_none() && d.card_type() == t)
                 .count()
         };
-        assert_eq!(count(CardType::Construction), 17);
+        assert_eq!(count(CardType::Construction), 8);
         assert_eq!(count(CardType::Power), 5);
         assert_eq!(count(CardType::Boon), 3);
-        assert_eq!(count(CardType::Upgrade), 17);
+        assert_eq!(count(CardType::Upgrade), 14);
         assert_eq!(count(CardType::Decree), 17);
         let legendaries = catalog()
             .iter()

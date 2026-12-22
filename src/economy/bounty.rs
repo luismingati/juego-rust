@@ -10,6 +10,7 @@ use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::reinforcements::Reinforcement;
+use crate::rounds::run_effects::RunEffects;
 use crate::rounds::traits::{WaveTrait, WaveTraits, has_trait};
 use crate::rounds::waves::{WaveBalance, enemy_points, gold_for_kill};
 use crate::rounds::{Empowered, PlanningStarted, WaveEnemy, empowerment_of};
@@ -96,10 +97,11 @@ pub struct KillGold<'w, 's> {
     treasury: ResMut<'w, Treasury>,
     round_gold: ResMut<'w, RoundGold>,
     earned: MessageWriter<'w, KillGoldEarned>,
+    effects: Res<'w, RunEffects>,
+    balance: Res<'w, Balance>,
     reinforcements: Query<'w, 's, (), With<Reinforcement>>,
     loadout: Res<'w, RunLoadout>,
     board: Res<'w, Board>,
-    balance: Res<'w, Balance>,
     dust: ResMut<'w, VeinDust>,
 }
 
@@ -117,6 +119,7 @@ impl KillGold<'_, '_> {
             .bounty_multiplier(&self.balance.lineages);
         let per_kill = per_kill.saturating_mul(house);
         let amount = kill_payout(per_kill, kill.count.saturating_mul(kill.prize), traits);
+        let amount = amount.saturating_mul(self.effects.kill_gold_factor(&self.balance.effects));
         if amount == 0 || self.reinforcements.contains(kill.enemy) {
             return;
         }
@@ -215,6 +218,22 @@ mod tests {
             sim.resource::<RoundGold>().from_kills,
             warrior_gold + lancer_gold
         );
+    }
+
+    #[test]
+    fn a_richer_wave_pays_three_times_and_the_total_counts_it() {
+        use crate::rounds::run_effects::{RunEffect, Term};
+        let mut sim = Sim::new();
+        sim.world_mut()
+            .resource_mut::<RunEffects>()
+            .grant(RunEffect::RicherWave, Term::Forever);
+        let waves = sim.resource::<Balance>().waves;
+        let warrior = spawn_enemy(&mut sim, EnemySpec::regular(UnitKind::Warrior));
+        let before = gold(&sim);
+        kill(&mut sim, warrior);
+        let paid = 3 * gold_for_kill(waves.warrior.points, &waves);
+        assert_eq!(gold(&sim), before + paid);
+        assert_eq!(sim.resource::<RoundGold>().from_kills, paid);
     }
 
     #[test]

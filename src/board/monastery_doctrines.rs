@@ -294,6 +294,7 @@ fn shine_relics(
     mut troops: Query<(&Team, &Transform, &mut Health, &mut Shield), With<Unit>>,
 ) {
     let dt = time.delta_secs();
+    let healing = healing.from_monks();
     for (entity, at, mut relic) in &mut relics {
         let center = at.translation.truncate();
         let amount = relic.heal_per_sec * dt.min(relic.remaining);
@@ -340,6 +341,7 @@ fn offer_lives(
     monks: Query<(Entity, &Offering)>,
     mut troops: Query<Allies, (With<Unit>, Without<Gasping>)>,
 ) {
+    let healing = healing.from_monks();
     if healing.halted {
         return;
     }

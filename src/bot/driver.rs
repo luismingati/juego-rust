@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bevy::ecs::message::Messages;
+use bevy::ecs::system::SystemState;
 use bevy::prelude::*;
 
 use crate::board::doctrines::{ChooseDoctrine, pending_doctrine};
@@ -10,10 +11,11 @@ use crate::board::raising::RaiseConstruction;
 use crate::board::refinements::{ChooseRefinement, closed_refinement, pending_refinement};
 use crate::board::{Board, expansions};
 use crate::bot::forced::Forced;
-use crate::bot::policy::{Move, Policy, choose_doctrine, next_move};
+use crate::bot::policy::{Move, Policy, answer_omen, choose_doctrine, choose_pact, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
 use crate::bot::report::{
-    BossBattle, DoctrinePick, MILESTONE_LEVELS, Purchase, RoundRecord, RunEnding, RunRecord,
+    BossBattle, DoctrinePick, MILESTONE_LEVELS, PactAnswer, Purchase, RoundRecord, RunEnding,
+    RunRecord,
 };
 use crate::bot::view::PlanningView;
 use crate::buildings::works::{BuyWork, Works};
@@ -36,6 +38,10 @@ use crate::core::sim::{STEPS_PER_SEC, Sim};
 use crate::economy::Treasury;
 use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{OmenChoice, OmenStart};
+use crate::rounds::audience::offers::{Realms, draw_targets};
+use crate::rounds::audience::visitors::Pact;
+use crate::rounds::audience::{AnswerAudience, Audience};
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
@@ -67,6 +73,7 @@ pub struct RunConfig {
 pub struct BotRun {
     pub sim: Sim,
     rng: GameRng,
+    forced_pact: Option<Pact>,
     record: RunRecord,
     safety_round: u32,
     ended: bool,
@@ -146,13 +153,14 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
     let decrees = world.resource::<Decrees>();
     let hand = world.resource::<Hand>();
     let round = world.resource::<RoundState>().round;
-    let cap = interest_limit(round, decrees, board, loadout, balance);
+    let effects = world.resource::<RunEffects>();
+    let cap = interest_limit(round, decrees, board, loadout, effects, balance);
     PlanningView {
         round,
         gold: world.resource::<Treasury>().gold,
         hand: hand.slots.clone(),
         reserve: world.resource::<Reserve>().spaces().to_vec(),
-        reroll_price: hand.reroll_price(balance, loadout, world.resource::<RunEffects>()),
+        reroll_price: hand.reroll_price(balance, loadout, effects),
         board: board.clone(),
         decrees: decrees.clone(),
         powers: world.resource::<PlayerCards>().collection.clone(),
@@ -165,6 +173,7 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
         interest_goal: balance.rounds.interest_step.saturating_mul(cap),
         works: world.resource::<Works>().clone(),
         rules: day_rules(loadout, *world.resource::<CardTally>(), decrees, balance),
+        reigning: world.resource::<BossHistory>().won(),
     }
 }
 
@@ -187,6 +196,7 @@ impl BotRun {
         sim.step();
         sim.world_mut()
             .insert_resource(GameRng::seeded(config.seed));
+        sim.world_mut().insert_resource(OmenStart::Drawn);
         sim.world_mut().resource_mut::<RunLoadout>().crest = config.crest;
         config.forced.set_up(sim.world_mut());
         edit(&mut sim.world_mut().resource_mut::<Balance>());
@@ -194,6 +204,7 @@ impl BotRun {
         Self {
             sim,
             rng: GameRng::seeded(config.seed ^ BOT_RNG_SALT),
+            forced_pact: config.forced.pact,
             record: RunRecord {
                 policy: config.policy,
                 seed: config.seed,
@@ -206,6 +217,7 @@ impl BotRun {
                 played: Vec::new(),
                 purchases: Vec::new(),
                 doctrines: Vec::new(),
+                audiences: Vec::new(),
                 milestones: Default::default(),
                 plans: Default::default(),
                 expansions: 0,
@@ -292,6 +304,7 @@ impl BotRun {
     }
 
     fn plan(&mut self) {
+        self.settle_choices();
         let dealt: Vec<CardId> = self.hand().cards().map(|card| card.id).collect();
         self.record.offered.extend(dealt);
         for _ in 0..MAX_MOVES_PER_ROUND {
@@ -418,6 +431,12 @@ impl BotRun {
 
     fn settle(&mut self, decision: PendingDecision) {
         match decision {
+            PendingDecision::Omen => {
+                let options = self.sim.world().resource::<OmenChoice>().options.len();
+                let answer = answer_omen(self.record.policy, options, &mut self.rng);
+                self.send(answer);
+            }
+            PendingDecision::Audience => self.attend(),
             PendingDecision::Trait => {
                 let option = self.rng.below(TRAIT_OPTIONS);
                 self.send(ChooseTrait { option });
@@ -463,6 +482,40 @@ impl BotRun {
                 }
             }
         }
+    }
+
+    fn attend(&mut self) {
+        let offers = self
+            .sim
+            .resource::<Audience>()
+            .visit
+            .map_or(Vec::new(), |visit| visit.offers);
+        let obliged = offers
+            .iter()
+            .position(|offer| Some(offer.pact) == self.forced_pact);
+        let choice = match obliged {
+            Some(option) => {
+                self.forced_pact = None;
+                Some(option)
+            }
+            None => choose_pact(self.record.policy, offers.len(), &mut self.rng),
+        };
+        self.record.audiences.push(PactAnswer {
+            offered: offers.iter().map(|offer| offer.pact).collect(),
+            struck: choice.map(|option| offers[option].pact),
+        });
+        let answer = match choice {
+            None => AnswerAudience::Refuse,
+            Some(option) => {
+                let mut realms = SystemState::<Realms>::new(self.sim.world_mut());
+                let realms = realms.get(self.sim.world()).expect("reino da Audiência");
+                AnswerAudience::Accept {
+                    option,
+                    targets: draw_targets(&offers[option], &realms.realm(), &mut self.rng),
+                }
+            }
+        };
+        self.send(answer);
     }
 
     fn fight(&mut self) {
@@ -633,7 +686,10 @@ mod tests {
     #[test]
     fn a_forced_trial_rules_the_run_without_asking_for_a_victory() {
         for trial in Trial::ALL {
-            let forced = Forced { trial: Some(trial) };
+            let forced = Forced {
+                trial: Some(trial),
+                ..Forced::default()
+            };
             let config = RunConfig {
                 forced,
                 ..config(Policy::Greedy, 3)
@@ -651,7 +707,10 @@ mod tests {
         for trial in [Trial::Inflation, Trial::SingleHand] {
             for policy in [Policy::Random, Policy::Greedy, Policy::Saver] {
                 let mut run = BotRun::start(RunConfig {
-                    forced: Forced { trial: Some(trial) },
+                    forced: Forced {
+                        trial: Some(trial),
+                        ..Forced::default()
+                    },
                     ..config(policy, 5)
                 });
                 run.safety_round = 3;
@@ -661,6 +720,46 @@ mod tests {
                 assert_ne!(run.finish().ending, RunEnding::Stalled, "{trial:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_forced_pact_is_struck_even_by_who_always_refuses() {
+        let forced = Forced {
+            pact: Some(Pact::SwornTroops),
+            ..Forced::default()
+        };
+        let config = RunConfig {
+            forced,
+            ..config(Policy::Greedy, 3)
+        };
+        let mut run = BotRun::start(config);
+        while !run.finished() && run.record.audiences.is_empty() {
+            run.advance();
+        }
+        assert_eq!(run.record.audiences[0].struck, Some(Pact::SwornTroops));
+        let sworn = run
+            .sim
+            .resource::<Board>()
+            .constructions()
+            .any(|(_, construction)| construction.sworn_troops == 2);
+        assert!(sworn);
+        assert_eq!(play_run(config), play_run(config));
+    }
+
+    #[test]
+    fn a_pact_that_never_fits_lets_the_run_end_without_it() {
+        let config = RunConfig {
+            forced: Forced {
+                pact: Some(Pact::RareShipment),
+                ..Forced::default()
+            },
+            ..config(Policy::Greedy, 3)
+        };
+        let record = played_out(BotRun::start_with(config, |balance| {
+            balance.pacts.shipment_price = 1_000_000;
+        }));
+        assert_eq!(record.ending, RunEnding::Fallen);
+        assert!(!record.struck(Pact::RareShipment));
     }
 
     #[test]

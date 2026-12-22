@@ -16,6 +16,7 @@ use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::calendar::{BossHistory, CalendarRound, calendar};
+use crate::rounds::run_effects::RunEffects;
 use crate::rounds::traits::{
     PermanentTraits, TraitBalance, WaveTraits, draw_traits, fixed_wave_traits,
 };
@@ -214,11 +215,27 @@ fn shuffled<const N: usize>(mut items: [usize; N], rng: &mut GameRng) -> [usize;
     items
 }
 
+fn extreme_counts(counts: &[usize], wanted: usize) -> Vec<usize> {
+    if wanted >= counts.len() {
+        return counts.to_vec();
+    }
+    let most = counts.iter().copied().max().unwrap_or(0);
+    let mut kept: Vec<usize> = Vec::new();
+    for count in counts.iter().copied() {
+        if (count == 0 || count == most) && !kept.contains(&count) {
+            kept.push(count);
+        }
+    }
+    kept.resize(wanted, 0);
+    kept
+}
+
 pub fn faction_options(
     calendar: CalendarRound,
     rounds: &RoundBalance,
     limits: RewardLimits,
     permanent: PermanentTraits,
+    effects: &RunEffects,
     rng: &mut GameRng,
 ) -> Vec<FactionOption> {
     if calendar.kind.has_fixed_faction() {
@@ -226,8 +243,13 @@ pub fn faction_options(
     }
     let round = calendar.round;
     let counts = shuffled(option_trait_counts(calendar.position, rounds), rng);
+    let factions: Vec<Faction> = CHOOSABLE_FACTIONS
+        .into_iter()
+        .filter(|faction| effects.at_peace().all(|friend| friend != *faction))
+        .collect();
+    let counts = extreme_counts(&counts, factions.len());
     let mut taken = WaveTraits::NONE.with_permanent(permanent);
-    CHOOSABLE_FACTIONS
+    factions
         .into_iter()
         .zip(counts)
         .map(|(faction, count)| {
@@ -260,25 +282,17 @@ pub fn fixed_option(
     }
 }
 
-pub fn with_rare_cards(
-    hand: &[Card],
-    pool: &[CardId],
-    wanted: usize,
-    rng: &mut GameRng,
-) -> Vec<Card> {
+pub fn with_rares(hand: &[Card], pool: &[CardId], wanted: usize, rng: &mut GameRng) -> Vec<Card> {
     let is_rare = |card: CardId| card_def(card).rarity == Rarity::Rare;
     let mut dealt = hand.to_vec();
-    let held = hand.iter().filter(|card| is_rare(card.id)).count();
-    for _ in held..wanted {
-        let rares: Vec<CardId> = pool
-            .iter()
-            .copied()
-            .filter(|card| is_rare(*card) && dealt.iter().all(|held| held.id != *card))
-            .collect();
-        if rares.is_empty() {
-            break;
-        }
-        let rare = Card::from(rares[rng.below(rares.len())]);
+    let mut rares: Vec<CardId> = pool
+        .iter()
+        .copied()
+        .filter(|card| is_rare(*card) && hand.iter().all(|held| held.id != *card))
+        .collect();
+    let missing = wanted.saturating_sub(hand.iter().filter(|card| is_rare(card.id)).count());
+    for _ in 0..missing.min(rares.len()) {
+        let rare = Card::from(rares.remove(rng.below(rares.len())));
         match dealt
             .iter_mut()
             .rfind(|card| Fusion::of_card(card.id).is_none() && !is_rare(card.id))
@@ -290,12 +304,14 @@ pub fn with_rare_cards(
     dealt
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn offer_factions(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     round: Res<RoundState>,
     mut bosses: ResMut<BossHistory>,
     permanent: Res<PermanentTraits>,
+    effects: Res<RunEffects>,
     board: Res<Board>,
     buildings: Query<(&Building, &Health)>,
     mut rng: ResMut<GameRng>,
@@ -310,7 +326,14 @@ pub fn offer_factions(
         can_expand: board.can_expand(),
         decrees_open: rules.decrees_open,
     };
-    choice.options = faction_options(next, &balance.rounds, limits, *permanent, &mut rng);
+    choice.options = faction_options(
+        next,
+        &balance.rounds,
+        limits,
+        *permanent,
+        &effects,
+        &mut rng,
+    );
     if !choice.awaiting() {
         choice.chosen = Some(fixed_option(
             next,
@@ -331,6 +354,14 @@ fn choose_faction(
             leave.write(LeaveSpoils);
         }
     }
+}
+
+pub fn guarantee_rares(hand: &mut Hand, kingdom: &Kingdom, wanted: usize, rng: &mut GameRng) {
+    let dealt: Vec<Card> = hand.cards().collect();
+    hand.slots = with_rares(&dealt, &dealable_cards(kingdom), wanted, rng)
+        .into_iter()
+        .map(Some)
+        .collect();
 }
 
 pub fn deliver_reward(
@@ -369,12 +400,7 @@ pub fn deliver_reward(
             castle_wounded: limits.castle_wounded,
             rules,
         };
-        let pool = dealable_cards(&kingdom);
-        let dealt: Vec<Card> = hand.cards().collect();
-        hand.slots = with_rare_cards(&dealt, &pool, rares, &mut rng)
-            .into_iter()
-            .map(Some)
-            .collect();
+        guarantee_rares(&mut hand, &kingdom, rares, &mut rng);
     }
     match reward {
         FactionReward::CastleRepair => {
@@ -437,6 +463,7 @@ mod tests {
             &rounds(),
             open(),
             PermanentTraits::NONE,
+            &RunEffects::default(),
             &mut GameRng::seeded(seed),
         )
     }
@@ -519,7 +546,14 @@ mod tests {
         }
         for seed in 0..200 {
             let rng = &mut GameRng::seeded(seed);
-            let offered = faction_options(first_act(9), &rounds(), open(), permanent, rng);
+            let offered = faction_options(
+                first_act(9),
+                &rounds(),
+                open(),
+                permanent,
+                &RunEffects::default(),
+                rng,
+            );
             assert_eq!(sorted(trait_counts_of(&offered)), [0, 1, 2]);
             for option in offered {
                 assert!(option.traits.iter().all(|own| !permanent.has(own)));
@@ -607,6 +641,7 @@ mod tests {
                 &b,
                 full_board,
                 PermanentTraits::NONE,
+                &RunEffects::default(),
                 &mut GameRng::seeded(seed),
             );
             assert!(
@@ -716,16 +751,13 @@ mod tests {
         let mut rng = GameRng::seeded(1);
         let hand = [CardId::Barracks, CardId::Tower, CardId::House].map(Card::from);
         assert_eq!(
-            with_rare_cards(&hand, &pool, 1, &mut rng),
+            with_rares(&hand, &pool, 1, &mut rng),
             [CardId::Barracks, CardId::Tower, CardId::Market].map(Card::from)
         );
         let rare_already = [CardId::Market, CardId::Tower, CardId::House].map(Card::from);
-        assert_eq!(
-            with_rare_cards(&rare_already, &pool, 1, &mut rng),
-            rare_already
-        );
+        assert_eq!(with_rares(&rare_already, &pool, 1, &mut rng), rare_already);
         let no_rares = [CardId::Barracks];
-        assert_eq!(with_rare_cards(&hand, &no_rares, 1, &mut rng), hand);
+        assert_eq!(with_rares(&hand, &no_rares, 1, &mut rng), hand);
     }
 
     #[test]
@@ -739,7 +771,7 @@ mod tests {
         ]
         .map(Card::from);
         assert_eq!(
-            with_rare_cards(&hand, &pool, 1, &mut GameRng::seeded(1)),
+            with_rares(&hand, &pool, 1, &mut GameRng::seeded(1)),
             [
                 CardId::Barracks,
                 CardId::Tower,
@@ -1145,7 +1177,7 @@ mod tests {
     fn two_promised_rare_cards_come_together() {
         let pool = [CardId::Barracks, CardId::Market, CardId::Arsenal];
         let hand = [CardId::Barracks, CardId::Tower, CardId::House].map(Card::from);
-        let dealt = with_rare_cards(&hand, &pool, 2, &mut GameRng::seeded(1));
+        let dealt = with_rares(&hand, &pool, 2, &mut GameRng::seeded(1));
         assert_eq!(dealt.len(), 3);
         assert_eq!(dealt[0].id, CardId::Barracks);
         assert!(dealt[1..].iter().all(|card| pool[1..].contains(&card.id)));

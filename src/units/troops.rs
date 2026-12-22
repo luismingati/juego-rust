@@ -7,6 +7,7 @@ use crate::cards::decrees::{Decrees, eagle_eye_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::Regions;
 use crate::game::GameSet;
+use crate::rounds::run_effects::{RunEffect, RunEffects};
 use crate::units::ai::{is_front_liner, think};
 use crate::units::appearance::{Appearance, AttackPose};
 use crate::units::battle_cry::battle_unleashed;
@@ -33,6 +34,12 @@ impl Plugin for TroopsPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Healed>()
             .init_resource::<TroopHealing>()
+            .add_systems(
+                FixedUpdate,
+                silence_monks
+                    .in_set(GameSet::Economy)
+                    .run_if(resource_changed::<RunEffects>),
+            )
             .add_systems(
                 FixedUpdate,
                 guide_monks
@@ -156,6 +163,7 @@ pub struct TroopHealing {
     pub factor: f32,
     pub shield_cap: f32,
     pub halted: bool,
+    pub monks_halted: bool,
 }
 
 impl Default for TroopHealing {
@@ -164,6 +172,7 @@ impl Default for TroopHealing {
             factor: 1.0,
             shield_cap: 0.0,
             halted: false,
+            monks_halted: false,
         }
     }
 }
@@ -171,6 +180,13 @@ impl Default for TroopHealing {
 impl TroopHealing {
     pub fn received(&self, amount: f32) -> f32 {
         amount * self.factor
+    }
+
+    pub fn from_monks(self) -> Self {
+        Self {
+            halted: self.halted || self.monks_halted,
+            ..self
+        }
     }
 
     pub fn of(self, team: Team) -> Self {
@@ -195,6 +211,10 @@ impl TroopHealing {
         health.set_if_neq(mended);
         shield.set_if_neq(shielded);
     }
+}
+
+fn silence_monks(effects: Res<RunEffects>, mut healing: ResMut<TroopHealing>) {
+    healing.monks_halted = effects.has(RunEffect::SilentMonks);
 }
 
 fn deliver_sweeps(
@@ -429,7 +449,7 @@ fn guide_monks(
         let ally =
             |n: &Neighbor| n.team == *team && n.entity != entity && regions.connected(pos, n.pos);
         let treatable = |n: &Neighbor| ally(n) && !gasping.contains(n.entity);
-        let healing = healing.of(*team);
+        let healing = healing.of(*team).from_monks();
         let wounded = spatial.nearest(pos, |n| {
             treatable(n)
                 && units
@@ -508,7 +528,7 @@ fn heal_allies(
         else {
             continue;
         };
-        let healing = healing.of(*team);
+        let healing = healing.of(*team).from_monks();
         let from = transform.translation.truncate();
         let to = patient_transform.translation.truncate();
         if patient_team != team

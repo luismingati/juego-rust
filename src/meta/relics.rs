@@ -494,7 +494,7 @@ fn toggle_relics(world: &mut World) {
     }
 }
 
-fn grant_starting_decrees(
+pub(crate) fn grant_starting_decrees(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     mut rng: ResMut<GameRng>,
@@ -509,7 +509,7 @@ fn grant_starting_decrees(
     }
 }
 
-fn shape_starting_board(
+pub(crate) fn shape_starting_board(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     mut rng: ResMut<GameRng>,
