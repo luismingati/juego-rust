@@ -64,16 +64,6 @@ pub enum Omen {
 pub const OMEN_OPTIONS: usize = 3;
 const OMEN_RNG_SALT: u64 = 0xD1B5_4A32_D192_ED03;
 const STORM_RNG_SALT: u64 = 0xA24B_AED4_963E_E407;
-pub const OMENS_IN_PLAY: [Omen; 8] = [
-    Omen::GoldRush,
-    Omen::Tide,
-    Omen::Firstborn,
-    Omen::NoReturn,
-    Omen::Blindfold,
-    Omen::SecondLife,
-    Omen::SmallRealm,
-    Omen::Storm,
-];
 
 impl Omen {
     pub const ALL: [Self; 8] = [
@@ -183,10 +173,6 @@ impl Omen {
             (Self::NoReturn, RelicId::ScoutMap) | (Self::SmallRealm, RelicId::FertileLands)
         )
     }
-
-    pub fn in_play(self) -> bool {
-        OMENS_IN_PLAY.contains(&self)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -220,7 +206,7 @@ impl OmenMilestone {
 pub fn omen_pool(profile: &Profile, relics: &[RelicId]) -> Vec<Omen> {
     Omen::ALL
         .into_iter()
-        .filter(|omen| omen.in_play() && omen.unlocked(profile))
+        .filter(|omen| omen.unlocked(profile))
         .filter(|omen| !relics.iter().any(|relic| omen.clashes_with(*relic)))
         .collect()
 }

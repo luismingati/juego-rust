@@ -44,6 +44,10 @@ _Evitar_: NPC, vendedor, Embaixador (que é um deles)
 Fase final da rodada: o jogador recebe ouro, vê o relatório da Batalha e escolhe o inimigo da próxima rodada.
 _Evitar_: recompensa, resumo, loot
 
+**Presságio**:
+Uma regra escolhida no dia 1, entre três ou nenhuma, que muda a run inteira.
+_Evitar_: mutação, modificador, profecia, Traço
+
 ## Reino
 
 **Castelo**:
@@ -333,10 +337,6 @@ _Evitar_: conquista, achievement, recorde (que é só o maior dia alcançado)
 ## Planejado para a v10
 
 Termos já decididos e ainda não implementados; as regras estão na seção 12 do GDD.
-
-**Presságio**:
-Uma regra escolhida no dia 1, entre três ou nenhuma, que muda a run inteira.
-_Evitar_: mutação, modificador, profecia, Traço
 
 ## Ambiguidades resolvidas
 

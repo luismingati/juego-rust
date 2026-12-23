@@ -17,7 +17,7 @@
 - [x] O relatório mostra vitória e rodada final com e sem o Presságio, nas mesmas seeds, e a diferença em pontos
 - [x] Sem o argumento, o relatório da gulosa e o da poupadora ficam iguais aos de antes
 - [x] Testes: forçar cada um dos oito joga uma run até o fim com ele ativo, e a mesma seed dá a mesma run
-- [ ] `CLAUDE.md` e GDD descrevem o argumento
+- [x] `CLAUDE.md` e GDD descrevem o argumento
 
 ## Notas para quem implementa
 
@@ -27,4 +27,4 @@
 
 - Como os oito têm efeito, o aviso de Presságio sem efeito não foi preciso.
 - Dá para forçar uma Provação e um Presságio juntos, repetindo `--force`.
-- GDD, glossário e `CLAUDE.md` fecham juntos no fim da etapa.
+- GDD e glossário fechados no fim da etapa. As frases do `CLAUDE.md` estão em `.scratch/v10/demos/`, e o coordenador as junta no fim da v10.

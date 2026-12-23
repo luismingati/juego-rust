@@ -18,9 +18,9 @@
 - [x] O preço de carta, Obra, mudança de Lote e troca de Mão não muda
 - [x] Cenário no `Sim`: subir do nível 3 para o 4 cobra metade, e o painel mostra o mesmo número
 - [x] Uma opção do Espólio que daria a expansão sorteia outro prêmio do mesmo tamanho
-- [ ] Reino pequeno ligado no sorteio (continua pedindo o marco do Perfil), com a fração no `Balance`, e a linha dele no GDD definitivo
+- [x] Reino pequeno ligado no sorteio (continua pedindo o marco do Perfil), com a fração no `Balance`, e a linha dele no GDD definitivo
 
 ## Notas
 
 - O fechamento fica no próprio `Board` (`sealed`), então toda expansão, atual ou futura, passa pela mesma resposta.
-- GDD, glossário e `CLAUDE.md` fecham juntos no fim da etapa.
+- GDD e glossário fechados no fim da etapa. As frases do `CLAUDE.md` estão em `.scratch/v10/demos/`, e o coordenador as junta no fim da v10.

@@ -22,7 +22,7 @@
 - [x] Cenários no `Sim`: um por prêmio, com o ouro em dobro no Espólio e os outros no Planejamento seguinte; a Onda que chega é a planejada
 - [x] Funções puras do texto escondido da prévia e do aviso do Chefe têm testes
 - [x] Demo `blindfold` com o Espólio e a prévia escondidos, conferida em captura e listada no `CLAUDE.md`
-- [ ] Olhos vendados ligado no sorteio e a linha dele no GDD definitivo
+- [x] Olhos vendados ligado no sorteio e a linha dele no GDD definitivo
 
 ## Notas para quem implementa
 
@@ -33,4 +33,4 @@
 
 - Só dobra o prêmio das opções do Espólio. O Decreto fixo depois da elite continua um.
 - A expansão que não cabe vira o ouro grande no Espólio seguinte, como o prêmio de ouro.
-- GDD, glossário e `CLAUDE.md` fecham juntos no fim da etapa.
+- GDD e glossário fechados no fim da etapa. As frases do `CLAUDE.md` estão em `.scratch/v10/demos/`, e o coordenador as junta no fim da v10.

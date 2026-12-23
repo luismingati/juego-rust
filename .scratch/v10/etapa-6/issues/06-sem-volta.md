@@ -19,9 +19,9 @@
 - [x] A tela cabe em 1280×720 com 7 cartas e dois espaços de Reserva, com clique, seleção e revelação funcionando em todas
 - [x] Cenários no `Sim`: a primeira Mão tem uma carta a mais; a troca é recusada com ouro sobrando; com Cálice, Obra e uma Fusão completa, a Mão tem 7
 - [x] Demo `seven-cards` com 7 cartas e a Reserva cheia, conferida em captura e listada no `CLAUDE.md`
-- [ ] Sem volta ligado no sorteio e a linha dele no GDD definitivo
+- [x] Sem volta ligado no sorteio e a linha dele no GDD definitivo
 
 ## Notas
 
 - `Hand::reroll_price` devolve `None` quando não existe troca; a ordem, o botão e o bot leem essa mesma resposta.
-- GDD, glossário e `CLAUDE.md` fecham juntos no fim da etapa.
+- GDD e glossário fechados no fim da etapa. As frases do `CLAUDE.md` estão em `.scratch/v10/demos/`, e o coordenador as junta no fim da v10.

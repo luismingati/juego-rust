@@ -20,7 +20,7 @@
 - [x] Com Olhos vendados, o prêmio da opção dobra, e a carta de Facção não
 - [x] No dia 1, o Presságio vem antes de qualquer outra escolha da fila
 - [x] Um cenário no `Sim` por item, e a demo `blindfold` refeita na tela nova
-- [ ] GDD: as interações acima na forma definitiva
+- [x] GDD: as interações acima na forma definitiva
 
 ## Notas para quem implementa
 
@@ -33,4 +33,4 @@
 - Com Olhos vendados, a carta de Facção não ocupa o espaço de nenhuma das duas Raras prometidas.
 - Os Terrenos apagados fora da borda, a dica deles e a prévia da carta Expandir saem da mesma função (`coming_terrains`), que não devolve nada com Reino pequeno.
 - Com Olhos vendados, o Embargo anunciado e os Traços permanentes continuam à vista: o Presságio só esconde o que foi sorteado para a Onda.
-- GDD, glossário e `CLAUDE.md` fecham juntos no fim da etapa.
+- GDD e glossário fechados no fim da etapa. As frases do `CLAUDE.md` estão em `.scratch/v10/demos/`, e o coordenador as junta no fim da v10.
