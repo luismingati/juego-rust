@@ -1245,7 +1245,7 @@ fn refresh_hand_bar(
             HandButton::Reroll => {
                 set_display(&mut node, price.is_some());
                 let affordable = price.is_some_and(|price| treasury.gold >= price);
-                set_button_enabled(&mut kit, affordable);
+                set_button_enabled(&mut kit, affordable && !decisions.hold_planning());
             }
             HandButton::Battle => set_button_enabled(&mut kit, !blocked),
             HandButton::Card(_) | HandButton::Reserve(_) => {}
