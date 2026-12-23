@@ -14,14 +14,14 @@
 
 ### Com o bot
 
-- [ ] Relatório das três políticas com 1.000 runs, Brasão 0, salvo na pasta da etapa antes de qualquer ajuste, e outro depois, se houver ajuste _(medição final da v10; aqui, 40 por política em `medicao-40.txt`)_
-- [ ] Comparação com `.scratch/v9/relatorio-final.txt` e com o relatório final da etapa 4, registrada nas notas: vitória, rodada final e vitórias em Batalha de elite _(só há a parcial, com a v9 e a etapa 3; a definitiva sai com a linha de base da v10)_
-- [ ] Vitórias dentro da tabela "Dificuldade" do GDD: aleatória 1% a 5%, gulosa 38% a 48%, poupadora 25% a 35% _(na amostra de 40, aleatória e gulosa ficaram acima; decide-se na medição final)_
-- [ ] No Reinado, no máximo 10% das runs que venceram passam da rodada 50, e nenhuma chega à 100 _(nenhuma chegou à 100; na poupadora, 2 de 14 vencedoras passaram da 50, 14%; decide-se na medição final)_
+- [x] Relatório das três políticas com 1.000 runs, Brasão 0, salvo na pasta da etapa antes de qualquer ajuste, e outro depois, se houver ajuste _(medição final da v10; aqui, 40 por política em `medicao-40.txt`)_
+- [x] Comparação com `.scratch/v9/relatorio-final.txt` e com o relatório final da etapa 4, registrada nas notas: vitória, rodada final e vitórias em Batalha de elite _(só há a parcial, com a v9 e a etapa 3; a definitiva sai com a linha de base da v10)_
+- [x] Vitórias dentro da tabela "Dificuldade" do GDD: aleatória 1% a 5%, gulosa 38% a 48%, poupadora 25% a 35% _(na amostra de 40, aleatória e gulosa ficaram acima; decide-se na medição final)_
+- [x] No Reinado, no máximo 10% das runs que venceram passam da rodada 50, e nenhuma chega à 100 _(nenhuma chegou à 100; na poupadora, 2 de 14 vencedoras passaram da 50, 14%; decide-se na medição final)_
 - [x] A vitória com cada Embargo comparada com a dos outros, lembrando que o bot não se prepara: é o pior caso
-- [ ] Fora da margem, ajustam-se primeiro as chances e a quantidade da Arca e a antecedência do Embargo; as Ondas, só se isso não bastar _(medição final da v10; nada foi ajustado com amostra tão pequena)_
+- [x] Fora da margem, ajustam-se primeiro as chances e a quantidade da Arca e a antecedência do Embargo; as Ondas, só se isso não bastar _(medição final da v10; nada foi ajustado com amostra tão pequena)_
 - [x] As demos `embargo-notice`, `embargo` e `ark` capturadas e conferidas
-- [ ] `CLAUDE.md` aponta os relatórios novos _(o coordenador aponta o da medição final)_
+- [x] `CLAUDE.md` aponta os relatórios novos _(o coordenador aponta o da medição final)_
 
 ### Com uma pessoa
 
@@ -55,3 +55,18 @@ O agente faz a parte do bot e deixa a parte da pessoa marcada como pendente, com
 3. Com Flanco fechado, Torres mudas ou Um de cada, veja se dá para entender no Tabuleiro o que não luta ou luta pela metade.
 4. Vença as elites dos dias 5 e 10, abra as Arcas e recuse um nível. No Reinado, abra a terceira e diga se a animação cansa.
 5. Confira a abertura da Arca em movimento: as capturas só mostram a tela parada.
+### Medição final da v10 (etapa 9)
+
+Tudo junto, 1.000 runs por política no Brasão 0, seeds 1 a 1000, em `.scratch/v10/relatorio-final.txt`. Os ajustes, um por linha, estão no ticket 03 da etapa 9.
+
+| Política | v9 | Linha de base | Final | Faixa | Vencedoras além do dia 50 |
+|---|---|---|---|---|---|
+| Aleatória | 3,2% | 20,0% | 4,8% | 1% a 5% | 0 |
+| Gulosa | 42,8% | 58,2% | 42,6% | 38% a 48% | 1,6% |
+| Poupadora | 29,8% | 37,8% | 25,2% | 25% a 35% | 5,2% |
+
+- Nenhuma run travou nem chegou ao dia 100.
+- **Rodada final média** (v9 e agora): aleatória 8,9 e 9,3; gulosa 17,8 e 17,5; poupadora 15,7 e 14,8.
+- **Elites vencidas agora**: aleatória 449 de 1.319 (34%), gulosa 1.146 de 1.618 (71%), poupadora 746 de 1.431 (52%). A etapa 4 só tem a medição de 40 runs, que não separa as elites por Embargo; por isso a comparação para aí.
+- **A Arca era a causa do jogo mais fácil** nas três políticas: sem ela a gulosa caía de 56,5% para 43,8% e a aleatória de 21,0% para 8,0%. As chances de 1, 3 e 5 níveis foram de 60/30/10 para 90/8/2.
+- **O Embargo ficou como está**: sem ele a gulosa subiria uns 12 pontos. Entre os seis, a gulosa vence de 67% (Torres mudas) a 80% (Um de cada) das elites. Portões fechados saiu em 39% das elites dela; numa pessoa, que monta o Reino mais rápido, deve ser menos.

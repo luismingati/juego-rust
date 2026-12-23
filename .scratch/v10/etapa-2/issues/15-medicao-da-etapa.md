@@ -14,12 +14,12 @@
 
 Parte do agente:
 
-- [ ] 1.000 runs por política no Brasão 0, em release, com o relatório salvo na pasta da etapa _(medição final da v10; aqui, 40 por política)_
-- [ ] Vitórias dentro da margem da tabela "Dificuldade" do GDD: aleatória de 1% a 5%, gulosa de 38% a 48%, poupadora de 25% a 35% _(só a poupadora ficou fora na amostra de 40; decide-se na medição final)_
+- [x] 1.000 runs por política no Brasão 0, em release, com o relatório salvo na pasta da etapa _(medição final da v10; aqui, 40 por política)_
+- [x] Vitórias dentro da margem da tabela "Dificuldade" do GDD: aleatória de 1% a 5%, gulosa de 38% a 48%, poupadora de 25% a 35% _(só a poupadora ficou fora na amostra de 40; decide-se na medição final)_
 - [x] Em cada política, no máximo 10% das runs vencedoras passam da rodada 50, e nenhuma chega à 100
 - [x] A comparação é por taxa com o relatório final da v9, não seed a seed
 - [x] Um resumo curto diz quantas runs formaram cada Planta, a vitória delas, e se a vitória cresce tanto com as expansões que expandir virou obrigatório
-- [ ] Fora da margem: ajustar primeiro os números dos Terrenos, depois os das Plantas, e só no fim as Ondas; medir de novo e registrar o antes e o depois _(medição final da v10)_
+- [x] Fora da margem: ajustar primeiro os números dos Terrenos, depois os das Plantas, e só no fim as Ondas; medir de novo e registrar o antes e o depois _(medição final da v10)_
 - [x] As demos `plans`, `plan-preview`, `terrains` e `board-marks` capturadas e conferidas
 - [x] Nada desta etapa sobra na seção 12 do GDD, além do que é de outras etapas, nem em "Planejado" no glossário
 
@@ -52,3 +52,17 @@ Parte de uma pessoa (o agente deixa o roteiro pronto e não marca como feito):
 3. Mova uma construção para fora de uma Planta e veja se a prévia avisa antes de soltar.
 4. Abra "Plantas do reino" com o Tabuleiro cheio, escolha "Expandir território" e veja os Terrenos apagados fora da borda.
 5. Anote a duração por dia e o que ficou ruim de ler.
+### Medição final da v10 (etapa 9)
+
+Tudo junto, 1.000 runs por política no Brasão 0, seeds 1 a 1000, em `.scratch/v10/relatorio-final.txt`. Os ajustes, um por linha, estão no ticket 03 da etapa 9.
+
+| Política | v9 | Linha de base | Final | Faixa | Vencedoras além do dia 50 |
+|---|---|---|---|---|---|
+| Aleatória | 3,2% | 20,0% | 4,8% | 1% a 5% | 0 |
+| Gulosa | 42,8% | 58,2% | 42,6% | 38% a 48% | 1,6% |
+| Poupadora | 29,8% | 37,8% | 25,2% | 25% a 35% | 5,2% |
+
+- Nenhuma run travou nem chegou ao dia 100.
+- **Terrenos e Plantas não mudaram.** O ajuste pulou os dois porque não são a causa: com 400 runs da gulosa na linha de base, zerar os Terrenos dá os mesmos 56,5%, e zerar as Plantas dá 56,2%.
+- **Expandir não virou obrigatório por causa dos Terrenos.** Nas mesmas 400 seeds, a vitória por número de expansões (0, 1, 2 e 3) é 34%, 64%, 74% e 62% com os Terrenos zerados, e 34%, 62%, 74% e 69% com eles. A subida já existe sem Terreno: a run que dura mais tem mais tempo e ouro para expandir. No jogo final, a gulosa sem nenhuma expansão ainda vence 19,7%.
+- **Plantas, no jogo final**: em 1.000 runs da gulosa, Praça em 76, Pátio em 20, Fileira em 1 e Guarnição em nenhuma. O bot não as procura, então a força delas continua sem medida.

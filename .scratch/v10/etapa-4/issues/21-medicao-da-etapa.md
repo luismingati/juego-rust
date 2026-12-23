@@ -10,13 +10,13 @@
 
 **Status:** done
 
-- [ ] **Agente:** 1.000 runs por política no Brasão 0; vitória dentro da tabela "Dificuldade" (aleatória 1% a 5%, gulosa 38% a 48%, poupadora 25% a 35%) e Reinado no limite de lá. Relatório salvo na pasta da v10
-- [ ] **Agente:** 200 runs da gulosa com cada um dos 20 Pactos forçado, contra as mesmas seeds sem forçar. Diferença acima de 15 pontos vira ajuste e nova medição
-- [ ] **Agente:** a tabela dos 20 Pactos, com diferença, quantas runs aconteceu e o que mudou, fica nas notas deste ticket; Pacto que quase nunca acontece é apontado, sem conclusão sobre a força dele
-- [ ] **Agente:** os ajustes mexem primeiro no conteúdo novo, e os números vão para o balanceamento e para o GDD
+- [x] **Agente:** 1.000 runs por política no Brasão 0; vitória dentro da tabela "Dificuldade" (aleatória 1% a 5%, gulosa 38% a 48%, poupadora 25% a 35%) e Reinado no limite de lá. Relatório salvo na pasta da v10
+- [x] **Agente:** 200 runs da gulosa com cada um dos 20 Pactos forçado, contra as mesmas seeds sem forçar. Diferença acima de 15 pontos vira ajuste e nova medição
+- [x] **Agente:** a tabela dos 20 Pactos, com diferença, quantas runs aconteceu e o que mudou, fica nas notas deste ticket; Pacto que quase nunca acontece é apontado, sem conclusão sobre a força dele
+- [x] **Agente:** os ajustes mexem primeiro no conteúdo novo, e os números vão para o balanceamento e para o GDD
 - [x] **Agente:** um cenário no `Sim` ou uma run do bot com muitas seeds confirma que nenhuma fila de escolhas fica presa, com Audiência no mesmo dia de outras escolhas
 - [x] **Agente:** capturas de `audience`, `audience-target`, `seer-marks`, `war` e `pacts` conferidas, com o texto mais longo cabendo na tela
-- [ ] **Agente:** GDD e glossário sem nada da etapa 4 como planejado, e a lista de demos do `CLAUDE.md` completa. (GDD e glossário feitos; falta o coordenador juntar as frases no `CLAUDE.md`)
+- [x] **Agente:** GDD e glossário sem nada da etapa 4 como planejado, e a lista de demos do `CLAUDE.md` completa. (GDD e glossário feitos; falta o coordenador juntar as frases no `CLAUDE.md`)
 - [ ] **Pessoa:** uma run cronometrada até a Vitória, com o tempo total e o tempo gasto nas Audiências. Passando de 25 min, sai a Audiência do dia 13, em um ajuste próprio
 - [ ] **Pessoa:** dizer se os Pactos ficam claros antes de aceitar e se dá para ver a Onda e o Tabuleiro sem esforço
 - [ ] As partes de agente podem ser entregues antes; o ticket só fecha com as duas de pessoa
@@ -39,3 +39,17 @@
 - Capturas conferidas: `audience`, `audience-target`, `seer-marks`, `war` e `pacts`. Os textos mais longos cabem. Dois pontos de aparência ficam para a pessoa avaliar: na escolha do alvo, a faixa do topo cobre o fim do botão "Plantas do reino", que está desligado; com 6 Pactos em vigor, a lista cobre parte do castelo e do Tabuleiro.
 - As frases das demos e do `--force` para o `CLAUDE.md` estão em `.scratch/v10/demos/`.
 - Pendente de uma pessoa: a run cronometrada e a clareza dos Pactos.
+### Medição final da v10 (etapa 9)
+
+Tudo junto, 1.000 runs por política no Brasão 0, seeds 1 a 1000, em `.scratch/v10/relatorio-final.txt`. Os ajustes, um por linha, estão no ticket 03 da etapa 9.
+
+| Política | v9 | Linha de base | Final | Faixa | Vencedoras além do dia 50 |
+|---|---|---|---|---|---|
+| Aleatória | 3,2% | 20,0% | 4,8% | 1% a 5% | 0 |
+| Gulosa | 42,8% | 58,2% | 42,6% | 38% a 48% | 1,6% |
+| Poupadora | 29,8% | 37,8% | 25,2% | 25% a 35% | 5,2% |
+
+- Nenhuma run travou nem chegou ao dia 100.
+- **Pactos forçados**: a tabela dos 20, com vitória, diferença e em quantas runs cada um aconteceu, está em `.scratch/v10/forcados.txt`. Dois passavam dos 15 pontos e mudaram: o Empréstimo paga 100 em vez de 150 (+24,5 para +14,5), e a Carga rara custa 40 em vez de 60 (−17,5 para −11,8).
+- Nenhum Pacto quase não acontece: o menos aceito, Marca na bigorna, saiu em 102 das 200 runs, porque pede 150 de ouro.
+- Os textos das demos e do `--force` já estão no `CLAUDE.md`.

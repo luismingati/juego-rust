@@ -11,12 +11,12 @@
 **Status:** done
 
 - [x] Os oito Presságios estão ligados no sorteio, e a marca de "já tem efeito" do ticket 01 sai do código
-- [ ] 1.000 runs por política no Brasão 0, comparadas com a tabela "Dificuldade" do GDD: aleatória entre 1% e 5%, gulosa entre 38% e 48%, poupadora entre 25% e 35%; no máximo 10% das vencedoras passam da rodada 50, e nenhuma chega à 100
-- [ ] 200 runs da gulosa por Presságio forçado, os oito, contra a mesma política sem forçar, nas mesmas seeds
+- [x] 1.000 runs por política no Brasão 0, comparadas com a tabela "Dificuldade" do GDD: aleatória entre 1% e 5%, gulosa entre 38% e 48%, poupadora entre 25% e 35%; no máximo 10% das vencedoras passam da rodada 50, e nenhuma chega à 100
+- [x] 200 runs da gulosa por Presságio forçado, os oito, contra a mesma política sem forçar, nas mesmas seeds
 - [ ] Diferença acima de 15 pontos vira ajuste no número do próprio Presságio, com nova medição; as Ondas não mudam
-- [ ] Olhos vendados: o relatório registra que o bot só mede o prêmio em dobro, e não o custo de não ver a Onda
-- [ ] Relatórios salvos na pasta da etapa, com um resumo do que mudou
-- [ ] GDD: não sobra regra de Presságio na seção da v10 planejada, e os números finais batem com o `Balance`
+- [x] Olhos vendados: o relatório registra que o bot só mede o prêmio em dobro, e não o custo de não ver a Onda
+- [x] Relatórios salvos na pasta da etapa, com um resumo do que mudou
+- [x] GDD: não sobra regra de Presságio na seção da v10 planejada, e os números finais batem com o `Balance`
 - [ ] **Precisa de uma pessoa**: uma run cronometrada até a Vitória, com Presságio, entre 15 e 25 min
 - [ ] **Precisa de uma pessoa**: uma run com Olhos vendados, dizendo se o prêmio em dobro paga o custo
 - [ ] **Precisa de uma pessoa**: a leitura do aviso da Maré e da Febre do ouro durante a Batalha
@@ -35,3 +35,17 @@
   - Run cronometrada: tempo do "Começar" até a Vitória, e o que mais demorou se passar de 25 min.
   - Olhos vendados: se o jogador sente falta da composição ao posicionar as construções e se o prêmio em dobro compensa.
   - Maré e Febre do ouro: se dá para ler o aviso no topo durante a luta, também a 2× e 4×, e se a troca de fase da Maré é notada.
+### Medição final da v10 (etapa 9)
+
+Tudo junto, 1.000 runs por política no Brasão 0, seeds 1 a 1000, em `.scratch/v10/relatorio-final.txt`. Os ajustes, um por linha, estão no ticket 03 da etapa 9.
+
+| Política | v9 | Linha de base | Final | Faixa | Vencedoras além do dia 50 |
+|---|---|---|---|---|---|
+| Aleatória | 3,2% | 20,0% | 4,8% | 1% a 5% | 0 |
+| Gulosa | 42,8% | 58,2% | 42,6% | 38% a 48% | 1,6% |
+| Poupadora | 29,8% | 37,8% | 25,2% | 25% a 35% | 5,2% |
+
+- Nenhuma run travou nem chegou ao dia 100.
+- **Presságios forçados**, em `.scratch/v10/forcados.txt`: Primogênitos (+33,0 para +9,2) e Febre do ouro (+20,0 para +9,0) passavam dos 15 pontos e mudaram. Maré e Reino pequeno baixaram junto, porque a aleatória aceita quase todos e passava da faixa.
+- **Fica em `[ ]`: Sem volta**, +15,6 pontos em 1.000 seeds. O único número dele é a carta a mais, e menos que uma não existe. Baixar mais pede regra nova.
+- **Olhos vendados** (+5,0): o bot só mede o prêmio em dobro, não o custo de não ver a Onda. Fica para uma pessoa.

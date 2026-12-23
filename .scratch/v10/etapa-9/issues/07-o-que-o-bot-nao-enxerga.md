@@ -32,3 +32,10 @@
 4. **Provações**: veja nas notas da medição da etapa 8 quais ficaram com zero vitórias. Na aba Provações, escolha uma de cada vez, no Brasão 0. Se não houver nenhuma, anote isso e siga.
 5. Vale ir até a Vitória ou a derrota; não precisa jogar o Reinado. As runs com a regra original deste ticket podem ser as mesmas do ticket 06.
 6. Escreva as respostas neste arquivo.
+
+## Para olhar com mais atenção
+
+- **Sem volta**: para o bot, é o único acima do limite de 15 pontos (+15,6). Diga se a carta a mais por Mão parece sempre a melhor escolha. Se parecer, a saída é uma regra nova, porque o número já é o menor possível.
+- **Provações**: o bot venceu as seis ao menos uma vez, de 7% (Reino de vidro) a 38,5% (Sem lei). Não há nenhuma pendente do passo 4. Sem lei quase não pesou para ele; diga se pesa para você.
+- **Plantas e Vidente**: o bot não monta Plantas nem constrói para o Lote marcado, então a força das duas não foi medida.
+- **Olhos vendados**: +5,0 pontos no bot, que não perde nada por não ver a Onda.
