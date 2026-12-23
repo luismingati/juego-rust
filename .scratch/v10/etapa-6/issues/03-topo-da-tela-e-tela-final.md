@@ -17,9 +17,9 @@
 - [x] Funções puras do texto do topo e da linha da tela final têm testes
 - [x] O topo cabe em 1280×720 com Brasão, três Traços permanentes e o Presságio de nome mais longo
 - [x] Demo `omen-hud` com o Presságio no topo e a regra aberta, listada no `CLAUDE.md`. O ticket da Maré acrescenta o aviso da fase a ela
-- [ ] GDD: a parte da seção Interface sobre o topo e a tela final
+- [x] GDD: a parte da seção Interface sobre o topo e a tela final
 
 ## Notas
 
 - O aviso ao passar o mouse usa o mesmo papel da Provação (`HudNote`).
-- GDD, glossário e `CLAUDE.md` fecham juntos no fim da etapa.
+- GDD e glossário fechados no fim da etapa. As frases do `CLAUDE.md` estão em `.scratch/v10/demos/`, e o coordenador as junta no fim da v10.

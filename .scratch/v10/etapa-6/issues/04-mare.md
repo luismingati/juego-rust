@@ -17,7 +17,7 @@
 - [x] Cenários no `Sim`: uma tropa ataca mais vezes na fase alta e menos na baixa do que sem Presságio; uma Torre ataca igual; a Batalha seguinte começa de novo na fase alta
 - [x] O topo mostra a fase atual e quantos segundos faltam para a troca
 - [x] Demo `omen-hud` mostra o aviso da Maré numa Batalha
-- [ ] Maré ligada no sorteio, com os números no `Balance`, e a linha dela no GDD definitivo
+- [x] Maré ligada no sorteio, com os números no `Balance`, e a linha dela no GDD definitivo
 
 ## Notas para quem implementa
 
@@ -26,4 +26,4 @@
 ## Notas
 
 - A cadência das tropas passa por `omen_cadence`, em `src/units/tempo.rs`. A fase baixa atrasa a recarga, mas não segura um golpe que já está pronto.
-- GDD, glossário e `CLAUDE.md` fecham juntos no fim da etapa.
+- GDD e glossário fechados no fim da etapa. As frases do `CLAUDE.md` estão em `.scratch/v10/demos/`, e o coordenador as junta no fim da v10.

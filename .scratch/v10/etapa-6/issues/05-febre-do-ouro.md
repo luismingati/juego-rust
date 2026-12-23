@@ -17,7 +17,7 @@
 - [x] O dobro da cadência usa o fator do ticket 04 e vale só para tropas
 - [x] Cenários no `Sim`: disparar acelera as tropas e depois volta ao normal; ouro com bônus dispara antes, sem mudar o valor; a Onda Miserável nunca dispara; a Batalha seguinte começa zerada
 - [x] No Planejamento o topo mostra o valor do dia; na Batalha, quanto falta e os segundos restantes de cadência dobrada
-- [ ] Febre do ouro ligada no sorteio, com os números no `Balance`, e a linha dela no GDD definitivo
+- [x] Febre do ouro ligada no sorteio, com os números no `Balance`, e a linha dela no GDD definitivo
 
 ## Notas para quem implementa
 
@@ -26,4 +26,4 @@
 ## Notas
 
 - Um quinto do ouro da Onda arredonda para cima, com mínimo de 1.
-- GDD, glossário e `CLAUDE.md` fecham juntos no fim da etapa.
+- GDD e glossário fechados no fim da etapa. As frases do `CLAUDE.md` estão em `.scratch/v10/demos/`, e o coordenador as junta no fim da v10.

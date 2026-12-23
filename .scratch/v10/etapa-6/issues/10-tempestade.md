@@ -19,7 +19,7 @@
 - [x] Os botões dos Poderes mostram o uso que voltou e quanto falta para o próximo
 - [x] Cenários no `Sim`: a run começa com um Poder; um uso gasto volta aos 30 s e não aos 29; sem gastar, o total não passa do máximo; a tropa causa 80% do dano, e a Torre, 100%
 - [x] O bot solta de novo os Poderes que recuperam uso durante a Batalha. Sem Tempestade nenhum uso volta, então a linha de base não muda
-- [ ] Tempestade ligada no sorteio (continua pedindo o marco do Perfil), com os números no `Balance`, e a linha dela no GDD definitivo
+- [x] Tempestade ligada no sorteio (continua pedindo o marco do Perfil), com os números no `Balance`, e a linha dela no GDD definitivo
 
 ## Notas para quem implementa
 
@@ -28,4 +28,4 @@
 ## Notas
 
 - O Poder inicial sai de um ramo próprio da seed, então a mesma seed dá as mesmas Mãos com ou sem Tempestade.
-- GDD, glossário e `CLAUDE.md` fecham juntos no fim da etapa.
+- GDD e glossário fechados no fim da etapa. As frases do `CLAUDE.md` estão em `.scratch/v10/demos/`, e o coordenador as junta no fim da v10.

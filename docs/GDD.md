@@ -107,6 +107,31 @@ Rodada = Planejamento → Batalha → Espólio
 - **O que trava**: até a Arca, nada mais pode ser feito no Planejamento antes da resposta. Aprimoramento, Especialização e Doutrina só travam o "Batalhar".
 - **Duração**: a run até a Vitória fica em 15–25 min. Cada etapa da v10 pede uma run cronometrada por uma pessoa. Se passar de 25 min, a primeira a sair é a Audiência do dia 13.
 
+### Presságios
+
+- No dia 1, antes da primeira Mão, o jogador escolhe 1 entre 3 Presságios sorteados dos liberados, ou recusa. Não há cartas até a resposta. É um por run e vale até o fim dela. Recusar deixa a run igual à de quem nunca foi perguntado.
+
+| Presságio | Regra | Liberado |
+|---|---|---|
+| Febre do ouro | Cada vez que o ouro ganho com abates soma 20% do que a Onda paga sem bônus, as tropas atacam no dobro da cadência por 5 s; os tempos se somam | Sempre |
+| Maré | A partir do Grito, a cadência das tropas alterna +50% por 10 s e −25% por 10 s, até o fim da Batalha | Sempre |
+| Primogênitos | De cada tipo de construção de tropa, a de maior nível gera Esquadrão em dobro, e as outras geram metade | Sempre |
+| Sem volta | +1 carta por Mão, e trocar a Mão não existe mais | Sempre |
+| Olhos vendados | A composição da Onda, os Traços e o nome do Chefe ficam escondidos; o prêmio do Espólio vem em dobro | Sempre |
+| Segunda vida | As tropas têm metade da vida, e cada uma volta uma vez por Batalha | 1ª Vitória |
+| Reino pequeno | O Tabuleiro fica em 3×3 até o fim da run; os níveis pagos custam metade | Chegar ao dia 20 |
+| Tempestade | Começa com um Poder aleatório; cada Poder recupera 1 uso a cada 30 s de Batalha, até o máximo dele; as tropas têm −20% de dano | Vencer no Brasão I ou maior |
+
+- **Liberação**: vale o que já está no Perfil, então quem já passou pelo marco começa com o Presságio liberado.
+- **Febre do ouro**: o valor do dia aparece na tela, arredondado para cima e com mínimo de 1. Os bônus de ouro por abate não mudam esse valor, mas ajudam a juntar mais rápido. Onda Miserável não paga, então não ativa.
+- **Maré**: só afeta as tropas e continua na Exaustão. Um aviso mostra a fase. A fase baixa atrasa o próximo golpe, mas não segura o que já está pronto.
+- **Primogênitos**: no empate de nível, vale a mais antiga. A metade arredonda para cima. O dobro da Gêmea e o da Cidadela vêm antes, e o teto de tropas vivas corta depois, virando Força extra. A primogênita tem a marca "×2" no Tabuleiro.
+- **Sem volta**: não é oferecido com o Mapa do Batedor equipado, e a Venda apressada do Mercador não aparece na Audiência.
+- **Olhos vendados**: continuam à mostra a Facção, a quantidade de Traços, os Traços permanentes e o Embargo. Dobra o que a opção do Espólio promete: ouro, Raras, reparo, Decretos ou expansões. A expansão que não cabe vira ouro. O Decreto fixo depois da elite e a carta de Facção não dobram, e essa carta não ocupa o lugar de nenhuma das duas Raras. O Pacto que sorteia Traços mostra só quantos vêm.
+- **Segunda vida**: soma com o Cemitério.
+- **Reino pequeno**: "Expandir território" não sai em lugar nenhum, nem na Mão, nem no Espólio, nem na Audiência. Sem expansão, não há Terrenos. Não é oferecido com as Terras Férteis equipadas.
+- **Tempestade**: o máximo de cada Poder é o do dia. Gêmea o dobra, e o que um Pacto ou um Embargo tira não volta com a recarga.
+
 ### Audiência
 
 Um visitante oferece dois Pactos, cada um com um ganho e um custo, e o jogador aceita um ou recusa.
@@ -757,11 +782,13 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - fita com o dia e a fase ("Dia 12 · Planejamento"), sem a meta da rodada 15, que aparece no anúncio do chefe;
   - vida do castelo em forma de espada;
   - ícones dos Traços permanentes, com nome e regra ao passar o mouse;
-  - prévia da Onda.
+  - o Presságio da run, com a regra ao passar o mouse, e o aviso dele na Batalha: a fase da Maré ou o valor e o tempo da Febre do ouro;
+  - prévia da Onda. Com Olhos vendados, ela mostra a Facção, quantos Traços há, os permanentes e o Embargo.
+- **Presságio**: a escolha do dia 1 fica no pé da tela, no lugar da Mão, com o Tabuleiro e a Onda à mostra.
 - **Planejamento**:
   - a Mão em cartas grandes embaixo, com preço;
   - a Reserva à esquerda da Mão, num quadro com o nome e um ou dois espaços;
-  - quando a Mão e a Reserva não cabem na largura da tela, as cartas encolhem juntas; a maior Mão tem 6 cartas (3, Corte, Cálice e Lendária) ao lado de 2 espaços;
+  - quando a Mão e a Reserva não cabem na largura da tela, as cartas encolhem juntas; a maior Mão tem 7 cartas (3, Corte, Cálice, Sem volta e Lendária) ao lado de 2 espaços;
   - arrastar ou clicar para posicionar, com a Área de influência destacada no Tabuleiro;
   - antes de confirmar uma jogada, um movimento, uma Demolição ou uma expansão, o Tabuleiro contorna as Plantas que vão se formar e, tracejadas, as que vão se desfazer;
   - botão "Plantas do reino", acima do Tabuleiro, à esquerda. Abre os quatro desenhos com o bônus de cada um e, enquanto está aberto, todas as Plantas formadas ficam com o contorno;
@@ -783,11 +810,12 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - As cartas do conjunto que já saíram ficam apagadas, com "já saiu", até o ciclo recomeçar.
   - O resultado do dia vira uma barra no topo, com o ouro total, as maiores fontes e a melhor construção. "Ver tudo" abre uma gaveta com o ouro por fonte e o relatório de todas as construções.
   - A opção em Guerra leva uma faixa "Guerra: +1 Traço". Com a Paz são duas cartas, centralizadas.
+  - Com Olhos vendados, a carta diz "Composição escondida" e quantos Traços há, e o prêmio já aparece em dobro.
   - Um clique na carta escolhe e segue.
   - No dia de inimigo fixo há uma carta só, com "Continuar": o Embargo do dia ocupa o lugar do Traço, com a regra escrita, os Traços permanentes vêm nas linhas seguintes, e o Decreto e a Arca aparecem como prêmio.
 - **Arca**: abre com brilho dourado e a festa da Lendária, em velocidade normal mesmo com o jogo acelerado. O baú se abre, as construções aparecem uma a uma e os Lotes delas se acendem no Tabuleiro. Um toque pula a animação; depois dela, um toque na construção recusa ou aceita o nível, antes de confirmar.
 - **Provação na run**: o nome e a regra ficam no topo; no Peso do ouro, com o limite do momento. A Vitória mostra a marca ganha e o que a Maestria liberou, e as telas finais dizem a Casa, a regra e a Provação da run.
-- **Telas finais**: Vitória, com "Continuar reinando" e "Encerrar"; Fim do reinado, que diz que o jogador venceu e até que dia reinou; Derrota. Todas mostram as estatísticas e as três Façanhas da run, com destaque nas que superaram o Perfil, e as duas últimas, o recorde e o Tributo.
+- **Telas finais**: Vitória, com "Continuar reinando" e "Encerrar"; Fim do reinado, que diz que o jogador venceu e até que dia reinou; Derrota. Todas mostram a Casa, o Brasão, a Provação e o Presságio da run, as estatísticas e as três Façanhas, com destaque nas que superaram o Perfil, e as duas últimas, o recorde e o Tributo.
 - **Pausa**: Continuar, Reiniciar, Sair e, depois da Vitória, "Encerrar reinado".
 
 ## 9. Controles
@@ -890,34 +918,6 @@ Implementada. As regras estão nas seções dos próprios assuntos: Doutrinas e 
 
 Decidido e ainda não implementado. As regras estão fechadas; as tabelas de conteúdo são propostas para revisão, e os números vão para o `Balance`.
 
-### Presságios
-
-- No dia 1, antes da primeira Mão, o jogador escolhe 1 entre 3 Presságios sorteados dos liberados, ou recusa. É um por run, vale até o fim dela e fica no topo da tela, com a regra ao passar o mouse.
-
-| Presságio | Regra |
-|---|---|
-| Febre do ouro | Cada vez que o ouro ganho com abates soma um quinto do que a Onda paga sem bônus, as tropas atacam no dobro da cadência por 5 s; os tempos se somam |
-| Maré | A partir do Grito, a cadência das tropas alterna +50% por 10 s e −25% por 10 s, até o fim da Batalha |
-| Primogênitos | De cada tipo de construção de tropa, a de maior nível gera Esquadrão em dobro, e as outras geram metade |
-| Sem volta | +1 carta por Mão, e trocar a Mão não existe mais |
-| Olhos vendados | A composição da Onda, os Traços e o nome do Chefe ficam escondidos; o prêmio do Espólio vem em dobro |
-| Segunda vida | As tropas têm metade da vida, e cada uma volta uma vez por Batalha |
-| Reino pequeno | O Tabuleiro fica em 3×3 para sempre; os níveis pagos custam metade |
-| Tempestade | Começa com um Poder aleatório; cada Poder ganha 1 uso a cada 30 s de Batalha, até o máximo dele; as tropas têm −20% de dano |
-
-- **Febre do ouro:** o valor do dia aparece na tela. Os bônus de ouro por abate não mudam esse valor, mas ajudam a juntar mais rápido. Onda Miserável não paga, então não ativa.
-- **Maré:** só afeta as tropas e continua na Exaustão. Um aviso mostra a fase.
-- **Primogênitos:** no empate de nível, vale a mais antiga. A metade arredonda para cima. Soma com Gêmea e Cidadela, dentro do teto de tropas vivas.
-- **Sem volta:** a tela passa a aceitar 7 cartas na Mão. Não é oferecido com o Mapa do Batedor equipado, e o Pacto que encarece a troca de Mão não aparece.
-- **Olhos vendados:** continuam à mostra a Facção, a quantidade de Traços e o Embargo. Dobra o que a opção do Espólio promete: ouro, Raras, reparo, Decretos ou expansões.
-- **Segunda vida:** soma com o Cemitério.
-- **Reino pequeno:** "Expandir território" não sai em lugar nenhum. Sem expansão, não há Terrenos. Não é oferecido com as Terras Férteis equipadas.
-- **Liberação:** os cinco primeiros já vêm liberados. Segunda vida abre na 1ª Vitória, Reino pequeno ao chegar ao dia 20 e Tempestade ao vencer no Brasão I, inclusive para quem já passou por isso no Perfil.
-
-### Tela do Espólio: o que falta
-
-- Com Olhos vendados, a composição e os nomes dos Traços ficam escondidos.
-
 ### Verificação do desempenho
 
 - Os Renegados usam as mesmas 50 vagas da Vira-casaca.
@@ -935,7 +935,7 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 | Arca | Aceita todos os níveis | Aceita todos os níveis |
 | Obras de segundo grau | Sorteia entre as compras possíveis | Compra a mais barata que couber, depois das Obras atuais; na Casa dos selos, Gêmea na carta mais cara da Reserva que aceita |
 
-- **Opção de forçar**: o comando ganha um argumento que obriga o bot a usar um Presságio, um Pacto ou uma Provação. A gulosa joga 200 runs com cada um, e o relatório compara a taxa de vitória com a da run comum. Diferença acima de 15 pontos vira ajuste, menos nas Provações, que são difíceis de propósito.
+- **Opção de forçar**: o argumento `--force` obriga o bot a usar um Presságio, um Pacto ou uma Provação, pelo nome sem acento (`febre-do-ouro`, `olhos-vendados`), e pode ser repetido para juntar um de cada. A gulosa joga 200 runs com cada um, e o relatório compara a taxa de vitória com a da run comum. Diferença acima de 15 pontos vira ajuste, menos nas Provações, que são difíceis de propósito.
 - O relatório mostra, por carta de Facção, quantas vezes foi oferecida e comprada e a vitória das runs que a compraram, e, por Facção e número de Traços, quantas Ondas vencidas trouxeram carta.
 
 ### Dificuldade

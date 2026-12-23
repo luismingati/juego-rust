@@ -16,8 +16,8 @@
 - [x] O que reage à morte e à volta de uma tropa (Mártires, Morte explosiva, Relicário) funciona como com o Cemitério
 - [x] Cenários no `Sim`: uma tropa morre, volta uma vez e morre de vez; com Cemitério volta duas; a vida máxima é a metade; inimigos e Torres não mudam; a Batalha seguinte devolve a volta
 - [x] A Ficha mostra a vida pela metade e os Retornos, citando o Presságio
-- [ ] Segunda vida ligado no sorteio (continua pedindo o marco do Perfil), com os números no `Balance`, e a linha dele no GDD definitivo
+- [x] Segunda vida ligado no sorteio (continua pedindo o marco do Perfil), com os números no `Balance`, e a linha dele no GDD definitivo
 
 ## Notas
 
-- GDD, glossário e `CLAUDE.md` fecham juntos no fim da etapa.
+- GDD e glossário fechados no fim da etapa. As frases do `CLAUDE.md` estão em `.scratch/v10/demos/`, e o coordenador as junta no fim da v10.
