@@ -11,6 +11,7 @@ use crate::bot::view::PlanningView;
 use crate::buildings::seal_house::SealReserved;
 use crate::buildings::works::{Work, validate_work};
 use crate::cards::decrees::Decree;
+use crate::cards::gates::day_refusal;
 use crate::cards::reserve::CardSource;
 use crate::cards::seals::{Card, Landing, Seal};
 use crate::cards::{
@@ -324,7 +325,7 @@ fn dearest_twin(view: &PlanningView, cards: &CardBalance) -> Option<SealReserved
 
 fn reroll_move(view: &PlanningView, budget: u32) -> Option<Move> {
     let price = view.reroll_price?;
-    let playable = view.rules.refusal().is_none() && !view.gates_closed();
+    let playable = day_refusal(view.embargo, &view.rules).is_none();
     (playable && budget >= price).then_some(Move::Reroll)
 }
 
@@ -1052,6 +1053,9 @@ mod tests {
         assert_eq!(decide(Policy::Greedy, &state), Move::Buy(Work::Armory));
         state.works = after(&[(Work::Battlements, 2), (Work::Armory, 2)]);
         assert_eq!(decide(Policy::Greedy, &state), Move::Buy(Work::Chancery));
+        state.rules.decrees_open = false;
+        assert_ne!(decide(Policy::Greedy, &state), Move::Buy(Work::Chancery));
+        state.rules.decrees_open = true;
         state.reigning = false;
         assert_eq!(decide(Policy::Greedy, &state), Move::Reroll);
     }

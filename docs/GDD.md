@@ -932,7 +932,7 @@ Cada etapa termina com o jogo jogável, e as que mais mudam as decisões da run 
 |---|---|---|
 | 1 | Selos, Demolição, teto de tropas vivas e os cantos do Lote (pronta) | nada |
 | 2 | Plantas e Terrenos | 1 |
-| 3 | Cartas de Facção e a Tela do Espólio | 1, 2 |
+| 3 | Cartas de Facção e a Tela do Espólio (pronta) | 1, 2 |
 | 4 | Audiência e a ordem das escolhas | 1, 3 |
 | 5 | Embargo e Arca | 4 |
 | 6 | Presságios | 2, 4 |

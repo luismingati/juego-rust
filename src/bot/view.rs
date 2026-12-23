@@ -55,6 +55,7 @@ impl PlanningView {
             round: self.round,
             reigning: self.reigning,
             sealable: !self.seal_targets().is_empty(),
+            without_decrees: !self.rules.decrees_open,
         }
     }
 

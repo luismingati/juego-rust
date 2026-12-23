@@ -29,7 +29,7 @@ struct TrialList;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct TrialPlate(Option<Trial>);
 
-const LIST_GAP: f32 = 6.0;
+const LIST_GAP: f32 = 4.0;
 const RULE_INK: Color = Color::srgb(0.45, 0.22, 0.08);
 const MARK_INK: Color = Color::srgb(0.54, 0.35, 0.0);
 
@@ -150,13 +150,13 @@ fn spawn_trial_plate(list: &mut ChildSpawnerCommands, line: TrialLine) {
                 ..default()
             })
             .with_children(|header| {
-                header.spawn(text(line.name, 18.0, INK));
+                header.spawn(text(line.name, 16.0, INK));
                 if let Some(mark) = line.mark {
                     let ink = if line.won { MARK_INK } else { MUTED_INK };
                     header.spawn(text(mark, 15.0, ink));
                 }
             });
-        plate.spawn(text(line.rule, 14.0, RULE_INK));
+        plate.spawn(text(line.rule, 13.0, RULE_INK));
     });
 }
 

@@ -8,6 +8,7 @@ use crate::buildings::works::{
 use crate::buildings::{Building, BuildingKind};
 use crate::cards::CardId;
 use crate::cards::reserve::Reserve;
+use crate::cards::run_rules::run_rules;
 use crate::core::balance::Balance;
 use crate::core::grid::{footprint_rect, tile_center};
 use crate::economy::Treasury;
@@ -158,6 +159,7 @@ fn fill_works_panel(
     buildings: Query<(&Building, &Footprint)>,
     mut panel: Single<&mut ActionPanel, With<WorksPanel>>,
 ) {
+    let rules = run_rules(&loadout, &balance);
     let content = buildings
         .iter()
         .find(|(building, _)| *open == OpenPanel::Works && building.kind == BuildingKind::Castle)
@@ -166,7 +168,7 @@ fn fill_works_panel(
             works_content(
                 anchor,
                 &works,
-                WorkDay::of(&round, &bosses, &reserve, &board),
+                WorkDay::of(&round, &bosses, &reserve, &board, &rules),
                 treasury.gold,
                 &balance,
                 &loadout,
@@ -318,6 +320,7 @@ mod tests {
                 round: 20,
                 reigning: true,
                 sealable: true,
+                ..default()
             },
             9_999,
             &balance,

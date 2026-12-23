@@ -272,6 +272,7 @@ fn answer_audience(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::influence::UpgradeKind;
     use crate::board::{Construction, ConstructionKind, Lot};
     use crate::bot::driver::castle_health;
     use crate::cards::faction::FactionCards;
@@ -386,8 +387,11 @@ mod tests {
     }
 
     fn generous(loadout: RunLoadout) -> Court {
+        let mut board = Board::starting();
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Forge);
         Court {
             loadout,
+            board,
             gold: 2000,
             castle: Health {
                 current: 40.0,
@@ -436,6 +440,7 @@ mod tests {
             }
             assert!(seen.iter().all(|pact| !forbidden.contains(pact)));
             assert!(seen.contains(&Pact::SwornTroops));
+            assert!(seen.contains(&Pact::TwinReflection));
         }
     }
 

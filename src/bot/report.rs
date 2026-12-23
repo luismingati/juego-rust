@@ -844,6 +844,13 @@ pub fn render_comparison(
                 "             o Pacto aconteceu em {runs} de {} runs",
                 with.runs
             );
+            if let Some(trial) = forced.trial.filter(|_| runs == 0) {
+                let _ = writeln!(
+                    text,
+                    "             AVISO: o Pacto não combina com a Provação {}",
+                    trial.name()
+                );
+            }
         }
     }
     text
@@ -1884,5 +1891,14 @@ mod tests {
         };
         let text = render_comparison(forced, from_ref(&report), from_ref(&report));
         assert!(text.contains("o Pacto aconteceu em 2 de 4 runs"), "{text}");
+        assert!(!text.contains("AVISO"), "{text}");
+        let clash = Forced {
+            pact: Some(Pact::WildDecree),
+            trial: Some(Trial::Lawless),
+            ..Forced::default()
+        };
+        let text = render_comparison(clash, from_ref(&report), from_ref(&report));
+        let warning = "AVISO: o Pacto não combina com a Provação Sem lei";
+        assert!(text.contains(warning), "{text}");
     }
 }

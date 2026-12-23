@@ -8,6 +8,7 @@ use crate::cards::archetypes::{Archetypes, owned_archetypes};
 use crate::cards::decree_choice::decree_options;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
+use crate::cards::faction::open_set;
 use crate::cards::fusions::Fusion;
 use crate::cards::run_rules::{RunRules, run_rules};
 use crate::cards::seals::Seal;
@@ -74,6 +75,16 @@ impl Realm<'_> {
             })
             .map(Target::Faction)
             .collect()
+    }
+
+    fn rewarding_factions(&self) -> Vec<Target> {
+        let rules = self.rules();
+        let mut factions = self.neutral_factions();
+        factions.retain(|target| match target {
+            Target::Faction(faction) => !open_set(*faction, &rules).is_empty(),
+            _ => false,
+        });
+        factions
     }
 
     fn bare_constructions(&self) -> Vec<Target> {
@@ -292,7 +303,7 @@ pub fn fits(pact: Pact, realm: &Realm) -> bool {
         Pact::Peace => {
             realm.effects.at_peace().next().is_none() && !realm.neutral_factions().is_empty()
         }
-        Pact::War => !realm.neutral_factions().is_empty(),
+        Pact::War => !realm.rewarding_factions().is_empty(),
     }
 }
 
@@ -387,7 +398,7 @@ pub fn next_step(offer: &PactOffer, chosen: &[Target], realm: &Realm) -> Option<
         )),
         (Pact::War, 0, _) => Some(Step::new(
             "Escolha a Facção que entra em Guerra",
-            realm.neutral_factions(),
+            realm.rewarding_factions(),
         )),
         (Pact::LastingOmen, 0, Drawn::Omen { traits, .. }) => Some(Step::new(
             "Escolha o Traço permanente",
@@ -425,6 +436,7 @@ pub mod tests {
     use crate::board::influence::UpgradeKind;
     use crate::board::{Construction, ConstructionKind, MAX_SIZE};
     use crate::cards::CardType;
+    use crate::meta::trials::Trial;
     use crate::rounds::audience::Visit;
     use crate::rounds::run_effects::{RunEffect, Term};
 
@@ -714,6 +726,17 @@ pub mod tests {
             .effects
             .grant(RunEffect::War(Faction::Purple), Term::Forever);
         assert!(!court.fits(Pact::War));
+    }
+
+    #[test]
+    fn a_lawless_war_only_takes_a_faction_that_still_has_cards() {
+        let mut court = Court::default();
+        court.loadout.trial = Some(Trial::Lawless);
+        let step = next_step(&court.visit(&[Pact::War]).offers[0], &[], &court.realm());
+        assert_eq!(
+            step.expect("passo").targets,
+            [Faction::Yellow, Faction::Purple].map(Target::Faction)
+        );
     }
 
     #[test]
