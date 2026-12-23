@@ -16,7 +16,7 @@
 - [ ] **Agente:** os ajustes mexem primeiro no conteúdo novo, e os números vão para o balanceamento e para o GDD
 - [x] **Agente:** um cenário no `Sim` ou uma run do bot com muitas seeds confirma que nenhuma fila de escolhas fica presa, com Audiência no mesmo dia de outras escolhas
 - [x] **Agente:** capturas de `audience`, `audience-target`, `seer-marks`, `war` e `pacts` conferidas, com o texto mais longo cabendo na tela
-- [x] **Agente:** GDD e glossário sem nada da etapa 4 como planejado, e a lista de demos do `CLAUDE.md` completa
+- [ ] **Agente:** GDD e glossário sem nada da etapa 4 como planejado, e a lista de demos do `CLAUDE.md` completa. (GDD e glossário feitos; falta o coordenador juntar as frases no `CLAUDE.md`)
 - [ ] **Pessoa:** uma run cronometrada até a Vitória, com o tempo total e o tempo gasto nas Audiências. Passando de 25 min, sai a Audiência do dia 13, em um ajuste próprio
 - [ ] **Pessoa:** dizer se os Pactos ficam claros antes de aceitar e se dá para ver a Onda e o Tabuleiro sem esforço
 - [ ] As partes de agente podem ser entregues antes; o ticket só fecha com as duas de pessoa
@@ -33,7 +33,7 @@
 
 - A aleatória e a gulosa estão acima da faixa, e a poupadora, no limite. Com 40 runs a margem é larga, mas a medição da etapa 3 aponta para o mesmo lado. A gulosa e a poupadora recusam toda Audiência, então o excesso delas não vem dos Pactos. Nada foi ajustado.
 - Passaram da rodada 50: 2 de 21 vitórias da gulosa (9,5%) e 2 de 14 da poupadora (14,3%; o limite é 10%). A maior chegou à 71.
-- Os 20 Pactos foram oferecidos. Só a aleatória aceita, e nela cada Pacto foi aceito de 0 a 6 vezes: não dá para dizer qual é forte ou fraco. A Guerra não foi aceita nenhuma vez nesta amostra; só os testes a cobrem. A Marca na bigorna é a menos oferecida (1 na aleatória e 8 na gulosa), porque pede 150 de ouro.
+- Os 20 Pactos foram oferecidos. Só a aleatória aceita, e nela cada Pacto foi aceito de 0 a 6 vezes: não dá para dizer qual é forte ou fraco. A Guerra não foi aceita nenhuma vez nesta amostra; só os testes a cobrem. A Marca na bigorna é a menos oferecida (1 na aleatória e 8 na gulosa), provavelmente porque pede 150 de ouro.
 - Nenhuma das 120 runs travou. A aleatória, repetida com 8 seeds, deu relatórios idênticos.
 - Uma primeira medição foi iniciada antes de o 3/16 estar pronto e interrompida. Os números daqui são da repetição, feita depois dele.
 - Capturas conferidas: `audience`, `audience-target`, `seer-marks`, `war` e `pacts`. Os textos mais longos cabem. Dois pontos de aparência ficam para a pessoa avaliar: na escolha do alvo, a faixa do topo cobre o fim do botão "Plantas do reino", que está desligado; com 6 Pactos em vigor, a lista cobre parte do castelo e do Tabuleiro.
