@@ -427,7 +427,8 @@ mod tests {
         let mut sim = run_on(DAY);
         set_gold(&mut sim, 100);
         strike_deal(&mut sim, Pact::Loan, Vec::new());
-        assert_eq!(gold(&sim), 250);
+        let lent = sim.resource::<Balance>().pacts.loan_gold;
+        assert_eq!(gold(&sim), 100 + lent);
         let mut paid = vec![spoils_interest(&mut sim)];
         for round in [6, 7, 9] {
             plan_day(&mut sim, round);
@@ -460,7 +461,8 @@ mod tests {
         };
         assert_eq!(limit(&sim), Some(160));
         strike_deal(&mut sim, Pact::RareShipment, Vec::new());
-        assert_eq!(limit(&sim), Some(100));
+        let left = 160 - sim.resource::<Balance>().pacts.shipment_price;
+        assert_eq!(limit(&sim), Some(left));
         strike_deal(&mut sim, Pact::InterestDeed, Vec::new());
         assert_eq!(limit(&sim), Some(10));
     }

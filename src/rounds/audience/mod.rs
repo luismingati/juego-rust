@@ -619,7 +619,7 @@ mod tests {
     }
 
     #[test]
-    fn the_rare_shipment_costs_sixty_and_fills_only_the_next_hand() {
+    fn the_rare_shipment_costs_its_price_and_fills_only_the_next_hand() {
         let mut sim = run_on(DAY);
         sim.world_mut()
             .resource_mut::<Board>()
@@ -627,7 +627,8 @@ mod tests {
         set_gold(&mut sim, 100);
         let hand = sim.resource::<Hand>();
         strike_deal(&mut sim, Pact::RareShipment, Vec::new());
-        assert_eq!(gold(&sim), 40);
+        let price = sim.resource::<Balance>().pacts.shipment_price;
+        assert_eq!(gold(&sim), 100 - price);
         assert_eq!(sim.resource::<Hand>(), hand);
         plan_day(&mut sim, 6);
         assert!(rares(&sim) >= 2, "{:?}", sim.resource::<Hand>());

@@ -236,10 +236,10 @@ impl Default for PactBalance {
         Self {
             first_audience: 3,
             audience_interval: 5,
-            shipment_price: 60,
+            shipment_price: 40,
             sale_gold: 80,
             sale_days: 3,
-            loan_gold: 150,
+            loan_gold: 100,
             loan_days: 3,
             deed_minimum: 50,
             sworn_troops: 2,

@@ -523,7 +523,7 @@ pub mod tests {
     }
 
     #[test]
-    fn the_rare_shipment_needs_its_price_and_the_deed_needs_fifty() {
+    fn the_rare_shipment_needs_its_price_and_the_deed_its_minimum() {
         let holding = |gold, pact| {
             let court = Court {
                 gold,
@@ -531,10 +531,14 @@ pub mod tests {
             };
             court.fits(pact)
         };
-        assert!(!holding(59, Pact::RareShipment));
-        assert!(holding(60, Pact::RareShipment));
-        assert!(!holding(49, Pact::InterestDeed));
-        assert!(holding(50, Pact::InterestDeed));
+        let pacts = Balance::default().pacts;
+        for (pact, needed) in [
+            (Pact::RareShipment, pacts.shipment_price),
+            (Pact::InterestDeed, pacts.deed_minimum),
+        ] {
+            assert!(!holding(needed - 1, pact));
+            assert!(holding(needed, pact));
+        }
     }
 
     #[test]
