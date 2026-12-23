@@ -1115,9 +1115,13 @@ fn render_faction_cards(text: &mut String, report: &PolicyReport) {
     for tally in &report.faction_waves {
         let _ = writeln!(
             text,
-            "  {:<16} {} Traços {:>12} {:>5.1}%",
+            "  {:<16} {:<9} {:>12} {:>5.1}%",
             faction_label(tally.faction),
-            tally.traits,
+            format!(
+                "{} Traço{}",
+                tally.traits,
+                if tally.traits == 1 { "" } else { "s" }
+            ),
             format!("{}/{}", tally.cards, tally.won),
             ratio(tally.cards, tally.won) * 100.0
         );
@@ -1489,7 +1493,7 @@ mod tests {
         }));
         let text = render("Bot", &[report]);
         assert!(text.contains("2/3  66.7%     2  50.0%"), "{text}");
-        assert!(text.contains("1 Traços          1/2  50.0%"), "{text}");
+        assert!(text.contains("1 Traço            1/2  50.0%"), "{text}");
     }
 
     #[test]

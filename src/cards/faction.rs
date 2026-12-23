@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::board::Board;
+use crate::buildings::Building;
 use crate::cards::archetypes::archetype_weight;
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
@@ -208,7 +209,7 @@ pub fn deliver_faction_card(
     decrees: Res<Decrees>,
     dawn: Res<SecondDawn>,
     cards: Res<PlayerCards>,
-    buildings: Query<(&crate::buildings::Building, &Health)>,
+    buildings: Query<(&Building, &Health)>,
     mut rng: ResMut<GameRng>,
     mut hand: ResMut<Hand>,
     mut faction_cards: ResMut<FactionCards>,

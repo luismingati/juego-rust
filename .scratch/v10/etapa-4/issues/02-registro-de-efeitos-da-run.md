@@ -23,4 +23,3 @@
 
 - O registro é `RunEffects`, em `src/rounds/run_effects.rs`: `grant(efeito, prazo)`, com prazo `Forever`, `Through(rodada)` ou `NextUse`. O que venceu sai no começo do Planejamento; quem consulta só pergunta `count(efeito)`.
 - Dois efeitos iguais de preço multiplicam: 2× e 2× dão 4×.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

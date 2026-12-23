@@ -93,7 +93,7 @@ fn demo(name: &str) -> Option<SpoilsDemo> {
             ..DEMO
         }),
         "wide-spoils" => Some(SpoilsDemo {
-            round_won: 26,
+            round_won: 56,
             wide: true,
             ..DEMO
         }),
@@ -202,7 +202,7 @@ pub fn stage_offers(
     for option in &mut choice.options {
         option.traits = LONG_TRAITS
             .into_iter()
-            .fold(option.traits, WaveTraits::with);
+            .fold(WaveTraits::NONE, WaveTraits::with);
         option.reward = FactionReward::RareCard;
     }
 }

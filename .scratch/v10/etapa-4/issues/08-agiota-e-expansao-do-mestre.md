@@ -19,9 +19,8 @@
 - [x] Cenários no `Sim`: um por Pacto, com o fim do prazo do Agiota e a segunda Obra a preço normal
 - [x] Testes puros: o Pacto 2 do Agiota com 49 e com 50 de ouro, e com o Tesouro do Rei; o do Mestre com o Tabuleiro no maior tamanho
 - [x] Os efeitos novos ficam no registro da run
-- [ ] GDD: as três ofertas vão para a tabela definitiva
+- [x] GDD: as três ofertas vão para a tabela definitiva
 
 ## Notas
 
 - O preço em dobro é aplicado sobre o preço final já arredondado, para ser sempre o dobro do que a tela mostrava.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.
