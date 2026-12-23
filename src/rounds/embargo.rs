@@ -63,15 +63,6 @@ impl Embargo {
         Self::ClosedGates,
     ];
 
-    pub const ENABLED: [Self; 6] = [
-        Self::ClosedFlank,
-        Self::Silence,
-        Self::OneOfEach,
-        Self::MuteTowers,
-        Self::Fasting,
-        Self::ClosedGates,
-    ];
-
     pub fn name(self) -> &'static str {
         match self {
             Self::ClosedFlank => "Flanco fechado",
@@ -211,7 +202,7 @@ pub fn next_marked_day(
 }
 
 pub fn possible_embargoes(kingdom: &Kingdom) -> Vec<Embargo> {
-    Embargo::ENABLED
+    Embargo::ALL
         .into_iter()
         .filter(|embargo| embargo.reaches(kingdom))
         .collect()
