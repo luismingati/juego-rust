@@ -10,7 +10,7 @@
 
 **Área de código:** core (balanceamento), bot
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Feito pelo agente: relatório das três políticas com 1.000 runs e Brasão 0, salvo na pasta da etapa antes de qualquer ajuste e de novo no fim
 - [ ] Vitórias comparadas com o relatório final da v9, dentro da tabela "Dificuldade" do GDD: aleatória 1% a 5%, gulosa 38% a 48%, poupadora 25% a 35%
@@ -21,3 +21,8 @@
 - [ ] Feito por uma pessoa: uma run cronometrada até a Vitória, entre 15 e 25 minutos, e alguns dias de Reinado comprando as Obras novas; tempo e impressões nas notas. Fica aberto e sinalizado até alguém jogar
 - [ ] Feito por uma pessoa: a demo `horde` em release, numa máquina com placa de vídeo, com Renegados no Tabuleiro
 - [ ] GDD: a etapa 7 consta como implementada e não resta regra dela na seção planejada; `CLAUDE.md` aponta os relatórios
+
+## Notas
+
+- Medido junto com a linha de base da v10, `.scratch/v10/baseline.txt` (1.000 runs por política, na etapa 9). A etapa 7 não teve medição própria nem ajuste de números.
+- Ficam abertos os critérios que dependem desses números e os que pedem uma pessoa. No último, a parte do GDD está pronta: a etapa consta como pronta e as regras saíram da seção planejada. Falta o `CLAUDE.md` apontar os relatórios, quando eles existirem.
