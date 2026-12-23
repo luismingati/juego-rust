@@ -6,7 +6,7 @@ use crate::board::{Board, Construction, Lot};
 use crate::economy::bounty::{KillGoldEarned, RoundGold};
 use crate::game::GameSet;
 use crate::rounds::battle_report::BattleReport;
-use crate::rounds::{PauseState, RunPhase, begin_spoils, run_active};
+use crate::rounds::{BattleEndStep, PauseState, RunPhase, SpoilsStep, run_active};
 use crate::units::Team;
 use crate::units::combat::UnitDied;
 
@@ -22,9 +22,12 @@ impl Plugin for RunStatsPlugin {
             )
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                count_spoils_gold.after(begin_spoils),
+                count_spoils_gold.in_set(SpoilsStep::Growth),
             )
-            .add_systems(OnExit(RunPhase::Battle), tally_battle_damage)
+            .add_systems(
+                OnExit(RunPhase::Battle),
+                tally_battle_damage.in_set(BattleEndStep::Tally),
+            )
             .add_systems(
                 FixedUpdate,
                 count_play_time

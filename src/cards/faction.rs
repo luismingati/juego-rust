@@ -13,12 +13,10 @@ use crate::cards::{CardId, Kingdom, Rarity, catalog, playable_somewhere};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::meta::loadout::RunLoadout;
-use crate::rounds::enemy_choice::{
-    EnemyChoice, FactionReward, deliver_reward, offer_factions, reward_times,
-};
+use crate::rounds::enemy_choice::{EnemyChoice, FactionReward, offer_factions, reward_times};
 use crate::rounds::restart::RunSetup;
-use crate::rounds::second_dawn::{SecondDawn, look_at_today};
-use crate::rounds::{BattleEnded, BattleOutcome, RoundState, RunPhase};
+use crate::rounds::second_dawn::SecondDawn;
+use crate::rounds::{BattleEnded, BattleOutcome, MorningStep, RoundState, RunPhase, SpoilsStep};
 use crate::units::Faction;
 use crate::units::combat::Health;
 
@@ -30,13 +28,13 @@ impl Plugin for FactionCardsPlugin {
             .add_systems(RunSetup, forget_faction_cards)
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                earn_faction_card.before(offer_factions),
+                earn_faction_card
+                    .in_set(SpoilsStep::Factions)
+                    .before(offer_factions),
             )
             .add_systems(
                 OnEnter(RunPhase::Planning),
-                deliver_faction_card
-                    .after(deliver_reward)
-                    .after(look_at_today),
+                deliver_faction_card.in_set(MorningStep::FactionCard),
             );
     }
 }
@@ -481,7 +479,7 @@ mod tests {
             |wanted: &dyn Fn(CardId) -> bool| hand.iter().filter(|card| wanted(**card)).count();
         assert_eq!(count(&|card| card.def().faction.is_some()), 1, "{hand:?}");
         assert_eq!(
-            count(&|card| card.def().rarity == Rarity::Rare),
+            count(&|card| card.def().faction.is_none() && card.def().rarity == Rarity::Rare),
             2,
             "{hand:?}"
         );

@@ -11,11 +11,10 @@ use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::calendar::{BossHistory, CalendarDay, calendar};
-use crate::rounds::enemy_choice::deliver_reward;
 use crate::rounds::fasting::can_heal;
 use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::waves::{WaveBalance, WaveKind};
-use crate::rounds::{RoundState, RunPhase};
+use crate::rounds::{MorningStep, RoundState, RunPhase};
 
 pub struct EmbargoPlugin;
 
@@ -24,7 +23,7 @@ impl Plugin for EmbargoPlugin {
         app.init_resource::<Embargoes>()
             .add_systems(
                 OnEnter(RunPhase::Planning),
-                announce_embargo.after(deliver_reward),
+                announce_embargo.in_set(MorningStep::Embargo),
             )
             .add_systems(OnExit(RunPhase::Battle), lift_embargo);
     }

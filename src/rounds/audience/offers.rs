@@ -250,14 +250,14 @@ impl Target {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
-    pub title: &'static str,
+    pub title: String,
     pub targets: Vec<Target>,
 }
 
 impl Step {
-    fn new(title: &'static str, targets: impl IntoIterator<Item = Target>) -> Self {
+    fn new(title: impl Into<String>, targets: impl IntoIterator<Item = Target>) -> Self {
         Self {
-            title,
+            title: title.into(),
             targets: targets.into_iter().collect(),
         }
     }
@@ -389,7 +389,10 @@ pub fn next_step(offer: &PactOffer, chosen: &[Target], realm: &Realm) -> Option<
                 .map(Target::Seal),
         )),
         (Pact::RaiseAndRaze, 0, Drawn::Doomed { lot, .. }) => Some(Step::new(
-            "Escolha a construção que sobe 2 níveis",
+            format!(
+                "Escolha a construção que sobe {} níveis",
+                realm.balance.pacts.master_levels
+            ),
             realm.raisable(realm.balance.pacts.master_levels, lot[0]),
         )),
         (Pact::Peace, 0, _) => Some(Step::new(
@@ -687,6 +690,7 @@ pub mod tests {
             }
         };
         assert!((0..100).any(|seed| !owned.contains(&drawn(&court, seed))));
+        assert!((0..400).all(|seed| drawn(&court, seed).def().faction.is_none()));
         for card in &owned[..slots] {
             court.collection.take_power(*card, slots);
         }

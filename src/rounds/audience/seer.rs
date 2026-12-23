@@ -6,8 +6,7 @@ use crate::board::{Board, Lot};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::rounds::audience::Tidings;
-use crate::rounds::enemy_choice::deliver_reward;
-use crate::rounds::{RoundState, RunPhase};
+use crate::rounds::{MorningStep, RoundState, RunPhase};
 
 pub struct SeerPlugin;
 
@@ -15,7 +14,7 @@ impl Plugin for SeerPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SeerMarks>().add_systems(
             OnEnter(RunPhase::Planning),
-            fulfill_marks.after(deliver_reward),
+            fulfill_marks.in_set(MorningStep::Marks),
         );
     }
 }

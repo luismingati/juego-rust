@@ -6,16 +6,20 @@ use crate::board::doctrines::{Doctrine, followers};
 use crate::board::influence::{UpgradeKind, upgrade_sources};
 use crate::cards::decrees::Decree;
 use crate::cards::{CardId, Kingdom};
-use crate::rounds::RunPhase;
 use crate::rounds::embargo::{Embargo, TodaysEmbargo};
+use crate::rounds::{RunPhase, begin_battle};
+use crate::units::exhaustion::rest_armies;
 use crate::units::troops::TroopHealing;
 
 pub struct FastingPlugin;
 
 impl Plugin for FastingPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(RunPhase::Battle), begin_the_fast)
-            .add_systems(OnExit(RunPhase::Battle), break_the_fast);
+        app.add_systems(
+            OnEnter(RunPhase::Battle),
+            begin_the_fast.after(begin_battle).after(rest_armies),
+        )
+        .add_systems(OnExit(RunPhase::Battle), break_the_fast.after(rest_armies));
     }
 }
 

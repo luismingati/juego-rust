@@ -85,7 +85,7 @@ impl Plugin for HandViewPlugin {
                     animate_reveal,
                     shake_on_legendary,
                     refresh_hand_bar,
-                    show_crowd,
+                    show_crowd.run_if(in_state(RunPhase::Planning)),
                     fit_row,
                     lift_cards,
                     highlight_lots.in_set(ChooseLotHighlights),

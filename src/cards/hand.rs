@@ -31,7 +31,7 @@ use crate::meta::relics::loadout_effects;
 use crate::rounds::decisions::PlanningOrders;
 use crate::rounds::run_effects::RunEffects;
 use crate::rounds::second_dawn::SecondDawn;
-use crate::rounds::{RunPhase, begin_planning};
+use crate::rounds::{MorningStep, RunPhase};
 use crate::units::combat::Health;
 
 pub struct HandPlugin;
@@ -44,7 +44,7 @@ impl Plugin for HandPlugin {
             .add_message::<CardPlayed>()
             .add_systems(
                 OnEnter(RunPhase::Planning),
-                deal_new_hand.after(begin_planning).run_if(omen_settled),
+                deal_new_hand.in_set(MorningStep::Hand).run_if(omen_settled),
             )
             .add_systems(OnEnter(RunPhase::Battle), discard_hand)
             .add_systems(

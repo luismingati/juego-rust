@@ -6,9 +6,9 @@ use crate::board::{Board, Lot};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
-use crate::rounds::RunPhase;
 use crate::rounds::decisions::{PendingDecision, its_turn};
 use crate::rounds::prizes::EarnedPrize;
+use crate::rounds::{RunPhase, SpoilsStep};
 
 pub struct ArkPlugin;
 
@@ -18,7 +18,7 @@ impl Plugin for ArkPlugin {
             .add_message::<ToggleGift>()
             .add_message::<ConfirmArk>()
             .add_message::<ArkGiven>()
-            .add_systems(OnEnter(RunPhase::Spoils), earn_ark)
+            .add_systems(OnEnter(RunPhase::Spoils), earn_ark.in_set(SpoilsStep::Ark))
             .add_systems(
                 FixedUpdate,
                 (

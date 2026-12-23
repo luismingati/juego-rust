@@ -6,13 +6,16 @@ use crate::board::influence::{
 use crate::board::plans::PlanBalance;
 use crate::board::{Board, Lot};
 use crate::cards::growth::held_the_wave;
-use crate::rounds::{BattleEnded, RunPhase, begin_spoils};
+use crate::rounds::{BattleEndStep, BattleEnded, RunPhase};
 
 pub struct GranaryPlugin;
 
 impl Plugin for GranaryPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(RunPhase::Spoils), store_waves.after(begin_spoils));
+        app.add_systems(
+            OnExit(RunPhase::Battle),
+            store_waves.in_set(BattleEndStep::Harvest),
+        );
     }
 }
 

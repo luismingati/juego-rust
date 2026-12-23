@@ -64,6 +64,38 @@ pub mod trait_choice_view;
 pub mod traits;
 pub mod waves;
 
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MorningStep {
+    Begin,
+    Today,
+    Hand,
+    Reward,
+    FactionCard,
+    Marks,
+    Audience,
+    Embargo,
+}
+
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BattleEndStep {
+    Tally,
+    Growth,
+    Harvest,
+    Aging,
+}
+
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SpoilsStep {
+    Begin,
+    Growth,
+    Expiry,
+    Factions,
+    Fire,
+    Decrees,
+    Traits,
+    Ark,
+}
+
 pub struct RoundsPlugin;
 
 impl Plugin for RoundsPlugin {
@@ -80,9 +112,53 @@ impl Plugin for RoundsPlugin {
             .add_message::<LeaveSpoils>()
             .add_message::<WaveArrived>()
             .add_systems(RunSetup, begin_run)
-            .add_systems(OnEnter(RunPhase::Planning), begin_planning)
+            .configure_sets(
+                OnEnter(RunPhase::Planning),
+                (
+                    MorningStep::Begin,
+                    MorningStep::Today,
+                    MorningStep::Hand,
+                    MorningStep::Reward,
+                    MorningStep::FactionCard,
+                    MorningStep::Marks,
+                    MorningStep::Audience,
+                    MorningStep::Embargo,
+                )
+                    .chain(),
+            )
+            .configure_sets(
+                OnExit(RunPhase::Battle),
+                (
+                    BattleEndStep::Tally,
+                    BattleEndStep::Growth,
+                    BattleEndStep::Harvest,
+                    BattleEndStep::Aging,
+                )
+                    .chain(),
+            )
+            .configure_sets(
+                OnEnter(RunPhase::Spoils),
+                (
+                    SpoilsStep::Begin,
+                    SpoilsStep::Growth,
+                    SpoilsStep::Expiry,
+                    SpoilsStep::Factions,
+                    SpoilsStep::Fire,
+                    SpoilsStep::Decrees,
+                    SpoilsStep::Traits,
+                    SpoilsStep::Ark,
+                )
+                    .chain(),
+            )
+            .add_systems(
+                OnEnter(RunPhase::Planning),
+                begin_planning.in_set(MorningStep::Begin),
+            )
             .add_systems(OnEnter(RunPhase::Battle), begin_battle)
-            .add_systems(OnEnter(RunPhase::Spoils), begin_spoils)
+            .add_systems(
+                OnEnter(RunPhase::Spoils),
+                begin_spoils.in_set(SpoilsStep::Begin),
+            )
             .add_systems(
                 FixedUpdate,
                 start_battle
@@ -537,7 +613,7 @@ fn reshape_wave(
     }
 }
 
-fn begin_battle(
+pub fn begin_battle(
     mut round: ResMut<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
     mut started: MessageWriter<BattleStarted>,

@@ -2,13 +2,11 @@ use bevy::prelude::*;
 
 use crate::board::seniority::leader;
 use crate::board::{Board, Construction, Lot};
-use crate::cards::expiry::expire_ephemerals;
 use crate::core::balance::Balance;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::trials::Trial;
-use crate::rounds::enemy_choice::offer_factions;
 use crate::rounds::restart::RunSetup;
-use crate::rounds::{RunPhase, begin_spoils};
+use crate::rounds::{RunPhase, SpoilsStep};
 
 pub struct ScorchedPlugin;
 
@@ -18,10 +16,7 @@ impl Plugin for ScorchedPlugin {
             .add_systems(RunSetup, forget_the_fire)
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                scorch_the_strongest
-                    .after(begin_spoils)
-                    .after(expire_ephemerals)
-                    .after(offer_factions),
+                scorch_the_strongest.in_set(SpoilsStep::Fire),
             );
     }
 }

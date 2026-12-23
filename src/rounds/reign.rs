@@ -70,9 +70,11 @@ fn end_reign(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::Board;
+    use crate::board::influence::UpgradeKind;
+    use crate::board::{Board, Lot};
     use crate::buildings::{Building, BuildingKind};
     use crate::cards::decree_choice::ChooseDecree;
+    use crate::cards::decrees::{Decree, Decrees};
     use crate::core::sim::Sim;
     use crate::economy::bounty::RoundGold;
     use crate::meta::lineage::Lineage;
@@ -114,6 +116,28 @@ mod tests {
             .expect("Onda sem Chefe");
         sim.edit::<Health>(boss, |health| health.current = 0.0);
         sim.step();
+    }
+
+    #[test]
+    fn the_wave_of_the_first_boss_counts_even_if_the_player_lingers_at_the_victory() {
+        let mut sim = planning_at(15);
+        let lot = Lot::new(0, 0);
+        let mut board = Board::starting();
+        board.place_upgrade(lot, UpgradeKind::Granary);
+        sim.world_mut().insert_resource(board);
+        sim.world_mut()
+            .insert_resource(Decrees::with(&[Decree::WarChronicle]));
+        kill_the_boss(&mut sim);
+        assert!(sim.run_until(10.0, |sim| phase(sim) == RunPhase::Victory));
+        sim.run_secs(3.0);
+        send(&mut sim, KeepReigning);
+        assert_eq!(phase(&sim), RunPhase::Spoils);
+        let stored = sim
+            .resource::<Board>()
+            .placed_upgrade(lot)
+            .map(|placed| placed.growth);
+        assert_eq!(stored, Some(1));
+        assert_eq!(sim.resource::<Decrees>().growth(Decree::WarChronicle), 1);
     }
 
     fn planning_at(round: u32) -> Sim {

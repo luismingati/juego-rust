@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::economy::bounty::RoundGold;
 use crate::game::GameSet;
-use crate::rounds::{RunPhase, begin_spoils};
+use crate::rounds::{RunPhase, SpoilsStep};
 use crate::units::Team;
 use crate::units::chains::KillChains;
 use crate::units::damage::{DamageDealt, DamageOrigin};
@@ -21,7 +21,7 @@ impl Plugin for FeatsPlugin {
             )
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                note_richest_spoils.after(begin_spoils),
+                note_richest_spoils.in_set(SpoilsStep::Growth),
             );
     }
 }

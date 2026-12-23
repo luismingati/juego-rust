@@ -73,7 +73,7 @@ pub fn drained_share(from_secs: f32, to_secs: f32, balance: &ExhaustionBalance) 
         .sum()
 }
 
-fn rest_armies(mut exhaustion: ResMut<Exhaustion>, mut healing: ResMut<TroopHealing>) {
+pub fn rest_armies(mut exhaustion: ResMut<Exhaustion>, mut healing: ResMut<TroopHealing>) {
     *exhaustion = Exhaustion::default();
     healing.exhausted = false;
 }

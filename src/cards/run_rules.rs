@@ -13,7 +13,7 @@ use crate::meta::house_rules::HouseRule;
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::trials::Trial;
-use crate::rounds::{RunPhase, begin_planning};
+use crate::rounds::{MorningStep, RunPhase};
 
 pub struct RunRulesPlugin;
 
@@ -21,7 +21,7 @@ impl Plugin for RunRulesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CardTally>().add_systems(
             OnEnter(RunPhase::Planning),
-            open_card_day.after(begin_planning),
+            open_card_day.in_set(MorningStep::Today),
         );
     }
 }

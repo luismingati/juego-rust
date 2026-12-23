@@ -7,7 +7,7 @@ use crate::core::balance::Balance;
 use crate::meta::house_rules::RuleVariant;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
-use crate::rounds::RunPhase;
+use crate::rounds::{RunPhase, SpoilsStep};
 use crate::units::combat::Health;
 
 pub struct LineagePlugin;
@@ -20,7 +20,10 @@ impl Plugin for LineagePlugin {
                 PreUpdate,
                 choose_lineage.run_if(on_message::<ChooseLineage>),
             )
-            .add_systems(OnEnter(RunPhase::Spoils), restore_faithful_castle)
+            .add_systems(
+                OnEnter(RunPhase::Spoils),
+                restore_faithful_castle.in_set(SpoilsStep::Growth),
+            )
             .add_systems(
                 PostUpdate,
                 record_unlocked_lineages.run_if(resource_changed::<Profile>),

@@ -15,8 +15,8 @@ use crate::economy::hoard::{Hoard, paid};
 use crate::meta::house_rules::ruled_squad;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
-use crate::rounds::RunPhase;
 use crate::rounds::embargo::{Embargo, TodaysEmbargo};
+use crate::rounds::{RunPhase, begin_battle};
 use crate::units::{Team, Unit, spawn_player_unit};
 use crate::world::map::walkable_rect;
 
@@ -24,7 +24,7 @@ pub struct SquadsPlugin;
 
 impl Plugin for SquadsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(RunPhase::Battle), field_squads)
+        app.add_systems(OnEnter(RunPhase::Battle), field_squads.after(begin_battle))
             .add_systems(OnExit(RunPhase::Battle), dismiss_troops);
     }
 }

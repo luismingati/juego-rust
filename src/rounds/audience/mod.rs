@@ -5,7 +5,6 @@ use crate::buildings::Building;
 use crate::cards::Kingdom;
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
-use crate::cards::faction::deliver_faction_card;
 use crate::cards::hand::{Hand, castle_wounded};
 use crate::cards::run_rules::run_rules;
 use crate::core::balance::Balance;
@@ -20,7 +19,7 @@ use crate::rounds::decisions::{PendingDecision, its_turn};
 use crate::rounds::enemy_choice::guarantee_rares;
 use crate::rounds::run_effects::{RunEffect, RunEffects};
 use crate::rounds::second_dawn::SecondDawn;
-use crate::rounds::{RoundState, RunPhase};
+use crate::rounds::{MorningStep, RoundState, RunPhase};
 use crate::units::combat::Health;
 
 pub mod deals;
@@ -47,9 +46,9 @@ impl Plugin for AudiencePlugin {
             .add_plugins(seer::SeerPlugin)
             .add_systems(
                 OnEnter(RunPhase::Planning),
-                (bring_rares.after(deliver_faction_card), open_audience)
+                (bring_rares, open_audience)
                     .chain()
-                    .after(seer::fulfill_marks),
+                    .in_set(MorningStep::Audience),
             )
             .add_systems(
                 FixedUpdate,
@@ -59,9 +58,6 @@ impl Plugin for AudiencePlugin {
             );
     }
 }
-
-const FIRST_AUDIENCE: u32 = 3;
-const AUDIENCE_INTERVAL: u32 = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Visit {
@@ -100,8 +96,10 @@ pub enum AnswerAudience {
 #[derive(Message, Clone, Debug, PartialEq, Eq)]
 pub struct Tidings(pub String);
 
-pub fn audience_due(position: u32) -> bool {
-    position >= FIRST_AUDIENCE && (position - FIRST_AUDIENCE).is_multiple_of(AUDIENCE_INTERVAL)
+pub fn audience_due(position: u32, pacts: &PactBalance) -> bool {
+    position
+        .checked_sub(pacts.first_audience)
+        .is_some_and(|since| since.is_multiple_of(pacts.audience_interval))
 }
 
 pub fn free_day(today: &CalendarRound, bosses: &BossHistory) -> bool {
@@ -110,9 +108,14 @@ pub fn free_day(today: &CalendarRound, bosses: &BossHistory) -> bool {
 }
 
 impl AudienceLog {
-    pub fn opens(&mut self, today: &CalendarRound, bosses: &BossHistory) -> bool {
+    pub fn opens(
+        &mut self,
+        today: &CalendarRound,
+        bosses: &BossHistory,
+        pacts: &PactBalance,
+    ) -> bool {
         let position = today.position;
-        if audience_due(position) && position > self.last_due {
+        if audience_due(position, pacts) && position > self.last_due {
             self.last_due = position;
             self.waiting = true;
         }
@@ -223,7 +226,7 @@ fn open_audience(
 ) {
     let balance: &Balance = &realms.balance;
     let today = calendar(round.today(), &bosses, &balance.waves);
-    if !log.opens(&today, &bosses) {
+    if !log.opens(&today, &bosses, &balance.pacts) {
         return;
     }
     audience.visit = draw_visit(&log, &realms.realm(), &balance.pacts, forced.0, &mut rng);
@@ -309,7 +312,7 @@ mod tests {
         days.filter(|round| {
             let bosses = bosses(*round);
             let today = calendar(*round, &bosses, &WaveBalance::default());
-            log.opens(&today, &bosses)
+            log.opens(&today, &bosses, &PactBalance::default())
         })
         .collect()
     }
@@ -339,7 +342,10 @@ mod tests {
 
     #[test]
     fn the_audiences_come_on_the_third_day_and_every_five_after_it() {
-        let due: Vec<u32> = (1..=33).filter(|round| audience_due(*round)).collect();
+        let pacts = PactBalance::default();
+        let due: Vec<u32> = (1..=33)
+            .filter(|round| audience_due(*round, &pacts))
+            .collect();
         assert_eq!(due, [3, 8, 13, 18, 23, 28, 33]);
         assert_eq!(open_days(1..=24, falls(&[15, 20])), [3, 8, 13, 18, 23]);
     }
@@ -363,7 +369,7 @@ mod tests {
         let mut opened = Vec::new();
         while state.round <= last {
             let today = calendar(state.today(), &bosses, &WaveBalance::default());
-            if log.opens(&today, &bosses) {
+            if log.opens(&today, &bosses, &PactBalance::default()) {
                 opened.push(state.round);
             }
             let round = state.round;

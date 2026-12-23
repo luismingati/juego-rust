@@ -6,8 +6,8 @@ use crate::economy::bounty::RoundGold;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::omens::{Omen, OmenBalance};
 use crate::rounds::waves::{WaveBalance, WavePlan, enemy_points, gold_for_kill};
-use crate::rounds::{RunPhase, WaveSchedule};
-use crate::units::combat::{AttackCooldown, CombatStep};
+use crate::rounds::{RunPhase, WaveSchedule, begin_battle};
+use crate::units::combat::{AttackCooldown, CombatStep, resolve_attacks};
 use crate::units::exhaustion::Exhaustion;
 use crate::units::kills::hastened;
 use crate::units::{Team, Unit};
@@ -17,13 +17,17 @@ pub struct TempoPlugin;
 impl Plugin for TempoPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<GoldRush>()
-            .add_systems(OnEnter(RunPhase::Battle), open_gold_rush)
+            .add_systems(
+                OnEnter(RunPhase::Battle),
+                open_gold_rush.after(begin_battle),
+            )
             .add_systems(OnExit(RunPhase::Battle), close_gold_rush)
             .add_systems(
                 FixedUpdate,
                 (stoke_gold_rush, pace_troops)
                     .chain()
-                    .in_set(CombatStep::Resolve),
+                    .in_set(CombatStep::Resolve)
+                    .after(resolve_attacks),
             );
     }
 }

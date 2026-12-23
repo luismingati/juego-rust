@@ -7,7 +7,7 @@ use crate::cards::decree_choice::{RareOwed, draw_decree};
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::Fusion;
-use crate::cards::hand::{Hand, castle_wounded, deal_new_hand};
+use crate::cards::hand::{Hand, castle_wounded};
 use crate::cards::run_rules::run_rules;
 use crate::cards::seals::{Card, SealBalance, SealRoom, roll_seal};
 use crate::cards::{CardId, Kingdom, Rarity, card_def, dealable_cards};
@@ -23,7 +23,9 @@ use crate::rounds::traits::{
     PermanentTraits, WaveTrait, WaveTraits, draw_extra_traits, draw_traits,
 };
 use crate::rounds::waves::{WaveBalance, WavePlan, faction_for_round, plan_wave_for};
-use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, begin_spoils, leave_spoils};
+use crate::rounds::{
+    LeaveSpoils, MorningStep, RoundBalance, RoundState, RunPhase, SpoilsStep, leave_spoils,
+};
 use crate::units::Faction;
 use crate::units::combat::Health;
 
@@ -35,11 +37,11 @@ impl Plugin for EnemyChoicePlugin {
             .add_message::<ChooseFaction>()
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                offer_factions.after(begin_spoils),
+                offer_factions.in_set(SpoilsStep::Factions),
             )
             .add_systems(
                 OnEnter(RunPhase::Planning),
-                deliver_reward.after(deal_new_hand),
+                deliver_reward.in_set(MorningStep::Reward),
             )
             .add_systems(
                 FixedUpdate,
@@ -1468,7 +1470,9 @@ mod tests {
         assert!(rares.count() >= 1);
         assert_eq!(sim.resource::<RareOwed>(), RareOwed(0));
         for _ in 0..100 {
-            sim.world_mut().run_system_cached(deal_new_hand).unwrap();
+            sim.world_mut()
+                .run_system_cached(crate::cards::hand::deal_new_hand)
+                .unwrap();
             let hand = sim.resource::<Hand>();
             let is_decree = |card: Card| card_def(card.id).card_type() == CardType::Decree;
             assert!(!hand.cards().any(is_decree));
