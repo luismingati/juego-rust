@@ -23,10 +23,9 @@
 - [x] O dia da marca vem da posição no calendário, numa função só, para o atraso da etapa 3 poder empurrá-lo
 - [x] Cenários no `Sim`: nível de graça que abre a Especialização no dia 10; dobro de tropas mantido depois de mover; marca em Lote vazio perdida
 - [x] Teste puro com muitas seeds: a Vidente vem em cerca de 1/3 das primeiras Audiências e nunca depois
-- [ ] GDD: as duas ofertas e as regras da Vidente vão para a seção definitiva
+- [x] GDD: as duas ofertas e as regras da Vidente vão para a seção definitiva
 
 ## Notas
 
 - Cidadela e Vidente somam: um Esquadrão com as duas tem o triplo de tropas, não o quádruplo.
 - O dia que a oferta mostra sai de `seer_day`, que lê o calendário e já considera atraso.
-- O GDD e o glossário entram na passada de documentos do fim da etapa.

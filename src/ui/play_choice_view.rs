@@ -127,7 +127,7 @@ const PANEL_SIZE: Vec2 = Vec2::new(560.0, 330.0);
 const OPTION_SIZE: Vec2 = Vec2::new(104.0, 120.0);
 const SEAL_OPTION_SIZE: Vec2 = Vec2::new(136.0, 172.0);
 const OPTION_GAP: f32 = 10.0;
-const OPTIONS_PER_ROW: usize = 8;
+const OPTIONS_PER_ROW: usize = 10;
 const PANEL_SIDE: f32 = 46.0;
 const OPTION_ART: f32 = 44.0;
 
@@ -680,12 +680,15 @@ mod tests {
 
     #[test]
     fn the_panel_grows_with_the_options() {
-        assert_eq!(panel_size(0, OPTION_SIZE), PANEL_SIZE);
-        assert_eq!(panel_size(4, OPTION_SIZE), PANEL_SIZE);
-        assert!(panel_size(6, OPTION_SIZE).x > PANEL_SIZE.x);
-        assert_eq!(panel_size(6, OPTION_SIZE).y, PANEL_SIZE.y);
-        assert_eq!(panel_size(9, OPTION_SIZE).x, panel_size(8, OPTION_SIZE).x);
-        assert!(panel_size(17, OPTION_SIZE).y > panel_size(16, OPTION_SIZE).y);
+        let size = |options| panel_size(options, OPTION_SIZE);
+        let row = OPTIONS_PER_ROW;
+        assert_eq!(size(0), PANEL_SIZE);
+        assert_eq!(size(4), PANEL_SIZE);
+        assert!(size(6).x > PANEL_SIZE.x);
+        assert_eq!(size(6).y, PANEL_SIZE.y);
+        assert_eq!(size(row + 1).x, size(row).x);
+        assert!(size(2 * row + 1).y > size(2 * row).y);
+        assert!(size(Decree::COUNT).x <= 1280.0 && size(Decree::COUNT).y <= 720.0);
     }
 
     #[test]

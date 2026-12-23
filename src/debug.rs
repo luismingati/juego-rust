@@ -358,7 +358,9 @@ const BATTLE_DEMO_BOARD: [(Lot, ConstructionKind, u8); 6] = [
     (Lot::new(2, 0), ConstructionKind::Tower, 1),
     (Lot::new(1, 0), ConstructionKind::Barracks, 1),
 ];
-const TURNCOATS_DEMO_DECREES: [Decree; 5] = [Decree::Turncoat; 5];
+const TURNCOATS_DEMO_DECREES: [Decree; 10] = [Decree::Turncoat; 10];
+const TURNCOATS_CAPTURE_SECS: f32 = 12.0;
+const TURNCOATS_DEMO_ROUND: u32 = 8;
 const SHIELD_DEMO_BOARD: [(Lot, ConstructionKind, u8); 5] = [
     (Lot::new(1, 1), ConstructionKind::Barracks, 2),
     (Lot::new(1, 2), ConstructionKind::Lancery, 2),
@@ -556,7 +558,8 @@ fn time_battle_capture(
     mut battle_began: Local<Option<f32>>,
 ) {
     let wait = match plan.demo {
-        Some(Demo::Battle | Demo::OmenHud | Demo::Turncoats | Demo::Embargo) => BATTLE_CAPTURE_SECS,
+        Some(Demo::Battle | Demo::OmenHud | Demo::Embargo) => BATTLE_CAPTURE_SECS,
+        Some(Demo::Turncoats) => TURNCOATS_CAPTURE_SECS,
         Some(Demo::Charge) => CHARGE_CAPTURE_SECS,
         Some(Demo::Shield) => SHIELD_CAPTURE_SECS,
         Some(Demo::Horde) => horde::HORDE_CAPTURE_SECS,
@@ -628,8 +631,11 @@ fn run_battle_demo(
             board.place(lot, Construction::at_level(kind, level));
         }
     }
-    round.round = BATTLE_DEMO_ROUND;
-    schedule.plan = Some(demo_wave(BATTLE_DEMO_ROUND, &balance.waves, &mut rng));
+    round.round = match plan.demo {
+        Some(Demo::Turncoats) => TURNCOATS_DEMO_ROUND,
+        _ => BATTLE_DEMO_ROUND,
+    };
+    schedule.plan = Some(demo_wave(round.round, &balance.waves, &mut rng));
     start_battle.write(StartBattle);
 }
 

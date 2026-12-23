@@ -47,7 +47,14 @@ fn day_name(kind: WaveKind) -> &'static str {
 
 pub fn pushed_label(days: &[PushedDay]) -> String {
     days.iter()
-        .map(|day| format!("{}: dia {} → {}", day_name(day.kind), day.from, day.to))
+        .map(|day| {
+            format!(
+                "{}: do dia {} para o {}",
+                day_name(day.kind),
+                day.from,
+                day.to
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -135,7 +142,7 @@ mod tests {
         let day = |kind, from, to| PushedDay { kind, from, to };
         assert_eq!(
             pushed_label(&[day(WaveKind::Elite, 10, 11), day(WaveKind::Boss, 15, 16)]),
-            "Elite: dia 10 → 11\nChefe: dia 15 → 16"
+            "Elite: do dia 10 para o 11\nChefe: do dia 15 para o 16"
         );
     }
 }

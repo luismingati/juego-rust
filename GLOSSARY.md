@@ -28,6 +28,18 @@ _Evitar_: loja, preparação, fase de construção
 Fase da rodada em que os Esquadrões saem das construções e lutam sozinhos contra a Onda; o jogador só usa Poderes e controla a velocidade.
 _Evitar_: cerco, combate, defesa
 
+**Audiência**:
+O momento do Planejamento em que um visitante oferece dois Pactos e o jogador aceita um ou recusa.
+_Evitar_: evento, encontro, mercador
+
+**Pacto**:
+A oferta de um visitante numa Audiência, com um ganho e um custo.
+_Evitar_: barganha, contrato, maldição
+
+**Visitante**:
+Quem abre a Audiência e oferece os dois Pactos; são dez, e nenhum volta antes de todos os possíveis terem vindo.
+_Evitar_: NPC, vendedor, Embaixador (que é um deles)
+
 **Espólio**:
 Fase final da rodada: o jogador recebe ouro, vê o relatório da Batalha e escolhe o inimigo da próxima rodada.
 _Evitar_: recompensa, resumo, loot
@@ -39,7 +51,7 @@ A construção central do jogador; sua vida persiste entre rodadas, não se recu
 _Evitar_: base, fortaleza, núcleo
 
 **Obra**:
-Melhoria permanente do Castelo para a run, comprada direto com ouro no Planejamento, sem passar pela Mão.
+Melhoria permanente do Castelo para a run, comprada direto com ouro no Planejamento, sem passar pela Mão; as de segundo grau só abrem no Reinado.
 _Evitar_: upgrade do castelo, Melhoria, Construção
 
 **Tabuleiro**:
@@ -317,14 +329,6 @@ Termos já decididos e ainda não implementados; as regras estão na seção 12 
 **Presságio**:
 Uma regra escolhida no dia 1, entre três ou nenhuma, que muda a run inteira.
 _Evitar_: mutação, modificador, profecia, Traço
-
-**Audiência**:
-O momento do Planejamento em que um visitante oferece dois Pactos e o jogador aceita um ou recusa.
-_Evitar_: evento, encontro, mercador
-
-**Pacto**:
-A oferta de um visitante numa Audiência, com um ganho e um custo.
-_Evitar_: barganha, contrato, maldição
 
 **Maestria**:
 O progresso de uma Casa no Perfil, contado em vitórias com ela, que libera uma regra alternativa e uma carta exclusiva.

@@ -12,7 +12,9 @@ use crate::cards::fusions::Fusion;
 use crate::rounds::RunPhase;
 use crate::rounds::ark::{Ark, ArkGift, ArkGiven, ConfirmArk, ToggleGift};
 use crate::rounds::ark_reveal::ArkReveal;
+use crate::rounds::decisions::PendingDecision;
 use crate::ui::beam::Beam;
+use crate::ui::choice_view::{ChoiceScreenSet, PendingChoice};
 use crate::ui::hand_reveal::{CardPose, back_display, pose_transform};
 use crate::ui::hand_view::{card_glows, glows_shadow};
 use crate::ui::kit::{
@@ -33,6 +35,7 @@ impl Plugin for ArkViewPlugin {
                 Update,
                 (
                     track_reveal,
+                    hold_later_choices.before(ChoiceScreenSet),
                     rebuild_ark_screen,
                     animate_ark,
                     highlight_gifts
@@ -58,7 +61,7 @@ pub fn gift_name(construction: Construction) -> &'static str {
 }
 
 pub fn gift_levels(level: u8) -> String {
-    format!("Nível {level} → {}", level.saturating_add(1))
+    format!("Do nível {level} ao {}", level.saturating_add(1))
 }
 
 pub fn gift_answer(accepted: bool) -> (&'static str, Tint) {
@@ -117,9 +120,9 @@ struct GiftBack(Lot);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct GiftButton(Lot);
 
-const GIFT_SIZE: Vec2 = Vec2::new(188.0, 158.0);
+const GIFT_SIZE: Vec2 = Vec2::new(188.0, 146.0);
 const GIFT_GAP: f32 = 12.0;
-const GIFT_ART_HEIGHT: f32 = 58.0;
+const GIFT_ART_HEIGHT: f32 = 46.0;
 const ANSWER_HEIGHT: f32 = 34.0;
 const ANSWER_RISE: f32 = 12.0;
 const RIBBON_SIZE: Vec2 = Vec2::new(300.0, 56.0);
@@ -149,6 +152,17 @@ fn track_reveal(
         .filter(|_| is_open(*phase.get(), &ark))
         .collect::<Vec<Lot>>();
     reveal.observe(lots, time.elapsed_secs());
+}
+
+fn hold_later_choices(
+    phase: Res<State<RunPhase>>,
+    ark: Res<Ark>,
+    mut pending: ResMut<PendingChoice>,
+) {
+    let open = is_open(*phase.get(), &ark);
+    if open != pending.is_answered_elsewhere(PendingDecision::Ark) {
+        pending.answer_elsewhere(open.then_some(PendingDecision::Ark));
+    }
 }
 
 fn skip_reveal(_: On<PointerClick>, mut reveal: ResMut<ArkReveal>) {
@@ -345,6 +359,7 @@ fn spawn_ark(
         .with_children(|body| {
             body.spawn(centered_text(ark_title(gifts.len()), 16.0, CREAM));
             body.spawn(Node {
+                align_items: AlignItems::Center,
                 column_gap: Val::Px(GIFT_GAP),
                 margin: UiRect::top(Val::Px(ANSWER_RISE)),
                 ..default()
@@ -355,8 +370,8 @@ fn spawn_ark(
                         spawn_gift(row, asset_server, *gift, construction, stage);
                     }
                 }
+                spawn_confirm(row, asset_server);
             });
-            spawn_confirm(body, asset_server);
         });
 }
 
@@ -423,13 +438,14 @@ fn spawn_gift(
     });
 }
 
-fn spawn_confirm(body: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
-    body.spawn((
+fn spawn_confirm(row: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
+    row.spawn((
         ConfirmButton,
         kit_button(asset_server, Tone::Blue),
         Node {
-            width: Val::Px(180.0),
+            width: Val::Px(150.0),
             height: Val::Px(50.0),
+            margin: UiRect::left(Val::Px(4.0)),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             padding: UiRect::bottom(Val::Px(6.0)),
@@ -608,7 +624,7 @@ mod tests {
     fn a_gift_shows_the_name_and_the_level_of_now_and_the_next() {
         let archery = Construction::at_level(ConstructionKind::Archery, 4);
         assert_eq!(gift_name(archery), "Arquearia");
-        assert_eq!(gift_levels(archery.level), "Nível 4 → 5");
+        assert_eq!(gift_levels(archery.level), "Do nível 4 ao 5");
         let rain = Construction {
             legendary: Some(Fusion::EternalRain),
             ..archery
