@@ -20,7 +20,7 @@
 - [x] O limite do Peso do ouro cai na hora se um Pacto gastar o ouro
 - [x] Cenários no `Sim`: para cada regra, cem Audiências com a run no estado certo nunca trazem o Pacto proibido
 - [x] O bot com Provação e Pacto forçados que não combinam avisa no relatório que o Pacto não aconteceu
-- [ ] GDD: as exceções na seção definitiva da Audiência
+- [x] GDD: as exceções na seção definitiva da Audiência
 
 ## Notas
 

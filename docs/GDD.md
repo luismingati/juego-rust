@@ -116,7 +116,12 @@ Um visitante oferece dois Pactos, cada um com um ganho e um custo, e o jogador a
 - Um visitante, sorteado entre 10, oferece 2 Pactos. O jogador aceita um ou recusa; recusar não custa nada.
 - O mesmo visitante não volta na mesma run. Se todos já tiverem vindo, num Reinado longo, a lista recomeça sem a Vidente.
 - A Vidente só pode vir na primeira Audiência, com 1 chance em 3. Os outros podem vir em qualquer uma.
-- Um Pacto que não pode ser cumprido não é oferecido (por exemplo, Traço permanente com 3 já escolhidos), e o visitante aparece só com o outro. Se nenhum dos dois couber, ele não é sorteado e continua disponível.
+- Um Pacto que não pode ser cumprido não é oferecido (por exemplo, Traço permanente com 3 já escolhidos), e o visitante aparece só com o outro. Se nenhum dos dois couber, ele não é sorteado e continua disponível; quando só sobrarem visitantes assim, a lista recomeça.
+- As regras da run também contam:
+  - **Moeda sem Juros**: os dois Pactos do Agiota não cabem, e ele não vem.
+  - **Sem lei**: não cabem o Decreto da Bruxa, a Égide da Abadessa e o Traço permanente do Arauto.
+  - **Reino de vidro**: a cura da Abadessa não cabe. A Bruxa ainda pode cobrar a parte da vida do castelo dela.
+  - **Peso do ouro**: o ouro gasto num Pacto baixa o limite do golpe na hora.
 - A tela mostra o ganho e o custo de cada Pacto. "Ver o reino" a guarda para olhar o Tabuleiro e a Onda, sem jogar nada, e "Voltar à Audiência" a traz de volta.
 - O Pacto sem alvo vale no clique. O que pede alvo mostra os passos no Tabuleiro ou em cartas, um de cada vez, e só vale depois de "Confirmar"; "Voltar" desfaz um passo e mostra a mesma oferta.
 - O que o Pacto muda por um tempo ou para sempre fica numa lista na tela, com o visitante, o efeito e o prazo.
@@ -242,7 +247,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - No painel, cada uma fica ao lado da que a abre. Antes da Vitória aparece apagada, com "Abre no Reinado"; depois, sem a Obra que a abre, com "Abre com" e o nome dela.
 - **Ameias e Armaria**: entram na camada dos multiplicadores, junto do Arsenal, sem teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)). Não valem para os convertidos, como as Melhorias.
 - **Casa dos selos**: a tela mostra cada par de carta e Selo, com a regra e o preço novo da carta. Só oferece os Selos que cabem na carta, e o novo substitui o que ela tem. O ouro só sai na escolha; cancelar não cobra. Sem carta que aceite Selo, o botão fica apagado com o motivo.
-- **Chancelaria**: os Decretos são os do sorteio normal, sem os de Facção.
+- **Chancelaria**: os Decretos são os do sorteio normal, sem os de Facção. Na Provação Sem lei não pode ser comprada, e o painel diz o motivo.
 - "A próxima Obra custa o dobro", do Mestre de obras, vale também para estas.
 - O Torreão usa o alcance e a cadência da Torre, medidos do centro do castelo, e a mesma prioridade de alvos. Só atira depois do Grito e não recebe Melhorias, só a Armaria. A Blindada reduz o dano dele como o de uma Torre.
 - Os abates do Torreão são do Castelo. Golpe de misericórdia encadeia a partir deles; efeitos por construção, como Sede de sangue e Troféus, não valem.
@@ -553,6 +558,20 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
 | Dádivas | Reparo do castelo, Baú de ouro, Cópia régia (Rara: dá uma cópia de um Decreto ativo, à escolha), Traçado régio (Incomum: sobe 1 nível de uma Planta formada, à escolha), Pira (Incomum: demole um Lote à escolha e devolve 100% do ouro gasto nele) |
 
+**Cartas exclusivas das Casas**
+
+| Casa | Carta | Raridade e preço | Efeito |
+|---|---|---|---|
+| Ferro | Muralha viva (Decreto) | Rara, 60 | Guerreiros e lanceiros somam à própria vida 10% da vida máxima do castelo |
+| Arco | Olho de águia (Decreto) | Rara, 60 | A flecha de arqueiro causa mais dano quanto mais longe o alvo, até +50% |
+| Moeda | Mesada (Decreto) | Incomum, 35 | A primeira carta jogada em cada dia custa metade |
+| Fé | Procissão (Decreto) | Incomum, 35 | No fim da Batalha, cada monge vivo cura 1% da vida do castelo |
+
+- Cada uma abre na 3ª vitória com a Casa e só sai quando ela é a Casa da run. Entra no sorteio normal de Decretos, sem disputar o lugar da carta de Facção.
+- Cópias somam. A segunda Mesada dá metade do preço também na segunda carta do dia.
+- **Ordem do preço**: a tabela, a regra da Casa, o Selo, a Mesada e, por último, o aumento da Inflação.
+- **Procissão**: a cura entra depois do Vazamento e não levanta um castelo caído. Conta também os monges convertidos pela Vira-casaca.
+
 **Cópia régia**
 - Jogar a carta abre a tela de escolha com os Decretos ativos, um de cada, com quantas cópias já valem. Escolher paga a carta e soma uma cópia, que vale na hora, como um Decreto jogado da Mão.
 - Nada é pago antes da escolha: fechar a tela deixa a carta onde ela estava, na Mão ou na Reserva.
@@ -593,7 +612,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - O sorteio é entre as cartas úteis do conjunto, sem olhar a Raridade, com o peso dobrado de Arquétipo. O contador de azar não muda. A Raridade vale para o preço e o brilho. Sem carta útil, a Mão vem normal.
 - Uma carta já oferecida só volta depois que todas as úteis do conjunto tiverem saído. Então o ciclo recomeça, também no Reinado. O registro zera na run nova.
 - Vencer a Facção é o único caminho até a carta: o Decreto de prêmio do Espólio, as escolhas de Decreto depois da elite e do Chefe e o Decreto aleatório de um Pacto nunca trazem um Decreto de Facção. A Cópia régia pode copiar um que já esteja ativo.
-- A carta do Espólio mostra o conjunto inteiro da Facção e a chance daquela opção.
+- A carta do Espólio mostra o conjunto inteiro da Facção e a chance daquela opção. Uma carta fora da run, como os Decretos na Provação Sem lei, fica apagada com o motivo; se nenhuma do conjunto puder sair, a chance vira "nenhuma".
 
 | Facção | Conjunto |
 |---|---|
@@ -767,6 +786,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
   - Um clique na carta escolhe e segue.
   - No dia de inimigo fixo há uma carta só, com "Continuar": o Embargo do dia ocupa o lugar do Traço, com a regra escrita, os Traços permanentes vêm nas linhas seguintes, e o Decreto e a Arca aparecem como prêmio.
 - **Arca**: abre com brilho dourado e a festa da Lendária, em velocidade normal mesmo com o jogo acelerado. O baú se abre, as construções aparecem uma a uma e os Lotes delas se acendem no Tabuleiro. Um toque pula a animação; depois dela, um toque na construção recusa ou aceita o nível, antes de confirmar.
+- **Provação na run**: o nome e a regra ficam no topo; no Peso do ouro, com o limite do momento. A Vitória mostra a marca ganha e o que a Maestria liberou, e as telas finais dizem a Casa, a regra e a Provação da run.
 - **Telas finais**: Vitória, com "Continuar reinando" e "Encerrar"; Fim do reinado, que diz que o jogador venceu e até que dia reinou; Derrota. Todas mostram as estatísticas e as três Façanhas da run, com destaque nas que superaram o Perfil, e as duas últimas, o recorde e o Tributo.
 - **Pausa**: Continuar, Reiniciar, Sair e, depois da Vitória, "Encerrar reinado".
 
@@ -793,9 +813,9 @@ O loop entre runs dá variedade e um objetivo de longo prazo sem virar grind: o 
 Conselho → Run → Tributo → Conselho
 ```
 
-- **Perfil**: salvo em disco; guarda Relíquias conquistadas, Casas liberadas, Fusões descobertas, maior Brasão vencido, recorde (maior dia alcançado), Façanhas e contadores de marcos.
-- **Conselho**: antes de cada run, o jogador escolhe a Casa, o Brasão (até o maior liberado) e as Relíquias que cabem nos Espaços. A tela tem duas abas, Reino e Crônicas, e "Começar" fica visível nas duas. O Conselho abre sempre na aba Reino: a aba escolhida não é guardada no Perfil.
-- **Crônicas**: a segunda aba do Conselho. Mostra as Façanhas e o Códice.
+- **Perfil**: salvo em disco; guarda Relíquias conquistadas, Casas liberadas, vitórias com cada Casa, o maior Brasão vencido em cada Provação, Fusões descobertas, maior Brasão vencido, recorde (maior dia alcançado), Façanhas e contadores de marcos.
+- **Conselho**: antes de cada run, o jogador escolhe a Casa e uma das regras liberadas dela, o Brasão (até o maior liberado), as Relíquias que cabem nos Espaços e, se quiser, uma Provação. A tela tem três abas, Reino, Provações e Crônicas, e "Começar" fica visível em todas. O Conselho abre sempre na aba Reino: a aba escolhida não é guardada no Perfil.
+- **Crônicas**: a terceira aba do Conselho. Mostra as Façanhas e o Códice.
 - **Códice**: um espaço para cada Fusão do jogo, na ordem do catálogo, em 6 colunas, com a contagem de descobertas sobre o total. A Fusão descoberta mostra a carta e os Ingredientes, e o efeito aparece ao passar o mouse. A não descoberta mostra uma silhueta com "?", sem nome, Ingrediente nem pista. O Códice só lê o catálogo de Fusões e o Perfil; as Fusões descobertas antes de ele existir já aparecem.
 - **Façanhas**: três recordes de feito, numa tabela só para qualquer Brasão. A tela final mostra os valores da run e destaca os que superaram o Perfil; eles são gravados junto com o recorde de dia, no fim de verdade da run, então fechar o jogo no meio do Reinado perde as duas coisas.
   - **Maior golpe**: o dano de um único acerto de tropa, Torre, Torreão ou Poder num inimigo, depois das reduções e do Escudo e sem cortar pela vida que restava. Reações (explosões, Golpe de misericórdia, Brasas) e a Exaustão não contam.
@@ -806,6 +826,61 @@ Conselho → Run → Tributo → Conselho
 - **Espaços de Relíquia**: 1 no início; +1 na primeira vitória; +1 na primeira vitória no Brasão III.
 - **Brasões**: do 0 ao V, cumulativos. Vencer no Brasão N libera o N+1. Cada Brasão soma uma regra adversa: inimigos mais resistentes, castelo mais frágil, entradas extras desde o início, Ondas maiores, trocas de Mão mais caras.
 - **Casas**: cada uma define a construção inicial e uma regra própria. A Casa do Ferro começa liberada; as outras são liberadas por marcos do Perfil.
+
+### Tela do Conselho
+
+- Três abas: Reino, Provações e Crônicas. O Conselho continua abrindo no Reino.
+- **Reino**: as quatro Casas em cartões grandes, cada uma com a contagem de vitórias, o próximo marco e as duas regras lado a lado. Embaixo, Brasão e Relíquias.
+- **Provações**: à esquerda, "Nenhuma" e as seis Provações, com a regra e a marca do maior Brasão de cada uma. À direita, os oito Presságios, só para consulta; o bloqueado mostra o nome e o marco que o libera, sem a regra.
+  - Antes da 1ª Vitória, a aba já existe, com "Fechadas" e "Vença uma run para abrir as Provações", sem os nomes nem as regras delas.
+- Um resumo da run (Casa e regra, Brasão, Provação e Relíquias) fica ao lado de "Começar" em todas as abas.
+- Ao abrir o Conselho, a Provação volta para "Nenhuma" e a regra da Casa, para a original.
+- Quem venceu as seis Provações ganha o título **Coroa Inabalável**, em dourado, embaixo de "Conselho", em todas as abas.
+
+### Maestria de Casa
+
+- O Perfil conta as vitórias com cada Casa, em qualquer Brasão. A contagem começa do zero.
+- Os marcos liberam só variedade (ver [ADR 0003](adr/0003-progresso-entre-runs-so-variedade.md)).
+  - **1ª vitória**: a regra alternativa da Casa. No Conselho, o jogador escolhe uma das duas; a alternativa substitui a original.
+  - **3ª vitória**: a carta exclusiva da Casa, que só entra no sorteio quando ela é a Casa jogada.
+- A Maestria e a escolha da regra aparecem no cartão da própria Casa, no Conselho.
+
+| Casa | Regra alternativa | Carta exclusiva |
+|---|---|---|
+| Ferro | Quartel e Lançaria custam metade; Arquearia e Monastério custam o dobro | Muralha viva (Decreto): a Linha de frente ganha vida igual a 10% da vida do castelo |
+| Arco | Começa com uma Torre no lugar da Arquearia; Torres com +20% de alcance | Olho de águia (Decreto): a flecha causa mais dano quanto mais longe o alvo |
+| Moeda | Abates pagam ouro em dobro; não há Juros | Mesada (Decreto): a primeira carta jogada em cada Planejamento custa metade |
+| Fé | A Égide vale desde o início; os monges curam 25% menos | Procissão (Decreto): cada monge vivo no fim da Batalha cura 1% do castelo |
+
+- As cartas exclusivas estão em "Cartas".
+- **Arco, com a Torre no começo**: um Tabuleiro só com Torres não conta como tropas eliminadas. A Batalha segue até a Onda ou o castelo cair.
+- **Preço do Ferro**: a regra muda o preço da tabela, antes do Selo.
+- Com a regra alternativa da Moeda, que não tem Juros, os dois Pactos do Agiota não são oferecidos, e Usura e Banco real não são sorteados. A Bolsa do Usurário e o Pacto do Avarento ficam apagados no Conselho, com o motivo, e o Cofre real do Mercado, na escolha de Aprimoramento. O Tesouro do Rei fica fora de alcance, porque precisa da Usura. A Dourada e a Pensão continuam pagando, e os abates dos convertidos pagam em dobro como os outros.
+
+### Provações
+
+- Uma regra adversa opcional, uma por run, escolhida no Conselho. Abrem na 1ª Vitória. Casa, Brasão, Relíquias e Presságio continuam livres, e não há seed fixa.
+
+| Provação | Regra |
+|---|---|
+| Peso do ouro | Nenhum golpe causa mais dano que o ouro guardado naquele momento, com mínimo de 10 |
+| Sem lei | Nenhum Decreto na run |
+| Inflação | Cada carta comprada encarece as próximas em 1 de ouro |
+| Mão única | Só dá para jogar 2 cartas por dia, contando as da Reserva |
+| Terra arrasada | No Espólio, a construção de maior nível perde 1 nível, até o mínimo de 1 |
+| Reino de vidro | O castelo tem metade da vida, e nada o cura |
+
+- **Vitória**: derrubar o primeiro Chefe grava a marca da Provação no Perfil, com o maior Brasão em que ela foi vencida. A run conta como qualquer outra para Maestria, Brasão, recorde, Façanhas e Tributo. A regra continua valendo no Reinado.
+- **Prêmio**: só a marca (ver [ADR 0003](adr/0003-progresso-entre-runs-so-variedade.md)). Vencer as seis dá o título Coroa Inabalável no Conselho.
+- **Peso do ouro**: vale para tropas, Torres, Torreão e Poderes; reações em cadeia ficam de fora. O ouro dos abates sobe o limite durante a Batalha, com o número à mostra no topo da tela. O golpe que abate na hora, em vez de causar dano, continua abatendo.
+- **Sem lei**: Decretos não saem em lugar nenhum, nem os de Facção e os exclusivos das Casas. O prêmio de Decreto do Espólio vira expansão ou, com o Tabuleiro cheio, 1 Rara; a escolha pós-elite, também a do Reinado, vira 1 Rara garantida, e a Arca abre sem esperar escolha. Pactos que dão Decreto e o Selo Real não são oferecidos. A Chancelaria não pode ser comprada. A Guerra do Arauto só aceita Facção que ainda dá carta. A Égide da regra da Casa da Fé continua.
+- **Inflação**: o aumento entra depois de tudo o que muda o preço (a regra da Casa, o Selo e a Mesada), então nenhum Selo o multiplica.
+- **Mão única**: a Mão mostra quantas cartas ainda cabem no dia. A carta de Facção e a da Reserva contam; trocar a Mão e as Obras, não.
+- **Terra arrasada**: no empate de nível, perde a construção mais antiga. A Tela do Espólio diz qual foi, e o relatório mostra o nível com que ela lutou. Especialização, Doutrina e as outras escolhas feitas ficam, e o marco volta sozinho quando o nível voltar. O Efêmero que some naquele Espólio sai antes da conta. A carta Fincada também perde nível, e o ouro que a Demolição devolve não muda.
+- **Reino de vidro**: o Reparo e as outras cartas que só curam o castelo não saem, e a cura da Abadessa não é oferecida. O prêmio de reparo vira ouro. A recuperação da Casa da Fé não funciona. As Muralhas continuam somando vida máxima, sem curar, e o painel de Obras avisa.
+- **Fusões**: a que pede um Decreto fora da run não dá dica nem brilho de Ingrediente. Vale para a Sem lei e para a Usura na Moeda sem Juros.
+- **Embargo Portões fechados com a Mão única**: a carta recusada mostra o motivo do Embargo.
+- As outras combinações ficam livres, mesmo as muito difíceis.
 
 ## 11. v9: profundidade da run
 
@@ -848,57 +923,9 @@ Decidido e ainda não implementado. As regras estão fechadas; as tabelas de con
 - Os Renegados usam as mesmas 50 vagas da Vira-casaca.
 - Medir o FPS da demo `horde` com 250 tropas, 50 convertidos e 250 inimigos. Se cair demais, o teto desce, e a Força extra mantém o poder. Se o Reinado ficar longo demais, as Ondas dele crescem mais rápido.
 
-### Tela do Conselho
-
-- Três abas: Reino, Provações e Crônicas. O Conselho continua abrindo no Reino.
-- **Reino**: as quatro Casas em cartões grandes, cada uma com a contagem de vitórias, o próximo marco e as duas regras lado a lado. Embaixo, Brasão e Relíquias.
-- **Provações**: à esquerda, "Nenhuma" e as seis Provações, com a regra e a marca do maior Brasão de cada uma. À direita, os oito Presságios, só para consulta; o bloqueado mostra o nome e o marco que o libera, sem a regra.
-  - Antes da 1ª Vitória, a aba já existe, com "Fechadas" e "Vença uma run para abrir as Provações", sem os nomes nem as regras delas.
-- Um resumo da run (Casa e regra, Brasão, Provação e Relíquias) fica ao lado de "Começar" em todas as abas.
-- Ao abrir o Conselho, a Provação volta para "Nenhuma" e a regra da Casa, para a original.
-- Quem venceu as seis Provações ganha o título **Coroa Inabalável**, em dourado, embaixo de "Conselho", em todas as abas.
-
-### Maestria de Casa
-
-- O Perfil conta as vitórias com cada Casa, em qualquer Brasão. A contagem começa do zero.
-- Os marcos liberam só variedade (ver [ADR 0003](adr/0003-progresso-entre-runs-so-variedade.md)).
-  - **1ª vitória**: a regra alternativa da Casa. No Conselho, o jogador escolhe uma das duas; a alternativa substitui a original.
-  - **3ª vitória**: a carta exclusiva da Casa, que só entra no sorteio quando ela é a Casa jogada.
-- A Maestria e a escolha da regra aparecem no cartão da própria Casa, no Conselho.
-
-| Casa | Regra alternativa | Carta exclusiva |
-|---|---|---|
-| Ferro | Quartel e Lançaria custam metade; Arquearia e Monastério custam o dobro | Muralha viva (Decreto): a Linha de frente ganha vida igual a 10% da vida do castelo |
-| Arco | Começa com uma Torre no lugar da Arquearia; Torres com +20% de alcance | Olho de águia (Decreto): a flecha causa mais dano quanto mais longe o alvo |
-| Moeda | Abates pagam ouro em dobro; não há Juros | Mesada (Decreto): a primeira carta jogada em cada Planejamento custa metade |
-| Fé | A Égide vale desde o início; os monges curam 25% menos | Procissão (Decreto): cada monge vivo no fim da Batalha cura 1% do castelo |
-
-- As cartas exclusivas entram no sorteio normal, sem disputar o lugar da carta de Facção.
-- Com a regra alternativa da Moeda, que não tem Juros, os dois Pactos do Agiota não são oferecidos, e Usura e Banco real não são sorteados. A Bolsa do Usurário e o Pacto do Avarento ficam apagados no Conselho, com o motivo, e o Cofre real do Mercado, na escolha de Aprimoramento. O Tesouro do Rei fica fora de alcance, porque precisa da Usura.
-
-### Provações
-
-- Uma regra adversa opcional, uma por run, escolhida no Conselho. Abrem na 1ª Vitória. Casa, Brasão, Relíquias e Presságio continuam livres, e não há seed fixa.
-
-| Provação | Regra |
-|---|---|
-| Peso do ouro | Nenhum golpe causa mais dano que o ouro guardado naquele momento, com mínimo de 10 |
-| Sem lei | Nenhum Decreto na run |
-| Inflação | Cada carta comprada encarece as próximas em 1 de ouro |
-| Mão única | Só dá para jogar 2 cartas por dia, contando as da Reserva |
-| Terra arrasada | No Espólio, a construção de maior nível perde 1 nível, até o mínimo de 1 |
-| Reino de vidro | O castelo tem metade da vida, e nada o cura |
-
-- **Vitória**: derrubar o primeiro Chefe grava a marca da Provação no Perfil, com o maior Brasão em que ela foi vencida. A run conta como qualquer outra para Maestria, Brasão, recorde, Façanhas e Tributo. A regra continua valendo no Reinado.
-- **Prêmio**: só a marca (ver [ADR 0003](adr/0003-progresso-entre-runs-so-variedade.md)). Vencer as seis dá o título Coroa Inabalável no Conselho.
-- **Peso do ouro**: vale para tropas, Torres, Torreão e Poderes; reações em cadeia ficam de fora. O ouro dos abates sobe o limite durante a Batalha, com o número à mostra.
-- **Sem lei**: Decretos não saem em lugar nenhum, nem os de Facção e os exclusivos das Casas. O prêmio de Decreto do Espólio vira expansão ou, com o Tabuleiro cheio, 1 Rara; a escolha pós-elite, também a do Reinado, vira 1 Rara garantida. Pactos que dão Decreto e o Selo Real não são oferecidos. A Chancelaria não abre. A Égide da regra da Casa da Fé continua.
-- **Reino de vidro**: o Reparo e as outras cartas que só curam o castelo não saem, e a cura da Abadessa não é oferecida. O prêmio de reparo vira ouro. A recuperação da Casa da Fé não funciona.
-- As outras combinações ficam livres, mesmo as muito difíceis.
-
 ### Bot
 
-- Joga sempre com a regra original das Casas e sem Provação.
+- Joga sempre com a regra original das Casas e sem Provação, a não ser a forçada.
 
 | Sistema | Aleatória | Gulosa e poupadora |
 |---|---|---|
@@ -937,7 +964,7 @@ Cada etapa termina com o jogo jogável, e as que mais mudam as decisões da run 
 | 5 | Embargo e Arca | 4 |
 | 6 | Presságios | 2, 4 |
 | 7 | Fusões novas, Códice e Obras de segundo grau (pronta) | 1, 2, 3 |
-| 8 | Maestria, Provações e a Tela do Conselho | 4, 5, 6, 7 |
+| 8 | Maestria, Provações e a Tela do Conselho (pronta) | 4, 5, 6, 7 |
 | 9 | Acerto final dos números e da duração | todas |
 
 - **Capturas**: cada etapa cria uma demo de `JUEGO_SCREENSHOT` por tela nova, com o caso mais cheio dos protótipos. A etapa 1 também mede o FPS da `horde`.

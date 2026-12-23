@@ -19,7 +19,7 @@
 - [x] Preço, Raridade e números ficam no `Balance` e no catálogo. Primeira estimativa: Raras de 60; Olho de águia chega a +50% no alcance máximo do arqueiro
 - [x] Cenários no `Sim`: cada carta tem o efeito; ela não aparece em cem Mãos com outra Casa nem com 2 vitórias, e aparece com 3
 - [x] A Ficha mostra o bônus, com a origem
-- [ ] GDD: tabela de cartas e a regra das exclusivas; glossário: "carta exclusiva" como termo da Maestria
+- [x] GDD: tabela de cartas e a regra das exclusivas; glossário: "carta exclusiva" como termo da Maestria
 
 ## Notas
 

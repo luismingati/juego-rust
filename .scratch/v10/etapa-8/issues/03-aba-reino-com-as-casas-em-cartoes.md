@@ -21,10 +21,12 @@
 - [x] A primeira run, com Perfil vazio, mostra só a Casa do Ferro liberada e não corta nada
 - [x] Teste no `Sim`: vencer uma run e voltar ao Conselho libera a alternativa daquela Casa e só dela
 - [x] Demo nova `council-kingdom`, com o caso mais cheio; `council` continua abrindo na aba Reino, com o layout novo
-- [ ] GDD ("Entre runs" e "Interface"), glossário (Maestria e Conselho) e a lista de demos do `CLAUDE.md` atualizados
+- [x] GDD ("Entre runs" e "Interface"), glossário (Maestria e Conselho) e a lista de demos do `CLAUDE.md` atualizados
 
 ## Notas
 
 - As Casas saíram da moldura com fita: cada uma é um cartão. As duas regras são os botões; a arte e o nome não são clicáveis.
 - O texto da Relíquia aparece embaixo da coleção: a apontada, senão a que ficou de fora com o motivo, senão a última equipada.
 - A frase "Prepare o reino antes da próxima defesa" saiu para caber em 1280×720.
+
+- O texto do `CLAUDE.md` está em `.scratch/v10/demos/`; o coordenador da v10 junta tudo no fim.

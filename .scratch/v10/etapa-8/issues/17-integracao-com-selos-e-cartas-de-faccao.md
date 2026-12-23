@@ -20,7 +20,7 @@
 - [x] Terra arrasada: a Efêmera que some naquele Espólio sai antes da conta; a Fincada também perde nível; o ouro pago registrado para a Demolição não muda
 - [x] Moeda sem Juros: a Dourada e a Pensão continuam pagando; os abates dos convertidos pagam em dobro como os outros
 - [x] Procissão conta só monges do jogador vivos, também os convertidos
-- [ ] Cenários no `Sim` para cada item acima; GDD com as combinações que o jogador precisa saber
+- [x] Cenários no `Sim` para cada item acima; GDD com as combinações que o jogador precisa saber
 
 ## Notas
 

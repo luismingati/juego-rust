@@ -18,7 +18,7 @@
 - [x] O Embargo "Um de cada", os Primogênitos e a Terra arrasada usam a mesma ordem de chegada no desempate
 - [x] A Fusão que pede um Decreto fora da run não mostra dica nem brilho de Ingrediente; vale para Sem lei e para a Usura na Moeda sem Juros
 - [x] Com Mão única e o Embargo Portões fechados no mesmo dia, a recusa mostrada é a do Embargo
-- [ ] Cenários no `Sim` para cada item; GDD com a regra da Chancelaria
+- [x] Cenários no `Sim` para cada item; GDD com a regra da Chancelaria
 
 ## Notas
 

@@ -20,7 +20,7 @@
 - [x] A Façanha Maior golpe registra o dano já limitado
 - [x] Cenários no `Sim`: com 30 de ouro nenhum golpe passa de 30; ganhar ouro sobe o limite; uma explosão em cadeia passa dele; sem a Provação, nada muda
 - [x] Demo nova `trial-weight`, com o limite na tela em plena Batalha, na lista do `CLAUDE.md`
-- [ ] GDD: a regra na seção definitiva, com a nota da morte instantânea
+- [x] GDD: a regra na seção definitiva, com a nota da morte instantânea
 
 ## Notas
 

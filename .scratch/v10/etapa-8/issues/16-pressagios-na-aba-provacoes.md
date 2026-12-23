@@ -19,7 +19,7 @@
 - [x] Antes da 1ª Vitória, os Presságios continuam visíveis ao lado do aviso de Provações fechadas
 - [x] Cabe em 1280×720 com o texto mais longo, conforme a versão C do protótipo
 - [x] Teste no `Sim`: um Perfil vazio mostra cinco liberados, e um com uma vitória mostra seis
-- [ ] Demos `council-trials` e `council-trials-locked` atualizadas; GDD: a parte dos Presságios no Conselho na seção definitiva
+- [x] Demos `council-trials` e `council-trials-locked` atualizadas; GDD: a parte dos Presságios no Conselho na seção definitiva
 
 ## Notas
 

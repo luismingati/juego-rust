@@ -283,16 +283,20 @@ _Evitar_: épica, mítica, fusionada
 ## Entre runs
 
 **Perfil**:
-O progresso guardado entre runs: Relíquias conquistadas, Casas liberadas, Fusões descobertas, Façanhas e o maior Brasão vencido.
+O progresso guardado entre runs: Relíquias conquistadas, Casas liberadas, Fusões descobertas, Façanhas, o maior Brasão vencido, a Maestria de cada Casa e as marcas das Provações.
 _Evitar_: save, conta, progresso
 
 **Conselho**:
-A tela antes de cada run em que o jogador escolhe a Casa e o Brasão e equipa as Relíquias.
+A tela antes de cada run em que o jogador escolhe a Casa, a regra dela, o Brasão e a Provação e equipa as Relíquias.
 _Evitar_: menu, lobby, preparação
 
 **Casa**:
-A linhagem escolhida no Conselho; define a construção inicial e uma regra própria que vale a run inteira.
+A linhagem escolhida no Conselho; define a construção inicial e uma regra, a original ou a alternativa, que vale a run inteira.
 _Evitar_: rei, classe, personagem, facção
+
+**Maestria**:
+O progresso de uma Casa no Perfil, contado em vitórias com ela, que libera uma regra alternativa e uma carta exclusiva, que só sai quando ela é a Casa da run.
+_Evitar_: nível da Casa, experiência, árvore
 
 **Relíquia**:
 Bônus permanente conquistado no fim de uma run e equipado no Conselho; vale a run inteira em que estiver equipado.
@@ -310,8 +314,12 @@ _Evitar_: recompensa, drop, loot
 Nível de dificuldade escolhido no Conselho; cada Brasão soma uma regra adversa às anteriores e é liberado ao vencer uma run no Brasão anterior.
 _Evitar_: dificuldade, ascensão, coroa, heat
 
+**Provação**:
+Uma regra adversa opcional, escolhida no Conselho, que deixa uma marca no Perfil quando a run chega à Vitória.
+_Evitar_: desafio, conquista, Brasão, Façanha
+
 **Crônicas**:
-A aba do Conselho que reúne o Códice e as Façanhas; a outra aba, Reino, é a das escolhas da run.
+A aba do Conselho que reúne o Códice e as Façanhas; as outras são Reino e Provações, com as escolhas da run.
 _Evitar_: estatísticas, histórico, coleção
 
 **Códice**:
@@ -329,14 +337,6 @@ Termos já decididos e ainda não implementados; as regras estão na seção 12 
 **Presságio**:
 Uma regra escolhida no dia 1, entre três ou nenhuma, que muda a run inteira.
 _Evitar_: mutação, modificador, profecia, Traço
-
-**Maestria**:
-O progresso de uma Casa no Perfil, contado em vitórias com ela, que libera uma regra alternativa e uma carta exclusiva.
-_Evitar_: nível da Casa, experiência, árvore
-
-**Provação**:
-Uma regra adversa opcional, escolhida no Conselho, que deixa uma marca no Perfil quando a run chega à Vitória.
-_Evitar_: desafio, conquista, Brasão, Façanha
 
 ## Ambiguidades resolvidas
 

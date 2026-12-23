@@ -22,7 +22,7 @@
 - [x] Um Perfil antigo com vitórias abre sem perder nada e começa a contagem das Casas em zero
 - [x] Funções puras com testes: marcos da Maestria (1ª e 3ª vitória), próximo marco, marca que só sobe, título com as seis marcas
 - [x] Os nomes e as regras das seis Provações e das quatro regras alternativas ficam num catálogo só, com os números lidos do `Balance`
-- [ ] GDD: Perfil, em "Entre runs", descreve as contagens novas. A Maestria e a Provação saem de "Planejado" no glossário só nos tickets que as põem em jogo
+- [x] GDD: Perfil, em "Entre runs", descreve as contagens novas. A Maestria e a Provação saem de "Planejado" no glossário só nos tickets que as põem em jogo
 
 ## Notas
 

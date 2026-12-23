@@ -20,7 +20,7 @@
 - [x] O Espólio mostra qual construção perdeu nível e de quanto para quanto, sem cobrir o resto; se ela já saiu da tela, o Tabuleiro mostra o nível novo
 - [x] Continua valendo no Reinado e não acontece na derrota
 - [x] Cenários no `Sim`: tira um nível, nunca passa do 1, respeita o empate depois de mover e mantém a Especialização de uma construção que caiu para o nível 2
-- [ ] GDD: a regra na seção definitiva
+- [x] GDD: a regra na seção definitiva
 
 ## Notas
 
