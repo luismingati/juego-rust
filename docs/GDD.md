@@ -777,12 +777,12 @@ Medida pelo bot de balanceamento, com 1.000 runs por política no Brasão 0. O j
 
 | Política | Faixa de vitórias | v9 | v10 |
 |---|---|---|---|
-| Aleatória | 1% a 5% | 3,2% | a medir |
-| Gulosa | 38% a 48% | 42,8% | a medir |
-| Poupadora | 25% a 35% | 29,8% | a medir |
+| Aleatória | 1% a 5% | 3,2% | 4,8% |
+| Gulosa | 38% a 48% | 42,8% | 42,6% |
+| Poupadora | 25% a 35% | 29,8% | 25,2% |
 
-- **Reinado**: em cada política, no máximo 10% das runs que venceram passam da rodada 50, e nenhuma chega à 100. Se ele ficar longo demais, as Ondas dele crescem mais rápido; nenhuma carta ganha teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
-- **Nenhuma resposta certa**: nenhum Selo, Pacto ou Presságio, sozinho, muda a vitória da gulosa em mais de 15 pontos. As Provações ficam fora desta regra: são difíceis de propósito.
+- **Reinado**: em cada política, no máximo 10% das runs que venceram passam da rodada 50, e nenhuma chega à 100. Na v10, passam 0% da aleatória, 1,6% da gulosa e 5,2% da poupadora. Se ele ficar longo demais, as Ondas dele crescem mais rápido; nenhuma carta ganha teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
+- **Nenhuma resposta certa**: nenhum Selo, Pacto ou Presságio, sozinho, muda a vitória da gulosa em mais de 15 pontos. Na v10, só Sem volta fica no limite: +15,6 pontos em 1.000 runs. As Provações ficam fora desta regra: são difíceis de propósito.
 - **Fora da faixa**: ajusta-se primeiro o conteúdo mais novo e só depois as Ondas, começando pelas do Reinado.
 
 ## 8. Interface
