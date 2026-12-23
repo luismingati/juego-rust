@@ -105,7 +105,7 @@ Rodada = Planejamento → Batalha → Espólio
 - **Reinado**, sem revanche, em ciclos de 5 dias: dia 16, respiro com Traço permanente e Decreto (a partir do 21, também a Arca); dia 17, anúncio do Chefe e do Embargo dele; dia 18, Audiência; dia 20, Chefe.
 - **Ordem no mesmo dia**: primeiro o automático (prêmios do Espólio, marca da Vidente e anúncios). Depois as escolhas, uma de cada vez: Presságio, Audiência com o que o Pacto pedir, Traço permanente, Decreto, Arca, Aprimoramento, Especialização, Doutrina.
 - **O que trava**: até a Arca, nada mais pode ser feito no Planejamento antes da resposta. Aprimoramento, Especialização e Doutrina só travam o "Batalhar".
-- **Duração**: a run até a Vitória fica em 15–25 min. Cada etapa da v10 pede uma run cronometrada por uma pessoa. Se passar de 25 min, a primeira a sair é a Audiência do dia 13.
+- **Duração**: a run até a Vitória fica em 15–25 min. Só uma pessoa mede isso, porque o bot não gasta tempo pensando. Se passar de 25 min, a primeira a sair é a Audiência do dia 13.
 
 ### Presságios
 
@@ -177,7 +177,6 @@ Um visitante oferece dois Pactos, cada um com um ganho e um custo, e o jogador a
 - **Agiota**: entregar todo o ouro pede pelo menos 50 guardados e não é oferecido com o Tesouro do Rei.
 - **Abadessa**: curar o castelo só é oferecido com ele ferido. Os monges sem cura também deixam sem efeito a Relíquia caída, o Ofertório e o Relicário daquela Batalha.
 - **Arauto**: os 2 Traços da Onda nunca incluem Miserável.
-- **Bot de balanceamento**: a política aleatória sorteia entre os dois Pactos e a recusa, e também o alvo; a gulosa e a poupadora recusam. O relatório mostra, por Pacto, quantas vezes foi oferecido e aceito e a vitória das runs que o aceitaram. Com um Pacto forçado, o visitante dele vem na primeira Audiência em que ele cabe, a política o aceita, e a comparação diz em quantas runs ele aconteceu.
 
 ## 3. Tabuleiro
 
@@ -214,7 +213,6 @@ Um visitante oferece dois Pactos, cada um com um ganho e um custo, e o jogador a
 
 - A escolha usa a tela da Cópia régia, com uma opção por tipo de Planta formado e o bônus de antes e de depois. Nada é pago antes da escolha.
 - O nível é do tipo de Planta e não se perde quando o desenho se desfaz. Não tem teto. A carta não aparece sem Planta formada; guardada na Reserva sem nenhuma, fica apagada com o motivo.
-- **Bot de balanceamento**: não procura Plantas nem Terrenos, só ganha se acontecer, e usa o Traçado régio na Planta formada com mais Lotes. O relatório conta, até o primeiro Chefe cair, quantas runs formaram cada Planta e a vitória delas, e a vitória por quantidade de expansões.
 - **Selos**: a Melhoria Gêmea no Pátio conta quatro vezes, porque as duas contagens se multiplicam, e seis com o Pátio no nível 1. A Arena Gêmea no Pátio soma cada abate uma vez só. O Traçado régio Gêmeo sobe 2 níveis da Planta escolhida.
 
 ### Terrenos
@@ -416,6 +414,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - **Corte**: todos os Esquadrões na mesma proporção, com pelo menos 1 tropa cada um. A Força extra de cada Esquadrão compensa o que ele perdeu. A ordem dos Lotes não importa.
 - **Conta**: a Força extra multiplica depois de todas as outras camadas, inclusive a regeneração. Não mexe nos valores fixos de efeitos em área (fogo, Catedral e Mártires).
 - **Quem volta à vida** ocupa o lugar que deixou, então sempre cabe, e mantém a Força extra.
+- **Desempenho**: o teto existe para a Batalha não travar. Se a demo `horde`, com 250 tropas, 50 convertidos e 250 inimigos, ficar abaixo de 50 quadros por segundo numa máquina com placa de vídeo, o teto desce, e a Força extra mantém o poder.
 - Efeitos contados por tropa, como Pacto de sangue e Morte explosiva, contam as que estão em campo.
 - **Na tela**: só acima do teto, perto do "Batalhar": "Tropas 500 de 250 · Força extra +100%". A Ficha mostra o mesmo por Esquadrão, com o total de vida, dano e cura.
 
@@ -772,6 +771,20 @@ As elites das rodadas 5 e 10 e os Chefes do Reinado trazem um Embargo e, vencido
 - Antes de confirmar, o jogador pode recusar o nível de cada construção.
 - As escolhas que os níveis abrem entram na fila, uma de cada vez. O nível não soma ao ouro pago no Lote: a Demolição não devolve nada por ele. Os Selos não mudam.
 
+### Dificuldade
+
+Medida pelo bot de balanceamento, com 1.000 runs por política no Brasão 0. O jeito de cada política jogar e o que o relatório mostra estão no `CLAUDE.md`.
+
+| Política | Faixa de vitórias | v9 | v10 |
+|---|---|---|---|
+| Aleatória | 1% a 5% | 3,2% | @A@ |
+| Gulosa | 38% a 48% | 42,8% | @G@ |
+| Poupadora | 25% a 35% | 29,8% | @P@ |
+
+- **Reinado**: em cada política, no máximo 10% das runs que venceram passam da rodada 50, e nenhuma chega à 100. Se ele ficar longo demais, as Ondas dele crescem mais rápido; nenhuma carta ganha teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
+- **Nenhuma resposta certa**: nenhum Selo, Pacto ou Presságio, sozinho, muda a vitória da gulosa em mais de 15 pontos. As Provações ficam fora desta regra: são difíceis de propósito.
+- **Fora da faixa**: ajusta-se primeiro o conteúdo mais novo e só depois as Ondas, começando pelas do Reinado.
+
 ## 8. Interface
 
 Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
@@ -824,7 +837,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 |---|---|
 | Clique / arrastar carta | Jogar carta no Lote |
 | Clique na Reserva com uma carta selecionada | Guardar a carta, ou trocar as duas de lugar |
-| Clique numa construção, sem carta selecionada | Abrir o painel com Mover e Subir nível |
+| Clique numa construção, sem carta selecionada | Abrir o painel com Mover, Subir nível e Demolir |
 | Clique no Castelo, sem carta selecionada | Abrir as Obras |
 | Arrastar construção | Mover para outro Lote |
 | Clique direito / Esc | Cancelar posicionamento, fechar o painel da construção ou das Obras |
@@ -914,62 +927,9 @@ Conselho → Run → Tributo → Conselho
 
 Implementada. As regras estão nas seções dos próprios assuntos: Doutrinas e Ápice com as construções, Fusões e cartas que multiplicam, copiam e crescem com as cartas, Códice e Façanhas em "Entre runs". O bot de balanceamento está descrito no `CLAUDE.md`.
 
-## 12. v10: variedade (planejado)
+## 12. v10: variedade
 
-Decidido e ainda não implementado. As regras estão fechadas; as tabelas de conteúdo são propostas para revisão, e os números vão para o `Balance`.
-
-### Verificação do desempenho
-
-- Os Renegados usam as mesmas 50 vagas da Vira-casaca.
-- Medir o FPS da demo `horde` com 250 tropas, 50 convertidos e 250 inimigos. Se cair demais, o teto desce, e a Força extra mantém o poder. Se o Reinado ficar longo demais, as Ondas dele crescem mais rápido.
-
-### Bot
-
-- Joga sempre com a regra original das Casas e sem Provação, a não ser a forçada.
-
-| Sistema | Aleatória | Gulosa e poupadora |
-|---|---|---|
-| Selos e cartas de Facção | Joga como qualquer carta | Joga como qualquer carta |
-| Demolição | Nunca | Nunca |
-| Presságio | Sorteia, com a recusa entre as opções | Recusa |
-| Arca | Aceita todos os níveis | Aceita todos os níveis |
-| Obras de segundo grau | Sorteia entre as compras possíveis | Compra a mais barata que couber, depois das Obras atuais; na Casa dos selos, Gêmea na carta mais cara da Reserva que aceita |
-
-- **Opção de forçar**: o argumento `--force` obriga o bot a usar um Presságio, um Pacto ou uma Provação, pelo nome sem acento (`febre-do-ouro`, `olhos-vendados`), e pode ser repetido para juntar um de cada. A gulosa joga 200 runs com cada um, e o relatório compara a taxa de vitória com a da run comum. Diferença acima de 15 pontos vira ajuste, menos nas Provações, que são difíceis de propósito.
-- O relatório mostra, por carta de Facção, quantas vezes foi oferecida e comprada e a vitória das runs que a compraram, e, por Facção e número de Traços, quantas Ondas vencidas trouxeram carta.
-
-### Dificuldade
-
-Medida no fim de cada etapa, com 1.000 runs por política no Brasão 0, sempre contra o relatório final da v9.
-
-| Política | Vitórias na v9 | Aceito na v10 |
-|---|---|---|
-| Aleatória | 3,2% | 1% a 5% |
-| Gulosa | 42,8% | 38% a 48% |
-| Poupadora | 29,8% | 25% a 35% |
-
-- **Reinado**: em cada política, no máximo 10% das runs que venceram passam da rodada 50, e nenhuma chega à 100.
-- **Fora da margem**: ajusta-se primeiro o conteúdo novo e só depois as Ondas.
-
-### Etapas
-
-Cada etapa termina com o jogo jogável, e as que mais mudam as decisões da run vêm primeiro.
-
-| Etapa | O que entra | Precisa de |
-|---|---|---|
-| 1 | Selos, Demolição, teto de tropas vivas e os cantos do Lote (pronta) | nada |
-| 2 | Plantas e Terrenos | 1 |
-| 3 | Cartas de Facção e a Tela do Espólio (pronta) | 1, 2 |
-| 4 | Audiência e a ordem das escolhas (pronta) | 1, 3 |
-| 5 | Embargo e Arca | 4 |
-| 6 | Presságios (pronta) | 2, 4 |
-| 7 | Fusões novas, Códice e Obras de segundo grau (pronta) | 1, 2, 3 |
-| 8 | Maestria, Provações e a Tela do Conselho (pronta) | 4, 5, 6, 7 |
-| 9 | Acerto final dos números e da duração | todas |
-
-- **Capturas**: cada etapa cria uma demo de `JUEGO_SCREENSHOT` por tela nova, com o caso mais cheio dos protótipos. A etapa 1 também mede o FPS da `horde`.
-- **Duração**: cada etapa pede uma run cronometrada por uma pessoa, porque o bot só mede as Batalhas.
-- **Specs**: uma pasta por etapa, em `.scratch/v10/etapa-N/`, com `spec.md` e os tickets em `issues/`. As nove specs já estão escritas; ao terminar uma etapa, a spec da seguinte é revista antes de virar tickets.
+Implementada. As regras estão nas seções dos próprios assuntos: o calendário da run, os Presságios e a Audiência em "Estrutura da run"; Plantas, Terrenos, Demolição e Obras de segundo grau em "Tabuleiro"; o teto de tropas vivas em "Unidades"; Selos, cartas de Facção, cartas exclusivas das Casas e as cinco Fusões novas em "Cartas"; Embargo, Arca e a dificuldade em "Ondas"; as telas novas em "Interface"; a Tela do Conselho, a Maestria de Casa e as Provações em "Entre runs". O bot de balanceamento está descrito no `CLAUDE.md`.
 
 ## 13. Depois do MVP
 

@@ -334,14 +334,9 @@ _Evitar_: coleção, enciclopédia, bestiário
 Um recorde de feito guardado no Perfil: maior golpe, maior cadeia ou mais ouro num Espólio.
 _Evitar_: conquista, achievement, recorde (que é só o maior dia alcançado)
 
-## Planejado para a v10
-
-Termos já decididos e ainda não implementados; as regras estão na seção 12 do GDD.
-
 ## Ambiguidades resolvidas
 
 - "Pacto" é só a oferta de uma Audiência. "Pacto de sangue" (Decreto) e "Pacto do Avarento" (Relíquia) são nomes de cartas e não são Pactos.
-
 - "Casa" é só a linhagem escolhida no Conselho. A construção que dá +1 tropa aos vizinhos se chama **Alojamento**.
 - "Horda" é a Onda, que entra inteira de uma vez.
 - Facção é a composição da Onda, Papel é a conduta de cada inimigo e Traço é a regra extra da Onda inteira; os três são independentes.
