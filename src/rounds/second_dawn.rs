@@ -4,11 +4,12 @@ use crate::cards::hand::CardPlayed;
 use crate::cards::seals::{Card, effect_copies};
 use crate::cards::{CardId, Refusal};
 use crate::core::balance::Balance;
+use crate::game::GameSet;
 use crate::rounds::calendar::{BossHistory, calendar};
 use crate::rounds::embargo::{Embargoes, next_marked_day};
 use crate::rounds::restart::RunSetup;
 use crate::rounds::waves::WaveKind;
-use crate::rounds::{RoundBalance, RoundState, RunPhase, WaveSchedule, begin_planning};
+use crate::rounds::{MorningStep, RoundBalance, RoundState, RunPhase, WaveSchedule};
 
 pub struct SecondDawnPlugin;
 
@@ -18,11 +19,13 @@ impl Plugin for SecondDawnPlugin {
             .add_systems(RunSetup, forget_the_dawn)
             .add_systems(
                 OnEnter(RunPhase::Planning),
-                look_at_today.after(begin_planning),
+                look_at_today.in_set(MorningStep::Today),
             )
             .add_systems(
-                Update,
-                postpone_the_enemies.run_if(in_state(RunPhase::Planning)),
+                FixedUpdate,
+                postpone_the_enemies
+                    .in_set(GameSet::Economy)
+                    .run_if(in_state(RunPhase::Planning)),
             );
     }
 }

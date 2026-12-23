@@ -10,6 +10,7 @@ use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::combat::{
     AttackCooldown, CombatStep, Health, LastAttacker, are_enemies, despawn_dead, in_range,
+    resolve_attacks,
 };
 use crate::units::damage::{Defenses, HitLedger};
 use crate::units::damage_guard::Attackers;
@@ -28,7 +29,10 @@ impl Plugin for MonasteryDoctrinesPlugin {
         app.add_systems(FixedUpdate, relax_the_watched.in_set(GameSet::Ai))
             .add_systems(
                 FixedUpdate,
-                (hasten_the_watched, hasten_the_blessed).in_set(CombatStep::Resolve),
+                (hasten_the_watched, hasten_the_blessed)
+                    .chain()
+                    .in_set(CombatStep::Resolve)
+                    .after(resolve_attacks),
             )
             .add_systems(
                 FixedUpdate,

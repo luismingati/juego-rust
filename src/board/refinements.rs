@@ -339,9 +339,10 @@ pub fn housing_troops(board: &Board, lot: Lot, balance: &BoardBalance) -> u32 {
 }
 
 pub fn housing_health(board: &Board, lot: Lot, balance: &RefinementBalance) -> f32 {
-    let infirmaries = houses_affecting(board, lot)
+    let infirmaries: u32 = houses_affecting(board, lot)
         .filter(|(_, house)| house.refinement.chosen() == Some(Refinement::Infirmary))
-        .count();
+        .map(|(origin, _)| board.copies(origin))
+        .sum();
     infirmaries as f32 * balance.neighbor_health
 }
 
@@ -407,6 +408,7 @@ fn choose_refinements(
 mod tests {
     use super::*;
     use crate::board::{Board, MAX_CARD_LEVEL, STARTING_SIZE};
+    use crate::cards::seals::Seal;
     use crate::rounds::RunPhase;
 
     #[test]
@@ -684,6 +686,8 @@ mod tests {
             chosen(ConstructionKind::House, Refinement::Infirmary),
         );
         assert!((construction_boost(&board, corner, &balance).health - 0.1).abs() < 1e-6);
+        board.grant_seal(Lot::new(0, 1), Some(Seal::Twin));
+        assert!((construction_boost(&board, corner, &balance).health - 0.2).abs() < 1e-6);
         let tower = Lot::new(2, 2);
         board.place(tower, Construction::new(ConstructionKind::Tower));
         board.place(

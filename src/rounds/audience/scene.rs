@@ -244,7 +244,7 @@ fn step_scene(visitor: Visitor, offer: &PactOffer, step: &Step, realm: &Realm) -
             false => Stage::Screen,
         },
         visitor,
-        title: step.title.to_string(),
+        title: step.title.clone(),
         cards: step
             .targets
             .iter()

@@ -1,13 +1,11 @@
 use bevy::prelude::*;
 
-use crate::cards::decree_choice::offer_decree_choice;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, its_turn};
-use crate::rounds::enemy_choice::offer_factions;
 use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits, draw_traits};
-use crate::rounds::{RoundState, RunPhase, WaveSchedule};
+use crate::rounds::{RoundState, RunPhase, SpoilsStep, WaveSchedule};
 
 pub struct TraitChoicePlugin;
 
@@ -18,9 +16,7 @@ impl Plugin for TraitChoicePlugin {
             .add_message::<ChooseTrait>()
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                offer_traits
-                    .after(offer_factions)
-                    .after(offer_decree_choice),
+                offer_traits.in_set(SpoilsStep::Traits),
             )
             .add_systems(
                 FixedUpdate,

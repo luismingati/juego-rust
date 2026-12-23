@@ -1,8 +1,10 @@
 use crate::cards::CardId;
+use crate::cards::decree_choice::DECREE_OPTIONS;
 use crate::core::balance::Balance;
 use crate::core::text::{percent, signed_percent};
 use crate::rounds::audience::offers::{Drawn, PactOffer};
 use crate::rounds::run_effects::{multiple, multiple_price};
+use crate::rounds::trait_choice::TRAIT_OPTIONS;
 use crate::rounds::traits::WaveTrait;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -210,6 +212,8 @@ impl Pact {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PactBalance {
+    pub first_audience: u32,
+    pub audience_interval: u32,
     pub shipment_price: u32,
     pub sale_gold: u32,
     pub sale_days: u32,
@@ -230,6 +234,8 @@ pub struct PactBalance {
 impl Default for PactBalance {
     fn default() -> Self {
         Self {
+            first_audience: 3,
+            audience_interval: 5,
             shipment_price: 60,
             sale_gold: 80,
             sale_days: 3,
@@ -339,8 +345,8 @@ pub fn pact_terms(offer: &PactOffer, seer_day: u32, balance: &Balance) -> PactTe
             wave_with(traits),
         ),
         Pact::LastingOmen => PactTerms::new(
-            "Um Decreto à sua escolha, entre 3",
-            "Um Traço permanente à sua escolha, entre 2, já na Onda de hoje",
+            format!("Um Decreto à sua escolha, entre {DECREE_OPTIONS}"),
+            format!("Um Traço permanente à sua escolha, entre {TRAIT_OPTIONS}, já na Onda de hoje"),
         ),
         Pact::MarkedLevels => PactTerms::new(
             format!(

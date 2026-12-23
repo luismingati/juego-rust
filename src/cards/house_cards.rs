@@ -7,8 +7,8 @@ use crate::core::balance::Balance;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::mastery::unlocks_exclusive_card;
 use crate::meta::profile::Profile;
-use crate::rounds::RunPhase;
 use crate::rounds::restart::RunSetup;
+use crate::rounds::{BattleEndStep, RunPhase};
 use crate::units::combat::Health;
 use crate::units::{Team, Unit, UnitKind};
 
@@ -19,7 +19,9 @@ impl Plugin for HouseCardsPlugin {
         app.add_systems(RunSetup, open_exclusive_card.before(repeal_decrees))
             .add_systems(
                 OnExit(RunPhase::Battle),
-                walk_the_procession.before(dismiss_troops),
+                walk_the_procession
+                    .in_set(BattleEndStep::Harvest)
+                    .before(dismiss_troops),
             );
     }
 }

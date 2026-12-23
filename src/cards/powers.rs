@@ -162,7 +162,7 @@ pub fn secs_to_next_use(fought_secs: f32, every_secs: f32) -> f32 {
 pub fn random_powers(count: u32, rng: &mut GameRng) -> Vec<CardId> {
     let mut powers: Vec<CardId> = catalog()
         .iter()
-        .filter(|card| card.card_type() == CardType::Power)
+        .filter(|card| card.card_type() == CardType::Power && card.faction.is_none())
         .map(|card| card.id)
         .collect();
     (0..powers.len().min(count as usize))
@@ -471,6 +471,12 @@ fn burn_wildfires(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_random_power_never_comes_from_a_faction() {
+        let every = random_powers(u32::MAX, &mut GameRng::seeded(1));
+        assert!(!every.is_empty());
+        assert!(every.iter().all(|card| card.def().faction.is_none()));
+    }
     use crate::cards::card_price;
     use crate::cards::hand::PlayCard;
     use crate::core::grid::tile_center;

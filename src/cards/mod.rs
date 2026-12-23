@@ -923,6 +923,7 @@ pub fn power_pool(kingdom: &Kingdom, balance: &CardBalance) -> Vec<CardId> {
     catalog()
         .iter()
         .filter(|def| def.card_type() == CardType::Power)
+        .filter(|def| def.faction.is_none() || kingdom.collection.has_power(def.id))
         .map(|def| def.id)
         .filter(|card| {
             kingdom

@@ -93,3 +93,50 @@ impl Plugin for GameViewPlugin {
         ));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::schedule::{InternedScheduleLabel, ScheduleLabel, SystemKey};
+    use bevy::platform::collections::HashMap;
+
+    use super::*;
+    use crate::core::sim::Sim;
+    use crate::rounds::RunPhase;
+
+    fn unordered_pairs(label: InternedScheduleLabel) -> Vec<(String, String, Vec<String>)> {
+        let mut sim = Sim::new_run();
+        sim.world_mut().schedule_scope(label, |world, schedule| {
+            schedule.initialize(world).expect("agenda válida");
+            let names: HashMap<SystemKey, String> = schedule
+                .systems()
+                .expect("agenda pronta")
+                .map(|(key, system)| (key, system.name().to_string()))
+                .collect();
+            let component = |id| {
+                let name = world.components().get_name(id);
+                name.map_or_else(String::new, |name| name.to_string())
+            };
+            schedule
+                .graph()
+                .conflicting_systems()
+                .iter()
+                .map(|(a, b, on)| {
+                    let on = on.iter().map(|id| component(*id)).collect();
+                    (names[a].clone(), names[b].clone(), on)
+                })
+                .collect()
+        })
+    }
+
+    #[test]
+    fn the_systems_of_a_phase_change_always_run_in_the_same_order() {
+        for label in [
+            OnEnter(RunPhase::Planning).intern(),
+            OnEnter(RunPhase::Battle).intern(),
+            OnExit(RunPhase::Battle).intern(),
+            OnEnter(RunPhase::Spoils).intern(),
+        ] {
+            assert_eq!(unordered_pairs(label), [], "{label:?}");
+        }
+    }
+}

@@ -5,10 +5,10 @@ use bevy::prelude::*;
 use crate::board::demolition::Demolished;
 use crate::board::influence::arenas_reaching;
 use crate::board::{Board, Lot};
-use crate::cards::decrees::{Decree, Decrees, enact_decrees};
+use crate::cards::decrees::{Decree, Decrees};
 use crate::economy::bounty::RoundGold;
 use crate::game::GameSet;
-use crate::rounds::{BattleEnded, BattleOutcome, RunPhase, begin_spoils};
+use crate::rounds::{BattleEndStep, BattleEnded, BattleOutcome, RunPhase, SpoilsStep};
 use crate::units::combat::despawn_dead;
 use crate::units::kills::{EnemyKilled, credit_kills};
 
@@ -18,19 +18,21 @@ impl Plugin for GrowthPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ArenaKills>()
             .add_systems(OnEnter(RunPhase::Battle), forget_arena_kills)
-            .add_systems(OnExit(RunPhase::Battle), settle_arena_kills)
+            .add_systems(
+                OnExit(RunPhase::Battle),
+                (settle_arena_kills, write_chronicle)
+                    .chain()
+                    .in_set(BattleEndStep::Growth),
+            )
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                (write_chronicle, grow_royal_bank)
-                    .chain()
-                    .after(begin_spoils),
+                grow_royal_bank.in_set(SpoilsStep::Growth),
             )
             .add_systems(
                 FixedUpdate,
                 grow_ruin_spoils
-                    .in_set(GameSet::Economy)
-                    .before(enact_decrees)
-                    .run_if(in_state(RunPhase::Planning)),
+                    .after(GameSet::Orders)
+                    .before(GameSet::Economy),
             )
             .add_systems(
                 FixedUpdate,
@@ -155,12 +157,14 @@ mod tests {
     use crate::board::levels::MoveConstruction;
     use crate::board::squads::SquadMember;
     use crate::board::{Construction, ConstructionKind};
+    use crate::cards::faction::days::{end_battle, next_day, planning_day};
     use crate::cards::fusions::Fusion;
+    use crate::cards::seals::Seal;
     use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::meta::council::BeginRun;
-    use crate::rounds::enemy_choice::ChooseFaction;
+    use crate::rounds::enemy_choice::{ChooseFaction, FactionReward};
     use crate::rounds::restart::RestartRun;
     use crate::rounds::{StartBattle, WaveEnemy};
     use crate::units::combat::{DamageScale, Health, LastAttacker};
@@ -476,6 +480,25 @@ mod tests {
         let decrees = sim.resource::<Decrees>();
         let growth = decrees.growth(Decree::RuinSpoils);
         (decrees, growth)
+    }
+
+    #[test]
+    fn the_ruin_spoils_grow_with_the_ephemeral_that_fades_while_the_player_reads_the_spoils() {
+        let mut sim = planning_day(2);
+        let lot = Lot::new(0, 0);
+        let mut board = Board::starting();
+        board.place(lot, Construction::new(ConstructionKind::Tower));
+        board.grant_seal(lot, Some(Seal::Ephemeral));
+        board.count_battle();
+        board.count_battle();
+        sim.world_mut().insert_resource(board);
+        sim.world_mut()
+            .insert_resource(Decrees::with(&[Decree::RuinSpoils]));
+        end_battle(&mut sim);
+        sim.run_secs(3.0);
+        assert!(sim.resource::<Board>().is_free(lot));
+        next_day(&mut sim, FactionReward::Nothing);
+        assert_eq!(sim.resource::<Decrees>().growth(Decree::RuinSpoils), 1);
     }
 
     #[test]

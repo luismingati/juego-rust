@@ -6,7 +6,7 @@ use crate::rounds::audience::visitors::Visitor;
 use crate::rounds::enemy_choice::FactionOption;
 use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits};
 use crate::rounds::waves::{WaveBalance, WavePlan};
-use crate::rounds::{RoundState, RunPhase, begin_planning};
+use crate::rounds::{MorningStep, RoundState, RunPhase};
 use crate::units::Faction;
 
 pub struct RunEffectsPlugin;
@@ -15,7 +15,7 @@ impl Plugin for RunEffectsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<RunEffects>().add_systems(
             OnEnter(RunPhase::Planning),
-            expire_effects.before(begin_planning),
+            expire_effects.before(MorningStep::Begin),
         );
     }
 }

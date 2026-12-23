@@ -10,10 +10,10 @@ use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
-use crate::rounds::RunPhase;
 use crate::rounds::decisions::{PendingDecision, its_turn};
 use crate::rounds::prizes::{DayPrize, EarnedPrize};
 use crate::rounds::restart::RunSetup;
+use crate::rounds::{RunPhase, SpoilsStep};
 
 pub struct DecreeChoicePlugin;
 
@@ -23,7 +23,10 @@ impl Plugin for DecreeChoicePlugin {
             .init_resource::<RareOwed>()
             .add_message::<ChooseDecree>()
             .add_systems(RunSetup, clear_decree_choice)
-            .add_systems(OnEnter(RunPhase::Spoils), offer_decree_choice)
+            .add_systems(
+                OnEnter(RunPhase::Spoils),
+                offer_decree_choice.in_set(SpoilsStep::Decrees),
+            )
             .add_systems(
                 FixedUpdate,
                 (
