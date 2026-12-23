@@ -382,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn in_a_small_realm_the_panel_shows_half_the_price_of_the_level() {
+    fn in_a_small_realm_the_panel_shows_the_lower_price_of_the_level() {
         let mut board = Board::default();
         let tower = Construction::specialized(ConstructionKind::Tower, Specialization::RapidFire);
         board.place(LOT, tower);
@@ -390,8 +390,13 @@ mod tests {
             omen: Some(Omen::SmallRealm),
             ..RunLoadout::default()
         };
-        let panel = lot_actions(&board, LOT, 50, false, &Balance::default(), &loadout).unwrap();
-        assert_eq!(panel.actions[RAISE_ACTION].label, "Subir nível (50)");
+        let balance = Balance::default();
+        let price = (100.0 * balance.omens.small_realm_level_price).round() as u32;
+        let panel = lot_actions(&board, LOT, price, false, &balance, &loadout).unwrap();
+        assert_eq!(
+            panel.actions[RAISE_ACTION].label,
+            format!("Subir nível ({price})")
+        );
         assert!(panel.actions[RAISE_ACTION].enabled());
         let (_, normal) = (panel, actions(tower, 500));
         assert_eq!(normal[RAISE_ACTION].label, "Subir nível (100)");

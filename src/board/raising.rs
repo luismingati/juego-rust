@@ -231,18 +231,20 @@ mod tests {
     }
 
     #[test]
-    fn in_a_small_realm_the_level_costs_half_rounded_up() {
+    fn in_a_small_realm_the_level_costs_its_share_rounded_up() {
         let mut sim = Sim::new_run_with(Omen::SmallRealm);
         sim.step();
         let balance = sim.resource::<Balance>();
         let terms = raise_terms(&sim.resource::<RunLoadout>(), &balance);
         let full = |level| raise_price(level, &balance.constructions.raising);
         assert_eq!([full(3), full(4)], [100, 135]);
-        assert_eq!([raise_price(3, &terms), raise_price(4, &terms)], [50, 68]);
+        let share = balance.omens.small_realm_level_price;
+        let cheaper = [100.0, 135.0].map(|price: f32| (price * share).round() as u32);
+        assert_eq!([raise_price(3, &terms), raise_price(4, &terms)], cheaper);
         sim.world_mut()
             .resource_mut::<Board>()
             .place(CENTER, berserkers());
-        sim.world_mut().resource_mut::<Treasury>().gold = 60;
+        sim.world_mut().resource_mut::<Treasury>().gold = cheaper[0] + 10;
         raise(&mut sim);
         assert_eq!(sim.resource::<Treasury>().gold, 10);
         let raised = sim.resource::<Board>().construction(CENTER).unwrap();

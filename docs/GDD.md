@@ -113,20 +113,20 @@ Rodada = Planejamento → Batalha → Espólio
 
 | Presságio | Regra | Liberado |
 |---|---|---|
-| Febre do ouro | Cada vez que o ouro ganho com abates soma 20% do que a Onda paga sem bônus, as tropas têm +50% de cadência por 5 s; os tempos se somam | Sempre |
-| Maré | A partir do Grito, a cadência das tropas alterna +40% por 10 s e −30% por 10 s, até o fim da Batalha | Sempre |
-| Primogênitos | De cada tipo de construção de tropa, a de maior nível gera Esquadrão ×1,25, e as outras geram um terço | Sempre |
+| Febre do ouro | Cada vez que o ouro ganho com abates soma 30% do que a Onda paga sem bônus, as tropas têm +50% de cadência por 5 s; os tempos se somam | Sempre |
+| Maré | A partir do Grito, a cadência das tropas alterna +30% por 10 s e −30% por 10 s, até o fim da Batalha | Sempre |
+| Primogênitos | De cada tipo de construção de tropa, a de maior nível gera Esquadrão ×1,2, e as outras geram um quarto | Sempre |
 | Sem volta | +1 carta por Mão, e trocar a Mão não existe mais | Sempre |
 | Olhos vendados | A composição da Onda, os Traços e o nome do Chefe ficam escondidos; o prêmio do Espólio vem em dobro | Sempre |
 | Segunda vida | As tropas têm metade da vida, e cada uma volta uma vez por Batalha | 1ª Vitória |
-| Reino pequeno | O Tabuleiro fica em 3×3 até o fim da run; os níveis pagos custam metade | Chegar ao dia 20 |
+| Reino pequeno | O Tabuleiro fica em 3×3 até o fim da run; os níveis pagos custam 60% do preço | Chegar ao dia 20 |
 | Tempestade | Começa com um Poder aleatório; cada Poder recupera 1 uso a cada 30 s de Batalha, até o máximo dele; as tropas têm −20% de dano | Vencer no Brasão I ou maior |
 
 - **Liberação**: vale o que já está no Perfil, então quem já passou pelo marco começa com o Presságio liberado.
 - **Febre do ouro**: o valor do dia aparece na tela, arredondado para cima e com mínimo de 1. Os bônus de ouro por abate não mudam esse valor, mas ajudam a juntar mais rápido. Onda Miserável não paga, então não ativa.
 - **Maré**: só afeta as tropas e continua na Exaustão. Um aviso mostra a fase. A fase baixa atrasa o próximo golpe, mas não segura o que já está pronto.
-- **Primogênitos**: no empate de nível, vale a mais antiga. As contas arredondam para cima (de 3 tropas, 4 na primogênita e 1 nas outras). O dobro da Gêmea e o da Cidadela vêm antes, e o teto de tropas vivas corta depois, virando Força extra. A primogênita tem a marca "×1,25" no Tabuleiro.
-- **Sem volta**: não é oferecido com o Mapa do Batedor equipado, e a Venda apressada do Mercador não aparece na Audiência.
+- **Primogênitos**: no empate de nível, vale a mais antiga. As contas arredondam para cima (de 3 tropas, 4 na primogênita e 1 nas outras). O dobro da Gêmea e o da Cidadela vêm antes, e o teto de tropas vivas corta depois, virando Força extra. A primogênita tem a marca "×1,2" no Tabuleiro.
+- **Sem volta**: não é oferecido com o Mapa do Batedor equipado, e a Venda rápida do Mercador não aparece na Audiência.
 - **Olhos vendados**: continuam à mostra a Facção, a quantidade de Traços, os Traços permanentes e o Embargo. Dobra o que a opção do Espólio promete: ouro, Raras, reparo, Decretos ou expansões. A expansão que não cabe vira ouro. O Decreto fixo depois da elite e a carta de Facção não dobram, e essa carta não ocupa o lugar de nenhuma das duas Raras. O Pacto que sorteia Traços mostra só quantos vêm.
 - **Segunda vida**: soma com o Cemitério.
 - **Reino pequeno**: "Expandir território" não sai em lugar nenhum, nem na Mão, nem no Espólio, nem na Audiência. Sem expansão, não há Terrenos. Não é oferecido com as Terras Férteis equipadas.
