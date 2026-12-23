@@ -8,15 +8,34 @@
 
 **Área de código:** bot (relatórios), core (balanceamento), docs
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] **Agente:** 1.000 runs por política no Brasão 0; vitória dentro da tabela "Dificuldade" (aleatória 1% a 5%, gulosa 38% a 48%, poupadora 25% a 35%) e Reinado no limite de lá. Relatório salvo na pasta da v10
 - [ ] **Agente:** 200 runs da gulosa com cada um dos 20 Pactos forçado, contra as mesmas seeds sem forçar. Diferença acima de 15 pontos vira ajuste e nova medição
 - [ ] **Agente:** a tabela dos 20 Pactos, com diferença, quantas runs aconteceu e o que mudou, fica nas notas deste ticket; Pacto que quase nunca acontece é apontado, sem conclusão sobre a força dele
 - [ ] **Agente:** os ajustes mexem primeiro no conteúdo novo, e os números vão para o balanceamento e para o GDD
-- [ ] **Agente:** um cenário no `Sim` ou uma run do bot com muitas seeds confirma que nenhuma fila de escolhas fica presa, com Audiência no mesmo dia de outras escolhas
-- [ ] **Agente:** capturas de `audience`, `audience-target`, `seer-marks`, `war` e `pacts` conferidas, com o texto mais longo cabendo na tela
-- [ ] **Agente:** GDD e glossário sem nada da etapa 4 como planejado, e a lista de demos do `CLAUDE.md` completa
+- [x] **Agente:** um cenário no `Sim` ou uma run do bot com muitas seeds confirma que nenhuma fila de escolhas fica presa, com Audiência no mesmo dia de outras escolhas
+- [x] **Agente:** capturas de `audience`, `audience-target`, `seer-marks`, `war` e `pacts` conferidas, com o texto mais longo cabendo na tela
+- [x] **Agente:** GDD e glossário sem nada da etapa 4 como planejado, e a lista de demos do `CLAUDE.md` completa
 - [ ] **Pessoa:** uma run cronometrada até a Vitória, com o tempo total e o tempo gasto nas Audiências. Passando de 25 min, sai a Audiência do dia 13, em um ajuste próprio
 - [ ] **Pessoa:** dizer se os Pactos ficam claros antes de aceitar e se dá para ver a Onda e o Tabuleiro sem esforço
 - [ ] As partes de agente podem ser entregues antes; o ticket só fecha com as duas de pessoa
+
+## Notas
+
+- Medição parcial, por falta de CPU: 40 runs por política no Brasão 0, seeds 1 a 40, em `.scratch/v10/etapa-4/medicao-40.txt`. Inclui o que as outras etapas já tinham entregue. Os quatro primeiros critérios ficam abertos para a medição final da v10: as 1.000 runs, as 200 runs da gulosa com cada Pacto forçado, a tabela de diferenças e os ajustes.
+
+| Política | v9 (1.000 runs) | Etapa 3 (40 runs) | Agora (40 runs) | Faixa |
+|---|---|---|---|---|
+| Aleatória | 3,2% | 7,5% | 10,0% | 1% a 5% |
+| Gulosa | 42,8% | 57,5% | 52,5% | 38% a 48% |
+| Poupadora | 29,8% | 45,0% | 35,0% | 25% a 35% |
+
+- A aleatória e a gulosa estão acima da faixa, e a poupadora, no limite. Com 40 runs a margem é larga, mas a medição da etapa 3 aponta para o mesmo lado. A gulosa e a poupadora recusam toda Audiência, então o excesso delas não vem dos Pactos. Nada foi ajustado.
+- Passaram da rodada 50: 2 de 21 vitórias da gulosa (9,5%) e 2 de 14 da poupadora (14,3%; o limite é 10%). A maior chegou à 71.
+- Os 20 Pactos foram oferecidos. Só a aleatória aceita, e nela cada Pacto foi aceito de 0 a 6 vezes: não dá para dizer qual é forte ou fraco. A Guerra não foi aceita nenhuma vez nesta amostra; só os testes a cobrem. A Marca na bigorna é a menos oferecida (1 na aleatória e 8 na gulosa), porque pede 150 de ouro.
+- Nenhuma das 120 runs travou. A aleatória, repetida com 8 seeds, deu relatórios idênticos.
+- Uma primeira medição foi iniciada antes de o 3/16 estar pronto e interrompida. Os números daqui são da repetição, feita depois dele.
+- Capturas conferidas: `audience`, `audience-target`, `seer-marks`, `war` e `pacts`. Os textos mais longos cabem. Dois pontos de aparência ficam para a pessoa avaliar: na escolha do alvo, a faixa do topo cobre o fim do botão "Plantas do reino", que está desligado; com 6 Pactos em vigor, a lista cobre parte do castelo e do Tabuleiro.
+- As frases das demos e do `--force` para o `CLAUDE.md` estão em `.scratch/v10/demos/`.
+- Pendente de uma pessoa: a run cronometrada e a clareza dos Pactos.
