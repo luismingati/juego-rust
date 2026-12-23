@@ -1263,8 +1263,9 @@ mod tests {
     #[test]
     fn a_run_past_the_first_elite_records_its_embargo() {
         let run = greedy_run_of_seed_five();
-        let first = run.rounds.iter().find(|record| record.round == 5);
-        assert!(first.expect("dia 5").embargo.is_some());
+        let first = run.rounds.iter().find(|record| record.embargo.is_some());
+        let postponed = u32::from(run.played.iter().any(|card| card.id == CardId::SecondDawn));
+        assert_eq!(first.map(|record| record.round), Some(5 + postponed));
         let victory = run.victory.unwrap_or(u32::MAX);
         let prizes = run.rounds.iter().filter(|record| match record.boss {
             Some(battle) => battle.fell && record.round > victory,
