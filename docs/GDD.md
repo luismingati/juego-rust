@@ -962,7 +962,7 @@ Cada etapa termina com o jogo jogável, e as que mais mudam as decisões da run 
 | 3 | Cartas de Facção e a Tela do Espólio (pronta) | 1, 2 |
 | 4 | Audiência e a ordem das escolhas | 1, 3 |
 | 5 | Embargo e Arca | 4 |
-| 6 | Presságios | 2, 4 |
+| 6 | Presságios (pronta) | 2, 4 |
 | 7 | Fusões novas, Códice e Obras de segundo grau (pronta) | 1, 2, 3 |
 | 8 | Maestria, Provações e a Tela do Conselho (pronta) | 4, 5, 6, 7 |
 | 9 | Acerto final dos números e da duração | todas |
