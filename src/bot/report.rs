@@ -431,7 +431,7 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
         purchases: Purchase::all()
             .map(|purchase| purchase_tally(purchase, runs))
             .collect(),
-        embargoes: Embargo::ENABLED
+        embargoes: Embargo::ALL
             .into_iter()
             .map(|embargo| embargo_tally(embargo, runs))
             .collect(),
@@ -1833,7 +1833,7 @@ mod tests {
             let found = found.expect("Embargo ligado");
             [found.elites, found.bosses].map(|tally| (tally.battles, tally.won))
         };
-        assert_eq!(report.embargoes.len(), Embargo::ENABLED.len());
+        assert_eq!(report.embargoes.len(), Embargo::ALL.len());
         assert_eq!(tally(Embargo::Silence), [(2, 1), (1, 1)]);
         assert_eq!(tally(Embargo::Fasting), [(1, 1), (0, 0)]);
         assert_eq!(tally(Embargo::MuteTowers), [(0, 0), (0, 0)]);
