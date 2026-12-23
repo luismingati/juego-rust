@@ -5,7 +5,7 @@ use crate::cards::effects::PlayerCards;
 use crate::cards::powers::random_powers;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
-use crate::core::text::{percent, signed_percent};
+use crate::core::text::{percent, signed_percent, times};
 use crate::game::GameSet;
 use crate::meta::crests::crest_name;
 use crate::meta::loadout::RunLoadout;
@@ -122,8 +122,9 @@ impl Omen {
                 tide = secs(balance.tide_secs)
             ),
             Self::Firstborn => format!(
-                "De cada tipo de construção de tropa, a de maior nível gera o Esquadrão ×{}, e as outras geram ÷{}.",
-                balance.firstborn_growth, balance.younger_cut
+                "De cada tipo de construção de tropa, a de maior nível gera o Esquadrão {}, e as outras geram ÷{}.",
+                times(balance.firstborn_growth),
+                balance.younger_cut
             ),
             Self::NoReturn => format!(
                 "+{} carta por Mão, e trocar a Mão não existe mais.",
@@ -229,7 +230,7 @@ pub struct OmenBalance {
     pub high_tide_cadence: f32,
     pub low_tide_cadence: f32,
     pub tide_secs: f32,
-    pub firstborn_growth: u32,
+    pub firstborn_growth: f32,
     pub younger_cut: u32,
     pub no_return_cards: usize,
     pub blindfold_reward: u32,
@@ -245,13 +246,13 @@ impl Default for OmenBalance {
     fn default() -> Self {
         Self {
             rush_share: 0.2,
-            rush_cadence: 1.0,
+            rush_cadence: 0.5,
             rush_secs: 5.0,
-            high_tide_cadence: 0.5,
-            low_tide_cadence: -0.25,
+            high_tide_cadence: 0.4,
+            low_tide_cadence: -0.3,
             tide_secs: 10.0,
-            firstborn_growth: 2,
-            younger_cut: 2,
+            firstborn_growth: 1.25,
+            younger_cut: 3,
             no_return_cards: 1,
             blindfold_reward: 2,
             second_life_health: 0.5,
@@ -413,14 +414,19 @@ mod tests {
 
     #[test]
     fn the_rules_read_their_numbers_from_the_balance() {
-        let balance = OmenBalance::default();
+        let balance = OmenBalance {
+            high_tide_cadence: 0.45,
+            low_tide_cadence: -0.15,
+            small_realm_level_price: 0.55,
+            ..OmenBalance::default()
+        };
         assert_eq!(
             Omen::Tide.rule(&balance),
-            "A partir do Grito, a cadência das suas tropas alterna +50% por 10 s e −25% por 10 s, até o fim da Batalha."
+            "A partir do Grito, a cadência das suas tropas alterna +45% por 10 s e −15% por 10 s, até o fim da Batalha."
         );
         assert_eq!(
             Omen::SmallRealm.rule(&balance),
-            "O Tabuleiro fica em 3×3 até o fim da run. Os níveis pagos custam 50% do preço."
+            "O Tabuleiro fica em 3×3 até o fim da run. Os níveis pagos custam 55% do preço."
         );
     }
 

@@ -197,8 +197,10 @@ mod tests {
     fn the_tide_shows_its_phase_and_the_secs_to_the_turn() {
         let calm = GoldRush::default();
         let tide = |tempo| notice(Omen::Tide, tempo, calm);
-        assert_eq!(tide(fighting(3.5, 0)), "+50% de cadência · 7 s");
-        assert_eq!(tide(fighting(12.0, 0)), "−25% de cadência · 8 s");
+        let balance = OmenBalance::default();
+        let phase = |cadence, secs| format!("{} de cadência · {secs} s", signed_percent(cadence));
+        assert_eq!(tide(fighting(3.5, 0)), phase(balance.high_tide_cadence, 7));
+        assert_eq!(tide(fighting(12.0, 0)), phase(balance.low_tide_cadence, 8));
         for quiet in [
             Tempo::Planning { rush_trigger: 8 },
             Tempo::Forming,
@@ -221,7 +223,10 @@ mod tests {
         assert_eq!(rush(fighting(5.0, 7), calm), "faltam 5 de ouro");
         assert_eq!(
             rush(fighting(5.0, 15), hot),
-            "faltam 9 de ouro · +100% por 5 s"
+            format!(
+                "faltam 9 de ouro · {} por 5 s",
+                signed_percent(OmenBalance::default().rush_cadence)
+            )
         );
         assert_eq!(rush(Tempo::Forming, calm), "");
     }

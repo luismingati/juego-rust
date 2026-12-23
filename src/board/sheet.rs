@@ -1578,6 +1578,7 @@ pub fn upgrade_sheet(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<
 mod omen_tests {
     use super::*;
     use crate::board::Construction;
+    use crate::board::firstborns::firstborn_size;
 
     const ELDEST: Lot = Lot::new(1, 1);
     const YOUNGER: Lot = Lot::new(0, 0);
@@ -1601,18 +1602,14 @@ mod omen_tests {
 
     #[test]
     fn the_sheet_shows_the_whole_squad_of_the_firstborns() {
-        let sizes = Balance::default().board.squad_sizes;
-        assert_eq!(
-            lines(Omen::Firstborn, ELDEST),
-            [format!("Total de tropas {} Primogênitos", sizes[2] * 2)]
-        );
-        assert_eq!(
-            lines(Omen::Firstborn, YOUNGER),
-            [format!(
-                "Total de tropas {} Primogênitos",
-                sizes[0].div_ceil(2)
-            )]
-        );
+        let balance = Balance::default();
+        let sizes = balance.board.squad_sizes;
+        let squad = |size, eldest| {
+            let whole = firstborn_size(size, eldest, &balance.omens);
+            [format!("Total de tropas {whole} Primogênitos")]
+        };
+        assert_eq!(lines(Omen::Firstborn, ELDEST), squad(sizes[2], true));
+        assert_eq!(lines(Omen::Firstborn, YOUNGER), squad(sizes[0], false));
     }
 
     #[test]

@@ -193,10 +193,19 @@ mod tests {
         let cadence = |omen, secs, rush| omen_cadence(omen, secs, rush, &balance);
         assert_eq!(cadence(None, 0.0, &hot), 0.0);
         assert_eq!(cadence(Some(Omen::Storm), 0.0, &hot), 0.0);
-        assert_eq!(cadence(Some(Omen::Tide), 0.0, &calm), 0.5);
-        assert_eq!(cadence(Some(Omen::Tide), 12.0, &calm), -0.25);
+        assert_eq!(
+            cadence(Some(Omen::Tide), 0.0, &calm),
+            balance.high_tide_cadence
+        );
+        assert_eq!(
+            cadence(Some(Omen::Tide), 12.0, &calm),
+            balance.low_tide_cadence
+        );
         assert_eq!(cadence(Some(Omen::GoldRush), 0.0, &calm), 0.0);
-        assert_eq!(cadence(Some(Omen::GoldRush), 0.0, &hot), 1.0);
+        assert_eq!(
+            cadence(Some(Omen::GoldRush), 0.0, &hot),
+            balance.rush_cadence
+        );
     }
 
     #[test]
@@ -289,9 +298,16 @@ mod tests {
         assert_near(recovered_in_a_second(&mut calm, warrior), 1.0);
         let mut sim = battle(Some(Omen::Tide), ConstructionKind::Barracks);
         let warrior = troop(&mut sim);
-        assert_near(recovered_in_a_second(&mut sim, warrior), 1.5);
+        let omens = sim.resource::<Balance>().omens.clone();
+        assert_near(
+            recovered_in_a_second(&mut sim, warrior),
+            1.0 + omens.high_tide_cadence,
+        );
         fought_for(&mut sim, 12.0);
-        assert_near(recovered_in_a_second(&mut sim, warrior), 0.75);
+        assert_near(
+            recovered_in_a_second(&mut sim, warrior),
+            1.0 + omens.low_tide_cadence,
+        );
     }
 
     #[test]
@@ -360,13 +376,14 @@ mod tests {
     }
 
     #[test]
-    fn the_gold_of_the_kills_doubles_the_cadence_for_a_while() {
+    fn the_gold_of_the_kills_quickens_the_cadence_for_a_while() {
         let mut sim = rush_battle(&[], WaveTraits::NONE);
         let warrior = troop(&mut sim);
         sim.edit::<Health>(warrior, |health| *health = Health::full(1_000_000.0));
         assert_near(recovered_in_a_second(&mut sim, warrior), 1.0);
         assert!(slay_until_the_rush(&mut sim) < usize::MAX);
-        assert_near(recovered_in_a_second(&mut sim, warrior), 2.0);
+        let rush_cadence = sim.resource::<Balance>().omens.rush_cadence;
+        assert_near(recovered_in_a_second(&mut sim, warrior), 1.0 + rush_cadence);
         let secs_left = sim.resource::<GoldRush>().secs_left;
         assert!(secs_left > 3.0 && secs_left < 5.0, "{secs_left}");
         sim.run_secs(4.5);

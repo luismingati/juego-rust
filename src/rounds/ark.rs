@@ -40,7 +40,7 @@ pub struct ArkBalance {
 impl Default for ArkBalance {
     fn default() -> Self {
         Self {
-            sizes: vec![(1, 0.6), (3, 0.3), (5, 0.1)],
+            sizes: vec![(1, 0.9), (3, 0.08), (5, 0.02)],
         }
     }
 }
@@ -217,16 +217,16 @@ mod tests {
     use crate::units::combat::Health;
 
     #[test]
-    fn six_arks_in_ten_raise_one_three_raise_three_and_one_raises_five() {
+    fn the_size_of_the_ark_follows_the_chances_of_the_balance() {
         let balance = ArkBalance::default();
         let mut rng = GameRng::seeded(5);
         let mut counts = [0; 6];
         for _ in 0..10_000 {
             counts[draw_size(&balance, &mut rng)] += 1;
         }
-        for (size, expected) in [(1, 6_000), (3, 3_000), (5, 1_000)] {
-            let gap = i32::abs(counts[size] - expected);
-            assert!(gap < 250, "{size}: {}", counts[size]);
+        for (size, chance) in balance.sizes {
+            let gap = (counts[size] as f32 - 10_000.0 * chance).abs();
+            assert!(gap < 250.0, "{size}: {}", counts[size]);
         }
     }
 

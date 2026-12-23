@@ -123,7 +123,7 @@ impl Default for WaveBalance {
             first_round_budget: 9.0,
             early_growth: 1.34,
             early_growth_until_round: 7,
-            late_increment: 8.0,
+            late_increment: 11.0,
             elite_rounds: vec![5, 10],
             elite_budget_multiplier: 1.0,
             breather_rounds: vec![6, 11],
@@ -160,10 +160,10 @@ impl Default for WaveBalance {
                 damage: 2.0,
             },
             bosses: BossBalance::default(),
-            health_growth_per_round: 0.06,
+            health_growth_per_round: 0.085,
             reign_budget_growth: 1.08,
             reign_health_growth: 1.1,
-            reign_health_acceleration: 0.1,
+            reign_health_acceleration: 0.13,
             red_mix: KindWeights {
                 warrior: 3.0,
                 archer: 1.0,
@@ -775,6 +775,10 @@ mod tests {
         );
     }
 
+    fn late_budget(rounds_after_seven: f32) -> f32 {
+        52.10403 + rounds_after_seven * balance().late_increment
+    }
+
     fn plan(round: u32, seed: u64) -> WavePlan {
         plan_wave(round, &balance(), &mut GameRng::seeded(seed))
     }
@@ -790,19 +794,18 @@ mod tests {
     }
 
     #[test]
-    fn budget_grows_by_eight_after_round_seven() {
+    fn after_round_seven_the_budget_grows_by_the_late_increment() {
         let b = balance();
-        assert_close(round_budget(8, &b), 60.10403);
-        assert_close(round_budget(9, &b), 68.10403);
-        assert_close(round_budget(12, &b), 92.10403);
-        assert_close(round_budget(13, &b), 100.10403);
+        for (round, steps) in [(8, 1.0), (9, 2.0), (12, 5.0), (13, 6.0)] {
+            assert_close(round_budget(round, &b), late_budget(steps));
+        }
     }
 
     #[test]
     fn elite_rounds_keep_the_base_budget() {
         let b = balance();
         assert_close(round_budget(5, &b), 29.01761);
-        assert_close(round_budget(10, &b), 76.10403);
+        assert_close(round_budget(10, &b), late_budget(3.0));
         assert_eq!(wave_kind(5, &b), WaveKind::Elite);
         assert_eq!(wave_kind(10, &b), WaveKind::Elite);
     }
@@ -811,7 +814,7 @@ mod tests {
     fn breather_rounds_get_twenty_percent_less_budget() {
         let b = balance();
         assert_close(round_budget(6, &b), 38.8836 * 0.8);
-        assert_close(round_budget(11, &b), 84.10403 * 0.8);
+        assert_close(round_budget(11, &b), late_budget(4.0) * 0.8);
         assert_eq!(wave_kind(6, &b), WaveKind::Breather);
         assert_eq!(wave_kind(11, &b), WaveKind::Breather);
     }
@@ -819,7 +822,7 @@ mod tests {
     #[test]
     fn round_before_boss_is_lighter() {
         let b = balance();
-        assert_close(round_budget(14, &b), 108.10403 * 0.9);
+        assert_close(round_budget(14, &b), late_budget(7.0) * 0.9);
         assert!(round_budget(14, &b) < round_budget(13, &b));
         assert_eq!(wave_kind(14, &b), WaveKind::Breather);
     }
@@ -840,12 +843,14 @@ mod tests {
             ..balance()
         };
         let budget = |round| super::round_budget(round, WaveKind::Normal, &b);
-        assert_close(budget(15), 116.10403);
-        assert_close(budget(16), 116.10403 * 1.5);
-        assert_close(budget(17), 116.10403 * 2.25);
-        assert_close(enemy_health_multiplier(15, &b), 1.84);
-        assert_close(enemy_health_multiplier(16, &b), 1.84 * 2.828427);
-        assert_close(enemy_health_multiplier(17, &b), 1.84 * 16.0);
+        let day_fifteen = late_budget(8.0);
+        assert_close(budget(15), day_fifteen);
+        assert_close(budget(16), day_fifteen * 1.5);
+        assert_close(budget(17), day_fifteen * 2.25);
+        let health = 1.0 + 14.0 * b.health_growth_per_round;
+        assert_close(enemy_health_multiplier(15, &b), health);
+        assert_close(enemy_health_multiplier(16, &b), health * 2.828427);
+        assert_close(enemy_health_multiplier(17, &b), health * 16.0);
     }
 
     #[test]
@@ -1250,13 +1255,17 @@ mod tests {
     }
 
     #[test]
-    fn health_grows_six_percent_per_round() {
+    fn health_grows_by_the_balance_per_round() {
         let b = balance();
         assert_close(enemy_health_multiplier(1, &b), 1.0);
-        assert_close(enemy_health_multiplier(2, &b), 1.06);
-        assert_close(enemy_health_multiplier(11, &b), 1.6);
+        assert_close(
+            enemy_health_multiplier(2, &b),
+            1.0 + b.health_growth_per_round,
+        );
+        let health = 1.0 + 10.0 * b.health_growth_per_round;
+        assert_close(enemy_health_multiplier(11, &b), health);
         let elite = enemy_modifiers(EnemySpec::elite(UnitKind::Warrior), 11, &b);
-        assert_close(elite.health, 4.0 * 1.6);
+        assert_close(elite.health, 4.0 * health);
     }
 
     #[test]

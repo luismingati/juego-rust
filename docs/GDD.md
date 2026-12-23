@@ -113,9 +113,9 @@ Rodada = Planejamento → Batalha → Espólio
 
 | Presságio | Regra | Liberado |
 |---|---|---|
-| Febre do ouro | Cada vez que o ouro ganho com abates soma 20% do que a Onda paga sem bônus, as tropas atacam no dobro da cadência por 5 s; os tempos se somam | Sempre |
-| Maré | A partir do Grito, a cadência das tropas alterna +50% por 10 s e −25% por 10 s, até o fim da Batalha | Sempre |
-| Primogênitos | De cada tipo de construção de tropa, a de maior nível gera Esquadrão em dobro, e as outras geram metade | Sempre |
+| Febre do ouro | Cada vez que o ouro ganho com abates soma 20% do que a Onda paga sem bônus, as tropas têm +50% de cadência por 5 s; os tempos se somam | Sempre |
+| Maré | A partir do Grito, a cadência das tropas alterna +40% por 10 s e −30% por 10 s, até o fim da Batalha | Sempre |
+| Primogênitos | De cada tipo de construção de tropa, a de maior nível gera Esquadrão ×1,25, e as outras geram um terço | Sempre |
 | Sem volta | +1 carta por Mão, e trocar a Mão não existe mais | Sempre |
 | Olhos vendados | A composição da Onda, os Traços e o nome do Chefe ficam escondidos; o prêmio do Espólio vem em dobro | Sempre |
 | Segunda vida | As tropas têm metade da vida, e cada uma volta uma vez por Batalha | 1ª Vitória |
@@ -125,7 +125,7 @@ Rodada = Planejamento → Batalha → Espólio
 - **Liberação**: vale o que já está no Perfil, então quem já passou pelo marco começa com o Presságio liberado.
 - **Febre do ouro**: o valor do dia aparece na tela, arredondado para cima e com mínimo de 1. Os bônus de ouro por abate não mudam esse valor, mas ajudam a juntar mais rápido. Onda Miserável não paga, então não ativa.
 - **Maré**: só afeta as tropas e continua na Exaustão. Um aviso mostra a fase. A fase baixa atrasa o próximo golpe, mas não segura o que já está pronto.
-- **Primogênitos**: no empate de nível, vale a mais antiga. A metade arredonda para cima. O dobro da Gêmea e o da Cidadela vêm antes, e o teto de tropas vivas corta depois, virando Força extra. A primogênita tem a marca "×2" no Tabuleiro.
+- **Primogênitos**: no empate de nível, vale a mais antiga. As contas arredondam para cima (de 3 tropas, 4 na primogênita e 1 nas outras). O dobro da Gêmea e o da Cidadela vêm antes, e o teto de tropas vivas corta depois, virando Força extra. A primogênita tem a marca "×1,25" no Tabuleiro.
 - **Sem volta**: não é oferecido com o Mapa do Batedor equipado, e a Venda apressada do Mercador não aparece na Audiência.
 - **Olhos vendados**: continuam à mostra a Facção, a quantidade de Traços, os Traços permanentes e o Embargo. Dobra o que a opção do Espólio promete: ouro, Raras, reparo, Decretos ou expansões. A expansão que não cabe vira ouro. O Decreto fixo depois da elite e a carta de Facção não dobram, e essa carta não ocupa o lugar de nenhuma das duas Raras. O Pacto que sorteia Traços mostra só quantos vêm.
 - **Segunda vida**: soma com o Cemitério.
@@ -691,10 +691,10 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 
 ## 7. Ondas
 
-- Cada inimigo vale pontos, e cada rodada tem um orçamento crescente.
+- Cada inimigo vale pontos, e cada rodada tem um orçamento crescente: 9 pontos na rodada 1, 34% a mais por rodada até a 7 e +11 pontos por rodada dali em diante.
 - As rodadas 5 e 10 são de elite, as rodadas 6 e 11 são de respiro, e a 14 é um alívio antes do chefe.
 - No Reinado, a rodada seguinte à morte de um chefe é de respiro, o próximo chefe vem no primeiro múltiplo de 5 a pelo menos 3 rodadas da queda (caiu na 17, vem na 20; caiu na 18 ou 19, vem na 25), e não há elites.
-- A vida dos inimigos cresce por rodada. Da rodada 16 em diante, o orçamento cresce 8% por rodada, de forma composta, e a vida cresce cada vez mais rápido: 1,1 elevado a n × (1 + n ÷ 10), com n rodadas depois da 15 (×1,11 na 16, ×2 na 20, ×6,7 na 25, ×36 na 30). A Onda entra inteira de uma vez.
+- A vida dos inimigos cresce 8,5% da vida base por rodada. Da rodada 16 em diante, o orçamento cresce 8% por rodada, de forma composta, e a vida cresce cada vez mais rápido: 1,1 elevado a n × (1 + 0,13 × n), com n rodadas depois da 15 (×1,11 na 16, ×2,2 na 20, ×9 na 25, ×68 na 30). A Onda entra inteira de uma vez.
 - Nenhuma Onda passa de 250 inimigos, contando o Chefe e as unidades extras do Brasão. O que o orçamento compraria além disso vira vida e dano para todos, Chefe inclusive: com o dobro do orçamento, são 250 inimigos com o dobro de vida e de dano. Ouro por abate e Vazamento crescem na mesma proporção, e a composição se mantém. A prévia e a carta do Espólio mostram a **Força extra**: "Força extra: +X% de vida e dano".
 
 | Facção | Composição | Prêmio típico na escolha |
@@ -766,7 +766,7 @@ As elites das rodadas 5 e 10 e os Chefes do Reinado trazem um Embargo e, vencido
 **Arca**: níveis de graça para construções sorteadas.
 
 - Vem com a eliminação da Onda de elite, pela mesma regra da escolha pós-elite, ou com a queda de um Chefe do Reinado, junto do Decreto.
-- Dá +1 nível a 1, 3 ou 5 construções, com chances de 60%, 30% e 10%. Vale para qualquer construção que ainda possa subir, também acima do nível 3. Com menos construções que o sorteado, cada uma sobe uma vez só; sem nenhuma, a Arca se resolve sozinha.
+- Dá +1 nível a 1, 3 ou 5 construções, com chances de 90%, 8% e 2%. Vale para qualquer construção que ainda possa subir, também acima do nível 3. Com menos construções que o sorteado, cada uma sobe uma vez só; sem nenhuma, a Arca se resolve sozinha.
 - Abre no Planejamento seguinte, depois do Decreto. A quantidade e as construções são sorteadas ao abrir.
 - Antes de confirmar, o jogador pode recusar o nível de cada construção.
 - As escolhas que os níveis abrem entram na fila, uma de cada vez. O nível não soma ao ouro pago no Lote: a Demolição não devolve nada por ele. Os Selos não mudam.

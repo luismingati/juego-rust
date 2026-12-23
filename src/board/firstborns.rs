@@ -4,6 +4,7 @@ use crate::board::seniority::leading_lots;
 use crate::board::view::ribbon_label;
 use crate::board::{Board, Lot, Squad, building_base};
 use crate::core::balance::Balance;
+use crate::core::text::times;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::omens::{Omen, OmenBalance};
 use crate::rounds::RunPhase;
@@ -25,7 +26,7 @@ pub fn firstborn_lots(board: &Board) -> Vec<Lot> {
 
 pub fn firstborn_size(size: u32, eldest: bool, balance: &OmenBalance) -> u32 {
     match eldest {
-        true => size * balance.firstborn_growth,
+        true => (size as f32 * balance.firstborn_growth).ceil() as u32,
         false => size.div_ceil(balance.younger_cut),
     }
 }
@@ -70,7 +71,7 @@ fn mark_firstborns(
     if *phase.get() != RunPhase::Planning || !loadout.has_omen(Omen::Firstborn) {
         return;
     }
-    let label = format!("×{}", balance.omens.firstborn_growth);
+    let label = times(balance.omens.firstborn_growth);
     for lot in firstborn_lots(&board) {
         let base = building_base(board.size(), lot).extend(0.0);
         ribbon_label(&mut commands, &asset_server, &label, "blue").insert((
@@ -136,10 +137,14 @@ mod tests {
     }
 
     #[test]
-    fn the_firstborn_doubles_and_the_others_halve_rounding_up() {
-        let balance = OmenBalance::default();
+    fn the_firstborn_grows_and_the_others_shrink_rounding_up() {
+        let balance = OmenBalance {
+            firstborn_growth: 1.5,
+            younger_cut: 2,
+            ..OmenBalance::default()
+        };
         let sizes = |eldest| [1, 3, 4].map(|size| firstborn_size(size, eldest, &balance));
-        assert_eq!(sizes(true), [2, 6, 8]);
+        assert_eq!(sizes(true), [2, 5, 6]);
         assert_eq!(sizes(false), [1, 2, 2]);
     }
 
@@ -163,12 +168,16 @@ mod tests {
             .map(|lot| members.iter().filter(|member| **member == lot).count() as u32)
     }
 
-    fn halved(size: u32) -> u32 {
-        size.div_ceil(2)
+    fn older(size: u32) -> u32 {
+        firstborn_size(size, true, &OmenBalance::default())
+    }
+
+    fn younger(size: u32) -> u32 {
+        firstborn_size(size, false, &OmenBalance::default())
     }
 
     #[test]
-    fn three_barracks_field_double_half_and_half() {
+    fn of_three_barracks_only_the_firstborn_grows() {
         let board = board_of(&[
             (FIRST, settled(1)),
             (SECOND, settled(3)),
@@ -178,7 +187,7 @@ mod tests {
         assert!(first > 0 && second > 0 && third > 0);
         assert_eq!(
             fielded(Some(Omen::Firstborn), |_| {}, board),
-            [halved(first), 2 * second, halved(third)]
+            [younger(first), older(second), younger(third)]
         );
     }
 
@@ -197,8 +206,8 @@ mod tests {
         assert!(board.transform(CENTER, Fusion::Citadel));
         let plain = fielded(None, |_| {}, board.clone());
         assert!(plain[0] > 0 && plain[1] > 0);
-        let doubled = fielded(Some(Omen::Firstborn), |_| {}, board.clone());
-        assert_eq!(doubled[..2], [halved(plain[0]), halved(plain[1])]);
+        let grown = fielded(Some(Omen::Firstborn), |_| {}, board.clone());
+        assert_eq!(grown[..2], [younger(plain[0]), younger(plain[1])]);
         let capped = |balance: &mut Balance| balance.limits.max_allied_troops = 3;
         let board = board_of(&[(FIRST, settled(3))]);
         assert_eq!(fielded(Some(Omen::Firstborn), capped, board)[0], 3);
@@ -226,7 +235,11 @@ mod tests {
         let order: Vec<Lot> = board.constructions().map(|(lot, _)| lot).collect();
         for (index, lot) in order.into_iter().enumerate() {
             let twin = 2 * single[index].0;
-            let expected = if lot == FIRST { 2 * twin } else { halved(twin) };
+            let expected = if lot == FIRST {
+                older(twin)
+            } else {
+                younger(twin)
+            };
             assert_eq!(twins[index].0, expected);
         }
         let requested: u32 = twins.iter().map(|(requested, ..)| requested).sum();
