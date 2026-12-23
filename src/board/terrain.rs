@@ -90,7 +90,10 @@ pub fn next_terrains(board: &Board) -> Vec<(Lot, Terrain)> {
 }
 
 pub fn coming_terrains(board: &Board, expansions: u32) -> Vec<(Lot, Terrain)> {
-    let grown = (0..expansions).fold(board.size(), |size, _| expanded_size(size).unwrap_or(size));
+    let grown = match board.can_expand() {
+        true => (0..expansions).fold(board.size(), |size, _| expanded_size(size).unwrap_or(size)),
+        false => board.size(),
+    };
     lots_added(board.size(), grown)
         .into_iter()
         .filter_map(|lot| Some((lot, board.known_terrain(lot)?)))
@@ -197,6 +200,7 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::meta::loadout::RunLoadout;
+    use crate::meta::omens::Omen;
     use crate::meta::relics::RelicId;
     use crate::rounds::restart::RestartRun;
 
@@ -296,6 +300,14 @@ mod tests {
         sim.step();
         sim.world_mut().resource_mut::<Treasury>().gold = 10_000;
         sim
+    }
+
+    #[test]
+    fn a_small_realm_announces_no_terrain() {
+        let mut sim = Sim::new_run_with(Omen::SmallRealm);
+        sim.step();
+        assert!(next_terrains(&sim.resource::<Board>()).is_empty());
+        assert!(!next_terrains(&planning_run().resource::<Board>()).is_empty());
     }
 
     #[test]

@@ -43,6 +43,8 @@ pub mod pyre;
 pub mod reserve;
 pub mod royal_copy;
 pub mod royal_design;
+#[cfg(test)]
+mod rules_drill;
 pub mod run_rules;
 #[cfg(test)]
 mod seal_drill;

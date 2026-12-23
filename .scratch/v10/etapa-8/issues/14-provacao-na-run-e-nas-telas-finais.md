@@ -19,7 +19,7 @@
 - [x] O aviso não some por causa da ordem em que o Perfil é gravado: um teste vence a run e confere o texto
 - [x] A tela mais cheia (regra liberada, marca nova, Façanhas batidas e muitos Decretos) cabe em 1280×720
 - [x] Demo nova `mastery-unlock` (Vitória que libera uma regra), na lista do `CLAUDE.md`; as demos atuais das telas finais continuam certas
-- [ ] GDD: "Interface" e "Entre runs" atualizados
+- [x] GDD: "Interface" e "Entre runs" atualizados
 
 ## Notas
 

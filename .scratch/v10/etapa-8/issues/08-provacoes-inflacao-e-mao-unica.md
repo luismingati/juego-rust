@@ -19,7 +19,7 @@
 - [x] As contagens zeram na run nova
 - [x] O bot respeita o limite e o preço novo: uma run inteira de cada política termina nas duas Provações sem ficar presa
 - [x] Cenários no `Sim`: a segunda carta custa 1 a mais; a terceira é recusada, também da Reserva
-- [ ] GDD: as duas regras na seção definitiva de Provações; glossário: Provação sai de "Planejado", se ainda estiver lá
+- [x] GDD: as duas regras na seção definitiva de Provações; glossário: Provação sai de "Planejado", se ainda estiver lá
 
 ## Notas
 

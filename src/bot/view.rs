@@ -1,4 +1,5 @@
 use crate::board::Board;
+use crate::board::raising::RaiseBalance;
 use crate::buildings::seal_house::{SealReserved, seal_targets};
 use crate::buildings::works::{WorkDay, Works};
 use crate::cards::decrees::Decrees;
@@ -18,7 +19,8 @@ pub struct PlanningView {
     pub gold: u32,
     pub hand: Vec<Option<Card>>,
     pub reserve: Vec<Option<Card>>,
-    pub reroll_price: u32,
+    pub reroll_price: Option<u32>,
+    pub raising: RaiseBalance,
     pub board: Board,
     pub decrees: Decrees,
     pub powers: CardCollection,
@@ -53,6 +55,7 @@ impl PlanningView {
             round: self.round,
             reigning: self.reigning,
             sealable: !self.seal_targets().is_empty(),
+            without_decrees: !self.rules.decrees_open,
         }
     }
 

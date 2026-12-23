@@ -5,6 +5,7 @@ use crate::board::view::LotHighlights;
 use crate::cards::CardId;
 use crate::cards::decrees::Decree;
 use crate::cards::seals::Seal;
+use crate::meta::omens::Omen;
 use crate::rounds::audience::offers::{Drawn, PactOffer, Realm, Step, Target, next_step};
 use crate::rounds::audience::visitors::{Pact, Visitor, pact_terms};
 use crate::rounds::audience::{AnswerAudience, Visit};
@@ -182,6 +183,15 @@ fn target_card(target: Target, pact: Pact, realm: &Realm) -> Option<SceneCard> {
     })
 }
 
+fn hidden_cost(offer: &PactOffer, realm: &Realm) -> Option<String> {
+    let blindfolded = realm.loadout.has_omen(Omen::Blindfold);
+    let drawn_traits = matches!(offer.pact, Pact::WildDecree | Pact::Challenge);
+    (blindfolded && drawn_traits).then(|| match offer.traits().len() {
+        1 => "A Onda de hoje ganha 1 Traço escondido".to_string(),
+        count => format!("A Onda de hoje ganha {count} Traços escondidos"),
+    })
+}
+
 fn pact_card(index: usize, offer: &PactOffer, realm: &Realm) -> SceneCard {
     let terms = pact_terms(offer, realm.seer_day, realm.balance);
     SceneCard {
@@ -189,7 +199,7 @@ fn pact_card(index: usize, offer: &PactOffer, realm: &Realm) -> SceneCard {
         name: offer.pact.name().to_string(),
         art: pact_art(offer),
         text: terms.gain,
-        cost: Some(terms.cost),
+        cost: Some(hidden_cost(offer, realm).unwrap_or(terms.cost)),
         press: Press::Pick(index),
     }
 }
@@ -349,6 +359,7 @@ pub fn respond(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::meta::loadout::RunLoadout;
     use crate::rounds::audience::offers::tests::Court;
 
     fn deserter(court: &Court) -> Visit {
@@ -371,6 +382,35 @@ mod tests {
             targets: Vec::new(),
         };
         assert_eq!(press(Press::Pick(1)), Some(struck));
+    }
+
+    #[test]
+    fn blindfolded_the_pact_tells_how_many_traits_come_but_not_which() {
+        let court = |omen| Court {
+            loadout: RunLoadout {
+                omen,
+                ..RunLoadout::default()
+            },
+            ..Court::default()
+        };
+        let costs = |omen| {
+            let court = court(omen);
+            let visit = court.visit(&[Pact::WildDecree, Pact::Challenge]);
+            let table = AudienceTable::default();
+            scene(&visit, &table, &court.realm())
+                .cards
+                .into_iter()
+                .filter_map(|card| card.cost)
+                .collect::<Vec<String>>()
+        };
+        assert_eq!(
+            costs(Some(Omen::Blindfold)),
+            [
+                "A Onda de hoje ganha 1 Traço escondido",
+                "A Onda de hoje ganha 2 Traços escondidos"
+            ]
+        );
+        assert!(costs(None).iter().all(|cost| !cost.contains("escondido")));
     }
 
     #[test]

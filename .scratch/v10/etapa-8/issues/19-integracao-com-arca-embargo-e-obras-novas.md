@@ -10,12 +10,16 @@
 
 **Área de código:** rounds, buildings (Obras), ui (Espólio)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Com Sem lei, a carta da elite no Espólio promete Rara e Arca, e a Arca abre sem esperar uma escolha de Decreto
-- [ ] Com Sem lei, a Chancelaria não pode ser comprada e o painel mostra o motivo; o bot a pula
-- [ ] Com Terra arrasada, os níveis da Arca entram normalmente e podem ser perdidos no Espólio seguinte; nenhuma escolha feita reabre
-- [ ] O Embargo "Um de cada", os Primogênitos e a Terra arrasada usam a mesma ordem de chegada no desempate
-- [ ] A Fusão que pede um Decreto fora da run não mostra dica nem brilho de Ingrediente; vale para Sem lei e para a Usura na Moeda sem Juros
-- [ ] Com Mão única e o Embargo Portões fechados no mesmo dia, a recusa mostrada é a do Embargo
-- [ ] Cenários no `Sim` para cada item; GDD com a regra da Chancelaria
+- [x] Com Sem lei, a carta da elite no Espólio promete Rara e Arca, e a Arca abre sem esperar uma escolha de Decreto
+- [x] Com Sem lei, a Chancelaria não pode ser comprada e o painel mostra o motivo; o bot a pula
+- [x] Com Terra arrasada, os níveis da Arca entram normalmente e podem ser perdidos no Espólio seguinte; nenhuma escolha feita reabre
+- [x] O Embargo "Um de cada", os Primogênitos e a Terra arrasada usam a mesma ordem de chegada no desempate
+- [x] A Fusão que pede um Decreto fora da run não mostra dica nem brilho de Ingrediente; vale para Sem lei e para a Usura na Moeda sem Juros
+- [x] Com Mão única e o Embargo Portões fechados no mesmo dia, a recusa mostrada é a do Embargo
+- [x] Cenários no `Sim` para cada item; GDD com a regra da Chancelaria
+
+## Notas
+
+A ordem de chegada é a de `src/board/seniority.rs` (`leading_lot`), usada pelo Um de cada e pela Terra arrasada. Os Primogênitos ainda não existem: o ticket 08 da etapa 6 já exige a mesma função. As dicas de Fusão da Mão, do Espólio, das Doutrinas e das Plantas passam pela mesma regra das Fusões possíveis.

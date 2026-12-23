@@ -20,7 +20,7 @@
 - [x] A recuperação do castelo da regra original da Fé não funciona, e a tela do Conselho não promete o contrário no resumo da run
 - [x] Tropas continuam sendo curadas normalmente
 - [x] Cenários no `Sim`: o castelo começa com metade; o Espólio com a Casa da Fé não o cura; o Reparo não aparece em cem Mãos com o castelo ferido; a Obra não cura
-- [ ] GDD: a regra e a exceção da Obra na seção definitiva
+- [x] GDD: a regra e a exceção da Obra na seção definitiva
 
 ## Notas
 

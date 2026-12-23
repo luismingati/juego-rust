@@ -10,12 +10,17 @@
 
 **Área de código:** board, cards, rounds, bot
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] "O Tabuleiro pode expandir?" tem uma resposta só, usada pela Mão, pelos prêmios do Espólio e por qualquer expansão grátis, e com Reino pequeno ela é sempre não
-- [ ] Cenário no `Sim`: "Expandir território" não aparece em cem Mãos nem como prêmio, e o Tabuleiro continua 3×3
-- [ ] O preço do nível pago cai pela metade, arredondado para cima, numa única função usada pelo painel, pela cobrança e pelo bot
-- [ ] O preço de carta, Obra, mudança de Lote e troca de Mão não muda
-- [ ] Cenário no `Sim`: subir do nível 3 para o 4 cobra metade, e o painel mostra o mesmo número
-- [ ] Uma opção do Espólio que daria a expansão sorteia outro prêmio do mesmo tamanho
-- [ ] Reino pequeno ligado no sorteio (continua pedindo o marco do Perfil), com a fração no `Balance`, e a linha dele no GDD definitivo
+- [x] "O Tabuleiro pode expandir?" tem uma resposta só, usada pela Mão, pelos prêmios do Espólio e por qualquer expansão grátis, e com Reino pequeno ela é sempre não
+- [x] Cenário no `Sim`: "Expandir território" não aparece em cem Mãos nem como prêmio, e o Tabuleiro continua 3×3
+- [x] O preço do nível pago cai pela metade, arredondado para cima, numa única função usada pelo painel, pela cobrança e pelo bot
+- [x] O preço de carta, Obra, mudança de Lote e troca de Mão não muda
+- [x] Cenário no `Sim`: subir do nível 3 para o 4 cobra metade, e o painel mostra o mesmo número
+- [x] Uma opção do Espólio que daria a expansão sorteia outro prêmio do mesmo tamanho
+- [x] Reino pequeno ligado no sorteio (continua pedindo o marco do Perfil), com a fração no `Balance`, e a linha dele no GDD definitivo
+
+## Notas
+
+- O fechamento fica no próprio `Board` (`sealed`), então toda expansão, atual ou futura, passa pela mesma resposta.
+- GDD e glossário fechados no fim da etapa. As frases do `CLAUDE.md` estão em `.scratch/v10/demos/`, e o coordenador as junta no fim da v10.

@@ -13,11 +13,13 @@ use crate::buildings::{
     Building, BuildingKind, castle_heals, founding_castle_health, healed_castle,
 };
 use crate::cards::reserve::Reserve;
+use crate::cards::run_rules::{RunRules, run_rules};
 use crate::cards::seals::SealRoom;
 use crate::core::balance::Balance;
 use crate::economy::{CompoundPrice, Treasury};
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::trials::Trial;
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::PlanningOrders;
 use crate::rounds::run_effects::{RunEffect, RunEffects};
@@ -262,6 +264,7 @@ pub enum WorkRefusal {
     ClosedUntilReign,
     Needs(Work),
     OncePerDay,
+    WithoutDecrees,
     NothingToSeal,
     NotEnoughGold,
 }
@@ -273,6 +276,7 @@ impl WorkRefusal {
             Self::ClosedUntilReign => "Abre no Reinado".to_string(),
             Self::Needs(work) => format!("Abre com {}", work.name()),
             Self::OncePerDay => "Só uma por dia".to_string(),
+            Self::WithoutDecrees => format!("{}: não há Decretos", Trial::Lawless.name()),
             Self::NothingToSeal => "Nenhuma carta da Reserva aceita Selo".to_string(),
             Self::NotEnoughGold => "Ouro insuficiente".to_string(),
         }
@@ -293,19 +297,30 @@ pub struct WorkDay {
     pub round: u32,
     pub reigning: bool,
     pub sealable: bool,
+    pub without_decrees: bool,
 }
 
 impl WorkDay {
-    pub fn of(round: &RoundState, bosses: &BossHistory, reserve: &Reserve, board: &Board) -> Self {
+    pub fn of(
+        round: &RoundState,
+        bosses: &BossHistory,
+        reserve: &Reserve,
+        board: &Board,
+        rules: &RunRules,
+    ) -> Self {
         Self {
             round: round.round,
             reigning: bosses.won(),
             sealable: !seal_targets(reserve, SealRoom::of(board)).is_empty(),
+            without_decrees: !rules.decrees_open,
         }
     }
 }
 
 pub fn closed_work(work: Work, works: &Works, day: WorkDay) -> Option<WorkRefusal> {
+    if work == Work::Chancery && day.without_decrees {
+        return Some(WorkRefusal::WithoutDecrees);
+    }
     let opener = work.opened_by()?;
     if !day.reigning {
         return Some(WorkRefusal::ClosedUntilReign);
@@ -408,6 +423,7 @@ pub struct WorkOffice<'w> {
     round: Res<'w, RoundState>,
     bosses: Res<'w, BossHistory>,
     board: Res<'w, Board>,
+    loadout: Res<'w, RunLoadout>,
     works: ResMut<'w, Works>,
     effects: ResMut<'w, RunEffects>,
     treasury: ResMut<'w, Treasury>,
@@ -417,7 +433,14 @@ pub struct WorkOffice<'w> {
 
 impl WorkOffice<'_> {
     fn sell(&mut self, work: Work) -> bool {
-        let day = WorkDay::of(&self.round, &self.bosses, &self.reserve, &self.board);
+        let rules = run_rules(&self.loadout, &self.balance);
+        let day = WorkDay::of(
+            &self.round,
+            &self.bosses,
+            &self.reserve,
+            &self.board,
+            &rules,
+        );
         let gold = self.treasury.gold;
         let Ok(price) = validate_work(work, &self.works, day, gold, &self.balance.works) else {
             return false;
@@ -433,7 +456,6 @@ impl WorkOffice<'_> {
 
 pub fn buy_works(
     mut commands: Commands,
-    loadout: Res<RunLoadout>,
     mut requests: PlanningOrders<BuyWork>,
     mut office: WorkOffice,
     mut buildings: Query<(Entity, &Building, &Footprint, &mut Health)>,
@@ -448,12 +470,12 @@ pub fn buy_works(
         if work == Work::SealHouse || !office.sell(work) {
             continue;
         }
-        let balance = &office.balance;
+        let (balance, loadout) = (&office.balance, &office.loadout);
         match work {
             Work::Walls => {
-                let bonus = walls_bonus(balance, &loadout);
+                let bonus = walls_bonus(balance, loadout);
                 health.max += bonus;
-                *health = healed_castle(*health, bonus, &loadout);
+                *health = healed_castle(*health, bonus, loadout);
             }
             Work::Keep => {
                 commands.entity(castle).insert((
@@ -775,6 +797,24 @@ mod tests {
     }
 
     #[test]
+    fn a_run_without_decrees_never_opens_the_chancery() {
+        let day = WorkDay {
+            round: 20,
+            reigning: true,
+            without_decrees: true,
+            ..default()
+        };
+        let works = Works::owning(&[(Work::WiderCourt, 1), (Work::Keep, 1)]);
+        let check = |work| validate_work(work, &works, day, 9_999, &WorkBalance::default());
+        assert_eq!(check(Work::Chancery), Err(WorkRefusal::WithoutDecrees));
+        assert!(check(Work::Armory).is_ok());
+        assert_eq!(
+            WorkRefusal::WithoutDecrees.text(),
+            "Sem lei: não há Decretos"
+        );
+    }
+
+    #[test]
     fn the_second_grade_opens_in_the_reign_beside_the_work_that_opens_it() {
         let balance = WorkBalance::default();
         let check = |work, works: &Works, reigning, gold| {
@@ -785,6 +825,7 @@ mod tests {
                     round: 20,
                     reigning,
                     sealable: true,
+                    ..default()
                 },
                 gold,
                 &balance,
@@ -828,6 +869,7 @@ mod tests {
             round: 21,
             reigning: true,
             sealable: true,
+            ..default()
         };
         assert_eq!(
             validate_work(Work::Chancery, &spent, tomorrow, 9_999, &balance),

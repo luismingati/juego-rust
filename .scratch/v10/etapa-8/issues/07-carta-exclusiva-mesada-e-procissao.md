@@ -18,7 +18,7 @@
 - [x] Procissão vale depois do dano do Vazamento
 - [x] Primeira estimativa: Incomuns de 35; números no `Balance`
 - [x] Cenários no `Sim`: um por carta, mais a Mesada com carta da Reserva; as duas seguem a condição de Casa e de 3 vitórias
-- [ ] GDD: as duas cartas na tabela definitiva
+- [x] GDD: as duas cartas na tabela definitiva
 
 ## Notas
 

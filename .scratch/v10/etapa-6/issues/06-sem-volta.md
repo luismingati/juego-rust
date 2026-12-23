@@ -10,13 +10,18 @@
 
 **Área de código:** cards, ui, bot, debug
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] O tamanho da Mão ganha 1 carta, somada à do Cálice Dourado, à da Obra e à Lendária, já na primeira Mão
-- [ ] A ordem de trocar é recusada em qualquer dia, mesmo com ouro e mesmo com troca grátis; nada é cobrado
-- [ ] O botão de trocar não aparece, e a dica não cita a troca
-- [ ] O bot não considera a troca com Sem volta, e a run dele não trava
-- [ ] A tela cabe em 1280×720 com 7 cartas e dois espaços de Reserva, com clique, seleção e revelação funcionando em todas
-- [ ] Cenários no `Sim`: a primeira Mão tem uma carta a mais; a troca é recusada com ouro sobrando; com Cálice, Obra e uma Fusão completa, a Mão tem 7
-- [ ] Demo `seven-cards` com 7 cartas e a Reserva cheia, conferida em captura e listada no `CLAUDE.md`
-- [ ] Sem volta ligado no sorteio e a linha dele no GDD definitivo
+- [x] O tamanho da Mão ganha 1 carta, somada à do Cálice Dourado, à da Obra e à Lendária, já na primeira Mão
+- [x] A ordem de trocar é recusada em qualquer dia, mesmo com ouro e mesmo com troca grátis; nada é cobrado
+- [x] O botão de trocar não aparece, e a dica não cita a troca
+- [x] O bot não considera a troca com Sem volta, e a run dele não trava
+- [x] A tela cabe em 1280×720 com 7 cartas e dois espaços de Reserva, com clique, seleção e revelação funcionando em todas
+- [x] Cenários no `Sim`: a primeira Mão tem uma carta a mais; a troca é recusada com ouro sobrando; com Cálice, Obra e uma Fusão completa, a Mão tem 7
+- [x] Demo `seven-cards` com 7 cartas e a Reserva cheia, conferida em captura e listada no `CLAUDE.md`
+- [x] Sem volta ligado no sorteio e a linha dele no GDD definitivo
+
+## Notas
+
+- `Hand::reroll_price` devolve `None` quando não existe troca; a ordem, o botão e o bot leem essa mesma resposta.
+- GDD e glossário fechados no fim da etapa. As frases do `CLAUDE.md` estão em `.scratch/v10/demos/`, e o coordenador as junta no fim da v10.

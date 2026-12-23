@@ -20,7 +20,7 @@
 - [x] A Ficha mostra a origem de cada bônus (Casa do Arco no alcance da Torre, Casa da Fé na cura e no limite do Escudo)
 - [x] Um cenário no `Sim` por Casa mostra o efeito da alternativa e a falta da original
 - [x] Os números ficam no `Balance`, e o texto da regra é lido deles
-- [ ] GDD: as duas regras passam para a seção definitiva das Casas
+- [x] GDD: as duas regras passam para a seção definitiva das Casas
 
 ## Notas
 
