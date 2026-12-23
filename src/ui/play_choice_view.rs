@@ -124,8 +124,8 @@ struct PlayChoiceTitle;
 
 const OVERLAY_SHADE: Color = Color::srgba(0.04, 0.05, 0.07, 0.55);
 const PANEL_SIZE: Vec2 = Vec2::new(560.0, 330.0);
-const OPTION_SIZE: Vec2 = Vec2::new(104.0, 120.0);
-const SEAL_OPTION_SIZE: Vec2 = Vec2::new(136.0, 172.0);
+const OPTION_SIZE: Vec2 = Vec2::new(108.0, 120.0);
+const SEAL_OPTION_SIZE: Vec2 = Vec2::new(150.0, 172.0);
 const OPTION_GAP: f32 = 10.0;
 const OPTIONS_PER_ROW: usize = 10;
 const PANEL_SIDE: f32 = 46.0;

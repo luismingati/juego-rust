@@ -31,6 +31,7 @@ struct PactList;
 
 const LINE_FONT: f32 = 12.0;
 const LIST_WIDTH: f32 = 176.0;
+const LINE_WIDTH: f32 = LIST_WIDTH - 24.0;
 
 fn attach_pact_list(mut commands: Commands, columns: Query<Entity, Added<RunColumn>>) {
     for column in &columns {
@@ -67,7 +68,14 @@ fn fill_pact_list(
                 for active in effects.active() {
                     let label = active.label(round.round, &balance.effects);
                     list.spawn((hint_plate(&asset_server), Pickable::IGNORE))
-                        .with_child((text(label, LINE_FONT, INK), Pickable::IGNORE));
+                        .with_child((
+                            text(label, LINE_FONT, INK),
+                            Node {
+                                max_width: Val::Px(LINE_WIDTH),
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ));
                 }
             });
     }

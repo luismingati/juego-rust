@@ -626,7 +626,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::Inferno,
         Fusion::Inferno,
         "Inferno",
-        "O fogo da Arquearia não apaga; cada flecha a mais aumenta em 10% o dano que o alvo recebe",
+        "O fogo não apaga, e cada flecha a mais dá {} de dano recebido pelo alvo",
     ),
     legendary(
         CardId::StormEye,

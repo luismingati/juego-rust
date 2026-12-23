@@ -41,6 +41,9 @@ fn numbers(card: CardId, balance: &Balance) -> Vec<String> {
         CardId::Procession => vec![percent(decrees.procession_heal).to_string()],
         CardId::RuinSpoils => vec![signed_percent(balance.growth.ruin_damage_per_demolition)],
         CardId::WildsTower => vec![times(upgrades.wilds_tower_damage)],
+        CardId::Inferno => vec![signed_percent(
+            balance.constructions.legendaries.inferno_exposure,
+        )],
         CardId::RuinForge => vec![signed_percent(upgrades.ruin_forge_step)],
         _ => Vec::new(),
     }

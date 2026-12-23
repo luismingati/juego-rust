@@ -146,7 +146,7 @@ pub fn spawn_result_bar(
             skin_image(asset_server, Skin::Paper),
         ))
         .with_children(|bar| {
-            bar.spawn(text(format!("+{} ouro", gold.total()), 28.0, INK));
+            bar.spawn(text(format!("+{} de ouro", gold.total()), 28.0, INK));
             bar.spawn(Node {
                 flex_direction: FlexDirection::Column,
                 flex_grow: 1.0,
@@ -244,7 +244,7 @@ fn spawn_gold_column(
             for (label, amount) in gold_sources(gold, pays_interest) {
                 spawn_gold_line(column, label, format!("+{amount}"), MUTED_INK);
             }
-            spawn_gold_line(column, "Total", format!("+{} ouro", gold.total()), INK);
+            spawn_gold_line(column, "Total", format!("+{} de ouro", gold.total()), INK);
             if let Some(leased) = leased_line(gold) {
                 spawn_gold_line(column, "Arrendadas", leased, ALERT_INK);
             }

@@ -254,6 +254,10 @@ impl PlanningHands<'_> {
             && self.selection.0.is_none()
             && self.decisions.next(&self.board).is_none()
     }
+
+    pub fn held(&self) -> bool {
+        self.decisions.hold_planning()
+    }
 }
 
 pub fn grab_and_drop(

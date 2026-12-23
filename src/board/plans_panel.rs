@@ -175,7 +175,10 @@ fn place_plans_button(
     button: Single<(&mut Node, &mut KitButton), With<PlansButton>>,
 ) {
     let (mut node, mut button) = button.into_inner();
-    set_display(&mut node, *phase.get() == RunPhase::Planning);
+    set_display(
+        &mut node,
+        *phase.get() == RunPhase::Planning && !hands.held(),
+    );
     set_button_enabled(&mut button, hands.free());
     let (camera, transform) = *camera;
     let rect = board_rect(MAX_SIZE);

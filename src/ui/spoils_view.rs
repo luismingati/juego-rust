@@ -102,12 +102,12 @@ pub fn enemy_title(next_round: u32, awaiting: bool) -> String {
 pub fn reward_label(reward: FactionReward, times: u32, balance: &RoundBalance) -> Option<String> {
     let prize = match reward {
         FactionReward::Gold(amount) => {
-            format!("+{} ouro no Espólio", amount.saturating_mul(times))
+            format!("+{} de ouro no Espólio", amount.saturating_mul(times))
         }
         FactionReward::RareCard if times > 1 => {
             format!("{times} cartas raras na próxima Mão")
         }
-        FactionReward::RareCard => "carta rara na próxima Mão".to_string(),
+        FactionReward::RareCard => "carta Rara na próxima Mão".to_string(),
         FactionReward::CastleRepair => format!(
             "reparo de {}% do castelo",
             percent(balance.reward_repair_fraction * times as f32).min(100)
@@ -130,7 +130,7 @@ pub fn fixed_reward_label(kind: WaveKind, reigning: bool, rules: &RunRules) -> O
     let ark = if prize.ark { " · Arca" } else { "" };
     Some(match rules.decrees_open {
         true => format!("Prêmio: 1 Decreto entre {DECREE_OPTIONS}{ark}"),
-        false => format!("Prêmio: carta rara na próxima Mão{ark}"),
+        false => format!("Prêmio: carta Rara na próxima Mão{ark}"),
     })
 }
 
@@ -721,11 +721,11 @@ mod tests {
         let label = |reward| reward_label(reward, 1, &balance);
         assert_eq!(
             label(FactionReward::Gold(24)).as_deref(),
-            Some("Prêmio: +24 ouro no Espólio")
+            Some("Prêmio: +24 de ouro no Espólio")
         );
         assert_eq!(
             label(FactionReward::RareCard).as_deref(),
-            Some("Prêmio: carta rara na próxima Mão")
+            Some("Prêmio: carta Rara na próxima Mão")
         );
         assert_eq!(
             label(FactionReward::CastleRepair).as_deref(),
@@ -759,7 +759,7 @@ mod tests {
         assert_eq!(
             labels,
             [
-                "Prêmio: +48 ouro no Espólio",
+                "Prêmio: +48 de ouro no Espólio",
                 "Prêmio: 2 cartas raras na próxima Mão",
                 "Prêmio: reparo de 80% do castelo",
                 "Prêmio: 2 Decretos aleatórios grátis",
@@ -860,7 +860,7 @@ mod tests {
         };
         assert_eq!(
             fixed_reward_label(WaveKind::Elite, false, &lawless).as_deref(),
-            Some("Prêmio: carta rara na próxima Mão · Arca")
+            Some("Prêmio: carta Rara na próxima Mão · Arca")
         );
     }
 
