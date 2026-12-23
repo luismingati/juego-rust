@@ -38,6 +38,7 @@ pub mod side;
 pub mod siege;
 pub mod spatial;
 pub mod squad_blows;
+pub mod tempo;
 pub mod troops;
 pub mod turncoats;
 
@@ -65,8 +66,11 @@ impl Plugin for UnitsPlugin {
             exhaustion::ExhaustionPlugin,
             shield::ShieldPlugin,
             kills::KillsPlugin,
-            squad_blows::SquadBlowsPlugin,
-            turncoats::TurncoatsPlugin,
+            (
+                squad_blows::SquadBlowsPlugin,
+                turncoats::TurncoatsPlugin,
+                tempo::TempoPlugin,
+            ),
         ));
     }
 }

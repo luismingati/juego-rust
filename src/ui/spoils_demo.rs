@@ -106,6 +106,7 @@ fn demo(name: &str) -> Option<SpoilsDemo> {
             round_won: 10,
             ..DEMO
         }),
+        "blindfold" => Some(DEMO),
         _ => None,
     }
 }

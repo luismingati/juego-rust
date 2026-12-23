@@ -402,8 +402,8 @@ mod tests {
             crest: 5,
             ..default()
         };
-        assert_eq!(price(1, &scout), 0);
-        assert_eq!(price(0, &crest), 4 * base);
+        assert_eq!(price(1, &scout), Some(0));
+        assert_eq!(price(0, &crest), Some(4 * base));
     }
 
     #[test]

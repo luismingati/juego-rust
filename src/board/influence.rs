@@ -15,6 +15,7 @@ use crate::core::balance::{Balance, CombatStats, TowerStats};
 use crate::economy::bounty::KillGold;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{Omen, OmenBalance};
 use crate::rounds::WaveEnemy;
 use crate::rounds::traits::WaveTraits;
 use crate::units::combat::{Health, despawn_dead};
@@ -460,6 +461,24 @@ impl UpgradeBoost {
 
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+}
+
+pub fn second_life(
+    boost: UpgradeBoost,
+    loadout: &RunLoadout,
+    balance: &OmenBalance,
+) -> UpgradeBoost {
+    if !loadout.has_omen(Omen::SecondLife) {
+        return boost;
+    }
+    UpgradeBoost {
+        revives: boost.revives + balance.second_life_returns,
+        multipliers: Multipliers {
+            health: boost.multipliers.health * balance.second_life_health,
+            ..boost.multipliers
+        },
+        ..boost
     }
 }
 
@@ -1864,6 +1883,66 @@ mod tests {
             for troop in troops_of(&mut sim, plain) {
                 assert_eq!(sim.get::<Health>(troop).max, base * (1.0 + iron));
             }
+        }
+
+        fn mortals_with(omen: Option<Omen>, build: impl FnOnce(&mut Board)) -> (Sim, Vec<Entity>) {
+            let mut sim = planning_with(build);
+            sim.world_mut().resource_mut::<RunLoadout>().omen = omen;
+            start_battle(&mut sim);
+            let squad = troops_of(&mut sim, Lot::new(1, 1));
+            (sim, squad)
+        }
+
+        fn lives(sim: &mut Sim, troop: Entity) -> u32 {
+            for lives in 1..10 {
+                kill(sim, troop);
+                if !sim.is_alive(troop) {
+                    return lives;
+                }
+            }
+            10
+        }
+
+        #[test]
+        fn with_second_life_each_troop_has_half_the_health_and_returns_once() {
+            let (sim, plain) = mortals_with(None, |_| {});
+            let whole = sim.get::<Health>(plain[0]).max;
+            let (mut sim, squad) = mortals_with(Some(Omen::SecondLife), |_| {});
+            for troop in &squad {
+                assert_eq!(sim.get::<Health>(*troop), Health::full(whole / 2.0));
+            }
+            kill(&mut sim, squad[0]);
+            assert_eq!(sim.get::<Health>(squad[0]), Health::full(whole / 2.0));
+            kill(&mut sim, squad[0]);
+            assert!(!sim.is_alive(squad[0]));
+        }
+
+        #[test]
+        fn the_second_life_adds_to_the_graveyard_and_halves_after_the_wall() {
+            let haunt = |board: &mut Board| {
+                board.place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+                board.place_upgrade(Lot::new(1, 0), UpgradeKind::Wall);
+            };
+            let (mut plain, squad) = mortals_with(None, haunt);
+            let whole = plain.get::<Health>(squad[0]).max;
+            assert_eq!(lives(&mut plain, squad[0]), 2);
+            let (mut sim, squad) = mortals_with(Some(Omen::SecondLife), haunt);
+            assert_eq!(sim.get::<Health>(squad[0]).max, whole / 2.0);
+            assert_eq!(lives(&mut sim, squad[0]), 3);
+        }
+
+        #[test]
+        fn the_second_life_leaves_enemies_alone() {
+            let enemy_health = |sim: &mut Sim| {
+                sim.world_mut()
+                    .query_filtered::<&Health, With<WaveEnemy>>()
+                    .iter(sim.world())
+                    .map(|health| health.max)
+                    .fold(0.0, f32::max)
+            };
+            let (mut plain, _) = mortals_with(None, |_| {});
+            let (mut sim, _) = mortals_with(Some(Omen::SecondLife), |_| {});
+            assert_eq!(enemy_health(&mut sim), enemy_health(&mut plain));
         }
 
         #[test]

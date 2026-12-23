@@ -27,7 +27,7 @@ use crate::rounds::calendar::{BossHistory, calendar};
 use crate::rounds::embargo::{Embargo, Embargoes};
 use crate::rounds::reinforcements::Summoner;
 use crate::rounds::run_stats::{RunStats, TopDamage};
-use crate::rounds::traits::WaveTraits;
+use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits};
 use crate::rounds::waves::{EnemySpec, WaveBalance, WavePlan, plan_wave};
 use crate::rounds::{
     PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_wave_enemies,
@@ -63,6 +63,7 @@ impl Plugin for DebugPlugin {
             Ok("battle") => Some(Demo::Battle),
             Ok("turncoats") => Some(Demo::Turncoats),
             Ok("charge") => Some(Demo::Charge),
+            Ok("omen-hud") => Some(Demo::OmenHud),
             Ok("shield") => Some(Demo::Shield),
             Ok("exhaustion") => Some(Demo::Exhaustion),
             Ok("victory") => Some(Demo::End(VICTORY_DEMO)),
@@ -115,6 +116,7 @@ impl Plugin for DebugPlugin {
                 Some(Demo::Wave) => WAVE_CAPTURE_FRAME,
                 Some(
                     Demo::Battle
+                    | Demo::OmenHud
                     | Demo::Turncoats
                     | Demo::Embargo
                     | Demo::Charge
@@ -173,6 +175,7 @@ impl Plugin for DebugPlugin {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Demo {
+    OmenHud,
     Combat,
     Units,
     Tower,
@@ -223,11 +226,15 @@ const REIGN_END_DEMO: EndDemo = EndDemo {
     boss_fall: Some(15),
 };
 
+const OMEN_HUD_TRAITS: [WaveTrait; 3] = [WaveTrait::Vengeful, WaveTrait::Swift, WaveTrait::Profane];
 const OMEN_DEMO: [Omen; 3] = [Omen::GoldRush, Omen::Storm, Omen::Tide];
 
 fn omen_start_of(demo: Option<&str>) -> OmenStart {
     match demo {
         Some("omen") => OmenStart::Offered(OMEN_DEMO.to_vec()),
+        Some("omen-hud") => OmenStart::Given(Omen::Tide),
+        Some("blindfold") => OmenStart::Given(Omen::Blindfold),
+        Some("seven-cards") => OmenStart::Given(Omen::NoReturn),
         _ => OmenStart::Declined,
     }
 }
@@ -369,6 +376,7 @@ const SHIELD_DEMO_UPGRADES: [(Lot, UpgradeKind); 3] = [
 const SHIELD_DEMO_DECREES: [Decree; 2] = [Decree::Aegis, Decree::Retribution];
 const OFFSCREEN_SIZE: UVec2 = UVec2::new(1280, 720);
 const END_DEMO_CREST: u32 = 2;
+const END_DEMO_OMEN: Omen = Omen::Blindfold;
 const END_DEMO_STATS: RunStats = RunStats {
     enemies_killed: 312,
     gold_earned: 1874,
@@ -550,7 +558,7 @@ fn time_battle_capture(
     mut battle_began: Local<Option<f32>>,
 ) {
     let wait = match plan.demo {
-        Some(Demo::Battle | Demo::Embargo) => BATTLE_CAPTURE_SECS,
+        Some(Demo::Battle | Demo::OmenHud | Demo::Embargo) => BATTLE_CAPTURE_SECS,
         Some(Demo::Turncoats) => TURNCOATS_CAPTURE_SECS,
         Some(Demo::Charge) => CHARGE_CAPTURE_SECS,
         Some(Demo::Shield) => SHIELD_CAPTURE_SECS,
@@ -576,11 +584,14 @@ fn run_battle_demo(
     mut schedule: ResMut<WaveSchedule>,
     mut rng: ResMut<GameRng>,
     mut start_battle: MessageWriter<StartBattle>,
+    mut loadout: ResMut<RunLoadout>,
+    mut permanent: ResMut<PermanentTraits>,
 ) {
     let battle = matches!(
         plan.demo,
         Some(
             Demo::Battle
+                | Demo::OmenHud
                 | Demo::Turncoats
                 | Demo::Embargo
                 | Demo::Charge
@@ -593,6 +604,12 @@ fn run_battle_demo(
     }
     if plan.demo == Some(Demo::Charge) {
         commands.insert_resource(HoldBattleCry);
+    }
+    if plan.demo == Some(Demo::OmenHud) {
+        loadout.crest = END_DEMO_CREST;
+        for wave_trait in OMEN_HUD_TRAITS {
+            permanent.add(wave_trait);
+        }
     }
     if plan.demo == Some(Demo::Turncoats) {
         *decrees = Decrees::with(&TURNCOATS_DEMO_DECREES);
@@ -712,6 +729,7 @@ fn run_end_demo(
     feats.0 = END_DEMO_FEATS;
     *decrees = Decrees::with(&END_DEMO_DECREES);
     loadout.crest = END_DEMO_CREST;
+    loadout.omen = Some(END_DEMO_OMEN);
     if let Some(fall) = end.boss_fall {
         bosses.record_fall(fall);
     }

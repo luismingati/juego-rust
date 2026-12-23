@@ -1895,6 +1895,7 @@ mod tests {
         let clash = Forced {
             pact: Some(Pact::WildDecree),
             trial: Some(Trial::Lawless),
+            ..Forced::default()
         };
         let text = render_comparison(clash, from_ref(&report), from_ref(&report));
         let warning = "AVISO: o Pacto não combina com a Provação Sem lei";

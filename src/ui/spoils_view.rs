@@ -14,13 +14,14 @@ use crate::cards::fusions::{FusionHint, FusionSight};
 use crate::cards::run_rules::{RunRules, run_rules};
 use crate::cards::{CardId, Rarity};
 use crate::core::balance::Balance;
+use crate::core::text::percent;
 use crate::economy::bounty::RoundGold;
 use crate::meta::loadout::RunLoadout;
 use crate::rounds::battle_report::{BattleReport, report_lines};
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::embargo::{EmbargoNotice, Embargoes};
 use crate::rounds::enemy_choice::{
-    ChooseFaction, EnemyChoice, FactionOption, FactionReward, War, offer_factions,
+    ChooseFaction, EnemyChoice, FactionOption, FactionReward, War, offer_factions, reward_times,
 };
 use crate::rounds::prizes::day_prize;
 use crate::rounds::traits::{PermanentTraits, TraitBalance, WaveTraits};
@@ -36,8 +37,8 @@ use crate::ui::spoils_drawer::{
     BELOW_BAR, SpoilsDrawerPlugin, leak_line, spawn_drawer, spawn_result_bar,
 };
 use crate::ui::wave_preview::{
-    RuleRow, TraitRowStyle, army_rows, embargo_row, empowerment_label, faction_label,
-    spawn_rule_row, trait_row, unit_icon,
+    HIDDEN_ENTRIES, RuleRow, TraitRowStyle, army_rows, embargo_row, empowerment_label,
+    faction_label, hidden_traits_label, hides_the_wave, spawn_rule_row, trait_row, unit_icon,
 };
 use crate::units::Faction;
 
@@ -97,18 +98,30 @@ pub fn enemy_title(next_round: u32, awaiting: bool) -> String {
     }
 }
 
-pub fn reward_label(reward: FactionReward, balance: &RoundBalance) -> Option<String> {
-    match reward {
-        FactionReward::Gold(amount) => Some(format!("Prêmio: +{amount} ouro no Espólio")),
-        FactionReward::RareCard => Some("Prêmio: carta rara na próxima Mão".to_string()),
-        FactionReward::CastleRepair => Some(format!(
-            "Prêmio: reparo de {}% do castelo",
-            (balance.reward_repair_fraction * 100.0).round() as u32
-        )),
-        FactionReward::FreeDecree => Some("Prêmio: Decreto aleatório grátis".to_string()),
-        FactionReward::FreeExpansion => Some("Prêmio: Expandir território grátis".to_string()),
-        FactionReward::Nothing => None,
-    }
+pub fn reward_label(reward: FactionReward, times: u32, balance: &RoundBalance) -> Option<String> {
+    let prize = match reward {
+        FactionReward::Gold(amount) => {
+            format!("+{} ouro no Espólio", amount.saturating_mul(times))
+        }
+        FactionReward::RareCard if times > 1 => {
+            format!("{times} cartas raras na próxima Mão")
+        }
+        FactionReward::RareCard => "carta rara na próxima Mão".to_string(),
+        FactionReward::CastleRepair => format!(
+            "reparo de {}% do castelo",
+            percent(balance.reward_repair_fraction * times as f32).min(100)
+        ),
+        FactionReward::FreeDecree if times > 1 => {
+            format!("{times} Decretos aleatórios grátis")
+        }
+        FactionReward::FreeDecree => "Decreto aleatório grátis".to_string(),
+        FactionReward::FreeExpansion if times > 1 => {
+            format!("Expandir território {times} vezes, grátis")
+        }
+        FactionReward::FreeExpansion => "Expandir território grátis".to_string(),
+        FactionReward::Nothing => return None,
+    };
+    Some(format!("Prêmio: {prize}"))
 }
 
 pub fn fixed_reward_label(kind: WaveKind, reigning: bool, rules: &RunRules) -> Option<String> {
@@ -190,6 +203,8 @@ pub fn rarity_ink(rarity: Rarity) -> Color {
 
 struct NextDay<'a> {
     round: u32,
+    hidden: bool,
+    reward_times: u32,
     reigning: bool,
     notice: Option<EmbargoNotice>,
     permanent: &'a PermanentTraits,
@@ -230,6 +245,8 @@ impl NextDay<'_> {
     fn offer(&self, index: Option<usize>, option: &FactionOption) -> Offer {
         let preview = wave_preview(&option.plan(self.waves));
         let rules: Vec<RuleRow> = match index {
+            Some(_) if self.hidden => Vec::new(),
+            None if self.hidden => self.fixed_rules(&WaveTraits::NONE),
             Some(_) => {
                 let drawn = preview.traits.drawn();
                 drawn.map(|own| trait_row(own, self.traits)).collect()
@@ -244,11 +261,9 @@ impl NextDay<'_> {
                 .flatten(),
             rules,
             preview,
-            prize: reward_label(option.reward, self.rounds).or(fixed_reward_label(
-                option.calendar.kind,
-                self.reigning,
-                self.rules,
-            )),
+            prize: reward_label(option.reward, self.reward_times, self.rounds).or(
+                fixed_reward_label(option.calendar.kind, self.reigning, self.rules),
+            ),
             prize_icon: reward_icon(option.reward),
             set: self.offered_set(option),
             war: option.war.map(war_label),
@@ -311,6 +326,8 @@ fn show_spoils(
     let rules = run_rules(&data.loadout, &data.balance);
     let day = NextDay {
         round: next_round,
+        hidden: hides_the_wave(&data.loadout),
+        reward_times: reward_times(&data.loadout, &data.balance.omens),
         reigning: data.bosses.won(),
         notice: data.embargoes.notice,
         permanent: &data.permanent,
@@ -360,6 +377,7 @@ fn show_spoils(
                             &asset_server,
                             &mut layouts,
                             &data.balance,
+                            hides_the_wave(&data.loadout),
                             offer,
                             &hint,
                         );
@@ -384,6 +402,7 @@ fn spawn_faction_card(
     asset_server: &AssetServer,
     layouts: &mut Assets<TextureAtlasLayout>,
     balance: &Balance,
+    hidden: bool,
     offer: &Offer,
     hint: &impl Fn(CardId) -> Option<FusionHint>,
 ) {
@@ -428,6 +447,9 @@ fn spawn_faction_card(
         if let Some(label) = &offer.war {
             spawn_war_banner(body, label);
         }
+        if hidden {
+            body.spawn((text(HIDDEN_ENTRIES, 17.0, CREAM), Pickable::IGNORE));
+        }
         body.spawn((
             Node {
                 width: Val::Percent(100.0),
@@ -437,7 +459,8 @@ fn spawn_faction_card(
             Pickable::IGNORE,
         ))
         .with_children(|army| {
-            for (spec, label) in army_rows(&preview.entries) {
+            let rows = army_rows(&preview.entries);
+            for (spec, label) in rows.into_iter().filter(|_| !hidden) {
                 let look = balance.looks.appearance(spec, preview.faction);
                 let image = unit_icon(asset_server, layouts, &look);
                 spawn_army_entry(army, image, label);
@@ -446,6 +469,9 @@ fn spawn_faction_card(
         if let Some(label) = empowerment_label(preview.empowerment) {
             body.spawn((text(label, 16.0, REWARD_INK), Pickable::IGNORE));
         }
+        if let Some(label) = hidden_traits_label(preview.traits).filter(|_| hidden) {
+            body.spawn((text(label, 17.0, REWARD_INK), Pickable::IGNORE));
+        }
         for rule in &offer.rules {
             spawn_rule_row(body, asset_server, rule.clone(), CARD_TRAITS);
         }
@@ -453,7 +479,10 @@ fn spawn_faction_card(
             body.spawn((
                 text(label, 17.0, REWARD_INK),
                 Node {
-                    width: Val::Percent(100.0),
+                    width: match hidden {
+                        true => Val::Auto,
+                        false => Val::Percent(100.0),
+                    },
                     margin: UiRect::top(Val::Px(4.0)),
                     ..default()
                 },
@@ -687,7 +716,7 @@ mod tests {
             reward_repair_fraction: 0.4,
             ..RoundBalance::default()
         };
-        let label = |reward| reward_label(reward, &balance);
+        let label = |reward| reward_label(reward, 1, &balance);
         assert_eq!(
             label(FactionReward::Gold(24)).as_deref(),
             Some("Prêmio: +24 ouro no Espólio")
@@ -709,6 +738,32 @@ mod tests {
             Some("Prêmio: Expandir território grátis")
         );
         assert_eq!(label(FactionReward::Nothing), None);
+    }
+
+    #[test]
+    fn a_doubled_reward_is_shown_already_doubled() {
+        let balance = RoundBalance {
+            reward_repair_fraction: 0.4,
+            ..RoundBalance::default()
+        };
+        let labels = [
+            FactionReward::Gold(24),
+            FactionReward::RareCard,
+            FactionReward::CastleRepair,
+            FactionReward::FreeDecree,
+            FactionReward::FreeExpansion,
+        ]
+        .map(|reward| reward_label(reward, 2, &balance).unwrap());
+        assert_eq!(
+            labels,
+            [
+                "Prêmio: +48 ouro no Espólio",
+                "Prêmio: 2 cartas raras na próxima Mão",
+                "Prêmio: reparo de 80% do castelo",
+                "Prêmio: 2 Decretos aleatórios grátis",
+                "Prêmio: Expandir território 2 vezes, grátis"
+            ]
+        );
     }
 
     #[test]
@@ -751,6 +806,8 @@ mod tests {
     ) -> NextDay<'a> {
         NextDay {
             round,
+            hidden: false,
+            reward_times: 1,
             reigning: false,
             notice: None,
             permanent,
@@ -775,7 +832,7 @@ mod tests {
         };
         let choice = EnemyChoice {
             options: [Faction::Red, Faction::Black].map(option).to_vec(),
-            chosen: None,
+            ..EnemyChoice::default()
         };
         let (balance, cards) = (Balance::default(), FactionCards::default());
         let shown = offers(

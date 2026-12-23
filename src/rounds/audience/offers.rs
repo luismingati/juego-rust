@@ -17,6 +17,7 @@ use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::Omen;
 use crate::rounds::audience::seer::seer_day;
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::enemy_choice::CHOOSABLE_FACTIONS;
@@ -270,7 +271,8 @@ pub fn fits(pact: Pact, realm: &Realm) -> bool {
     let pacts = &realm.balance.pacts;
     let rules = realm.rules();
     match pact {
-        Pact::QuickSale | Pact::MarkedLevels | Pact::MarkedSquad | Pact::HotTemper => true,
+        Pact::QuickSale => !realm.loadout.has_omen(Omen::NoReturn),
+        Pact::MarkedLevels | Pact::MarkedSquad | Pact::HotTemper => true,
         Pact::Loan => rules.interest,
         Pact::WildDecree => rules.decrees_open && !realm.wave.free_traits().is_empty(),
         Pact::TwinReflection => {
@@ -550,6 +552,27 @@ pub mod tests {
         court.board = Board::new(MAX_SIZE);
         assert!(!court.fits(Pact::LandGrant));
         assert!(!court.fits(Pact::SwornTroops));
+    }
+
+    #[test]
+    fn a_small_realm_never_hears_of_free_land() {
+        let mut court = Court::default();
+        court.board.close_borders();
+        assert!(!court.fits(Pact::LandGrant));
+    }
+
+    #[test]
+    fn without_rerolls_the_quick_sale_would_cost_nothing_and_stays_out() {
+        let court = |omen| Court {
+            loadout: RunLoadout {
+                omen,
+                ..RunLoadout::default()
+            },
+            ..Court::default()
+        };
+        assert!(!court(Some(Omen::NoReturn)).fits(Pact::QuickSale));
+        assert!(court(Some(Omen::NoReturn)).fits(Pact::RareShipment));
+        assert!(court(None).fits(Pact::QuickSale));
     }
 
     #[test]

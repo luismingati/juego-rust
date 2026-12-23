@@ -15,6 +15,7 @@ pub mod house_section_view;
 pub mod lineage;
 pub mod loadout;
 pub mod mastery;
+pub mod omen_hud_view;
 pub mod omen_view;
 pub mod omens;
 pub mod omens_section_view;
@@ -68,6 +69,7 @@ impl Plugin for MetaViewPlugin {
             run_summary::RunSummaryPlugin,
             tribute_view::TributeViewPlugin,
             crest_hud_view::CrestHudViewPlugin,
+            omen_hud_view::OmenHudViewPlugin,
             omen_view::OmenViewPlugin,
             trial_hud_view::TrialHudViewPlugin,
         ));

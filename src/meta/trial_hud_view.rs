@@ -63,7 +63,7 @@ pub fn badge_label(
     }
 }
 
-fn attach_trial_badge(
+pub fn attach_trial_badge(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     slots: Query<Entity, Added<HudBadgeSlot>>,
