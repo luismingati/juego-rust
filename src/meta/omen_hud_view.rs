@@ -2,9 +2,10 @@ use bevy::prelude::*;
 
 use crate::core::balance::Balance;
 use crate::core::text::percent;
+use crate::core::text::signed_percent;
 use crate::economy::bounty::RoundGold;
 use crate::meta::loadout::RunLoadout;
-use crate::meta::omens::{Omen, OmenBalance, signed_percent};
+use crate::meta::omens::{Omen, OmenBalance};
 use crate::meta::trial_hud_view::attach_trial_badge;
 use crate::rounds::{RunPhase, WaveSchedule};
 use crate::ui::hud::HudBadgeSlot;

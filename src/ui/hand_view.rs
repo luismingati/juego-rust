@@ -17,6 +17,7 @@ use crate::board::squads::{Crowd, fielded_squads};
 use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_path};
 use crate::board::{Board, Construction, ConstructionKind, Lot, lot_at, lot_center};
 use crate::buildings::Building;
+use crate::cards::card_text::card_text;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
@@ -636,6 +637,7 @@ fn art_node(asset_server: &AssetServer, art: CardArt, tint: Color) -> impl Bundl
 
 struct CardFace {
     card: Card,
+    text: String,
     seal_note: Option<SealNote>,
     level_up: Option<String>,
     price: u32,
@@ -882,7 +884,7 @@ fn spawn_card(
         })
         .with_child(art_node(asset_server, card_art(face.card.id), tint));
         body.spawn(centered_text(def.name, 17.0, text_color));
-        body.spawn(centered_text(def.text, 12.0, text_color));
+        body.spawn(centered_text(face.text, 12.0, text_color));
         if let (Some(note), Some(seal)) = (face.seal_note, face.card.seal) {
             spawn_seal_note(body, seal, note);
         }
@@ -1009,6 +1011,7 @@ impl HandState<'_, '_> {
         let discovered = possible_fusions(&self.profile.discovered_fusions, &rules);
         CardFace {
             card,
+            text: card_text(card.id, &self.balance),
             seal_note: seal_note(card, landing, &self.balance.cards.seals),
             level_up: entry_note(card, aimed, &self.board, &self.decrees)
                 .or_else(|| level_up_note(card.id, &self.board)),

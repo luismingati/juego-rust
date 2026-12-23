@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::board::Lot;
 use crate::board::view::LotHighlights;
 use crate::cards::CardId;
+use crate::cards::card_text::card_text;
 use crate::cards::decrees::Decree;
 use crate::cards::seals::Seal;
 use crate::meta::omens::Omen;
@@ -170,7 +171,7 @@ fn target_card(target: Target, pact: Pact, realm: &Realm) -> Option<SceneCard> {
         Target::Decree(decree) => (
             "Grátis",
             decree_art(decree),
-            decree.card().def().text.to_string(),
+            card_text(decree.card(), realm.balance),
         ),
     };
     Some(SceneCard {

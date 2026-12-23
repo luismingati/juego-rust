@@ -1,0 +1,83 @@
+use crate::cards::CardId;
+use crate::core::balance::Balance;
+use crate::core::text::{percent, signed_percent, times};
+
+const GAP: &str = "{}";
+
+pub fn card_text(card: CardId, balance: &Balance) -> String {
+    numbers(card, balance)
+        .iter()
+        .fold(card.def().text.to_string(), |text, number| {
+            text.replacen(GAP, number, 1)
+        })
+}
+
+fn numbers(card: CardId, balance: &Balance) -> Vec<String> {
+    let upgrades = &balance.board.upgrades;
+    let decrees = &balance.decrees;
+    match card {
+        CardId::Turncoat => vec![balance.turncoats.kills_per_turn.to_string()],
+        CardId::Militia => {
+            vec![times(
+                1.0 + balance.cards.faction_decrees.militia_bonus_per_copy,
+            )]
+        }
+        CardId::TenthBlow => vec![times(balance.squad_blows.strong_blow_factor)],
+        CardId::Pension => vec![
+            balance.pension.deaths_per_payment.to_string(),
+            balance.pension.gold.to_string(),
+        ],
+        CardId::Clearing => vec![signed_percent(
+            balance.cards.faction_decrees.clearing_bonus_per_lot,
+        )],
+        CardId::Granary => vec![upgrades.granary_waves_per_troop.to_string()],
+        CardId::Millstone => vec![signed_percent(upgrades.millstone_damage_per_troop)],
+        CardId::LivingWall => vec![percent(decrees.living_wall_share).to_string()],
+        CardId::EagleEye => vec![signed_percent(decrees.eagle_eye_bonus)],
+        CardId::Allowance => {
+            let share = decrees.allowance_price;
+            vec![percent(share.parts as f32 / share.whole as f32).to_string()]
+        }
+        CardId::Procession => vec![percent(decrees.procession_heal).to_string()],
+        CardId::RuinSpoils => vec![signed_percent(balance.growth.ruin_damage_per_demolition)],
+        CardId::WildsTower => vec![times(upgrades.wilds_tower_damage)],
+        CardId::RuinForge => vec![signed_percent(upgrades.ruin_forge_step)],
+        _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::catalog;
+
+    #[test]
+    fn no_card_shows_an_empty_gap_nor_loses_a_number() {
+        let balance = Balance::default();
+        for def in catalog() {
+            let gaps = def.text.matches(GAP).count();
+            assert_eq!(gaps, numbers(def.id, &balance).len(), "{}", def.name);
+            assert!(!card_text(def.id, &balance).contains(GAP), "{}", def.name);
+        }
+    }
+
+    #[test]
+    fn the_text_follows_the_balance() {
+        let mut balance = Balance::default();
+        balance.turncoats.kills_per_turn = 14;
+        balance.cards.faction_decrees.militia_bonus_per_copy = 0.5;
+        balance.decrees.procession_heal = 0.02;
+        assert_eq!(
+            card_text(CardId::Turncoat, &balance),
+            "A cada 14 abates de um Esquadrão, o último inimigo morto volta lutando por você"
+        );
+        assert_eq!(
+            card_text(CardId::Militia, &balance),
+            "Tropas de construções de nível 1 têm vida e dano ×1,5"
+        );
+        assert_eq!(
+            card_text(CardId::Procession, &balance),
+            "No fim da Batalha, cada monge vivo cura 2% da vida do castelo"
+        );
+    }
+}

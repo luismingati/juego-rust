@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
 use crate::cards::fusions::Fusion;
+use crate::core::balance::Balance;
 use crate::meta::codex::{CodexEntry, CodexPage, codex_count, codex_entries};
 use crate::meta::council_view::{ChroniclesSection, CouncilViewSet, chronicles_body};
 use crate::meta::profile::Profile;
@@ -98,6 +99,7 @@ pub fn codex_heading(profile: &Profile) -> String {
 
 fn fill_codex(
     mut commands: Commands,
+    balance: Res<Balance>,
     asset_server: Res<AssetServer>,
     profile: Res<Profile>,
     sections: Query<(Entity, &ChroniclesSection)>,
@@ -116,7 +118,7 @@ fn fill_codex(
             ..default()
         })
         .with_children(|grid| {
-            for entry in codex_entries(&profile) {
+            for entry in codex_entries(&profile, &balance) {
                 match entry {
                     CodexEntry::Discovered(page) => spawn_page(grid, &asset_server, &page),
                     CodexEntry::Hidden => spawn_silhouette(grid, &asset_server),
@@ -179,7 +181,7 @@ fn spawn_page(grid: &mut ChildSpawnerCommands, asset_server: &AssetServer, page:
         });
         for (effect, content, ink) in [
             (false, page.ingredients.as_str(), INGREDIENT_INK),
-            (true, page.effect, INK),
+            (true, page.effect.as_str(), INK),
         ] {
             tile.spawn((
                 PageSide {

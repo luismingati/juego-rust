@@ -5,7 +5,7 @@ use crate::cards::effects::PlayerCards;
 use crate::cards::powers::random_powers;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
-use crate::core::text::percent;
+use crate::core::text::{percent, signed_percent};
 use crate::game::GameSet;
 use crate::meta::crests::crest_name;
 use crate::meta::loadout::RunLoadout;
@@ -215,11 +215,6 @@ pub fn draw_omens(mut pool: Vec<Omen>, rng: &mut GameRng) -> Vec<Omen> {
     (0..OMEN_OPTIONS.min(pool.len()))
         .map(|_| pool.swap_remove(rng.below(pool.len())))
         .collect()
-}
-
-pub fn signed_percent(change: f32) -> String {
-    let sign = if change < 0.0 { '−' } else { '+' };
-    format!("{sign}{}%", percent(change.abs()))
 }
 
 fn secs(secs: f32) -> String {

@@ -6,6 +6,7 @@ use crate::board::Board;
 use crate::board::plan_outline::FUSION_LABEL;
 use crate::board::scorched::{ScorchedEarth, scorch_the_strongest};
 use crate::buildings::works::{Work, Works};
+use crate::cards::card_text::card_text;
 use crate::cards::decree_choice::DECREE_OPTIONS;
 use crate::cards::faction::{
     FactionCardBalance, FactionCards, ShownCard, chance_label, faction_chance, shown_set,
@@ -513,7 +514,7 @@ fn spawn_faction_card(
             });
         }
         if let Some(set) = &offer.set {
-            spawn_faction_set(body, set, hint);
+            spawn_faction_set(body, balance, set, hint);
         }
     });
 }
@@ -537,6 +538,7 @@ const WAR_RED: Color = Color::srgb(0.62, 0.13, 0.12);
 
 fn spawn_faction_set(
     body: &mut ChildSpawnerCommands,
+    balance: &Balance,
     set: &OfferedSet,
     hint: &impl Fn(CardId) -> Option<FusionHint>,
 ) {
@@ -566,7 +568,7 @@ fn spawn_faction_set(
         ))
         .with_children(|row| {
             row.spawn((
-                TextSpan::new(def.text),
+                TextSpan::new(card_text(shown.id, balance)),
                 TextFont::from_font_size(SET_SIZE),
                 TextColor(CREAM.with_alpha(alpha)),
             ));

@@ -7,6 +7,16 @@ pub fn signed_percent(change: f32) -> String {
     format!("{sign}{}%", percent(change.abs()))
 }
 
+pub fn times(factor: f32) -> String {
+    let hundredths = (factor * 100.0).round() as i64;
+    let whole = hundredths / 100;
+    match hundredths % 100 {
+        0 => format!("×{whole}"),
+        cents if cents % 10 == 0 => format!("×{whole},{}", cents / 10),
+        cents => format!("×{whole},{cents:02}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

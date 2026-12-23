@@ -449,7 +449,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::RuinSpoils,
         Rare,
         "Espólio das ruínas",
-        "+3% de dano das tropas, para sempre, a cada Demolição do que já lutou",
+        "{} de dano das tropas, para sempre, a cada Demolição do que já lutou",
     )
     .marked(Archetype::Death),
     decree(
@@ -463,7 +463,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::Turncoat,
         Rare,
         "Vira-casaca",
-        "A cada 10 abates de um Esquadrão, o último inimigo morto volta lutando por você",
+        "A cada {} abates de um Esquadrão, o último inimigo morto volta lutando por você",
     )
     .marked(Archetype::Kill)
     .of_faction(Faction::Red),
@@ -471,21 +471,21 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::Militia,
         Uncommon,
         "Milícia",
-        "Tropas de construções de nível 1 têm vida e dano em dobro",
+        "Tropas de construções de nível 1 têm vida e dano {}",
     )
     .of_faction(Faction::Red),
     decree(
         CardId::TenthBlow,
         Uncommon,
         "Décimo golpe",
-        "O décimo ataque de cada Esquadrão causa 5× de dano",
+        "O décimo ataque de cada Esquadrão causa dano {}",
     )
     .of_faction(Faction::Red),
     decree(
         CardId::Pension,
         Common,
         "Pensão",
-        "A cada 5 tropas mortas na Batalha, +1 de ouro no Espólio",
+        "A cada {} tropas mortas na Batalha, +{} de ouro no Espólio",
     )
     .marked(Archetype::Death)
     .of_faction(Faction::Yellow),
@@ -493,49 +493,49 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::LivingWall,
         Rare,
         "Muralha viva",
-        "Guerreiros e lanceiros somam 10% da vida máxima do castelo à deles",
+        "Guerreiros e lanceiros somam {}% da vida máxima do castelo à deles",
     )
     .exclusive_to(Lineage::Iron),
     decree(
         CardId::EagleEye,
         Rare,
         "Olho de águia",
-        "Flecha de arqueiro bate mais quanto mais longe o alvo, até +50%",
+        "Flecha de arqueiro bate mais quanto mais longe o alvo, até {}",
     )
     .exclusive_to(Lineage::Bow),
     decree(
         CardId::Allowance,
         Uncommon,
         "Mesada",
-        "A primeira carta jogada em cada dia custa metade",
+        "A primeira carta jogada em cada dia custa {}% do preço",
     )
     .exclusive_to(Lineage::Coin),
     decree(
         CardId::Procession,
         Uncommon,
         "Procissão",
-        "No fim da Batalha, cada monge vivo cura 1% da vida do castelo",
+        "No fim da Batalha, cada monge vivo cura {}% da vida do castelo",
     )
     .exclusive_to(Lineage::Faith),
     decree(
         CardId::Clearing,
         Uncommon,
         "Clareira",
-        "+8% de vida e dano por Lote vazio na Cruz da construção",
+        "{} de vida e dano por Lote vazio na Cruz da construção",
     )
     .of_faction(Faction::Yellow),
     upgrade(
         CardId::Granary,
         UpgradeKind::Granary,
         Rare,
-        "A cada 3 Ondas eliminadas, +1 tropa para sempre na construção do Lote de cima",
+        "A cada {} Ondas eliminadas, +1 tropa para sempre na construção do Lote de cima",
     )
     .of_faction(Faction::Yellow),
     upgrade(
         CardId::Millstone,
         UpgradeKind::Millstone,
         Rare,
-        "No Grito, 1 tropa de cada Esquadrão na Cruz vira +2% de dano para as Torres da Cruz",
+        "No Grito, 1 tropa de cada Esquadrão na Cruz vira {} de dano para as Torres da Cruz",
     )
     .marked(Archetype::Death)
     .of_faction(Faction::Purple),
@@ -644,7 +644,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::WildsTower,
         Fusion::WildsTower,
         "Torre do ermo",
-        "O dano da Torre é multiplicado por 1,15 para cada Lote vazio do Tabuleiro inteiro",
+        "Dano da Torre {} para cada Lote vazio do Tabuleiro inteiro",
     ),
     legendary(
         CardId::BoneEngine,
@@ -656,7 +656,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::RuinForge,
         Fusion::RuinForge,
         "Forja das ruínas",
-        "Cada Demolição da run soma +10% a um multiplicador de dano na Cruz da Forja",
+        "Cada Demolição da run soma {} a um multiplicador de dano na Cruz da Forja",
     ),
     legendary(
         CardId::BrothersInArms,

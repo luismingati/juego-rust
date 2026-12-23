@@ -103,7 +103,7 @@ pub fn best_label(lines: &[ReportLine]) -> String {
 }
 
 pub fn leased_line(gold: &RoundGold) -> Option<String> {
-    (gold.leased > 0).then(|| format!("-{}", gold.leased))
+    (gold.leased > 0).then(|| format!("−{}", gold.leased))
 }
 
 pub fn leak_line(leak: f32) -> Option<String> {
@@ -449,7 +449,7 @@ mod tests {
             leased: 10,
             ..default()
         };
-        assert_eq!(leased_line(&gold).as_deref(), Some("-10"));
+        assert_eq!(leased_line(&gold).as_deref(), Some("−10"));
         assert_eq!(leased_line(&RoundGold::default()), None);
         assert!(top_sources(&gold).is_empty());
     }

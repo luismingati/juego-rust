@@ -183,7 +183,7 @@ fn original_rule(lineage: Lineage, balance: &LineageBalance) -> String {
             percent(balance.bow_archer_range)
         ),
         Lineage::Coin => format!(
-            "Teto de Juros +{}; tropas com -{}% de dano.",
+            "Teto de Juros +{}; tropas com −{}% de dano.",
             balance.coin_interest_cap_bonus,
             percent(balance.coin_troop_damage_penalty)
         ),
@@ -550,7 +550,7 @@ mod tests {
         assert_eq!(
             sheet_lines(&faith),
             [
-                "Cura -25% Casa da Fé",
+                "Cura −25% Casa da Fé",
                 "Escudo da cura que sobra até 50% da vida Casa da Fé"
             ]
         );

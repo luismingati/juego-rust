@@ -5,12 +5,12 @@ use crate::board::influence::second_life;
 use crate::board::legendaries::multiplied_squad;
 use crate::board::multipliers::{RunSources, RunState, fielded_boost};
 use crate::board::muster::{Muster, TroopStrength, mustered};
-use crate::board::sheet::percent;
 use crate::board::stance::stance;
 use crate::board::{Board, Lot, Squad, squad_for, squad_origin};
 use crate::cards::decrees::recruited;
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
+use crate::core::text::signed_percent;
 use crate::economy::hoard::{Hoard, paid};
 use crate::meta::house_rules::ruled_squad;
 use crate::meta::loadout::RunLoadout;
@@ -92,7 +92,7 @@ impl Crowd {
                 "Tropas {} de {} · Força extra {}",
                 self.requested,
                 self.fielded,
-                percent(self.requested as f32 / self.fielded.max(1) as f32 - 1.0)
+                signed_percent(self.requested as f32 / self.fielded.max(1) as f32 - 1.0)
             )
         })
     }

@@ -41,7 +41,7 @@ pub fn seal_mark(seal: Seal, battles: u32, balance: &SealBalance) -> SealMark {
         Seal::Golden => SealFigure::Text(format!("+{}", balance.golden_income)),
         Seal::Twin => SealFigure::Text("×2".to_string()),
         Seal::Ephemeral => SealFigure::Text(format!("{}d", battles_left(battles, balance))),
-        Seal::Leased => SealFigure::Text(format!("-{}", balance.leased_fee)),
+        Seal::Leased => SealFigure::Text(format!("−{}", balance.leased_fee)),
         Seal::Rooted => SealFigure::Lock,
     };
     SealMark {
@@ -141,7 +141,7 @@ mod tests {
         let text = |label: &str| SealFigure::Text(label.to_string());
         assert_eq!(figure(Seal::Golden, 0), text("+5"));
         assert_eq!(figure(Seal::Twin, 0), text("×2"));
-        assert_eq!(figure(Seal::Leased, 0), text("-5"));
+        assert_eq!(figure(Seal::Leased, 0), text("−5"));
         assert_eq!(figure(Seal::Ephemeral, 1), text("2d"));
         assert_eq!(figure(Seal::Rooted, 0), SealFigure::Lock);
     }

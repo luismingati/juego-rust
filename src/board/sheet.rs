@@ -32,6 +32,7 @@ use crate::cards::fusions::Fusion;
 use crate::cards::growth::{chronicle_factor, ruin_factor};
 use crate::cards::seals::Seal;
 use crate::core::balance::Balance;
+use crate::core::text::{signed_percent, times};
 use crate::economy::hoard::{mercenary_bonus, pay_troops};
 use crate::meta::house_rules::RuleVariant;
 use crate::meta::loadout::RunLoadout;
@@ -331,7 +332,7 @@ impl SheetAttribute {
             | Self::KillCadence
             | Self::HeatedAim
             | Self::HoardDamage
-            | Self::GrownDamage => percent(total),
+            | Self::GrownDamage => signed_percent(total),
             Self::LastingWarCry => "a Batalha inteira".to_string(),
             Self::ShieldCap if total.is_infinite() => "sem limite".to_string(),
             Self::ShieldCap => format!("até {}% da vida", (total * 100.0).round() as i32),
@@ -344,12 +345,12 @@ impl SheetAttribute {
             Self::CastleHealth => {
                 format!("{}% da vida do castelo", (total * 100.0).round() as i32)
             }
-            Self::FarDamage => format!("até {}", percent(total)),
+            Self::FarDamage => format!("até {}", signed_percent(total)),
             Self::TenthBlow => format!("{} de dano", times(total)),
             Self::TurnedFoes if total <= 1.0 => "todo abate".to_string(),
             Self::TurnedFoes => format!("1 a cada {} abates", total.round() as u32),
             Self::Regen => format!("+{}/s", total.round() as i32),
-            Self::ArrowDamage => format!("-{}%", (total * 100.0).round() as i32),
+            Self::ArrowDamage => format!("−{}%", (total * 100.0).round() as i32),
             Self::DeathBlast | Self::DeathHeal => format!("{}", total.round() as i32),
             Self::FightingLevel | Self::Troops | Self::Revives | Self::Bounty => {
                 format!("+{}", total.round() as i32)
@@ -1250,7 +1251,7 @@ fn force_notes(squad: &FieldedSquad) -> Vec<String> {
             "Tropas pedidas {}, entram {} · Força extra {}",
             squad.requested,
             squad.squad.size,
-            percent(squad.strength - 1.0)
+            signed_percent(squad.strength - 1.0)
         ),
         format!(
             "Com ela: vida {}, dano {}, cura {}",
@@ -1409,32 +1410,25 @@ impl UpgradeSheet {
     }
 }
 
-pub fn percent(fraction: f32) -> String {
-    format!("{:+}%", (fraction * 100.0).round() as i32)
-}
-
-pub fn times(factor: f32) -> String {
-    let hundredths = (factor * 100.0).round() as i64;
-    let whole = hundredths / 100;
-    match hundredths % 100 {
-        0 => format!("×{whole}"),
-        cents if cents % 10 == 0 => format!("×{whole},{}", cents / 10),
-        cents => format!("×{whole},{cents:02}"),
-    }
-}
-
 pub fn upgrade_effect(kind: UpgradeKind, balance: &UpgradeBalance) -> String {
     match kind {
-        UpgradeKind::Forge => format!("{} de dano", percent(balance.forge_damage)),
-        UpgradeKind::Banner => format!("{} de velocidade", percent(balance.banner_speed)),
+        UpgradeKind::Forge => format!("{} de dano", signed_percent(balance.forge_damage)),
+        UpgradeKind::Banner => format!("{} de velocidade", signed_percent(balance.banner_speed)),
         UpgradeKind::Altar => format!("regenera {} de vida/s", balance.altar_regen),
-        UpgradeKind::Wall => format!("{} de vida", percent(balance.wall_health)),
+        UpgradeKind::Wall => format!("{} de vida", signed_percent(balance.wall_health)),
         UpgradeKind::Graveyard => revives_effect(balance.graveyard_revives),
-        UpgradeKind::Workshop => format!("{} de cadência", percent(balance.workshop_cadence)),
-        UpgradeKind::Lighthouse => format!("{} de alcance", percent(balance.lighthouse_range)),
+        UpgradeKind::Workshop => {
+            format!("{} de cadência", signed_percent(balance.workshop_cadence))
+        }
+        UpgradeKind::Lighthouse => {
+            format!("{} de alcance", signed_percent(balance.lighthouse_range))
+        }
         UpgradeKind::Treasury => format!("+{} de ouro por abate", balance.treasury_bounty),
         UpgradeKind::Sanctuary => {
-            format!("{} de dano com Escudo", percent(balance.sanctuary_damage))
+            format!(
+                "{} de dano com Escudo",
+                signed_percent(balance.sanctuary_damage)
+            )
         }
         UpgradeKind::Trophies => match kill_count(1, balance) {
             2 => "abates contam em dobro".to_string(),
@@ -1444,12 +1438,12 @@ pub fn upgrade_effect(kind: UpgradeKind, balance: &UpgradeBalance) -> String {
         UpgradeKind::Arsenal => format!("{} de dano", times(balance.arsenal_damage)),
         UpgradeKind::Arena => format!(
             "{} de dano a cada {} abates",
-            percent(balance.arena_damage_per_step),
+            signed_percent(balance.arena_damage_per_step),
             balance.arena_kills_per_step
         ),
         UpgradeKind::Millstone => format!(
             "{} de dano das Torres por tropa sacrificada",
-            percent(balance.millstone_damage_per_troop)
+            signed_percent(balance.millstone_damage_per_troop)
         ),
         UpgradeKind::Granary => format!(
             "+1 tropa a cada {} Ondas eliminadas",
@@ -1509,17 +1503,17 @@ pub fn placed_upgrade_effect(placed: PlacedUpgrade, balance: &UpgradeBalance) ->
         ),
         (UpgradeKind::Arena, _) => format!(
             "{} de dano, {}",
-            percent(arena_damage(placed.growth, balance)),
+            signed_percent(arena_damage(placed.growth, balance)),
             kills_label(placed.growth)
         ),
         (UpgradeKind::Millstone, Some(Fusion::BoneEngine)) => format!(
             "{} de dano, {}",
-            percent(millstone_damage(placed.growth, balance)),
+            signed_percent(millstone_damage(placed.growth, balance)),
             ground_label(placed.growth)
         ),
         (UpgradeKind::Millstone, _) => format!(
             "{} de dano das Torres, {}",
-            percent(millstone_damage(placed.growth, balance)),
+            signed_percent(millstone_damage(placed.growth, balance)),
             ground_label(placed.growth)
         ),
         (UpgradeKind::Granary, _) => format!(
@@ -2298,7 +2292,7 @@ mod tests {
         assert!(
             sheet
                 .effect_lines()
-                .contains(&"Dano de flechas -50% Muralha de escudos".to_string())
+                .contains(&"Dano de flechas −50% Muralha de escudos".to_string())
         );
     }
 

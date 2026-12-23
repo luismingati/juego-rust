@@ -1,4 +1,6 @@
+use crate::cards::card_text::card_text;
 use crate::cards::fusions::Fusion;
+use crate::core::balance::Balance;
 use crate::meta::profile::Profile;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -6,7 +8,7 @@ pub struct CodexPage {
     pub fusion: Fusion,
     pub name: &'static str,
     pub ingredients: String,
-    pub effect: &'static str,
+    pub effect: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,7 +17,7 @@ pub enum CodexEntry {
     Hidden,
 }
 
-fn codex_page(fusion: Fusion) -> CodexPage {
+fn codex_page(fusion: Fusion, balance: &Balance) -> CodexPage {
     let ingredients: Vec<String> = fusion
         .recipe()
         .ingredients
@@ -26,15 +28,15 @@ fn codex_page(fusion: Fusion) -> CodexPage {
         fusion,
         name: fusion.name(),
         ingredients: ingredients.join(" + "),
-        effect: fusion.card().def().text,
+        effect: card_text(fusion.card(), balance),
     }
 }
 
-pub fn codex_entries(profile: &Profile) -> Vec<CodexEntry> {
+pub fn codex_entries(profile: &Profile, balance: &Balance) -> Vec<CodexEntry> {
     Fusion::ALL
         .into_iter()
         .map(|fusion| match profile.discovered(fusion) {
-            true => CodexEntry::Discovered(codex_page(fusion)),
+            true => CodexEntry::Discovered(codex_page(fusion, balance)),
             false => CodexEntry::Hidden,
         })
         .collect()
@@ -56,7 +58,7 @@ mod tests {
 
     #[test]
     fn the_codex_has_one_hidden_slot_for_each_fusion_of_the_catalog() {
-        let entries = codex_entries(&Profile::default());
+        let entries = codex_entries(&Profile::default(), &Balance::default());
         assert_eq!(entries.len(), Fusion::ALL.len());
         assert!(entries.iter().all(|entry| *entry == CodexEntry::Hidden));
     }
@@ -65,14 +67,14 @@ mod tests {
     fn a_discovered_fusion_shows_its_card_ingredients_and_effect() {
         let mut profile = Profile::default();
         profile.discover(Fusion::EternalRain);
-        let entries = codex_entries(&profile);
+        let entries = codex_entries(&profile, &Balance::default());
         assert_eq!(
             entries[1],
             CodexEntry::Discovered(CodexPage {
                 fusion: Fusion::EternalRain,
                 name: "Chuva eterna",
                 ingredients: "Arquearia + Farol".to_string(),
-                effect: Fusion::EternalRain.card().def().text,
+                effect: Fusion::EternalRain.card().def().text.to_string(),
             })
         );
         assert_eq!(entries[0], CodexEntry::Hidden);
@@ -85,7 +87,7 @@ mod tests {
             .resource_mut::<Profile>()
             .discover(Fusion::Bastille);
         sim.step();
-        let entries = codex_entries(&sim.resource::<Profile>());
+        let entries = codex_entries(&sim.resource::<Profile>(), &Balance::default());
         assert_eq!(entries.len(), Fusion::ALL.len());
         for (fusion, entry) in Fusion::ALL.into_iter().zip(entries) {
             let shown = entry != CodexEntry::Hidden;
@@ -105,7 +107,7 @@ mod tests {
     #[test]
     fn fusions_from_an_old_profile_file_show_as_discovered() {
         let old = "runs_played=7\ndiscovered_fusions=cathedral,kings_treasure\n";
-        let entries = codex_entries(&parse(old));
+        let entries = codex_entries(&parse(old), &Balance::default());
         let discovered: Vec<Fusion> = entries
             .iter()
             .filter_map(|entry| match entry {
@@ -127,7 +129,7 @@ mod tests {
     fn a_doctrine_in_the_codex_says_which_construction_it_belongs_to() {
         let mut profile = Profile::default();
         profile.discover(Fusion::Inferno);
-        let page = codex_entries(&profile)
+        let page = codex_entries(&profile, &Balance::default())
             .into_iter()
             .find_map(|entry| match entry {
                 CodexEntry::Discovered(page) => Some(page),

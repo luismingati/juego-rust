@@ -38,7 +38,7 @@ impl Seal {
             Self::Golden => format!("+{} de ouro por Espólio", balance.golden_income),
             Self::Twin => "Efeito vale duas vezes".to_string(),
             Self::Ephemeral => format!("Some após {} Batalhas", balance.ephemeral_battles),
-            Self::Leased => format!("-{} de ouro por Espólio", balance.leased_fee),
+            Self::Leased => format!("−{} de ouro por Espólio", balance.leased_fee),
             Self::Rooted => "+1 nível, preso ao Lote".to_string(),
         }
     }

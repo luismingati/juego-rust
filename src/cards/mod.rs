@@ -21,6 +21,7 @@ use crate::rounds::second_dawn::SecondDawn;
 use crate::units::Faction;
 
 pub mod archetypes;
+pub mod card_text;
 pub mod catalog;
 pub mod decree_choice;
 pub mod decrees;

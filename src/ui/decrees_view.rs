@@ -2,11 +2,11 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 
 use crate::board::seal_marks::seal_color;
-use crate::board::sheet::percent;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::growth::{GrowthBalance, bank_income, chronicle_bonus, ruin_bonus};
 use crate::cards::seals::SealBalance;
 use crate::core::balance::Balance;
+use crate::core::text::signed_percent;
 use crate::rounds::RunPhase;
 use crate::ui::hand_view::CardArt;
 use crate::ui::kit::{
@@ -143,8 +143,8 @@ pub fn count_label(count: u32) -> String {
 
 pub fn growth_label(decree: Decree, decrees: &Decrees, balance: &GrowthBalance) -> Option<String> {
     match decree {
-        Decree::WarChronicle => Some(percent(chronicle_bonus(decrees, balance))),
-        Decree::RuinSpoils => Some(percent(ruin_bonus(decrees, balance))),
+        Decree::WarChronicle => Some(signed_percent(chronicle_bonus(decrees, balance))),
+        Decree::RuinSpoils => Some(signed_percent(ruin_bonus(decrees, balance))),
         Decree::RoyalBank => Some(format!("+{}", bank_income(decrees, balance))),
         _ => None,
     }

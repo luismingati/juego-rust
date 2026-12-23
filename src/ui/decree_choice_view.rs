@@ -1,7 +1,9 @@
 use bevy::prelude::*;
 
+use crate::cards::card_text::card_text;
 use crate::cards::decree_choice::{ChooseDecree, DecreeChoice, DecreeOrigin};
 use crate::cards::decrees::Decree;
+use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PendingDecision;
 use crate::ui::choice_view::{
@@ -38,7 +40,11 @@ fn decree_choice_badge(origin: DecreeOrigin) -> &'static str {
     }
 }
 
-pub fn decree_offer(phase: RunPhase, choice: &DecreeChoice) -> Option<ChoiceOffer> {
+pub fn decree_offer(
+    phase: RunPhase,
+    choice: &DecreeChoice,
+    balance: &Balance,
+) -> Option<ChoiceOffer> {
     let offered = phase == RunPhase::Planning && choice.pending();
     offered.then(|| ChoiceOffer {
         ribbon: "Decreto".into(),
@@ -52,7 +58,7 @@ pub fn decree_offer(phase: RunPhase, choice: &DecreeChoice) -> Option<ChoiceOffe
                 closed: None,
                 hint: None,
                 name: decree.name().into(),
-                text: decree.card().def().text.into(),
+                text: card_text(decree.card(), balance),
                 art: decree_art(*decree),
                 notes: Vec::new(),
             })
@@ -70,6 +76,7 @@ pub fn picked_decree(
 }
 
 fn offer_decrees(
+    balance: Res<Balance>,
     phase: Res<State<RunPhase>>,
     choice: Res<DecreeChoice>,
     mut pending: ResMut<PendingChoice>,
@@ -80,7 +87,7 @@ fn offer_decrees(
     offer_choice(
         &mut pending,
         PendingDecision::Decree,
-        decree_offer(*phase.get(), &choice),
+        decree_offer(*phase.get(), &choice, &balance),
     );
 }
 
@@ -105,6 +112,7 @@ const DEMO_OPTIONS: [Decree; 3] = [Decree::ExplosiveDeath, Decree::Vanguard, Dec
 
 fn run_elite_choice_demo(
     mut frame: Local<u32>,
+    balance: Res<Balance>,
     phase: Res<State<RunPhase>>,
     mut choice: ResMut<DecreeChoice>,
     mut reveal: ResMut<ChoiceReveal>,
@@ -114,7 +122,7 @@ fn run_elite_choice_demo(
         return;
     }
     *choice = DecreeChoice::offering(DEMO_OPTIONS);
-    if let Some(offer) = decree_offer(*phase.get(), &choice) {
+    if let Some(offer) = decree_offer(*phase.get(), &choice, &balance) {
         *reveal = ChoiceReveal::settled(&offer);
     }
 }
@@ -129,7 +137,8 @@ mod tests {
 
     #[test]
     fn a_pending_choice_offers_its_three_decrees_for_free() {
-        let offer = decree_offer(RunPhase::Planning, &pending()).expect("offer");
+        let offer =
+            decree_offer(RunPhase::Planning, &pending(), &Balance::default()).expect("offer");
         assert_eq!(offer.ribbon, "Decreto");
         assert_eq!(offer.badge, "Grátis");
         assert_eq!(
@@ -154,7 +163,11 @@ mod tests {
 
     #[test]
     fn the_title_names_who_fell() {
-        let title = |choice: DecreeChoice| decree_offer(RunPhase::Planning, &choice).unwrap().title;
+        let title = |choice: DecreeChoice| {
+            decree_offer(RunPhase::Planning, &choice, &Balance::default())
+                .unwrap()
+                .title
+        };
         assert_eq!(
             title(pending()),
             "Vitória sobre a elite: escolha um Decreto"
@@ -167,10 +180,20 @@ mod tests {
 
     #[test]
     fn the_screen_only_opens_in_planning_with_a_pending_choice() {
-        assert_eq!(decree_offer(RunPhase::Spoils, &pending()), None);
-        assert_eq!(decree_offer(RunPhase::Battle, &pending()), None);
         assert_eq!(
-            decree_offer(RunPhase::Planning, &DecreeChoice::default()),
+            decree_offer(RunPhase::Spoils, &pending(), &Balance::default()),
+            None
+        );
+        assert_eq!(
+            decree_offer(RunPhase::Battle, &pending(), &Balance::default()),
+            None
+        );
+        assert_eq!(
+            decree_offer(
+                RunPhase::Planning,
+                &DecreeChoice::default(),
+                &Balance::default()
+            ),
             None
         );
     }

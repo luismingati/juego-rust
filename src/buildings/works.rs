@@ -5,7 +5,6 @@ use bevy::prelude::*;
 
 use crate::board::Board;
 use crate::board::levels::tower_damage_factor;
-use crate::board::sheet::times;
 use crate::board::specializations::TowerRank;
 use crate::buildings::seal_house::{SealReserved, seal_targets};
 use crate::buildings::tower::{TowerGun, tower_center};
@@ -16,6 +15,7 @@ use crate::cards::reserve::Reserve;
 use crate::cards::run_rules::{RunRules, run_rules};
 use crate::cards::seals::SealRoom;
 use crate::core::balance::Balance;
+use crate::core::text::times;
 use crate::economy::{CompoundPrice, Treasury};
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
