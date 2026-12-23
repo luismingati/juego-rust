@@ -250,6 +250,7 @@ mod tests {
     use crate::economy::bounty::RoundGold;
     use crate::economy::interest::{InterestCap, InterestForecast, round_interest};
     use crate::meta::loadout::RunLoadout;
+    use crate::meta::trials::{Trial, blow_limit};
     use crate::rounds::RunPhase;
     use crate::rounds::audience::drill::{
         DAY, choose_wave, plan_day, run_on, strike_deal, wave_points, wave_traits,
@@ -446,6 +447,22 @@ mod tests {
         strike_deal(&mut sim, Pact::InterestDeed, Vec::new());
         assert_eq!(gold(&sim), 0);
         assert_eq!(forecast(&sim).ceiling, InterestCap::Limit(before + 10));
+    }
+
+    #[test]
+    fn spending_in_a_deal_lowers_the_weight_of_gold_at_once() {
+        let mut sim = run_on(DAY);
+        sim.world_mut().resource_mut::<RunLoadout>().trial = Some(Trial::GoldWeight);
+        set_gold(&mut sim, 160);
+        let limit = |sim: &Sim| {
+            let trial = sim.resource::<RunLoadout>().trial;
+            blow_limit(trial, gold(sim), &sim.resource::<Balance>().trials)
+        };
+        assert_eq!(limit(&sim), Some(160));
+        strike_deal(&mut sim, Pact::RareShipment, Vec::new());
+        assert_eq!(limit(&sim), Some(100));
+        strike_deal(&mut sim, Pact::InterestDeed, Vec::new());
+        assert_eq!(limit(&sim), Some(10));
     }
 
     #[test]

@@ -23,7 +23,7 @@
 - [x] A run nova começa sem Presságio, com cenário no `Sim`
 - [x] O bot responde à escolha com a recusa em todas as políticas, e conta as cartas oferecidas do dia 1 só depois da resposta
 - [x] As demos que começam direto na run recusam o Presságio e continuam funcionando
-- [ ] GDD e glossário: "Presságio" passa para a forma definitiva, com a regra da escolha e a tabela, que cada ticket de efeito completa
+- [x] GDD e glossário: "Presságio" passa para a forma definitiva, com a regra da escolha e a tabela, que cada ticket de efeito completa
 
 ## Notas para quem implementa
 
@@ -34,5 +34,6 @@
 
 - O sorteio dos Presságios usa um ramo próprio da seed (`GameRng::branch`), então nada dele consome o sorteio principal da run.
 - O `Sim` normal recusa sozinho. `new_run_with` começa com um Presságio dado, e `new_run_offering` para na escolha.
-- A comparação de 100 runs da gulosa antes e depois ainda não rodou; ela entra na entrega dos efeitos.
-- GDD e glossário fecham juntos no fim da etapa.
+- **Recusar é igual a nunca ser perguntado**: nas 12 seeds comparadas, dia a dia, as duas runs saíram idênticas.
+- **O relatório de antes e depois não é idêntico**, por isso o critério fica aberto. Em 100 runs da gulosa, antes da etapa foram 42 vitórias e depois 41, com a etapa inteira. Uma parte vem da correção da ordem do prêmio de ouro do Espólio (`d61fa65`), que sozinha já muda runs. Outra já aparece só com os tickets 01 e 02: das 12 seeds, só a 5 mudou, a partir da rodada 12. A causa dessa segunda parte não foi achada; pôr sistemas vazios nos mesmos pontos não muda nada, então não é a ordem dos sistemas. O coordenador pediu para parar os experimentos.
+- GDD e glossário fechados no fim da etapa.

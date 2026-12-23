@@ -36,6 +36,7 @@ pub mod doctrine_drill;
 pub mod doctrine_view;
 pub mod doctrines;
 pub mod exposure;
+pub mod firstborns;
 pub mod granary;
 pub mod influence;
 pub mod lancery_doctrines;
@@ -121,6 +122,7 @@ impl Plugin for BoardViewPlugin {
             ),
             influence::InfluenceViewPlugin,
             cathedral::CathedralViewPlugin,
+            firstborns::FirstbornsViewPlugin,
             millstone::MillstoneViewPlugin,
             construction_panel::ConstructionPanelPlugin,
             sheet_view::SheetViewPlugin,
@@ -290,6 +292,7 @@ pub struct Board {
     terrains: Terrains,
     build_order: Vec<u32>,
     next_in_order: u32,
+    closed_borders: bool,
 }
 
 impl PartialEq for Board {
@@ -320,6 +323,7 @@ impl Board {
             terrains: Terrains::new(),
             build_order: vec![0; (size.x * size.y) as usize],
             next_in_order: 0,
+            closed_borders: false,
         }
     }
 
@@ -586,16 +590,24 @@ impl Board {
             .count()
     }
 
+    pub fn close_borders(&mut self) {
+        self.closed_borders = true;
+    }
+
+    pub fn next_size(&self) -> Option<UVec2> {
+        expanded_size(self.size).filter(|_| !self.closed_borders)
+    }
+
     pub fn can_expand(&self) -> bool {
-        expanded_size(self.size).is_some()
+        self.next_size().is_some()
     }
 
     pub fn expansions_left(&self) -> usize {
-        std::iter::successors(expanded_size(self.size), |size| expanded_size(*size)).count()
+        std::iter::successors(self.next_size(), |size| expanded_size(*size)).count()
     }
 
     pub fn expand(&mut self) -> bool {
-        let Some(size) = expanded_size(self.size) else {
+        let Some(size) = self.next_size() else {
             return false;
         };
         let mut grown = Self {

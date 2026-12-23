@@ -4,8 +4,8 @@ use crate::board::doctrines::{Doctrine, has_apex};
 use crate::board::granary::{granary_troops, waves_to_next_troop};
 use crate::board::influence::{
     AreaShape, Multipliers, UpgradeBalance, UpgradeBoost, UpgradeKind, arena_damage, boosted,
-    boosted_tower, effective_upgrade, kill_count, placed_upgrades_affecting, source_name,
-    times_counted, upgrade_boost,
+    boosted_tower, effective_upgrade, kill_count, placed_upgrades_affecting, second_life,
+    source_name, times_counted, upgrade_boost,
 };
 use crate::board::levels::{
     Specialization, brotherhood_of, fighting_level, tower_damage_factor, troop_rank,
@@ -35,10 +35,12 @@ use crate::core::balance::Balance;
 use crate::economy::hoard::{mercenary_bonus, pay_troops};
 use crate::meta::house_rules::RuleVariant;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::Omen;
 use crate::meta::relics::{RelicId, loadout_effects};
 use crate::rounds::audience::visitors::Visitor;
 use crate::rounds::embargo::Embargo;
 use crate::units::UnitKind;
+use crate::units::decree_effects::omen_troop_damage;
 use crate::units::kills::{KillBalance, bloodthirst_cadence};
 use crate::units::squad_blows::{blade_damage, strong_blow, strongest_blade};
 use crate::units::turncoats::{TurncoatBalance, kills_needed};
@@ -251,6 +253,7 @@ pub enum SheetAttribute {
     DamageMultiplier,
     HealthMultiplier,
     UpgradeMultiplier,
+    SquadSize,
     CastleHealth,
     FarDamage,
 }
@@ -258,9 +261,10 @@ pub enum SheetAttribute {
 impl SheetAttribute {
     pub fn layer(self) -> SheetLayer {
         match self {
-            Self::DamageMultiplier | Self::HealthMultiplier | Self::UpgradeMultiplier => {
-                SheetLayer::Multiplier
-            }
+            Self::DamageMultiplier
+            | Self::HealthMultiplier
+            | Self::UpgradeMultiplier
+            | Self::SquadSize => SheetLayer::Multiplier,
             _ => SheetLayer::Sum,
         }
     }
@@ -303,6 +307,7 @@ impl SheetAttribute {
             Self::DamageMultiplier => "Multiplicador de dano",
             Self::HealthMultiplier => "Multiplicador de vida",
             Self::UpgradeMultiplier => "Multiplicador das Melhorias",
+            Self::SquadSize => "Total de tropas",
             Self::CastleHealth => "Vida somada",
             Self::FarDamage => "Dano de longe",
         }
@@ -335,6 +340,7 @@ impl SheetAttribute {
             Self::DamageMultiplier | Self::HealthMultiplier | Self::UpgradeMultiplier => {
                 times(total)
             }
+            Self::SquadSize | Self::SharedBlade => format!("{}", total.round() as i32),
             Self::CastleHealth => {
                 format!("{}% da vida do castelo", (total * 100.0).round() as i32)
             }
@@ -342,7 +348,6 @@ impl SheetAttribute {
             Self::TenthBlow => format!("{} de dano", times(total)),
             Self::TurnedFoes if total <= 1.0 => "todo abate".to_string(),
             Self::TurnedFoes => format!("1 a cada {} abates", total.round() as u32),
-            Self::SharedBlade => format!("{}", total.round() as i32),
             Self::Regen => format!("+{}/s", total.round() as i32),
             Self::ArrowDamage => format!("-{}%", (total * 100.0).round() as i32),
             Self::DeathBlast | Self::DeathHeal => format!("{}", total.round() as i32),
@@ -942,6 +947,35 @@ fn add_relics(list: &mut EffectList, loadout: &RunLoadout, balance: &Balance) {
     }
 }
 
+fn add_omen(list: &mut EffectList, loadout: &RunLoadout) {
+    let Some(omen) = loadout.omen else {
+        return;
+    };
+    let attributes: &[SheetAttribute] = match omen {
+        Omen::Firstborn => &[SheetAttribute::SquadSize],
+        Omen::SecondLife => &[SheetAttribute::Revives, SheetAttribute::HealthMultiplier],
+        Omen::Storm => &[SheetAttribute::DamageMultiplier],
+        _ => &[],
+    };
+    for attribute in attributes {
+        list.add(*attribute, omen.name(), None);
+    }
+}
+
+fn fielded_troops(
+    board: &Board,
+    run: RunSources,
+    lot: Lot,
+    balance: &Balance,
+    loadout: &RunLoadout,
+    gold: u32,
+) -> u32 {
+    fielded_squads(board, run, loadout, gold, balance, None)
+        .into_iter()
+        .find(|fielded| fielded.lot == lot)
+        .map_or(0, |fielded| fielded.squad.size)
+}
+
 fn extra_troops(
     board: &Board,
     run: RunSources,
@@ -959,10 +993,11 @@ fn extra_troops(
             ))
         })
         .map_or(0, |(troop, level)| balance.board.squad_size(troop, level));
-    fielded_squads(board, run, loadout, gold, balance, None)
-        .into_iter()
-        .find(|fielded| fielded.lot == lot)
-        .map_or(0, |fielded| fielded.squad.size.saturating_sub(base))
+    let plain = RunLoadout {
+        omen: loadout.omen.filter(|omen| *omen != Omen::Firstborn),
+        ..loadout.clone()
+    };
+    fielded_troops(board, run, lot, balance, &plain, gold).saturating_sub(base)
 }
 
 fn decree_total(attribute: SheetAttribute, decrees: &Decrees, balance: &DecreeBalance) -> f32 {
@@ -995,7 +1030,12 @@ fn fill_totals(
         .construction(lot)
         .map(|construction| house_boost(construction.kind, loadout, balance))
         .unwrap_or_default();
-    let boost = fielded_boost(board, lot, run, balance).plus(house);
+    let boost = second_life(
+        fielded_boost(board, lot, run, balance).plus(house),
+        loadout,
+        &balance.omens,
+    );
+    let squad = fielded_troops(board, run, lot, balance, loadout, gold);
     let troops = extra_troops(board, run, lot, balance, loadout, gold);
     let is_tower = board
         .construction(lot)
@@ -1038,8 +1078,12 @@ fn fill_totals(
             SheetAttribute::ShieldCap,
             aegis_cap(decrees, loadout, balance),
         ),
-        (SheetAttribute::DamageMultiplier, boost.multipliers.damage),
+        (
+            SheetAttribute::DamageMultiplier,
+            boost.multipliers.damage * omen_troop_damage(loadout, &balance.omens),
+        ),
         (SheetAttribute::HealthMultiplier, boost.multipliers.health),
+        (SheetAttribute::SquadSize, squad as f32),
         (SheetAttribute::UpgradeMultiplier, works),
     ];
     for (attribute, total) in totals {
@@ -1265,6 +1309,7 @@ pub fn battle_building_sheet<'a>(
             );
         }
         add_pacts(&mut list, construction);
+        add_omen(&mut list, loadout);
     }
     if kills_enemies(construction.kind) {
         add_bloodthirst(&mut list, decrees, tally.kills, &balance.kills);
@@ -1533,6 +1578,64 @@ pub fn upgrade_sheet(board: &Board, lot: Lot, balance: &BoardBalance) -> Option<
         affected,
         ground: terrain_sheet(board, lot, &balance.terrains),
     })
+}
+
+#[cfg(test)]
+mod omen_tests {
+    use super::*;
+    use crate::board::Construction;
+
+    const ELDEST: Lot = Lot::new(1, 1);
+    const YOUNGER: Lot = Lot::new(0, 0);
+
+    fn lines(omen: Omen, lot: Lot) -> Vec<String> {
+        let mut board = Board::default();
+        board.place(
+            ELDEST,
+            Construction::at_level(ConstructionKind::Barracks, 3),
+        );
+        board.place(YOUNGER, Construction::new(ConstructionKind::Barracks));
+        let loadout = RunLoadout {
+            omen: Some(omen),
+            ..RunLoadout::default()
+        };
+        let decrees = Decrees::default();
+        building_sheet(&board, &decrees, lot, &Balance::default(), &loadout, 0)
+            .expect("Ficha")
+            .effect_lines()
+    }
+
+    #[test]
+    fn the_sheet_shows_the_whole_squad_of_the_firstborns() {
+        let sizes = Balance::default().board.squad_sizes;
+        assert_eq!(
+            lines(Omen::Firstborn, ELDEST),
+            [format!("Total de tropas {} Primogênitos", sizes[2] * 2)]
+        );
+        assert_eq!(
+            lines(Omen::Firstborn, YOUNGER),
+            [format!(
+                "Total de tropas {} Primogênitos",
+                sizes[0].div_ceil(2)
+            )]
+        );
+    }
+
+    #[test]
+    fn the_sheet_shows_the_second_life_and_the_storm() {
+        assert_eq!(
+            lines(Omen::SecondLife, ELDEST),
+            [
+                "Retornos +1 Segunda vida",
+                "Multiplicador de vida ×0,5 Segunda vida"
+            ]
+        );
+        assert_eq!(
+            lines(Omen::Storm, ELDEST),
+            ["Multiplicador de dano ×0,8 Tempestade"]
+        );
+        assert!(lines(Omen::Tide, ELDEST).is_empty());
+    }
 }
 
 #[cfg(test)]

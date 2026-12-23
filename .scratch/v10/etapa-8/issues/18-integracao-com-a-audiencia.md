@@ -10,14 +10,18 @@
 
 **Área de código:** rounds ou o assunto criado pela Audiência, meta, economy
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Moeda sem Juros: os dois Pactos do Agiota não cabem, e ele não é sorteado
-- [ ] Sem lei: não cabem os Pactos que dão Decreto (o segundo da Bruxa, a Égide da Abadessa e o segundo do Arauto); o visitante vem só com o outro, ou não vem se nenhum couber
-- [ ] Reino de vidro: a cura da Abadessa não cabe; junto com o resto, a Bruxa ainda pode cortar 20% da vida máxima
-- [ ] Um visitante que perdeu os dois Pactos continua disponível e não conta como já visto
-- [ ] As exceções entram na função que já diz se um Pacto cabe, sem uma segunda lista
-- [ ] O limite do Peso do ouro cai na hora se um Pacto gastar o ouro
-- [ ] Cenários no `Sim`: para cada regra, cem Audiências com a run no estado certo nunca trazem o Pacto proibido
-- [ ] O bot com Provação e Pacto forçados que não combinam avisa no relatório que o Pacto não aconteceu
-- [ ] GDD: as exceções na seção definitiva da Audiência
+- [x] Moeda sem Juros: os dois Pactos do Agiota não cabem, e ele não é sorteado
+- [x] Sem lei: não cabem os Pactos que dão Decreto (o segundo da Bruxa, a Égide da Abadessa e o segundo do Arauto); o visitante vem só com o outro, ou não vem se nenhum couber
+- [x] Reino de vidro: a cura da Abadessa não cabe; junto com o resto, a Bruxa ainda pode cortar 20% da vida máxima
+- [x] Um visitante que perdeu os dois Pactos continua disponível e não conta como já visto
+- [x] As exceções entram na função que já diz se um Pacto cabe, sem uma segunda lista
+- [x] O limite do Peso do ouro cai na hora se um Pacto gastar o ouro
+- [x] Cenários no `Sim`: para cada regra, cem Audiências com a run no estado certo nunca trazem o Pacto proibido
+- [x] O bot com Provação e Pacto forçados que não combinam avisa no relatório que o Pacto não aconteceu
+- [x] GDD: as exceções na seção definitiva da Audiência
+
+## Notas
+
+Além da lista do ticket: em Sem lei, a Guerra do Arauto só aceita Facção que ainda dá carta na run (Amarela ou Roxa), porque ela promete a carta de Facção. A Paz continua com as três. O Reflexo da Bruxa segue valendo no Reino de vidro.

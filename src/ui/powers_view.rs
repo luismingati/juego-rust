@@ -9,9 +9,12 @@ use bevy::window::PrimaryWindow;
 use crate::cards::effects::PlayerCards;
 use crate::cards::powers::{
     PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, area_radius, in_area, needs_target,
+    secs_to_next_use,
 };
 use crate::cards::{CardCollection, CardId, PowerSlot};
 use crate::core::balance::Balance;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{Omen, OmenBalance};
 use crate::rounds::RunPhase;
 use crate::rounds::embargo::{Embargo, TodaysEmbargo};
 use crate::ui::hand_view::{HAND_HEIGHT, card_art};
@@ -22,6 +25,7 @@ use crate::ui::kit::{
 use crate::ui::pointer::{FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world};
 use crate::ui::wave_preview::PREVIEW_SPAN;
 use crate::units::combat::EffectLifetime;
+use crate::units::exhaustion::Exhaustion;
 use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
 use crate::world::camera::MainCamera;
 use crate::world::map::{tile_to_world, walkable_rect};
@@ -45,6 +49,7 @@ impl Plugin for PowersViewPlugin {
                 Update,
                 (
                     refresh_power_panel,
+                    show_storm_clock,
                     cover_slots,
                     place_power_panel,
                     draw_aim,
@@ -117,10 +122,14 @@ pub const SILENCE_LABEL: &str = "Silêncio: sem Poderes hoje";
 pub const FASTING_LABEL: &str = "Jejum: Cura divina sem efeito hoje";
 pub const PANEL_HINT: &str = "Teclas 1–4 · clique no mapa para o alvo";
 
-pub fn cover_label(power: Option<(CardId, u32)>, silenced: bool) -> Option<&'static str> {
+pub fn cover_label(
+    power: Option<(CardId, u32)>,
+    silenced: bool,
+    storm: Option<u32>,
+) -> Option<String> {
     match power? {
-        _ if silenced => Some(SILENCE_LABEL),
-        (_, 0) => Some(RECHARGE_LABEL),
+        _ if silenced => Some(SILENCE_LABEL.to_owned()),
+        (_, 0) => Some(spent_label(storm)),
         _ => None,
     }
 }
@@ -131,6 +140,30 @@ pub fn panel_hint(embargo: Option<Embargo>, collection: &CardCollection) -> &'st
         Some(Embargo::Fasting) if collection.has_power(CardId::DivineHeal) => FASTING_LABEL,
         _ => PANEL_HINT,
     }
+}
+
+const PANEL_TITLE: &str = "PODERES";
+
+pub fn storm_secs(
+    phase: RunPhase,
+    omen: Option<Omen>,
+    fought_secs: f32,
+    balance: &OmenBalance,
+) -> Option<u32> {
+    let recovers = phase == RunPhase::Battle && omen == Some(Omen::Storm);
+    recovers.then(|| secs_to_next_use(fought_secs, balance.storm_recharge_secs).ceil() as u32)
+}
+
+pub fn panel_title(storm: Option<u32>) -> String {
+    storm.map_or(PANEL_TITLE.to_owned(), |secs| {
+        format!("{PANEL_TITLE} · +1 uso em {secs} s")
+    })
+}
+
+pub fn spent_label(storm: Option<u32>) -> String {
+    storm.map_or(RECHARGE_LABEL.to_owned(), |secs| {
+        format!("volta em {secs} s")
+    })
 }
 
 pub fn uses_label(remaining: u32, per_round: u32) -> String {
@@ -212,6 +245,9 @@ const UNIT_FX_OFFSET: Vec2 = Vec2::new(0.0, 20.0);
 #[derive(Component)]
 struct PowerPanel;
 
+#[derive(Component)]
+struct PanelTitle;
+
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct PowerButton(usize);
 
@@ -267,7 +303,11 @@ fn spawn_power_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
             skin_image_scaled(&asset_server, Skin::Wood, PANEL_CORNER_SCALE),
         ))
         .id();
-    commands.spawn((text("PODERES", SMALL_SIZE, CREAM), ChildOf(root)));
+    commands.spawn((
+        PanelTitle,
+        text(PANEL_TITLE, SMALL_SIZE, CREAM),
+        ChildOf(root),
+    ));
     let row = commands
         .spawn((
             Node {
@@ -543,16 +583,41 @@ fn refresh_power_panel(
     }
 }
 
+#[derive(SystemParam)]
+struct StormWatch<'w> {
+    phase: Res<'w, State<RunPhase>>,
+    loadout: Res<'w, RunLoadout>,
+    exhaustion: Res<'w, Exhaustion>,
+    balance: Res<'w, Balance>,
+}
+
+impl StormWatch<'_> {
+    fn secs(&self) -> Option<u32> {
+        storm_secs(
+            *self.phase.get(),
+            self.loadout.omen,
+            self.exhaustion.fought_secs,
+            &self.balance.omens,
+        )
+    }
+}
+
+fn show_storm_clock(clock: StormWatch, mut title: Single<&mut Text, With<PanelTitle>>) {
+    set_text(&mut title, panel_title(clock.secs()));
+}
+
 fn cover_slots(
     cards: Res<PlayerCards>,
     charges: Res<PowerCharges>,
     embargo: TodaysEmbargo,
+    clock: StormWatch,
     mut covers: Query<(&SpentCover, &mut Node)>,
     mut labels: Query<(&CoverText, &mut Text), Without<PanelHint>>,
     mut hint: Single<&mut Text, With<PanelHint>>,
 ) {
     let silenced = embargo.is(Embargo::Silence);
-    let label = |slot| cover_label(slot_state(&cards, &charges, slot), silenced);
+    let storm = clock.secs();
+    let label = |slot| cover_label(slot_state(&cards, &charges, slot), silenced, storm);
     for (cover, mut node) in &mut covers {
         set_display(&mut node, label(cover.0).is_some());
     }
@@ -932,6 +997,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn in_a_storm_battle_the_panel_counts_down_to_the_next_use() {
+        let balance = OmenBalance::default();
+        let secs = |phase, omen| storm_secs(phase, omen, 18.5, &balance);
+        let storm = secs(RunPhase::Battle, Some(Omen::Storm));
+        assert_eq!(storm, Some(12));
+        assert_eq!(secs(RunPhase::Planning, Some(Omen::Storm)), None);
+        assert_eq!(secs(RunPhase::Battle, None), None);
+        assert_eq!(panel_title(storm), "PODERES · +1 uso em 12 s");
+        assert_eq!(spent_label(storm), "volta em 12 s");
+        assert_eq!(panel_title(None), "PODERES");
+        assert_eq!(spent_label(None), RECHARGE_LABEL);
+    }
+
+    #[test]
     fn while_planning_the_power_panel_clears_the_hand_the_preview_and_the_largest_board() {
         const SCREEN_WIDTH: f32 = 1280.0;
         const LARGEST_BOARD_EAST: f32 = 730.0;
@@ -997,13 +1076,16 @@ mod tests {
     #[test]
     fn silence_covers_every_power_and_leaves_the_empty_spaces_alone() {
         let ready = Some((CardId::WarCry, 1));
-        assert_eq!(cover_label(ready, true), Some(SILENCE_LABEL));
-        assert_eq!(cover_label(ready, false), None);
         assert_eq!(
-            cover_label(Some((CardId::WarCry, 0)), false),
+            cover_label(ready, true, None).as_deref(),
+            Some(SILENCE_LABEL)
+        );
+        assert_eq!(cover_label(ready, false, None).as_deref(), None);
+        assert_eq!(
+            cover_label(Some((CardId::WarCry, 0)), false, None).as_deref(),
             Some(RECHARGE_LABEL)
         );
-        assert_eq!(cover_label(None, true), None);
+        assert_eq!(cover_label(None, true, None).as_deref(), None);
     }
 
     #[test]

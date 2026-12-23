@@ -20,6 +20,9 @@ pub struct HudNote {
 }
 
 #[derive(Component)]
+pub struct PinnedNote;
+
+#[derive(Component)]
 struct NotePaper;
 
 const NOTE_WIDTH: f32 = 300.0;
@@ -65,13 +68,13 @@ fn write_notes(
 }
 
 fn show_hovered_notes(
-    badges: Query<(&Hovered, &Children), With<HudNote>>,
+    badges: Query<(&Hovered, &Children, Has<PinnedNote>), With<HudNote>>,
     mut papers: Query<&mut Node, With<NotePaper>>,
 ) {
-    for (hovered, children) in &badges {
+    for (hovered, children, pinned) in &badges {
         for child in children.iter() {
             if let Ok(mut paper) = papers.get_mut(child) {
-                set_display(&mut paper, hovered.get());
+                set_display(&mut paper, hovered.get() || pinned);
             }
         }
     }

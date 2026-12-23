@@ -20,10 +20,10 @@ use crate::buildings::Building;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
-    Fusion, FusionHint, FusionRecord, Ingredient, fusion_hint, fusion_progress,
+    Fusion, FusionHint, FusionRecord, Ingredient, fusion_hint, fusion_progress, possible_fusions,
 };
-use crate::cards::gates::gates_refusal;
-use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded};
+use crate::cards::gates::{day_refusal, gates_refusal};
+use crate::cards::hand::{Hand, PlayCard, RerollHand, castle_wounded, omen_cards};
 use crate::cards::pyre::{BurnPair, burns, pyre_refund};
 use crate::cards::reserve::{CardSource, PlayReserved, Reserve, StashCard};
 use crate::cards::run_rules::{CardTally, RunRules, day_rules};
@@ -119,7 +119,10 @@ impl Plugin for HandViewPlugin {
             app.add_systems(Update, run_reserve_demo.before(track_reveal));
         }
         if std::env::var("JUEGO_SCREENSHOT").is_ok()
-            && std::env::var("JUEGO_DEMO").as_deref() == Ok("full-hand")
+            && matches!(
+                std::env::var("JUEGO_DEMO").as_deref(),
+                Ok("full-hand" | "seven-cards")
+            )
         {
             app.add_systems(Update, run_full_hand_demo.before(track_reveal));
         }
@@ -968,7 +971,7 @@ impl HandState<'_, '_> {
             rules: self.rules(),
             dawn: *self.dawn,
         };
-        if let Some(closed) = gates_refusal(self.embargo.get()) {
+        if let Some(closed) = day_refusal(self.embargo.get(), &kingdom.rules) {
             return Some(closed);
         }
         let refused =
@@ -1000,18 +1003,20 @@ impl HandState<'_, '_> {
     fn face(&self, card: Card, aimed: Option<Lot>, selected: bool, pose: CardPose) -> CardFace {
         let aimed = aimed.filter(|_| selected);
         let landing = self.landing(card, aimed);
-        let progress = fusion_progress(&self.board, &self.decrees, &self.cards.collection);
-        let discovered = &self.profile.discovered_fusions;
+        let rules = self.rules();
+        let progress =
+            fusion_progress(&self.board, &self.decrees, &self.cards.collection).within(&rules);
+        let discovered = possible_fusions(&self.profile.discovered_fusions, &rules);
         CardFace {
             card,
             seal_note: seal_note(card, landing, &self.balance.cards.seals),
             level_up: entry_note(card, aimed, &self.board, &self.decrees)
                 .or_else(|| level_up_note(card.id, &self.board)),
-            price: self.rules().price(card, landing, &self.balance.cards),
+            price: rules.price(card, landing, &self.balance.cards),
             refusal: self.refusal(card),
             selected,
             pose,
-            hint: fusion_hint(card.id, &progress, discovered, &self.fusions),
+            hint: fusion_hint(card.id, &progress, &discovered, &self.fusions),
         }
     }
 
@@ -1222,20 +1227,26 @@ fn refresh_hand_bar(
     board: Res<Board>,
     decisions: Decisions,
     treasury: Res<Treasury>,
-    mut bar: Single<&mut Node, With<HandBar>>,
+    mut bar: Single<&mut Node, (With<HandBar>, Without<HandButton>)>,
     mut label: Single<&mut Text, (With<RerollLabel>, Without<HandHint>)>,
     mut hint: Single<&mut Text, With<HandHint>>,
-    mut buttons: Query<(&HandButton, &mut KitButton)>,
+    mut buttons: Query<(&HandButton, &mut KitButton, &mut Node)>,
 ) {
     set_display(&mut bar, *phase.get() == RunPhase::Planning);
     let price = hand.reroll_price(&balance, &loadout, &effects);
-    set_text(&mut label, reroll_label(price));
+    if let Some(price) = price {
+        set_text(&mut label, reroll_label(price));
+    }
     let pending = decisions.next(&board);
     let blocked = pending.is_some();
     set_text(&mut hint, hand_hint(pending));
-    for (action, mut kit) in &mut buttons {
+    for (action, mut kit, mut node) in &mut buttons {
         match action {
-            HandButton::Reroll => set_button_enabled(&mut kit, treasury.gold >= price),
+            HandButton::Reroll => {
+                set_display(&mut node, price.is_some());
+                let affordable = price.is_some_and(|price| treasury.gold >= price);
+                set_button_enabled(&mut kit, affordable);
+            }
             HandButton::Battle => set_button_enabled(&mut kit, !blocked),
             HandButton::Card(_) | HandButton::Reserve(_) => {}
         }
@@ -1770,6 +1781,8 @@ const FULL_RESERVE_DEMO: [Option<CardId>; 2] = [Some(CardId::Forge), Some(CardId
 
 fn run_full_hand_demo(
     mut frame: Local<u32>,
+    balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     mut hand: ResMut<Hand>,
     mut reserve: ResMut<Reserve>,
     mut treasury: ResMut<Treasury>,
@@ -1779,7 +1792,9 @@ fn run_full_hand_demo(
     if *frame != DEMO_FRAME {
         return;
     }
-    *hand = Hand::dealt(FULL_HAND_DEMO.to_vec());
+    let mut cards = vec![CardId::Forge; omen_cards(&loadout, &balance)];
+    cards.extend(FULL_HAND_DEMO);
+    *hand = Hand::dealt(cards);
     *reveal = HandReveal::settled(&hand);
     *reserve = Reserve::holding(&FULL_RESERVE_DEMO);
     treasury.gold = DEMO_GOLD;
@@ -1908,6 +1923,10 @@ mod tests {
         assert!(scale > 0.7 && scale < 1.0, "{scale}");
         assert!(CARDS_RIGHT + full * scale + BUTTONS_LEFT + BUTTON_SIZE.x < 1280.0);
         assert_eq!(row_scale(full, 1920.0), 1.0);
+        let fullest = row_width(7, 2);
+        let scale = row_scale(fullest, 1280.0);
+        assert!(scale > 0.6 && scale < 1.0, "{scale}");
+        assert!(CARDS_RIGHT + fullest * scale + BUTTONS_LEFT + BUTTON_SIZE.x < 1280.0);
     }
 
     #[test]

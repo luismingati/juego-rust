@@ -97,6 +97,13 @@ impl RunRules {
         }
     }
 
+    pub fn barred_by(&self, card: CardId) -> Option<&'static str> {
+        (!self.allows(card)).then(|| match self.decrees_open {
+            true => "fora desta run",
+            false => Trial::Lawless.name(),
+        })
+    }
+
     pub fn refusal(&self) -> Option<Refusal> {
         (self.plays_left == Some(0)).then_some(Refusal::DayIsFull)
     }

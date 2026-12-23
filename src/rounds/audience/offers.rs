@@ -8,6 +8,7 @@ use crate::cards::archetypes::{Archetypes, owned_archetypes};
 use crate::cards::decree_choice::decree_options;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
+use crate::cards::faction::open_set;
 use crate::cards::fusions::Fusion;
 use crate::cards::run_rules::{RunRules, run_rules};
 use crate::cards::seals::Seal;
@@ -16,6 +17,7 @@ use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::Omen;
 use crate::rounds::audience::seer::seer_day;
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::enemy_choice::CHOOSABLE_FACTIONS;
@@ -73,6 +75,16 @@ impl Realm<'_> {
             })
             .map(Target::Faction)
             .collect()
+    }
+
+    fn rewarding_factions(&self) -> Vec<Target> {
+        let rules = self.rules();
+        let mut factions = self.neutral_factions();
+        factions.retain(|target| match target {
+            Target::Faction(faction) => !open_set(*faction, &rules).is_empty(),
+            _ => false,
+        });
+        factions
     }
 
     fn bare_constructions(&self) -> Vec<Target> {
@@ -259,7 +271,8 @@ pub fn fits(pact: Pact, realm: &Realm) -> bool {
     let pacts = &realm.balance.pacts;
     let rules = realm.rules();
     match pact {
-        Pact::QuickSale | Pact::MarkedLevels | Pact::MarkedSquad | Pact::HotTemper => true,
+        Pact::QuickSale => !realm.loadout.has_omen(Omen::NoReturn),
+        Pact::MarkedLevels | Pact::MarkedSquad | Pact::HotTemper => true,
         Pact::Loan => rules.interest,
         Pact::WildDecree => rules.decrees_open && !realm.wave.free_traits().is_empty(),
         Pact::TwinReflection => {
@@ -290,7 +303,7 @@ pub fn fits(pact: Pact, realm: &Realm) -> bool {
         Pact::Peace => {
             realm.effects.at_peace().next().is_none() && !realm.neutral_factions().is_empty()
         }
-        Pact::War => !realm.neutral_factions().is_empty(),
+        Pact::War => !realm.rewarding_factions().is_empty(),
     }
 }
 
@@ -385,7 +398,7 @@ pub fn next_step(offer: &PactOffer, chosen: &[Target], realm: &Realm) -> Option<
         )),
         (Pact::War, 0, _) => Some(Step::new(
             "Escolha a Facção que entra em Guerra",
-            realm.neutral_factions(),
+            realm.rewarding_factions(),
         )),
         (Pact::LastingOmen, 0, Drawn::Omen { traits, .. }) => Some(Step::new(
             "Escolha o Traço permanente",
@@ -423,6 +436,7 @@ pub mod tests {
     use crate::board::influence::UpgradeKind;
     use crate::board::{Construction, ConstructionKind, MAX_SIZE};
     use crate::cards::CardType;
+    use crate::meta::trials::Trial;
     use crate::rounds::audience::Visit;
     use crate::rounds::run_effects::{RunEffect, Term};
 
@@ -538,6 +552,27 @@ pub mod tests {
         court.board = Board::new(MAX_SIZE);
         assert!(!court.fits(Pact::LandGrant));
         assert!(!court.fits(Pact::SwornTroops));
+    }
+
+    #[test]
+    fn a_small_realm_never_hears_of_free_land() {
+        let mut court = Court::default();
+        court.board.close_borders();
+        assert!(!court.fits(Pact::LandGrant));
+    }
+
+    #[test]
+    fn without_rerolls_the_quick_sale_would_cost_nothing_and_stays_out() {
+        let court = |omen| Court {
+            loadout: RunLoadout {
+                omen,
+                ..RunLoadout::default()
+            },
+            ..Court::default()
+        };
+        assert!(!court(Some(Omen::NoReturn)).fits(Pact::QuickSale));
+        assert!(court(Some(Omen::NoReturn)).fits(Pact::RareShipment));
+        assert!(court(None).fits(Pact::QuickSale));
     }
 
     #[test]
@@ -691,6 +726,17 @@ pub mod tests {
             .effects
             .grant(RunEffect::War(Faction::Purple), Term::Forever);
         assert!(!court.fits(Pact::War));
+    }
+
+    #[test]
+    fn a_lawless_war_only_takes_a_faction_that_still_has_cards() {
+        let mut court = Court::default();
+        court.loadout.trial = Some(Trial::Lawless);
+        let step = next_step(&court.visit(&[Pact::War]).offers[0], &[], &court.realm());
+        assert_eq!(
+            step.expect("passo").targets,
+            [Faction::Yellow, Faction::Purple].map(Target::Faction)
+        );
     }
 
     #[test]

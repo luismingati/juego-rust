@@ -6,14 +6,18 @@ use crate::cards::gates::CardOrders;
 use crate::cards::hand::Hand;
 use crate::cards::run_rules::Checkout;
 use crate::cards::seals::{Card, Landing};
-use crate::cards::{CardCollection, CardId, EffectValues, validate_replacement};
+use crate::cards::{CardCollection, CardId, CardType, EffectValues, catalog, validate_replacement};
 use crate::core::balance::{Balance, CardBalance};
+use crate::core::rng::GameRng;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::Omen;
 use crate::rounds::embargo::{Embargo, TodaysEmbargo};
 use crate::rounds::run_effects::{RunEffect, RunEffects};
 use crate::rounds::{PlanningStarted, RunPhase};
 use crate::units::burning::{Burning, kindle};
 use crate::units::damage::{Defenses, Hit, HitLedger};
+use crate::units::exhaustion::Exhaustion;
 use crate::units::kills::{Blow, KillClaim, kill_credit, slain};
 use crate::units::troops::TroopHealing;
 use crate::units::{Team, Unit};
@@ -23,6 +27,7 @@ pub struct PowersPlugin;
 impl Plugin for PowersPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PowerCharges>()
+            .init_resource::<StormClock>()
             .add_message::<UsePower>()
             .add_message::<RechargePowers>()
             .add_message::<PowerUsed>()
@@ -32,6 +37,7 @@ impl Plugin for PowersPlugin {
                 (
                     recharge_on_planning,
                     recharge_powers,
+                    weather_the_storm.run_if(in_state(RunPhase::Battle)),
                     use_powers.run_if(powers_usable),
                 )
                     .chain()
@@ -127,6 +133,41 @@ impl PowerCharges {
     pub fn recharge(&mut self) {
         self.spent.clear();
     }
+
+    pub fn restore(&mut self, uses: u32) {
+        for (_, spent) in &mut self.spent {
+            *spent = spent.saturating_sub(uses);
+        }
+    }
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StormClock {
+    gusts: u32,
+}
+
+impl StormClock {
+    pub fn advance(&mut self, fought_secs: f32, every_secs: f32) -> u32 {
+        let gusts = (fought_secs / every_secs).floor() as u32;
+        let arrived = gusts.saturating_sub(self.gusts);
+        self.gusts = gusts;
+        arrived
+    }
+}
+
+pub fn secs_to_next_use(fought_secs: f32, every_secs: f32) -> f32 {
+    every_secs - fought_secs % every_secs
+}
+
+pub fn random_powers(count: u32, rng: &mut GameRng) -> Vec<CardId> {
+    let mut powers: Vec<CardId> = catalog()
+        .iter()
+        .filter(|card| card.card_type() == CardType::Power)
+        .map(|card| card.id)
+        .collect();
+    (0..powers.len().min(count as usize))
+        .map(|_| powers.swap_remove(rng.below(powers.len())))
+        .collect()
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -205,6 +246,19 @@ fn recharge_powers(
 ) {
     if recharges.read().count() > 0 {
         charges.recharge();
+    }
+}
+
+fn weather_the_storm(
+    balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
+    exhaustion: Res<Exhaustion>,
+    mut clock: ResMut<StormClock>,
+    mut charges: ResMut<PowerCharges>,
+) {
+    let gusts = clock.advance(exhaustion.fought_secs, balance.omens.storm_recharge_secs);
+    if gusts > 0 && loadout.has_omen(Omen::Storm) {
+        charges.restore(gusts);
     }
 }
 
@@ -422,11 +476,129 @@ mod tests {
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::rounds::run_effects::Term;
     use crate::units::UnitKind;
     use crate::units::combat::Health;
 
     const ENEMY_TILE: IVec2 = IVec2::new(12, 8);
     const FAR_TILE: IVec2 = IVec2::new(3, 3);
+
+    fn storm_battle() -> Sim {
+        let mut sim = Sim::build_with(Omen::Storm, |balance| {
+            peaceful(balance);
+            balance.formation_max_secs = 0.0;
+            balance.cards.max_power_slots = 4;
+        });
+        sim.step();
+        sim.world_mut()
+            .resource_mut::<PlayerCards>()
+            .collection
+            .take_power(CardId::WarCry, 4);
+        sim.world_mut().write_message(crate::rounds::StartBattle);
+        let fighting = |sim: &mut Sim| sim.resource::<Exhaustion>().fought_secs > 0.0;
+        assert!(sim.run_until(10.0, fighting));
+        sim
+    }
+
+    fn war_cry_uses(sim: &Sim) -> (usize, u32, u32) {
+        let collection = sim.resource::<PlayerCards>().collection;
+        let slot = collection
+            .powers()
+            .iter()
+            .position(|power| power.card == CardId::WarCry)
+            .expect("Grito de guerra");
+        let remaining = sim.resource::<PowerCharges>().remaining(&collection, slot);
+        (slot, remaining, collection.powers()[slot].uses_per_round)
+    }
+
+    #[test]
+    fn a_storm_run_starts_with_one_power_ready() {
+        let mut sim = Sim::new_run_with(Omen::Storm);
+        sim.step();
+        let powers = sim.resource::<PlayerCards>().collection;
+        assert_eq!(powers.powers().len(), 1);
+        let charges = sim.resource::<PowerCharges>();
+        assert_eq!(
+            charges.remaining(&powers, 0),
+            powers.powers()[0].uses_per_round
+        );
+        let mut calm = Sim::new_run();
+        calm.step();
+        let none = calm.resource::<PlayerCards>().collection;
+        assert!(none.powers().is_empty());
+    }
+
+    #[test]
+    fn a_spent_use_comes_back_at_thirty_seconds_and_never_past_the_top() {
+        let mut sim = storm_battle();
+        let (slot, full, per_round) = war_cry_uses(&sim);
+        assert_eq!(full, per_round);
+        sim.world_mut()
+            .write_message(UsePower { slot, target: None });
+        sim.step();
+        assert_eq!(war_cry_uses(&sim).1, per_round - 1);
+        sim.world_mut().resource_mut::<Exhaustion>().fought_secs = 29.0;
+        sim.run_secs(0.5);
+        assert_eq!(war_cry_uses(&sim).1, per_round - 1);
+        sim.run_secs(1.0);
+        assert_eq!(war_cry_uses(&sim).1, per_round);
+        sim.world_mut().resource_mut::<Exhaustion>().fought_secs = 59.9;
+        sim.run_secs(0.5);
+        assert_eq!(war_cry_uses(&sim).1, per_round);
+    }
+
+    #[test]
+    fn with_a_use_docked_the_storm_stops_at_the_reduced_top() {
+        let mut sim = storm_battle();
+        let round = sim.resource::<crate::rounds::RoundState>().round;
+        sim.world_mut()
+            .resource_mut::<RunEffects>()
+            .grant(RunEffect::FewerPowerUses, Term::Battle(round));
+        sim.world_mut()
+            .resource_mut::<PlayerCards>()
+            .collection
+            .set_bonus_uses(1);
+        sim.world_mut()
+            .resource_mut::<PlayerCards>()
+            .collection
+            .take_power(CardId::WarCry, 4);
+        sim.step();
+        let (slot, top, per_round) = war_cry_uses(&sim);
+        assert_eq!(top, per_round - 1);
+        sim.world_mut()
+            .write_message(UsePower { slot, target: None });
+        sim.step();
+        assert_eq!(war_cry_uses(&sim).1, top - 1);
+        for gust in [29.9, 59.9] {
+            sim.world_mut().resource_mut::<Exhaustion>().fought_secs = gust;
+            sim.run_secs(0.5);
+            assert_eq!(war_cry_uses(&sim).1, top);
+        }
+    }
+
+    #[test]
+    fn without_the_storm_no_use_comes_back() {
+        let mut sim = storm_battle();
+        sim.world_mut().resource_mut::<RunLoadout>().omen = None;
+        let (slot, _, per_round) = war_cry_uses(&sim);
+        sim.world_mut()
+            .write_message(UsePower { slot, target: None });
+        sim.world_mut().resource_mut::<Exhaustion>().fought_secs = 29.9;
+        sim.run_secs(0.5);
+        assert_eq!(war_cry_uses(&sim).1, per_round - 1);
+    }
+
+    #[test]
+    fn the_clock_counts_each_gust_once_and_starts_over_in_a_new_battle() {
+        let mut clock = StormClock::default();
+        assert_eq!(clock.advance(29.9, 30.0), 0);
+        assert_eq!(clock.advance(30.0, 30.0), 1);
+        assert_eq!(clock.advance(31.0, 30.0), 0);
+        assert_eq!(clock.advance(95.0, 30.0), 2);
+        assert_eq!(clock.advance(0.0, 30.0), 0);
+        assert_eq!(clock.advance(30.0, 30.0), 1);
+        assert_eq!(secs_to_next_use(18.0, 30.0), 12.0);
+    }
 
     fn peaceful(balance: &mut Balance) {
         for kind in [

@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::meta::crests::crest_name;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::Omen;
 use crate::meta::profile::Profile;
 use crate::meta::relics::relic_slots;
 use crate::meta::trials::Trial;
@@ -28,10 +29,15 @@ fn trial_label(trial: Trial) -> String {
     format!("Provação {}", trial.name())
 }
 
+fn omen_label(omen: Omen) -> String {
+    format!("Presságio {}", omen.name())
+}
+
 pub fn run_line(loadout: &RunLoadout) -> Vec<String> {
     [loadout.rule().label(), crest_name(loadout.crest)]
         .into_iter()
         .chain(loadout.trial.map(trial_label))
+        .chain(loadout.omen.map(omen_label))
         .collect()
 }
 

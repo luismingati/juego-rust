@@ -21,7 +21,7 @@
 - [x] Enquanto os Presságios não existem, a lista ocupa a página sem deixar um painel vazio
 - [x] Teste no `Sim`: escolher uma Provação, começar, vencer e voltar mostra a marca, e a Provação está em "Nenhuma"
 - [x] Demos novas `council-trials` (com marcas e o título) e `council-trials-locked`, na lista do `CLAUDE.md`
-- [ ] GDD ("Entre runs") e glossário (Conselho com três abas) atualizados
+- [x] GDD ("Entre runs") e glossário (Conselho com três abas) atualizados
 
 ## Notas
 

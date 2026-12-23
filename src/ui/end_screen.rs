@@ -498,8 +498,22 @@ fn press_end_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::board::{Construction, ConstructionKind};
     use crate::cards::decrees::Decree;
+    use crate::meta::omens::Omen;
+
+    #[test]
+    fn the_run_line_names_the_omen_only_when_there_was_one() {
+        let plain = RunLoadout::default();
+        let marked = RunLoadout {
+            omen: Some(Omen::Blindfold),
+            ..default()
+        };
+        let mut wanted = run_line(&plain);
+        wanted.push("Presságio Olhos vendados".to_string());
+        assert_eq!(run_line(&marked), wanted);
+    }
 
     #[test]
     fn titles_follow_the_outcome() {

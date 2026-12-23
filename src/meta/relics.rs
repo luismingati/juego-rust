@@ -832,7 +832,7 @@ mod tests {
         let hand = sim.resource::<Hand>();
         assert_eq!(
             hand.reroll_price(&balance, &loadout, &RunEffects::default()),
-            0
+            Some(0)
         );
         let gold = sim.resource::<Treasury>().gold;
         sim.world_mut().write_message(RerollHand);

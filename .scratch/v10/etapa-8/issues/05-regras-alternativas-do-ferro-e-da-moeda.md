@@ -22,7 +22,7 @@
 - [x] Voltar para a regra original deixa equipar as duas de novo; olhar a alternativa não apaga o que o Perfil lembra como último equipado
 - [x] O Cofre real do Mercado aparece apagado na escolha de Aprimoramento, com o motivo, e a ordem de escolhê-lo é recusada; a outra opção continua valendo, e o bot nunca fica preso
 - [x] Um cenário no `Sim` por Casa mostra o efeito e a falta da regra original; na Moeda, o Espólio não paga Juros com ouro guardado
-- [ ] GDD: as duas regras e as exceções da Moeda passam para a seção definitiva
+- [x] GDD: as duas regras e as exceções da Moeda passam para a seção definitiva
 
 ## Notas
 

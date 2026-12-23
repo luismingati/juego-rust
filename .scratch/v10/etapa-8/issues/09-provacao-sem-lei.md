@@ -22,7 +22,7 @@
 - [x] O bot joga uma run inteira na Provação sem ficar preso
 - [x] Cenários no `Sim`: vencer a elite dá a Rara e não abre escolha; o prêmio vira expansão e, com 5×5, Rara; a lista de Decretos fica vazia até o fim
 - [x] Funções puras: a troca de cada prêmio, com os limites do estado atual
-- [ ] GDD: a regra e as trocas na seção definitiva
+- [x] GDD: a regra e as trocas na seção definitiva
 
 ## Notas
 

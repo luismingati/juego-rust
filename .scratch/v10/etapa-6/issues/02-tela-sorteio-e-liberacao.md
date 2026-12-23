@@ -18,7 +18,7 @@
 - [x] Cenários no `Sim`: a run começa pedindo o Presságio, sem Mão; Perfil vazio nunca oferece os três bloqueados em muitas seeds; Perfil com os marcos oferece; cada Relíquia tira o seu
 - [x] A política aleatória sorteia por igual entre as opções e a recusa; a gulosa e a poupadora recusam. A mesma seed dá a mesma run
 - [x] Demo `omen` com as três opções de texto mais longo, conferida em captura e listada no `CLAUDE.md`
-- [ ] GDD: escolha, sorteio, exclusões, liberação e a linha "Presságio" da tabela do bot na forma definitiva
+- [x] GDD: escolha, sorteio, exclusões, liberação e a linha "Presságio" da tabela do bot na forma definitiva
 
 ## Notas para quem implementa
 
@@ -28,4 +28,4 @@
 
 - A tela fica no pé da janela, no lugar da Mão, para deixar o Tabuleiro e a Onda à mostra.
 - "Vence no Brasão I" conta a vitória no Brasão I ou em qualquer Brasão maior.
-- GDD e `CLAUDE.md` fecham juntos no fim da etapa; a frase da demo está em `.scratch/v10/demos/omen.md`.
+- GDD fechado no fim da etapa; a frase da demo está em `.scratch/v10/demos/omen.md`.

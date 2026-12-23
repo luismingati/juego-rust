@@ -185,18 +185,22 @@ fn confirm_ark(
 mod tests {
     use super::*;
     use crate::board::demolition::Demolish;
+    use crate::board::doctrines::ChooseDoctrine;
     use crate::board::doctrines::Doctrine;
     use crate::board::levels::Specialization;
+    use crate::board::scorched::scorch;
     use crate::board::{Construction, ConstructionKind, STARTING_SIZE};
     use crate::buildings::works::Works;
-    use crate::cards::CardId;
     use crate::cards::decree_choice::{ChooseDecree, DecreeChoice};
     use crate::cards::decrees::{Decree, Decrees};
     use crate::cards::faction_decrees::militia_multipliers;
     use crate::cards::hand::{Hand, PlayCard, RerollHand};
     use crate::cards::seals::Seal;
+    use crate::cards::{CardId, Rarity};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::meta::loadout::RunLoadout;
+    use crate::meta::trials::Trial;
     use crate::rounds::audience::visitors::Visitor;
     use crate::rounds::audience::{AnswerAudience, Visit};
     use crate::rounds::bosses::Boss;
@@ -308,6 +312,59 @@ mod tests {
         assert!(!gifts(&sim).is_empty());
         send(&mut sim, ConfirmArk);
         assert_ne!(pending(&sim), Some(PendingDecision::Ark));
+    }
+
+    #[test]
+    fn without_decrees_the_elite_pays_a_rare_card_and_the_ark_opens_at_once() {
+        let mut sim = planning_on(5);
+        sim.world_mut().resource_mut::<RunLoadout>().trial = Some(Trial::Lawless);
+        *sim.world_mut().resource_mut::<Board>() = kingdom_of(&[(ConstructionKind::Market, 1)]);
+        sim.hold_the_line();
+        start_battle(&mut sim);
+        win_battle(&mut sim);
+        next_planning(&mut sim);
+        assert!(!sim.resource::<DecreeChoice>().pending());
+        assert_eq!(pending(&sim), Some(PendingDecision::Ark));
+        assert!(!gifts(&sim).is_empty());
+        let rare = |card: crate::cards::seals::Card| card.id.def().rarity == Rarity::Rare;
+        assert!(sim.resource::<Hand>().cards().any(rare));
+    }
+
+    #[test]
+    fn a_level_of_the_ark_can_burn_in_the_next_spoils_without_reopening_a_choice() {
+        let mut board = Board::new(STARTING_SIZE);
+        let lot = Lot::new(1, 1);
+        board.place(
+            lot,
+            Construction {
+                level: 4,
+                ..Construction::specialized(ConstructionKind::Archery, Specialization::FireArrows)
+            },
+        );
+        let mut sim = with_ark_of(1, board);
+        send(&mut sim, ConfirmArk);
+        assert_eq!(pending(&sim), Some(PendingDecision::Doctrine));
+        send(
+            &mut sim,
+            ChooseDoctrine {
+                lot,
+                doctrine: Doctrine::Ember,
+            },
+        );
+        assert_eq!(pending(&sim), None);
+        for expected in [4, 5] {
+            let mut board = sim.world_mut().resource_mut::<Board>();
+            if expected == 4 {
+                assert_eq!(scorch(&mut board, 1).map(|burnt| burnt.lot), Some(lot));
+            } else {
+                raise_on_board(&mut board, lot, 1, &mut GameRng::seeded(1));
+            }
+            sim.step();
+            assert_eq!(levels(&sim), [expected]);
+            assert_eq!(pending(&sim), None);
+            let kept = sim.resource::<Board>().construction(lot).unwrap();
+            assert_eq!(kept.doctrine, Some(Doctrine::Ember));
+        }
     }
 
     #[test]

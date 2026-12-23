@@ -7,13 +7,15 @@ use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::Fusion;
 use crate::cards::hand::{Hand, castle_wounded};
-use crate::cards::run_rules::run_rules;
+use crate::cards::run_rules::{RunRules, run_rules};
 use crate::cards::seals::{Card, SealRoom, roll_seal};
 use crate::cards::{CardId, Kingdom, Rarity, catalog, playable_somewhere};
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::meta::loadout::RunLoadout;
-use crate::rounds::enemy_choice::{EnemyChoice, FactionReward, deliver_reward, offer_factions};
+use crate::rounds::enemy_choice::{
+    EnemyChoice, FactionReward, deliver_reward, offer_factions, reward_times,
+};
 use crate::rounds::restart::RunSetup;
 use crate::rounds::second_dawn::{SecondDawn, look_at_today};
 use crate::rounds::{BattleEnded, BattleOutcome, RoundState, RunPhase};
@@ -106,6 +108,11 @@ pub fn faction_set(faction: Faction) -> Vec<CardId> {
         .collect()
 }
 
+pub fn open_set(faction: Faction, rules: &RunRules) -> Vec<CardId> {
+    let set = faction_set(faction).into_iter();
+    set.filter(|card| rules.allows(*card)).collect()
+}
+
 pub fn faction_card_chance(traits: usize, balance: &FactionCardBalance) -> f32 {
     let last = balance.chance_by_traits.len() - 1;
     balance.chance_by_traits[traits.min(last)]
@@ -115,9 +122,10 @@ pub fn faction_chance(
     faction: Faction,
     traits: usize,
     at_war: bool,
+    rules: &RunRules,
     balance: &FactionCardBalance,
 ) -> Option<f32> {
-    (!faction_set(faction).is_empty()).then(|| match at_war {
+    (!open_set(faction, rules).is_empty()).then(|| match at_war {
         true => 1.0,
         false => faction_card_chance(traits, balance),
     })
@@ -134,24 +142,26 @@ pub fn chance_label(chance: f32) -> String {
 pub struct ShownCard {
     pub id: CardId,
     pub offered: bool,
+    pub barred: Option<&'static str>,
 }
 
-pub fn shown_set(faction: Faction, cards: &FactionCards) -> Vec<ShownCard> {
+pub fn shown_set(faction: Faction, cards: &FactionCards, rules: &RunRules) -> Vec<ShownCard> {
     faction_set(faction)
         .into_iter()
         .map(|id| ShownCard {
             id,
             offered: cards.already_offered(id),
+            barred: rules.barred_by(id),
         })
         .collect()
 }
 
-pub fn with_faction_card(hand: &[Card], card: Card, rare_guaranteed: bool) -> Option<Vec<Card>> {
+pub fn with_faction_card(hand: &[Card], card: Card, rares_due: usize) -> Option<Vec<Card>> {
     let is_rare = |held: &Card| held.id.def().rarity == Rarity::Rare;
-    let only_rare = rare_guaranteed && hand.iter().filter(|held| is_rare(held)).count() == 1;
-    let slot = hand
-        .iter()
-        .rposition(|held| Fusion::of_card(held.id).is_none() && !(only_rare && is_rare(held)))?;
+    let rares_are_due = hand.iter().filter(|held| is_rare(held)).count() <= rares_due;
+    let slot = hand.iter().rposition(|held| {
+        Fusion::of_card(held.id).is_none() && !(rares_are_due && is_rare(held))
+    })?;
     let mut dealt = hand.to_vec();
     dealt[slot] = card;
     Some(dealt)
@@ -163,6 +173,7 @@ fn forget_faction_cards(mut faction_cards: ResMut<FactionCards>) {
 
 fn earn_faction_card(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     round: Res<RoundState>,
     choice: Res<EnemyChoice>,
     mut ended: MessageReader<BattleEnded>,
@@ -176,10 +187,12 @@ fn earn_faction_card(
         return;
     };
     let traits = option.traits.len();
+    let rules = run_rules(&loadout, &balance);
     let Some(chance) = faction_chance(
         option.faction,
         traits,
         option.war.is_some(),
+        &rules,
         &balance.cards.faction,
     ) else {
         return;
@@ -215,10 +228,8 @@ pub fn deliver_faction_card(
         dawn: *dawn,
     };
     let set = faction_set(faction);
-    let useful: Vec<CardId> = set
-        .iter()
-        .copied()
-        .filter(|card| kingdom.rules.allows(*card))
+    let useful: Vec<CardId> = open_set(faction, &kingdom.rules)
+        .into_iter()
         .filter(|card| playable_somewhere(*card, &kingdom).is_ok())
         .collect();
     let pool = faction_cards.left_in_cycle(&useful);
@@ -230,12 +241,13 @@ pub fn deliver_faction_card(
     let Some(card) = rng.weighted_index(&weights).map(|picked| pool[picked]) else {
         return;
     };
-    let rare_guaranteed = choice
-        .chosen_for(round.round)
-        .is_some_and(|option| option.reward == FactionReward::RareCard);
+    let rares_due = match choice.chosen_for(round.round).map(|option| option.reward) {
+        Some(FactionReward::RareCard) => reward_times(&loadout, &balance.omens) as usize,
+        _ => 0,
+    };
     let held: Vec<Card> = hand.cards().collect();
     let sealed = roll_seal(card, SealRoom::of(&board), &balance.cards.seals, &mut rng);
-    if let Some(dealt) = with_faction_card(&held, sealed, rare_guaranteed) {
+    if let Some(dealt) = with_faction_card(&held, sealed, rares_due) {
         hand.slots = dealt.into_iter().map(Some).collect();
         faction_cards.mark_offered(card, &set, &useful);
     }
@@ -248,6 +260,8 @@ mod tests {
     use crate::cards::reserve::{Reserve, StashCard};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::meta::omens::Omen;
+    use crate::meta::trials::Trial;
     use crate::rounds::enemy_choice::War;
     use crate::rounds::traits::{WaveTrait, WaveTraits};
 
@@ -271,14 +285,17 @@ mod tests {
             ["1 em 4", "1 em 2", "Certa"]
         );
         assert_eq!(
-            faction_chance(Faction::Yellow, 1, false, &balance),
+            faction_chance(Faction::Yellow, 1, false, &RunRules::STANDARD, &balance),
             Some(0.5)
         );
         assert_eq!(
-            faction_chance(Faction::Yellow, 0, true, &balance),
+            faction_chance(Faction::Yellow, 0, true, &RunRules::STANDARD, &balance),
             Some(1.0)
         );
-        assert_eq!(faction_chance(Faction::Black, 1, true, &balance), None);
+        assert_eq!(
+            faction_chance(Faction::Black, 1, true, &RunRules::STANDARD, &balance),
+            None
+        );
     }
 
     #[test]
@@ -329,6 +346,28 @@ mod tests {
         assert_eq!(CardId::Pension.def().faction, Some(Faction::Yellow));
     }
 
+    const LAWLESS: RunRules = RunRules {
+        decrees_open: false,
+        ..RunRules::STANDARD
+    };
+
+    #[test]
+    fn without_decrees_the_set_shows_what_is_barred_and_promises_nothing_empty() {
+        let balance = FactionCardBalance::default();
+        let chance = |faction| faction_chance(faction, 2, true, &LAWLESS, &balance);
+        assert_eq!(chance(Faction::Red), None);
+        assert_eq!(chance(Faction::Yellow), Some(1.0));
+        assert_eq!(open_set(Faction::Yellow, &LAWLESS), [CardId::Granary]);
+        let barred = |rules| {
+            shown_set(Faction::Yellow, &FactionCards::default(), rules)
+                .into_iter()
+                .filter_map(|shown| shown.barred)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(barred(&LAWLESS), ["Sem lei", "Sem lei"]);
+        assert!(barred(&RunRules::STANDARD).is_empty());
+    }
+
     fn hand(cards: &[CardId]) -> Vec<Card> {
         cards.iter().copied().map(Card::from).collect()
     }
@@ -336,27 +375,31 @@ mod tests {
     #[test]
     fn the_faction_card_takes_an_ordinary_slot() {
         let pension = Card::from(CardId::Pension);
-        let swap = |cards: &[CardId], rare| with_faction_card(&hand(cards), pension, rare);
+        let swap = |cards: &[CardId], rares| with_faction_card(&hand(cards), pension, rares);
         let legendary = [CardId::Tower, CardId::Forge, CardId::Inferno];
         assert_eq!(
-            swap(&legendary, false).unwrap(),
+            swap(&legendary, 0).unwrap(),
             hand(&[CardId::Tower, CardId::Pension, CardId::Inferno])
         );
         let rare = [CardId::Tower, CardId::Forge, CardId::Market];
         assert_eq!(
-            swap(&rare, true).unwrap(),
+            swap(&rare, 1).unwrap(),
             hand(&[CardId::Tower, CardId::Pension, CardId::Market])
         );
         assert_eq!(
-            swap(&rare, false).unwrap(),
+            swap(&rare, 0).unwrap(),
             hand(&[CardId::Tower, CardId::Forge, CardId::Pension])
         );
         let two_rares = [CardId::Market, CardId::Tower, CardId::Arena];
         assert_eq!(
-            swap(&two_rares, true).unwrap(),
+            swap(&two_rares, 1).unwrap(),
             hand(&[CardId::Market, CardId::Tower, CardId::Pension])
         );
-        assert_eq!(swap(&[CardId::Inferno], false), None);
+        assert_eq!(
+            swap(&two_rares, 2).unwrap(),
+            hand(&[CardId::Market, CardId::Pension, CardId::Arena])
+        );
+        assert_eq!(swap(&[CardId::Inferno], 0), None);
     }
 
     fn send<M: Message>(sim: &mut Sim, message: M) {
@@ -401,6 +444,49 @@ mod tests {
         assert!(hand.iter().any(|card| card.def().rarity == Rarity::Rare));
     }
 
+    fn face(sim: &mut Sim, faction: Faction) {
+        let mut choice = sim.world_mut().resource_mut::<EnemyChoice>();
+        let chosen = choice.chosen.as_mut().expect("Onda escolhida");
+        chosen.faction = faction;
+        chosen.traits = TWO_TRAITS
+            .into_iter()
+            .fold(WaveTraits::NONE, WaveTraits::with);
+    }
+
+    #[test]
+    fn a_lawless_run_only_gets_what_is_not_a_decree_and_the_cycle_restarts() {
+        let mut sim = days::planning_day(6);
+        sim.world_mut().resource_mut::<RunLoadout>().trial = Some(Trial::Lawless);
+        for _ in 0..2 {
+            face(&mut sim, Faction::Yellow);
+            days::end_battle(&mut sim);
+            let earned = sim.resource::<FactionCards>().earned;
+            assert_eq!(earned, Some(Faction::Yellow));
+            days::next_day(&mut sim, FactionReward::Gold(1));
+            assert_eq!(yellow_card(&sim), Some(CardId::Granary));
+        }
+        face(&mut sim, Faction::Red);
+        days::end_battle(&mut sim);
+        assert_eq!(sim.resource::<FactionCards>().earned, None);
+    }
+
+    #[test]
+    fn blindfolded_the_rares_come_twice_and_the_faction_card_once() {
+        let mut sim = yellow_day(&TWO_TRAITS);
+        sim.world_mut().resource_mut::<RunLoadout>().omen = Some(Omen::Blindfold);
+        days::end_battle(&mut sim);
+        days::next_day(&mut sim, FactionReward::RareCard);
+        let hand = dealt(&sim);
+        let count =
+            |wanted: &dyn Fn(CardId) -> bool| hand.iter().filter(|card| wanted(**card)).count();
+        assert_eq!(count(&|card| card.def().faction.is_some()), 1, "{hand:?}");
+        assert_eq!(
+            count(&|card| card.def().rarity == Rarity::Rare),
+            2,
+            "{hand:?}"
+        );
+    }
+
     #[test]
     fn beating_the_faction_at_war_always_brings_its_card_even_without_a_trait() {
         for seed in 0..6 {
@@ -439,11 +525,15 @@ mod tests {
     fn the_shown_set_marks_the_dealt_card_until_the_cycle_restarts() {
         let (mut sim, card) = with_a_yellow_card();
         let offered = |sim: &Sim| -> Vec<CardId> {
-            shown_set(Faction::Yellow, &sim.resource::<FactionCards>())
-                .into_iter()
-                .filter(|shown| shown.offered)
-                .map(|shown| shown.id)
-                .collect()
+            shown_set(
+                Faction::Yellow,
+                &sim.resource::<FactionCards>(),
+                &RunRules::STANDARD,
+            )
+            .into_iter()
+            .filter(|shown| shown.offered)
+            .map(|shown| shown.id)
+            .collect()
         };
         assert_eq!(offered(&sim), [card]);
         let set = faction_set(Faction::Yellow);
