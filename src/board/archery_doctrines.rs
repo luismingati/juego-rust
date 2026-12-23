@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::board::doctrines::{Doctrine, Milestone, followers};
+use crate::board::doctrines::{Doctrine, Milestone};
 use crate::board::exposure::Muster;
 use crate::board::specializations::living_health_share;
 use crate::core::balance::Balance;
@@ -130,7 +130,7 @@ fn scatter_embers(
     let doctrines = &muster.balance.board.doctrines.archery;
     let fire = muster.balance.constructions.specializations.fire_damage;
     for kill in kills.read().filter(|kill| burning.contains(kill.enemy)) {
-        for (lot, apex) in followers(&muster.board, Doctrine::Ember) {
+        for (lot, apex) in muster.fighting(Doctrine::Ember) {
             let Some(arrow) = muster.troop_damage(lot) else {
                 continue;
             };
@@ -182,6 +182,8 @@ mod tests {
     };
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
+    use crate::meta::loadout::RunLoadout;
+    use crate::meta::trials::Trial;
     use crate::rounds::bosses::Boss;
     use crate::rounds::waves::{EnemySpec, gold_for_kill};
     use crate::units::combat::{Health, LastAttacker};
@@ -460,6 +462,24 @@ mod tests {
         assert!(!survives_a_hit(common, 0.28, true));
         assert!(survives_a_hit(common, 0.35, true));
         assert!(survives_a_hit(EnemySpec::boss(Boss::Conqueror), 0.1, true));
+    }
+
+    #[test]
+    fn under_the_weight_of_gold_the_clean_kill_takes_only_the_limit() {
+        let mut sim = drill(following(Doctrine::CleanKill, true));
+        sim.world_mut().resource_mut::<RunLoadout>().trial = Some(Trial::GoldWeight);
+        sim.world_mut().resource_mut::<Treasury>().gold = 50;
+        recruit(&mut sim, UnitKind::Archer, ARCHER);
+        let foe = wave_foe(&mut sim, EnemySpec::regular(UnitKind::Warrior), TARGET);
+        sim.edit::<Health>(foe, |health| {
+            *health = Health {
+                current: 2_000.0,
+                max: 10_000.0,
+            };
+        });
+        let wounded = |sim: &Sim| sim.get::<Health>(foe).current;
+        assert!(sim.run_until(8.0, |sim| wounded(sim) < 2_000.0));
+        assert!(wounded(&sim) >= 1_900.0);
     }
 
     #[test]

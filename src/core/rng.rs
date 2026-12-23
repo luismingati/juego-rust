@@ -18,6 +18,14 @@ impl GameRng {
         Self::seeded(nanos)
     }
 
+    pub fn branch(&self, salt: u64) -> Self {
+        Self::seeded(self.state ^ salt)
+    }
+
+    pub fn forked(&self) -> Self {
+        Self::seeded(!self.clone().next_u64())
+    }
+
     pub fn next_u64(&mut self) -> u64 {
         self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.state;
@@ -70,8 +78,25 @@ mod tests {
     }
 
     #[test]
+    fn a_fork_draws_its_own_sequence_and_leaves_the_source_alone() {
+        let mut source = GameRng::seeded(7);
+        let mut fork = source.forked();
+        assert_ne!(fork.next_u64(), GameRng::seeded(7).next_u64());
+        assert_eq!(source.next_u64(), GameRng::seeded(7).next_u64());
+    }
+
+    #[test]
     fn different_seeds_differ() {
         assert_ne!(GameRng::seeded(1).next_u64(), GameRng::seeded(2).next_u64());
+    }
+
+    #[test]
+    fn a_branch_depends_on_the_seed_without_moving_the_main_sequence() {
+        let mut main = GameRng::seeded(7);
+        let mut branch = main.branch(3);
+        assert_eq!(branch.next_u64(), main.branch(3).next_u64());
+        assert_ne!(branch.next_u64(), GameRng::seeded(8).branch(3).next_u64());
+        assert_eq!(main.next_u64(), GameRng::seeded(7).next_u64());
     }
 
     #[test]

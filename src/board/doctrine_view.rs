@@ -22,7 +22,7 @@ use crate::rounds::RunPhase;
 use crate::rounds::decisions::PendingDecision;
 use crate::ui::action_panel::OpenPanel;
 use crate::ui::choice_view::{
-    ChoiceMade, ChoiceNote, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
+    ChoiceMade, ChoiceNote, ChoiceOffer, ChoiceOption, ChoiceReveal, ChoiceScreenSet,
     PendingChoice, offer_choice,
 };
 use crate::ui::hand_view::CardArt;
@@ -84,6 +84,7 @@ pub fn doctrine_offer(phase: RunPhase, board: &Board) -> Option<ChoiceOffer> {
         options: options
             .iter()
             .map(|doctrine| ChoiceOption {
+                closed: None,
                 hint: None,
                 name: doctrine.name().into(),
                 text: doctrine.text().into(),
@@ -120,7 +121,7 @@ fn offer_doctrine(
 ) {
     if board.is_changed() || phase.is_changed() || sight.changed() {
         let offer = hinted_offer(*phase.get(), &board, &sight);
-        offer_choice(&mut pending, ChoiceOrigin::Doctrine, offer);
+        offer_choice(&mut pending, PendingDecision::Doctrine, offer);
     }
 }
 
@@ -132,7 +133,7 @@ fn pick_doctrine(
 ) {
     let options = picks
         .read()
-        .filter_map(|pick| pick.option_of(ChoiceOrigin::Doctrine));
+        .filter_map(|pick| pick.option_of(PendingDecision::Doctrine));
     for option in options {
         choices.write_batch(picked_doctrine(*phase.get(), &board, option));
     }
@@ -175,25 +176,44 @@ fn announce_apex(
             Transform::from_translation((center + NOTICE_OFFSET).extend(NOTICE_Z)),
             EffectLifetime(Timer::from_seconds(NOTICE_SECS, TimerMode::Once)),
         ));
-        let sheet = Sheet::load(
+        spawn_lot_glow(
+            &mut commands,
             &asset_server,
             &mut layouts,
-            GLOW_PATH,
-            UVec2::splat(GLOW_FRAME),
-            GLOW_FRAMES,
+            center,
+            Color::WHITE,
         );
-        commands.spawn((
-            Name::new("ApexGlow"),
-            sheet.sprite(0),
-            sheet.animation(GLOW_FPS),
-            Transform::from_translation(center.extend(NOTICE_Z - 1.0))
-                .with_scale(Vec3::splat(GLOW_SCALE)),
-            EffectLifetime(Timer::from_seconds(
-                GLOW_FRAMES as f32 / GLOW_FPS,
-                TimerMode::Once,
-            )),
-        ));
     }
+}
+
+pub fn spawn_lot_glow(
+    commands: &mut Commands,
+    asset_server: &AssetServer,
+    layouts: &mut Assets<TextureAtlasLayout>,
+    center: Vec2,
+    color: Color,
+) {
+    let sheet = Sheet::load(
+        asset_server,
+        layouts,
+        GLOW_PATH,
+        UVec2::splat(GLOW_FRAME),
+        GLOW_FRAMES,
+    );
+    commands.spawn((
+        Name::new("LotGlow"),
+        Sprite {
+            color,
+            ..sheet.sprite(0)
+        },
+        sheet.animation(GLOW_FPS),
+        Transform::from_translation(center.extend(NOTICE_Z - 1.0))
+            .with_scale(Vec3::splat(GLOW_SCALE)),
+        EffectLifetime(Timer::from_seconds(
+            GLOW_FRAMES as f32 / GLOW_FPS,
+            TimerMode::Once,
+        )),
+    ));
 }
 
 fn rise_notices(time: Res<Time>, mut notices: Query<&mut Transform, With<ApexNotice>>) {
@@ -326,7 +346,7 @@ fn run_doctrine_demo(
                     ..archery
                 },
             );
-            *open = OpenPanel::Construction(TREE_LOT);
+            *open = OpenPanel::Lot(TREE_LOT);
             None
         }
         DoctrineDemo::Marks => {

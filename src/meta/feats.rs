@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::economy::bounty::RoundGold;
 use crate::game::GameSet;
-use crate::rounds::{RunPhase, begin_spoils};
+use crate::rounds::{RunPhase, SpoilsStep};
 use crate::units::Team;
 use crate::units::chains::KillChains;
 use crate::units::damage::{DamageDealt, DamageOrigin};
@@ -21,7 +21,7 @@ impl Plugin for FeatsPlugin {
             )
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                note_richest_spoils.after(begin_spoils),
+                note_richest_spoils.in_set(SpoilsStep::Growth),
             );
     }
 }
@@ -158,7 +158,10 @@ mod tests {
     use crate::cards::decrees::{Decree, Decrees};
     use crate::core::balance::Balance;
     use crate::core::sim::Sim;
+    use crate::economy::Treasury;
+    use crate::meta::loadout::RunLoadout;
     use crate::meta::profile::Profile;
+    use crate::meta::trials::Trial;
     use crate::rounds::StartBattle;
     use crate::rounds::reign::VictoryWon;
     use crate::units::Unit;
@@ -279,6 +282,22 @@ mod tests {
         });
         sim.step();
         assert_eq!(feats(&sim).value(Feat::StrongestHit), 640);
+    }
+
+    #[test]
+    fn the_strongest_hit_counts_only_what_the_weight_of_gold_lets_through() {
+        let mut sim = battle(&[]);
+        sim.world_mut().resource_mut::<RunLoadout>().trial = Some(Trial::GoldWeight);
+        sim.world_mut().resource_mut::<Treasury>().gold = 45;
+        let attacker = fighters(&mut sim, |team| team == Team::Player)[0];
+        let target = fighters(&mut sim, |team| team == Team::Enemy)[0];
+        sim.world_mut().write_message(Strike {
+            attacker,
+            target,
+            damage: 640.0,
+        });
+        sim.step();
+        assert_eq!(feats(&sim).value(Feat::StrongestHit), 45);
     }
 
     #[test]

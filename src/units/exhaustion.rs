@@ -51,6 +51,7 @@ impl Default for ExhaustionBalance {
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Exhaustion {
     pub fought_secs: f32,
+    pub begun: bool,
 }
 
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,9 +73,9 @@ pub fn drained_share(from_secs: f32, to_secs: f32, balance: &ExhaustionBalance) 
         .sum()
 }
 
-fn rest_armies(mut exhaustion: ResMut<Exhaustion>, mut healing: ResMut<TroopHealing>) {
+pub fn rest_armies(mut exhaustion: ResMut<Exhaustion>, mut healing: ResMut<TroopHealing>) {
     *exhaustion = Exhaustion::default();
-    healing.halted = false;
+    healing.exhausted = false;
 }
 
 fn exhaust_armies(
@@ -92,8 +93,9 @@ fn exhaust_armies(
     if !has_begun(exhaustion.fought_secs, &balance.exhaustion) {
         return;
     }
-    if !healing.halted {
-        healing.halted = true;
+    if !exhaustion.begun {
+        exhaustion.begun = true;
+        healing.exhausted = true;
         began.write(ExhaustionBegan);
     }
     let share = drained_share(before, exhaustion.fought_secs, &balance.exhaustion);
@@ -226,10 +228,10 @@ mod tests {
         let mut sim = battle_of(&monks, &wave, WaveTraits::NONE);
         sim.run_secs(89.0);
         assert_eq!(phase(&sim), RunPhase::Battle);
-        assert!(!sim.resource::<TroopHealing>().halted);
+        assert!(!sim.resource::<TroopHealing>().exhausted);
         assert_eq!(outlast(&mut sim), vec![BattleOutcome::WaveDefeated]);
         assert_eq!(phase(&sim), RunPhase::Spoils);
-        assert!(!sim.resource::<TroopHealing>().halted);
+        assert!(!sim.resource::<TroopHealing>().exhausted);
         assert_eq!(sim.resource::<Exhaustion>(), Exhaustion::default());
     }
 
@@ -339,9 +341,9 @@ mod tests {
         let mut updates = 0;
         sim.run_until(100.0, |sim| {
             updates += 1;
-            sim.resource::<TroopHealing>().halted
+            sim.resource::<TroopHealing>().exhausted
         });
-        assert!(sim.resource::<TroopHealing>().halted);
+        assert!(sim.resource::<TroopHealing>().exhausted);
         updates as f32 / STEPS_PER_SEC
     }
 

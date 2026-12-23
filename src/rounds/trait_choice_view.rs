@@ -6,8 +6,7 @@ use crate::rounds::decisions::PendingDecision;
 use crate::rounds::trait_choice::{ChooseTrait, TraitChoice};
 use crate::rounds::traits::TraitBalance;
 use crate::ui::choice_view::{
-    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceScreenSet, PendingChoice,
-    offer_choice,
+    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceScreenSet, PendingChoice, offer_choice,
 };
 use crate::ui::hand_view::CardArt;
 use crate::ui::wave_preview::trait_label;
@@ -37,6 +36,7 @@ pub fn trait_offer(
         options: options
             .iter()
             .map(|wave_trait| ChoiceOption {
+                closed: None,
                 hint: None,
                 name: trait_label(*wave_trait),
                 text: wave_trait.rule(balance),
@@ -58,14 +58,14 @@ fn offer_trait_screen(
     }
     offer_choice(
         &mut pending,
-        ChoiceOrigin::Trait,
+        PendingDecision::Trait,
         trait_offer(*phase.get(), &choice, &balance.traits),
     );
 }
 
 fn pick_trait(mut picks: MessageReader<ChoiceMade>, mut choices: MessageWriter<ChooseTrait>) {
     for pick in picks.read() {
-        if let Some(option) = pick.option_of(ChoiceOrigin::Trait) {
+        if let Some(option) = pick.option_of(PendingDecision::Trait) {
             choices.write(ChooseTrait { option });
         }
     }
@@ -84,7 +84,10 @@ mod tests {
     fn the_screen_shows_the_name_and_the_rule_of_both_traits() {
         let choice = TraitChoice::offering([WaveTrait::Swift, WaveTrait::Profane]);
         let shown = offer(RunPhase::Planning, choice).expect("offer");
-        assert_eq!(shown.hint, "Escolha o Traço antes de batalhar");
+        assert_eq!(
+            shown.hint,
+            "Escolha o Traço: nada mais pode ser feito antes da resposta"
+        );
         let options: Vec<_> = shown
             .options
             .iter()

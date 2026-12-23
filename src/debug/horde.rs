@@ -3,18 +3,21 @@ use bevy::prelude::*;
 use bevy::window::{PresentMode, PrimaryWindow};
 
 use crate::board::levels::Specialization;
-use crate::board::{Board, Construction, ConstructionKind, Lot};
+use crate::board::{
+    Board, BoardBalance, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL, MAX_SIZE,
+};
 use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
-use crate::core::grid::{Grid, tile_center, world_to_tile};
+use crate::core::formation::formation_offsets;
 use crate::rounds::calendar::CalendarRound;
 use crate::rounds::traits::WaveTraits;
 use crate::rounds::waves::{EnemySpec, WaveBalance, WaveKind, WavePlan, empowerment, enemy_points};
 use crate::rounds::{RoundState, StartBattle, WaveSchedule};
 use crate::ui::kit::{CREAM, shadowed_text};
 use crate::units::battle_cry::BattleCry;
+use crate::units::turncoats::Turncoat;
 use crate::units::{Faction, Unit, UnitKind, spawn_player_unit};
-use crate::world::map::{TILE, walkable_rect};
+use crate::world::map::walkable_rect;
 
 use super::{COMBAT_DEMO_FRAME, Demo, ScreenshotPlan};
 
@@ -29,10 +32,13 @@ const HORDE_MIX: [(UnitKind, usize); 4] = [
     (UnitKind::Monk, 1),
 ];
 const HORDE_MIX_EVERY: usize = 10;
-const HORDE_LANCERY: Lot = Lot::new(2, 0);
-const HORDE_TOWER: Lot = Lot::new(2, 1);
-const PLAYER_SPACING: f32 = 0.75 * TILE;
-const PLAYER_AREA_RIGHT: f32 = 2.0 * TILE;
+const HORDE_SQUAD: u32 = 50;
+const HORDE_CAMP: [(ConstructionKind, usize); 4] = [
+    (ConstructionKind::Barracks, 4),
+    (ConstructionKind::Lancery, 1),
+    (ConstructionKind::Archery, 3),
+    (ConstructionKind::Monastery, 1),
+];
 const FPS_FONT: f32 = 26.0;
 const FPS_MARGIN: f32 = 16.0;
 const FPS_TOP: f32 = 60.0;
@@ -75,31 +81,6 @@ pub fn horde_kinds(count: usize) -> Vec<UnitKind> {
         .collect()
 }
 
-pub fn camp_positions(count: usize, area: Rect, spacing: f32) -> Vec<Vec2> {
-    let columns = ((area.width() / spacing).floor() as usize).max(1);
-    (0..count)
-        .map(|index| {
-            let column = (columns - 1 - index % columns) as f32;
-            let row = (index / columns) as f32;
-            let y = area.min.y + (row * spacing).rem_euclid(area.height());
-            Vec2::new(area.min.x + column * spacing, y)
-        })
-        .collect()
-}
-
-fn player_camp() -> Rect {
-    let bounds = walkable_rect();
-    Rect::new(bounds.min.x, bounds.min.y, PLAYER_AREA_RIGHT, bounds.max.y)
-}
-
-fn free_spot(grid: &Grid, pos: Vec2) -> Vec2 {
-    let tile = world_to_tile(pos);
-    if grid.is_free(tile) {
-        return pos;
-    }
-    grid.nearest_free(tile).map_or(pos, tile_center)
-}
-
 fn uncap_frame_rate(mut window: Single<&mut Window, With<PrimaryWindow>>) {
     window.present_mode = PresentMode::AutoNoVsync;
 }
@@ -124,8 +105,7 @@ fn spawn_fps_label(mut commands: Commands) {
 fn run_horde_demo(
     mut commands: Commands,
     plan: Res<ScreenshotPlan>,
-    grid: Res<Grid>,
-    balance: Res<Balance>,
+    mut balance: ResMut<Balance>,
     mut board: ResMut<Board>,
     mut round: ResMut<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
@@ -134,41 +114,60 @@ fn run_horde_demo(
     if plan.demo != Some(Demo::Horde) || plan.frame != COMBAT_DEMO_FRAME {
         return;
     }
-    raise_horde_legendaries(&mut board);
-    muster_horde(&mut commands, &grid, HORDE_SIZE);
+    horde_squads(&mut balance.board);
+    *board = horde_board();
+    muster_turncoats(
+        &mut commands,
+        balance.turncoats.slots,
+        balance.formation_spacing,
+    );
     round.round = HORDE_ROUND;
     schedule.plan = Some(horde_wave(HORDE_SIZE, &balance.waves));
     start_battle.write(StartBattle);
 }
 
-pub fn raise_horde_legendaries(board: &mut Board) {
-    let legendaries = [
-        (
-            HORDE_LANCERY,
-            Construction::specialized(ConstructionKind::Lancery, Specialization::LongSpears),
-            Fusion::HorizonSpears,
-        ),
-        (
-            HORDE_TOWER,
-            Construction::specialized(ConstructionKind::Tower, Specialization::RapidFire),
-            Fusion::Bastille,
-        ),
-    ];
-    for (lot, construction, fusion) in legendaries {
-        board.place(
-            lot,
-            Construction {
-                legendary: Some(fusion),
-                ..construction
-            },
-        );
+pub fn horde_board() -> Board {
+    let mut board = Board::new(MAX_SIZE);
+    let legendary = |kind, specialization, fusion| Construction {
+        legendary: Some(fusion),
+        ..Construction::specialized(kind, specialization)
+    };
+    let camp = HORDE_CAMP
+        .into_iter()
+        .flat_map(|(kind, count)| std::iter::repeat_n(Construction::new(kind), count))
+        .chain([
+            legendary(
+                ConstructionKind::Lancery,
+                Specialization::LongSpears,
+                Fusion::HorizonSpears,
+            ),
+            legendary(
+                ConstructionKind::Tower,
+                Specialization::RapidFire,
+                Fusion::Bastille,
+            ),
+        ]);
+    let lots: Vec<Lot> = board.lots().step_by(2).collect();
+    for (lot, construction) in lots.into_iter().zip(camp) {
+        board.place(lot, construction);
     }
+    board
 }
 
-pub fn muster_horde(commands: &mut Commands, grid: &Grid, count: usize) {
-    let positions = camp_positions(count, player_camp(), PLAYER_SPACING);
-    for (kind, pos) in horde_kinds(count).into_iter().zip(positions) {
-        spawn_player_unit(commands, kind, free_spot(grid, pos));
+pub fn horde_squads(balance: &mut BoardBalance) {
+    balance.squad_sizes = [HORDE_SQUAD; MAX_CARD_LEVEL as usize];
+    balance.healer_squad_sizes = [HORDE_SQUAD; MAX_CARD_LEVEL as usize];
+}
+
+fn muster_turncoats(commands: &mut Commands, count: usize, spacing: f32) {
+    let field = walkable_rect();
+    let offsets = formation_offsets(count, spacing);
+    for (kind, offset) in horde_kinds(count).into_iter().zip(offsets) {
+        let position = (field.center() + offset).clamp(field.min, field.max);
+        let turncoat = spawn_player_unit(commands, kind, position);
+        commands.entity(turncoat).insert(Turncoat {
+            lot: Lot::new(0, 0),
+        });
     }
 }
 
@@ -185,6 +184,7 @@ pub fn horde_wave(count: usize, balance: &WaveBalance) -> WavePlan {
     WavePlan {
         calendar: CalendarRound {
             round: HORDE_ROUND,
+            position: HORDE_ROUND,
             kind: WaveKind::Normal,
             boss_due: 0,
             boss: None,
@@ -244,6 +244,7 @@ fn report_fps(plan: Res<ScreenshotPlan>, mut sample: ResMut<FightSample>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::muster::TroopStrength;
     use crate::core::sim::Sim;
     use crate::rounds::RunPhase;
     use crate::units::Team;
@@ -262,12 +263,8 @@ mod tests {
     fn a_battle_of_500_against_a_capped_horde_ends_in_reasonable_game_time() {
         let mut sim = Sim::new_run();
         sim.step();
-        sim.world_mut().resource_scope(|world, grid: Mut<Grid>| {
-            let mut commands = world.commands();
-            muster_horde(&mut commands, &grid, HORDE_SIZE);
-        });
-        sim.world_mut().flush();
-        raise_horde_legendaries(&mut sim.world_mut().resource_mut::<Board>());
+        horde_squads(&mut sim.world_mut().resource_mut::<Balance>().board);
+        sim.world_mut().insert_resource(horde_board());
         assert!(sim.resource::<Board>().has_legendary(Fusion::Bastille));
         assert!(sim.resource::<Board>().has_legendary(Fusion::HorizonSpears));
         sim.world_mut().resource_mut::<RoundState>().round = HORDE_ROUND;
@@ -278,7 +275,13 @@ mod tests {
         sim.world_mut().write_message(StartBattle);
         sim.step();
         sim.step();
-        assert!(alive(&mut sim, Team::Player) >= HORDE_SIZE);
+        let strengths: Vec<f32> = sim
+            .world_mut()
+            .query::<&TroopStrength>()
+            .iter(sim.world())
+            .map(|strength| strength.0)
+            .collect();
+        assert_eq!(strengths, vec![2.0; 250]);
         let mut fought_secs = 0.0;
         let over = sim.run_until(HORDE_BATTLE_LIMIT_SECS, |sim| {
             fought_secs += 1.0 / 64.0;
@@ -300,16 +303,5 @@ mod tests {
         assert_eq!(count(UnitKind::Lancer), 100);
         assert_eq!(count(UnitKind::Archer), 150);
         assert_eq!(count(UnitKind::Monk), 50);
-    }
-
-    #[test]
-    fn the_camp_fills_from_the_front_and_stays_inside_the_area() {
-        let area = Rect::new(0.0, 0.0, 300.0, 200.0);
-        let spots = camp_positions(40, area, 50.0);
-        assert_eq!(spots.len(), 40);
-        assert_eq!(spots[0], Vec2::new(250.0, 0.0));
-        for spot in spots {
-            assert!(area.contains(spot), "{spot}");
-        }
     }
 }

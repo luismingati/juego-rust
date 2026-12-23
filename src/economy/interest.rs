@@ -5,11 +5,13 @@ use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::relics::loadout_effects;
+use crate::rounds::run_effects::{RunEffect, RunEffects};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InterestCap {
     Limit(u32),
     NoLimit,
+    NoInterest,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,7 +24,7 @@ impl InterestForecast {
     pub fn reaches_cap(self) -> bool {
         match self.ceiling {
             InterestCap::Limit(limit) => limit > 0 && self.amount >= limit,
-            InterestCap::NoLimit => false,
+            InterestCap::NoLimit | InterestCap::NoInterest => false,
         }
     }
 }
@@ -32,6 +34,7 @@ pub fn interest(gold: u32, step: u32, cap: InterestCap) -> u32 {
     match cap {
         InterestCap::Limit(limit) => earned.min(limit),
         InterestCap::NoLimit => earned,
+        InterestCap::NoInterest => 0,
     }
 }
 
@@ -40,15 +43,20 @@ pub fn interest_limit(
     decrees: &Decrees,
     board: &Board,
     loadout: &RunLoadout,
+    effects: &RunEffects,
     balance: &Balance,
 ) -> u32 {
+    if loadout.rule().without_interest() || effects.has(RunEffect::NoInterest) {
+        return 0;
+    }
     let rounds = &balance.rounds;
     rounds.interest_base_cap
         + round * rounds.interest_cap_per_round
         + usury_interest_cap(decrees, &balance.decrees)
         + refined_interest_cap(board, &balance.board.refinements)
-        + loadout.lineage.interest_cap_bonus(&balance.lineages)
+        + loadout.rule().interest_cap_bonus(&balance.lineages)
         + loadout_effects(loadout, balance).interest_cap
+        + effects.interest_cap(&balance.effects)
 }
 
 pub fn interest_cap(
@@ -56,12 +64,19 @@ pub fn interest_cap(
     decrees: &Decrees,
     board: &Board,
     loadout: &RunLoadout,
+    effects: &RunEffects,
     balance: &Balance,
 ) -> InterestCap {
-    if board.has_legendary(Fusion::KingsTreasure) {
+    if loadout.rule().without_interest() {
+        return InterestCap::NoInterest;
+    }
+    let paid = !effects.has(RunEffect::NoInterest);
+    if paid && board.has_legendary(Fusion::KingsTreasure) {
         InterestCap::NoLimit
     } else {
-        InterestCap::Limit(interest_limit(round, decrees, board, loadout, balance))
+        InterestCap::Limit(interest_limit(
+            round, decrees, board, loadout, effects, balance,
+        ))
     }
 }
 
@@ -71,15 +86,16 @@ pub fn round_interest(
     decrees: &Decrees,
     board: &Board,
     loadout: &RunLoadout,
+    effects: &RunEffects,
     balance: &Balance,
 ) -> InterestForecast {
-    let cap = interest_cap(round, decrees, board, loadout, balance);
+    let cap = interest_cap(round, decrees, board, loadout, effects, balance);
     let multiplier = loadout_effects(loadout, balance).interest_multiplier;
     InterestForecast {
         amount: interest(gold, balance.rounds.interest_step, cap).saturating_mul(multiplier),
         ceiling: match cap {
             InterestCap::Limit(limit) => InterestCap::Limit(limit * multiplier),
-            InterestCap::NoLimit => InterestCap::NoLimit,
+            open => open,
         },
     }
 }
@@ -95,6 +111,7 @@ mod tests {
     use crate::economy::bounty::RoundGold;
     use crate::meta::lineage::Lineage;
     use crate::meta::relics::RelicId;
+    use crate::rounds::run_effects::{RunEffect, Term};
     use crate::rounds::{RoundState, RunPhase};
     use bevy::prelude::*;
 
@@ -104,6 +121,7 @@ mod tests {
             &Decrees::default(),
             &Board::starting(),
             &RunLoadout::default(),
+            &RunEffects::default(),
             &Balance::default(),
         )
     }
@@ -127,7 +145,14 @@ mod tests {
             },
         );
         let limit = |decrees: &[Decree], board: &Board, loadout: &RunLoadout| {
-            interest_limit(3, &Decrees::with(decrees), board, loadout, &balance)
+            interest_limit(
+                3,
+                &Decrees::with(decrees),
+                board,
+                loadout,
+                &RunEffects::default(),
+                &balance,
+            )
         };
         let plain = RunLoadout::default();
         let coin = RunLoadout {
@@ -148,6 +173,32 @@ mod tests {
         assert_eq!(limit(&[], &Board::starting(), &coin), 13);
         assert_eq!(limit(&[], &Board::starting(), &purse), 13);
         assert_eq!(limit(&[Decree::Usury], &board, &purse), 20);
+    }
+
+    #[test]
+    fn the_deed_adds_to_the_other_caps_and_the_loan_stops_the_interest() {
+        let forecast = |effects: &[RunEffect]| {
+            let mut registry = RunEffects::default();
+            for effect in effects {
+                registry.grant(*effect, Term::Forever);
+            }
+            round_interest(
+                1_000,
+                3,
+                &Decrees::with(&[Decree::Usury]),
+                &Board::starting(),
+                &RunLoadout::default(),
+                &registry,
+                &Balance::default(),
+            )
+        };
+        assert_eq!(forecast(&[]).ceiling, InterestCap::Limit(13));
+        assert_eq!(
+            forecast(&[RunEffect::InterestCap]).ceiling,
+            InterestCap::Limit(23)
+        );
+        let stopped = forecast(&[RunEffect::InterestCap, RunEffect::NoInterest]);
+        assert_eq!(stopped.amount, 0);
     }
 
     fn interest_paid_in(round: u32, gold: u32) -> u32 {
@@ -197,6 +248,7 @@ mod tests {
                 &Decrees::default(),
                 board,
                 &RunLoadout::default(),
+                &RunEffects::default(),
                 &balance,
             )
         };
@@ -220,6 +272,7 @@ mod tests {
                 &Decrees::default(),
                 &Board::starting(),
                 &miser,
+                &RunEffects::default(),
                 &Balance::default(),
             )
         };

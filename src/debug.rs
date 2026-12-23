@@ -14,20 +14,20 @@ use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 use crate::core::grid::Grid;
 use crate::core::rng::GameRng;
-use crate::economy::Treasury;
-use crate::economy::bounty::RoundGold;
+use crate::meta::codex_view::TappedPage;
 use crate::meta::council::{ChooseCouncilTab, CouncilTab, SkipCouncilAtStart};
 use crate::meta::feats::{Feats, RunFeats};
 use crate::meta::lineage::Lineage;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{Omen, OmenStart};
 use crate::meta::profile::Profile;
 use crate::meta::relics::RelicId;
-use crate::rounds::battle_report::{BattleReport, Hit};
 use crate::rounds::bosses::Boss;
 use crate::rounds::calendar::{BossHistory, calendar};
+use crate::rounds::embargo::{Embargo, Embargoes};
 use crate::rounds::reinforcements::Summoner;
 use crate::rounds::run_stats::{RunStats, TopDamage};
-use crate::rounds::traits::WaveTraits;
+use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits};
 use crate::rounds::waves::{EnemySpec, WaveBalance, WavePlan, plan_wave};
 use crate::rounds::{
     PauseState, RoundState, RunPhase, StartBattle, WaveSchedule, spawn_wave_enemies,
@@ -42,6 +42,7 @@ use crate::world::map::{TILE, tile_to_world};
 mod boss_preview;
 mod exhaustion;
 mod horde;
+mod trials;
 
 pub struct DebugPlugin;
 
@@ -51,16 +52,20 @@ impl Plugin for DebugPlugin {
         let Ok(path) = std::env::var("JUEGO_SCREENSHOT") else {
             return;
         };
+        let demo_name = std::env::var("JUEGO_DEMO").ok();
         let demo = match std::env::var("JUEGO_DEMO").as_deref() {
             Ok("combat") => Some(Demo::Combat),
             Ok("units") => Some(Demo::Units),
             Ok("tower") => Some(Demo::Tower),
             Ok("wave") => Some(Demo::Wave),
+            Ok("trial-weight") => Some(Demo::Battle),
+            Ok("mastery-unlock") => Some(Demo::End(VICTORY_DEMO)),
             Ok("battle") => Some(Demo::Battle),
+            Ok("turncoats") => Some(Demo::Turncoats),
             Ok("charge") => Some(Demo::Charge),
+            Ok("omen-hud") => Some(Demo::OmenHud),
             Ok("shield") => Some(Demo::Shield),
             Ok("exhaustion") => Some(Demo::Exhaustion),
-            Ok("spoils") => Some(Demo::Spoils),
             Ok("victory") => Some(Demo::End(VICTORY_DEMO)),
             Ok("defeat") => Some(Demo::End(DEFEAT_DEMO)),
             Ok("conqueror") => Some(Demo::Boss(Boss::Conqueror)),
@@ -70,13 +75,18 @@ impl Plugin for DebugPlugin {
             Ok("boss-notice") => Some(Demo::BossNotice),
             Ok("pause") => Some(Demo::Pause),
             Ok("chain") => Some(Demo::Chain),
-            Ok("council") => Some(Demo::Council),
+            Ok("council" | "council-kingdom" | "council-trials" | "council-trials-locked") => {
+                Some(Demo::Council)
+            }
             Ok("chronicles") => Some(Demo::Chronicles),
+            Ok("codex") => Some(Demo::Codex),
             Ok("tribute") => Some(Demo::End(DEFEAT_DEMO)),
             Ok("reign-end" | "feats") => Some(Demo::End(REIGN_END_DEMO)),
             Ok("rematch") => Some(Demo::Rematch),
             Ok("crowded-rematch") => Some(Demo::CrowdedRematch),
             Ok("crowded-notice") => Some(Demo::CrowdedNotice),
+            Ok("embargo") => Some(Demo::Embargo),
+            Ok("embargo-notice") => Some(Demo::EmbargoNotice),
             Ok("reign-pause") => Some(Demo::ReignPause),
             Ok("horde") => Some(Demo::Horde),
             Ok("empowered") => Some(Demo::Empowered),
@@ -92,16 +102,27 @@ impl Plugin for DebugPlugin {
             app.insert_resource(council_demo_profile());
         } else if demo == Some(Demo::Chronicles) {
             app.insert_resource(chronicles_demo_profile());
+        } else if demo == Some(Demo::Codex) {
+            app.insert_resource(codex_demo_profile());
         } else {
             app.insert_resource(SkipCouncilAtStart);
+            app.insert_resource(omen_start_of(demo_name.as_deref()));
         }
+        trials::prepare_trial_demo(app);
         let capture_frame = std::env::var("JUEGO_CAPTURE_FRAME")
             .ok()
             .and_then(|f| f.parse().ok())
             .unwrap_or(match demo {
                 Some(Demo::Wave) => WAVE_CAPTURE_FRAME,
                 Some(
-                    Demo::Battle | Demo::Charge | Demo::Shield | Demo::Exhaustion | Demo::Horde,
+                    Demo::Battle
+                    | Demo::OmenHud
+                    | Demo::Turncoats
+                    | Demo::Embargo
+                    | Demo::Charge
+                    | Demo::Shield
+                    | Demo::Exhaustion
+                    | Demo::Horde,
                 ) => u32::MAX - horde::HORDE_EXIT_DELAY,
                 Some(Demo::Chain) => CHAIN_CAPTURE_FRAME,
                 Some(Demo::Boss(Boss::Huntress)) => HUNTRESS_CAPTURE_FRAME,
@@ -136,14 +157,15 @@ impl Plugin for DebugPlugin {
                     run_wave_demo,
                     boss_preview::run_boss_preview_demo,
                     run_empowered_demo,
-                    run_end_demo,
+                    (run_end_demo, trials::run_mastery_unlock_demo).chain(),
+                    trials::run_trial_cards_demo,
+                    trials::run_council_demo,
                     run_boss_demo,
                     run_battle_demo,
                     time_battle_capture,
                     exhaustion::run_exhaustion_demo,
-                    run_spoils_demo,
                     run_chain_demo,
-                    run_chronicles_demo,
+                    (run_chronicles_demo, run_codex_demo),
                 ),
             )
                 .chain(),
@@ -153,23 +175,27 @@ impl Plugin for DebugPlugin {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Demo {
+    OmenHud,
     Combat,
     Units,
     Tower,
     Wave,
     Battle,
-    Spoils,
+    Turncoats,
     End(EndDemo),
     Boss(Boss),
     BossNotice,
     Rematch,
     CrowdedRematch,
     CrowdedNotice,
+    EmbargoNotice,
+    Embargo,
     Pause,
     ReignPause,
     Chain,
     Council,
     Chronicles,
+    Codex,
     Charge,
     Shield,
     Exhaustion,
@@ -200,6 +226,19 @@ const REIGN_END_DEMO: EndDemo = EndDemo {
     boss_fall: Some(15),
 };
 
+const OMEN_HUD_TRAITS: [WaveTrait; 3] = [WaveTrait::Vengeful, WaveTrait::Swift, WaveTrait::Profane];
+const OMEN_DEMO: [Omen; 3] = [Omen::GoldRush, Omen::Storm, Omen::Tide];
+
+fn omen_start_of(demo: Option<&str>) -> OmenStart {
+    match demo {
+        Some("omen") => OmenStart::Offered(OMEN_DEMO.to_vec()),
+        Some("omen-hud") => OmenStart::Given(Omen::Tide),
+        Some("blindfold") => OmenStart::Given(Omen::Blindfold),
+        Some("seven-cards") => OmenStart::Given(Omen::NoReturn),
+        _ => OmenStart::Declined,
+    }
+}
+
 fn council_demo_profile() -> Profile {
     Profile {
         runs_played: 12,
@@ -229,8 +268,25 @@ fn chronicles_demo_profile() -> Profile {
     }
 }
 
+fn codex_demo_profile() -> Profile {
+    Profile {
+        discovered_fusions: Fusion::ALL
+            .into_iter()
+            .filter(|fusion| !CODEX_DEMO_HIDDEN.contains(fusion))
+            .collect(),
+        ..chronicles_demo_profile()
+    }
+}
+
+fn run_codex_demo(plan: Res<ScreenshotPlan>, mut tapped: ResMut<TappedPage>) {
+    if plan.demo == Some(Demo::Codex) && plan.frame == COMBAT_DEMO_FRAME {
+        tapped.0 = Some(Fusion::Inferno);
+    }
+}
+
 fn run_chronicles_demo(plan: Res<ScreenshotPlan>, mut choose: MessageWriter<ChooseCouncilTab>) {
-    if plan.demo == Some(Demo::Chronicles) && plan.frame == COMBAT_DEMO_FRAME {
+    let shown = matches!(plan.demo, Some(Demo::Chronicles | Demo::Codex));
+    if shown && plan.frame == COMBAT_DEMO_FRAME {
         choose.write(ChooseCouncilTab(CouncilTab::Chronicles));
     }
 }
@@ -244,6 +300,12 @@ fn tribute_demo_profile() -> Profile {
     }
 }
 
+const CODEX_DEMO_HIDDEN: [Fusion; 4] = [
+    Fusion::IronFortress,
+    Fusion::Bastille,
+    Fusion::Citadel,
+    Fusion::StormEye,
+];
 const SQUAD_KEYS: [(KeyCode, UnitKind); 4] = [
     (KeyCode::F1, UnitKind::Warrior),
     (KeyCode::F2, UnitKind::Lancer),
@@ -286,9 +348,6 @@ const HUNTRESS_CAPTURE_FRAME: u32 = 70;
 const BATTLE_CAPTURE_SECS: f32 = 11.0;
 const CHARGE_CAPTURE_SECS: f32 = 7.0;
 const SHIELD_CAPTURE_SECS: f32 = 10.0;
-const SPOILS_DEMO_KILL_GOLD: u32 = 14;
-const SPOILS_DEMO_LEAK: f32 = 120.0;
-const SPOILS_DEMO_SAVED_GOLD: u32 = 37;
 const BATTLE_DEMO_ROUND: u32 = 4;
 const EMPOWERED_DEMO_ROUND: u32 = 38;
 const BATTLE_DEMO_BOARD: [(Lot, ConstructionKind, u8); 6] = [
@@ -299,6 +358,9 @@ const BATTLE_DEMO_BOARD: [(Lot, ConstructionKind, u8); 6] = [
     (Lot::new(2, 0), ConstructionKind::Tower, 1),
     (Lot::new(1, 0), ConstructionKind::Barracks, 1),
 ];
+const TURNCOATS_DEMO_DECREES: [Decree; 10] = [Decree::Turncoat; 10];
+const TURNCOATS_CAPTURE_SECS: f32 = 12.0;
+const TURNCOATS_DEMO_ROUND: u32 = 8;
 const SHIELD_DEMO_BOARD: [(Lot, ConstructionKind, u8); 5] = [
     (Lot::new(1, 1), ConstructionKind::Barracks, 2),
     (Lot::new(1, 2), ConstructionKind::Lancery, 2),
@@ -314,6 +376,7 @@ const SHIELD_DEMO_UPGRADES: [(Lot, UpgradeKind); 3] = [
 const SHIELD_DEMO_DECREES: [Decree; 2] = [Decree::Aegis, Decree::Retribution];
 const OFFSCREEN_SIZE: UVec2 = UVec2::new(1280, 720);
 const END_DEMO_CREST: u32 = 2;
+const END_DEMO_OMEN: Omen = Omen::Blindfold;
 const END_DEMO_STATS: RunStats = RunStats {
     enemies_killed: 312,
     gold_earned: 1874,
@@ -488,35 +551,6 @@ fn run_chain_demo(
     }
 }
 
-fn run_spoils_demo(
-    plan: Res<ScreenshotPlan>,
-    mut round: ResMut<RoundState>,
-    mut gold: ResMut<RoundGold>,
-    mut board: ResMut<Board>,
-    mut report: ResMut<BattleReport>,
-    mut treasury: ResMut<Treasury>,
-    mut next: ResMut<NextState<RunPhase>>,
-) {
-    if plan.demo != Some(Demo::Spoils) || plan.frame != COMBAT_DEMO_FRAME {
-        return;
-    }
-    for (index, (lot, kind, level)) in BATTLE_DEMO_BOARD.into_iter().enumerate() {
-        board.place(lot, Construction::at_level(kind, level));
-        let hit = Hit {
-            damage: 40.0 * (index as f32 + 1.5),
-            killed: true,
-        };
-        for _ in 0..=index % 3 {
-            report.record(lot, hit);
-        }
-    }
-    treasury.gold = SPOILS_DEMO_SAVED_GOLD;
-    gold.from_kills = SPOILS_DEMO_KILL_GOLD;
-    round.round = BATTLE_DEMO_ROUND - 1;
-    round.last_leak = SPOILS_DEMO_LEAK;
-    next.set(RunPhase::Spoils);
-}
-
 fn time_battle_capture(
     time: Res<Time<Virtual>>,
     phase: Res<State<RunPhase>>,
@@ -524,7 +558,8 @@ fn time_battle_capture(
     mut battle_began: Local<Option<f32>>,
 ) {
     let wait = match plan.demo {
-        Some(Demo::Battle) => BATTLE_CAPTURE_SECS,
+        Some(Demo::Battle | Demo::OmenHud | Demo::Embargo) => BATTLE_CAPTURE_SECS,
+        Some(Demo::Turncoats) => TURNCOATS_CAPTURE_SECS,
         Some(Demo::Charge) => CHARGE_CAPTURE_SECS,
         Some(Demo::Shield) => SHIELD_CAPTURE_SECS,
         Some(Demo::Horde) => horde::HORDE_CAPTURE_SECS,
@@ -549,16 +584,39 @@ fn run_battle_demo(
     mut schedule: ResMut<WaveSchedule>,
     mut rng: ResMut<GameRng>,
     mut start_battle: MessageWriter<StartBattle>,
+    mut loadout: ResMut<RunLoadout>,
+    mut permanent: ResMut<PermanentTraits>,
 ) {
     let battle = matches!(
         plan.demo,
-        Some(Demo::Battle | Demo::Charge | Demo::Shield | Demo::Exhaustion)
+        Some(
+            Demo::Battle
+                | Demo::OmenHud
+                | Demo::Turncoats
+                | Demo::Embargo
+                | Demo::Charge
+                | Demo::Shield
+                | Demo::Exhaustion
+        )
     );
     if !battle || plan.frame != COMBAT_DEMO_FRAME {
         return;
     }
     if plan.demo == Some(Demo::Charge) {
         commands.insert_resource(HoldBattleCry);
+    }
+    if plan.demo == Some(Demo::OmenHud) {
+        loadout.crest = END_DEMO_CREST;
+        for wave_trait in OMEN_HUD_TRAITS {
+            permanent.add(wave_trait);
+        }
+    }
+    if plan.demo == Some(Demo::Turncoats) {
+        *decrees = Decrees::with(&TURNCOATS_DEMO_DECREES);
+    }
+    if plan.demo == Some(Demo::Embargo) {
+        let closed = Embargoes::announced(Embargo::ClosedFlank, BATTLE_DEMO_ROUND);
+        commands.insert_resource(closed);
     }
     if plan.demo == Some(Demo::Shield) {
         for (lot, kind, level) in SHIELD_DEMO_BOARD {
@@ -573,8 +631,11 @@ fn run_battle_demo(
             board.place(lot, Construction::at_level(kind, level));
         }
     }
-    round.round = BATTLE_DEMO_ROUND;
-    schedule.plan = Some(demo_wave(BATTLE_DEMO_ROUND, &balance.waves, &mut rng));
+    round.round = match plan.demo {
+        Some(Demo::Turncoats) => TURNCOATS_DEMO_ROUND,
+        _ => BATTLE_DEMO_ROUND,
+    };
+    schedule.plan = Some(demo_wave(round.round, &balance.waves, &mut rng));
     start_battle.write(StartBattle);
 }
 
@@ -668,6 +729,7 @@ fn run_end_demo(
     feats.0 = END_DEMO_FEATS;
     *decrees = Decrees::with(&END_DEMO_DECREES);
     loadout.crest = END_DEMO_CREST;
+    loadout.omen = Some(END_DEMO_OMEN);
     if let Some(fall) = end.boss_fall {
         bosses.record_fall(fall);
     }

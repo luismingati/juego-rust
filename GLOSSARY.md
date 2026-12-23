@@ -28,9 +28,25 @@ _Evitar_: loja, preparação, fase de construção
 Fase da rodada em que os Esquadrões saem das construções e lutam sozinhos contra a Onda; o jogador só usa Poderes e controla a velocidade.
 _Evitar_: cerco, combate, defesa
 
+**Audiência**:
+O momento do Planejamento em que um visitante oferece dois Pactos e o jogador aceita um ou recusa.
+_Evitar_: evento, encontro, mercador
+
+**Pacto**:
+A oferta de um visitante numa Audiência, com um ganho e um custo.
+_Evitar_: barganha, contrato, maldição
+
+**Visitante**:
+Quem abre a Audiência e oferece os dois Pactos; são dez, e nenhum volta antes de todos os possíveis terem vindo.
+_Evitar_: NPC, vendedor, Embaixador (que é um deles)
+
 **Espólio**:
 Fase final da rodada: o jogador recebe ouro, vê o relatório da Batalha e escolhe o inimigo da próxima rodada.
 _Evitar_: recompensa, resumo, loot
+
+**Presságio**:
+Uma regra escolhida no dia 1, entre três ou nenhuma, que muda a run inteira.
+_Evitar_: mutação, modificador, profecia, Traço
 
 ## Reino
 
@@ -39,7 +55,7 @@ A construção central do jogador; sua vida persiste entre rodadas, não se recu
 _Evitar_: base, fortaleza, núcleo
 
 **Obra**:
-Melhoria permanente do Castelo para a run, comprada direto com ouro no Planejamento, sem passar pela Mão.
+Melhoria permanente do Castelo para a run, comprada direto com ouro no Planejamento, sem passar pela Mão; as de segundo grau só abrem no Reinado.
 _Evitar_: upgrade do castelo, Melhoria, Construção
 
 **Tabuleiro**:
@@ -49,6 +65,14 @@ _Evitar_: grid, mapa, território
 **Lote**:
 Uma casa do Tabuleiro; recebe no máximo uma construção.
 _Evitar_: slot, célula, terreno
+
+**Terreno**:
+O que um Lote ganho na expansão tem de especial: Bosque, Veio de ouro ou Pasto.
+_Evitar_: bioma, solo, Lote (que é a casa do Tabuleiro)
+
+**Planta**:
+Um desenho formado pelas construções no Tabuleiro que dá um bônus: Fileira, Praça, Guarnição ou Pátio.
+_Evitar_: padrão, combo, formação (que é a da Batalha)
 
 **Construção**:
 Estrutura posicionada num Lote; as de tropa geram um Esquadrão a cada Batalha, as outras têm efeitos próprios.
@@ -74,12 +98,16 @@ _Evitar_: ramo, talento, evolução, perk
 O remate sem escolha que uma construção ganha no nível 8 e que amplifica a Doutrina dela.
 _Evitar_: ultimate, forma final, capstone
 
+**Demolição**:
+A retirada de uma construção ou Melhoria do Tabuleiro pelo jogador, que libera o Lote e devolve parte do ouro gasto nele.
+_Evitar_: venda, sacrifício, destruição
+
 **Ficha**:
 O painel que aparece ao passar o mouse num Lote ocupado: mostra o que há nele e, numa construção, os efeitos que ela recebe somados por atributo e com a origem de cada um.
 _Evitar_: tooltip, detalhes, inspeção
 
 **Área de influência**:
-Os Lotes afetados por uma Melhoria, num dos formatos Cruz, Diagonais, Linha, Coluna ou Anel.
+Os Lotes afetados por uma Melhoria, num dos formatos Cruz, Diagonais, Linha, Coluna, Anel ou Acima (só o Lote de cima).
 _Evitar_: aura, alcance, raio
 
 ## Unidades
@@ -91,6 +119,10 @@ _Evitar_: soldado, unidade (quando o sentido é só do jogador)
 **Esquadrão**:
 O grupo de tropas que uma construção gera no início de cada Batalha; quem morre volta na Batalha seguinte.
 _Evitar_: pelotão, grupo, time
+
+**Convertido**:
+Um inimigo morto que volta lutando do lado do jogador até cair ou a Batalha acabar; ocupa vagas próprias, fora do teto de tropas.
+_Evitar_: traidor, recruta, tropa invocada
 
 **Onda**:
 Os inimigos de uma rodada, que entram juntos pela direita como um único exército de até 250; fica mais forte a cada rodada.
@@ -109,7 +141,7 @@ Os inimigos que o Profeta chama durante a Batalha; são só isso, nunca a força
 _Evitar_: invocação, leva, reforçados
 
 **Força extra**:
-A vida e o dano a mais que todos os inimigos de uma Onda recebem quando o orçamento dela passa do limite de 250 inimigos.
+A vida e o dano a mais que um lado recebe quando teria mais unidades do que o limite de 250 em campo; nas tropas, vale também para a cura.
 _Evitar_: reforço, reforçados, fortalecimento
 
 **Papel**:
@@ -120,6 +152,14 @@ _Evitar_: classe, comportamento, tipo
 A cor e a composição de uma Onda; o jogador escolhe a facção da próxima rodada no Espólio.
 _Evitar_: reino inimigo, time
 
+**Carta de Facção**:
+Uma carta do conjunto de uma Facção, que só pode aparecer na Mão depois de eliminar uma Onda dela.
+_Evitar_: despojo, saque, troféu, carta exclusiva (que é a da Casa)
+
+**Conjunto da Facção**:
+As cartas de Facção de uma mesma Facção: Vermelha, Amarela ou Roxa; a Preta não tem.
+_Evitar_: baralho, coleção, pool
+
 **Traço**:
 Uma regra extra que vale para todos os inimigos de uma Onda, independente da Facção e do Papel.
 _Evitar_: modificador, afixo, mutador
@@ -127,6 +167,14 @@ _Evitar_: modificador, afixo, mutador
 **Traço permanente**:
 Um Traço que o jogador escolhe ao derrotar um Chefe e que vale para todas as Ondas seguintes da run, somado aos Traços do Espólio.
 _Evitar_: maldição, praga
+
+**Embargo**:
+Uma proibição, anunciada antes, que vale só na Batalha de uma elite ou de um Chefe do Reinado.
+_Evitar_: lei, decreto, maldição, Traço
+
+**Arca**:
+O prêmio de uma elite ou de um Chefe do Reinado que dá um nível a construções sorteadas.
+_Evitar_: baú (Baú de ouro é uma Dádiva), tesouro, loot
 
 **Escudo**:
 Vida extra temporária de uma tropa, criada pela cura que sobra; absorve dano antes da vida e some no fim da Batalha.
@@ -188,6 +236,10 @@ _Evitar_: card, upgrade, perk
 As cartas sorteadas a cada Planejamento; as não jogadas são descartadas ao começar a Batalha.
 _Evitar_: oferta, loja, opções
 
+**Selo**:
+Uma marca sorteada numa carta da Mão que muda o preço ou o efeito dela: Dourada, Gêmea, Efêmera, Arrendada ou Fincada.
+_Evitar_: edição, variante, encantamento
+
 **Reserva**:
 O espaço, fora da Mão, onde o jogador guarda uma carta para uma rodada seguinte; começa com um lugar e uma Obra abre o segundo. A carta fica lá até ser jogada ou substituída.
 _Evitar_: banco, congelar, travar
@@ -225,7 +277,7 @@ A receita que combina Ingredientes que o jogador já tem e libera uma carta Lend
 _Evitar_: evolução, combo, receita (como termo solto)
 
 **Ingrediente**:
-Uma construção, Doutrina, Melhoria, Decreto ou Poder exigido por uma Fusão.
+Uma construção, Doutrina, Melhoria, Decreto, Poder ou Planta exigido por uma Fusão.
 _Evitar_: requisito, componente
 
 **Lendária**:
@@ -235,16 +287,20 @@ _Evitar_: épica, mítica, fusionada
 ## Entre runs
 
 **Perfil**:
-O progresso guardado entre runs: Relíquias conquistadas, Casas liberadas, Fusões descobertas, Façanhas e o maior Brasão vencido.
+O progresso guardado entre runs: Relíquias conquistadas, Casas liberadas, Fusões descobertas, Façanhas, o maior Brasão vencido, a Maestria de cada Casa e as marcas das Provações.
 _Evitar_: save, conta, progresso
 
 **Conselho**:
-A tela antes de cada run em que o jogador escolhe a Casa e o Brasão e equipa as Relíquias.
+A tela antes de cada run em que o jogador escolhe a Casa, a regra dela, o Brasão e a Provação e equipa as Relíquias.
 _Evitar_: menu, lobby, preparação
 
 **Casa**:
-A linhagem escolhida no Conselho; define a construção inicial e uma regra própria que vale a run inteira.
+A linhagem escolhida no Conselho; define a construção inicial e uma regra, a original ou a alternativa, que vale a run inteira.
 _Evitar_: rei, classe, personagem, facção
+
+**Maestria**:
+O progresso de uma Casa no Perfil, contado em vitórias com ela, que libera uma regra alternativa e uma carta exclusiva, que só sai quando ela é a Casa da run.
+_Evitar_: nível da Casa, experiência, árvore
 
 **Relíquia**:
 Bônus permanente conquistado no fim de uma run e equipado no Conselho; vale a run inteira em que estiver equipado.
@@ -262,8 +318,12 @@ _Evitar_: recompensa, drop, loot
 Nível de dificuldade escolhido no Conselho; cada Brasão soma uma regra adversa às anteriores e é liberado ao vencer uma run no Brasão anterior.
 _Evitar_: dificuldade, ascensão, coroa, heat
 
+**Provação**:
+Uma regra adversa opcional, escolhida no Conselho, que deixa uma marca no Perfil quando a run chega à Vitória.
+_Evitar_: desafio, conquista, Brasão, Façanha
+
 **Crônicas**:
-A aba do Conselho que reúne o Códice e as Façanhas; a outra aba, Reino, é a das escolhas da run.
+A aba do Conselho que reúne o Códice e as Façanhas; as outras são Reino e Provações, com as escolhas da run.
 _Evitar_: estatísticas, histórico, coleção
 
 **Códice**:
@@ -274,34 +334,9 @@ _Evitar_: coleção, enciclopédia, bestiário
 Um recorde de feito guardado no Perfil: maior golpe, maior cadeia ou mais ouro num Espólio.
 _Evitar_: conquista, achievement, recorde (que é só o maior dia alcançado)
 
-## Planejado para a v10
-
-Termos já decididos e ainda não implementados; as regras estão na seção 12 do GDD.
-
-**Selo**:
-Uma marca sorteada numa carta da Mão que muda o que ela faz: Dourada, Gêmea ou Efêmera.
-_Evitar_: edição, variante, encantamento
-
-**Audiência**:
-O momento do Planejamento em que um visitante oferece dois Pactos e o jogador aceita um ou recusa.
-_Evitar_: evento, encontro, mercador
-
-**Pacto**:
-A oferta de um visitante numa Audiência, com um ganho e um custo.
-_Evitar_: barganha, contrato, maldição
-
-**Demolição**:
-A retirada de uma construção ou Melhoria do Tabuleiro pelo jogador, que libera o Lote e devolve parte do ouro gasto nele.
-_Evitar_: venda, sacrifício, destruição
-
-**Maestria**:
-O progresso de uma Casa no Perfil, contado em vitórias com ela, que libera uma regra alternativa e uma carta exclusiva.
-_Evitar_: nível da Casa, experiência, árvore
-
 ## Ambiguidades resolvidas
 
 - "Pacto" é só a oferta de uma Audiência. "Pacto de sangue" (Decreto) e "Pacto do Avarento" (Relíquia) são nomes de cartas e não são Pactos.
-
 - "Casa" é só a linhagem escolhida no Conselho. A construção que dá +1 tropa aos vizinhos se chama **Alojamento**.
 - "Horda" é a Onda, que entra inteira de uma vez.
 - Facção é a composição da Onda, Papel é a conduta de cada inimigo e Traço é a regra extra da Onda inteira; os três são independentes.

@@ -1,15 +1,21 @@
 use bevy::prelude::*;
 
-use crate::board::refinements::amplified_construction_boost;
+use crate::board::millstone::millstone_damage;
+use crate::board::multipliers::{RunState, fielded_boost};
+use crate::board::muster::{TroopStrength, strength_of};
+use crate::board::plans::{PlanBalance, courtyard_at, courtyard_counts};
+use crate::board::slots::LotSlot;
 use crate::board::squads::SquadMember;
 use crate::board::{
-    Board, BoardBuilding, LOT_SIZE, Lot, PlacedUpgrade, lot_center, sync_board_buildings,
+    Board, BoardBalance, BoardBuilding, LOT_SIZE, Lot, PlacedUpgrade, lot_center,
+    sync_board_buildings,
 };
-use crate::cards::decrees::{Decrees, great_work_factor};
 use crate::cards::fusions::Fusion;
 use crate::core::balance::{Balance, CombatStats, TowerStats};
 use crate::economy::bounty::KillGold;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{Omen, OmenBalance};
 use crate::rounds::WaveEnemy;
 use crate::rounds::traits::WaveTraits;
 use crate::units::combat::{Health, despawn_dead};
@@ -73,6 +79,7 @@ pub enum AreaShape {
     Row,
     Column,
     Ring,
+    Above,
 }
 
 const CROSS: [IVec2; 4] = [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y];
@@ -101,6 +108,7 @@ impl AreaShape {
             Self::Row => "Linha",
             Self::Column => "Coluna",
             Self::Ring => "Anel",
+            Self::Above => "Acima",
         }
     }
 }
@@ -132,6 +140,7 @@ pub fn area_lots(shape: AreaShape, origin: Lot, board_size: UVec2) -> Vec<Lot> {
         AreaShape::Cross => around(origin, &CROSS),
         AreaShape::Diagonals => around(origin, &DIAGONALS),
         AreaShape::Ring => around(origin, &RING),
+        AreaShape::Above => around(origin, &[IVec2::Y]),
         AreaShape::Row => (0..board_size.x).map(|x| Lot::new(x, origin.y)).collect(),
         AreaShape::Column => (0..board_size.y).map(|y| Lot::new(origin.x, y)).collect(),
     };
@@ -156,10 +165,12 @@ pub enum UpgradeKind {
     Arsenal,
     Mirror,
     Arena,
+    Millstone,
+    Granary,
 }
 
 impl UpgradeKind {
-    pub const ALL: [UpgradeKind; 14] = [
+    pub const ALL: [UpgradeKind; 16] = [
         Self::Forge,
         Self::Banner,
         Self::Altar,
@@ -174,6 +185,8 @@ impl UpgradeKind {
         Self::Arsenal,
         Self::Mirror,
         Self::Arena,
+        Self::Millstone,
+        Self::Granary,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -192,14 +205,20 @@ impl UpgradeKind {
             Self::Arsenal => "Arsenal",
             Self::Mirror => "Espelho",
             Self::Arena => "Arena",
+            Self::Millstone => "Moenda",
+            Self::Granary => "Celeiro",
         }
     }
 
     pub fn shape(self) -> Option<AreaShape> {
         match self {
-            Self::Forge | Self::Workshop | Self::Vault | Self::Arsenal | Self::Arena => {
-                Some(AreaShape::Cross)
-            }
+            Self::Forge
+            | Self::Workshop
+            | Self::Vault
+            | Self::Arsenal
+            | Self::Arena
+            | Self::Millstone => Some(AreaShape::Cross),
+            Self::Granary => Some(AreaShape::Above),
             Self::Banner | Self::Trophies => Some(AreaShape::Row),
             Self::Altar => Some(AreaShape::Diagonals),
             Self::Wall | Self::Lighthouse | Self::Sanctuary => Some(AreaShape::Column),
@@ -223,6 +242,7 @@ impl UpgradeKind {
                 | Self::Lighthouse
                 | Self::Sanctuary
                 | Self::Arena
+                | Self::Millstone
         )
     }
 
@@ -242,6 +262,8 @@ impl UpgradeKind {
             Self::Arsenal => "tiny_swords/UI Elements/UI Elements/Icons/Icon_09.png",
             Self::Mirror => "tiny_swords/UI Elements/UI Elements/Icons/Icon_11.png",
             Self::Arena => "tiny_swords/UI Elements/UI Elements/Human Avatars/Avatars_01.png",
+            Self::Millstone => "tiny_swords/Terrain/Decorations/Rocks/Rock3.png",
+            Self::Granary => "tiny_swords/Buildings/Yellow Buildings/House3.png",
         }
     }
 }
@@ -261,8 +283,12 @@ pub struct UpgradeBalance {
     pub revives_per_step: usize,
     pub sanctuary_damage: f32,
     pub arsenal_damage: f32,
+    pub ruin_forge_step: f32,
+    pub wilds_tower_damage: f32,
     pub arena_kills_per_step: u32,
     pub arena_damage_per_step: f32,
+    pub millstone_damage_per_troop: f32,
+    pub granary_waves_per_troop: u32,
 }
 
 impl Default for UpgradeBalance {
@@ -281,8 +307,12 @@ impl Default for UpgradeBalance {
             revives_per_step: 8,
             sanctuary_damage: 0.25,
             arsenal_damage: 1.5,
+            ruin_forge_step: 0.1,
+            wilds_tower_damage: 1.15,
             arena_kills_per_step: 10,
             arena_damage_per_step: 0.01,
+            millstone_damage_per_troop: 0.02,
+            granary_waves_per_troop: 3,
         }
     }
 }
@@ -290,11 +320,15 @@ impl Default for UpgradeBalance {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Multipliers {
     pub damage: f32,
+    pub health: f32,
 }
 
 impl Default for Multipliers {
     fn default() -> Self {
-        Self { damage: 1.0 }
+        Self {
+            damage: 1.0,
+            health: 1.0,
+        }
     }
 }
 
@@ -302,6 +336,7 @@ impl Multipliers {
     pub fn times(self, other: Self) -> Self {
         Self {
             damage: self.damage * other.damage,
+            health: self.health * other.health,
         }
     }
 }
@@ -309,6 +344,7 @@ impl Multipliers {
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct UpgradeBoost {
     pub damage: f32,
+    pub tower_damage: f32,
     pub speed: f32,
     pub regen: f32,
     pub health: f32,
@@ -326,6 +362,17 @@ pub struct UpgradeBoost {
 }
 
 impl UpgradeBoost {
+    pub fn weakened(self, strength: f32) -> Self {
+        let cut = Multipliers {
+            damage: strength,
+            health: strength,
+        };
+        Self {
+            multipliers: self.multipliers.times(cut),
+            ..self
+        }
+    }
+
     pub fn with(mut self, kind: UpgradeKind, balance: &UpgradeBalance) -> Self {
         match kind {
             UpgradeKind::Forge => self.damage += balance.forge_damage,
@@ -339,8 +386,11 @@ impl UpgradeBoost {
             UpgradeKind::Sanctuary => self.shield_damage += balance.sanctuary_damage,
             UpgradeKind::Trophies => self.trophies += 1,
             UpgradeKind::Vault => self.vaults += 1,
-            UpgradeKind::Arsenal => self.multipliers.damage *= balance.arsenal_damage,
-            UpgradeKind::Mirror | UpgradeKind::Arena => {}
+            UpgradeKind::Arsenal
+            | UpgradeKind::Mirror
+            | UpgradeKind::Arena
+            | UpgradeKind::Millstone
+            | UpgradeKind::Granary => {}
         }
         self
     }
@@ -360,7 +410,15 @@ impl UpgradeBoost {
                 ..self.with(UpgradeKind::Banner, balance)
             },
             (UpgradeKind::Arena, _) => Self {
-                damage: self.damage + arena_damage(placed.kills, balance),
+                damage: self.damage + arena_damage(placed.growth, balance),
+                ..self
+            },
+            (UpgradeKind::Millstone, Some(Fusion::BoneEngine)) => Self {
+                damage: self.damage + millstone_damage(placed.growth, balance),
+                ..self
+            },
+            (UpgradeKind::Millstone, _) => Self {
+                tower_damage: self.tower_damage + millstone_damage(placed.growth, balance),
                 ..self
             },
             (kind, _) => self.with(kind, balance),
@@ -370,6 +428,7 @@ impl UpgradeBoost {
     pub fn plus(self, other: Self) -> Self {
         Self {
             damage: self.damage + other.damage,
+            tower_damage: self.tower_damage + other.tower_damage,
             speed: self.speed + other.speed,
             regen: self.regen + other.regen,
             health: self.health + other.health,
@@ -390,6 +449,7 @@ impl UpgradeBoost {
     pub fn amplified(self, factor: f32) -> Self {
         Self {
             damage: self.damage * factor,
+            tower_damage: self.tower_damage * factor,
             speed: self.speed * factor,
             health: self.health * factor,
             cadence: self.cadence * factor,
@@ -401,6 +461,24 @@ impl UpgradeBoost {
 
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+}
+
+pub fn second_life(
+    boost: UpgradeBoost,
+    loadout: &RunLoadout,
+    balance: &OmenBalance,
+) -> UpgradeBoost {
+    if !loadout.has_omen(Omen::SecondLife) {
+        return boost;
+    }
+    UpgradeBoost {
+        revives: boost.revives + balance.second_life_returns,
+        multipliers: Multipliers {
+            health: boost.multipliers.health * balance.second_life_health,
+            ..boost.multipliers
+        },
+        ..boost
     }
 }
 
@@ -417,8 +495,7 @@ pub fn copied_lot(board: &Board, lot: Lot) -> Option<Lot> {
 }
 
 pub fn arenas_reaching(board: &Board, lot: Lot) -> Vec<Lot> {
-    placed_upgrades_affecting(board, lot)
-        .into_iter()
+    upgrades_reaching(board, lot)
         .filter(|(_, placed)| placed.kind == UpgradeKind::Arena)
         .filter_map(|(origin, _)| copied_lot(board, origin))
         .collect()
@@ -448,9 +525,26 @@ pub fn effective_upgrades(board: &Board) -> impl Iterator<Item = (Lot, PlacedUpg
         .filter_map(|lot| effective_upgrade(board, lot).map(|placed| (lot, placed)))
 }
 
-pub fn placed_upgrades_affecting(board: &Board, lot: Lot) -> Vec<(Lot, PlacedUpgrade)> {
+pub fn upgrade_copies(board: &Board, lot: Lot) -> u32 {
+    let copied = match board.upgrade(lot) {
+        Some(UpgradeKind::Mirror) => {
+            shifted(lot, IVec2::NEG_X).map_or(1, |left| upgrade_copies(board, left))
+        }
+        _ => 1,
+    };
+    copied * board.copies(lot)
+}
+
+fn upgrades_reaching(board: &Board, lot: Lot) -> impl Iterator<Item = (Lot, PlacedUpgrade)> + '_ {
     effective_upgrades(board)
-        .filter(|(origin, placed)| placed.kind.area(*origin, board.size()).contains(&lot))
+        .filter(move |(origin, placed)| placed.kind.area(*origin, board.size()).contains(&lot))
+}
+
+pub fn placed_upgrades_affecting(board: &Board, lot: Lot) -> Vec<(Lot, PlacedUpgrade)> {
+    upgrades_reaching(board, lot)
+        .flat_map(|(origin, placed)| {
+            std::iter::repeat_n((origin, placed), upgrade_copies(board, origin) as usize)
+        })
         .collect()
 }
 
@@ -468,16 +562,39 @@ pub fn upgrades_affecting(board: &Board, lot: Lot) -> Vec<UpgradeKind> {
         .collect()
 }
 
-pub fn upgrade_boost(board: &Board, lot: Lot, balance: &UpgradeBalance) -> UpgradeBoost {
+pub fn times_counted(board: &Board, upgrade: Lot, balance: &PlanBalance) -> u32 {
+    match courtyard_at(board, upgrade) {
+        Some(_) => courtyard_counts(board, balance),
+        None => 1,
+    }
+}
+
+pub fn upgrade_boost(board: &Board, lot: Lot, balance: &BoardBalance) -> UpgradeBoost {
     placed_upgrades_affecting(board, lot)
         .into_iter()
-        .fold(UpgradeBoost::default(), |boost, (_, placed)| {
-            boost.with_placed(placed, balance)
+        .flat_map(|(origin, placed)| {
+            (0..times_counted(board, origin, &balance.plans)).map(move |_| placed)
         })
+        .fold(UpgradeBoost::default(), |boost, placed| {
+            boost.with_placed(placed, &balance.upgrades)
+        })
+}
+
+pub fn source_name(board: &Board, origin: Lot, effective: UpgradeKind) -> &'static str {
+    match board.upgrade(origin) {
+        Some(UpgradeKind::Mirror) => UpgradeKind::Mirror.name(),
+        _ => board
+            .legendary(origin)
+            .map_or(effective.name(), Fusion::name),
+    }
 }
 
 pub fn kill_count(trophies: u32, balance: &UpgradeBalance) -> u32 {
     1 + trophies * balance.trophies_extra_kills
+}
+
+pub fn boosted_health(base: f32, boost: &UpgradeBoost) -> f32 {
+    base * (1.0 + boost.health) * boost.multipliers.health
 }
 
 pub fn boosted(stats: CombatStats, boost: Option<&UpgradeBoost>) -> CombatStats {
@@ -485,7 +602,7 @@ pub fn boosted(stats: CombatStats, boost: Option<&UpgradeBoost>) -> CombatStats 
         return stats;
     };
     CombatStats {
-        max_health: stats.max_health * (1.0 + boost.health),
+        max_health: boosted_health(stats.max_health, boost),
         damage: stats.damage * (1.0 + boost.damage) * boost.multipliers.damage,
         range: stats.range * (1.0 + boost.range),
         attack_interval: stats.attack_interval / (1.0 + boost.cadence),
@@ -497,7 +614,7 @@ pub fn boosted_tower(stats: TowerStats, boost: Option<&UpgradeBoost>) -> TowerSt
         return stats;
     };
     TowerStats {
-        damage: stats.damage * (1.0 + boost.damage) * boost.multipliers.damage,
+        damage: stats.damage * (1.0 + boost.damage + boost.tower_damage) * boost.multipliers.damage,
         range: stats.range * (1.0 + boost.range),
         attack_interval: stats.attack_interval / (1.0 + boost.cadence),
     }
@@ -530,18 +647,22 @@ pub struct TroopRevived {
 fn boost_board_buildings(
     mut commands: Commands,
     board: Res<Board>,
-    decrees: Res<Decrees>,
+    run: RunState,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     built: Query<(Entity, &BoardBuilding), Added<BoardBuilding>>,
     standing: Query<(Entity, &BoardBuilding)>,
 ) {
-    let works = great_work_factor(&decrees, &balance.decrees);
-    let buildings: Vec<(Entity, &BoardBuilding)> = match decrees.is_changed() {
+    let buildings: Vec<(Entity, &BoardBuilding)> = match run.changed() {
         true => standing.iter().collect(),
         false => built.iter().collect(),
     };
     for (entity, building) in buildings {
-        let boost = amplified_construction_boost(&board, building.lot, &balance.board, works);
+        let boost = fielded_boost(&board, building.lot, run.sources(), &balance).plus(
+            loadout
+                .rule()
+                .construction_boost(building.construction.kind, &balance.lineages),
+        );
         match boost.is_empty() {
             true => commands.entity(entity).remove::<UpgradeBoost>(),
             false => commands.entity(entity).insert(boost),
@@ -549,10 +670,11 @@ fn boost_board_buildings(
     }
 }
 
-fn fortify_new_troops(mut troops: Query<(&UpgradeBoost, &mut Health), Added<UpgradeBoost>>) {
+pub fn fortify_new_troops(mut troops: Query<(&UpgradeBoost, &mut Health), Added<UpgradeBoost>>) {
     for (boost, mut health) in &mut troops {
-        if boost.health > 0.0 {
-            *health = Health::full(health.max * (1.0 + boost.health));
+        let raised = boosted_health(health.max, boost);
+        if raised != health.max {
+            *health = Health::full(raised);
         }
     }
 }
@@ -560,12 +682,21 @@ fn fortify_new_troops(mut troops: Query<(&UpgradeBoost, &mut Health), Added<Upgr
 fn regenerate_troops(
     time: Res<Time>,
     healing: Res<TroopHealing>,
-    mut troops: Query<(&UpgradeBoost, &mut Health, &mut Shield)>,
+    mut troops: Query<(
+        &UpgradeBoost,
+        &mut Health,
+        &mut Shield,
+        Option<&TroopStrength>,
+    )>,
 ) {
     let dt = time.delta_secs();
-    for (boost, mut health, mut shield) in &mut troops {
+    for (boost, mut health, mut shield, strength) in &mut troops {
         if boost.regen > 0.0 && healing.reaches(*health, *shield) {
-            healing.mend(&mut health, &mut shield, boost.regen * dt);
+            healing.mend(
+                &mut health,
+                &mut shield,
+                boost.regen * strength_of(strength) * dt,
+            );
         }
     }
 }
@@ -615,7 +746,7 @@ fn pay_treasury_bounty(
         let (Ok(traits), KillCredit::Squad(lot)) = (enemies.get(kill.enemy), kill.credit) else {
             continue;
         };
-        let bounty = upgrade_boost(&board, lot, &balance.board.upgrades).bounty;
+        let bounty = upgrade_boost(&board, lot, &balance.board).bounty;
         gold.pay(kill, bounty, traits, BOUNTY_TEXT_LIFT);
     }
 }
@@ -624,7 +755,6 @@ const BOUNTY_TEXT_LIFT: f32 = 24.0;
 const UPGRADE_Z: f32 = 3.5;
 const UPGRADE_ICON_SIZE: f32 = 0.45 * LOT_SIZE;
 const UPGRADE_ICON_LIFT: f32 = 0.08 * LOT_SIZE;
-const UPGRADE_LABEL_DROP: f32 = 0.3 * LOT_SIZE;
 const UPGRADE_LABEL_SIZE: f32 = 17.0;
 const UPGRADE_LABEL_COLOR: Color = Color::srgb(1.0, 0.95, 0.78);
 const UPGRADE_PLATE_COLOR: Color = Color::srgba(0.24, 0.16, 0.08, 0.55);
@@ -633,7 +763,7 @@ const MIRROR_PLATE_COLOR: Color = Color::srgba(0.3, 0.5, 0.62, 0.75);
 const IDLE_MIRROR_PLATE_COLOR: Color = Color::srgba(0.2, 0.22, 0.25, 0.3);
 const IDLE_MIRROR_INK: Color = Color::srgba(0.7, 0.7, 0.7, 0.4);
 const COPIED_ICON_SIZE: f32 = 0.26 * LOT_SIZE;
-const COPIED_ICON_OFFSET: Vec2 = Vec2::new(0.2 * LOT_SIZE, 0.2 * LOT_SIZE);
+const COPIED_ICON_OFFSET: Vec2 = Vec2::new(0.12 * LOT_SIZE, 0.12 * LOT_SIZE);
 const UPGRADE_PLATE_SIZE: f32 = 0.62 * LOT_SIZE;
 const REVIVE_PATH: &str = "tiny_swords/Particle FX/Dust_02.png";
 const REVIVE_FRAME: u32 = 64;
@@ -723,7 +853,8 @@ fn draw_upgrades(
                     Text2d::new(look.name),
                     TextFont::from_font_size(UPGRADE_LABEL_SIZE),
                     TextColor(UPGRADE_LABEL_COLOR.with_alpha(look.ink.alpha())),
-                    Transform::from_xyz(0.0, -UPGRADE_LABEL_DROP, 0.02),
+                    LotSlot::Level,
+                    Transform::from_translation(LotSlot::Level.center().extend(0.02)),
                 ));
             });
     }
@@ -836,6 +967,24 @@ fn run_mirror_demo(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::{Construction, ConstructionKind};
+    use crate::cards::decrees::Decrees;
+
+    #[test]
+    fn the_copied_icon_stays_out_of_every_reserved_slot() {
+        let icon = Rect::from_center_size(COPIED_ICON_OFFSET, Vec2::splat(COPIED_ICON_SIZE));
+        for slot in LotSlot::ALL {
+            assert!(slot.rect().intersect(icon).is_empty(), "{slot:?}");
+        }
+    }
+
+    fn upgrade_boost(board: &Board, lot: Lot, upgrades: &UpgradeBalance) -> UpgradeBoost {
+        let balance = BoardBalance {
+            upgrades: *upgrades,
+            ..BoardBalance::default()
+        };
+        super::upgrade_boost(board, lot, &balance)
+    }
 
     fn sorted(mut lots: Vec<Lot>) -> Vec<Lot> {
         lots.sort();
@@ -1072,8 +1221,12 @@ mod tests {
     #[test]
     fn a_mirror_copies_the_arsenal_and_the_martyr_legion() {
         let balance = UpgradeBalance::default();
-        let armed = mirror_row(&[Some(UpgradeKind::Arsenal), Some(UpgradeKind::Mirror)]);
-        let boost = upgrade_boost(&armed, Lot::new(2, 2), &balance);
+        let mut armed = mirror_row(&[Some(UpgradeKind::Arsenal), Some(UpgradeKind::Mirror)]);
+        armed.place(
+            Lot::new(2, 2),
+            Construction::new(ConstructionKind::Barracks),
+        );
+        let boost = fielded(&armed, Lot::new(2, 2));
         assert!((boost.multipliers.damage - 1.5).abs() < 1e-6);
         let mut haunted = mirror_row(&[Some(UpgradeKind::Graveyard), Some(UpgradeKind::Mirror)]);
         haunted.transform(Lot::new(0, 2), Fusion::MartyrLegion);
@@ -1157,7 +1310,7 @@ mod tests {
 
     fn veteran(kind: UpgradeKind) -> PlacedUpgrade {
         PlacedUpgrade {
-            kills: 100,
+            growth: 100,
             ..PlacedUpgrade::new(kind)
         }
     }
@@ -1169,6 +1322,16 @@ mod tests {
         assert!((arena_damage(10, &balance) - 0.01).abs() < 1e-6);
         assert!((arena_damage(29, &balance) - 0.02).abs() < 1e-6);
         assert!((arena_damage(100_000, &balance) - 100.0).abs() < 1e-2);
+    }
+
+    #[test]
+    fn a_twin_arena_in_a_courtyard_takes_each_kill_once() {
+        let mut board = crate::board::plans::tests::sketch(&[".q.", "l.a", ".m."]);
+        let arena = Lot::new(1, 1);
+        board.place_upgrade(arena, UpgradeKind::Arena);
+        board.grant_seal(arena, Some(crate::cards::seals::Seal::Twin));
+        assert_eq!(times_counted(&board, arena, &PlanBalance::default()), 2);
+        assert_eq!(arenas_reaching(&board, Lot::new(1, 2)), vec![arena]);
     }
 
     #[test]
@@ -1192,7 +1355,11 @@ mod tests {
         let balance = UpgradeBalance::default();
         for kind in UpgradeKind::ALL {
             let boost = UpgradeBoost::default().with_placed(veteran(kind), &balance);
-            assert_eq!(boost.is_empty(), kind == UpgradeKind::Mirror, "{kind:?}");
+            let elsewhere = matches!(
+                kind,
+                UpgradeKind::Mirror | UpgradeKind::Arsenal | UpgradeKind::Granary
+            );
+            assert_eq!(boost.is_empty(), elsewhere, "{kind:?}");
         }
     }
 
@@ -1234,16 +1401,35 @@ mod tests {
         }
     }
 
+    fn fielded(board: &Board, lot: Lot) -> UpgradeBoost {
+        fielded_boost(
+            board,
+            lot,
+            (&Decrees::default()).into(),
+            &Balance::default(),
+        )
+    }
+
+    fn arsenal() -> UpgradeBoost {
+        UpgradeBoost {
+            multipliers: Multipliers {
+                damage: UpgradeBalance::default().arsenal_damage,
+                ..default()
+            },
+            ..default()
+        }
+    }
+
     #[test]
     fn multipliers_enter_after_the_sum_and_multiply_each_other() {
-        let balance = UpgradeBalance::default();
         let mut board = Board::new(SMALL);
         let target = Lot::new(1, 1);
         board.place_upgrade(Lot::new(0, 1), UpgradeKind::Arsenal);
         board.place_upgrade(Lot::new(2, 1), UpgradeKind::Arsenal);
         board.place_upgrade(Lot::new(1, 0), UpgradeKind::Forge);
         board.place_upgrade(Lot::new(1, 2), UpgradeKind::Forge);
-        let boost = upgrade_boost(&board, target, &balance);
+        board.place(target, Construction::new(ConstructionKind::Barracks));
+        let boost = fielded(&board, target);
         assert!((boost.damage - 0.5).abs() < 1e-6);
         assert!((boost.multipliers.damage - 2.25).abs() < 1e-6);
         let strong = boosted(swordsman(), Some(&boost));
@@ -1263,7 +1449,7 @@ mod tests {
             damage: 0.5,
             ..default()
         };
-        assert_eq!(summed.multipliers, Multipliers { damage: 1.0 });
+        assert_eq!(summed.multipliers, Multipliers::default());
         assert!((boosted(swordsman(), Some(&summed)).damage - 15.0).abs() < 1e-4);
         let joined = summed.plus(UpgradeBoost::default());
         assert_eq!(joined, summed);
@@ -1272,7 +1458,7 @@ mod tests {
     #[test]
     fn joining_boosts_adds_the_sums_and_multiplies_the_multipliers() {
         let balance = UpgradeBalance::default();
-        let armed = UpgradeBoost::default().with(UpgradeKind::Arsenal, &balance);
+        let armed = arsenal();
         let forged = UpgradeBoost::default().with(UpgradeKind::Forge, &balance);
         let joined = armed.plus(forged).plus(armed);
         assert!((joined.damage - 0.25).abs() < 1e-6);
@@ -1285,6 +1471,7 @@ mod tests {
     fn amplifying_scales_the_percentages_and_leaves_counts_and_multipliers() {
         let boost = UpgradeBoost {
             damage: 0.25,
+            tower_damage: 0.1,
             speed: 0.2,
             health: 0.4,
             cadence: 0.25,
@@ -1296,7 +1483,10 @@ mod tests {
             bounty: 2,
             trophies: 1,
             vaults: 1,
-            multipliers: Multipliers { damage: 1.5 },
+            multipliers: Multipliers {
+                damage: 1.5,
+                health: 1.5,
+            },
             boundless_shield: true,
             war_drums: true,
         };
@@ -1305,6 +1495,7 @@ mod tests {
             amplified,
             UpgradeBoost {
                 damage: 0.5,
+                tower_damage: 0.2,
                 speed: 0.4,
                 health: 0.8,
                 cadence: 0.5,
@@ -1357,8 +1548,7 @@ mod tests {
 
     mod battle {
         use super::*;
-        use crate::board::{Construction, ConstructionKind};
-        use crate::cards::decrees::{Decree, Decrees};
+        use crate::cards::decrees::Decree;
         use crate::core::sim::Sim;
         use crate::economy::Treasury;
         use crate::economy::bounty::bounty;
@@ -1693,6 +1883,66 @@ mod tests {
             for troop in troops_of(&mut sim, plain) {
                 assert_eq!(sim.get::<Health>(troop).max, base * (1.0 + iron));
             }
+        }
+
+        fn mortals_with(omen: Option<Omen>, build: impl FnOnce(&mut Board)) -> (Sim, Vec<Entity>) {
+            let mut sim = planning_with(build);
+            sim.world_mut().resource_mut::<RunLoadout>().omen = omen;
+            start_battle(&mut sim);
+            let squad = troops_of(&mut sim, Lot::new(1, 1));
+            (sim, squad)
+        }
+
+        fn lives(sim: &mut Sim, troop: Entity) -> u32 {
+            for lives in 1..10 {
+                kill(sim, troop);
+                if !sim.is_alive(troop) {
+                    return lives;
+                }
+            }
+            10
+        }
+
+        #[test]
+        fn with_second_life_each_troop_has_half_the_health_and_returns_once() {
+            let (sim, plain) = mortals_with(None, |_| {});
+            let whole = sim.get::<Health>(plain[0]).max;
+            let (mut sim, squad) = mortals_with(Some(Omen::SecondLife), |_| {});
+            for troop in &squad {
+                assert_eq!(sim.get::<Health>(*troop), Health::full(whole / 2.0));
+            }
+            kill(&mut sim, squad[0]);
+            assert_eq!(sim.get::<Health>(squad[0]), Health::full(whole / 2.0));
+            kill(&mut sim, squad[0]);
+            assert!(!sim.is_alive(squad[0]));
+        }
+
+        #[test]
+        fn the_second_life_adds_to_the_graveyard_and_halves_after_the_wall() {
+            let haunt = |board: &mut Board| {
+                board.place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+                board.place_upgrade(Lot::new(1, 0), UpgradeKind::Wall);
+            };
+            let (mut plain, squad) = mortals_with(None, haunt);
+            let whole = plain.get::<Health>(squad[0]).max;
+            assert_eq!(lives(&mut plain, squad[0]), 2);
+            let (mut sim, squad) = mortals_with(Some(Omen::SecondLife), haunt);
+            assert_eq!(sim.get::<Health>(squad[0]).max, whole / 2.0);
+            assert_eq!(lives(&mut sim, squad[0]), 3);
+        }
+
+        #[test]
+        fn the_second_life_leaves_enemies_alone() {
+            let enemy_health = |sim: &mut Sim| {
+                sim.world_mut()
+                    .query_filtered::<&Health, With<WaveEnemy>>()
+                    .iter(sim.world())
+                    .map(|health| health.max)
+                    .fold(0.0, f32::max)
+            };
+            let (mut plain, _) = mortals_with(None, |_| {});
+            let (mut sim, _) = mortals_with(Some(Omen::SecondLife), |_| {});
+            assert_eq!(enemy_health(&mut sim), enemy_health(&mut plain));
         }
 
         #[test]

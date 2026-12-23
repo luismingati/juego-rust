@@ -8,8 +8,10 @@ use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::economy::interest::{InterestCap, InterestForecast, round_interest};
 use crate::meta::loadout::RunLoadout;
+use crate::rounds::run_effects::RunEffects;
 use crate::rounds::{PauseState, RoundState, RunPhase};
-use crate::ui::kit::{Icon, Skin, bold_text, icon, skin_image_scaled};
+use crate::ui::hud_note::HudNote;
+use crate::ui::kit::{Icon, Skin, bold_text, icon, set_text, skin_image_scaled};
 use crate::ui::pointer::BlocksWorldPointer;
 
 pub struct HudPlugin;
@@ -24,6 +26,9 @@ impl Plugin for HudPlugin {
 
 #[derive(Component)]
 struct GoldLabel;
+
+#[derive(Component)]
+struct LineageBadge;
 
 #[derive(Component)]
 struct LineageLabel;
@@ -68,7 +73,8 @@ fn spawn_resource_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
                 item.spawn(icon(&asset_server, Icon::Gold, ICON_SIZE));
                 item.spawn((GoldLabel, bold_text("0", FONT_SIZE)));
             });
-            bar.spawn((LineageLabel, bold_text("", FONT_SIZE)));
+            bar.spawn((LineageBadge, HudNote::default(), Node::default()))
+                .with_child((LineageLabel, bold_text("", FONT_SIZE)));
             bar.spawn((
                 HudBadgeSlot,
                 Node {
@@ -103,8 +109,10 @@ fn press_pause_button(
 pub fn gold_label(gold: u32, forecast: InterestForecast) -> String {
     let interest = forecast.amount;
     match forecast.ceiling {
+        InterestCap::Limit(0) => format!("{gold} (sem Juros)"),
         InterestCap::Limit(limit) => format!("{gold} (+{interest}/{limit})"),
         InterestCap::NoLimit => format!("{gold} (+{interest}, sem teto)"),
+        InterestCap::NoInterest => gold.to_string(),
     }
 }
 
@@ -115,6 +123,7 @@ fn update_resource_bar(
     loadout: Res<RunLoadout>,
     board: Res<Board>,
     round: Res<RoundState>,
+    effects: Res<RunEffects>,
     mut labels: Query<&mut Text, With<GoldLabel>>,
 ) {
     let forecast = round_interest(
@@ -123,6 +132,7 @@ fn update_resource_bar(
         &decrees,
         &board,
         &loadout,
+        &effects,
         &balance,
     );
     let wanted = gold_label(treasury.gold, forecast);
@@ -135,13 +145,19 @@ fn update_resource_bar(
 
 fn update_lineage_label(
     loadout: Res<RunLoadout>,
+    balance: Res<Balance>,
     mut labels: Query<&mut Text, With<LineageLabel>>,
+    mut badges: Query<&mut HudNote, With<LineageBadge>>,
 ) {
-    let wanted = loadout.lineage.name();
-    for mut text in &mut labels {
-        if text.0 != wanted {
-            text.0 = wanted.to_string();
-        }
+    let rule = loadout.rule();
+    for mut label in &mut labels {
+        set_text(&mut label, rule.label());
+    }
+    for mut note in &mut badges {
+        note.set_if_neq(HudNote {
+            title: rule.label(),
+            rule: rule.describe(&balance.lineages),
+        });
     }
 }
 
@@ -167,5 +183,14 @@ mod tests {
             ceiling: InterestCap::NoLimit,
         };
         assert_eq!(gold_label(620, forecast), "620 (+62, sem teto)");
+    }
+
+    #[test]
+    fn a_house_without_interest_shows_only_the_gold() {
+        let forecast = InterestForecast {
+            amount: 0,
+            ceiling: InterestCap::NoInterest,
+        };
+        assert_eq!(gold_label(620, forecast), "620");
     }
 }

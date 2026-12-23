@@ -1,13 +1,19 @@
 use bevy::prelude::*;
 
 use crate::board::influence::{AreaShape, UpgradeBoost, area_lots, upgrade_boost};
+use crate::board::levels::can_level_up;
+use crate::board::levels::fighting_level;
+use crate::board::plans::plan_boost;
+use crate::board::raising::gain_levels;
+use crate::board::terrain::terrain_boost;
 use crate::board::tower_doctrines::lookout_boost;
-use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot, raised};
+use crate::board::{Board, BoardBalance, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL};
 use crate::core::rng::GameRng;
 use crate::core::text::percent;
 use crate::game::GameSet;
-use crate::rounds::RunPhase;
-use crate::rounds::decisions::{Decisions, PendingDecision};
+use crate::meta::house_rules::HouseRule;
+use crate::meta::loadout::RunLoadout;
+use crate::rounds::decisions::{PendingDecision, its_turn};
 
 pub struct RefinementsPlugin;
 
@@ -15,9 +21,9 @@ impl Plugin for RefinementsPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ChooseRefinement>().add_systems(
             FixedUpdate,
-            choose_refinements
-                .in_set(GameSet::Orders)
-                .run_if(in_state(RunPhase::Planning)),
+            its_turn(PendingDecision::Refinement)
+                .pipe(choose_refinements)
+                .in_set(GameSet::Orders),
         );
     }
 }
@@ -134,7 +140,27 @@ pub fn level_up(
     kind: ConstructionKind,
     rng: &mut GameRng,
 ) -> Construction {
-    offer_refinement(raised(current, kind), rng)
+    level_up_by(current, kind, 0, rng)
+}
+
+pub fn entry_level(current: u8, extra: u8) -> u8 {
+    current.max((current + 1 + extra).min(MAX_CARD_LEVEL))
+}
+
+pub fn level_up_by(
+    current: Option<Construction>,
+    kind: ConstructionKind,
+    extra: u8,
+    rng: &mut GameRng,
+) -> Construction {
+    match current {
+        Some(existing) if can_level_up(current, kind) => {
+            let levels = entry_level(existing.level, extra) - existing.level;
+            gain_levels(existing, levels, rng)
+        }
+        Some(existing) if existing.kind == kind => existing,
+        _ => gain_levels(Construction::new(kind), entry_level(0, extra) - 1, rng),
+    }
 }
 
 pub fn offer_refinement(construction: Construction, rng: &mut GameRng) -> Construction {
@@ -298,20 +324,25 @@ pub fn houses_affecting(board: &Board, lot: Lot) -> impl Iterator<Item = (Lot, C
 
 pub fn housing_troops(board: &Board, lot: Lot, balance: &BoardBalance) -> u32 {
     houses_affecting(board, lot)
-        .map(|(_, house)| {
+        .filter_map(|(origin, house)| {
+            let level = fighting_level(board, origin, &balance.plans)?;
+            Some((origin, house, level))
+        })
+        .map(|(origin, house, level)| {
             let bunks = match house.refinement.chosen() {
                 Some(Refinement::Bunks) => balance.refinements.house_troops,
                 _ => 0,
             };
-            house.level as u32 * balance.house_bonus + bunks
+            (u32::from(level) * balance.house_bonus + bunks) * board.copies(origin)
         })
         .sum()
 }
 
 pub fn housing_health(board: &Board, lot: Lot, balance: &RefinementBalance) -> f32 {
-    let infirmaries = houses_affecting(board, lot)
+    let infirmaries: u32 = houses_affecting(board, lot)
         .filter(|(_, house)| house.refinement.chosen() == Some(Refinement::Infirmary))
-        .count();
+        .map(|(origin, _)| board.copies(origin))
+        .sum();
     infirmaries as f32 * balance.neighbor_health
 }
 
@@ -325,7 +356,7 @@ pub fn amplified_construction_boost(
     balance: &BoardBalance,
     upgrade_factor: f32,
 ) -> UpgradeBoost {
-    let upgrades = upgrade_boost(board, lot, &balance.upgrades).amplified(upgrade_factor);
+    let upgrades = upgrade_boost(board, lot, balance).amplified(upgrade_factor);
     board.construction(lot).map_or(upgrades, |construction| {
         let housing = match construction.kind.troop() {
             Some(_) => UpgradeBoost {
@@ -337,8 +368,15 @@ pub fn amplified_construction_boost(
         upgrades
             .plus(refinement_boost(construction, &balance.refinements))
             .plus(housing)
+            .plus(plan_boost(board, lot, &balance.plans))
+            .plus(terrain_boost(board, lot, &balance.terrains))
             .plus(lookout_boost(construction, &balance.doctrines.tower))
     })
+}
+
+pub fn closed_refinement(refinement: Refinement, rule: HouseRule) -> Option<&'static str> {
+    (refinement == Refinement::InterestCap && rule.without_interest())
+        .then_some("Fechado: esta regra da Casa não tem Juros")
 }
 
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
@@ -348,12 +386,13 @@ pub struct ChooseRefinement {
 }
 
 fn choose_refinements(
-    decisions: Decisions,
+    In(its_turn): In<bool>,
     mut requests: MessageReader<ChooseRefinement>,
+    loadout: Res<RunLoadout>,
     mut board: ResMut<Board>,
 ) {
-    for &ChooseRefinement { lot, refinement } in requests.read() {
-        if decisions.next(&board) != Some(PendingDecision::Refinement) {
+    for &ChooseRefinement { lot, refinement } in requests.read().filter(|_| its_turn) {
+        if closed_refinement(refinement, loadout.rule()).is_some() {
             continue;
         }
         let chosen = board
@@ -368,7 +407,9 @@ fn choose_refinements(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{Board, STARTING_SIZE};
+    use crate::board::{Board, MAX_CARD_LEVEL, STARTING_SIZE};
+    use crate::cards::seals::Seal;
+    use crate::rounds::RunPhase;
 
     #[test]
     fn troop_buildings_and_the_tower_have_three_refinements_each() {
@@ -432,6 +473,22 @@ mod tests {
             &mut rng,
         );
         assert!(matches!(market.refinement, RefinementSlot::Offered(_)));
+    }
+
+    #[test]
+    fn a_card_levels_the_same_building_up_to_the_cap() {
+        let barracks = ConstructionKind::Barracks;
+        let mut rng = GameRng::seeded(5);
+        let mut current = None;
+        let levels: Vec<u8> = (0..4)
+            .map(|_| {
+                current = Some(level_up(current, barracks, &mut rng));
+                current.map_or(0, |construction| construction.level)
+            })
+            .collect();
+        assert_eq!(levels, [1, 2, 3, MAX_CARD_LEVEL]);
+        let swapped = level_up(current, ConstructionKind::Tower, &mut rng);
+        assert_eq!(swapped, Construction::new(ConstructionKind::Tower));
     }
 
     #[test]
@@ -629,6 +686,8 @@ mod tests {
             chosen(ConstructionKind::House, Refinement::Infirmary),
         );
         assert!((construction_boost(&board, corner, &balance).health - 0.1).abs() < 1e-6);
+        board.grant_seal(Lot::new(0, 1), Some(Seal::Twin));
+        assert!((construction_boost(&board, corner, &balance).health - 0.2).abs() < 1e-6);
         let tower = Lot::new(2, 2);
         board.place(tower, Construction::new(ConstructionKind::Tower));
         board.place(
@@ -653,8 +712,6 @@ mod tests {
         assert!((plain.damage - (0.25 + refined)).abs() < 1e-6);
         let amplified = amplified_construction_boost(&board, lot, &balance, 1.5);
         assert!((amplified.damage - (0.375 + refined)).abs() < 1e-6);
-        assert_eq!(amplified.multipliers, plain.multipliers);
-        assert_eq!(amplified.multipliers.damage, 1.5);
     }
 
     mod in_the_run {

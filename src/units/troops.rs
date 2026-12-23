@@ -3,9 +3,11 @@ use bevy::prelude::*;
 use crate::board::barracks_doctrines::Gasping;
 use crate::board::influence::{UpgradeBoost, boosted};
 use crate::board::levels::{TroopRank, rank_healing};
+use crate::cards::decrees::{Decrees, eagle_eye_factor};
 use crate::core::balance::Balance;
 use crate::core::grid::Regions;
 use crate::game::GameSet;
+use crate::rounds::run_effects::{RunEffect, RunEffects};
 use crate::units::ai::{is_front_liner, think};
 use crate::units::appearance::{Appearance, AttackPose};
 use crate::units::battle_cry::battle_unleashed;
@@ -32,6 +34,12 @@ impl Plugin for TroopsPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Healed>()
             .init_resource::<TroopHealing>()
+            .add_systems(
+                FixedUpdate,
+                silence_monks
+                    .in_set(GameSet::Economy)
+                    .run_if(resource_changed::<RunEffects>),
+            )
             .add_systems(
                 FixedUpdate,
                 guide_monks
@@ -154,7 +162,9 @@ pub fn heal_factor(boost: Option<&UpgradeBoost>) -> f32 {
 pub struct TroopHealing {
     pub factor: f32,
     pub shield_cap: f32,
-    pub halted: bool,
+    pub exhausted: bool,
+    pub fasting: bool,
+    pub monks_halted: bool,
 }
 
 impl Default for TroopHealing {
@@ -162,38 +172,56 @@ impl Default for TroopHealing {
         Self {
             factor: 1.0,
             shield_cap: 0.0,
-            halted: false,
+            exhausted: false,
+            fasting: false,
+            monks_halted: false,
         }
     }
 }
 
 impl TroopHealing {
+    pub fn is_halted(&self) -> bool {
+        self.exhausted || self.fasting
+    }
+
     pub fn received(&self, amount: f32) -> f32 {
         amount * self.factor
+    }
+
+    pub fn from_monks(self) -> Self {
+        Self {
+            fasting: self.fasting || self.monks_halted,
+            ..self
+        }
     }
 
     pub fn of(self, team: Team) -> Self {
         match team {
             Team::Player => self,
             Team::Enemy => Self {
-                halted: self.halted,
+                exhausted: self.exhausted,
+                fasting: self.fasting,
                 ..Self::default()
             },
         }
     }
 
     pub fn reaches(&self, health: Health, shield: Shield) -> bool {
-        !self.halted && takes_healing(health, shield, self.shield_cap)
+        !self.is_halted() && takes_healing(health, shield, self.shield_cap)
     }
 
     pub fn mend(&self, health: &mut Mut<Health>, shield: &mut Mut<Shield>, amount: f32) {
-        if self.halted {
+        if self.is_halted() {
             return;
         }
         let (mended, shielded) = mended(**health, **shield, self.received(amount), self.shield_cap);
         health.set_if_neq(mended);
         shield.set_if_neq(shielded);
     }
+}
+
+fn silence_monks(effects: Res<RunEffects>, mut healing: ResMut<TroopHealing>) {
+    healing.monks_halted = effects.has(RunEffect::SilentMonks);
 }
 
 fn deliver_sweeps(
@@ -286,6 +314,7 @@ fn release_arrows(
     mut commands: Commands,
     time: Res<Time>,
     balance: Res<Balance>,
+    decrees: Res<Decrees>,
     mut arrows: Query<(Entity, &mut Nocked, &mut Projectile, &mut Transform)>,
     shooters: Query<Marksman, Without<Projectile>>,
     marks: Query<Mark, Without<Projectile>>,
@@ -319,8 +348,13 @@ fn release_arrows(
         {
             arrow.target = next;
         }
-        if let Ok((_, mark, ..)) = marks.get(arrow.target) {
-            arrow.heading = (mark.translation.truncate() - from).normalize_or(arrow.heading);
+        if let Ok((_, mark, _, footprint)) = marks.get(arrow.target) {
+            let mark = mark.translation.truncate();
+            arrow.heading = (mark - from).normalize_or(arrow.heading);
+            if (*team, *kind) == (Team::Player, UnitKind::Archer) {
+                let distance = from.distance(strike_point(from, mark, footprint));
+                arrow.damage *= eagle_eye_factor(distance, range, &decrees, &balance.decrees);
+            }
         }
         transform.translation = from.extend(transform.translation.z);
         commands.entity(entity).remove::<Nocked>();
@@ -422,7 +456,7 @@ fn guide_monks(
         let ally =
             |n: &Neighbor| n.team == *team && n.entity != entity && regions.connected(pos, n.pos);
         let treatable = |n: &Neighbor| ally(n) && !gasping.contains(n.entity);
-        let healing = healing.of(*team);
+        let healing = healing.of(*team).from_monks();
         let wounded = spatial.nearest(pos, |n| {
             treatable(n)
                 && units
@@ -501,7 +535,7 @@ fn heal_allies(
         else {
             continue;
         };
-        let healing = healing.of(*team);
+        let healing = healing.of(*team).from_monks();
         let from = transform.translation.truncate();
         let to = patient_transform.translation.truncate();
         if patient_team != team

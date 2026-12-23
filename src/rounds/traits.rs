@@ -5,7 +5,6 @@ use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::core::text::percent;
 use crate::game::GameSet;
-use crate::rounds::waves::WaveKind;
 use crate::units::Team;
 use crate::units::appearance::{Appearance, overlaid, sync_facing};
 use crate::units::battle_fx::HitFlash;
@@ -13,6 +12,7 @@ use crate::units::burning::Burning;
 use crate::units::combat::{Health, despawn_dead};
 use crate::units::damage_guard::ArrowGuard;
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
+use crate::units::shield::Shield;
 use crate::units::troops::TroopHealing;
 use crate::world::map::TILE;
 
@@ -40,7 +40,7 @@ impl Plugin for TraitsViewPlugin {
     }
 }
 
-pub const MAX_WAVE_TRAITS: usize = 2;
+pub const MAX_WAVE_TRAITS: usize = 5;
 pub const MAX_PERMANENT_TRAITS: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -131,7 +131,6 @@ pub struct TraitBalance {
     pub regenerating_per_sec: f32,
     pub swift_bonus: f32,
     pub profane_healing: f32,
-    pub elite_traits: usize,
 }
 
 impl Default for TraitBalance {
@@ -143,7 +142,6 @@ impl Default for TraitBalance {
             regenerating_per_sec: 0.01,
             swift_bonus: 0.25,
             profane_healing: 0.5,
-            elite_traits: 1,
         }
     }
 }
@@ -208,14 +206,30 @@ impl WaveTraits {
     }
 
     pub fn with(mut self, wave_trait: WaveTrait) -> Self {
-        if !self.has(wave_trait) {
+        if !self.has(wave_trait) && self.room() > 0 {
             fill_free_slot(&mut self.drawn, wave_trait);
         }
         self
     }
 
     pub fn iter(&self) -> impl Iterator<Item = WaveTrait> + '_ {
-        self.drawn().chain(self.only_permanent())
+        self.drawn()
+            .chain(self.only_permanent())
+            .take(MAX_WAVE_TRAITS)
+    }
+
+    pub fn room(&self) -> usize {
+        MAX_WAVE_TRAITS - self.len()
+    }
+
+    pub fn free_traits(&self) -> Vec<WaveTrait> {
+        match self.room() {
+            0 => Vec::new(),
+            _ => WaveTrait::ALL
+                .into_iter()
+                .filter(|wave_trait| !self.has(*wave_trait))
+                .collect(),
+        }
     }
 
     pub fn only_permanent(&self) -> impl Iterator<Item = WaveTrait> + '_ {
@@ -259,11 +273,16 @@ pub fn draw_traits(count: usize, taken: WaveTraits, rng: &mut GameRng) -> WaveTr
     drawn
 }
 
-pub fn fixed_wave_traits(kind: WaveKind, balance: &TraitBalance, rng: &mut GameRng) -> WaveTraits {
-    match kind {
-        WaveKind::Elite => draw_traits(balance.elite_traits, WaveTraits::NONE, rng),
-        _ => WaveTraits::NONE,
-    }
+pub fn draw_extra_traits(
+    count: usize,
+    mut pool: Vec<WaveTrait>,
+    rng: &mut GameRng,
+) -> Option<Vec<WaveTrait>> {
+    (pool.len() >= count).then(|| {
+        (0..count)
+            .map(|_| pool.remove(rng.below(pool.len())))
+            .collect()
+    })
 }
 
 pub fn trait_boost(traits: WaveTraits, balance: &TraitBalance) -> Option<UpgradeBoost> {
@@ -278,16 +297,6 @@ pub fn trait_guard(traits: WaveTraits, balance: &TraitBalance) -> Option<ArrowGu
     traits
         .has(WaveTrait::Armored)
         .then_some(ArrowGuard(balance.armored_reduction))
-}
-
-pub fn trait_regenerated(health: Health, per_sec: f32, dt: f32) -> Health {
-    if health.is_dead() {
-        return health;
-    }
-    Health {
-        current: (health.current + health.max * per_sec * dt).min(health.max),
-        max: health.max,
-    }
 }
 
 pub fn vengeful_blast(at: Vec2, balance: &TraitBalance) -> DeathTrigger {
@@ -358,16 +367,15 @@ fn regenerate_bearers(
     time: Res<Time>,
     balance: Res<Balance>,
     healing: Res<TroopHealing>,
-    mut bearers: Query<(&WaveTraits, &mut Health)>,
+    mut bearers: Query<(&WaveTraits, &mut Health, &mut Shield)>,
 ) {
-    if healing.halted {
-        return;
-    }
+    let healing = healing.of(Team::Enemy);
     let per_sec = balance.traits.regenerating_per_sec;
     let dt = time.delta_secs();
-    for (traits, mut health) in &mut bearers {
-        if traits.has(WaveTrait::Regenerating) && health.is_wounded() && !health.is_dead() {
-            *health = trait_regenerated(*health, per_sec, dt);
+    for (traits, mut health, mut shield) in &mut bearers {
+        if traits.has(WaveTrait::Regenerating) && healing.reaches(*health, *shield) {
+            let amount = health.max * per_sec * dt;
+            healing.mend(&mut health, &mut shield, amount);
         }
     }
 }
@@ -780,7 +788,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wave_carries_up_to_two_different_traits() {
+    fn a_wave_carries_each_trait_only_once() {
         let none = WaveTraits::NONE;
         assert!(none.is_empty());
         assert_eq!(none.tint(), None);
@@ -791,7 +799,6 @@ mod tests {
             both.iter().collect::<Vec<_>>(),
             vec![WaveTrait::Armored, WaveTrait::Swift]
         );
-        assert_eq!(both.with(WaveTrait::Profane), both);
         assert!(both.has(WaveTrait::Swift));
         assert!(!both.has(WaveTrait::Profane));
     }
@@ -889,21 +896,6 @@ mod tests {
         }
         assert_eq!(seen.len(), WaveTrait::ALL.len() - 1);
         assert!(draw_traits(0, WaveTraits::NONE, &mut GameRng::seeded(1)).is_empty());
-    }
-
-    #[test]
-    fn only_elite_rounds_get_a_fixed_trait() {
-        let balance = TraitBalance::default();
-        let traits = |kind| fixed_wave_traits(kind, &balance, &mut GameRng::seeded(7)).len();
-        assert_eq!(traits(WaveKind::Elite), 1);
-        for kind in [
-            WaveKind::Normal,
-            WaveKind::Breather,
-            WaveKind::Boss,
-            WaveKind::Rematch,
-        ] {
-            assert_eq!(traits(kind), 0, "{kind:?}");
-        }
     }
 
     fn worn(tint: Color) -> Appearance {

@@ -10,6 +10,7 @@ use crate::game::GameSet;
 use crate::rounds::RunPhase;
 use crate::units::combat::{
     AttackCooldown, CombatStep, Health, LastAttacker, are_enemies, despawn_dead, in_range,
+    resolve_attacks,
 };
 use crate::units::damage::{Defenses, HitLedger};
 use crate::units::damage_guard::Attackers;
@@ -28,7 +29,10 @@ impl Plugin for MonasteryDoctrinesPlugin {
         app.add_systems(FixedUpdate, relax_the_watched.in_set(GameSet::Ai))
             .add_systems(
                 FixedUpdate,
-                (hasten_the_watched, hasten_the_blessed).in_set(CombatStep::Resolve),
+                (hasten_the_watched, hasten_the_blessed)
+                    .chain()
+                    .in_set(CombatStep::Resolve)
+                    .after(resolve_attacks),
             )
             .add_systems(
                 FixedUpdate,
@@ -294,6 +298,7 @@ fn shine_relics(
     mut troops: Query<(&Team, &Transform, &mut Health, &mut Shield), With<Unit>>,
 ) {
     let dt = time.delta_secs();
+    let healing = healing.from_monks();
     for (entity, at, mut relic) in &mut relics {
         let center = at.translation.truncate();
         let amount = relic.heal_per_sec * dt.min(relic.remaining);
@@ -340,7 +345,7 @@ fn offer_lives(
     monks: Query<(Entity, &Offering)>,
     mut troops: Query<Allies, (With<Unit>, Without<Gasping>)>,
 ) {
-    if healing.halted {
+    if healing.from_monks().is_halted() {
         return;
     }
     for (monk, offering) in &monks {
@@ -691,7 +696,7 @@ mod tests {
         });
         assert!(close(whole, 50.0) && close(profaned, 25.0), "{profaned}");
         let halted = relic_healing(|sim| {
-            sim.world_mut().resource_mut::<TroopHealing>().halted = true;
+            sim.world_mut().resource_mut::<TroopHealing>().exhausted = true;
         });
         assert_eq!(halted, 0.0);
     }

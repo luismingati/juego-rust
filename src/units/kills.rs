@@ -13,7 +13,9 @@ use crate::rounds::RunPhase;
 use crate::rounds::battle_report::{BattleReport, ReportSource};
 use crate::rounds::reinforcements::Reinforcement;
 use crate::units::chains::{ChainId, KillChains};
-use crate::units::combat::{AttackCooldown, CombatStep, Health, LastAttacker, despawn_dead};
+use crate::units::combat::{
+    AttackCooldown, CombatStep, Health, LastAttacker, despawn_dead, resolve_attacks,
+};
 use crate::units::damage_guard::{Attackers, DamageSource};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue};
 use crate::units::{Team, Unit};
@@ -29,7 +31,9 @@ impl Plugin for KillsPlugin {
             .add_systems(OnExit(RunPhase::Battle), calm_bloodthirst)
             .add_systems(
                 FixedUpdate,
-                hasten_the_bloodthirsty.in_set(CombatStep::Resolve),
+                hasten_the_bloodthirsty
+                    .in_set(CombatStep::Resolve)
+                    .after(resolve_attacks),
             )
             .add_systems(
                 FixedUpdate,
@@ -244,9 +248,9 @@ pub fn credit_kills(
             claim.map(|claim| claim.source),
             attacker.map(|attacker| attackers.source(attacker)),
         );
-        let trophies = credit.lot().map_or(0, |lot| {
-            upgrade_boost(&board, lot, &balance.board.upgrades).trophies
-        });
+        let trophies = credit
+            .lot()
+            .map_or(0, |lot| upgrade_boost(&board, lot, &balance.board).trophies);
         let slayer = attacker.filter(|_| claim.is_none());
         let prize = slayer
             .filter(|_| !reinforcement)

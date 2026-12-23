@@ -16,6 +16,7 @@ use crate::units::decree_effects::{DecreeDamage, decree_damage};
 use crate::units::exhaustion::UnitWithered;
 use crate::units::fx_budget::{DEATH_PRIORITY, ImpactFx, admit_impacts};
 use crate::units::shield::Shield;
+use crate::units::turncoats::Turncoat;
 use crate::units::{Facing, Team, Unit, UnitKind};
 use crate::world::map::Footprint;
 use crate::world::sprites::Sheet;
@@ -98,6 +99,13 @@ pub struct Health {
 impl Health {
     pub fn full(max: f32) -> Self {
         Self { current: max, max }
+    }
+
+    pub fn raised(self, extra: f32) -> Self {
+        Self {
+            current: self.current + extra,
+            max: self.max + extra,
+        }
     }
 
     pub fn fraction(&self) -> f32 {
@@ -217,7 +225,7 @@ fn tick_cooldowns(time: Res<Time>, mut query: Query<&mut AttackCooldown>) {
     }
 }
 
-fn resolve_attacks(
+pub fn resolve_attacks(
     balance: Res<Balance>,
     mut attackers: Query<
         (
@@ -327,10 +335,11 @@ pub fn despawn_dead(
         &UnitKind,
         &Transform,
         Option<&SquadMember>,
+        Option<&Turncoat>,
     )>,
     mut deaths: MessageWriter<UnitDied>,
 ) {
-    for (entity, health, team, kind, transform, member) in &dead {
+    for (entity, health, team, kind, transform, member, turncoat) in &dead {
         if !health.is_dead() {
             continue;
         }
@@ -339,7 +348,9 @@ pub fn despawn_dead(
             team: *team,
             kind: *kind,
             position: transform.translation.truncate(),
-            lot: member.map(|member| member.lot),
+            lot: member
+                .map(|member| member.lot)
+                .or(turncoat.map(|turncoat| turncoat.lot)),
         });
         commands.entity(entity).despawn();
     }

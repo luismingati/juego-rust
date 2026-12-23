@@ -17,6 +17,7 @@ pub mod battle_cry;
 pub mod battle_cry_view;
 pub mod battle_fx;
 pub mod burning;
+pub mod burst;
 pub mod chains;
 pub mod combat;
 pub mod control;
@@ -36,7 +37,10 @@ pub mod shield;
 pub mod side;
 pub mod siege;
 pub mod spatial;
+pub mod squad_blows;
+pub mod tempo;
 pub mod troops;
+pub mod turncoats;
 
 pub struct UnitsPlugin;
 
@@ -62,6 +66,11 @@ impl Plugin for UnitsPlugin {
             exhaustion::ExhaustionPlugin,
             shield::ShieldPlugin,
             kills::KillsPlugin,
+            (
+                squad_blows::SquadBlowsPlugin,
+                turncoats::TurncoatsPlugin,
+                tempo::TempoPlugin,
+            ),
         ));
     }
 }
@@ -81,6 +90,7 @@ impl Plugin for UnitsViewPlugin {
             decree_effects::DecreeEffectsViewPlugin,
             battle_cry_view::BattleCryViewPlugin,
             exhaustion_view::ExhaustionViewPlugin,
+            turncoats::TurncoatsViewPlugin,
         ));
     }
 }
@@ -116,6 +126,16 @@ impl Faction {
         Self::Purple,
         Self::Black,
     ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Faction::Blue => "Azul",
+            Faction::Red => "Vermelha",
+            Faction::Yellow => "Amarela",
+            Faction::Purple => "Roxa",
+            Faction::Black => "Preta",
+        }
+    }
 
     pub fn folder(self) -> &'static str {
         match self {

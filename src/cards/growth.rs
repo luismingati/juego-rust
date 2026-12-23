@@ -2,12 +2,13 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 
+use crate::board::demolition::Demolished;
 use crate::board::influence::arenas_reaching;
 use crate::board::{Board, Lot};
 use crate::cards::decrees::{Decree, Decrees};
 use crate::economy::bounty::RoundGold;
 use crate::game::GameSet;
-use crate::rounds::{BattleEnded, BattleOutcome, RunPhase, begin_spoils};
+use crate::rounds::{BattleEndStep, BattleEnded, BattleOutcome, RunPhase, SpoilsStep};
 use crate::units::combat::despawn_dead;
 use crate::units::kills::{EnemyKilled, credit_kills};
 
@@ -17,12 +18,21 @@ impl Plugin for GrowthPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ArenaKills>()
             .add_systems(OnEnter(RunPhase::Battle), forget_arena_kills)
-            .add_systems(OnExit(RunPhase::Battle), settle_arena_kills)
+            .add_systems(
+                OnExit(RunPhase::Battle),
+                (settle_arena_kills, write_chronicle)
+                    .chain()
+                    .in_set(BattleEndStep::Growth),
+            )
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                (write_chronicle, grow_royal_bank)
-                    .chain()
-                    .after(begin_spoils),
+                grow_royal_bank.in_set(SpoilsStep::Growth),
+            )
+            .add_systems(
+                FixedUpdate,
+                grow_ruin_spoils
+                    .after(GameSet::Orders)
+                    .before(GameSet::Economy),
             )
             .add_systems(
                 FixedUpdate,
@@ -39,6 +49,7 @@ impl Plugin for GrowthPlugin {
 pub struct GrowthBalance {
     pub chronicle_damage_per_wave: f32,
     pub bank_income_per_spoils: u32,
+    pub ruin_damage_per_demolition: f32,
 }
 
 impl Default for GrowthBalance {
@@ -46,6 +57,7 @@ impl Default for GrowthBalance {
         Self {
             chronicle_damage_per_wave: 0.01,
             bank_income_per_spoils: 1,
+            ruin_damage_per_demolition: 0.03,
         }
     }
 }
@@ -69,6 +81,14 @@ pub fn chronicle_factor(decrees: &Decrees, balance: &GrowthBalance) -> f32 {
     1.0 + chronicle_bonus(decrees, balance)
 }
 
+pub fn ruin_bonus(decrees: &Decrees, balance: &GrowthBalance) -> f32 {
+    decrees.growth(Decree::RuinSpoils) as f32 * balance.ruin_damage_per_demolition
+}
+
+pub fn ruin_factor(decrees: &Decrees, balance: &GrowthBalance) -> f32 {
+    1.0 + ruin_bonus(decrees, balance)
+}
+
 pub fn bank_income(decrees: &Decrees, balance: &GrowthBalance) -> u32 {
     decrees
         .growth(Decree::RoyalBank)
@@ -88,7 +108,16 @@ fn write_chronicle(mut ended: MessageReader<BattleEnded>, mut decrees: ResMut<De
     }
 }
 
-fn grow_royal_bank(gold: Res<RoundGold>, mut decrees: ResMut<Decrees>) {
+fn grow_ruin_spoils(mut demolished: MessageReader<Demolished>, mut decrees: ResMut<Decrees>) {
+    let fought = demolished.read().filter(|razed| razed.fought).count();
+    if decrees.has(Decree::RuinSpoils) {
+        for _ in 0..fought {
+            decrees.grow(Decree::RuinSpoils);
+        }
+    }
+}
+
+pub fn grow_royal_bank(gold: Res<RoundGold>, mut decrees: ResMut<Decrees>) {
     if gold.interest_capped && decrees.has(Decree::RoyalBank) {
         decrees.grow(Decree::RoyalBank);
     }
@@ -123,16 +152,19 @@ fn settle_arena_kills(mut arenas: ResMut<ArenaKills>, mut board: ResMut<Board>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::demolition::Demolish;
     use crate::board::influence::{UpgradeKind, upgrade_boost};
     use crate::board::levels::MoveConstruction;
     use crate::board::squads::SquadMember;
     use crate::board::{Construction, ConstructionKind};
+    use crate::cards::faction::days::{end_battle, next_day, planning_day};
     use crate::cards::fusions::Fusion;
+    use crate::cards::seals::Seal;
     use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::meta::council::BeginRun;
-    use crate::rounds::enemy_choice::ChooseFaction;
+    use crate::rounds::enemy_choice::{ChooseFaction, FactionReward};
     use crate::rounds::restart::RestartRun;
     use crate::rounds::{StartBattle, WaveEnemy};
     use crate::units::combat::{DamageScale, Health, LastAttacker};
@@ -357,7 +389,7 @@ mod tests {
 
         fn kills(sim: &Sim, lot: Lot) -> u32 {
             let placed = sim.world().resource::<Board>().placed_upgrade(lot);
-            placed.expect("an upgrade").kills
+            placed.expect("an upgrade").growth
         }
 
         fn wave_felled_by(sim: &mut Sim, killer: Entity) -> u32 {
@@ -384,7 +416,7 @@ mod tests {
             assert!(felled >= 2);
             assert_eq!(kills(&sim, ARENA), 8 + felled);
             let board = sim.resource::<Board>();
-            let balance = sim.resource::<Balance>().board.upgrades;
+            let balance = sim.resource::<Balance>().board;
             assert!(upgrade_boost(&board, LOT, &balance).damage > 0.0);
         }
 
@@ -429,5 +461,55 @@ mod tests {
             assert_eq!(board.upgrade(LOT), Some(UpgradeKind::Arena));
             assert_eq!(kills(&sim, LOT), 42);
         }
+    }
+
+    fn razed(decrees: Decrees, fought: bool) -> (Decrees, u32) {
+        let mut sim = Sim::new_run();
+        sim.step();
+        let lot = Lot::new(0, 0);
+        let mut board = Board::starting();
+        board.place(lot, Construction::new(ConstructionKind::Tower));
+        if fought {
+            board.count_battle();
+        }
+        sim.world_mut().insert_resource(board);
+        sim.world_mut().insert_resource(decrees);
+        sim.world_mut().write_message(Demolish { lot });
+        sim.step();
+        sim.step();
+        let decrees = sim.resource::<Decrees>();
+        let growth = decrees.growth(Decree::RuinSpoils);
+        (decrees, growth)
+    }
+
+    #[test]
+    fn the_ruin_spoils_grow_with_the_ephemeral_that_fades_while_the_player_reads_the_spoils() {
+        let mut sim = planning_day(2);
+        let lot = Lot::new(0, 0);
+        let mut board = Board::starting();
+        board.place(lot, Construction::new(ConstructionKind::Tower));
+        board.grant_seal(lot, Some(Seal::Ephemeral));
+        board.count_battle();
+        board.count_battle();
+        sim.world_mut().insert_resource(board);
+        sim.world_mut()
+            .insert_resource(Decrees::with(&[Decree::RuinSpoils]));
+        end_battle(&mut sim);
+        sim.run_secs(3.0);
+        assert!(sim.resource::<Board>().is_free(lot));
+        next_day(&mut sim, FactionReward::Nothing);
+        assert_eq!(sim.resource::<Decrees>().growth(Decree::RuinSpoils), 1);
+    }
+
+    #[test]
+    fn the_ruin_spoils_grow_per_copy_with_each_demolition_that_fought() {
+        let copies = |count: usize| Decrees::with(&vec![Decree::RuinSpoils; count]);
+        assert_eq!(razed(copies(1), true).1, 1);
+        assert_eq!(razed(copies(2), true).1, 2);
+        assert_eq!(razed(copies(1), false).1, 0);
+        assert_eq!(razed(copies(0), true).1, 0);
+        let balance = GrowthBalance::default();
+        let (decrees, _) = razed(copies(2), true);
+        assert!((ruin_factor(&decrees, &balance) - 1.06).abs() < 1e-6);
     }
 }

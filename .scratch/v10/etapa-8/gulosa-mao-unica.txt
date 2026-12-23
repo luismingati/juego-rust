@@ -1,0 +1,306 @@
+Bot de balanceamento: Brasão 0, 200 runs por política, seeds 1 a 200
+
+== gulosa ==
+Vitórias: 60/200 (30.0%)
+Travadas: 0 (seeds [])
+Teto de segurança: 0 (seeds [])
+Rodada final, todas as runs: média 14.6, mediana 10.0, maior 36
+Rodada final, só as que venceram: média 26.0, mediana 26.0, maior 36
+Passaram da rodada 50: 0 (0.0% das que venceram)
+Ouro parado por rodada no Reinado: média 130.3, mediana 91.5, maior 1008
+Batalhas que chegaram à Exaustão: 7/2916 (0.24%), em 5 runs
+
+Rodada de derrota sem Vitória (rodada, runs):
+   4     1 ##
+   5     2 ###
+   6     3 ####
+   7    21 ##########################
+   8    23 ############################
+   9    22 ###########################
+  10    33 ########################################
+  11     8 ##########
+  12     7 #########
+  13     6 ########
+  14     1 ##
+  15     8 ##########
+  16     3 ####
+  17     2 ###
+
+Rodada de queda no Reinado (rodada, runs):
+  18     2 #########
+  19     1 #####
+  20     7 ################################
+  21     2 #########
+  22     4 ##################
+  23     2 #########
+  25     5 #######################
+  26     9 ########################################
+  27     2 #########
+  28     9 ########################################
+  29     5 #######################
+  30     2 #########
+  31     6 ###########################
+  32     3 ##############
+  36     1 #####
+
+Chefes (chegadas, Batalhas com revanches, vezes derrotado, runs derrubadas sem Vitória, no Reinado, total por chegada):
+  O Conquistador              54    54    42     3     9  22.2%
+  O Guardião                  39    39    31     2     6  20.5%
+  A Caçadora                  37    41    26     5     6  29.7%
+  O Profeta                   45    46    39     1     5  13.3%
+
+Quedas por chegada em cada faixa de rodadas (Conquistador, Guardião, Caçadora, Profeta):
+   15 a 19      3/27  11.1%     2/13  15.4%     5/12  41.7%     1/19   5.3%
+   20 a 24      3/11  27.3%     0/11   0.0%     3/16  18.8%     2/16  12.5%
+   25 a 29      5/15  33.3%     5/14  35.7%      1/6  16.7%      0/5   0.0%
+   30 a 34       1/1 100.0%      1/1 100.0%      1/2  50.0%      3/5  60.0%
+   35 a 39       0/0   0.0%      0/0   0.0%      1/1 100.0%      0/0   0.0%
+  mesma faixa          25.83%          19.66%          29.24%           9.13%
+
+Compras (total, runs que compraram, % das runs):
+  Nível                       555   117  58.5%
+  Muralhas reforçadas         254   102  51.0%
+  Torreão                     329    99  49.5%
+  Segunda Reserva              53    53  26.5%
+  Corte ampliada               38    38  19.0%
+  Ameias                       25    16   8.0%
+  Armaria                      31    19   9.5%
+  Casa dos selos               17    14   7.0%
+  Chancelaria                   9     7   3.5%
+  Troca de Mão                509   182  91.0%
+
+Embargos (Batalhas de elite, vencidas, % vencida, Batalhas de Chefe do Reinado, vezes derrotado, % derrotado):
+  Flanco fechado              21    15  71.4%    17    11  64.7%
+  Silêncio                    86    54  62.8%    11    10  90.9%
+  Um de cada                  51    40  78.4%    22    14  63.6%
+  Torres mudas                 9     3  33.3%    20    12  60.0%
+  Jejum                       27    19  70.4%    25    23  92.0%
+  Portões fechados           131    81  61.8%     9     8  88.9%
+
+Arcas abertas: 290 (1.45 por run), níveis dados: 342 (1.71 por run)
+
+Construções que chegaram ao nível (total, média por run, runs, % das runs, vitórias dessas runs):
+  nível 5                      99   0.50    96  48.0%  62.5%
+  nível 8                      56   0.28    56  28.0%  91.1%
+
+Doutrinas (escolhida/oferecida, taxa de escolha, runs que escolheram, vitórias dessas runs):
+  Brasa                             4/4 100.0%     4  75.0%
+  Fornalha                          0/4   0.0%     0   0.0%
+  Ricochete                         6/6 100.0%     6  66.7%
+  Ponta pesada                      0/6   0.0%     0   0.0%
+  Cabeça a prêmio                   9/9 100.0%     9  66.7%
+  Abate limpo                       0/9   0.0%     0   0.0%
+  Parede                          22/22 100.0%    22  50.0%
+  Contragolpe                      0/22   0.0%     0   0.0%
+  Sede                            11/11 100.0%    11  63.6%
+  Último fôlego                    0/11   0.0%     0   0.0%
+  Provocação                      11/11 100.0%    11  45.5%
+  Juramento                        0/11   0.0%     0   0.0%
+  Falange                         11/11 100.0%    11  81.8%
+  Estocada                         0/11   0.0%     0   0.0%
+  Nova carga                      12/12 100.0%    12  58.3%
+  Impacto                          0/12   0.0%     0   0.0%
+  Emboscada                       13/13 100.0%    13  84.6%
+  Rastro                           0/13   0.0%     0   0.0%
+
+Pactos (aceito/oferecido, taxa de escolha, runs que aceitaram, vitórias dessas runs):
+  Bruxa: Poção sem rótulo                  0/59   0.0%     0   0.0%
+  Mercador: Carga rara                     0/67   0.0%     0   0.0%
+  Mercador: Venda rápida                   0/67   0.0%     0   0.0%
+  Agiota: Empréstimo                       0/62   0.0%     0   0.0%
+  Agiota: Escritura                        0/59   0.0%     0   0.0%
+  Mestre de obras: Terra nova              0/45   0.0%     0   0.0%
+  Desertor: Reforço jurado                 0/54   0.0%     0   0.0%
+  Desertor: Poder roubado                  0/54   0.0%     0   0.0%
+  Abadessa: Vigília                        0/38   0.0%     0   0.0%
+  Abadessa: Égide profana                  0/36   0.0%     0   0.0%
+  Arauto: Desafio                          0/37   0.0%     0   0.0%
+  Arauto: Traço duradouro                  0/54   0.0%     0   0.0%
+  Vidente: Dois caminhos                   0/66   0.0%     0   0.0%
+  Vidente: Legião prometida                0/66   0.0%     0   0.0%
+  Embaixador: Paz                          0/64   0.0%     0   0.0%
+  Embaixador: Guerra                       0/64   0.0%     0   0.0%
+  Ferreiro: Têmpera quente                 0/52   0.0%     0   0.0%
+  Bruxa: Reflexo                           0/46   0.0%     0   0.0%
+  Ferreiro: Marca na bigorna               0/28   0.0%     0   0.0%
+  Mestre de obras: Pedra por pedra         0/47   0.0%     0   0.0%
+
+Fusões (runs em que chegou à Mão, runs em que foi jogada, % das runs, vitórias das que jogaram):
+  Legião dos Mártires          5     5   2.5%  60.0%
+  Chuva eterna                12    11   5.5% 100.0%
+  Fortaleza de ferro          56    50  25.0%  62.0%
+  Catedral                     8     8   4.0%  75.0%
+  Tesouro do Rei               1     1   0.5% 100.0%
+  Lanças do horizonte         34    33  16.5%  84.8%
+  Bastilha                     5     5   2.5% 100.0%
+  Cidadela                     1     1   0.5% 100.0%
+  Baluarte sagrado             3     2   1.0% 100.0%
+  Tambores de guerra          48    45  22.5%  64.4%
+  Inferno                      0     0   0.0%   0.0%
+  Olho da tormenta             0     0   0.0%   0.0%
+  Renegados                   59    48  24.0%  79.2%
+  Torre do ermo                1     1   0.5% 100.0%
+  Engenho de ossos            11    11   5.5%  90.9%
+  Forja das ruínas            26    23  11.5%  78.3%
+  Irmandade de armas           0     0   0.0%   0.0%
+
+Cartas de Facção (comprada/oferecida, taxa de compra, runs que compraram, vitórias dessas runs):
+  Vira-casaca                   100/116  86.2%    75  68.0%
+  Milícia                         16/79  20.3%    15  66.7%
+  Décimo golpe                    20/99  20.2%    20  85.0%
+  Pensão                         18/114  15.8%    18  61.1%
+  Clareira                       15/100  15.0%    15  60.0%
+  Celeiro                         66/79  83.5%    62  40.3%
+  Moenda                          32/41  78.0%    28  71.4%
+  Mesma lâmina                    65/83  78.3%    65  70.8%
+  Segundo amanhecer               60/62  96.8%    60  68.3%
+  Vendaval                      102/138  73.9%    67  65.7%
+
+Ondas de Facção vencidas, por número de Traços (trouxeram carta/vencidas, taxa):
+  Facção Vermelha  0 Traços        63/255  24.7%
+  Facção Vermelha  1 Traço        122/261  46.7%
+  Facção Vermelha  2 Traços       109/109 100.0%
+  Facção Amarela   0 Traços        44/249  17.7%
+  Facção Amarela   1 Traço        163/279  58.4%
+  Facção Amarela   2 Traços         86/86 100.0%
+  Facção Roxa      0 Traços        68/246  27.6%
+  Facção Roxa      1 Traço        141/289  48.8%
+  Facção Roxa      2 Traços       115/115 100.0%
+
+Selos (jogada/oferecida, taxa de escolha, runs que jogaram, vitórias dessas runs):
+  Dourada                        82/175  46.9%    63  49.2%
+  Gêmea                         192/245  78.4%   110  45.5%
+  Efêmera                        64/204  31.4%    59  52.5%
+  Arrendada                      44/157  28.0%    41  39.0%
+  Fincada                         25/33  75.8%    21  61.9%
+
+Plantas formadas até o primeiro Chefe cair (runs, % das runs, vitórias dessas runs, vitórias das outras):
+  Fileira                      0   0.0%   0.0%  30.0%
+  Praça                       13   6.5%  61.5%  27.8%
+  Guarnição                    0   0.0%   0.0%  30.0%
+  Pátio                        4   2.0%  75.0%  29.1%
+
+Expansões até o primeiro Chefe cair (quantidade, runs, vitórias dessas runs):
+   0   105  19.0%
+   1    52  32.7%
+   2    30  46.7%
+   3     9  77.8%
+   4     4  50.0%
+
+Vida do castelo e ouro guardado ao Batalhar (rodada, runs, vida, vida %, ouro):
+   1   200   2000.0 100.0%     22.0
+   2   200   1980.7  99.0%     20.6
+   3   200   1855.2  92.8%     21.8
+   4   200   1779.4  89.0%     25.9
+   5   199   1600.4  79.8%     49.3
+   6   197   1418.2  70.5%     40.3
+   7   194   1411.1  70.0%     39.6
+   8   173   1373.9  67.1%     46.2
+   9   150   1317.0  63.5%     49.7
+  10   128   1293.8  61.5%     46.0
+  11    95   1226.8  58.0%     51.1
+  12    87   1257.2  55.6%     48.2
+  13    80   1322.9  58.1%     53.4
+  14    74   1363.8  59.0%     52.6
+  15    73   1343.2  56.4%     55.1
+  16    65   1418.0  57.6%     74.7
+  17    62   1557.6  60.3%     80.1
+  18    60   1587.3  60.2%    100.5
+  19    58   1645.0  61.2%     81.6
+  20    57   1761.1  63.3%     94.0
+  21    50   1847.3  65.9%    118.6
+  22    48   2029.1  69.3%    136.0
+  23    44   2212.6  71.4%    118.4
+  24    42   2379.5  74.4%    131.1
+  25    42   2323.4  72.6%    159.5
+  26    37   2234.2  69.4%    174.9
+  27    28   2142.2  67.7%    213.8
+  28    26   2004.8  64.0%    193.3
+  29    17   1877.6  67.4%    209.8
+  30    12   2010.2  67.0%    305.5
+  31    10   1683.0  64.8%    193.0
+  32     4   2124.6  60.6%    397.0
+  33     1   1748.0  58.3%    180.0
+  34     1    588.0  16.8%    150.0
+  35     1   1088.0  27.2%     61.0
+  36     1   1088.0  27.2%    103.0
+
+Taxa de escolha por carta (jogada/oferecida), média 57.8%:
+  Quartel                       482/661  72.9%
+  Lançaria                      398/509  78.2%
+  Arquearia                     378/479  78.9%
+  Monastério                    129/151  85.4%
+  Torre                         136/437  31.1%
+  Mercado                         39/49  79.6%
+  Alojamento                     10/100  10.0%
+  Expandir território            94/121  77.7%
+  Chuva de flechas              271/399  67.9%
+  Grito de guerra               276/437  63.2%
+  Cura divina                   102/167  61.1%
+  Incêndio                       66/113  58.4%
+  Explosão                        40/52  76.9%
+  Reparo do castelo              36/299  12.0%
+  Baú de ouro                   146/426  34.3%
+  Cópia régia                     31/34  91.2%
+  Traçado régio                     2/7  28.6%
+  Pira                            0/152   0.0%
+  Forja                          90/321  28.0%
+  Estandarte                    103/363  28.4%
+  Altar                          39/136  28.7%
+  Muralha                       110/372  29.6%
+  Cemitério                       41/52  78.8%
+  Oficina                        32/106  30.2%
+  Farol                          28/107  26.2%
+  Tesouraria                      29/41  70.7%
+  Santuário                      42/162  25.9%
+  Troféus                        38/142  26.8%
+  Cofre-forte                    42/113  37.2%
+  Arsenal                         28/36  77.8%
+  Espelho                         22/24  91.7%
+  Arena                           51/60  85.0%
+  Pacto de sangue                45/153  29.4%
+  Morte explosiva                 15/68  22.1%
+  Recrutamento                   37/128  28.9%
+  Espólio de guerra             173/530  32.6%
+  Fúria                         126/430  29.3%
+  Mártires                       51/149  34.2%
+  Vanguarda                     132/410  32.2%
+  Usura                          41/121  33.9%
+  Égide                          52/168  31.0%
+  Retribuição                     19/59  32.2%
+  Sede de sangue                 61/162  37.7%
+  Golpe de misericórdia           20/56  35.7%
+  Mercenários                    44/127  34.6%
+  Soldo                           14/56  25.0%
+  Grande obra                     35/39  89.7%
+  Crônica de guerra               63/71  88.7%
+  Banco real                      46/55  83.6%
+  Espólio das ruínas              49/58  84.5%
+  Alicerces                      47/162  29.0%
+  Vira-casaca                   100/116  86.2%
+  Milícia                         16/79  20.3%
+  Décimo golpe                    20/99  20.2%
+  Pensão                         18/114  15.8%
+  Clareira                       15/100  15.0%
+  Celeiro                         66/79  83.5%
+  Moenda                          32/41  78.0%
+  Mesma lâmina                    65/83  78.3%
+  Segundo amanhecer               60/62  96.8%
+  Vendaval                      102/138  73.9%
+  Legião dos Mártires               5/5 100.0%
+  Chuva eterna                    11/13  84.6%
+  Fortaleza de ferro              50/58  86.2%
+  Catedral                          8/8 100.0%
+  Tesouro do Rei                    1/1 100.0%
+  Lanças do horizonte             33/35  94.3%
+  Bastilha                          5/5 100.0%
+  Cidadela                          1/1 100.0%
+  Baluarte sagrado                  2/3  66.7%
+  Tambores de guerra              45/49  91.8%
+  Renegados                       48/73  65.8%
+  Torre do ermo                     1/1 100.0%
+  Engenho de ossos                11/11 100.0%
+  Forja das ruínas                23/26  88.5%
+
+Forçado: Provação Mão única, comparado com as mesmas seeds sem forçar
+  gulosa     com 60/200 (30.0%), sem 83/200 (41.5%), diferença -11.5 pontos; rodada final média 14.6 contra 16.8

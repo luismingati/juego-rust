@@ -2,6 +2,7 @@ use bevy::asset::AssetId;
 use bevy::prelude::*;
 
 pub mod action_panel;
+pub mod beam;
 pub mod choice_view;
 pub mod decree_choice_view;
 pub mod decrees_view;
@@ -9,13 +10,17 @@ pub mod end_screen;
 pub mod hand_reveal;
 pub mod hand_view;
 pub mod hud;
+pub mod hud_note;
 pub mod kit;
 pub mod move_view;
 pub mod play_choice_view;
 pub mod pointer;
 pub mod powers_view;
+pub mod pushed_days_view;
 pub mod round_view;
 pub mod speed_view;
+mod spoils_demo;
+pub mod spoils_drawer;
 pub mod spoils_view;
 pub mod wave_preview;
 
@@ -29,7 +34,7 @@ impl Plugin for UiPlugin {
         app.add_plugins((
             kit::UiKitPlugin,
             pointer::PointerPlugin,
-            hud::HudPlugin,
+            (hud::HudPlugin, hud_note::HudNotePlugin),
             powers_view::PowersViewPlugin,
             round_view::RoundViewPlugin,
             spoils_view::SpoilsViewPlugin,
@@ -37,9 +42,16 @@ impl Plugin for UiPlugin {
             decrees_view::DecreesViewPlugin,
             wave_preview::WavePreviewPlugin,
             end_screen::EndScreenPlugin,
-            (action_panel::ActionPanelPlugin, move_view::MoveViewPlugin),
+            (
+                action_panel::ActionPanelPlugin,
+                move_view::MoveViewPlugin,
+                beam::BeamPlugin,
+            ),
             play_choice_view::PlayChoiceViewPlugin,
-            speed_view::SpeedViewPlugin,
+            (
+                speed_view::SpeedViewPlugin,
+                pushed_days_view::PushedDaysViewPlugin,
+            ),
             choice_view::ChoiceViewPlugin,
             decree_choice_view::DecreeChoiceViewPlugin,
         ));

@@ -6,13 +6,17 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
-use crate::cards::CardId;
 use crate::cards::effects::PlayerCards;
 use crate::cards::powers::{
     PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, area_radius, in_area, needs_target,
+    secs_to_next_use,
 };
+use crate::cards::{CardCollection, CardId, PowerSlot};
 use crate::core::balance::Balance;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{Omen, OmenBalance};
 use crate::rounds::RunPhase;
+use crate::rounds::embargo::{Embargo, TodaysEmbargo};
 use crate::ui::hand_view::{HAND_HEIGHT, card_art};
 use crate::ui::kit::{
     CREAM, MUTED_CREAM, Skin, bold_text, set_display, set_text, shadowed_text, skin_image_scaled,
@@ -21,9 +25,10 @@ use crate::ui::kit::{
 use crate::ui::pointer::{FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world};
 use crate::ui::wave_preview::PREVIEW_SPAN;
 use crate::units::combat::EffectLifetime;
+use crate::units::exhaustion::Exhaustion;
 use crate::units::{Faction, Team, Unit, UnitKind, spawn_unit};
 use crate::world::camera::MainCamera;
-use crate::world::map::tile_to_world;
+use crate::world::map::{tile_to_world, walkable_rect};
 use crate::world::sprites::{Sheet, y_sort_z};
 
 pub struct PowersViewPlugin;
@@ -44,12 +49,15 @@ impl Plugin for PowersViewPlugin {
                 Update,
                 (
                     refresh_power_panel,
+                    show_storm_clock,
+                    cover_slots,
                     place_power_panel,
                     draw_aim,
                     draw_active_buffs,
                     spawn_power_effects,
                     light_wildfires,
                     drop_arrows,
+                    drive_wind,
                     grant_debug_powers,
                 ),
             );
@@ -61,6 +69,18 @@ impl Plugin for PowersViewPlugin {
         }
     }
 }
+
+const WIND_STREAKS: usize = 48;
+const WIND_STRIDE: usize = 19;
+const WIND_START_SHARE: f32 = 0.7;
+const WIND_LENGTH: f32 = 220.0;
+const WIND_THICKNESS: f32 = 5.0;
+const WIND_SECS: f32 = 0.7;
+const WIND_SPEED: f32 = 1400.0;
+const WIND_COLOR: Color = Color::srgba(0.95, 0.98, 1.0, 0.75);
+
+#[derive(Component)]
+struct WindStreak;
 
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PowerAim(pub Option<usize>);
@@ -98,6 +118,53 @@ pub fn short_name(card: CardId) -> &'static str {
 }
 
 pub const RECHARGE_LABEL: &str = "recarrega próx. dia";
+pub const SILENCE_LABEL: &str = "Silêncio: sem Poderes hoje";
+pub const FASTING_LABEL: &str = "Jejum: Cura divina sem efeito hoje";
+pub const PANEL_HINT: &str = "Teclas 1–4 · clique no mapa para o alvo";
+
+pub fn cover_label(
+    power: Option<(CardId, u32)>,
+    silenced: bool,
+    storm: Option<u32>,
+) -> Option<String> {
+    match power? {
+        _ if silenced => Some(SILENCE_LABEL.to_owned()),
+        (_, 0) => Some(spent_label(storm)),
+        _ => None,
+    }
+}
+
+pub fn panel_hint(embargo: Option<Embargo>, collection: &CardCollection) -> &'static str {
+    match embargo {
+        Some(Embargo::Silence) => SILENCE_LABEL,
+        Some(Embargo::Fasting) if collection.has_power(CardId::DivineHeal) => FASTING_LABEL,
+        _ => PANEL_HINT,
+    }
+}
+
+const PANEL_TITLE: &str = "PODERES";
+
+pub fn storm_secs(
+    phase: RunPhase,
+    omen: Option<Omen>,
+    fought_secs: f32,
+    balance: &OmenBalance,
+) -> Option<u32> {
+    let recovers = phase == RunPhase::Battle && omen == Some(Omen::Storm);
+    recovers.then(|| secs_to_next_use(fought_secs, balance.storm_recharge_secs).ceil() as u32)
+}
+
+pub fn panel_title(storm: Option<u32>) -> String {
+    storm.map_or(PANEL_TITLE.to_owned(), |secs| {
+        format!("{PANEL_TITLE} · +1 uso em {secs} s")
+    })
+}
+
+pub fn spent_label(storm: Option<u32>) -> String {
+    storm.map_or(RECHARGE_LABEL.to_owned(), |secs| {
+        format!("volta em {secs} s")
+    })
+}
 
 pub fn uses_label(remaining: u32, per_round: u32) -> String {
     if remaining == 0 {
@@ -178,6 +245,9 @@ const UNIT_FX_OFFSET: Vec2 = Vec2::new(0.0, 20.0);
 #[derive(Component)]
 struct PowerPanel;
 
+#[derive(Component)]
+struct PanelTitle;
+
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct PowerButton(usize);
 
@@ -192,6 +262,12 @@ struct SlotArt(usize);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct SpentCover(usize);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct CoverText(usize);
+
+#[derive(Component)]
+struct PanelHint;
 
 #[derive(Component)]
 struct FallingArrow {
@@ -227,7 +303,11 @@ fn spawn_power_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
             skin_image_scaled(&asset_server, Skin::Wood, PANEL_CORNER_SCALE),
         ))
         .id();
-    commands.spawn((text("PODERES", SMALL_SIZE, CREAM), ChildOf(root)));
+    commands.spawn((
+        PanelTitle,
+        text(PANEL_TITLE, SMALL_SIZE, CREAM),
+        ChildOf(root),
+    ));
     let row = commands
         .spawn((
             Node {
@@ -243,11 +323,8 @@ fn spawn_power_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
         spawn_slot(&mut commands, &asset_server, row, slot);
     }
     commands.spawn((
-        text(
-            "Teclas 1–4 · clique no mapa para o alvo",
-            SMALL_SIZE,
-            MUTED_CREAM,
-        ),
+        PanelHint,
+        text(PANEL_HINT, SMALL_SIZE, MUTED_CREAM),
         ChildOf(root),
     ));
 }
@@ -319,8 +396,15 @@ fn spawn_slot(commands: &mut Commands, asset_server: &AssetServer, parent: Entit
                     },
                     BackgroundColor(SPENT_COLOR),
                 ))
-                .with_child(bold_text(RECHARGE_LABEL, 10.0));
+                .with_child((CoverText(slot), bold_text(RECHARGE_LABEL, 10.0)));
         });
+}
+
+fn sealed_name(power: &PowerSlot) -> String {
+    match power.seal {
+        Some(seal) => format!("{}\n{}", short_name(power.card), seal.name()),
+        None => short_name(power.card).to_owned(),
+    }
 }
 
 fn slot_state(cards: &PlayerCards, charges: &PowerCharges, slot: usize) -> Option<(CardId, u32)> {
@@ -332,12 +416,16 @@ fn slot_state(cards: &PlayerCards, charges: &PowerCharges, slot: usize) -> Optio
 struct SlotControls<'w> {
     cards: Res<'w, PlayerCards>,
     charges: Res<'w, PowerCharges>,
+    embargo: TodaysEmbargo<'w>,
     aim: ResMut<'w, PowerAim>,
     casts: MessageWriter<'w, UsePower>,
 }
 
 impl SlotControls<'_> {
     fn activate(&mut self, slot: usize) {
+        if self.embargo.is(Embargo::Silence) {
+            return;
+        }
         let state = slot_state(&self.cards, &self.charges, slot);
         match slot_action(state) {
             SlotAction::Aim => {
@@ -427,9 +515,9 @@ fn refresh_power_panel(
     cards: Res<PlayerCards>,
     charges: Res<PowerCharges>,
     aim: Res<PowerAim>,
+    balance: Res<Balance>,
     mut slots: SlotParts,
     mut arts: Query<(&SlotArt, &mut ImageNode, &mut Node), Without<PowerButton>>,
-    mut covers: Query<(&SpentCover, &mut Node), Without<SlotArt>>,
     mut texts: Query<(&SlotText, &mut Text)>,
 ) {
     for (button, hovered, mut image, mut border) in &mut slots {
@@ -468,10 +556,6 @@ fn refresh_power_panel(
             image.rect = rect;
         }
     }
-    for (cover, mut node) in &mut covers {
-        let spent = matches!(slot_state(&cards, &charges, cover.0), Some((_, 0)));
-        set_display(&mut node, spent);
-    }
     for (part, mut content) in &mut texts {
         let (slot, is_name) = match *part {
             SlotText::Name(slot) => (slot, true),
@@ -482,11 +566,65 @@ fn refresh_power_panel(
         let label = match (power, is_name) {
             (None, true) => "vazio".to_owned(),
             (None, false) => String::new(),
-            (Some(power), true) => short_name(power.card).to_owned(),
+            (Some(power), true)
+                if slots
+                    .iter()
+                    .any(|(b, hovered, ..)| b.0 == slot && hovered.get()) =>
+            {
+                power.seal.map_or_else(
+                    || short_name(power.card).to_owned(),
+                    |seal| seal.note(power.battles, &balance.cards.seals),
+                )
+            }
+            (Some(power), true) => sealed_name(power),
             (Some(power), false) => format!("{remaining}/{}", power.uses_per_round),
         };
         set_text(&mut content, label);
     }
+}
+
+#[derive(SystemParam)]
+struct StormWatch<'w> {
+    phase: Res<'w, State<RunPhase>>,
+    loadout: Res<'w, RunLoadout>,
+    exhaustion: Res<'w, Exhaustion>,
+    balance: Res<'w, Balance>,
+}
+
+impl StormWatch<'_> {
+    fn secs(&self) -> Option<u32> {
+        storm_secs(
+            *self.phase.get(),
+            self.loadout.omen,
+            self.exhaustion.fought_secs,
+            &self.balance.omens,
+        )
+    }
+}
+
+fn show_storm_clock(clock: StormWatch, mut title: Single<&mut Text, With<PanelTitle>>) {
+    set_text(&mut title, panel_title(clock.secs()));
+}
+
+fn cover_slots(
+    cards: Res<PlayerCards>,
+    charges: Res<PowerCharges>,
+    embargo: TodaysEmbargo,
+    clock: StormWatch,
+    mut covers: Query<(&SpentCover, &mut Node)>,
+    mut labels: Query<(&CoverText, &mut Text), Without<PanelHint>>,
+    mut hint: Single<&mut Text, With<PanelHint>>,
+) {
+    let silenced = embargo.is(Embargo::Silence);
+    let storm = clock.secs();
+    let label = |slot| cover_label(slot_state(&cards, &charges, slot), silenced, storm);
+    for (cover, mut node) in &mut covers {
+        set_display(&mut node, label(cover.0).is_some());
+    }
+    for (cover, mut content) in &mut labels {
+        set_text(&mut content, label(cover.0).unwrap_or_default());
+    }
+    set_text(&mut hint, panel_hint(embargo.get(), &cards.collection));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -651,8 +789,36 @@ fn spawn_power_effects(
                     }
                 }
             }
+            CardId::Gale => blow_wind(&mut fx),
             _ => {}
         }
+    }
+}
+
+fn blow_wind(fx: &mut FxAssets<'_, '_, '_>) {
+    let field = walkable_rect();
+    for index in 0..WIND_STREAKS {
+        let along = (index * WIND_STRIDE % WIND_STREAKS) as f32 / WIND_STREAKS as f32;
+        let across = (index as f32 + 0.5) / WIND_STREAKS as f32;
+        let start = field.min + field.size() * Vec2::new(along * WIND_START_SHARE, across);
+        let length = WIND_LENGTH * (0.6 + 0.8 * along);
+        fx.commands.spawn((
+            Name::new("WindStreak"),
+            WindStreak,
+            Sprite::from_color(WIND_COLOR, Vec2::new(length, WIND_THICKNESS)),
+            Transform::from_translation(start.extend(FX_Z)),
+            EffectLifetime(Timer::from_seconds(WIND_SECS, TimerMode::Once)),
+        ));
+    }
+}
+
+fn drive_wind(
+    time: Res<Time>,
+    mut streaks: Query<(&EffectLifetime, &mut Transform, &mut Sprite), With<WindStreak>>,
+) {
+    for (life, mut transform, mut sprite) in &mut streaks {
+        transform.translation.x += WIND_SPEED * time.delta_secs();
+        sprite.color = WIND_COLOR.with_alpha(WIND_COLOR.alpha() * life.0.fraction_remaining());
     }
 }
 
@@ -831,6 +997,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn in_a_storm_battle_the_panel_counts_down_to_the_next_use() {
+        let balance = OmenBalance::default();
+        let secs = |phase, omen| storm_secs(phase, omen, 18.5, &balance);
+        let storm = secs(RunPhase::Battle, Some(Omen::Storm));
+        assert_eq!(storm, Some(12));
+        assert_eq!(secs(RunPhase::Planning, Some(Omen::Storm)), None);
+        assert_eq!(secs(RunPhase::Battle, None), None);
+        assert_eq!(panel_title(storm), "PODERES · +1 uso em 12 s");
+        assert_eq!(spent_label(storm), "volta em 12 s");
+        assert_eq!(panel_title(None), "PODERES");
+        assert_eq!(spent_label(None), RECHARGE_LABEL);
+    }
+
+    #[test]
     fn while_planning_the_power_panel_clears_the_hand_the_preview_and_the_largest_board() {
         const SCREEN_WIDTH: f32 = 1280.0;
         const LARGEST_BOARD_EAST: f32 = 730.0;
@@ -891,5 +1071,35 @@ mod tests {
         assert_eq!(offsets.len(), 12);
         assert!(offsets.iter().all(|offset| offset.length() <= 50.0 + 1e-3));
         assert!(offsets.iter().any(|offset| offset.length() > 30.0));
+    }
+
+    #[test]
+    fn silence_covers_every_power_and_leaves_the_empty_spaces_alone() {
+        let ready = Some((CardId::WarCry, 1));
+        assert_eq!(
+            cover_label(ready, true, None).as_deref(),
+            Some(SILENCE_LABEL)
+        );
+        assert_eq!(cover_label(ready, false, None).as_deref(), None);
+        assert_eq!(
+            cover_label(Some((CardId::WarCry, 0)), false, None).as_deref(),
+            Some(RECHARGE_LABEL)
+        );
+        assert_eq!(cover_label(None, true, None).as_deref(), None);
+    }
+
+    #[test]
+    fn the_panel_explains_the_embargo_that_touches_the_powers() {
+        let with = |power| {
+            let mut collection = CardCollection::default();
+            collection.take_power(power, 4);
+            collection
+        };
+        let healer = with(CardId::DivineHeal);
+        assert_eq!(panel_hint(Some(Embargo::Silence), &healer), SILENCE_LABEL);
+        assert_eq!(panel_hint(Some(Embargo::Fasting), &healer), FASTING_LABEL);
+        let crier = with(CardId::WarCry);
+        assert_eq!(panel_hint(Some(Embargo::Fasting), &crier), PANEL_HINT);
+        assert_eq!(panel_hint(None, &healer), PANEL_HINT);
     }
 }

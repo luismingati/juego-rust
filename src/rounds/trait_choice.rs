@@ -1,12 +1,11 @@
 use bevy::prelude::*;
 
-use crate::cards::decree_choice::offer_decree_choice;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::rounds::calendar::BossHistory;
-use crate::rounds::enemy_choice::offer_factions;
+use crate::rounds::decisions::{PendingDecision, its_turn};
 use crate::rounds::traits::{PermanentTraits, WaveTrait, WaveTraits, draw_traits};
-use crate::rounds::{RoundState, RunPhase, WaveSchedule};
+use crate::rounds::{RoundState, RunPhase, SpoilsStep, WaveSchedule};
 
 pub struct TraitChoicePlugin;
 
@@ -17,11 +16,14 @@ impl Plugin for TraitChoicePlugin {
             .add_message::<ChooseTrait>()
             .add_systems(
                 OnEnter(RunPhase::Spoils),
-                offer_traits
-                    .after(offer_factions)
-                    .after(offer_decree_choice),
+                offer_traits.in_set(SpoilsStep::Traits),
             )
-            .add_systems(FixedUpdate, choose_trait.in_set(GameSet::Orders));
+            .add_systems(
+                FixedUpdate,
+                its_turn(PendingDecision::Trait)
+                    .pipe(choose_trait)
+                    .in_set(GameSet::Orders),
+            );
     }
 }
 
@@ -78,24 +80,31 @@ fn offer_traits(
 }
 
 fn choose_trait(
-    phase: Res<State<RunPhase>>,
+    In(its_turn): In<bool>,
     mut requests: MessageReader<ChooseTrait>,
     mut choice: ResMut<TraitChoice>,
     mut permanent: ResMut<PermanentTraits>,
     mut schedule: ResMut<WaveSchedule>,
 ) {
-    let planning = *phase.get() == RunPhase::Planning;
-    for request in requests.read().filter(|_| planning) {
+    for request in requests.read().filter(|_| its_turn) {
         let Some(chosen) = choice.option(request.option) else {
             continue;
         };
         *choice = TraitChoice::default();
-        permanent.add(chosen);
-        schedule.plan = schedule
-            .plan
-            .take()
-            .map(|plan| plan.with_permanent_traits(*permanent));
+        keep_trait(chosen, &mut permanent, &mut schedule);
     }
+}
+
+pub fn keep_trait(
+    wave_trait: WaveTrait,
+    permanent: &mut PermanentTraits,
+    schedule: &mut WaveSchedule,
+) {
+    permanent.add(wave_trait);
+    schedule.plan = schedule
+        .plan
+        .take()
+        .map(|plan| plan.with_permanent_traits(*permanent));
 }
 
 #[cfg(test)]
@@ -103,12 +112,13 @@ mod tests {
     use super::*;
     use crate::board::levels::{ChooseSpecialization, Specialization};
     use crate::board::{Board, Construction, ConstructionKind, Lot};
-    use crate::cards::decree_choice::{ChooseDecree, DecreeChoice, FallenRival};
+    use crate::cards::decree_choice::{ChooseDecree, DecreeChoice, DecreeOrigin};
     use crate::cards::decrees::Decrees;
     use crate::cards::hand::{Hand, RerollHand};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
-    use crate::rounds::decisions::{PendingDecision, pending_decision};
+    use crate::rounds::ark::Ark;
+    use crate::rounds::decisions::pending_decision;
     use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
     use crate::rounds::reign::{EndReign, KeepReigning};
     use crate::rounds::waves::{WavePlan, wave_preview};
@@ -212,8 +222,8 @@ mod tests {
             .resource_mut::<Board>()
             .place(lot, Construction::at_level(ConstructionKind::Archery, 3));
         assert_eq!(pending(&sim), Some(PendingDecision::Trait));
-        assert_eq!(sim.resource::<DecreeChoice>().rival, FallenRival::Boss);
-        let decrees = sim.resource::<DecreeChoice>().options.expect("3 Decretos");
+        assert_eq!(sim.resource::<DecreeChoice>().origin, DecreeOrigin::Boss);
+        let decrees = sim.resource::<DecreeChoice>().options;
         send(&mut sim, StartBattle);
         assert_eq!(phase(&sim), RunPhase::Planning);
         send(&mut sim, ChooseDecree { option: 0 });
@@ -348,6 +358,7 @@ mod tests {
             assert!(options.iter().all(|own| !permanent(&sim).contains(own)));
             send(&mut sim, ChooseTrait { option: 0 });
             send(&mut sim, ChooseDecree { option: 0 });
+            sim.world_mut().insert_resource(Ark::default());
             beat_the_boss_of(&mut sim, next_boss);
         }
         assert_eq!(permanent(&sim).len(), 3);

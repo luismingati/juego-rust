@@ -2,12 +2,16 @@ use bevy::prelude::*;
 
 use crate::board::doctrines::{ApexReached, apex_reached, awaits_doctrine};
 use crate::board::levels::awaits_specialization;
-use crate::board::refinements::RefinementSlot;
+use crate::board::refinements::{REFINEMENT_LEVEL, RefinementSlot, offer_refinement};
 use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL};
 use crate::core::balance::Balance;
+use crate::core::rng::GameRng;
+use crate::core::share::share_rounded_up;
 use crate::core::text::percent;
 use crate::economy::{CompoundPrice, Treasury};
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::Omen;
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PlanningOrders;
 
@@ -33,6 +37,7 @@ pub struct RaiseConstruction {
 pub struct RaiseBalance {
     pub price: CompoundPrice,
     pub growth: f32,
+    pub share: f32,
 }
 
 impl Default for RaiseBalance {
@@ -43,6 +48,7 @@ impl Default for RaiseBalance {
                 growth: 1.35,
             },
             growth: 1.25,
+            share: 1.0,
         }
     }
 }
@@ -76,7 +82,18 @@ impl RaiseRefusal {
 
 pub fn raise_price(level: u8, balance: &RaiseBalance) -> u32 {
     let paid_levels = u32::from(level.saturating_sub(MAX_CARD_LEVEL));
-    balance.price.after(paid_levels)
+    share_rounded_up(balance.price.after(paid_levels), balance.share)
+}
+
+pub fn raise_terms(loadout: &RunLoadout, balance: &Balance) -> RaiseBalance {
+    let raising = balance.constructions.raising;
+    match loadout.has_omen(Omen::SmallRealm) {
+        true => RaiseBalance {
+            share: raising.share * balance.omens.small_realm_level_price,
+            ..raising
+        },
+        false => raising,
+    }
 }
 
 pub fn raise_refusal(construction: Construction) -> Option<RaiseRefusal> {
@@ -131,25 +148,53 @@ pub fn raise_gain(kind: ConstructionKind, balance: &Balance) -> String {
     }
 }
 
+pub fn levels_left(construction: Construction) -> u8 {
+    let ceiling = match construction.kind {
+        ConstructionKind::House => MAX_CARD_LEVEL,
+        _ => u8::MAX,
+    };
+    ceiling.saturating_sub(construction.level)
+}
+
+pub fn gain_levels(construction: Construction, levels: u8, rng: &mut GameRng) -> Construction {
+    let raised = Construction {
+        level: construction.level + levels.min(levels_left(construction)),
+        ..construction
+    };
+    match construction.level < REFINEMENT_LEVEL {
+        true => offer_refinement(raised, rng),
+        false => raised,
+    }
+}
+
+pub fn raise_on_board(
+    board: &mut Board,
+    lot: Lot,
+    levels: u8,
+    rng: &mut GameRng,
+) -> Option<ApexReached> {
+    let before = board.construction(lot)?;
+    let after = gain_levels(before, levels, rng);
+    board.place(lot, after);
+    apex_reached(lot, before, after)
+}
+
 fn raise_constructions(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     mut requests: PlanningOrders<RaiseConstruction>,
     mut board: ResMut<Board>,
     mut treasury: ResMut<Treasury>,
+    mut rng: ResMut<GameRng>,
     mut reached: MessageWriter<ApexReached>,
 ) {
+    let terms = raise_terms(&loadout, &balance);
     for &RaiseConstruction { lot } in requests.read() {
-        let price = validate_raise(&board, lot, treasury.gold, &balance.constructions.raising);
-        let (Ok(price), Some(construction)) = (price, board.construction(lot)) else {
-            continue;
-        };
-        treasury.gold -= price;
-        let raised = Construction {
-            level: construction.level + 1,
-            ..construction
-        };
-        board.place(lot, raised);
-        reached.write_batch(apex_reached(lot, construction, raised));
+        if let Ok(price) = validate_raise(&board, lot, treasury.gold, &terms) {
+            treasury.gold -= price;
+            reached.write_batch(raise_on_board(&mut board, lot, 1, &mut rng));
+            board.pay(lot, price);
+        }
     }
 }
 
@@ -157,13 +202,15 @@ fn raise_constructions(
 mod tests {
     use super::*;
     use crate::board::doctrines::Doctrine;
-    use crate::board::levels::Specialization;
-    use crate::board::refinements::Refinement;
+    use crate::board::levels::{ChooseSpecialization, Specialization};
+    use crate::board::refinements::{ChooseRefinement, Refinement, pending_refinement};
     use crate::board::squads::SquadMember;
     use crate::board::{Squad, market_income, squad_for};
     use crate::cards::fusions::{Fusion, ripe_ingredient};
+    use crate::cards::hand::RerollHand;
     use crate::core::sim::Sim;
     use crate::rounds::StartBattle;
+    use crate::rounds::decisions::{PendingDecision, pending_decision};
     use crate::units::combat::{DamageScale, Health};
 
     const CENTER: Lot = Lot::new(1, 1);
@@ -181,6 +228,27 @@ mod tests {
         sim.world_mut().resource_mut::<Treasury>().gold = gold;
         sim.step();
         sim
+    }
+
+    #[test]
+    fn in_a_small_realm_the_level_costs_its_share_rounded_up() {
+        let mut sim = Sim::new_run_with(Omen::SmallRealm);
+        sim.step();
+        let balance = sim.resource::<Balance>();
+        let terms = raise_terms(&sim.resource::<RunLoadout>(), &balance);
+        let full = |level| raise_price(level, &balance.constructions.raising);
+        assert_eq!([full(3), full(4)], [100, 135]);
+        let share = balance.omens.small_realm_level_price;
+        let cheaper = [100.0, 135.0].map(|price: f32| (price * share).round() as u32);
+        assert_eq!([raise_price(3, &terms), raise_price(4, &terms)], cheaper);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(CENTER, berserkers());
+        sim.world_mut().resource_mut::<Treasury>().gold = cheaper[0] + 10;
+        raise(&mut sim);
+        assert_eq!(sim.resource::<Treasury>().gold, 10);
+        let raised = sim.resource::<Board>().construction(CENTER).unwrap();
+        assert_eq!(raised.level, 4);
     }
 
     fn raise(sim: &mut Sim) {
@@ -216,6 +284,126 @@ mod tests {
         assert_eq!(raised_to(&sim), (5, 25));
         raise(&mut sim);
         assert_eq!(raised_to(&sim), (5, 25));
+    }
+
+    fn gained(construction: Construction, levels: u8) -> Construction {
+        gain_levels(construction, levels, &mut GameRng::seeded(3))
+    }
+
+    fn market(level: u8) -> Construction {
+        Construction::at_level(ConstructionKind::Market, level)
+    }
+
+    #[test]
+    fn free_levels_open_every_choice_they_reach() {
+        let third = gained(Construction::new(ConstructionKind::Archery), 2);
+        assert_eq!(third.level, 3);
+        assert!(matches!(third.refinement, RefinementSlot::Offered(_)));
+        assert!(awaits_specialization(third));
+        let fourth = gained(
+            Construction {
+                refinement: third.refinement,
+                ..Construction::at_level(ConstructionKind::Archery, 2)
+            },
+            2,
+        );
+        assert_eq!((fourth.level, fourth.refinement), (4, third.refinement));
+        let fifth = gained(
+            Construction {
+                level: 4,
+                ..berserkers()
+            },
+            1,
+        );
+        assert!(awaits_doctrine(fifth));
+    }
+
+    #[test]
+    fn only_the_house_has_a_ceiling() {
+        let house = |level| Construction::at_level(ConstructionKind::House, level);
+        assert_eq!([1, 2, 3].map(|level| levels_left(house(level))), [2, 1, 0]);
+        assert_eq!(gained(house(2), 2).level, 3);
+        assert_eq!(gained(house(3), 1), house(3));
+        assert_eq!(levels_left(market(3)), u8::MAX - 3);
+        assert_eq!(gained(market(u8::MAX - 1), 2).level, u8::MAX);
+    }
+
+    fn grant_free_levels(sim: &mut Sim, levels: u8) -> Option<ApexReached> {
+        let reached = sim
+            .world_mut()
+            .resource_scope(|world, mut board: Mut<Board>| {
+                raise_on_board(
+                    &mut board,
+                    CENTER,
+                    levels,
+                    &mut world.resource_mut::<GameRng>(),
+                )
+            });
+        sim.step();
+        reached
+    }
+
+    #[test]
+    fn free_levels_reaching_the_eighth_announce_the_apex_and_keep_the_legendary() {
+        let fortress = Construction {
+            level: 6,
+            doctrine: Some(Doctrine::Thirst),
+            legendary: Some(Fusion::IronFortress),
+            ..berserkers()
+        };
+        let mut sim = planning_with(fortress, 0);
+        assert_eq!(
+            grant_free_levels(&mut sim, 2),
+            Some(ApexReached {
+                lot: CENTER,
+                doctrine: Doctrine::Thirst
+            })
+        );
+        let raised = sim.resource::<Board>().construction(CENTER);
+        assert_eq!(
+            raised,
+            Some(Construction {
+                level: 8,
+                ..fortress
+            })
+        );
+        assert_eq!(grant_free_levels(&mut sim, 1), None);
+    }
+
+    fn send<M: Message>(sim: &mut Sim, message: M) {
+        sim.world_mut().write_message(message);
+        sim.step();
+        sim.step();
+    }
+
+    #[test]
+    fn two_free_levels_open_two_choices_in_a_row_that_only_hold_the_battle() {
+        let mut sim = planning_with(Construction::new(ConstructionKind::Barracks), 1_000);
+        grant_free_levels(&mut sim, 2);
+        let phase = |sim: &Sim| *sim.world().resource::<State<RunPhase>>().get();
+        assert_eq!(
+            pending_decision(sim.world()),
+            Some(PendingDecision::Refinement)
+        );
+        send(&mut sim, RerollHand);
+        assert!(sim.resource::<Treasury>().gold < 1_000);
+        send(&mut sim, StartBattle);
+        assert_eq!(phase(&sim), RunPhase::Planning);
+        let (lot, _, [refinement, _]) = pending_refinement(&sim.resource::<Board>()).unwrap();
+        send(&mut sim, ChooseRefinement { lot, refinement });
+        assert_eq!(
+            pending_decision(sim.world()),
+            Some(PendingDecision::Specialization)
+        );
+        send(
+            &mut sim,
+            ChooseSpecialization {
+                lot,
+                specialization: Specialization::Berserkers,
+            },
+        );
+        send(&mut sim, StartBattle);
+        assert_eq!(phase(&sim), RunPhase::Battle);
     }
 
     #[test]

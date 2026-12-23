@@ -1,6 +1,7 @@
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
+use crate::cards::effects::DealtCollection;
 use crate::game::Scenario;
 use crate::rounds::RunPhase;
 use crate::rounds::restart::RunSetup;
@@ -19,7 +20,9 @@ impl Plugin for CouncilPlugin {
             )
             .add_systems(
                 Startup,
-                open_council.run_if(resource_equals(Scenario::NewRun)),
+                open_council
+                    .after(DealtCollection)
+                    .run_if(resource_equals(Scenario::NewRun)),
             )
             .add_systems(PreUpdate, begin_run.run_if(on_message::<BeginRun>));
     }
@@ -35,15 +38,17 @@ pub struct BeginRun;
 pub enum CouncilTab {
     #[default]
     Realm,
+    Trials,
     Chronicles,
 }
 
 impl CouncilTab {
-    pub const ALL: [Self; 2] = [Self::Realm, Self::Chronicles];
+    pub const ALL: [Self; 3] = [Self::Realm, Self::Trials, Self::Chronicles];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Realm => "Reino",
+            Self::Trials => "Provações",
             Self::Chronicles => "Crônicas",
         }
     }
@@ -109,7 +114,10 @@ mod tests {
         sim.begin_run();
         assert_eq!(phase(&sim), RunPhase::Planning);
         assert_eq!(sim.count::<Building>(), 1);
-        assert_eq!(sim.resource::<Board>(), Board::starting());
+        assert_eq!(
+            sim.resource::<Board>().without_terrains(),
+            Board::starting()
+        );
     }
 
     #[test]

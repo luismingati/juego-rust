@@ -4,6 +4,8 @@ use crate::cards::{CardDef, CardId, CardKind, Construct, EffectValues, Rarity};
 
 use crate::cards::archetypes::Archetype;
 use crate::cards::fusions::Fusion;
+use crate::meta::lineage::Lineage;
+use crate::units::Faction;
 
 use Rarity::{Common, Legendary, Rare, Uncommon};
 
@@ -22,6 +24,8 @@ const fn building(
         text,
         values: EffectValues::NONE,
         archetype: None,
+        house: None,
+        faction: None,
     }
 }
 
@@ -40,6 +44,8 @@ const fn power(
         text,
         values,
         archetype: None,
+        house: None,
+        faction: None,
     }
 }
 
@@ -58,6 +64,8 @@ const fn boon(
         text,
         values: EffectValues::amount(amount),
         archetype: None,
+        house: None,
+        faction: None,
     }
 }
 
@@ -70,6 +78,8 @@ const fn upgrade(id: CardId, kind: UpgradeKind, rarity: Rarity, text: &'static s
         text,
         values: EffectValues::NONE,
         archetype: None,
+        house: None,
+        faction: None,
     }
 }
 
@@ -82,6 +92,8 @@ const fn decree(id: CardId, rarity: Rarity, name: &'static str, text: &'static s
         text,
         values: EffectValues::NONE,
         archetype: None,
+        house: None,
+        faction: None,
     }
 }
 
@@ -94,6 +106,8 @@ const fn legendary(id: CardId, fusion: Fusion, name: &'static str, text: &'stati
         text,
         values: EffectValues::NONE,
         archetype: None,
+        house: None,
+        faction: None,
     }
 }
 
@@ -157,6 +171,8 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         text: "+1 coluna ou linha de Lotes, até 5×5",
         values: EffectValues::NONE,
         archetype: None,
+        house: None,
+        faction: None,
     },
     power(
         CardId::ArrowRain,
@@ -215,6 +231,21 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "Copia um Decreto ativo à escolha",
         0.0,
     ),
+    boon(
+        CardId::RoyalDesign,
+        Uncommon,
+        "Traçado régio",
+        "Uma Planta formada sobe 1 nível até o fim da run",
+        1.0,
+    ),
+    boon(
+        CardId::Pyre,
+        Uncommon,
+        "Pira",
+        "Demole um Lote e devolve todo o ouro gasto nele",
+        0.0,
+    )
+    .marked(Archetype::Death),
     upgrade(
         CardId::Forge,
         UpgradeKind::Forge,
@@ -414,6 +445,123 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         "+1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto",
     )
     .marked(Archetype::Gold),
+    decree(
+        CardId::RuinSpoils,
+        Rare,
+        "Espólio das ruínas",
+        "{} de dano das tropas, para sempre, a cada Demolição do que já lutou",
+    )
+    .marked(Archetype::Death),
+    decree(
+        CardId::Foundations,
+        Uncommon,
+        "Alicerces",
+        "Construção num Lote vazio que já teve Demolição entra um nível acima",
+    )
+    .marked(Archetype::Death),
+    decree(
+        CardId::Turncoat,
+        Rare,
+        "Vira-casaca",
+        "A cada {} abates de um Esquadrão, o último inimigo morto volta lutando por você",
+    )
+    .marked(Archetype::Kill)
+    .of_faction(Faction::Red),
+    decree(
+        CardId::Militia,
+        Uncommon,
+        "Milícia",
+        "Tropas de construções de nível 1 têm vida e dano {}",
+    )
+    .of_faction(Faction::Red),
+    decree(
+        CardId::TenthBlow,
+        Uncommon,
+        "Décimo golpe",
+        "O décimo ataque de cada Esquadrão causa dano {}",
+    )
+    .of_faction(Faction::Red),
+    decree(
+        CardId::Pension,
+        Common,
+        "Pensão",
+        "A cada {} tropas mortas na Batalha, +{} de ouro no Espólio",
+    )
+    .marked(Archetype::Death)
+    .of_faction(Faction::Yellow),
+    decree(
+        CardId::LivingWall,
+        Rare,
+        "Muralha viva",
+        "Guerreiros e lanceiros somam {}% da vida máxima do castelo à deles",
+    )
+    .exclusive_to(Lineage::Iron),
+    decree(
+        CardId::EagleEye,
+        Rare,
+        "Olho de águia",
+        "Flecha de arqueiro bate mais quanto mais longe o alvo, até {}",
+    )
+    .exclusive_to(Lineage::Bow),
+    decree(
+        CardId::Allowance,
+        Uncommon,
+        "Mesada",
+        "A primeira carta jogada em cada dia custa {}% do preço",
+    )
+    .exclusive_to(Lineage::Coin),
+    decree(
+        CardId::Procession,
+        Uncommon,
+        "Procissão",
+        "No fim da Batalha, cada monge vivo cura {}% da vida do castelo",
+    )
+    .exclusive_to(Lineage::Faith),
+    decree(
+        CardId::Clearing,
+        Uncommon,
+        "Clareira",
+        "{} de vida e dano por Lote vazio na Cruz da construção",
+    )
+    .of_faction(Faction::Yellow),
+    upgrade(
+        CardId::Granary,
+        UpgradeKind::Granary,
+        Rare,
+        "A cada {} Ondas eliminadas, +1 tropa para sempre na construção do Lote de cima",
+    )
+    .of_faction(Faction::Yellow),
+    upgrade(
+        CardId::Millstone,
+        UpgradeKind::Millstone,
+        Rare,
+        "No Grito, 1 tropa de cada Esquadrão na Cruz vira {} de dano para as Torres da Cruz",
+    )
+    .marked(Archetype::Death)
+    .of_faction(Faction::Purple),
+    decree(
+        CardId::SameBlade,
+        Rare,
+        "Mesma lâmina",
+        "Todas as tropas que atacam usam o dano do Esquadrão mais forte",
+    )
+    .of_faction(Faction::Purple),
+    boon(
+        CardId::SecondDawn,
+        Rare,
+        "Segundo amanhecer",
+        "O calendário dos inimigos atrasa um dia",
+        0.0,
+    )
+    .of_faction(Faction::Purple),
+    power(
+        CardId::Gale,
+        Uncommon,
+        "Vendaval",
+        "Leva todos os inimigos de volta à entrada, menos o Chefe",
+        EffectValues::power(0.0, 0.0, 0.0, 1),
+    )
+    .of_faction(Faction::Purple),
     legendary(
         CardId::MartyrLegion,
         Fusion::MartyrLegion,
@@ -478,12 +626,42 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::Inferno,
         Fusion::Inferno,
         "Inferno",
-        "O fogo da Arquearia não apaga; cada flecha a mais aumenta em 10% o dano que o alvo recebe",
+        "O fogo não apaga, e cada flecha a mais dá {} de dano recebido pelo alvo",
     ),
     legendary(
         CardId::StormEye,
         Fusion::StormEye,
         "Olho da tormenta",
         "O Aquecimento da Torre não se perde ao trocar de alvo",
+    ),
+    legendary(
+        CardId::Renegades,
+        Fusion::Renegades,
+        "Renegados",
+        "Todo inimigo morto pelos guerreiros deste Quartel volta lutando do seu lado",
+    ),
+    legendary(
+        CardId::WildsTower,
+        Fusion::WildsTower,
+        "Torre do ermo",
+        "Dano da Torre {} para cada Lote vazio do Tabuleiro inteiro",
+    ),
+    legendary(
+        CardId::BoneEngine,
+        Fusion::BoneEngine,
+        "Engenho de ossos",
+        "O dano que a Moenda acumula vale também para as tropas na Cruz",
+    ),
+    legendary(
+        CardId::RuinForge,
+        Fusion::RuinForge,
+        "Forja das ruínas",
+        "Cada Demolição da run soma {} a um multiplicador de dano na Cruz da Forja",
+    ),
+    legendary(
+        CardId::BrothersInArms,
+        Fusion::BrothersInArms,
+        "Irmandade de armas",
+        "As construções desta Fileira lutam no nível da maior delas",
     ),
 ];

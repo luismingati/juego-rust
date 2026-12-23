@@ -11,7 +11,7 @@ use crate::rounds::{WaveArrived, WaveEnemy, WaveSchedule, spawn_wave_enemies};
 use crate::units::Faction;
 use crate::units::battle_cry::battle_unleashed;
 use crate::units::combat::Health;
-use crate::units::troops::TroopHealing;
+use crate::units::exhaustion::Exhaustion;
 
 pub struct ReinforcementsPlugin;
 
@@ -105,13 +105,13 @@ fn call_reinforcements(
     balance: Res<Balance>,
     grid: Res<Grid>,
     schedule: Res<WaveSchedule>,
-    healing: Res<TroopHealing>,
+    exhaustion: Res<Exhaustion>,
     mut rng: ResMut<GameRng>,
     mut summoners: Query<(&mut Summoner, &WaveEnemy, &Faction, &Health)>,
     wave: Query<&Health, With<WaveEnemy>>,
     mut arrived: MessageWriter<WaveArrived>,
 ) {
-    if healing.halted {
+    if exhaustion.begun {
         return;
     }
     let waves = &balance.waves;
@@ -129,14 +129,14 @@ fn call_reinforcements(
         if count == 0 {
             continue;
         }
-        let units = draw_reinforcements(count, *faction, enemy.round, waves, &mut rng);
+        let units = draw_reinforcements(count, *faction, enemy.position, waves, &mut rng);
         let reinforcements = spawn_wave_enemies(
             &mut commands,
             &grid,
             &balance,
             *faction,
             traits,
-            enemy.round,
+            enemy.position,
             &units,
         );
         reinforcements.empower(&mut commands, schedule.empowerment());
@@ -160,8 +160,8 @@ mod tests {
     use crate::units::UnitKind;
     use crate::units::battle_cry::BattleStage;
     use crate::units::combat::LastAttacker;
-    use crate::units::exhaustion::Exhaustion;
     use crate::units::role::Role;
+    use crate::units::troops::TroopHealing;
     use crate::world::map::TILE;
     use bevy::ecs::message::Messages;
 
@@ -390,5 +390,13 @@ mod tests {
             phase(sim) != RunPhase::Battle
         });
         assert_eq!(outcome, Some(BattleOutcome::TroopsDefeated));
+    }
+
+    #[test]
+    fn the_prophet_still_calls_on_a_day_of_fasting() {
+        let (mut sim, _) = standoff(|_| {});
+        sim.world_mut().resource_mut::<TroopHealing>().fasting = true;
+        sim.run_secs(10.5);
+        assert_eq!(reinforcements(&mut sim).len(), 8);
     }
 }

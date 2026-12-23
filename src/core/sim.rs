@@ -10,6 +10,7 @@ use crate::core::grid::{Grid, ring_around, tile_center};
 use crate::core::rng::GameRng;
 use crate::game::{GameLogicPlugin, Scenario};
 use crate::meta::council::{BeginRun, SkipCouncilAtStart};
+use crate::meta::omens::{Omen, OmenStart};
 use crate::rounds::{PauseState, RunPhase};
 use crate::units::{Faction, MoveTarget, Team, UnitKind, spawn_player_unit, spawn_unit};
 
@@ -26,6 +27,13 @@ impl Default for Sim {
     }
 }
 
+fn run_schedules_on_one_thread(app: &mut App) {
+    let mut schedules = app.world_mut().resource_mut::<Schedules>();
+    for (_, schedule) in schedules.iter_mut() {
+        schedule.set_executor(SingleThreadedExecutor::new());
+    }
+}
+
 impl Sim {
     pub fn new() -> Self {
         Self::build(Scenario::Blank, |_| {})
@@ -35,27 +43,36 @@ impl Sim {
         Self::build(Scenario::NewRun, |_| {})
     }
 
+    pub fn new_run_with(omen: Omen) -> Self {
+        Self::build_with(omen, |_| {})
+    }
+
+    pub fn build_with(omen: Omen, edit: impl FnOnce(&mut Balance)) -> Self {
+        Self::assemble(Scenario::NewRun, edit, true, OmenStart::Given(omen))
+    }
+
+    pub fn new_run_offering(omens: &[Omen]) -> Self {
+        let start = OmenStart::Offered(omens.to_vec());
+        Self::assemble(Scenario::NewRun, |_| {}, true, start)
+    }
+
     pub fn with_balance(edit: impl FnOnce(&mut Balance)) -> Self {
         Self::build(Scenario::Blank, edit)
     }
 
     pub fn at_council() -> Self {
-        Self::assemble(Scenario::NewRun, |_| {}, false, false)
-    }
-
-    pub fn at_council_on_one_thread() -> Self {
-        Self::assemble(Scenario::NewRun, |_| {}, false, true)
+        Self::assemble(Scenario::NewRun, |_| {}, false, OmenStart::Declined)
     }
 
     pub fn build(scenario: Scenario, edit: impl FnOnce(&mut Balance)) -> Self {
-        Self::assemble(scenario, edit, true, false)
+        Self::assemble(scenario, edit, true, OmenStart::Declined)
     }
 
     fn assemble(
         scenario: Scenario,
         edit: impl FnOnce(&mut Balance),
         skip_council: bool,
-        one_thread: bool,
+        omen: OmenStart,
     ) -> Self {
         let mut balance = Balance::default();
         edit(&mut balance);
@@ -63,17 +80,13 @@ impl Sim {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::FixedTimesteps(1))
             .insert_resource(GameRng::seeded(SIM_SEED))
+            .insert_resource(omen)
             .insert_resource(balance);
         if skip_council {
             app.insert_resource(SkipCouncilAtStart);
         }
         app.add_plugins(GameLogicPlugin { scenario });
-        if one_thread {
-            let mut schedules = app.world_mut().resource_mut::<Schedules>();
-            for (_, schedule) in schedules.iter_mut() {
-                schedule.set_executor(SingleThreadedExecutor::new());
-            }
-        }
+        run_schedules_on_one_thread(&mut app);
         app.update();
         Self { app }
     }
@@ -170,6 +183,13 @@ impl Sim {
             .resource_mut::<Grid>()
             .occupy(min, size, blocker);
         blocker
+    }
+
+    #[cfg(test)]
+    pub fn close_the_court(&mut self) {
+        self.world_mut()
+            .resource_mut::<crate::rounds::audience::AudienceLog>()
+            .last_due = u32::MAX;
     }
 
     pub fn hold_the_line(&mut self) -> Entity {

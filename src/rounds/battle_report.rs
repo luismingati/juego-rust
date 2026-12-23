@@ -11,6 +11,7 @@ use crate::rounds::RunPhase;
 use crate::units::Team;
 use crate::units::combat::{CombatStep, Health, Strike, apply_strikes};
 use crate::units::kills::{EnemyKilled, credit_kills};
+use crate::units::turncoats::Turncoat;
 
 pub struct BattleReportPlugin;
 
@@ -77,6 +78,7 @@ pub struct ReportLine {
 pub struct BattleReport {
     tallies: BTreeMap<ReportSource, Tally>,
     sources: HashMap<Entity, ReportSource>,
+    departed: Vec<(Lot, Construction)>,
 }
 
 impl BattleReport {
@@ -112,6 +114,11 @@ impl BattleReport {
 
     pub fn clear_tallies(&mut self) {
         self.tallies.clear();
+        self.departed.clear();
+    }
+
+    pub fn keep_departed(&mut self, lot: Lot, construction: Construction) {
+        self.departed.push((lot, construction));
     }
 }
 
@@ -134,6 +141,7 @@ pub fn report_lines(board: &Board, report: &BattleReport, castle_fights: bool) -
     });
     let mut lines: Vec<ReportLine> = board
         .constructions()
+        .chain(report.departed.iter().copied())
         .filter(|(_, construction)| fights(*construction))
         .map(|(lot, construction)| ReportLine {
             source: lot.into(),
@@ -159,11 +167,15 @@ fn clear_tallies(mut report: ResMut<BattleReport>) {
 fn register_sources(
     mut report: ResMut<BattleReport>,
     members: Query<(Entity, &SquadMember), Added<SquadMember>>,
+    turncoats: Query<(Entity, &Turncoat), Added<Turncoat>>,
     buildings: Query<(Entity, &BoardBuilding), Added<BoardBuilding>>,
     guns: Query<(Entity, &Building), Added<TowerGun>>,
 ) {
     for (entity, member) in &members {
         report.register(entity, member.lot);
+    }
+    for (entity, turncoat) in &turncoats {
+        report.register(entity, turncoat.lot);
     }
     for (entity, building) in &buildings {
         report.register(entity, building.lot);

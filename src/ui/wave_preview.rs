@@ -2,7 +2,10 @@ use bevy::prelude::*;
 
 use crate::core::balance::Balance;
 use crate::core::grid::tile_center;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::Omen;
 use crate::rounds::bosses::Boss;
+use crate::rounds::embargo::{EmbargoNotice, Embargoes};
 use crate::rounds::traits::{TraitBalance, WaveTrait, WaveTraits};
 use crate::rounds::waves::{EnemySpec, PreviewEntry, PreviewHighlight, WavePreview, wave_preview};
 use crate::rounds::{ENTRY_TILE, RunPhase, WaveSchedule};
@@ -45,17 +48,9 @@ const ARROW_BOB: f32 = 8.0;
 const ARROW_BOB_SPEED: f32 = 4.0;
 const ICON_CROP: f32 = 0.5;
 const TRAIT_ICON: f32 = 26.0;
+const PANEL_SIDE: f32 = 22.0;
+const ENTRY_GAP: f32 = 6.0;
 const PERCENT_SLACK: f32 = 0.01;
-
-pub fn faction_name(faction: Faction) -> &'static str {
-    match faction {
-        Faction::Blue => "Azul",
-        Faction::Red => "Vermelha",
-        Faction::Yellow => "Amarela",
-        Faction::Purple => "Roxa",
-        Faction::Black => "Preta",
-    }
-}
 
 pub fn faction_color(faction: Faction) -> Color {
     match faction {
@@ -108,8 +103,16 @@ fn preview_rows(entries: &[PreviewEntry]) -> Vec<(EnemySpec, String)> {
         .collect()
 }
 
+pub fn army_rows(entries: &[PreviewEntry]) -> Vec<(EnemySpec, String)> {
+    let bosses = entries.iter().filter(|entry| entry.spec.is_boss());
+    bosses
+        .map(|entry| (entry.spec, entry_label(entry)))
+        .chain(preview_rows(entries))
+        .collect()
+}
+
 pub fn faction_label(faction: Faction) -> String {
-    format!("Facção {}", faction_name(faction))
+    format!("Facção {}", faction.name())
 }
 
 pub fn highlight_label(highlight: Option<PreviewHighlight>, round: u32) -> Option<String> {
@@ -126,6 +129,33 @@ pub fn highlight_label(highlight: Option<PreviewHighlight>, round: u32) -> Optio
         PreviewHighlight::Boss { boss, arrives } => {
             Some(format!("{} chega no dia {arrives}!", boss.name()))
         }
+    }
+}
+
+pub const HIDDEN_ENTRIES: &str = "Composição escondida";
+
+pub fn hides_the_wave(loadout: &RunLoadout) -> bool {
+    loadout.has_omen(Omen::Blindfold)
+}
+
+pub fn hidden_highlight_label(highlight: Option<PreviewHighlight>, round: u32) -> Option<String> {
+    match highlight? {
+        PreviewHighlight::Elite => highlight_label(highlight, round),
+        PreviewHighlight::Boss { arrives, .. } if round >= arrives => {
+            Some("Um Chefe vem nesta onda!".to_string())
+        }
+        PreviewHighlight::BossReturns { percent, .. } => {
+            Some(format!("O Chefe volta com {percent}% da vida!"))
+        }
+        PreviewHighlight::Boss { arrives, .. } => Some(format!("Um Chefe chega no dia {arrives}!")),
+    }
+}
+
+pub fn hidden_traits_label(traits: WaveTraits) -> Option<String> {
+    match traits.drawn().count() {
+        0 => None,
+        1 => Some("1 Traço escondido".to_string()),
+        count => Some(format!("{count} Traços escondidos")),
     }
 }
 
@@ -147,64 +177,128 @@ pub fn trait_label(wave_trait: WaveTrait) -> String {
     format!("Onda {}", wave_trait.name())
 }
 
+#[derive(Clone, Copy)]
+pub struct TraitRowStyle {
+    pub name_ink: Color,
+    pub rule_ink: Color,
+    pub name_size: f32,
+    pub rule_size: f32,
+}
+
+const PREVIEW_TRAITS: TraitRowStyle = TraitRowStyle {
+    name_ink: ALERT_INK,
+    rule_ink: MUTED_INK,
+    name_size: 15.0,
+    rule_size: 12.0,
+};
+
 pub fn spawn_trait_rows(
     parent: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
     traits: WaveTraits,
     balance: &TraitBalance,
-    name_ink: Color,
-    rule_ink: Color,
+    style: TraitRowStyle,
 ) {
     for wave_trait in traits.drawn() {
-        parent
-            .spawn((
+        spawn_rule_row(parent, asset_server, trait_row(wave_trait, balance), style);
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleRow {
+    pub icon_path: &'static str,
+    pub title: String,
+    pub rule: String,
+}
+
+pub fn trait_row(wave_trait: WaveTrait, balance: &TraitBalance) -> RuleRow {
+    RuleRow {
+        icon_path: wave_trait.icon_path(),
+        title: trait_label(wave_trait),
+        rule: wave_trait.rule(balance),
+    }
+}
+
+pub fn embargo_row(notice: EmbargoNotice, round: u32) -> RuleRow {
+    RuleRow {
+        icon_path: notice.embargo.icon_path(),
+        title: notice.title(round),
+        rule: notice.embargo.rule().to_string(),
+    }
+}
+
+pub fn spawn_rule_row(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    content: RuleRow,
+    style: TraitRowStyle,
+) {
+    parent
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(6.0),
+                margin: UiRect::top(Val::Px(4.0)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|row| {
+            row.spawn((
+                ImageNode::new(asset_server.load(content.icon_path)),
                 Node {
-                    width: Val::Percent(100.0),
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(6.0),
-                    margin: UiRect::top(Val::Px(4.0)),
+                    width: Val::Px(TRAIT_ICON),
+                    height: Val::Px(TRAIT_ICON),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
+            row.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    flex_shrink: 1.0,
                     ..default()
                 },
                 Pickable::IGNORE,
             ))
-            .with_children(|row| {
-                row.spawn((
-                    ImageNode::new(asset_server.load(wave_trait.icon_path())),
-                    Node {
-                        width: Val::Px(TRAIT_ICON),
-                        height: Val::Px(TRAIT_ICON),
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
+            .with_children(|lines| {
+                lines.spawn((
+                    text(content.title, style.name_size, style.name_ink),
                     Pickable::IGNORE,
                 ));
-                row.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        flex_shrink: 1.0,
-                        ..default()
-                    },
+                lines.spawn((
+                    text(content.rule, style.rule_size, style.rule_ink),
                     Pickable::IGNORE,
-                ))
-                .with_children(|lines| {
-                    lines.spawn((
-                        text(trait_label(wave_trait), 15.0, name_ink),
-                        Pickable::IGNORE,
-                    ));
-                    lines.spawn((
-                        text(wave_trait.rule(balance), 12.0, rule_ink),
-                        Pickable::IGNORE,
-                    ));
-                });
+                ));
             });
-    }
+        });
 }
 
-fn entry_icon_size(preview: &WavePreview) -> f32 {
-    if announced_boss(preview.highlight).is_some() {
-        SMALL_ICON_SIZE
-    } else {
-        ICON_SIZE
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct EntryStyle {
+    icon: f32,
+    label: f32,
+    min_width: Val,
+}
+
+const WIDE_ENTRIES: EntryStyle = EntryStyle {
+    icon: ICON_SIZE,
+    label: 15.0,
+    min_width: Val::Percent(100.0),
+};
+
+const PAIRED_ENTRIES: EntryStyle = EntryStyle {
+    icon: SMALL_ICON_SIZE,
+    label: 13.0,
+    min_width: Val::Px((PANEL_WIDTH - 2.0 * PANEL_SIDE - ENTRY_GAP) / 2.0),
+};
+
+fn entry_style(preview: &WavePreview) -> EntryStyle {
+    match announced_boss(preview.highlight) {
+        Some(_) => PAIRED_ENTRIES,
+        None => WIDE_ENTRIES,
     }
 }
 
@@ -257,7 +351,12 @@ fn spawn_preview_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
             width: Val::Px(PANEL_WIDTH),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(2.0),
-            padding: UiRect::new(Val::Px(22.0), Val::Px(22.0), Val::Px(16.0), Val::Px(20.0)),
+            padding: UiRect::new(
+                Val::Px(PANEL_SIDE),
+                Val::Px(PANEL_SIDE),
+                Val::Px(12.0),
+                Val::Px(16.0),
+            ),
             ..default()
         },
         skin_image(&asset_server, Skin::Paper),
@@ -290,6 +389,8 @@ pub fn unit_icon(
 fn fill_panel(
     panel: &mut ChildSpawnerCommands,
     preview: &WavePreview,
+    hidden: bool,
+    notice: Option<EmbargoNotice>,
     balance: &Balance,
     asset_server: &AssetServer,
     layouts: &mut Assets<TextureAtlasLayout>,
@@ -304,9 +405,13 @@ fn fill_panel(
         20.0,
         faction_color(preview.faction),
     ));
+    let announce = match hidden {
+        true => hidden_highlight_label,
+        false => highlight_label,
+    };
     if let (Some(highlight), Some(label)) = (
         preview.highlight,
-        highlight_label(preview.highlight, preview.round),
+        announce(preview.highlight, preview.round),
     ) {
         panel
             .spawn((
@@ -322,45 +427,90 @@ fn fill_panel(
             ))
             .with_child(bold_text(label, 13.0));
     }
-    if let Some(boss) = announced_boss(preview.highlight) {
-        spawn_boss_rule(panel, boss, balance, asset_server, layouts);
-    }
-    let icon_size = entry_icon_size(preview);
-    for (spec, label) in preview_rows(&preview.entries) {
-        panel
-            .spawn(Node {
-                align_items: AlignItems::Center,
-                column_gap: Val::Px(6.0),
-                ..default()
-            })
-            .with_children(|row| {
-                row.spawn((
-                    unit_icon(
-                        asset_server,
-                        layouts,
-                        &balance.looks.appearance(spec, preview.faction),
-                    ),
-                    Node {
-                        width: Val::Px(icon_size),
-                        height: Val::Px(icon_size),
-                        ..default()
-                    },
-                ));
-                row.spawn(text(label, 15.0, INK));
-            });
+    if hidden {
+        panel.spawn(text(HIDDEN_ENTRIES, 15.0, INK));
+    } else {
+        spawn_composition(panel, preview, balance, asset_server, layouts);
     }
     if let Some(label) = empowerment_label(preview.empowerment) {
         panel.spawn(text(label, 14.0, ALERT_INK));
     }
-    spawn_trait_rows(
-        panel,
-        asset_server,
-        preview.traits,
-        &balance.traits,
-        ALERT_INK,
-        MUTED_INK,
-    );
+    if hidden {
+        if let Some(label) = hidden_traits_label(preview.traits) {
+            panel.spawn(text(label, 15.0, ALERT_INK));
+        }
+    } else {
+        spawn_trait_rows(
+            panel,
+            asset_server,
+            preview.traits,
+            &balance.traits,
+            PREVIEW_TRAITS,
+        );
+    }
+    if let Some(notice) = notice {
+        let row = embargo_row(notice, preview.round);
+        spawn_rule_row(panel, asset_server, row, PREVIEW_TRAITS);
+    }
     spawn_permanent_icons(panel, asset_server, preview.traits);
+}
+
+fn spawn_composition(
+    panel: &mut ChildSpawnerCommands,
+    preview: &WavePreview,
+    balance: &Balance,
+    asset_server: &AssetServer,
+    layouts: &mut Assets<TextureAtlasLayout>,
+) {
+    if let Some(boss) = announced_boss(preview.highlight) {
+        spawn_boss_rule(panel, boss, balance, asset_server, layouts);
+    }
+    spawn_entries(panel, preview, balance, asset_server, layouts);
+}
+
+fn spawn_entries(
+    panel: &mut ChildSpawnerCommands,
+    preview: &WavePreview,
+    balance: &Balance,
+    asset_server: &AssetServer,
+    layouts: &mut Assets<TextureAtlasLayout>,
+) {
+    let style = entry_style(preview);
+    panel
+        .spawn(Node {
+            flex_direction: FlexDirection::Row,
+            flex_wrap: FlexWrap::Wrap,
+            column_gap: Val::Px(ENTRY_GAP),
+            row_gap: Val::Px(2.0),
+            ..default()
+        })
+        .with_children(|entries| {
+            for (spec, label) in preview_rows(&preview.entries) {
+                entries
+                    .spawn(Node {
+                        min_width: style.min_width,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(6.0),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn((
+                            unit_icon(
+                                asset_server,
+                                layouts,
+                                &balance.looks.appearance(spec, preview.faction),
+                            ),
+                            Node {
+                                width: Val::Px(style.icon),
+                                height: Val::Px(style.icon),
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                        ));
+                        row.spawn(text(label, style.label, INK));
+                    });
+            }
+        });
 }
 
 fn spawn_boss_rule(
@@ -395,7 +545,6 @@ fn spawn_boss_rule(
                 ..default()
             })
             .with_children(|lines| {
-                lines.spawn(text(boss.name(), 16.0, ALERT_INK));
                 lines.spawn(text(boss.rule(&balance.waves.bosses), 12.0, MUTED_INK));
             });
         });
@@ -424,14 +573,20 @@ fn entry_arrow(
 fn rebuild_preview(
     mut commands: Commands,
     schedule: Res<WaveSchedule>,
+    embargoes: Res<Embargoes>,
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
-    mut shown: Local<Option<WavePreview>>,
+    mut shown: Local<Option<(WavePreview, Option<EmbargoNotice>, bool)>>,
     panel: Single<Entity, With<PreviewPanel>>,
     arrows: Query<Entity, With<EntryArrow>>,
 ) {
-    let preview = schedule.plan.as_ref().map(wave_preview);
+    let hidden = hides_the_wave(&loadout);
+    let preview = schedule
+        .plan
+        .as_ref()
+        .map(|plan| (wave_preview(plan), embargoes.notice, hidden));
     if *shown == preview {
         return;
     }
@@ -439,9 +594,17 @@ fn rebuild_preview(
     for arrow in &arrows {
         commands.entity(arrow).despawn();
     }
-    if let Some(preview) = &preview {
+    if let Some((preview, notice, hidden)) = &preview {
         commands.entity(*panel).with_children(|panel| {
-            fill_panel(panel, preview, &balance, &asset_server, &mut layouts);
+            fill_panel(
+                panel,
+                preview,
+                *hidden,
+                *notice,
+                &balance,
+                &asset_server,
+                &mut layouts,
+            );
         });
         commands.spawn(entry_arrow(&asset_server, preview.faction));
     }
@@ -484,6 +647,8 @@ mod tests {
     use super::*;
     use crate::core::rng::GameRng;
     use crate::core::sim::Sim;
+    use crate::rounds::audience::drill::{DAY, run_on, strike_deal};
+    use crate::rounds::audience::visitors::Pact;
     use crate::rounds::calendar::{BossHistory, calendar};
     use crate::rounds::waves::{WaveBalance, enemy_faction};
     use crate::rounds::{RoundState, StartBattle, WaveEnemy};
@@ -523,6 +688,9 @@ mod tests {
             entry(EnemySpec::regular(UnitKind::Warrior), 41),
             entry(EnemySpec::regular(UnitKind::Archer), 1),
         ];
+        let army = army_rows(&entries);
+        assert_eq!(army[0].1, "Chefe: O Profeta");
+        assert_eq!(army[1..], preview_rows(&entries));
         let labels: Vec<String> = preview_rows(&entries)
             .into_iter()
             .map(|(_, label)| label)
@@ -548,6 +716,50 @@ mod tests {
             empowerment_label(1.002).as_deref(),
             Some("Força extra: +1% de vida e dano")
         );
+    }
+
+    #[test]
+    fn blindfolded_the_notice_keeps_the_day_and_hides_the_name() {
+        let boss = Boss::Guardian;
+        let notices = [
+            PreviewHighlight::Boss { boss, arrives: 20 },
+            PreviewHighlight::Boss { boss, arrives: 18 },
+            PreviewHighlight::BossReturns { boss, percent: 38 },
+            PreviewHighlight::Elite,
+        ]
+        .map(|highlight| hidden_highlight_label(Some(highlight), 18).unwrap());
+        assert_eq!(
+            notices,
+            [
+                "Um Chefe chega no dia 20!",
+                "Um Chefe vem nesta onda!",
+                "O Chefe volta com 38% da vida!",
+                "Dia de elite: inimigos pretos com mais vida e dano"
+            ]
+        );
+        assert_eq!(hidden_highlight_label(None, 18), None);
+    }
+
+    #[test]
+    fn blindfolded_only_the_number_of_drawn_traits_shows() {
+        let one = WaveTraits::one(WaveTrait::Swift);
+        let two = one.with(WaveTrait::Profane);
+        assert_eq!(hidden_traits_label(WaveTraits::NONE), None);
+        assert_eq!(hidden_traits_label(one).unwrap(), "1 Traço escondido");
+        assert_eq!(hidden_traits_label(two).unwrap(), "2 Traços escondidos");
+    }
+
+    #[test]
+    fn blindfolded_a_pact_that_changes_the_wave_moves_the_hidden_number() {
+        let mut sim = run_on(DAY);
+        sim.world_mut().resource_mut::<RunLoadout>().omen = Some(Omen::Blindfold);
+        let hidden = |sim: &Sim| {
+            let plan = sim.resource::<WaveSchedule>().plan.expect("Onda do dia");
+            hidden_traits_label(wave_preview(&plan).traits)
+        };
+        assert_eq!(hidden(&sim), None);
+        strike_deal(&mut sim, Pact::Challenge, Vec::new());
+        assert_eq!(hidden(&sim).as_deref(), Some("2 Traços escondidos"));
     }
 
     #[test]

@@ -1,13 +1,15 @@
 use crate::board::legendaries::LegendaryBalance;
 use bevy::prelude::*;
 
+use crate::board::plans::{PlanBalance, PlanKind, garrison_at, garrison_levels, plans_of};
 use crate::board::raising::RaiseBalance;
 use crate::board::{Board, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL};
+use crate::cards::fusions::Fusion;
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::rounds::RunPhase;
-use crate::rounds::decisions::{Decisions, PendingDecision, PlanningOrders};
+use crate::rounds::decisions::{PendingDecision, PlanningOrders, its_turn};
 use crate::world::map::TILE;
 
 pub struct LevelsPlugin;
@@ -18,10 +20,12 @@ impl Plugin for LevelsPlugin {
             .add_message::<MoveConstruction>()
             .add_systems(
                 FixedUpdate,
-                (choose_specializations, move_constructions)
+                (
+                    its_turn(PendingDecision::Specialization).pipe(choose_specializations),
+                    move_constructions.run_if(in_state(RunPhase::Planning)),
+                )
                     .chain()
-                    .in_set(GameSet::Orders)
-                    .run_if(in_state(RunPhase::Planning)),
+                    .in_set(GameSet::Orders),
             );
     }
 }
@@ -137,6 +141,8 @@ pub enum MoveRefusal {
     NothingToMove,
     SameLot,
     OutsideBoard,
+    Rooted,
+    TargetRooted,
 }
 
 impl MoveRefusal {
@@ -146,6 +152,8 @@ impl MoveRefusal {
             Self::NothingToMove => "Não há construção neste Lote",
             Self::SameLot => "A construção já está neste Lote",
             Self::OutsideBoard => "Fora do Tabuleiro",
+            Self::Rooted => "Construção Fincada: não sai do Lote",
+            Self::TargetRooted => "A construção Fincada não troca de lugar",
         }
     }
 }
@@ -165,6 +173,12 @@ pub fn validate_move(
     }
     if from == to {
         return Err(MoveRefusal::SameLot);
+    }
+    if board.is_rooted(from) {
+        return Err(MoveRefusal::Rooted);
+    }
+    if board.is_rooted(to) {
+        return Err(MoveRefusal::TargetRooted);
     }
     if gold < price {
         return Err(MoveRefusal::NotEnoughGold);
@@ -189,8 +203,71 @@ impl Default for TroopRank {
     }
 }
 
+impl TroopRank {
+    pub fn strengthened(self, strength: f32) -> Self {
+        Self {
+            health: self.health * strength,
+            damage: self.damage * strength,
+            healing: self.healing * strength,
+        }
+    }
+}
+
 pub fn rank_healing(rank: Option<&TroopRank>) -> f32 {
     rank.map_or(1.0, |rank| rank.healing)
+}
+
+pub fn raised_to_fight(construction: Construction, extra: u32) -> u8 {
+    let cap = match construction.kind {
+        ConstructionKind::House => MAX_CARD_LEVEL.max(construction.level),
+        _ => u8::MAX,
+    };
+    u32::from(construction.level)
+        .saturating_add(extra)
+        .min(u32::from(cap)) as u8
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Brotherhood {
+    pub home: Lot,
+    pub level: u8,
+}
+
+pub fn brotherhood_of(board: &Board, lot: Lot) -> Option<Brotherhood> {
+    if !board.has_legendary(Fusion::BrothersInArms) {
+        return None;
+    }
+    let row = plans_of(board, PlanKind::Row).find(|row| row.lots.contains(&lot))?;
+    let home = row
+        .lots
+        .iter()
+        .find(|lot| board.legendary(**lot) == Some(Fusion::BrothersInArms))?;
+    let level = row
+        .lots
+        .iter()
+        .filter_map(|lot| Some(board.construction(*lot)?.level))
+        .max()?;
+    Some(Brotherhood { home: *home, level })
+}
+
+pub fn borrowed_levels(paid: u8, garrison: u32, brotherhood: Option<u8>) -> u32 {
+    let from_the_row = brotherhood.map_or(0, |level| level.saturating_sub(paid));
+    garrison.max(u32::from(from_the_row))
+}
+
+fn garrison_extra(board: &Board, lot: Lot, balance: &PlanBalance) -> u32 {
+    match garrison_at(board, lot) {
+        Some(_) => garrison_levels(board, balance),
+        None => 0,
+    }
+}
+
+pub fn fighting_level(board: &Board, lot: Lot, balance: &PlanBalance) -> Option<u8> {
+    let construction = board.construction(lot)?;
+    let brotherhood = brotherhood_of(board, lot).map(|brotherhood| brotherhood.level);
+    let garrison = garrison_extra(board, lot, balance);
+    let extra = borrowed_levels(construction.level, garrison, brotherhood);
+    Some(raised_to_fight(construction, extra))
 }
 
 fn by_level(values: &[f32; MAX_CARD_LEVEL as usize], level: u8) -> f32 {
@@ -310,18 +387,15 @@ pub struct MoveConstruction {
 }
 
 fn choose_specializations(
-    decisions: Decisions,
+    In(its_turn): In<bool>,
     mut requests: MessageReader<ChooseSpecialization>,
     mut board: ResMut<Board>,
 ) {
     for &ChooseSpecialization {
         lot,
         specialization,
-    } in requests.read()
+    } in requests.read().filter(|_| its_turn)
     {
-        if decisions.next(&board) != Some(PendingDecision::Specialization) {
-            continue;
-        }
         let chosen = board
             .construction(lot)
             .and_then(|current| specialize(current, specialization));
@@ -349,10 +423,46 @@ fn move_constructions(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::refinements::{ChooseRefinement, pending_refinement};
-    use crate::board::{STARTING_SIZE, raised};
+
+    #[test]
+    fn between_the_garrison_and_the_brotherhood_the_highest_level_wins_without_adding() {
+        assert_eq!(borrowed_levels(2, 0, None), 0);
+        assert_eq!(borrowed_levels(2, 2, None), 2);
+        assert_eq!(borrowed_levels(2, 2, Some(7)), 5);
+        assert_eq!(borrowed_levels(2, 2, Some(3)), 2);
+        assert_eq!(borrowed_levels(7, 0, Some(7)), 0);
+    }
+
+    #[test]
+    fn the_whole_row_of_the_brotherhood_fights_at_its_highest_level() {
+        let mut board = Board::new(UVec2::new(4, 4));
+        for (x, level) in [(0, 1), (1, 4), (2, 2)] {
+            board.place(
+                Lot::new(x, 0),
+                Construction::at_level(ConstructionKind::Barracks, level),
+            );
+        }
+        let alone = Lot::new(0, 2);
+        board.place(alone, Construction::new(ConstructionKind::Barracks));
+        let plans = PlanBalance::default();
+        let level = |board: &Board, lot| fighting_level(board, lot, &plans).unwrap();
+        assert_eq!(level(&board, Lot::new(0, 0)), 1);
+        board.transform(Lot::new(2, 0), Fusion::BrothersInArms);
+        let row = [0, 1, 2].map(|x| level(&board, Lot::new(x, 0)));
+        assert_eq!(row, [4, 4, 4]);
+        assert_eq!(level(&board, alone), 1);
+        assert_eq!(board.construction(Lot::new(0, 0)).unwrap().level, 1);
+        board.swap(Lot::new(2, 0), Lot::new(3, 3));
+        assert_eq!(level(&board, Lot::new(0, 0)), 1);
+        assert_eq!(level(&board, Lot::new(3, 3)), 2);
+        board.swap(Lot::new(3, 3), Lot::new(2, 0));
+        assert_eq!(level(&board, Lot::new(0, 0)), 4);
+    }
+    use crate::board::STARTING_SIZE;
+    use crate::board::refinements::{ChooseRefinement, level_up, pending_refinement};
     use crate::cards::CardId;
     use crate::cards::hand::{Hand, PlayCard};
+    use crate::core::rng::GameRng;
     use crate::core::sim::Sim;
 
     fn balance() -> ConstructionBalance {
@@ -365,19 +475,25 @@ mod tests {
         assert!(can_level_up(Some(archery), ConstructionKind::Archery));
         assert!(!can_level_up(Some(archery), ConstructionKind::Barracks));
         assert!(!can_level_up(None, ConstructionKind::Archery));
-        let top = raised(Some(raised(Some(archery), archery.kind)), archery.kind);
+        let raised = |current| level_up(Some(current), archery.kind, &mut GameRng::seeded(1));
+        let top = raised(raised(archery));
         assert_eq!(top.level, MAX_CARD_LEVEL);
         assert!(!can_level_up(Some(top), ConstructionKind::Archery));
-        assert_eq!(raised(Some(top), archery.kind).level, MAX_CARD_LEVEL);
+        assert_eq!(raised(top).level, MAX_CARD_LEVEL);
         let paid = Construction::at_level(archery.kind, 7);
         assert!(!can_level_up(Some(paid), archery.kind));
-        assert_eq!(raised(Some(paid), archery.kind), paid);
+        assert_eq!(raised(paid), paid);
     }
 
     #[test]
     fn raising_keeps_the_chosen_specialization() {
         let tower = Construction::specialized(ConstructionKind::Tower, Specialization::RapidFire);
-        assert_eq!(raised(Some(tower), ConstructionKind::Tower), tower);
+        let raised = level_up(
+            Some(tower),
+            ConstructionKind::Tower,
+            &mut GameRng::seeded(1),
+        );
+        assert_eq!(raised, tower);
     }
 
     #[test]
@@ -401,6 +517,22 @@ mod tests {
         assert_eq!(troop_rank(3, &b).healing, 1.0);
         assert!(close(troop_rank(5, &b).damage, 2.03125));
         assert!(close(tower_damage_factor(4, &b), 2.25));
+    }
+
+    #[test]
+    fn extra_levels_only_raise_the_fight_and_the_house_stops_at_three() {
+        let fight =
+            |kind, level, extra| raised_to_fight(Construction::at_level(kind, level), extra);
+        let archery = ConstructionKind::Archery;
+        assert_eq!(fight(archery, 1, 0), 1);
+        assert_eq!(fight(archery, 1, 2), 3);
+        assert_eq!(fight(archery, 3, 2), 5);
+        assert_eq!(fight(archery, 7, 3), 10);
+        assert_eq!(fight(archery, u8::MAX, 2), u8::MAX);
+        let house = ConstructionKind::House;
+        assert_eq!(fight(house, 1, 1), 2);
+        assert_eq!(fight(house, 2, 2), MAX_CARD_LEVEL);
+        assert_eq!(fight(house, 3, 5), MAX_CARD_LEVEL);
     }
 
     #[test]

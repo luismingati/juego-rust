@@ -1,45 +1,63 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bevy::ecs::message::Messages;
+use bevy::ecs::system::SystemState;
 use bevy::prelude::*;
 
-use crate::board::Board;
 use crate::board::doctrines::{ChooseDoctrine, pending_doctrine};
 use crate::board::levels::{ChooseSpecialization, pending_specialization, specialization_options};
-use crate::board::raising::RaiseConstruction;
-use crate::board::refinements::{ChooseRefinement, pending_refinement};
-use crate::bot::policy::{Move, Policy, choose_doctrine, next_move};
+use crate::board::plans::formed_kinds;
+use crate::board::raising::{RaiseConstruction, raise_terms};
+use crate::board::refinements::{ChooseRefinement, closed_refinement, pending_refinement};
+use crate::board::{Board, expansions};
+use crate::bot::forced::Forced;
+use crate::bot::policy::{Move, Policy, answer_omen, choose_doctrine, choose_pact, next_move};
 use crate::bot::powers::{CryWatch, cry_volley};
 use crate::bot::report::{
-    BossBattle, DoctrinePick, MILESTONE_LEVELS, Purchase, RoundRecord, RunEnding, RunRecord,
+    BossBattle, DoctrinePick, EmbargoBattle, FactionWave, MILESTONE_LEVELS, PactAnswer, Purchase,
+    RoundRecord, RunEnding, RunRecord,
 };
 use crate::bot::view::PlanningView;
-use crate::buildings::works::{BuyWork, Works};
+use crate::buildings::works::{BuyWork, Work, Works};
 use crate::buildings::{Building, BuildingKind};
-use crate::cards::CardId;
-use crate::cards::decree_choice::{ChooseDecree, DECREE_OPTIONS};
+use crate::cards::decree_choice::{ChooseDecree, DecreeChoice};
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
+use crate::cards::faction::FactionCards;
 use crate::cards::hand::{Hand, PlayCard, RerollHand};
 use crate::cards::powers::{PowerCharges, ReplacePower};
 use crate::cards::reserve::{
     CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
 };
 use crate::cards::royal_copy::CopyDecree;
+use crate::cards::royal_design::RaisePlan;
+use crate::cards::run_rules::{CardTally, day_rules};
+use crate::cards::seals::Card;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::core::sim::{STEPS_PER_SEC, Sim};
 use crate::economy::Treasury;
 use crate::economy::interest::interest_limit;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{Omen, OmenChoice};
+use crate::rounds::ark::{Ark, ConfirmArk};
+use crate::rounds::audience::offers::{Realms, draw_targets};
+use crate::rounds::audience::visitors::Pact;
+use crate::rounds::audience::{AnswerAudience, Audience};
 use crate::rounds::calendar::BossHistory;
 use crate::rounds::decisions::{PendingDecision, pending_decision};
+use crate::rounds::embargo::{Embargo, Embargoes};
 use crate::rounds::enemy_choice::{ChooseFaction, EnemyChoice};
 use crate::rounds::reign::KeepReigning;
+use crate::rounds::run_effects::RunEffects;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::speed::{BattleSpeed, CycleBattleSpeed};
 use crate::rounds::trait_choice::{ChooseTrait, TRAIT_OPTIONS};
 use crate::rounds::waves::{WaveKind, wave_preview};
-use crate::rounds::{LeaveSpoils, RoundState, RunPhase, StartBattle, WaveEnemy, WaveSchedule};
+use crate::rounds::{
+    BattleEnded, BattleOutcome, LeaveSpoils, RoundState, RunPhase, StartBattle, WaveEnemy,
+    WaveSchedule,
+};
 use crate::units::battle_cry::BattleStage;
 use crate::units::combat::Health;
 use crate::units::exhaustion::ExhaustionBegan;
@@ -56,11 +74,13 @@ pub struct RunConfig {
     pub policy: Policy,
     pub seed: u64,
     pub crest: u32,
+    pub forced: Forced,
 }
 
 pub struct BotRun {
     pub sim: Sim,
     rng: GameRng,
+    forced_pact: Option<Pact>,
     record: RunRecord,
     safety_round: u32,
     ended: bool,
@@ -74,7 +94,13 @@ pub fn play_run(config: RunConfig) -> RunRecord {
     run.finish()
 }
 
-pub fn play_runs(policy: Policy, crest: u32, seeds: &[u64], threads: usize) -> Vec<RunRecord> {
+pub fn play_runs(
+    policy: Policy,
+    crest: u32,
+    forced: Forced,
+    seeds: &[u64],
+    threads: usize,
+) -> Vec<RunRecord> {
     let next = AtomicUsize::new(0);
     let play_queued = || {
         let mut played = Vec::new();
@@ -83,6 +109,7 @@ pub fn play_runs(policy: Policy, crest: u32, seeds: &[u64], threads: usize) -> V
                 policy,
                 seed,
                 crest,
+                forced,
             };
             played.push((index, play_run(config)));
         }
@@ -133,13 +160,15 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
     let decrees = world.resource::<Decrees>();
     let hand = world.resource::<Hand>();
     let round = world.resource::<RoundState>().round;
-    let cap = interest_limit(round, decrees, board, loadout, balance);
+    let effects = world.resource::<RunEffects>();
+    let cap = interest_limit(round, decrees, board, loadout, effects, balance);
     PlanningView {
         round,
         gold: world.resource::<Treasury>().gold,
         hand: hand.slots.clone(),
         reserve: world.resource::<Reserve>().spaces().to_vec(),
-        reroll_price: hand.reroll_price(balance, loadout),
+        reroll_price: hand.reroll_price(balance, loadout, effects),
+        raising: raise_terms(loadout, balance),
         board: board.clone(),
         decrees: decrees.clone(),
         powers: world.resource::<PlayerCards>().collection.clone(),
@@ -151,6 +180,10 @@ pub fn observe(sim: &mut Sim) -> PlanningView {
             .map(wave_preview),
         interest_goal: balance.rounds.interest_step.saturating_mul(cap),
         works: world.resource::<Works>().clone(),
+        rules: day_rules(loadout, *world.resource::<CardTally>(), decrees, balance),
+        embargo: world.resource::<Embargoes>().on(round),
+        reigning: world.resource::<BossHistory>().won(),
+        dawn: *world.resource::<SecondDawn>(),
     }
 }
 
@@ -169,16 +202,18 @@ impl BotRun {
     }
 
     fn start_with(config: RunConfig, edit: impl FnOnce(&mut Balance)) -> Self {
-        let mut sim = Sim::at_council_on_one_thread();
+        let mut sim = Sim::at_council();
         sim.step();
         sim.world_mut()
             .insert_resource(GameRng::seeded(config.seed));
         sim.world_mut().resource_mut::<RunLoadout>().crest = config.crest;
+        config.forced.set_up(sim.world_mut());
         edit(&mut sim.world_mut().resource_mut::<Balance>());
         sim.begin_run();
         Self {
             sim,
             rng: GameRng::seeded(config.seed ^ BOT_RNG_SALT),
+            forced_pact: config.forced.pact,
             record: RunRecord {
                 policy: config.policy,
                 seed: config.seed,
@@ -190,8 +225,12 @@ impl BotRun {
                 offered: Vec::new(),
                 played: Vec::new(),
                 purchases: Vec::new(),
+                arks: Vec::new(),
                 doctrines: Vec::new(),
+                audiences: Vec::new(),
                 milestones: Default::default(),
+                plans: Default::default(),
+                expansions: 0,
             },
             safety_round: SAFETY_ROUND,
             ended: false,
@@ -275,7 +314,8 @@ impl BotRun {
     }
 
     fn plan(&mut self) {
-        let dealt: Vec<CardId> = self.hand().cards().collect();
+        self.settle_choices();
+        let dealt: Vec<Card> = self.hand().cards().collect();
         self.record.offered.extend(dealt);
         for _ in 0..MAX_MOVES_PER_ROUND {
             self.settle_choices();
@@ -288,6 +328,7 @@ impl BotRun {
                     self.purchase(Purchase::Level, RaiseConstruction { lot });
                 }
                 Move::Buy(work) => self.purchase(Purchase::Work(work), BuyWork(work)),
+                Move::Seal(order) => self.purchase(Purchase::Work(Work::SealHouse), order),
                 Move::Play { source, lot } => match source {
                     CardSource::Hand(slot_in_hand) => {
                         self.play(source, PlayCard { slot_in_hand, lot });
@@ -311,6 +352,9 @@ impl BotRun {
                 Move::CopyDecree { source, decree } => {
                     self.play(source, CopyDecree { source, decree });
                 }
+                Move::RaisePlan { source, plan } => {
+                    self.play(source, RaisePlan { source, plan });
+                }
                 Move::Stash { slot, space } => self.send(StashCard {
                     slot_in_hand: slot,
                     space,
@@ -323,14 +367,43 @@ impl BotRun {
             castle: castle_health(&mut self.sim),
             gold_saved: self.gold(),
             boss: self.expected_boss(),
+            faction: self.expected_faction(),
+            embargo: self.todays_embargo().map(|embargo| EmbargoBattle {
+                embargo,
+                won: false,
+            }),
             exhausted: false,
         };
         self.record.rounds.push(record);
+        self.note_the_board();
         self.sim.world_mut().write_message(StartBattle);
+    }
+
+    fn note_the_board(&mut self) {
+        let world = self.sim.world();
+        if world.resource::<BossHistory>().first_fall.is_some() {
+            return;
+        }
+        let board = world.resource::<Board>();
+        self.record.plans.extend(formed_kinds(board));
+        self.record.expansions = expansions(board.size());
     }
 
     fn gold(&self) -> u32 {
         self.sim.world().resource::<Treasury>().gold
+    }
+
+    fn todays_embargo(&self) -> Option<Embargo> {
+        let embargoes = self.sim.world().resource::<Embargoes>();
+        embargoes.on(self.round())
+    }
+
+    fn open_ark(&mut self) {
+        let gifts = self.sim.world().resource::<Ark>().gifts().len() as u32;
+        self.send(ConfirmArk);
+        if gifts > 0 {
+            self.record.arks.push(gifts);
+        }
     }
 
     fn expected_boss(&self) -> Option<BossBattle> {
@@ -344,6 +417,17 @@ impl BotRun {
         })
     }
 
+    fn expected_faction(&self) -> Option<FactionWave> {
+        let choice = self.sim.world().resource::<EnemyChoice>();
+        let option = choice.chosen_for(self.round())?;
+        Some(FactionWave {
+            faction: option.faction,
+            traits: option.traits.len(),
+            won: false,
+            card: false,
+        })
+    }
+
     fn purchase<M: Message>(&mut self, purchase: Purchase, message: M) {
         let gold = self.gold();
         self.send(message);
@@ -352,7 +436,7 @@ impl BotRun {
         }
     }
 
-    fn card_at(&self, source: CardSource) -> Option<CardId> {
+    fn card_at(&self, source: CardSource) -> Option<Card> {
         let world = self.sim.world();
         source.card(world.resource::<Hand>(), world.resource::<Reserve>())
     }
@@ -370,7 +454,7 @@ impl BotRun {
     fn reroll(&mut self) {
         let kept = self.hand().legendary();
         self.purchase(Purchase::Reroll, RerollHand);
-        let dealt: Vec<CardId> = self
+        let dealt: Vec<Card> = self
             .hand()
             .cards()
             .filter(|card| Some(*card) != kept)
@@ -389,18 +473,31 @@ impl BotRun {
 
     fn settle(&mut self, decision: PendingDecision) {
         match decision {
+            PendingDecision::Omen => {
+                let options = self.sim.world().resource::<OmenChoice>().options.len();
+                let answer = answer_omen(self.record.policy, options, &mut self.rng);
+                self.send(answer);
+            }
+            PendingDecision::Audience => self.attend(),
             PendingDecision::Trait => {
                 let option = self.rng.below(TRAIT_OPTIONS);
                 self.send(ChooseTrait { option });
             }
             PendingDecision::Decree => {
-                let option = self.rng.below(DECREE_OPTIONS);
+                let options = self.sim.world().resource::<DecreeChoice>().options.len();
+                let option = self.rng.below(options);
                 self.send(ChooseDecree { option });
             }
+            PendingDecision::Ark => self.open_ark(),
             PendingDecision::Refinement => {
                 let pending = pending_refinement(self.sim.world().resource::<Board>());
                 if let Some((lot, _, offered)) = pending {
-                    let refinement = offered[self.rng.below(offered.len())];
+                    let rule = self.sim.world().resource::<RunLoadout>().rule();
+                    let open: Vec<_> = offered
+                        .into_iter()
+                        .filter(|refinement| closed_refinement(*refinement, rule).is_none())
+                        .collect();
+                    let refinement = open[self.rng.below(open.len())];
                     self.send(ChooseRefinement { lot, refinement });
                 }
             }
@@ -430,45 +527,107 @@ impl BotRun {
         }
     }
 
+    fn attend(&mut self) {
+        let offers = self
+            .sim
+            .resource::<Audience>()
+            .visit
+            .map_or(Vec::new(), |visit| visit.offers);
+        let obliged = offers
+            .iter()
+            .position(|offer| Some(offer.pact) == self.forced_pact);
+        let choice = match obliged {
+            Some(option) => {
+                self.forced_pact = None;
+                Some(option)
+            }
+            None => choose_pact(self.record.policy, offers.len(), &mut self.rng),
+        };
+        self.record.audiences.push(PactAnswer {
+            offered: offers.iter().map(|offer| offer.pact).collect(),
+            struck: choice.map(|option| offers[option].pact),
+        });
+        let answer = match choice {
+            None => AnswerAudience::Refuse,
+            Some(option) => {
+                let mut realms = SystemState::<Realms>::new(self.sim.world_mut());
+                let realms = realms.get(self.sim.world()).expect("reino da Audiência");
+                AnswerAudience::Accept {
+                    option,
+                    targets: draw_targets(&offers[option], &realms.realm(), &mut self.rng),
+                }
+            }
+        };
+        self.send(answer);
+    }
+
     fn fight(&mut self) {
         let mut watch = CryWatch::default();
+        let stormy = self
+            .sim
+            .world()
+            .resource::<RunLoadout>()
+            .has_omen(Omen::Storm);
         let mut exhaustion = self
             .sim
             .world()
             .resource::<Messages<ExhaustionBegan>>()
             .get_cursor_current();
+        let mut ended = self
+            .sim
+            .world()
+            .resource::<Messages<BattleEnded>>()
+            .get_cursor_current();
         let mut exhausted = false;
+        let mut wave_defeated = false;
         for _ in 0..MAX_BATTLE_UPDATES {
             if phase(&self.sim) != RunPhase::Battle {
-                self.conclude(exhausted);
+                self.conclude(exhausted, wave_defeated);
                 return;
             }
             if self.sim.resource::<BattleSpeed>() != BattleSpeed::Quadruple {
                 self.sim.world_mut().write_message(CycleBattleSpeed);
             }
-            if watch.sounded(self.sim.resource::<BattleStage>()) {
+            let stage = self.sim.resource::<BattleStage>();
+            if watch.sounded(stage) || (stormy && !stage.is_forming()) {
                 self.use_powers();
             }
             self.sim.step();
             let began = self.sim.world().resource::<Messages<ExhaustionBegan>>();
             exhausted |= exhaustion.read(began).count() > 0;
+            let endings = self.sim.world().resource::<Messages<BattleEnded>>();
+            wave_defeated |= ended
+                .read(endings)
+                .any(|ended| ended.outcome == BattleOutcome::WaveDefeated);
         }
-        self.conclude(exhausted);
+        self.conclude(exhausted, wave_defeated);
         self.ended = true;
     }
 
-    fn conclude(&mut self, exhausted: bool) {
+    fn conclude(&mut self, exhausted: bool, wave_defeated: bool) {
         let bosses = self.sim.resource::<BossHistory>();
+        let card = self.sim.resource::<FactionCards>().earned.is_some();
         let Some(record) = self.record.rounds.last_mut() else {
             return;
         };
+        if let Some(wave) = &mut record.faction {
+            wave.won = wave_defeated;
+            wave.card = card;
+        }
         record.exhausted = exhausted;
         if let Some(battle) = &mut record.boss {
             battle.fell = bosses.just_fell(record.round);
         }
+        let boss_fell = record.boss.map(|battle| battle.fell);
+        if let Some(battle) = &mut record.embargo {
+            battle.won = boss_fell.unwrap_or(wave_defeated);
+        }
     }
 
     fn use_powers(&mut self) {
+        if self.todays_embargo() == Some(Embargo::Silence) {
+            return;
+        }
         let enemies = enemy_positions(&mut self.sim);
         let world = self.sim.world();
         let volley = cry_volley(
@@ -495,13 +654,16 @@ impl BotRun {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::LazyLock;
+
     use super::*;
     use crate::board::levels::Specialization;
-    use crate::board::{Construction, ConstructionKind};
-    use crate::buildings::works::Work;
-    use crate::cards::decree_choice::DecreeChoice;
+    use crate::board::plans::PlanKind;
+    use crate::board::{Construction, ConstructionKind, Lot};
     use crate::cards::decrees::Decree;
+    use crate::cards::seals::Landing;
     use crate::cards::{CardId, card_price};
+    use crate::meta::trials::Trial;
     use crate::rounds::trait_choice::TraitChoice;
     use crate::rounds::traits::{PermanentTraits, WaveTrait};
     use crate::world::map::TILE;
@@ -511,12 +673,14 @@ mod tests {
             policy,
             seed,
             crest: 0,
+            forced: Forced::default(),
         }
     }
 
     fn advance_to(run: &mut BotRun, target: RunPhase) {
         for _ in 0..10 {
             if phase(&run.sim) == target {
+                run.settle_choices();
                 return;
             }
             run.advance();
@@ -533,10 +697,27 @@ mod tests {
         assert_eq!(view.round, 1);
         assert_eq!(view.gold, balance.starting_gold);
         assert_eq!(view.hand.iter().flatten().count(), 3);
-        assert_eq!(view.board, Board::starting());
+        assert_eq!(view.board.without_terrains(), Board::starting());
         assert!(!view.castle.is_wounded());
         assert_eq!(view.wave.map(|wave| wave.round), Some(1));
         assert_eq!(view.interest_goal, 60);
+    }
+
+    #[test]
+    fn a_run_with_frequent_seals_offers_and_plays_them() {
+        let mut run = BotRun::start_with(config(Policy::Greedy, 5), |balance| {
+            balance.cards.seals.chance = 1.0;
+        });
+        run.safety_round = 4;
+        let record = played_out(run);
+        let sealed = |cards: &[Card]| cards.iter().any(|card| card.seal.is_some());
+        assert!(sealed(&record.offered) && sealed(&record.played));
+        assert!(
+            record
+                .played
+                .iter()
+                .all(|card| record.offered.contains(card))
+        );
     }
 
     #[test]
@@ -545,9 +726,14 @@ mod tests {
         assert_eq!(play_run(run), play_run(run));
     }
 
+    fn greedy_run_of_seed_five() -> &'static RunRecord {
+        static RUN: LazyLock<RunRecord> = LazyLock::new(|| play_run(config(Policy::Greedy, 5)));
+        &RUN
+    }
+
     #[test]
     fn a_run_with_a_fixed_seed_goes_on_until_the_castle_falls() {
-        let record = play_run(config(Policy::Greedy, 5));
+        let record = greedy_run_of_seed_five();
         assert_eq!(record.ending, RunEnding::Fallen);
         let rounds: Vec<u32> = record.rounds.iter().map(|round| round.round).collect();
         assert_eq!(rounds, (1..=record.final_round).collect::<Vec<u32>>());
@@ -559,6 +745,22 @@ mod tests {
                 .iter()
                 .all(|card| record.offered.contains(card))
         );
+    }
+
+    #[test]
+    fn some_run_receives_a_faction_card_and_plays_on_until_the_end() {
+        let runs = play_runs(Policy::Greedy, 0, Forced::default(), &[1, 2, 3, 4], 4);
+        assert!(runs.iter().all(|run| run.ending != RunEnding::Stalled));
+        let offered = runs.iter().flat_map(|run| &run.offered);
+        assert!(offered.clone().any(|card| card.id.def().faction.is_some()));
+        let paid = |run: &RunRecord| {
+            let waves = run.rounds.iter().filter_map(|round| round.faction);
+            waves.clone().all(|wave| wave.won || !wave.card)
+                && waves
+                    .filter(|wave| wave.traits >= 2)
+                    .all(|wave| wave.card == wave.won)
+        };
+        assert!(runs.iter().all(paid));
     }
 
     #[test]
@@ -582,15 +784,117 @@ mod tests {
     #[test]
     fn the_crest_of_the_config_rules_the_run() {
         let run = BotRun::start(RunConfig {
-            policy: Policy::Greedy,
-            seed: 3,
             crest: 2,
+            ..config(Policy::Greedy, 3)
         });
         assert_eq!(run.sim.resource::<RunLoadout>().crest, 2);
         let base = BotRun::start(config(Policy::Greedy, 3));
         let mut run = run;
         let mut base = base;
         assert!(castle_health(&mut run.sim).max < castle_health(&mut base.sim).max);
+    }
+
+    #[test]
+    fn a_forced_omen_rules_the_run_from_its_first_hand_to_the_end() {
+        for omen in Omen::ALL {
+            let config = RunConfig {
+                forced: Forced {
+                    omen: Some(omen),
+                    ..Forced::default()
+                },
+                ..config(Policy::Greedy, 9)
+            };
+            let run = BotRun::start(config);
+            assert!(run.sim.resource::<RunLoadout>().has_omen(omen));
+            assert!(pending_decision(run.sim.world()).is_none());
+            let record = played_out(run);
+            assert_ne!(record.ending, RunEnding::Stalled, "{omen:?}");
+            assert_eq!(record, play_run(config), "{omen:?}");
+        }
+    }
+
+    #[test]
+    fn a_forced_trial_rules_the_run_without_asking_for_a_victory() {
+        for trial in Trial::ALL {
+            let forced = Forced {
+                trial: Some(trial),
+                ..Forced::default()
+            };
+            let config = RunConfig {
+                forced,
+                ..config(Policy::Greedy, 3)
+            };
+            let run = BotRun::start(config);
+            assert_eq!(phase(&run.sim), RunPhase::Planning);
+            assert_eq!(run.sim.resource::<RunLoadout>().trial, Some(trial));
+        }
+        let common = BotRun::start(config(Policy::Greedy, 3));
+        assert_eq!(common.sim.resource::<RunLoadout>().trial, None);
+    }
+
+    #[test]
+    fn the_card_trials_never_leave_the_bot_stuck() {
+        for trial in [Trial::Inflation, Trial::SingleHand] {
+            for policy in [Policy::Random, Policy::Greedy, Policy::Saver] {
+                let mut run = BotRun::start(RunConfig {
+                    forced: Forced {
+                        trial: Some(trial),
+                        ..Forced::default()
+                    },
+                    ..config(policy, 5)
+                });
+                run.safety_round = 3;
+                while !run.finished() {
+                    run.advance();
+                }
+                assert_ne!(run.finish().ending, RunEnding::Stalled, "{trial:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_forced_pact_is_struck_even_by_who_always_refuses() {
+        let forced = Forced {
+            pact: Some(Pact::SwornTroops),
+            ..Forced::default()
+        };
+        let config = RunConfig {
+            forced,
+            ..config(Policy::Greedy, 3)
+        };
+        let mut run = BotRun::start(config);
+        while !run.finished() && run.record.audiences.is_empty() {
+            run.advance();
+        }
+        assert_eq!(run.record.audiences[0].struck, Some(Pact::SwornTroops));
+        let sworn = run
+            .sim
+            .resource::<Board>()
+            .constructions()
+            .any(|(_, construction)| construction.sworn_troops == 2);
+        assert!(sworn);
+        let until_the_first_boss = || {
+            let mut run = BotRun::start(config);
+            run.safety_round = 15;
+            played_out(run)
+        };
+        assert_eq!(until_the_first_boss(), until_the_first_boss());
+    }
+
+    #[test]
+    fn a_pact_that_never_fits_lets_the_run_end_without_it() {
+        let config = RunConfig {
+            forced: Forced {
+                pact: Some(Pact::RareShipment),
+                ..Forced::default()
+            },
+            ..config(Policy::Greedy, 3)
+        };
+        let record = played_out(BotRun::start_with(config, |balance| {
+            balance.pacts.shipment_price = u32::MAX;
+        }));
+        assert_eq!(record.ending, RunEnding::Fallen);
+        assert!(!record.struck(Pact::RareShipment));
     }
 
     #[test]
@@ -623,16 +927,23 @@ mod tests {
         *run.sim.world_mut().resource_mut::<Hand>() = Hand::dealt(vec![CardId::Tower]);
         run.advance();
         assert_eq!(phase(&run.sim), RunPhase::Battle);
-        assert_eq!(run.sim.resource::<Reserve>().card(0), Some(CardId::Tower));
-        assert_eq!(observe(&mut run.sim).reserve, [Some(CardId::Tower)]);
-        assert!(!run.record.played.contains(&CardId::Tower));
+        assert_eq!(
+            run.sim.resource::<Reserve>().card(0),
+            Some(CardId::Tower.into())
+        );
+        assert_eq!(observe(&mut run.sim).reserve, [Some(CardId::Tower.into())]);
+        assert!(!run.record.played.contains(&CardId::Tower.into()));
         advance_to(&mut run, RunPhase::Planning);
-        let price = card_price(CardId::Tower, &run.sim.resource::<Balance>().cards);
+        let price = card_price(
+            CardId::Tower,
+            Landing::Fresh,
+            &run.sim.resource::<Balance>().cards,
+        );
         run.sim.world_mut().resource_mut::<Treasury>().gold = price;
         *run.sim.world_mut().resource_mut::<Hand>() = Hand::default();
         run.advance();
         assert_eq!(run.sim.resource::<Reserve>().card(0), None);
-        assert!(run.record.played.contains(&CardId::Tower));
+        assert!(run.record.played.contains(&CardId::Tower.into()));
     }
 
     #[test]
@@ -707,9 +1018,33 @@ mod tests {
     }
 
     #[test]
+    fn the_record_notes_plans_and_expansions_only_until_the_first_boss_falls() {
+        let mut run = BotRun::start(config(Policy::Greedy, 6));
+        advance_to(&mut run, RunPhase::Planning);
+        let row = |run: &mut BotRun, y| {
+            let mut board = run.sim.world_mut().resource_mut::<Board>();
+            board.expand();
+            for x in 0..3 {
+                board.place(Lot::new(x, y), Construction::new(ConstructionKind::Tower));
+            }
+        };
+        row(&mut run, 0);
+        run.note_the_board();
+        assert_eq!(run.record.plans, [PlanKind::Row].into());
+        assert_eq!(run.record.expansions, 1);
+        run.sim
+            .world_mut()
+            .resource_mut::<BossHistory>()
+            .record_fall(6);
+        row(&mut run, 1);
+        run.note_the_board();
+        assert_eq!(run.record.expansions, 1);
+    }
+
+    #[test]
     fn runs_in_parallel_match_runs_played_one_by_one() {
         let seeds = [21, 22];
-        let together = play_runs(Policy::Saver, 0, &seeds, 2);
+        let together = play_runs(Policy::Saver, 0, Forced::default(), &seeds, 2);
         let alone: Vec<RunRecord> = seeds
             .iter()
             .map(|seed| play_run(config(Policy::Saver, *seed)))
@@ -789,7 +1124,7 @@ mod tests {
         assert_eq!(run.record.purchases, [Purchase::Work(Work::SecondReserve)]);
         assert_eq!(
             run.sim.resource::<Reserve>().spaces(),
-            [Some(CardId::Tower), Some(CardId::Monastery)]
+            [Some(CardId::Tower.into()), Some(CardId::Monastery.into())]
         );
     }
 
@@ -812,6 +1147,41 @@ mod tests {
         advance_to(&mut run, RunPhase::Planning);
         assert_eq!(run.round(), 2);
         assert_eq!(run.finish().victory, Some(1));
+    }
+
+    #[test]
+    fn a_rich_reign_buys_the_four_second_grade_works_without_stalling() {
+        for policy in Policy::ALL {
+            let mut run = BotRun::start(config(policy, 5));
+            advance_to(&mut run, RunPhase::Planning);
+            let world = run.sim.world_mut();
+            world.resource_mut::<BossHistory>().record_fall(1);
+            world.resource_mut::<Treasury>().gold = 60_000;
+            world.insert_resource(Works::owning(&[
+                (Work::Walls, 1),
+                (Work::Keep, 1),
+                (Work::SecondReserve, 1),
+                (Work::WiderCourt, 1),
+            ]));
+            world.insert_resource(Reserve::holding(&[
+                Some(CardId::CastleRepair),
+                Some(CardId::CastleRepair),
+            ]));
+            run.plan();
+            let chanceries = run.sim.resource::<Works>().count(Work::Chancery);
+            assert!(chanceries <= 1, "{policy:?}");
+            if policy != Policy::Random {
+                for work in [
+                    Work::Battlements,
+                    Work::Armory,
+                    Work::SealHouse,
+                    Work::Chancery,
+                ] {
+                    assert!(run.sim.resource::<Works>().has(work), "{policy:?} {work:?}");
+                }
+            }
+            assert!(run.record.purchases.len() > 1, "{policy:?}");
+        }
     }
 
     #[test]
@@ -866,5 +1236,41 @@ mod tests {
                 fell: true,
             })
         );
+    }
+
+    #[test]
+    fn the_bot_opens_the_ark_and_its_levels_are_not_purchases() {
+        let mut run = BotRun::start(config(Policy::Random, 3));
+        advance_to(&mut run, RunPhase::Planning);
+        let world = run.sim.world_mut();
+        world.resource_mut::<Balance>().ark.sizes = vec![(5, 1.0)];
+        let mut board = Board::starting();
+        for x in 0..2 {
+            let market = Construction::at_level(ConstructionKind::Market, 4);
+            board.place(Lot::new(x, 0), market);
+        }
+        let standing = board.constructions().count() as u32;
+        *world.resource_mut::<Board>() = board;
+        *world.resource_mut::<Ark>() = Ark::Sealed;
+        run.sim.step();
+        run.settle_choices();
+        assert_eq!(run.record.arks, [standing]);
+        assert!(run.record.purchases.is_empty());
+        assert_eq!(run.record.milestones, [2, 0]);
+        assert_eq!(run.sim.resource::<Ark>(), Ark::Absent);
+    }
+
+    #[test]
+    fn a_run_past_the_first_elite_records_its_embargo() {
+        let run = greedy_run_of_seed_five();
+        let first = run.rounds.iter().find(|record| record.embargo.is_some());
+        let postponed = u32::from(run.played.iter().any(|card| card.id == CardId::SecondDawn));
+        assert_eq!(first.map(|record| record.round), Some(5 + postponed));
+        let victory = run.victory.unwrap_or(u32::MAX);
+        let prizes = run.rounds.iter().filter(|record| match record.boss {
+            Some(battle) => battle.fell && record.round > victory,
+            None => record.embargo.is_some_and(|battle| battle.won),
+        });
+        assert_eq!(run.arks.len(), prizes.count());
     }
 }

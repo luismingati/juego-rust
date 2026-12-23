@@ -8,6 +8,7 @@ use crate::rounds::restart::RunSetup;
 pub mod bounty;
 pub mod hoard;
 pub mod interest;
+pub mod pension;
 
 pub struct EconomyPlugin;
 
@@ -16,7 +17,11 @@ impl Plugin for EconomyPlugin {
         app.init_resource::<Treasury>()
             .add_systems(Startup, fill_starting_gold)
             .add_systems(RunSetup, fill_starting_gold);
-        app.add_plugins((bounty::BountyPlugin, hoard::HoardPlugin));
+        app.add_plugins((
+            bounty::BountyPlugin,
+            hoard::HoardPlugin,
+            pension::PensionPlugin,
+        ));
     }
 }
 
@@ -49,6 +54,12 @@ impl CompoundPrice {
 }
 
 impl Treasury {
+    pub fn pay_up_to(&mut self, due: u32) -> u32 {
+        let paid = due.min(self.gold);
+        self.gold -= paid;
+        paid
+    }
+
     pub fn earn(&mut self, amount: u32) {
         self.gold = self.gold.saturating_add(amount);
     }
@@ -89,7 +100,7 @@ mod tests {
         let mut sim = Sim::new_run();
         sim.step();
         sim.world_mut().resource_mut::<Treasury>().gold = u32::MAX - 1;
-        sim.world_mut().resource_mut::<Hand>().slots[0] = Some(CardId::GoldChest);
+        sim.world_mut().resource_mut::<Hand>().slots[0] = Some(CardId::GoldChest.into());
         sim.world_mut().write_message(PlayCard {
             slot_in_hand: 0,
             lot: None,

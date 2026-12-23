@@ -1,12 +1,14 @@
 use bevy::prelude::*;
 
-use crate::cards::decree_choice::{ChooseDecree, DecreeChoice, FallenRival};
+use crate::cards::card_text::card_text;
+use crate::cards::decree_choice::{ChooseDecree, DecreeChoice, DecreeOrigin};
 use crate::cards::decrees::Decree;
+use crate::core::balance::Balance;
 use crate::rounds::RunPhase;
 use crate::rounds::decisions::PendingDecision;
 use crate::ui::choice_view::{
-    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceOrigin, ChoiceReveal, ChoiceScreenSet,
-    PendingChoice, offer_choice,
+    ChoiceMade, ChoiceOffer, ChoiceOption, ChoiceReveal, ChoiceScreenSet, PendingChoice,
+    offer_choice,
 };
 use crate::ui::decrees_view::decree_art;
 
@@ -23,26 +25,40 @@ impl Plugin for DecreeChoiceViewPlugin {
     }
 }
 
-pub fn decree_choice_title(rival: FallenRival) -> &'static str {
-    match rival {
-        FallenRival::Elite => "Vitória sobre a elite: escolha um Decreto",
-        FallenRival::Boss => "Vitória sobre o chefe: escolha um Decreto",
+pub fn decree_choice_title(origin: DecreeOrigin) -> &'static str {
+    match origin {
+        DecreeOrigin::Elite => "Vitória sobre a elite: escolha um Decreto",
+        DecreeOrigin::Boss => "Vitória sobre o chefe: escolha um Decreto",
+        DecreeOrigin::Chancery => "Chancelaria: escolha um Decreto",
     }
 }
 
-pub fn decree_offer(phase: RunPhase, choice: &DecreeChoice) -> Option<ChoiceOffer> {
-    let options = choice.options.filter(|_| phase == RunPhase::Planning)?;
-    Some(ChoiceOffer {
+fn decree_choice_badge(origin: DecreeOrigin) -> &'static str {
+    match origin {
+        DecreeOrigin::Elite | DecreeOrigin::Boss => "Grátis",
+        DecreeOrigin::Chancery => "Pago",
+    }
+}
+
+pub fn decree_offer(
+    phase: RunPhase,
+    choice: &DecreeChoice,
+    balance: &Balance,
+) -> Option<ChoiceOffer> {
+    let offered = phase == RunPhase::Planning && choice.pending();
+    offered.then(|| ChoiceOffer {
         ribbon: "Decreto".into(),
-        title: decree_choice_title(choice.rival).into(),
-        badge: "Grátis".into(),
+        title: decree_choice_title(choice.origin).into(),
+        badge: decree_choice_badge(choice.origin).into(),
         hint: PendingDecision::Decree.hint().into(),
-        options: options
+        options: choice
+            .options
             .iter()
             .map(|decree| ChoiceOption {
+                closed: None,
                 hint: None,
                 name: decree.name().into(),
-                text: decree.card().def().text.into(),
+                text: card_text(decree.card(), balance),
                 art: decree_art(*decree),
                 notes: Vec::new(),
             })
@@ -60,6 +76,7 @@ pub fn picked_decree(
 }
 
 fn offer_decrees(
+    balance: Res<Balance>,
     phase: Res<State<RunPhase>>,
     choice: Res<DecreeChoice>,
     mut pending: ResMut<PendingChoice>,
@@ -69,8 +86,8 @@ fn offer_decrees(
     }
     offer_choice(
         &mut pending,
-        ChoiceOrigin::Decree,
-        decree_offer(*phase.get(), &choice),
+        PendingDecision::Decree,
+        decree_offer(*phase.get(), &choice, &balance),
     );
 }
 
@@ -82,7 +99,7 @@ fn pick_decree(
 ) {
     let options = picks
         .read()
-        .filter_map(|pick| pick.option_of(ChoiceOrigin::Decree));
+        .filter_map(|pick| pick.option_of(PendingDecision::Decree));
     for option in options {
         if let Some(chosen) = picked_decree(*phase.get(), &choice, option) {
             choices.write(chosen);
@@ -95,6 +112,7 @@ const DEMO_OPTIONS: [Decree; 3] = [Decree::ExplosiveDeath, Decree::Vanguard, Dec
 
 fn run_elite_choice_demo(
     mut frame: Local<u32>,
+    balance: Res<Balance>,
     phase: Res<State<RunPhase>>,
     mut choice: ResMut<DecreeChoice>,
     mut reveal: ResMut<ChoiceReveal>,
@@ -104,7 +122,7 @@ fn run_elite_choice_demo(
         return;
     }
     *choice = DecreeChoice::offering(DEMO_OPTIONS);
-    if let Some(offer) = decree_offer(*phase.get(), &choice) {
+    if let Some(offer) = decree_offer(*phase.get(), &choice, &balance) {
         *reveal = ChoiceReveal::settled(&offer);
     }
 }
@@ -119,10 +137,14 @@ mod tests {
 
     #[test]
     fn a_pending_choice_offers_its_three_decrees_for_free() {
-        let offer = decree_offer(RunPhase::Planning, &pending()).expect("offer");
+        let offer =
+            decree_offer(RunPhase::Planning, &pending(), &Balance::default()).expect("offer");
         assert_eq!(offer.ribbon, "Decreto");
         assert_eq!(offer.badge, "Grátis");
-        assert_eq!(offer.hint, "Escolha o Decreto antes de batalhar");
+        assert_eq!(
+            offer.hint,
+            "Escolha o Decreto: nada mais pode ser feito antes da resposta"
+        );
         let options: Vec<_> = offer
             .options
             .iter()
@@ -141,23 +163,37 @@ mod tests {
 
     #[test]
     fn the_title_names_who_fell() {
-        let title = |choice: DecreeChoice| decree_offer(RunPhase::Planning, &choice).unwrap().title;
+        let title = |choice: DecreeChoice| {
+            decree_offer(RunPhase::Planning, &choice, &Balance::default())
+                .unwrap()
+                .title
+        };
         assert_eq!(
             title(pending()),
             "Vitória sobre a elite: escolha um Decreto"
         );
         assert_eq!(
-            title(pending().earned_from(FallenRival::Boss)),
+            title(pending().from(DecreeOrigin::Boss)),
             "Vitória sobre o chefe: escolha um Decreto"
         );
     }
 
     #[test]
     fn the_screen_only_opens_in_planning_with_a_pending_choice() {
-        assert_eq!(decree_offer(RunPhase::Spoils, &pending()), None);
-        assert_eq!(decree_offer(RunPhase::Battle, &pending()), None);
         assert_eq!(
-            decree_offer(RunPhase::Planning, &DecreeChoice::default()),
+            decree_offer(RunPhase::Spoils, &pending(), &Balance::default()),
+            None
+        );
+        assert_eq!(
+            decree_offer(RunPhase::Battle, &pending(), &Balance::default()),
+            None
+        );
+        assert_eq!(
+            decree_offer(
+                RunPhase::Planning,
+                &DecreeChoice::default(),
+                &Balance::default()
+            ),
             None
         );
     }

@@ -3,13 +3,15 @@ use bevy::prelude::*;
 
 use crate::board::refinements::offer_refinement;
 use crate::board::{Board, Construction, Squad, set_starting_board};
-use crate::cards::decrees::{Decree, Decrees, repeal_decrees};
+use crate::cards::decrees::{Decrees, repeal_decrees};
 use crate::cards::effects::PlayerCards;
+use crate::cards::run_rules::run_rules;
 use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
+use crate::meta::trials::Trial;
 use crate::meta::tribute::TributeOdds;
 use crate::rounds::RunPhase;
 use crate::rounds::restart::RunSetup;
@@ -26,6 +28,10 @@ impl Plugin for RelicsPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ToggleRelic>()
             .add_systems(OnEnter(RunPhase::Council), restore_last_equipped)
+            .add_systems(
+                Update,
+                drop_unfit_relics.run_if(in_state(RunPhase::Council)),
+            )
             .add_systems(PreUpdate, toggle_relics.run_if(on_message::<ToggleRelic>))
             .add_systems(
                 RunSetup,
@@ -429,6 +435,28 @@ pub fn toggle_equipped(
     next
 }
 
+pub fn relic_conflict(relic: RelicId, loadout: &RunLoadout) -> Option<&'static str> {
+    match relic {
+        RelicId::UsurerPurse | RelicId::MiserPact if loadout.rule().without_interest() => {
+            Some("esta regra da Casa não tem Juros")
+        }
+        RelicId::RoyalSeal if loadout.trial == Some(Trial::Lawless) => {
+            Some("esta Provação não tem Decretos")
+        }
+        _ => None,
+    }
+}
+
+fn drop_unfit_relics(mut loadout: ResMut<RunLoadout>) {
+    let unfit = |relic: &RelicId| relic_conflict(*relic, &loadout).is_some();
+    if loadout.relics.iter().any(unfit) {
+        let chosen = loadout.clone();
+        loadout
+            .relics
+            .retain(|relic| relic_conflict(*relic, &chosen).is_none());
+    }
+}
+
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ToggleRelic(pub RelicId);
 
@@ -454,6 +482,9 @@ fn toggle_relics(world: &mut World) {
     let mut profile = world.resource::<Profile>().clone();
     let mut equipped = world.resource::<RunLoadout>().relics.clone();
     for ToggleRelic(relic) in toggles {
+        if relic_conflict(relic, world.resource::<RunLoadout>()).is_some() {
+            continue;
+        }
         equipped = toggle_equipped(&equipped, relic, &profile.relics, relic_slots(&profile));
     }
     world.resource_mut::<RunLoadout>().relics = equipped.clone();
@@ -463,18 +494,22 @@ fn toggle_relics(world: &mut World) {
     }
 }
 
-fn grant_starting_decrees(
+pub(crate) fn grant_starting_decrees(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     mut rng: ResMut<GameRng>,
     mut decrees: ResMut<Decrees>,
 ) {
+    let pool = run_rules(&loadout, &balance).decrees();
+    if pool.is_empty() {
+        return;
+    }
     for _ in 0..loadout_effects(&loadout, &balance).starting_decrees {
-        decrees.enact(Decree::ALL[rng.below(Decree::COUNT)]);
+        decrees.enact(pool[rng.below(pool.len())]);
     }
 }
 
-fn shape_starting_board(
+pub(crate) fn shape_starting_board(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     mut rng: ResMut<GameRng>,
@@ -510,7 +545,7 @@ fn bless_powers(
     }
 }
 
-fn fortify_new_troops(
+pub fn fortify_new_troops(
     balance: Res<Balance>,
     loadout: Res<RunLoadout>,
     mut troops: Query<(&Team, &mut Health), Added<Unit>>,
@@ -537,6 +572,10 @@ mod tests {
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::economy::bounty::RoundGold;
+    use crate::meta::house_rules::RuleVariant;
+    use crate::meta::lineage::Lineage;
+    use crate::meta::trials::ChooseTrial;
+    use crate::rounds::run_effects::RunEffects;
     use crate::rounds::{RoundState, StartBattle};
     use crate::units::UnitKind;
     use bevy::prelude::IVec2;
@@ -677,6 +716,46 @@ mod tests {
         assert_eq!(miser.interest_multiplier, 2);
     }
 
+    #[test]
+    fn a_relic_that_does_not_fit_leaves_the_run_and_cannot_be_equipped() {
+        let mut sim = Sim::at_council();
+        let profile = Profile {
+            victories: 1,
+            relics: vec![RelicId::RoyalSeal, RelicId::Mill],
+            equipped_relics: vec![RelicId::RoyalSeal, RelicId::Mill],
+            ..Profile::default()
+        };
+        sim.world_mut().resource_mut::<RunLoadout>().relics = profile.equipped_relics.clone();
+        sim.world_mut().insert_resource(profile);
+        sim.world_mut()
+            .write_message(ChooseTrial(Some(Trial::Lawless)));
+        sim.step();
+        assert_eq!(sim.resource::<RunLoadout>().relics, [RelicId::Mill]);
+        sim.world_mut()
+            .write_message(ToggleRelic(RelicId::RoyalSeal));
+        sim.step();
+        assert_eq!(sim.resource::<RunLoadout>().relics, [RelicId::Mill]);
+        sim.begin_run();
+        assert_eq!(sim.resource::<Decrees>(), Decrees::default());
+    }
+
+    #[test]
+    fn relics_of_interest_do_not_fit_a_house_without_interest() {
+        let mut loadout = RunLoadout {
+            lineage: Lineage::Coin,
+            ..RunLoadout::default()
+        };
+        let unfit = |loadout: &RunLoadout| {
+            RelicId::ALL
+                .into_iter()
+                .filter(|relic| relic_conflict(*relic, loadout).is_some())
+                .collect::<Vec<_>>()
+        };
+        assert!(unfit(&loadout).is_empty());
+        loadout.variant = RuleVariant::Alternative;
+        assert_eq!(unfit(&loadout), [RelicId::UsurerPurse, RelicId::MiserPact]);
+    }
+
     fn run_with(relics: &[RelicId]) -> Sim {
         let mut sim = Sim::at_council();
         sim.step();
@@ -751,7 +830,10 @@ mod tests {
         let balance = sim.resource::<Balance>();
         let loadout = sim.resource::<RunLoadout>();
         let hand = sim.resource::<Hand>();
-        assert_eq!(hand.reroll_price(&balance, &loadout), 0);
+        assert_eq!(
+            hand.reroll_price(&balance, &loadout, &RunEffects::default()),
+            Some(0)
+        );
         let gold = sim.resource::<Treasury>().gold;
         sim.world_mut().write_message(RerollHand);
         sim.run_secs(0.1);
@@ -759,10 +841,12 @@ mod tests {
         let hand = sim.resource::<Hand>();
         assert_eq!(hand.rerolls, 1);
         assert_eq!(
-            hand.reroll_price(&balance, &loadout),
-            run_with(&[])
-                .resource::<Hand>()
-                .reroll_price(&balance, &RunLoadout::default())
+            hand.reroll_price(&balance, &loadout, &RunEffects::default()),
+            run_with(&[]).resource::<Hand>().reroll_price(
+                &balance,
+                &RunLoadout::default(),
+                &RunEffects::default()
+            )
         );
     }
 

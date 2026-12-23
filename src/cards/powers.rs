@@ -1,15 +1,23 @@
 use bevy::prelude::*;
 
+use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
-use crate::cards::hand::{CardPlayed, Hand};
-use crate::cards::{CardCollection, CardId, EffectValues, card_price, validate_replacement};
+use crate::cards::gates::CardOrders;
+use crate::cards::hand::Hand;
+use crate::cards::run_rules::Checkout;
+use crate::cards::seals::{Card, Landing};
+use crate::cards::{CardCollection, CardId, CardType, EffectValues, catalog, validate_replacement};
 use crate::core::balance::{Balance, CardBalance};
-use crate::economy::Treasury;
+use crate::core::rng::GameRng;
 use crate::game::GameSet;
-use crate::rounds::decisions::PlanningOrders;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::Omen;
+use crate::rounds::embargo::{Embargo, TodaysEmbargo};
+use crate::rounds::run_effects::{RunEffect, RunEffects};
 use crate::rounds::{PlanningStarted, RunPhase};
 use crate::units::burning::{Burning, kindle};
 use crate::units::damage::{Defenses, Hit, HitLedger};
+use crate::units::exhaustion::Exhaustion;
 use crate::units::kills::{Blow, KillClaim, kill_credit, slain};
 use crate::units::troops::TroopHealing;
 use crate::units::{Team, Unit};
@@ -19,6 +27,7 @@ pub struct PowersPlugin;
 impl Plugin for PowersPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PowerCharges>()
+            .init_resource::<StormClock>()
             .add_message::<UsePower>()
             .add_message::<RechargePowers>()
             .add_message::<PowerUsed>()
@@ -28,6 +37,7 @@ impl Plugin for PowersPlugin {
                 (
                     recharge_on_planning,
                     recharge_powers,
+                    weather_the_storm.run_if(in_state(RunPhase::Battle)),
                     use_powers.run_if(powers_usable),
                 )
                     .chain()
@@ -38,6 +48,12 @@ impl Plugin for PowersPlugin {
                 replace_powers
                     .in_set(GameSet::Orders)
                     .run_if(in_state(RunPhase::Planning)),
+            )
+            .add_systems(
+                FixedUpdate,
+                dock_powers
+                    .in_set(GameSet::Economy)
+                    .run_if(resource_changed::<RunEffects>),
             )
             .add_systems(FixedUpdate, tick_war_cry.in_set(GameSet::Economy))
             .add_systems(FixedUpdate, burn_wildfires.in_set(GameSet::Combat));
@@ -81,6 +97,7 @@ pub struct PowerUsed {
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct PowerCharges {
     spent: Vec<(CardId, u32)>,
+    pub docked: u32,
 }
 
 impl PowerCharges {
@@ -95,6 +112,7 @@ impl PowerCharges {
         collection.powers().get(slot).map_or(0, |power| {
             power
                 .uses_per_round
+                .saturating_sub(self.docked)
                 .saturating_sub(self.spent_on(slot, power.card))
         })
     }
@@ -115,6 +133,41 @@ impl PowerCharges {
     pub fn recharge(&mut self) {
         self.spent.clear();
     }
+
+    pub fn restore(&mut self, uses: u32) {
+        for (_, spent) in &mut self.spent {
+            *spent = spent.saturating_sub(uses);
+        }
+    }
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StormClock {
+    gusts: u32,
+}
+
+impl StormClock {
+    pub fn advance(&mut self, fought_secs: f32, every_secs: f32) -> u32 {
+        let gusts = (fought_secs / every_secs).floor() as u32;
+        let arrived = gusts.saturating_sub(self.gusts);
+        self.gusts = gusts;
+        arrived
+    }
+}
+
+pub fn secs_to_next_use(fought_secs: f32, every_secs: f32) -> f32 {
+    every_secs - fought_secs % every_secs
+}
+
+pub fn random_powers(count: u32, rng: &mut GameRng) -> Vec<CardId> {
+    let mut powers: Vec<CardId> = catalog()
+        .iter()
+        .filter(|card| card.card_type() == CardType::Power && card.faction.is_none())
+        .map(|card| card.id)
+        .collect();
+    (0..powers.len().min(count as usize))
+        .map(|_| powers.swap_remove(rng.below(powers.len())))
+        .collect()
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -161,7 +214,7 @@ pub struct Wildfire {
 }
 
 pub fn needs_target(card: CardId) -> bool {
-    card != CardId::WarCry
+    !matches!(card, CardId::WarCry | CardId::Gale)
 }
 
 pub fn area_radius(card: CardId) -> Option<f32> {
@@ -183,6 +236,10 @@ pub fn remaining_after(remaining: f32, dt: f32) -> f32 {
 type PowerTargets<'w, 's> =
     Query<'w, 's, (Entity, &'static Team, &'static Transform, Defenses), With<Unit>>;
 
+fn dock_powers(effects: Res<RunEffects>, mut charges: ResMut<PowerCharges>) {
+    charges.docked = effects.count(RunEffect::FewerPowerUses);
+}
+
 fn recharge_powers(
     mut recharges: MessageReader<RechargePowers>,
     mut charges: ResMut<PowerCharges>,
@@ -192,16 +249,34 @@ fn recharge_powers(
     }
 }
 
-fn use_powers(
+fn weather_the_storm(
+    balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
+    exhaustion: Res<Exhaustion>,
+    mut clock: ResMut<StormClock>,
+    mut charges: ResMut<PowerCharges>,
+) {
+    let gusts = clock.advance(exhaustion.fought_secs, balance.omens.storm_recharge_secs);
+    if gusts > 0 && loadout.has_omen(Omen::Storm) {
+        charges.restore(gusts);
+    }
+}
+
+pub fn use_powers(
     mut commands: Commands,
     mut requests: MessageReader<UsePower>,
     cards: Res<PlayerCards>,
     mut charges: ResMut<PowerCharges>,
     healing: Res<TroopHealing>,
+    embargo: TodaysEmbargo,
     mut units: PowerTargets,
     mut ledger: HitLedger,
     mut used: MessageWriter<PowerUsed>,
 ) {
+    if embargo.is(Embargo::Silence) {
+        requests.clear();
+        return;
+    }
     for &UsePower { slot, target } in requests.read() {
         let Some(power) = cards.collection.powers().get(slot) else {
             continue;
@@ -228,6 +303,7 @@ fn use_powers(
             }
             CardId::DivineHeal => heal_allies_in_area(&mut units, center, values, &healing),
             CardId::WarCry => rally_troops(&mut commands, &units, values),
+            CardId::Gale => {}
             CardId::Wildfire => {
                 commands.spawn((
                     Name::new("Wildfire"),
@@ -247,11 +323,11 @@ fn use_powers(
 
 fn replace_powers(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<ReplacePower>,
+    mut requests: CardOrders<ReplacePower>,
     mut hand: ResMut<Hand>,
     mut cards: ResMut<PlayerCards>,
-    mut treasury: ResMut<Treasury>,
-    mut played: MessageWriter<CardPlayed>,
+    decrees: Res<Decrees>,
+    mut checkout: Checkout,
 ) {
     for &ReplacePower {
         slot_in_hand,
@@ -261,27 +337,41 @@ fn replace_powers(
         let Some(card) = hand.card(slot_in_hand) else {
             continue;
         };
-        if !replace_power(card, discard, &mut cards, &mut treasury, &balance.cards) {
+        if !replace_power(
+            card,
+            discard,
+            &mut cards,
+            &decrees,
+            &mut checkout,
+            &balance.cards,
+        ) {
             continue;
         }
         hand.slots[slot_in_hand] = None;
-        played.write(CardPlayed { card, lot: None });
     }
 }
 
 pub(crate) fn replace_power(
-    card: CardId,
+    card: Card,
     discard: usize,
     cards: &mut PlayerCards,
-    treasury: &mut Treasury,
+    decrees: &Decrees,
+    checkout: &mut Checkout,
     balance: &CardBalance,
 ) -> bool {
-    let allowed = validate_replacement(card, discard, treasury.gold, &cards.collection, balance);
+    let allowed = validate_replacement(
+        card,
+        discard,
+        checkout.treasury.gold,
+        &cards.collection,
+        checkout.rules(decrees),
+        balance,
+    );
     if allowed.is_err() {
         return false;
     }
     cards.collection.replace_power(discard, card);
-    treasury.gold -= card_price(card, balance);
+    checkout.buy(card, Landing::Fresh, None, decrees);
     true
 }
 
@@ -381,14 +471,140 @@ fn burn_wildfires(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_random_power_never_comes_from_a_faction() {
+        let every = random_powers(u32::MAX, &mut GameRng::seeded(1));
+        assert!(!every.is_empty());
+        assert!(every.iter().all(|card| card.def().faction.is_none()));
+    }
+    use crate::cards::card_price;
     use crate::cards::hand::PlayCard;
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
+    use crate::economy::Treasury;
+    use crate::rounds::run_effects::Term;
     use crate::units::UnitKind;
     use crate::units::combat::Health;
 
     const ENEMY_TILE: IVec2 = IVec2::new(12, 8);
     const FAR_TILE: IVec2 = IVec2::new(3, 3);
+
+    fn storm_battle() -> Sim {
+        let mut sim = Sim::build_with(Omen::Storm, |balance| {
+            peaceful(balance);
+            balance.formation_max_secs = 0.0;
+            balance.cards.max_power_slots = 4;
+        });
+        sim.step();
+        sim.world_mut()
+            .resource_mut::<PlayerCards>()
+            .collection
+            .take_power(CardId::WarCry, 4);
+        sim.world_mut().write_message(crate::rounds::StartBattle);
+        let fighting = |sim: &mut Sim| sim.resource::<Exhaustion>().fought_secs > 0.0;
+        assert!(sim.run_until(10.0, fighting));
+        sim
+    }
+
+    fn war_cry_uses(sim: &Sim) -> (usize, u32, u32) {
+        let collection = sim.resource::<PlayerCards>().collection;
+        let slot = collection
+            .powers()
+            .iter()
+            .position(|power| power.card == CardId::WarCry)
+            .expect("Grito de guerra");
+        let remaining = sim.resource::<PowerCharges>().remaining(&collection, slot);
+        (slot, remaining, collection.powers()[slot].uses_per_round)
+    }
+
+    #[test]
+    fn a_storm_run_starts_with_one_power_ready() {
+        let mut sim = Sim::new_run_with(Omen::Storm);
+        sim.step();
+        let powers = sim.resource::<PlayerCards>().collection;
+        assert_eq!(powers.powers().len(), 1);
+        let charges = sim.resource::<PowerCharges>();
+        assert_eq!(
+            charges.remaining(&powers, 0),
+            powers.powers()[0].uses_per_round
+        );
+        let mut calm = Sim::new_run();
+        calm.step();
+        let none = calm.resource::<PlayerCards>().collection;
+        assert!(none.powers().is_empty());
+    }
+
+    #[test]
+    fn a_spent_use_comes_back_at_thirty_seconds_and_never_past_the_top() {
+        let mut sim = storm_battle();
+        let (slot, full, per_round) = war_cry_uses(&sim);
+        assert_eq!(full, per_round);
+        sim.world_mut()
+            .write_message(UsePower { slot, target: None });
+        sim.step();
+        assert_eq!(war_cry_uses(&sim).1, per_round - 1);
+        sim.world_mut().resource_mut::<Exhaustion>().fought_secs = 29.0;
+        sim.run_secs(0.5);
+        assert_eq!(war_cry_uses(&sim).1, per_round - 1);
+        sim.run_secs(1.0);
+        assert_eq!(war_cry_uses(&sim).1, per_round);
+        sim.world_mut().resource_mut::<Exhaustion>().fought_secs = 59.9;
+        sim.run_secs(0.5);
+        assert_eq!(war_cry_uses(&sim).1, per_round);
+    }
+
+    #[test]
+    fn with_a_use_docked_the_storm_stops_at_the_reduced_top() {
+        let mut sim = storm_battle();
+        let round = sim.resource::<crate::rounds::RoundState>().round;
+        sim.world_mut()
+            .resource_mut::<RunEffects>()
+            .grant(RunEffect::FewerPowerUses, Term::Battle(round));
+        sim.world_mut()
+            .resource_mut::<PlayerCards>()
+            .collection
+            .set_bonus_uses(1);
+        sim.world_mut()
+            .resource_mut::<PlayerCards>()
+            .collection
+            .take_power(CardId::WarCry, 4);
+        sim.step();
+        let (slot, top, per_round) = war_cry_uses(&sim);
+        assert_eq!(top, per_round - 1);
+        sim.world_mut()
+            .write_message(UsePower { slot, target: None });
+        sim.step();
+        assert_eq!(war_cry_uses(&sim).1, top - 1);
+        for gust in [29.9, 59.9] {
+            sim.world_mut().resource_mut::<Exhaustion>().fought_secs = gust;
+            sim.run_secs(0.5);
+            assert_eq!(war_cry_uses(&sim).1, top);
+        }
+    }
+
+    #[test]
+    fn without_the_storm_no_use_comes_back() {
+        let mut sim = storm_battle();
+        sim.world_mut().resource_mut::<RunLoadout>().omen = None;
+        let (slot, _, per_round) = war_cry_uses(&sim);
+        sim.world_mut()
+            .write_message(UsePower { slot, target: None });
+        sim.world_mut().resource_mut::<Exhaustion>().fought_secs = 29.9;
+        sim.run_secs(0.5);
+        assert_eq!(war_cry_uses(&sim).1, per_round - 1);
+    }
+
+    #[test]
+    fn the_clock_counts_each_gust_once_and_starts_over_in_a_new_battle() {
+        let mut clock = StormClock::default();
+        assert_eq!(clock.advance(29.9, 30.0), 0);
+        assert_eq!(clock.advance(30.0, 30.0), 1);
+        assert_eq!(clock.advance(31.0, 30.0), 0);
+        assert_eq!(clock.advance(95.0, 30.0), 2);
+        assert_eq!(clock.advance(0.0, 30.0), 0);
+        assert_eq!(clock.advance(30.0, 30.0), 1);
+        assert_eq!(secs_to_next_use(18.0, 30.0), 12.0);
+    }
 
     fn peaceful(balance: &mut Balance) {
         for kind in [
@@ -744,7 +960,10 @@ mod tests {
             },
         );
         assert_eq!(sim.resource::<Treasury>().gold, gold);
-        assert_eq!(sim.resource::<Hand>().card(0), Some(CardId::Explosion));
+        assert_eq!(
+            sim.resource::<Hand>().card(0),
+            Some(CardId::Explosion.into())
+        );
         send(
             &mut sim,
             ReplacePower {
@@ -752,7 +971,11 @@ mod tests {
                 discard: 1,
             },
         );
-        let price = card_price(CardId::Explosion, &sim.resource::<Balance>().cards);
+        let price = card_price(
+            CardId::Explosion,
+            Landing::Fresh,
+            &sim.resource::<Balance>().cards,
+        );
         assert_eq!(sim.resource::<Treasury>().gold, gold - price);
         assert_eq!(sim.resource::<Hand>().card(0), None);
         assert_eq!(
@@ -779,7 +1002,10 @@ mod tests {
             },
         );
         assert_eq!(slots(&sim), vec![(CardId::ArrowRain, 1)]);
-        assert_eq!(sim.resource::<Hand>().card(0), Some(CardId::Explosion));
+        assert_eq!(
+            sim.resource::<Hand>().card(0),
+            Some(CardId::Explosion.into())
+        );
     }
 
     #[test]
@@ -838,7 +1064,7 @@ mod tests {
             let spec = EnemySpec::boss(Boss::Conqueror);
             sim.world_mut()
                 .entity_mut(enemy)
-                .insert(WaveEnemy { spec, round: 1 });
+                .insert(WaveEnemy { spec, position: 1 });
             let ally = sim.spawn_player(UnitKind::Warrior, ENEMY_TILE + IVec2::Y);
             sim.world_mut().write_message(UsePower {
                 slot: 0,
@@ -848,5 +1074,40 @@ mod tests {
             assert_eq!(sim.has::<Burning>(enemy), ablaze, "{power:?}");
             assert!(!sim.has::<Burning>(ally));
         }
+    }
+
+    #[test]
+    fn silence_refuses_every_power_that_day_and_the_next_battle_has_all_the_uses() {
+        use crate::rounds::embargo_drill::{
+            impose, next_planning, planning_on, start_battle, win_battle,
+        };
+        let mut sim = planning_on(3);
+        for card in [CardId::Wildfire, CardId::WarCry] {
+            pick(&mut sim, card);
+        }
+        let full: Vec<u32> = (0..2).map(|slot| remaining(&sim, slot)).collect();
+        impose(&mut sim, Embargo::Silence);
+        sim.hold_the_line();
+        start_battle(&mut sim);
+        let cast_both = |sim: &mut Sim| {
+            assert_eq!(phase(sim), RunPhase::Battle);
+            use_power(sim, 0, Some(tile_center(ENEMY_TILE)));
+            use_power(sim, 1, None);
+        };
+        cast_both(&mut sim);
+        let left: Vec<u32> = (0..2).map(|slot| remaining(&sim, slot)).collect();
+        assert_eq!(left, full);
+        assert_eq!(sim.count::<Wildfire>() + sim.count::<WarCryBuff>(), 0);
+
+        win_battle(&mut sim);
+        next_planning(&mut sim);
+        sim.hold_the_line();
+        start_battle(&mut sim);
+        cast_both(&mut sim);
+        for (slot, uses) in full.iter().enumerate() {
+            assert_eq!(remaining(&sim, slot), uses - 1);
+        }
+        assert_eq!(sim.count::<Wildfire>(), 1);
+        assert!(sim.count::<WarCryBuff>() > 0);
     }
 }

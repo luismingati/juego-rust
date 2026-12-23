@@ -5,6 +5,7 @@ use crate::board::squads::SquadMember;
 use crate::cards::decrees::{Decrees, aegis_cap, retribution_damage};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::units::Team;
 use crate::units::chains::KillChains;
 use crate::units::combat::{CombatStep, Health};
@@ -63,8 +64,13 @@ pub fn sanctuary_factor(shield: Shield, boost: Option<&UpgradeBoost>) -> f32 {
     }
 }
 
-fn raise_aegis(balance: Res<Balance>, decrees: Res<Decrees>, mut healing: ResMut<TroopHealing>) {
-    let cap = aegis_cap(&decrees, &balance.decrees);
+fn raise_aegis(
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+    loadout: Res<RunLoadout>,
+    mut healing: ResMut<TroopHealing>,
+) {
+    let cap = aegis_cap(&decrees, &loadout, &balance);
     if healing.shield_cap != cap {
         healing.shield_cap = cap;
     }
@@ -331,6 +337,24 @@ mod tests {
         assert_eq!(shield_of(&sim, troop), sim.resource::<Balance>().monk_heal);
         assert_eq!(shield_of(&sim, monk), 0.0);
         assert!(!sim.get::<Health>(troop).is_wounded());
+    }
+
+    #[test]
+    fn silenced_monks_heal_nobody_until_the_effect_ends() {
+        use crate::rounds::run_effects::{RunEffect, RunEffects, Term};
+        let mut sim = Sim::new();
+        sim.world_mut()
+            .resource_mut::<RunEffects>()
+            .grant(RunEffect::SilentMonks, Term::NextUse);
+        sim.spawn_player(UnitKind::Monk, IVec2::new(6, 10));
+        let troop = sim.spawn_player(UnitKind::Warrior, IVec2::new(7, 10));
+        sim.edit::<Health>(troop, |health| health.current = 1.0);
+        sim.run_secs(5.0);
+        assert_eq!(sim.get::<Health>(troop).current, 1.0);
+        sim.world_mut()
+            .resource_mut::<RunEffects>()
+            .use_up(RunEffect::SilentMonks);
+        assert!(sim.run_until(5.0, |sim| sim.get::<Health>(troop).current > 1.0));
     }
 
     #[test]

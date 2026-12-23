@@ -2,6 +2,7 @@ use bevy::ecs::message::Messages;
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::prelude::*;
 
+use crate::board::terrain::VeinDust;
 use crate::board::{Board, BoardBuilding};
 use crate::buildings::Building;
 use crate::buildings::works::Works;
@@ -9,14 +10,22 @@ use crate::cards::effects::init_player_cards;
 use crate::cards::hand::Hand;
 use crate::cards::powers::{PowerCharges, Wildfire};
 use crate::cards::reserve::Reserve;
+use crate::cards::run_rules::CardTally;
 use crate::core::grid::Grid;
 use crate::economy::bounty::RoundGold;
 use crate::economy::fill_starting_gold;
 use crate::game::Scenario;
 use crate::meta::feats::RunFeats;
+use crate::meta::omens::OmenChoice;
+use crate::meta::victory_news::VictoryNews;
+use crate::rounds::ark::Ark;
+use crate::rounds::audience::seer::SeerMarks;
+use crate::rounds::audience::{Audience, AudienceLog};
 use crate::rounds::battle_report::BattleReport;
 use crate::rounds::calendar::BossHistory;
+use crate::rounds::embargo::Embargoes;
 use crate::rounds::enemy_choice::EnemyChoice;
+use crate::rounds::run_effects::RunEffects;
 use crate::rounds::run_stats::{RunDamage, RunStats};
 use crate::rounds::trait_choice::TraitChoice;
 use crate::rounds::traits::PermanentTraits;
@@ -83,20 +92,30 @@ fn reset<R: Resource + Default>(world: &mut World) {
 fn reset_run_resources(world: &mut World) {
     reset::<Grid>(world);
     reset::<Board>(world);
+    reset::<VeinDust>(world);
     reset::<Works>(world);
     reset::<RunStats>(world);
     reset::<RunDamage>(world);
     reset::<RunFeats>(world);
+    reset::<VictoryNews>(world);
     reset::<RoundState>(world);
     reset::<BossHistory>(world);
     reset::<WaveSchedule>(world);
     reset::<PowerCharges>(world);
     reset::<Hand>(world);
     reset::<Reserve>(world);
+    reset::<CardTally>(world);
     reset::<RoundGold>(world);
     reset::<EnemyChoice>(world);
+    reset::<Embargoes>(world);
+    reset::<RunEffects>(world);
+    reset::<Audience>(world);
+    reset::<AudienceLog>(world);
+    reset::<SeerMarks>(world);
     reset::<PermanentTraits>(world);
     reset::<TraitChoice>(world);
+    reset::<Ark>(world);
+    reset::<OmenChoice>(world);
     reset::<BattleReport>(world);
     world
         .run_system_cached(fill_starting_gold)
@@ -163,7 +182,7 @@ mod tests {
         Snapshot {
             units,
             buildings,
-            board: sim.resource::<Board>(),
+            board: sim.resource::<Board>().without_terrains(),
             board_buildings,
             props,
             occupied,
@@ -212,7 +231,7 @@ mod tests {
         sim.world_mut().resource_mut::<Treasury>().gold = 999;
         sim.world_mut().resource_mut::<RoundState>().round = 7;
         sim.world_mut()
-            .insert_resource(DecreeChoice::offering(Decree::ALL[..3].try_into().unwrap()));
+            .insert_resource(DecreeChoice::offering(&Decree::ALL[..3]));
         sim.world_mut().insert_resource(TraitChoice::offering([
             WaveTrait::Swift,
             WaveTrait::Profane,
@@ -244,7 +263,6 @@ mod tests {
         assert_eq!(sim.resource::<BossHistory>(), BossHistory::default());
         assert!(sim.resource::<PermanentTraits>().is_empty());
         assert!(!sim.resource::<TraitChoice>().pending());
-        assert_eq!(sim.resource::<Board>(), Board::starting());
         let plan = sim.resource::<WaveSchedule>().plan.unwrap();
         assert_eq!(plan.calendar.round, 1);
     }

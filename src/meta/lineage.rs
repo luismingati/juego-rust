@@ -1,14 +1,13 @@
 use bevy::prelude::*;
 
-use crate::board::influence::UpgradeBoost;
-use crate::board::{ConstructionKind, Squad};
-use crate::buildings::{Building, BuildingKind};
+use crate::buildings::{Building, BuildingKind, healed_castle};
+use crate::cards::CardId;
+use crate::cards::seals::PriceShare;
 use crate::core::balance::Balance;
-use crate::core::text::percent;
+use crate::meta::house_rules::RuleVariant;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::profile::Profile;
-use crate::rounds::RunPhase;
-use crate::units::UnitKind;
+use crate::rounds::{RunPhase, SpoilsStep};
 use crate::units::combat::Health;
 
 pub struct LineagePlugin;
@@ -21,7 +20,10 @@ impl Plugin for LineagePlugin {
                 PreUpdate,
                 choose_lineage.run_if(on_message::<ChooseLineage>),
             )
-            .add_systems(OnEnter(RunPhase::Spoils), restore_faithful_castle)
+            .add_systems(
+                OnEnter(RunPhase::Spoils),
+                restore_faithful_castle.in_set(SpoilsStep::Growth),
+            )
             .add_systems(
                 PostUpdate,
                 record_unlocked_lineages.run_if(resource_changed::<Profile>),
@@ -57,6 +59,12 @@ pub struct LineageBalance {
     pub coin_troop_damage_penalty: f32,
     pub faith_monk_heal: f32,
     pub faith_castle_recovery: f32,
+    pub iron_melee_price: PriceShare,
+    pub iron_ranged_price: PriceShare,
+    pub bow_tower_range: f32,
+    pub coin_bounty_multiplier: u32,
+    pub faith_monk_heal_penalty: f32,
+    pub faith_innate_aegis: u32,
 }
 
 impl Default for LineageBalance {
@@ -68,6 +76,12 @@ impl Default for LineageBalance {
             coin_troop_damage_penalty: 0.15,
             faith_monk_heal: 0.5,
             faith_castle_recovery: 0.15,
+            iron_melee_price: PriceShare { parts: 1, whole: 2 },
+            iron_ranged_price: PriceShare { parts: 2, whole: 1 },
+            bow_tower_range: 0.2,
+            coin_bounty_multiplier: 2,
+            faith_monk_heal_penalty: 0.25,
+            faith_innate_aegis: 1,
         }
     }
 }
@@ -84,6 +98,15 @@ impl Lineage {
         }
     }
 
+    pub fn exclusive_card(self) -> CardId {
+        match self {
+            Self::Iron => CardId::LivingWall,
+            Self::Bow => CardId::EagleEye,
+            Self::Coin => CardId::Allowance,
+            Self::Faith => CardId::Procession,
+        }
+    }
+
     pub fn key(self) -> &'static str {
         match self {
             Self::Iron => "iron",
@@ -97,79 +120,12 @@ impl Lineage {
         Self::ALL.into_iter().find(|lineage| lineage.key() == key)
     }
 
-    pub fn starting_construction(self) -> ConstructionKind {
-        match self {
-            Self::Iron | Self::Coin => ConstructionKind::Barracks,
-            Self::Bow => ConstructionKind::Archery,
-            Self::Faith => ConstructionKind::Monastery,
-        }
-    }
-
     pub fn unlock(self) -> LineageUnlock {
         match self {
             Self::Iron => LineageUnlock::Always,
             Self::Bow => LineageUnlock::ReachRound(8),
             Self::Coin => LineageUnlock::Victories(1),
             Self::Faith => LineageUnlock::WinCrest(2),
-        }
-    }
-
-    pub fn rule(self, balance: &LineageBalance) -> String {
-        match self {
-            Self::Iron => format!(
-                "Guerreiros e lanceiros com +{}% de vida.",
-                percent(balance.iron_melee_health)
-            ),
-            Self::Bow => format!(
-                "Arqueiros com +{}% de alcance.",
-                percent(balance.bow_archer_range)
-            ),
-            Self::Coin => format!(
-                "Teto de Juros +{}; tropas com -{}% de dano.",
-                balance.coin_interest_cap_bonus,
-                percent(balance.coin_troop_damage_penalty)
-            ),
-            Self::Faith => format!(
-                "Monges curam +{}%; o castelo recupera {}% da vida no Espólio.",
-                percent(balance.faith_monk_heal),
-                percent(balance.faith_castle_recovery)
-            ),
-        }
-    }
-
-    pub fn troop_boost(self, kind: UnitKind, balance: &LineageBalance) -> UpgradeBoost {
-        match (self, kind) {
-            (Self::Iron, UnitKind::Warrior | UnitKind::Lancer) => UpgradeBoost {
-                health: balance.iron_melee_health,
-                ..default()
-            },
-            (Self::Bow, UnitKind::Archer) => UpgradeBoost {
-                range: balance.bow_archer_range,
-                ..default()
-            },
-            (Self::Coin, _) => UpgradeBoost {
-                damage: -balance.coin_troop_damage_penalty,
-                ..default()
-            },
-            (Self::Faith, UnitKind::Monk) => UpgradeBoost {
-                heal: balance.faith_monk_heal,
-                ..default()
-            },
-            _ => UpgradeBoost::default(),
-        }
-    }
-
-    pub fn interest_cap_bonus(self, balance: &LineageBalance) -> u32 {
-        match self {
-            Self::Coin => balance.coin_interest_cap_bonus,
-            _ => 0,
-        }
-    }
-
-    pub fn castle_recovery(self, balance: &LineageBalance) -> f32 {
-        match self {
-            Self::Faith => balance.faith_castle_recovery,
-            _ => 0.0,
         }
     }
 }
@@ -228,27 +184,6 @@ pub fn remembered_lineage(profile: &Profile) -> Lineage {
     }
 }
 
-pub fn combined_boost(base: UpgradeBoost, extra: UpgradeBoost) -> UpgradeBoost {
-    base.plus(extra)
-}
-
-pub fn lineage_squad(squad: Squad, lineage: Lineage, balance: &LineageBalance) -> Squad {
-    Squad {
-        boost: combined_boost(squad.boost, lineage.troop_boost(squad.kind, balance)),
-        ..squad
-    }
-}
-
-pub fn recovered(health: Health, fraction: f32) -> Health {
-    if health.is_dead() || fraction <= 0.0 {
-        return health;
-    }
-    Health {
-        current: (health.current + health.max * fraction).min(health.max),
-        max: health.max,
-    }
-}
-
 fn recall_last_lineage(profile: Res<Profile>, mut loadout: ResMut<RunLoadout>) {
     let lineage = remembered_lineage(&profile);
     if loadout.lineage != lineage {
@@ -256,7 +191,7 @@ fn recall_last_lineage(profile: Res<Profile>, mut loadout: ResMut<RunLoadout>) {
     }
 }
 
-fn choose_lineage(
+pub fn choose_lineage(
     mut choices: MessageReader<ChooseLineage>,
     phase: Res<State<RunPhase>>,
     mut profile: ResMut<Profile>,
@@ -266,7 +201,10 @@ fn choose_lineage(
         if *phase.get() != RunPhase::Council || !is_unlocked(*lineage, &profile) {
             continue;
         }
-        loadout.lineage = *lineage;
+        if loadout.lineage != *lineage {
+            loadout.lineage = *lineage;
+            loadout.variant = RuleVariant::Original;
+        }
         if profile.last_lineage != *lineage {
             profile.last_lineage = *lineage;
         }
@@ -278,10 +216,10 @@ fn restore_faithful_castle(
     loadout: Res<RunLoadout>,
     mut buildings: Query<(&Building, &mut Health)>,
 ) {
-    let fraction = loadout.lineage.castle_recovery(&balance.lineages);
+    let fraction = loadout.rule().castle_recovery(&balance.lineages);
     for (building, mut health) in &mut buildings {
         if building.kind == BuildingKind::Castle {
-            *health = recovered(*health, fraction);
+            *health = healed_castle(*health, health.max * fraction, &loadout);
         }
     }
 }
@@ -296,11 +234,13 @@ fn record_unlocked_lineages(mut profile: ResMut<Profile>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::Board;
+    use crate::board::influence::UpgradeBoost;
     use crate::board::squads::SquadMember;
+    use crate::board::{Board, ConstructionKind};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::{RoundState, StartBattle};
+    use crate::units::UnitKind;
 
     fn profile(best_round: u32, victories: u32, crest: u8) -> Profile {
         Profile {
@@ -364,24 +304,6 @@ mod tests {
         assert_eq!(Lineage::Bow.unlock().describe(), "Chegue ao dia 8.");
         assert_eq!(Lineage::Coin.unlock().describe(), "Vença uma run.");
         assert_eq!(Lineage::Faith.unlock().describe(), "Vença no Brasão II.");
-        let rules = LineageBalance::default();
-        assert_eq!(Lineage::Bow.rule(&rules), "Arqueiros com +20% de alcance.");
-    }
-
-    #[test]
-    fn recovery_heals_a_fraction_of_max_without_raising_the_dead() {
-        let wounded = Health {
-            current: 500.0,
-            max: 2000.0,
-        };
-        assert_eq!(recovered(wounded, 0.15).current, 800.0);
-        assert_eq!(recovered(Health::full(2000.0), 0.15).current, 2000.0);
-        let dead = Health {
-            current: 0.0,
-            max: 2000.0,
-        };
-        assert_eq!(recovered(dead, 0.15), dead);
-        assert_eq!(recovered(wounded, 0.0), wounded);
     }
 
     fn run_with(lineage: Lineage, profile: Profile) -> Sim {

@@ -76,6 +76,9 @@ pub enum MoveStep {
 pub fn press_step(grab: MoveGrab, pressed_on: Option<Lot>, board: &Board) -> MoveStep {
     match (grab.from, pressed_on) {
         (None, Some(lot)) if board.construction(lot).is_some() => MoveStep::Grab(lot),
+        (None, Some(lot)) if board.upgrade(lot).is_some() || board.is_rooted(lot) => {
+            MoveStep::Open(lot)
+        }
         (None, _) => MoveStep::Keep,
         (Some(from), Some(to)) if to != from => MoveStep::Move { from, to },
         (Some(_), _) => MoveStep::Release,
@@ -125,7 +128,7 @@ impl Cursor<'_, '_> {
         cursor_world(&self.window, camera, transform).or(self.fallback.0)
     }
 
-    fn lot(&self, board: &Board) -> Option<Lot> {
+    pub fn lot(&self, board: &Board) -> Option<Lot> {
         self.world().and_then(|pos| lot_at(board.size(), pos))
     }
 }
@@ -197,6 +200,24 @@ fn spawn_move_hint(mut commands: Commands, asset_server: Res<AssetServer>) {
         });
 }
 
+#[derive(SystemParam)]
+pub struct Carried<'w> {
+    grab: Res<'w, MoveGrab>,
+    balance: Res<'w, Balance>,
+    treasury: Res<'w, Treasury>,
+}
+
+impl Carried<'_> {
+    pub fn from(&self, hovered: Option<Lot>) -> Option<Lot> {
+        self.grab.carried_from(hovered)
+    }
+
+    pub fn accepts(&self, board: &Board, from: Lot, to: Lot) -> bool {
+        let price = self.balance.constructions.move_price;
+        validate_move(board, from, to, self.treasury.gold, price).is_ok()
+    }
+}
+
 fn drop_stale_grab(hands: PlanningHands, mut grab: ResMut<MoveGrab>) {
     let Some(from) = grab.from else {
         return;
@@ -232,6 +253,10 @@ impl PlanningHands<'_> {
         *self.phase.get() == RunPhase::Planning
             && self.selection.0.is_none()
             && self.decisions.next(&self.board).is_none()
+    }
+
+    pub fn held(&self) -> bool {
+        self.decisions.hold_planning()
     }
 }
 
@@ -281,7 +306,7 @@ pub fn grab_and_drop(
         MoveStep::Release => *grab = MoveGrab::default(),
         MoveStep::Open(lot) => {
             *grab = MoveGrab::default();
-            *open = OpenPanel::Construction(lot);
+            *open = OpenPanel::Lot(lot);
         }
         MoveStep::Keep => {}
     }
@@ -383,6 +408,17 @@ mod tests {
             MoveStep::Keep
         );
         assert_eq!(press_step(none, None, &board), MoveStep::Keep);
+    }
+
+    #[test]
+    fn pressing_an_upgrade_opens_its_panel_at_once() {
+        let mut board = Board::starting();
+        let corner = Lot::new(0, 0);
+        board.place_upgrade(corner, crate::board::influence::UpgradeKind::Forge);
+        assert_eq!(
+            press_step(MoveGrab::default(), Some(corner), &board),
+            MoveStep::Open(corner)
+        );
     }
 
     #[test]

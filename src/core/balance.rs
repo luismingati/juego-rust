@@ -6,13 +6,23 @@ use crate::buildings::BuildingKind;
 use crate::buildings::works::WorkBalance;
 use crate::cards::CardId;
 use crate::cards::decrees::DecreeBalance;
+use crate::cards::faction::FactionCardBalance;
+use crate::cards::faction_decrees::FactionDecreeBalance;
 use crate::cards::growth::GrowthBalance;
+use crate::cards::seals::SealBalance;
 use crate::economy::hoard::HoardBalance;
+use crate::economy::pension::PensionBalance;
 use crate::meta::crests::CrestBalance;
 use crate::meta::lineage::LineageBalance;
+use crate::meta::omens::OmenBalance;
 use crate::meta::relics::RelicBalance;
+use crate::meta::trials::TrialBalance;
 use crate::rounds::RoundBalance;
+use crate::rounds::ark::ArkBalance;
+use crate::rounds::audience::visitors::PactBalance;
+use crate::rounds::embargo::EmbargoBalance;
 use crate::rounds::enemy_looks::EnemyLooks;
+use crate::rounds::run_effects::RunEffectBalance;
 use crate::rounds::speed::SpeedBalance;
 use crate::rounds::traits::TraitBalance;
 use crate::rounds::waves::WaveBalance;
@@ -22,6 +32,8 @@ use crate::units::control::ControlBalance;
 use crate::units::decree_effects::BattleLimits;
 use crate::units::exhaustion::ExhaustionBalance;
 use crate::units::kills::KillBalance;
+use crate::units::squad_blows::SquadBlowBalance;
+use crate::units::turncoats::TurncoatBalance;
 use crate::world::map::TILE;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,13 +70,17 @@ pub struct CardPrices {
     pub castle_repair: u32,
     pub gold_chest: u32,
     pub royal_copy: u32,
+    pub royal_design: u32,
+    pub pyre: u32,
     pub upgrade: u32,
     pub rare_upgrade: u32,
     pub arsenal: u32,
     pub mirror: u32,
     pub growing: u32,
     pub decree: u32,
+    pub rare_house_card: u32,
     pub great_work: u32,
+    pub rare_faction: u32,
     pub legendary: u32,
 }
 
@@ -83,13 +99,17 @@ impl Default for CardPrices {
             castle_repair: 25,
             gold_chest: 0,
             royal_copy: 60,
+            royal_design: 35,
+            pyre: 25,
             upgrade: 35,
             rare_upgrade: 50,
             arsenal: 60,
             mirror: 60,
             growing: 60,
             decree: 35,
+            rare_house_card: 60,
             great_work: 60,
+            rare_faction: 60,
             legendary: 80,
         }
     }
@@ -110,15 +130,21 @@ impl CardPrices {
             | CardId::WarCry
             | CardId::DivineHeal
             | CardId::Wildfire
-            | CardId::Explosion => self.power,
+            | CardId::Explosion
+            | CardId::Gale => self.power,
             CardId::CastleRepair => self.castle_repair,
             CardId::GoldChest => self.gold_chest,
             CardId::RoyalCopy => self.royal_copy,
+            CardId::RoyalDesign => self.royal_design,
+            CardId::Pyre => self.pyre,
             CardId::Graveyard | CardId::Treasury => self.rare_upgrade,
             CardId::Arsenal => self.arsenal,
             CardId::Mirror => self.mirror,
             CardId::GreatWork => self.great_work,
-            CardId::Arena | CardId::WarChronicle | CardId::RoyalBank => self.growing,
+            CardId::LivingWall | CardId::EagleEye => self.rare_house_card,
+            CardId::Arena | CardId::WarChronicle | CardId::RoyalBank | CardId::RuinSpoils => {
+                self.growing
+            }
             CardId::Forge
             | CardId::Banner
             | CardId::Altar
@@ -141,7 +167,19 @@ impl CardPrices {
             | CardId::Bloodthirst
             | CardId::MercyBlow
             | CardId::Mercenaries
-            | CardId::Pay => self.decree,
+            | CardId::Pay
+            | CardId::Foundations
+            | CardId::Militia
+            | CardId::Pension
+            | CardId::Clearing
+            | CardId::TenthBlow
+            | CardId::Allowance
+            | CardId::Procession => self.decree,
+            CardId::Turncoat
+            | CardId::Granary
+            | CardId::Millstone
+            | CardId::SameBlade
+            | CardId::SecondDawn => self.rare_faction,
             CardId::MartyrLegion
             | CardId::EternalRain
             | CardId::IronFortress
@@ -153,7 +191,12 @@ impl CardPrices {
             | CardId::HolyBulwark
             | CardId::WarDrums
             | CardId::Inferno
-            | CardId::StormEye => self.legendary,
+            | CardId::StormEye
+            | CardId::Renegades
+            | CardId::WildsTower
+            | CardId::BoneEngine
+            | CardId::RuinForge
+            | CardId::BrothersInArms => self.legendary,
         }
     }
 }
@@ -171,6 +214,9 @@ pub struct CardBalance {
     pub reroll_price_step: u32,
     pub legendary_return_chance: f32,
     pub prices: CardPrices,
+    pub seals: SealBalance,
+    pub faction: FactionCardBalance,
+    pub faction_decrees: FactionDecreeBalance,
 }
 
 impl Default for CardBalance {
@@ -191,6 +237,9 @@ impl Default for CardBalance {
             reroll_price_step: 10,
             legendary_return_chance: 0.3,
             prices: CardPrices::default(),
+            seals: SealBalance::default(),
+            faction: FactionCardBalance::default(),
+            faction_decrees: FactionDecreeBalance::default(),
         }
     }
 }
@@ -229,6 +278,8 @@ pub struct Balance {
     pub looks: EnemyLooks,
     pub traits: TraitBalance,
     pub rounds: RoundBalance,
+    pub effects: RunEffectBalance,
+    pub pacts: PactBalance,
     pub board: BoardBalance,
     pub constructions: ConstructionBalance,
     pub burning: BurningBalance,
@@ -250,10 +301,17 @@ pub struct Balance {
     pub kills: KillBalance,
     pub exhaustion: ExhaustionBalance,
     pub hoard: HoardBalance,
+    pub pension: PensionBalance,
+    pub squad_blows: SquadBlowBalance,
+    pub turncoats: TurncoatBalance,
     pub speed: SpeedBalance,
+    pub embargoes: EmbargoBalance,
+    pub ark: ArkBalance,
     pub relics: RelicBalance,
+    pub omens: OmenBalance,
     pub crests: CrestBalance,
     pub lineages: LineageBalance,
+    pub trials: TrialBalance,
     pub retarget_margin: f32,
     pub separation_rate: f32,
     pub runner_alarm_radius: f32,
@@ -307,6 +365,8 @@ impl Default for Balance {
             looks: EnemyLooks::default(),
             traits: TraitBalance::default(),
             rounds: RoundBalance::default(),
+            effects: RunEffectBalance::default(),
+            pacts: PactBalance::default(),
             board: BoardBalance::default(),
             constructions: ConstructionBalance::default(),
             burning: BurningBalance::default(),
@@ -350,10 +410,17 @@ impl Default for Balance {
             kills: KillBalance::default(),
             exhaustion: ExhaustionBalance::default(),
             hoard: HoardBalance::default(),
+            pension: PensionBalance::default(),
+            squad_blows: SquadBlowBalance::default(),
+            turncoats: TurncoatBalance::default(),
             speed: SpeedBalance::default(),
+            embargoes: EmbargoBalance::default(),
+            ark: ArkBalance::default(),
             relics: RelicBalance::default(),
+            omens: OmenBalance::default(),
             crests: CrestBalance::default(),
             lineages: LineageBalance::default(),
+            trials: TrialBalance::default(),
             retarget_margin: 1.5 * TILE,
             separation_rate: 12.0,
             runner_alarm_radius: 10.0 * TILE,

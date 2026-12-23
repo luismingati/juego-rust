@@ -3,11 +3,14 @@ use bevy::prelude::*;
 
 use crate::board::Board;
 use crate::board::refinements::refined_kill_gold;
+use crate::board::terrain::VeinDust;
 use crate::cards::decrees::{Decrees, kill_gold};
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
 use crate::rounds::reinforcements::Reinforcement;
+use crate::rounds::run_effects::RunEffects;
 use crate::rounds::traits::{WaveTrait, WaveTraits, has_trait};
 use crate::rounds::waves::{WaveBalance, enemy_points, gold_for_kill};
 use crate::rounds::{Empowered, PlanningStarted, WaveEnemy, empowerment_of};
@@ -38,6 +41,9 @@ pub struct RoundGold {
     pub from_kills: u32,
     pub interest: u32,
     pub reward: u32,
+    pub golden: u32,
+    pub leased: u32,
+    pub pension: u32,
     pub interest_capped: bool,
 }
 
@@ -47,9 +53,16 @@ impl RoundGold {
     }
 
     pub fn settled(&self) -> u32 {
-        [self.income, self.market, self.interest, self.reward]
-            .into_iter()
-            .fold(0, u32::saturating_add)
+        [
+            self.income,
+            self.market,
+            self.interest,
+            self.reward,
+            self.golden,
+            self.pension,
+        ]
+        .into_iter()
+        .fold(0, u32::saturating_add)
     }
 }
 
@@ -87,7 +100,12 @@ pub struct KillGold<'w, 's> {
     treasury: ResMut<'w, Treasury>,
     round_gold: ResMut<'w, RoundGold>,
     earned: MessageWriter<'w, KillGoldEarned>,
+    effects: Res<'w, RunEffects>,
+    balance: Res<'w, Balance>,
     reinforcements: Query<'w, 's, (), With<Reinforcement>>,
+    loadout: Res<'w, RunLoadout>,
+    board: Res<'w, Board>,
+    dust: ResMut<'w, VeinDust>,
 }
 
 impl KillGold<'_, '_> {
@@ -98,10 +116,21 @@ impl KillGold<'_, '_> {
         traits: Option<&WaveTraits>,
         lift: f32,
     ) {
+        let house = self
+            .loadout
+            .rule()
+            .bounty_multiplier(&self.balance.lineages);
+        let per_kill = per_kill.saturating_mul(house);
         let amount = kill_payout(per_kill, kill.count.saturating_mul(kill.prize), traits);
+        let amount = amount.saturating_mul(self.effects.kill_gold_factor(&self.balance.effects));
         if amount == 0 || self.reinforcements.contains(kill.enemy) {
             return;
         }
+        let mined = kill.credit.lot().map_or(0, |lot| {
+            let terrains = &self.balance.board.terrains;
+            self.dust.mined(&self.board, lot, amount, terrains)
+        });
+        let amount = amount.saturating_add(mined);
         self.treasury.earn(amount);
         self.round_gold.from_kills = self.round_gold.from_kills.saturating_add(amount);
         self.earned.write(KillGoldEarned {
@@ -137,7 +166,10 @@ fn pay_kill_gold(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cards::decrees::Decree;
     use crate::core::sim::Sim;
+    use crate::meta::house_rules::RuleVariant;
+    use crate::meta::lineage::Lineage;
     use crate::rounds::waves::EnemySpec;
     use crate::rounds::{StartBattle, spawn_wave_enemies};
     use crate::units::combat::Health;
@@ -189,6 +221,22 @@ mod tests {
             sim.resource::<RoundGold>().from_kills,
             warrior_gold + lancer_gold
         );
+    }
+
+    #[test]
+    fn a_richer_wave_pays_three_times_and_the_total_counts_it() {
+        use crate::rounds::run_effects::{RunEffect, Term};
+        let mut sim = Sim::new();
+        sim.world_mut()
+            .resource_mut::<RunEffects>()
+            .grant(RunEffect::RicherWave, Term::Forever);
+        let waves = sim.resource::<Balance>().waves;
+        let warrior = spawn_enemy(&mut sim, EnemySpec::regular(UnitKind::Warrior));
+        let before = gold(&sim);
+        kill(&mut sim, warrior);
+        let paid = 3 * gold_for_kill(waves.warrior.points, &waves);
+        assert_eq!(gold(&sim), before + paid);
+        assert_eq!(sim.resource::<RoundGold>().from_kills, paid);
     }
 
     #[test]
@@ -250,5 +298,29 @@ mod tests {
         sim.world_mut().write_message(PlanningStarted { round: 2 });
         sim.step();
         assert_eq!(sim.resource::<RoundGold>().from_kills, 0);
+    }
+
+    #[test]
+    fn the_alternative_of_the_coin_doubles_every_kill_but_the_miserly_ones() {
+        let earned = |variant, traits: Option<WaveTraits>| {
+            let mut sim = Sim::new();
+            let mut loadout = sim.world_mut().resource_mut::<RunLoadout>();
+            loadout.lineage = Lineage::Coin;
+            loadout.variant = variant;
+            sim.world_mut()
+                .insert_resource(Decrees::with(&[Decree::WarSpoils]));
+            let enemy = spawn_enemy(&mut sim, EnemySpec::elite(UnitKind::Warrior));
+            if let Some(traits) = traits {
+                sim.world_mut().entity_mut(enemy).insert(traits);
+            }
+            let before = gold(&sim);
+            kill(&mut sim, enemy);
+            gold(&sim) - before
+        };
+        let original = earned(RuleVariant::Original, None);
+        assert!(original > 0);
+        assert_eq!(earned(RuleVariant::Alternative, None), original * 2);
+        let miserly = Some(WaveTraits::one(WaveTrait::Miserly));
+        assert_eq!(earned(RuleVariant::Alternative, miserly), 0);
     }
 }

@@ -6,6 +6,7 @@ pub mod balance;
 pub mod formation;
 pub mod grid;
 pub mod rng;
+pub mod share;
 #[cfg(any(test, feature = "sim"))]
 pub mod sim;
 pub mod text;

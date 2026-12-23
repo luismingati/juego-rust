@@ -1,18 +1,24 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::board::refinements::level_up;
+use crate::board::demolition::{Demolisher, Refund, validate_demolition};
+use crate::board::refinements::level_up_by;
+use crate::board::ruins::lot_entry_extra;
 use crate::board::{Board, Lot};
 use crate::buildings::works::Works;
-use crate::buildings::{Building, BuildingKind};
+use crate::buildings::{Building, BuildingKind, healed_castle};
 use crate::cards::decrees::Decrees;
-use crate::cards::effects::{PlayerCards, heal_fraction};
+use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
     Fusion, FusionRecord, fusion_progress, legendary_offer, legendary_on_board,
 };
+use crate::cards::gates::CardOrders;
+use crate::cards::pyre::burns;
 use crate::cards::reserve::Reserve;
+use crate::cards::run_rules::{Checkout, run_rules};
+use crate::cards::seals::{Card, Landing, effect_copies, passed_seal};
 use crate::cards::{
-    CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, card_price, deal_hand,
+    CardId, CardKind, Construct, Deal, HAND_SIZE, Kingdom, Refusal, deal_hand, landing,
     reroll_price, validate_play,
 };
 use crate::core::balance::Balance;
@@ -20,9 +26,12 @@ use crate::core::rng::GameRng;
 use crate::economy::Treasury;
 use crate::game::GameSet;
 use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{AnswerOmenSet, Omen, OmenSettled, omen_settled};
 use crate::meta::relics::loadout_effects;
 use crate::rounds::decisions::PlanningOrders;
-use crate::rounds::{RunPhase, begin_planning};
+use crate::rounds::run_effects::RunEffects;
+use crate::rounds::second_dawn::SecondDawn;
+use crate::rounds::{MorningStep, RunPhase};
 use crate::units::combat::Health;
 
 pub struct HandPlugin;
@@ -35,9 +44,16 @@ impl Plugin for HandPlugin {
             .add_message::<CardPlayed>()
             .add_systems(
                 OnEnter(RunPhase::Planning),
-                deal_new_hand.after(begin_planning),
+                deal_new_hand.in_set(MorningStep::Hand).run_if(omen_settled),
             )
             .add_systems(OnEnter(RunPhase::Battle), discard_hand)
+            .add_systems(
+                FixedUpdate,
+                deal_new_hand
+                    .in_set(GameSet::Orders)
+                    .after(AnswerOmenSet)
+                    .run_if(on_message::<OmenSettled>),
+            )
             .add_systems(
                 FixedUpdate,
                 (play_cards, reroll_hand)
@@ -50,39 +66,49 @@ impl Plugin for HandPlugin {
 
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Hand {
-    pub slots: Vec<Option<CardId>>,
+    pub slots: Vec<Option<Card>>,
     pub rerolls: u32,
     pub free_rerolls: u32,
 }
 
 impl Hand {
-    pub fn dealt(cards: Vec<CardId>) -> Self {
+    pub fn dealt(cards: Vec<impl Into<Card>>) -> Self {
         Self {
-            slots: cards.into_iter().map(Some).collect(),
+            slots: cards.into_iter().map(|card| Some(card.into())).collect(),
             rerolls: 0,
             free_rerolls: 0,
         }
     }
 
-    pub fn card(&self, slot: usize) -> Option<CardId> {
+    pub fn card(&self, slot: usize) -> Option<Card> {
         self.slots.get(slot).copied().flatten()
     }
 
-    pub fn cards(&self) -> impl Iterator<Item = CardId> + '_ {
+    pub fn cards(&self) -> impl Iterator<Item = Card> + '_ {
         self.slots.iter().flatten().copied()
     }
 
-    pub fn legendary(&self) -> Option<CardId> {
-        self.cards().find(|card| Fusion::of_card(*card).is_some())
+    pub fn legendary(&self) -> Option<Card> {
+        self.cards().find(|card| Fusion::of_card(card.id).is_some())
     }
 
-    pub fn reroll_price(&self, balance: &Balance, loadout: &RunLoadout) -> u32 {
-        match self.rerolls.checked_sub(self.free_rerolls) {
+    pub fn reroll_price(
+        &self,
+        balance: &Balance,
+        loadout: &RunLoadout,
+        effects: &RunEffects,
+    ) -> Option<u32> {
+        if loadout.has_omen(Omen::NoReturn) {
+            return None;
+        }
+        Some(match self.rerolls.checked_sub(self.free_rerolls) {
             Some(paid) => {
-                reroll_price(paid, &balance.cards) * loadout.crest_rules(balance).reroll_price
+                reroll_price(paid, &balance.cards)
+                    * loadout.crest_rules(balance).reroll_price
+                    * effects.reroll_price_factor(balance)
             }
             None => 0,
-        }
+        })
     }
 }
 
@@ -97,7 +123,7 @@ pub struct RerollHand;
 
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CardPlayed {
-    pub card: CardId,
+    pub card: Card,
     pub lot: Option<Lot>,
 }
 
@@ -118,11 +144,12 @@ pub(crate) struct Dealer<'w, 's> {
     fusions: ResMut<'w, FusionRecord>,
     reserve: Res<'w, Reserve>,
     works: Res<'w, Works>,
+    dawn: Res<'w, SecondDawn>,
     buildings: Query<'w, 's, (&'static Building, &'static Health)>,
 }
 
 impl Dealer<'_, '_> {
-    fn deal_keeping(&mut self, kept: Option<CardId>) -> Vec<CardId> {
+    fn deal_keeping(&mut self, kept: Option<Card>) -> Vec<Card> {
         let mut cards = self.deal();
         if let Some(legendary) = kept.or_else(|| self.offer_legendary()) {
             cards.push(legendary);
@@ -130,7 +157,7 @@ impl Dealer<'_, '_> {
         cards
     }
 
-    fn offer_legendary(&mut self) -> Option<CardId> {
+    fn offer_legendary(&mut self) -> Option<Card> {
         let complete: Vec<Fusion> =
             fusion_progress(&self.board, &self.decrees, &self.cards.collection)
                 .complete
@@ -141,10 +168,10 @@ impl Dealer<'_, '_> {
         let chance = self.balance.cards.legendary_return_chance;
         let fusion = legendary_offer(&complete, &self.fusions, chance, &mut self.rng)?;
         self.fusions.mark_offered(fusion);
-        Some(fusion.card())
+        Some(fusion.card().into())
     }
 
-    fn deal(&mut self) -> Vec<CardId> {
+    fn deal(&mut self) -> Vec<Card> {
         let wounded = castle_wounded(self.buildings.iter());
         let PlayerCards { collection, pity } = &mut *self.cards;
         let kingdom = Kingdom {
@@ -152,12 +179,22 @@ impl Dealer<'_, '_> {
             collection,
             decrees: &self.decrees,
             castle_wounded: wounded,
+            rules: run_rules(&self.loadout, &self.balance),
+            dawn: *self.dawn,
         };
         let deal = Deal {
             size: loadout_effects(&self.loadout, &self.balance).hand_size(HAND_SIZE)
-                + self.works.court_cards(&self.balance.works),
+                + self.works.court_cards(&self.balance.works)
+                + omen_cards(&self.loadout, &self.balance),
         };
         deal_hand(&mut self.rng, &kingdom, pity, deal, &self.balance.cards)
+    }
+}
+
+pub fn omen_cards(loadout: &RunLoadout, balance: &Balance) -> usize {
+    match loadout.has_omen(Omen::NoReturn) {
+        true => balance.omens.no_return_cards,
+        false => 0,
     }
 }
 
@@ -177,14 +214,17 @@ pub(crate) fn reroll_hand(
     mut requests: PlanningOrders<RerollHand>,
     mut dealer: Dealer,
     loadout: Res<RunLoadout>,
+    effects: Res<RunEffects>,
     mut hand: ResMut<Hand>,
     mut treasury: ResMut<Treasury>,
 ) {
     for RerollHand in requests.read() {
-        let price = hand.reroll_price(&dealer.balance, &loadout);
-        if treasury.gold < price {
+        let Some(price) = hand
+            .reroll_price(&dealer.balance, &loadout, &effects)
+            .filter(|price| treasury.gold >= *price)
+        else {
             continue;
-        }
+        };
         treasury.gold -= price;
         let rerolls = hand.rerolls + 1;
         let kept = hand.legendary();
@@ -201,13 +241,16 @@ pub(crate) struct Kingdoms<'w, 's> {
     board: ResMut<'w, Board>,
     cards: ResMut<'w, PlayerCards>,
     decrees: Res<'w, Decrees>,
-    treasury: ResMut<'w, Treasury>,
+    checkout: Checkout<'w>,
+    loadout: Res<'w, RunLoadout>,
+    dawn: Res<'w, SecondDawn>,
     rng: ResMut<'w, GameRng>,
+    demolisher: Demolisher<'w>,
     buildings: Query<'w, 's, (&'static Building, &'static mut Health)>,
 }
 
 impl Kingdoms<'_, '_> {
-    pub(crate) fn play(&mut self, card: CardId, lot: Option<Lot>, balance: &Balance) -> bool {
+    pub(crate) fn play(&mut self, card: Card, lot: Option<Lot>, balance: &Balance) -> bool {
         if self.check(card, lot, balance).is_err() {
             return false;
         }
@@ -215,51 +258,105 @@ impl Kingdoms<'_, '_> {
         true
     }
 
-    fn check(&self, card: CardId, lot: Option<Lot>, balance: &Balance) -> Result<(), Refusal> {
+    fn check(&self, card: Card, lot: Option<Lot>, balance: &Balance) -> Result<(), Refusal> {
         let kingdom = Kingdom {
             board: &self.board,
             collection: &self.cards.collection,
             decrees: &self.decrees,
             castle_wounded: castle_wounded(self.buildings.iter()),
+            rules: self.checkout.rules(&self.decrees),
+            dawn: *self.dawn,
         };
-        validate_play(card, lot, self.treasury.gold, &kingdom, &balance.cards)
+        validate_play(
+            card,
+            lot,
+            self.checkout.treasury.gold,
+            &kingdom,
+            &balance.cards,
+        )
     }
 
-    fn apply(&mut self, card: CardId, lot: Option<Lot>, balance: &Balance) {
-        self.treasury.gold -= card_price(card, &balance.cards);
-        match (card.def().kind, lot) {
+    fn apply(&mut self, card: Card, lot: Option<Lot>, balance: &Balance) {
+        let landing = landing(card.id, lot, &self.board, &self.cards.collection);
+        let price = self.checkout.buy(card, landing, lot, &self.decrees);
+        let seal = passed_seal(card.seal, landing);
+        let copies = effect_copies(seal);
+        match (card.id.def().kind, lot) {
             (CardKind::Construction(Construct::Building(kind)), Some(lot)) => {
-                let built = level_up(self.board.construction(lot), kind, &mut self.rng);
+                let current = self.board.construction(lot);
+                let extra = lot_entry_extra(&self.board, lot, seal, &self.decrees);
+                let built = level_up_by(current, kind, extra, &mut self.rng);
                 self.board.place(lot, built);
+                self.board.pay(lot, price);
+                self.board.grant_seal(lot, seal);
             }
             (CardKind::Upgrade(kind), Some(lot)) => {
                 self.board.place_upgrade(lot, kind);
+                self.board.pay(lot, price);
+                self.board.grant_seal(lot, seal);
             }
             (CardKind::Construction(Construct::Expand), _) => {
-                self.board.expand();
+                for _ in 0..copies {
+                    self.board.expand();
+                }
             }
             (CardKind::Power, _) => {
                 self.cards
                     .collection
                     .take_power(card, balance.cards.max_power_slots);
             }
-            (CardKind::Boon, _) => self.grant_boon(card),
+            (CardKind::Boon, Some(lot)) => self.burn(lot),
+            (CardKind::Boon, _) => self.grant_boon(card.id, copies),
             (CardKind::Legendary(fusion), Some(lot)) => {
                 self.board.transform(lot, fusion);
+                self.board.pay(lot, price);
             }
             _ => {}
         }
     }
 
-    fn grant_boon(&mut self, card: CardId) {
-        let amount = card.def().values.amount;
-        if card == CardId::GoldChest {
-            self.treasury.earn(amount as u32);
-            return;
+    fn burn(&mut self, lot: Lot) {
+        self.demolisher.demolish(
+            &mut self.board,
+            &mut self.checkout.treasury,
+            lot,
+            Refund::Whole,
+        );
+    }
+
+    pub(crate) fn burn_pair(&mut self, card: Card, lots: [Lot; 2], balance: &Balance) -> bool {
+        let rules = self.checkout.rules(&self.decrees);
+        let price = rules.price(card, Landing::Fresh, &balance.cards);
+        let allowed = lots[0] != lots[1]
+            && rules.refusal().is_none()
+            && burns(card, &self.board) == lots.len()
+            && lots
+                .iter()
+                .all(|lot| validate_demolition(&self.board, *lot).is_ok());
+        if !allowed || self.checkout.treasury.gold < price {
+            return false;
         }
+        self.checkout
+            .buy(card, Landing::Fresh, Some(lots[0]), &self.decrees);
+        for lot in lots {
+            self.burn(lot);
+        }
+        true
+    }
+
+    fn grant_boon(&mut self, card: CardId, copies: u32) {
+        let amount = card.def().values.amount * copies as f32;
+        match card {
+            CardId::GoldChest => self.checkout.treasury.earn(amount as u32),
+            CardId::CastleRepair => self.repair_castle(amount),
+            _ => {}
+        }
+    }
+
+    fn repair_castle(&mut self, amount: f32) {
         for (building, mut health) in &mut self.buildings {
             if building.kind == BuildingKind::Castle {
-                *health = heal_fraction(*health, amount);
+                *health = healed_castle(*health, health.max * amount, &self.loadout);
             }
         }
     }
@@ -267,10 +364,9 @@ impl Kingdoms<'_, '_> {
 
 fn play_cards(
     balance: Res<Balance>,
-    mut requests: PlanningOrders<PlayCard>,
+    mut requests: CardOrders<PlayCard>,
     mut hand: ResMut<Hand>,
     mut kingdoms: Kingdoms,
-    mut played: MessageWriter<CardPlayed>,
 ) {
     for &PlayCard { slot_in_hand, lot } in requests.read() {
         let Some(card) = hand.card(slot_in_hand) else {
@@ -280,17 +376,21 @@ fn play_cards(
             continue;
         }
         hand.slots[slot_in_hand] = None;
-        played.write(CardPlayed { card, lot });
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::influence::UpgradeKind;
     use crate::board::{Construction, ConstructionKind, MAX_SIZE, squads::SquadMember};
+    use crate::buildings::works::Work;
     use crate::cards::Rarity;
+    use crate::cards::card_price;
     use crate::cards::decrees::Decree;
+    use crate::cards::seals::Landing;
     use crate::core::sim::Sim;
+    use crate::meta::relics::RelicId;
     use crate::rounds::StartBattle;
     use crate::units::{Team, UnitKind};
     use bevy::math::UVec2;
@@ -324,7 +424,7 @@ mod tests {
     }
 
     fn price(sim: &Sim, card: CardId) -> u32 {
-        card_price(card, &sim.resource::<Balance>().cards)
+        card_price(card, Landing::Fresh, &sim.resource::<Balance>().cards)
     }
 
     fn start_battle(sim: &mut Sim) {
@@ -356,13 +456,18 @@ mod tests {
         let mut with_uncommons = 0;
         for _ in 0..40 {
             send(&mut sim, RerollHand);
-            let hand: Vec<CardId> = sim.resource::<Hand>().cards().collect();
+            let hand: Vec<CardId> = sim.resource::<Hand>().cards().map(|card| card.id).collect();
             if hand
                 .iter()
                 .any(|card| card.def().rarity == Rarity::Uncommon)
             {
                 with_uncommons += 1;
-                let deadly = [CardId::BloodPact, CardId::Martyrs];
+                let deadly = [
+                    CardId::BloodPact,
+                    CardId::Martyrs,
+                    CardId::Foundations,
+                    CardId::Pyre,
+                ];
                 assert!(hand.iter().any(|card| deadly.contains(card)), "{hand:?}");
             }
         }
@@ -375,6 +480,41 @@ mod tests {
         let hand = sim.resource::<Hand>();
         assert_eq!(hand.cards().count(), HAND_SIZE);
         assert_eq!(hand.rerolls, 0);
+    }
+
+    #[test]
+    fn with_no_return_the_hand_has_one_more_card_and_cannot_be_rerolled() {
+        let mut sim = Sim::new_run_with(Omen::NoReturn);
+        sim.step();
+        let first = sim.resource::<Hand>();
+        assert_eq!(first.cards().count(), HAND_SIZE + 1);
+        for free_rerolls in [0, 1] {
+            sim.world_mut().resource_mut::<Hand>().free_rerolls = free_rerolls;
+            set_gold(&mut sim, 1_000);
+            send(&mut sim, RerollHand);
+            let kept = sim.resource::<Hand>();
+            assert_eq!((kept.slots, kept.rerolls), (first.slots.clone(), 0));
+            assert_eq!(gold(&sim), 1_000);
+        }
+    }
+
+    #[test]
+    fn the_fullest_hand_has_seven_cards() {
+        let mut sim = Sim::new_run_with(Omen::NoReturn);
+        sim.world_mut().resource_mut::<RunLoadout>().relics = vec![RelicId::GoldenChalice];
+        sim.world_mut()
+            .insert_resource(Works::owning(&[(Work::WiderCourt, 1)]));
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+        sim.world_mut()
+            .insert_resource(Decrees::with(&[Decree::ExplosiveDeath]));
+        sim.world_mut()
+            .run_system_cached(deal_new_hand)
+            .expect("nova Mão");
+        let hand = sim.resource::<Hand>();
+        assert_eq!(hand.cards().count(), 7);
+        assert!(hand.legendary().is_some());
     }
 
     #[test]
@@ -473,7 +613,7 @@ mod tests {
             board.construction(start.center()),
             start.construction(start.center())
         );
-        assert_eq!(sim.resource::<Hand>().card(0), Some(CardId::Expand));
+        assert_eq!(sim.resource::<Hand>().card(0), Some(CardId::Expand.into()));
         let spent = 10_000 - gold(&sim);
         assert_eq!(spent, 4 * price(&sim, CardId::Expand));
     }
@@ -526,7 +666,10 @@ mod tests {
         assert_eq!(board.upgrade(forge_lot), Some(UpgradeKind::Forge));
         assert!(board.construction(center).is_some());
         assert_eq!(gold(&sim), 1000 - price(&sim, CardId::Forge));
-        assert_eq!(sim.resource::<Hand>().card(1), Some(CardId::Graveyard));
+        assert_eq!(
+            sim.resource::<Hand>().card(1),
+            Some(CardId::Graveyard.into())
+        );
         start_battle(&mut sim);
         let boosted: Vec<UpgradeBoost> = sim
             .world_mut()
@@ -561,7 +704,10 @@ mod tests {
         assert_eq!(cards.collection.powers().len(), 4);
         assert_eq!(cards.collection.power_slot_of(CardId::Explosion), None);
         assert_eq!(cards.collection.powers()[1].uses_per_round, 2);
-        assert_eq!(sim.resource::<Hand>().card(1), Some(CardId::Explosion));
+        assert_eq!(
+            sim.resource::<Hand>().card(1),
+            Some(CardId::Explosion.into())
+        );
     }
 
     #[test]

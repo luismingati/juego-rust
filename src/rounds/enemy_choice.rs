@@ -1,23 +1,31 @@
 use bevy::prelude::*;
 
 use crate::board::Board;
-use crate::buildings::{Building, BuildingKind};
-use crate::cards::archetypes::{Archetypes, owned_archetypes};
-use crate::cards::decree_choice::draw_decree;
-use crate::cards::decrees::{Decree, Decrees};
-use crate::cards::effects::{PlayerCards, heal_fraction};
+use crate::buildings::{Building, BuildingKind, healed_castle};
+use crate::cards::archetypes::owned_archetypes;
+use crate::cards::decree_choice::{RareOwed, draw_decree};
+use crate::cards::decrees::Decrees;
+use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::Fusion;
-use crate::cards::hand::{Hand, castle_wounded, deal_new_hand};
+use crate::cards::hand::{Hand, castle_wounded};
+use crate::cards::run_rules::run_rules;
+use crate::cards::seals::{Card, SealBalance, SealRoom, roll_seal};
 use crate::cards::{CardId, Kingdom, Rarity, card_def, dealable_cards};
-use crate::core::balance::{Balance, CardBalance};
+use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{Omen, OmenBalance};
 use crate::rounds::calendar::{BossHistory, CalendarRound, calendar};
+use crate::rounds::run_effects::RunEffects;
+use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::traits::{
-    PermanentTraits, TraitBalance, WaveTraits, draw_traits, fixed_wave_traits,
+    PermanentTraits, WaveTrait, WaveTraits, draw_extra_traits, draw_traits,
 };
 use crate::rounds::waves::{WaveBalance, WavePlan, faction_for_round, plan_wave_for};
-use crate::rounds::{LeaveSpoils, RoundBalance, RoundState, RunPhase, leave_spoils};
+use crate::rounds::{
+    LeaveSpoils, MorningStep, RoundBalance, RoundState, RunPhase, SpoilsStep, leave_spoils,
+};
 use crate::units::Faction;
 use crate::units::combat::Health;
 
@@ -27,10 +35,13 @@ impl Plugin for EnemyChoicePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EnemyChoice>()
             .add_message::<ChooseFaction>()
-            .add_systems(OnEnter(RunPhase::Spoils), offer_factions)
+            .add_systems(
+                OnEnter(RunPhase::Spoils),
+                offer_factions.in_set(SpoilsStep::Factions),
+            )
             .add_systems(
                 OnEnter(RunPhase::Planning),
-                deliver_reward.after(deal_new_hand),
+                deliver_reward.in_set(MorningStep::Reward),
             )
             .add_systems(
                 FixedUpdate,
@@ -58,16 +69,34 @@ pub enum FactionReward {
 pub struct RewardLimits {
     pub castle_wounded: bool,
     pub can_expand: bool,
+    pub decrees_open: bool,
 }
 
 impl RewardLimits {
+    pub fn substitute(&self, reward: FactionReward) -> FactionReward {
+        match reward {
+            FactionReward::FreeDecree | FactionReward::FreeExpansion if self.decrees_open => reward,
+            FactionReward::FreeDecree | FactionReward::FreeExpansion if self.can_expand => {
+                FactionReward::FreeExpansion
+            }
+            FactionReward::FreeDecree | FactionReward::FreeExpansion => FactionReward::RareCard,
+            _ => reward,
+        }
+    }
+
     pub fn allows(&self, reward: FactionReward) -> bool {
         match reward {
             FactionReward::CastleRepair => self.castle_wounded,
             FactionReward::FreeExpansion => self.can_expand,
+            FactionReward::FreeDecree => self.decrees_open,
             _ => true,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct War {
+    pub extra_traits: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -77,6 +106,7 @@ pub struct FactionOption {
     pub reward: FactionReward,
     pub seed: u64,
     pub traits: WaveTraits,
+    pub war: Option<War>,
 }
 
 impl FactionOption {
@@ -95,6 +125,7 @@ impl FactionOption {
 pub struct EnemyChoice {
     pub options: Vec<FactionOption>,
     pub chosen: Option<FactionOption>,
+    pub spare_gold: u32,
 }
 
 impl EnemyChoice {
@@ -106,16 +137,18 @@ impl EnemyChoice {
         self.chosen.filter(|option| option.calendar.round == round)
     }
 
-    pub fn gold_reward_for(&self, round: u32) -> u32 {
+    pub fn gold_reward_for(&self, round: u32, times: u32) -> u32 {
         match self.chosen_for(round).map(|option| option.reward) {
-            Some(FactionReward::Gold(amount)) => amount,
-            _ => 0,
+            Some(FactionReward::Gold(amount)) => amount.saturating_mul(times),
+            Some(_) => self.spare_gold,
+            None => 0,
         }
     }
 
     pub fn choose(&mut self, index: usize) -> Option<FactionOption> {
         let option = *self.options.get(index)?;
         self.chosen = Some(option);
+        self.spare_gold = 0;
         self.options.clear();
         Some(option)
     }
@@ -161,6 +194,7 @@ pub fn rewards_for(
     };
     rewards
         .into_iter()
+        .map(|reward| limits.substitute(reward))
         .filter(|reward| limits.allows(*reward))
         .collect()
 }
@@ -182,15 +216,12 @@ pub fn reward_at_delivery(
     balance: &RoundBalance,
     limits: RewardLimits,
 ) -> FactionReward {
+    let reward = limits.substitute(reward);
     if limits.allows(reward) {
         reward
     } else {
         FactionReward::Gold(large_reward_gold(round, balance))
     }
-}
-
-pub fn draw_reward_decree(owned: Archetypes, balance: &CardBalance, rng: &mut GameRng) -> Decree {
-    draw_decree(&Decree::ALL, owned, balance, rng).unwrap_or(Decree::ALL[0])
 }
 
 fn shuffled<const N: usize>(mut items: [usize; N], rng: &mut GameRng) -> [usize; N] {
@@ -200,20 +231,41 @@ fn shuffled<const N: usize>(mut items: [usize; N], rng: &mut GameRng) -> [usize;
     items
 }
 
+fn extreme_counts(counts: &[usize], wanted: usize) -> Vec<usize> {
+    if wanted >= counts.len() {
+        return counts.to_vec();
+    }
+    let most = counts.iter().copied().max().unwrap_or(0);
+    let mut kept: Vec<usize> = Vec::new();
+    for count in counts.iter().copied() {
+        if (count == 0 || count == most) && !kept.contains(&count) {
+            kept.push(count);
+        }
+    }
+    kept.resize(wanted, 0);
+    kept
+}
+
 pub fn faction_options(
     calendar: CalendarRound,
     rounds: &RoundBalance,
     limits: RewardLimits,
     permanent: PermanentTraits,
+    effects: &RunEffects,
     rng: &mut GameRng,
 ) -> Vec<FactionOption> {
     if calendar.kind.has_fixed_faction() {
         return Vec::new();
     }
     let round = calendar.round;
-    let counts = shuffled(option_trait_counts(round, rounds), rng);
+    let counts = shuffled(option_trait_counts(calendar.position, rounds), rng);
+    let factions: Vec<Faction> = CHOOSABLE_FACTIONS
+        .into_iter()
+        .filter(|faction| effects.at_peace().all(|friend| friend != *faction))
+        .collect();
+    let counts = extreme_counts(&counts, factions.len());
     let mut taken = WaveTraits::NONE.with_permanent(permanent);
-    CHOOSABLE_FACTIONS
+    let mut options: Vec<FactionOption> = factions
         .into_iter()
         .zip(counts)
         .map(|(faction, count)| {
@@ -225,76 +277,117 @@ pub fn faction_options(
                 reward: draw_reward(traits.len(), round, rounds, limits, rng),
                 seed: rng.next_u64(),
                 traits,
+                war: None,
             }
         })
-        .collect()
+        .collect();
+    let mut drawn: Vec<WaveTrait> = options.iter().flat_map(|o| o.traits.drawn()).collect();
+    for option in &mut options {
+        if effects.at_war().all(|enemy| enemy != option.faction) {
+            continue;
+        }
+        let mut free = option.traits.with_permanent(permanent).free_traits();
+        free.retain(|wave_trait| !drawn.contains(wave_trait));
+        let extra = draw_extra_traits(rounds.war_traits, free, rng).unwrap_or_default();
+        option.traits = extra.iter().copied().fold(option.traits, WaveTraits::with);
+        option.war = Some(War {
+            extra_traits: extra.len(),
+        });
+        if !extra.is_empty() {
+            option.reward = draw_reward(option.traits.len(), round, rounds, limits, rng);
+        }
+        drawn.extend(extra);
+    }
+    options
 }
 
 pub fn fixed_option(
     calendar: CalendarRound,
     waves: &WaveBalance,
-    traits: &TraitBalance,
     rng: &mut GameRng,
 ) -> FactionOption {
-    let seed = rng.next_u64();
     FactionOption {
         calendar,
         faction: faction_for_round(calendar, waves),
         reward: FactionReward::Nothing,
-        seed,
-        traits: fixed_wave_traits(calendar.kind, traits, &mut GameRng::seeded(seed)),
+        seed: rng.next_u64(),
+        traits: WaveTraits::NONE,
+        war: None,
     }
 }
 
-pub fn with_rare_card(hand: &[CardId], pool: &[CardId], rng: &mut GameRng) -> Vec<CardId> {
-    let is_rare = |card: &CardId| card_def(*card).rarity == Rarity::Rare;
-    if hand.iter().any(is_rare) {
-        return hand.to_vec();
-    }
-    let rares: Vec<CardId> = pool
+fn is_rare(card: CardId) -> bool {
+    card_def(card).rarity == Rarity::Rare
+}
+
+pub fn with_rares(
+    hand: &[Card],
+    pool: &[CardId],
+    wanted: usize,
+    seal: impl Fn(CardId, &mut GameRng) -> Card,
+    rng: &mut GameRng,
+) -> Vec<Card> {
+    let mut dealt = hand.to_vec();
+    let mut rares: Vec<CardId> = pool
         .iter()
         .copied()
-        .filter(|card| is_rare(card) && !hand.contains(card))
+        .filter(|card| is_rare(*card) && hand.iter().all(|held| held.id != *card))
         .collect();
-    if rares.is_empty() {
-        return hand.to_vec();
-    }
-    let rare = rares[rng.below(rares.len())];
-    let mut dealt = hand.to_vec();
-    match dealt
-        .iter_mut()
-        .rfind(|card| Fusion::of_card(**card).is_none())
-    {
-        Some(last) => *last = rare,
-        None => dealt.insert(0, rare),
+    let missing = wanted.saturating_sub(hand.iter().filter(|card| is_rare(card.id)).count());
+    for _ in 0..missing.min(rares.len()) {
+        let rare = rares.remove(rng.below(rares.len()));
+        let rare = seal(rare, rng);
+        match dealt.iter_mut().rfind(|card| {
+            let def = card.id.def();
+            Fusion::of_card(card.id).is_none() && def.faction.is_none() && !is_rare(card.id)
+        }) {
+            Some(last) => *last = rare,
+            None => dealt.insert(0, rare),
+        }
     }
     dealt
 }
 
+pub fn reward_times(loadout: &RunLoadout, balance: &OmenBalance) -> u32 {
+    match loadout.has_omen(Omen::Blindfold) {
+        true => balance.blindfold_reward,
+        false => 1,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn offer_factions(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     round: Res<RoundState>,
     mut bosses: ResMut<BossHistory>,
     permanent: Res<PermanentTraits>,
+    effects: Res<RunEffects>,
     board: Res<Board>,
     buildings: Query<(&Building, &Health)>,
     mut rng: ResMut<GameRng>,
     mut choice: ResMut<EnemyChoice>,
 ) {
-    bosses.announce(round.round + 1, &balance.waves, &mut rng);
-    let next = calendar(round.round + 1, &bosses, &balance.waves);
+    let tomorrow = round.tomorrow();
+    bosses.announce(tomorrow, &balance.waves, &mut rng);
+    let next = calendar(tomorrow, &bosses, &balance.waves);
+    let rules = run_rules(&loadout, &balance);
     let limits = RewardLimits {
-        castle_wounded: castle_wounded(buildings.iter()),
+        castle_wounded: rules.castle_heals && castle_wounded(buildings.iter()),
         can_expand: board.can_expand(),
+        decrees_open: rules.decrees_open,
     };
-    choice.options = faction_options(next, &balance.rounds, limits, *permanent, &mut rng);
+    choice.spare_gold = 0;
+    choice.options = faction_options(
+        next,
+        &balance.rounds,
+        limits,
+        *permanent,
+        &effects,
+        &mut rng,
+    );
     if !choice.awaiting() {
-        choice.chosen = Some(fixed_option(
-            next,
-            &balance.waves,
-            &balance.traits,
-            &mut rng,
-        ));
+        choice.chosen = Some(fixed_option(next, &balance.waves, &mut rng));
     }
 }
 
@@ -310,79 +403,115 @@ fn choose_faction(
     }
 }
 
-fn deliver_reward(
+pub fn guarantee_rares(
+    hand: &mut Hand,
+    kingdom: &Kingdom,
+    wanted: usize,
+    balance: &SealBalance,
+    rng: &mut GameRng,
+) {
+    let room = SealRoom::of(kingdom.board);
+    let seal = |card, rng: &mut GameRng| roll_seal(card, room, balance, rng);
+    let dealt: Vec<Card> = hand.cards().collect();
+    hand.slots = with_rares(&dealt, &dealable_cards(kingdom), wanted, seal, rng)
+        .into_iter()
+        .map(Some)
+        .collect();
+}
+
+pub fn deliver_reward(
     balance: Res<Balance>,
+    loadout: Res<RunLoadout>,
     round: Res<RoundState>,
     cards: Res<PlayerCards>,
+    dawn: Res<SecondDawn>,
     mut choice: ResMut<EnemyChoice>,
+    mut owed: ResMut<RareOwed>,
     mut board: ResMut<Board>,
     mut decrees: ResMut<Decrees>,
     mut buildings: Query<(&Building, &mut Health)>,
     mut rng: ResMut<GameRng>,
     mut hand: ResMut<Hand>,
 ) {
-    let Some(option) = choice.chosen_for(round.round) else {
-        return;
-    };
+    let rules = run_rules(&loadout, &balance);
     let limits = RewardLimits {
-        castle_wounded: castle_wounded(buildings.iter()),
+        castle_wounded: rules.castle_heals && castle_wounded(buildings.iter()),
         can_expand: board.can_expand(),
+        decrees_open: rules.decrees_open,
     };
-    let reward = reward_at_delivery(
-        option.reward,
-        option.calendar.round,
-        &balance.rounds,
-        limits,
-    );
-    if reward != option.reward {
-        choice.chosen = Some(FactionOption { reward, ..option });
+    let mut reward = FactionReward::Nothing;
+    if let Some(option) = choice.chosen_for(round.round) {
+        let promised = option.calendar.round;
+        reward = reward_at_delivery(option.reward, promised, &balance.rounds, limits);
+        if reward != option.reward {
+            choice.chosen = Some(FactionOption { reward, ..option });
+        }
+    }
+    let times = reward_times(&loadout, &balance.omens);
+    let promised_rares = match reward {
+        FactionReward::RareCard => times as usize,
+        _ => 0,
+    };
+    let rares = owed.settle() + promised_rares;
+    if rares > 0 {
+        let kingdom = Kingdom {
+            board: &board,
+            collection: &cards.collection,
+            decrees: &decrees,
+            castle_wounded: limits.castle_wounded,
+            rules,
+            dawn: *dawn,
+        };
+        guarantee_rares(&mut hand, &kingdom, rares, &balance.cards.seals, &mut rng);
     }
     match reward {
-        FactionReward::RareCard => {
-            let kingdom = Kingdom {
-                board: &board,
-                collection: &cards.collection,
-                decrees: &decrees,
-                castle_wounded: limits.castle_wounded,
-            };
-            let pool = dealable_cards(&kingdom);
-            let dealt: Vec<CardId> = hand.cards().collect();
-            hand.slots = with_rare_card(&dealt, &pool, &mut rng)
-                .into_iter()
-                .map(Some)
-                .collect();
-        }
         FactionReward::CastleRepair => {
             for (building, mut health) in &mut buildings {
                 if building.kind == BuildingKind::Castle {
-                    *health = heal_fraction(*health, balance.rounds.reward_repair_fraction);
+                    let repaired =
+                        health.max * balance.rounds.reward_repair_fraction * times as f32;
+                    *health = healed_castle(*health, repaired, &loadout);
                 }
             }
         }
         FactionReward::FreeDecree => {
-            let owned = owned_archetypes(&board, &decrees, &cards.collection);
-            decrees.enact(draw_reward_decree(owned, &balance.cards, &mut rng));
+            for _ in 0..times {
+                let owned = owned_archetypes(&board, &decrees, &cards.collection);
+                let pool = rules.decrees();
+                if let Some(decree) = draw_decree(&pool, owned, &balance.cards, &mut rng) {
+                    decrees.enact(decree);
+                }
+            }
         }
         FactionReward::FreeExpansion => {
-            board.expand();
+            let refused = (0..times).filter(|_| !board.expand()).count() as u32;
+            choice.spare_gold = refused * large_reward_gold(round.round, &balance.rounds);
         }
-        FactionReward::Gold(_) | FactionReward::Nothing => {}
+        FactionReward::RareCard | FactionReward::Gold(_) | FactionReward::Nothing => {}
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn unsealed(card: CardId, _: &mut GameRng) -> Card {
+        card.into()
+    }
     use crate::board::{Construction, ConstructionKind, Lot};
-    use crate::cards::archetypes::Archetype;
+    use crate::cards::CardType;
+    use crate::cards::archetypes::{Archetype, Archetypes, card_archetype};
+    use crate::cards::decree_choice::DecreeChoice;
+    use crate::cards::decrees::Decree;
+    use crate::core::balance::CardBalance;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::economy::bounty::RoundGold;
     use crate::game::Scenario;
-    use crate::meta::loadout::RunLoadout;
     use crate::meta::relics::RelicId;
-    use crate::rounds::traits::WaveTrait;
-    use crate::rounds::waves::{WaveKind, wave_preview};
+    use crate::meta::trials::Trial;
+    use crate::rounds::run_effects::{RunEffect, Term};
+    use crate::rounds::waves::WaveKind;
     use crate::rounds::{StartBattle, WaveEnemy, WaveSchedule};
 
     fn rounds() -> RoundBalance {
@@ -403,6 +532,7 @@ mod tests {
             &rounds(),
             open(),
             PermanentTraits::NONE,
+            &RunEffects::default(),
             &mut GameRng::seeded(seed),
         )
     }
@@ -485,7 +615,14 @@ mod tests {
         }
         for seed in 0..200 {
             let rng = &mut GameRng::seeded(seed);
-            let offered = faction_options(first_act(9), &rounds(), open(), permanent, rng);
+            let offered = faction_options(
+                first_act(9),
+                &rounds(),
+                open(),
+                permanent,
+                &RunEffects::default(),
+                rng,
+            );
             assert_eq!(sorted(trait_counts_of(&offered)), [0, 1, 2]);
             for option in offered {
                 assert!(option.traits.iter().all(|own| !permanent.has(own)));
@@ -509,6 +646,7 @@ mod tests {
         RewardLimits {
             castle_wounded: true,
             can_expand: true,
+            decrees_open: true,
         }
     }
 
@@ -572,6 +710,7 @@ mod tests {
                 &b,
                 full_board,
                 PermanentTraits::NONE,
+                &RunEffects::default(),
                 &mut GameRng::seeded(seed),
             );
             assert!(
@@ -583,12 +722,68 @@ mod tests {
     }
 
     #[test]
+    fn the_faction_at_war_has_one_more_trait_and_the_prize_of_its_count() {
+        let b = rounds();
+        let mut war = RunEffects::default();
+        war.grant(RunEffect::War(Faction::Yellow), Term::Forever);
+        let mut counts = Vec::new();
+        for seed in 0..60 {
+            let offered = |effects: &RunEffects| {
+                let rng = &mut GameRng::seeded(seed);
+                faction_options(
+                    first_act(9),
+                    &b,
+                    open(),
+                    PermanentTraits::NONE,
+                    effects,
+                    rng,
+                )
+            };
+            let plain = offered(&RunEffects::default());
+            for (option, before) in offered(&war).iter().zip(&plain) {
+                let extra = usize::from(option.faction == Faction::Yellow);
+                assert_eq!(option.traits.len(), before.traits.len() + extra);
+                assert_eq!(option.war.map_or(0, |war| war.extra_traits), extra);
+                let possible = rewards_for(option.traits.len(), 9, &b, open());
+                assert!(possible.contains(&option.reward));
+                if extra == 1 {
+                    counts.push(option.traits.len());
+                }
+            }
+        }
+        assert!([1, 2, 3].iter().all(|count| counts.contains(count)));
+    }
+
+    #[test]
+    fn without_a_free_trait_the_war_stays_declared_and_adds_nothing() {
+        let mut permanent = PermanentTraits::NONE;
+        for wave_trait in [WaveTrait::Swift, WaveTrait::Profane, WaveTrait::Armored] {
+            permanent.add(wave_trait);
+        }
+        let mut war = RunEffects::default();
+        war.grant(RunEffect::War(Faction::Purple), Term::Forever);
+        for seed in 0..40 {
+            let rng = &mut GameRng::seeded(seed);
+            let options = faction_options(first_act(9), &rounds(), open(), permanent, &war, rng);
+            let enemy = options.iter().find(|option| option.war.is_some());
+            assert_eq!(
+                enemy.and_then(|enemy| enemy.war),
+                Some(War { extra_traits: 0 })
+            );
+            let mut counts: Vec<usize> = options.iter().map(|o| o.traits.len()).collect();
+            counts.sort_unstable();
+            assert_eq!(counts, [0, 1, 2]);
+        }
+    }
+
+    #[test]
     fn a_reward_that_became_impossible_turns_into_the_larger_gold() {
         let b = rounds();
         let large = FactionReward::Gold(large_reward_gold(6, &b));
         let closed = RewardLimits {
             castle_wounded: false,
             can_expand: false,
+            decrees_open: true,
         };
         assert_eq!(
             reward_at_delivery(FactionReward::CastleRepair, 6, &b, closed),
@@ -613,6 +808,10 @@ mod tests {
         );
     }
 
+    fn draw_reward_decree(owned: Archetypes, balance: &CardBalance, rng: &mut GameRng) -> Decree {
+        draw_decree(&Decree::drawable(), owned, balance, rng).unwrap()
+    }
+
     #[test]
     fn the_reward_decree_of_an_owned_archetype_comes_more_often() {
         let cards = CardBalance::default();
@@ -620,19 +819,14 @@ mod tests {
             let mut rng = GameRng::seeded(42);
             let deadly = (0..20_000)
                 .map(|_| draw_reward_decree(owned, &cards, &mut rng))
-                .filter(|decree| {
-                    matches!(
-                        decree,
-                        Decree::BloodPact | Decree::ExplosiveDeath | Decree::Martyrs
-                    )
-                })
+                .filter(|decree| card_archetype(decree.card()) == Some(Archetype::Death))
                 .count();
             deadly as f32 / 20_000.0
         };
-        let decrees = Decree::COUNT as f32;
-        assert!((death_share(Archetypes::default()) - 3.0 / decrees).abs() < 0.015);
+        let decrees = Decree::drawable().len() as f32;
+        assert!((death_share(Archetypes::default()) - 5.0 / decrees).abs() < 0.015);
         let owning = death_share(Archetypes::with(&[Archetype::Death]));
-        assert!((owning - 6.0 / (decrees + 3.0)).abs() < 0.015, "{owning}");
+        assert!((owning - 10.0 / (decrees + 5.0)).abs() < 0.015, "{owning}");
     }
 
     #[test]
@@ -644,7 +838,7 @@ mod tests {
         let mut drawn: Vec<Decree> = (0..400).map(draw).collect();
         drawn.sort_by_key(|decree| *decree as u8);
         drawn.dedup();
-        assert_eq!(drawn.len(), Decree::COUNT);
+        assert_eq!(drawn.len(), Decree::drawable().len());
     }
 
     #[test]
@@ -661,6 +855,7 @@ mod tests {
         let mut choice = EnemyChoice {
             options: options(3, 2),
             chosen: None,
+            ..EnemyChoice::default()
         };
         assert!(choice.awaiting());
         assert_eq!(choice.choose(5), None);
@@ -674,15 +869,18 @@ mod tests {
     fn a_hand_without_a_rare_gets_one_in_the_last_slot() {
         let pool = [CardId::Barracks, CardId::Tower, CardId::Market];
         let mut rng = GameRng::seeded(1);
-        let hand = [CardId::Barracks, CardId::Tower, CardId::House];
+        let hand = [CardId::Barracks, CardId::Tower, CardId::House].map(Card::from);
         assert_eq!(
-            with_rare_card(&hand, &pool, &mut rng),
-            vec![CardId::Barracks, CardId::Tower, CardId::Market]
+            with_rares(&hand, &pool, 1, unsealed, &mut rng),
+            [CardId::Barracks, CardId::Tower, CardId::Market].map(Card::from)
         );
-        let rare_already = [CardId::Market, CardId::Tower, CardId::House];
-        assert_eq!(with_rare_card(&rare_already, &pool, &mut rng), rare_already);
+        let rare_already = [CardId::Market, CardId::Tower, CardId::House].map(Card::from);
+        assert_eq!(
+            with_rares(&rare_already, &pool, 1, unsealed, &mut rng),
+            rare_already
+        );
         let no_rares = [CardId::Barracks];
-        assert_eq!(with_rare_card(&hand, &no_rares, &mut rng), hand);
+        assert_eq!(with_rares(&hand, &no_rares, 1, unsealed, &mut rng), hand);
     }
 
     #[test]
@@ -693,16 +891,138 @@ mod tests {
             CardId::Tower,
             CardId::House,
             CardId::MartyrLegion,
-        ];
+        ]
+        .map(Card::from);
         assert_eq!(
-            with_rare_card(&hand, &pool, &mut GameRng::seeded(1)),
-            vec![
+            with_rares(&hand, &pool, 1, unsealed, &mut GameRng::seeded(1)),
+            [
                 CardId::Barracks,
                 CardId::Tower,
                 CardId::Market,
                 CardId::MartyrLegion
             ]
+            .map(Card::from)
         );
+    }
+
+    #[test]
+    fn two_rares_fill_the_hand_without_taking_the_legendary_or_a_rare() {
+        let pool = [
+            CardId::Barracks,
+            CardId::Market,
+            CardId::RoyalCopy,
+            CardId::Tower,
+        ];
+        let rares = pool.into_iter().filter(|card| is_rare(*card)).count();
+        assert!(rares >= 2);
+        let hand = [
+            CardId::Barracks,
+            CardId::House,
+            CardId::Market,
+            CardId::MartyrLegion,
+        ]
+        .map(Card::from);
+        let dealt = with_rares(&hand, &pool, 2, unsealed, &mut GameRng::seeded(1));
+        assert_eq!(dealt.len(), hand.len());
+        assert_eq!(dealt.iter().filter(|card| is_rare(card.id)).count(), 2);
+        assert_eq!(
+            (dealt[0].id, dealt[2].id),
+            (CardId::Barracks, CardId::Market)
+        );
+        assert_eq!(dealt[3].id, CardId::MartyrLegion);
+    }
+
+    fn blindfolded(round_won: u32) -> Sim {
+        let mut sim = Sim::new_run_with(Omen::Blindfold);
+        sim.step();
+        reach_spoils(&mut sim, round_won);
+        sim
+    }
+
+    #[test]
+    fn blindfolded_the_gold_reward_pays_double_in_the_spoils() {
+        let mut sim = blindfolded(1);
+        choose_with_reward(&mut sim, FactionReward::Gold(37));
+        win_round(&mut sim);
+        assert_eq!(sim.resource::<RoundGold>().reward, 74);
+    }
+
+    #[test]
+    fn blindfolded_the_rare_reward_brings_two_different_rares() {
+        let mut sim = blindfolded(1);
+        choose_with_reward(&mut sim, FactionReward::RareCard);
+        let rares: Vec<CardId> = sim
+            .resource::<Hand>()
+            .cards()
+            .map(|card| card.id)
+            .filter(|card| is_rare(*card))
+            .collect();
+        assert!(rares.len() >= 2, "{rares:?}");
+        assert_ne!(rares[0], rares[1]);
+    }
+
+    #[test]
+    fn blindfolded_the_repair_doubles_up_to_the_whole_castle() {
+        let fraction = RoundBalance::default().reward_repair_fraction;
+        for (left, expected) in [(0.1, 0.1 + 2.0 * fraction), (0.9, 1.0)] {
+            let mut sim = blindfolded(1);
+            wound_castle(&mut sim, left);
+            choose_with_reward(&mut sim, FactionReward::CastleRepair);
+            let found = castle_health(&mut sim).fraction();
+            assert!((found - expected).abs() < 1e-3, "{found} != {expected}");
+        }
+    }
+
+    #[test]
+    fn blindfolded_the_free_decree_comes_twice() {
+        let mut sim = blindfolded(1);
+        let before = decree_count(&sim);
+        choose_with_reward(&mut sim, FactionReward::FreeDecree);
+        assert_eq!(decree_count(&sim), before + 2);
+    }
+
+    fn decree_count(sim: &Sim) -> u32 {
+        let decrees = sim.resource::<Decrees>();
+        Decree::ALL
+            .iter()
+            .map(|decree| decrees.count(*decree))
+            .sum()
+    }
+
+    #[test]
+    fn blindfolded_the_board_grows_twice_and_what_does_not_fit_becomes_gold() {
+        let mut sim = blindfolded(1);
+        let lots = sim.resource::<Board>().lots().count();
+        choose_with_reward(&mut sim, FactionReward::FreeExpansion);
+        let mut twice = Board::default();
+        assert_eq!(twice.lots().count(), lots);
+        assert!(twice.expand() && twice.expand());
+        assert_eq!(sim.resource::<Board>().size(), twice.size());
+
+        let mut sim = blindfolded(1);
+        let mut board = Board::default();
+        let mut steps = 0;
+        while board.expand() {
+            steps += 1;
+        }
+        for _ in 1..steps {
+            sim.world_mut().resource_mut::<Board>().expand();
+        }
+        choose_with_reward(&mut sim, FactionReward::FreeExpansion);
+        assert_eq!(sim.resource::<Board>().size(), board.size());
+        win_round(&mut sim);
+        let large = large_reward_gold(2, &sim.resource::<Balance>().rounds);
+        assert_eq!(sim.resource::<RoundGold>().reward, large);
+        assert_eq!(sim.resource::<EnemyChoice>().spare_gold, 0);
+    }
+
+    #[test]
+    fn blindfolded_the_wave_that_comes_is_the_planned_one() {
+        let mut sim = blindfolded(1);
+        let option = choose_with_reward(&mut sim, FactionReward::Gold(10));
+        let planned = sim.resource::<WaveSchedule>().plan.expect("plano");
+        assert_eq!(planned.faction, option.faction);
+        assert_eq!(planned.enemies, option.plan(&waves()).enemies);
     }
 
     fn phase(sim: &Sim) -> RunPhase {
@@ -809,14 +1129,13 @@ mod tests {
     }
 
     #[test]
-    fn elite_waves_carry_one_trait_shown_in_the_spoils_before() {
+    fn elite_waves_have_no_trait() {
         for elite_round in waves().elite_rounds {
             let (fixed, plan, carried) = fixed_wave_after(elite_round - 1);
-            assert_eq!(fixed.traits.len(), 1, "rodada {elite_round}");
-            assert_eq!(plan.traits, fixed.traits);
-            assert_eq!(wave_preview(&plan).traits, fixed.traits);
+            assert!(fixed.traits.is_empty(), "rodada {elite_round}");
+            assert!(plan.traits.is_empty());
             assert_eq!(carried.len(), plan.unit_count());
-            assert!(carried.iter().all(|traits| *traits == fixed.traits));
+            assert!(carried.iter().all(WaveTraits::is_empty));
         }
     }
 
@@ -934,7 +1253,7 @@ mod tests {
         let hand = sim.resource::<Hand>();
         assert!(
             hand.cards()
-                .any(|card| card_def(card).rarity == Rarity::Rare),
+                .any(|card| card_def(card.id).rarity == Rarity::Rare),
             "{hand:?}"
         );
         assert!(hand.free_rerolls > 0);
@@ -980,7 +1299,12 @@ mod tests {
             .place(Lot::new(0, 0), Construction::new(ConstructionKind::Market));
         reach_spoils(&mut sim, 1);
         choose_with_reward(&mut sim, FactionReward::FreeDecree);
-        assert_eq!(sim.resource::<Decrees>(), Decrees::with(&[Decree::Usury]));
+        let decrees = sim.resource::<Decrees>();
+        let rewarded: Vec<Option<Archetype>> = decrees
+            .active()
+            .map(|(decree, _)| card_archetype(decree.card()))
+            .collect();
+        assert_eq!(rewarded, [Some(Archetype::Gold)]);
     }
 
     #[test]
@@ -1054,6 +1378,23 @@ mod tests {
     }
 
     #[test]
+    fn in_a_small_realm_no_option_offers_an_expansion() {
+        for seed in 0..12 {
+            let mut sim = Sim::new_run_with(Omen::SmallRealm);
+            sim.step();
+            *sim.world_mut().resource_mut::<GameRng>() = GameRng::seeded(seed);
+            reach_spoils(&mut sim, 11);
+            let options = offered(&sim);
+            assert!(
+                options
+                    .iter()
+                    .all(|option| option.reward != FactionReward::FreeExpansion),
+                "seed {seed}"
+            );
+        }
+    }
+
+    #[test]
     fn with_a_whole_castle_no_option_offers_a_repair() {
         for seed in 0..12 {
             let mut sim = Sim::new_run();
@@ -1067,5 +1408,75 @@ mod tests {
                 "seed {seed}"
             );
         }
+    }
+
+    fn lawless() -> RewardLimits {
+        RewardLimits {
+            decrees_open: false,
+            ..open()
+        }
+    }
+
+    #[test]
+    fn without_decrees_the_reward_becomes_territory_or_a_rare_card() {
+        let b = rounds();
+        let full = RewardLimits {
+            can_expand: false,
+            ..lawless()
+        };
+        let expansion = FactionReward::FreeExpansion;
+        assert!(same_rewards(rewards_drawn(2, lawless()), &[expansion]));
+        assert!(same_rewards(
+            rewards_drawn(2, full),
+            &[FactionReward::RareCard]
+        ));
+        let delivered = |reward, limits| reward_at_delivery(reward, 6, &b, limits);
+        assert_eq!(delivered(FactionReward::FreeDecree, lawless()), expansion);
+        assert_eq!(delivered(expansion, full), FactionReward::RareCard);
+        let gold = FactionReward::Gold(7);
+        assert_eq!(delivered(gold, full), gold);
+    }
+
+    #[test]
+    fn two_promised_rare_cards_come_together() {
+        let pool = [CardId::Barracks, CardId::Market, CardId::Arsenal];
+        let hand = [CardId::Barracks, CardId::Tower, CardId::House].map(Card::from);
+        let dealt = with_rares(&hand, &pool, 2, unsealed, &mut GameRng::seeded(1));
+        assert_eq!(dealt.len(), 3);
+        assert_eq!(dealt[0].id, CardId::Barracks);
+        assert!(dealt[1..].iter().all(|card| pool[1..].contains(&card.id)));
+        assert_ne!(dealt[1], dealt[2]);
+    }
+
+    #[test]
+    fn a_lawless_run_never_sees_a_decree() {
+        let mut sim = Sim::new_run();
+        sim.step();
+        sim.world_mut().resource_mut::<RunLoadout>().trial = Some(Trial::Lawless);
+        let elite = waves().elite_rounds[0];
+        reach_spoils(&mut sim, elite);
+        assert!(!sim.resource::<DecreeChoice>().pending());
+        assert_eq!(sim.resource::<RareOwed>(), RareOwed(1));
+        if sim.resource::<EnemyChoice>().awaiting() {
+            choose_with_reward(&mut sim, FactionReward::RareCard);
+        } else {
+            sim.world_mut().write_message(LeaveSpoils);
+            sim.run_until(1.0, |sim| phase(sim) == RunPhase::Planning);
+        }
+        let hand = sim.resource::<Hand>();
+        let rares = hand
+            .cards()
+            .filter(|card| card_def(card.id).rarity == Rarity::Rare);
+        assert!(rares.count() >= 1);
+        assert_eq!(sim.resource::<RareOwed>(), RareOwed(0));
+        for _ in 0..100 {
+            sim.world_mut()
+                .run_system_cached(crate::cards::hand::deal_new_hand)
+                .unwrap();
+            let hand = sim.resource::<Hand>();
+            let is_decree = |card: Card| card_def(card.id).card_type() == CardType::Decree;
+            assert!(!hand.cards().any(is_decree));
+        }
+        assert!(sim.resource::<Decrees>().is_empty());
     }
 }

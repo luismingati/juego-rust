@@ -3,17 +3,21 @@ use std::collections::{HashMap, VecDeque};
 use bevy::prelude::*;
 
 use crate::board::Lot;
-use crate::board::influence::UpgradeBoost;
-use crate::board::specializations::Pierced;
+use crate::board::influence::{UpgradeBoost, fortify_new_troops};
+use crate::board::specializations::{Pierced, equip_squad_members};
 use crate::board::squads::{SquadMember, field_squads};
+use crate::buildings::{Building, BuildingKind};
 use crate::cards::decrees::{
-    DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor, martyr_heal,
-    vanguard_health,
+    Decree, DecreeBalance, Decrees, blood_pact_factor, explosion_damage, fury_factor,
+    living_wall_health, martyr_heal, vanguard_health,
 };
-use crate::cards::growth::chronicle_factor;
+use crate::cards::growth::{chronicle_factor, ruin_factor};
 use crate::core::balance::Balance;
 use crate::economy::hoard::{Hoard, mercenary_factor};
 use crate::game::GameSet;
+use crate::meta::loadout::RunLoadout;
+use crate::meta::omens::{Omen, OmenBalance};
+use crate::meta::relics;
 use crate::rounds::RunPhase;
 use crate::units::burning::{Burning, kindle};
 use crate::units::chains::{ChainId, KillChains};
@@ -24,6 +28,7 @@ use crate::units::fx_budget::{ImpactFx, admit_impacts};
 use crate::units::kills::{Blow, KillClaim, KillCredit, kill_credit};
 use crate::units::shield::{Shield, sanctuary_factor};
 use crate::units::spatial::SpatialGrid;
+use crate::units::squad_blows::{blade_damage, blade_factor, strongest_blade};
 use crate::units::troops::TroopHealing;
 use crate::units::{Team, Unit, UnitKind};
 use crate::world::sprites::{Sheet, y_sort_z};
@@ -41,6 +46,14 @@ impl Plugin for DecreeEffectsPlugin {
                 (reset_battle_effects, crown_vanguards.after(field_squads)),
             )
             .add_systems(OnExit(RunPhase::Battle), reset_battle_effects)
+            .add_systems(
+                FixedUpdate,
+                raise_living_walls
+                    .after(equip_squad_members)
+                    .after(fortify_new_troops)
+                    .after(relics::fortify_new_troops)
+                    .before(GameSet::Ai),
+            )
             .add_systems(FixedUpdate, empower_troops.in_set(GameSet::Ai))
             .add_systems(
                 FixedUpdate,
@@ -70,15 +83,11 @@ pub struct BattleLimits {
 impl Default for BattleLimits {
     fn default() -> Self {
         Self {
-            max_allied_troops: 80,
+            max_allied_troops: 250,
             max_death_triggers_per_step: 6,
             max_queued_death_triggers: 256,
         }
     }
-}
-
-pub fn troop_room(alive: u32, limits: &BattleLimits) -> u32 {
-    limits.max_allied_troops.saturating_sub(alive)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -309,7 +318,7 @@ fn crown_vanguards(
     decrees: Res<Decrees>,
     mut troops: Query<(Entity, &SquadMember, &Transform, &mut Health)>,
 ) {
-    if decrees.count(crate::cards::decrees::Decree::Vanguard) == 0 {
+    if decrees.count(Decree::Vanguard) == 0 {
         return;
     }
     let leaders =
@@ -325,19 +334,51 @@ fn crown_vanguards(
     }
 }
 
+pub fn omen_troop_damage(loadout: &RunLoadout, balance: &OmenBalance) -> f32 {
+    match loadout.has_omen(Omen::Storm) {
+        true => 1.0 + balance.storm_troop_damage,
+        false => 1.0,
+    }
+}
+
+fn raise_living_walls(
+    balance: Res<Balance>,
+    decrees: Res<Decrees>,
+    castles: Query<(&Building, &Health), Without<SquadMember>>,
+    mut troops: Query<(&UnitKind, &mut Health), Added<SquadMember>>,
+) {
+    let castle = castles
+        .iter()
+        .find(|(building, _)| building.kind == BuildingKind::Castle)
+        .map_or(0.0, |(_, health)| health.max);
+    let extra = living_wall_health(castle, &decrees, &balance.decrees);
+    if extra <= 0.0 {
+        return;
+    }
+    for (kind, mut health) in &mut troops {
+        if matches!(kind, UnitKind::Warrior | UnitKind::Lancer) {
+            *health = health.raised(extra);
+        }
+    }
+}
+
 fn empower_troops(
     mut commands: Commands,
     balance: Res<Balance>,
     decrees: Res<Decrees>,
     tally: Res<BloodPactTally>,
     hoard: Res<Hoard>,
+    loadout: Res<RunLoadout>,
+    squads: Query<(&UnitKind, Option<&UpgradeBoost>, &Health), With<SquadMember>>,
     mut troops: Query<
         (
             Entity,
             &Team,
+            &UnitKind,
             &Health,
             &Shield,
             Option<&UpgradeBoost>,
+            Option<&SquadMember>,
             Option<&mut DecreeDamage>,
         ),
         With<Unit>,
@@ -345,13 +386,25 @@ fn empower_troops(
 ) {
     let pact = blood_pact_factor(tally.allied_deaths, &decrees, &balance.decrees);
     let chronicle = chronicle_factor(&decrees, &balance.growth);
-    for (entity, team, health, shield, boost, bonus) in &mut troops {
+    let omen = omen_troop_damage(&loadout, &balance.omens);
+    let ruins = ruin_factor(&decrees, &balance.growth);
+    let own_blade =
+        |kind: &UnitKind, boost: Option<&UpgradeBoost>| blade_damage(*kind, boost, &balance);
+    let standing = squads
+        .iter()
+        .filter(|(_, _, health)| decrees.has(Decree::SameBlade) && !health.is_dead())
+        .map(|(kind, boost, _)| ((), own_blade(kind, boost)));
+    let strongest = strongest_blade(standing).map(|(_, damage)| damage);
+    for (entity, team, kind, health, shield, boost, member, bonus) in &mut troops {
         if *team != Team::Player {
             continue;
         }
         let vaults = boost.map_or(0, |boost| boost.vaults);
         let factor = pact
             * chronicle
+            * omen
+            * member.map_or(1.0, |_| blade_factor(own_blade(kind, boost), strongest))
+            * ruins
             * fury_factor(*health, &decrees, &balance.decrees)
             * sanctuary_factor(*shield, boost)
             * mercenary_factor(hoard.gold, vaults, &decrees, &balance.hoard);
@@ -713,10 +766,75 @@ fn show_death_triggers(
 }
 
 #[cfg(test)]
+mod storm_tests {
+    use super::*;
+    use crate::board::{Board, BoardBuilding, Construction, ConstructionKind};
+    use crate::core::sim::Sim;
+    use crate::units::combat::Swing;
+    use bevy::ecs::message::Messages;
+
+    fn first_blow(omen: Option<Omen>) -> f32 {
+        let mut sim = Sim::new();
+        sim.world_mut().resource_mut::<RunLoadout>().omen = omen;
+        let tile = IVec2::new(12, 8);
+        let troop = sim.spawn_player(UnitKind::Warrior, tile);
+        sim.spawn_enemy(UnitKind::Warrior, tile + IVec2::X);
+        let mut cursor = sim.world().resource::<Messages<Swing>>().get_cursor();
+        let mut damage = None;
+        sim.run_until(5.0, |sim| {
+            let swings = sim.world().resource::<Messages<Swing>>();
+            damage = cursor
+                .read(swings)
+                .find(|swing| swing.attacker == troop)
+                .map(|swing| swing.damage);
+            damage.is_some()
+        });
+        damage.expect("um golpe")
+    }
+
+    #[test]
+    fn under_the_storm_a_troop_deals_four_fifths_of_the_damage() {
+        let share = first_blow(Some(Omen::Storm)) / first_blow(None);
+        assert!((share - 0.8).abs() < 1e-3, "{share}");
+    }
+
+    fn tower_damage(omen: Option<Omen>) -> f32 {
+        let mut sim = Sim::new();
+        sim.world_mut().resource_mut::<RunLoadout>().omen = omen;
+        let lot = Lot::new(1, 1);
+        sim.world_mut()
+            .resource_mut::<Board>()
+            .place(lot, Construction::new(ConstructionKind::Tower));
+        sim.step();
+        sim.step();
+        let base = sim
+            .world_mut()
+            .query_filtered::<&Transform, With<BoardBuilding>>()
+            .single(sim.world())
+            .expect("uma torre")
+            .translation
+            .truncate();
+        let foe = sim.spawn_enemy(
+            UnitKind::Warrior,
+            crate::core::grid::world_to_tile(base) + IVec2::new(3, 0),
+        );
+        sim.edit::<Health>(foe, |health| *health = Health::full(100_000.0));
+        sim.run_secs(5.0);
+        100_000.0 - sim.get::<Health>(foe).current
+    }
+
+    #[test]
+    fn the_storm_leaves_the_tower_whole() {
+        let calm = tower_damage(None);
+        assert!(calm > 0.0);
+        assert_eq!(tower_damage(Some(Omen::Storm)), calm);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::board::Board;
-    use crate::cards::decrees::Decree;
     use crate::core::sim::Sim;
     use crate::game::Scenario;
     use crate::rounds::StartBattle;
@@ -725,17 +843,6 @@ mod tests {
 
     fn entity(n: u32) -> Entity {
         Entity::from_raw_u32(n).unwrap()
-    }
-
-    #[test]
-    fn troop_room_never_goes_below_zero() {
-        let limits = BattleLimits {
-            max_allied_troops: 10,
-            ..default()
-        };
-        assert_eq!(troop_room(3, &limits), 7);
-        assert_eq!(troop_room(10, &limits), 0);
-        assert_eq!(troop_room(15, &limits), 0);
     }
 
     #[test]
@@ -1082,7 +1189,7 @@ mod tests {
             .filter(|(team, health)| **team == Team::Player && !health.is_dead())
             .count() as u32;
         for (kind, pos, member) in graves.0.drain(..) {
-            if troop_room(alive, &balance.limits) == 0 {
+            if alive >= balance.limits.max_allied_troops {
                 continue;
             }
             alive += 1;

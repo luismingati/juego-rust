@@ -1,0 +1,77 @@
+Itens forçados da v10: gulosa, Brasão 0, com os números finais do jogo
+
+Comparação: a gulosa sem nada forçado, nas mesmas seeds. Seeds 1 a 200: 41,5%. Seeds 1 a 400: 41,0%.
+Limite: 15 pontos para cima ou para baixo. Com 200 runs a margem de cada taxa é de uns 7 pontos; os itens perto do limite têm 400 seeds.
+
+Presságios
+Item                          Runs   Vitória   Diferença   Mudou
+Febre do ouro                  200     50,5%        +9,0   cadência +100% -> +50%; a cada 20% -> 30% do ouro (antes: +20,0)
+Maré                           200     48,0%        +6,5   +50% / −25% -> +30% / −30% (antes: +9,0)
+Primogênitos                   400     50,8%        +9,2   ×2 / ÷2 -> ×1,2 / ÷4 (antes: +33,0)
+Sem volta                      400     58,0%       +17,0   nada; acima do limite, ver abaixo
+Olhos vendados                 200     46,5%        +5,0   nada
+Segunda vida                   200     46,5%        +5,0   nada
+Reino pequeno                  200     49,5%        +8,0   preço do nível 50% -> 60% (antes: +8,5)
+Tempestade                     200     32,5%        −9,0   nada
+
+Pactos
+Item                          Runs   Vitória   Diferença   Mudou
+Bruxa: Reflexo                 200     37,5%        −4,0   nada
+Bruxa: Poção sem rótulo        200     43,5%        +2,0   nada
+Mercador: Carga rara           400     29,2%       −11,8   preço 60 -> 40 (antes: −17,5)
+Mercador: Venda rápida         400     53,2%       +12,2   nada
+Agiota: Empréstimo             400     55,5%       +14,5   ouro 150 -> 100 (antes: +24,5)
+Agiota: Escritura              400     28,2%       −12,8   nada
+Mestre: Pedra por pedra        200     51,5%       +10,0   nada
+Mestre: Terra nova             200     33,5%        −8,0   nada
+Desertor: Reforço jurado       200     47,5%        +6,0   nada
+Desertor: Poder roubado        200     48,0%        +6,5   nada
+Abadessa: Vigília              200     43,0%        +1,5   nada
+Abadessa: Égide profana        200     41,0%        −0,5   nada
+Ferreiro: Marca na bigorna     200     41,0%        −0,5   nada
+Ferreiro: Têmpera quente       200     45,5%        +4,0   nada
+Arauto: Desafio                200     40,5%        −1,0   nada
+Arauto: Traço duradouro        400     29,5%       −11,5   nada
+Vidente: Dois caminhos         200     41,0%        −0,5   nada
+Vidente: Legião prometida      200     41,0%        −0,5   nada
+Embaixador: Paz                200     37,0%        −4,5   nada
+Embaixador: Guerra             200     35,0%        −6,5   nada
+
+Pactos aceitos nas seeds 1 a 200, e a vitória só nessas runs contra as mesmas seeds sem Pacto
+Item                         Aceitos   Vitória    Comum   Diferença
+Bruxa: Reflexo                   160     46,9%    51,9%        −5,0
+Bruxa: Poção sem rótulo          200     43,5%    41,5%        +2,0
+Mercador: Carga rara             199   medido com o número antigo
+Mercador: Venda rápida           200     53,5%    41,5%       +12,0
+Agiota: Empréstimo               200   medido com o número antigo
+Agiota: Escritura                200     26,5%    41,5%       −15,0
+Mestre: Pedra por pedra          180     57,2%    46,1%       +11,1
+Mestre: Terra nova               200     33,5%    41,5%        −8,0
+Desertor: Reforço jurado         200     47,5%    41,5%        +6,0
+Desertor: Poder roubado          200     48,0%    41,5%        +6,5
+Abadessa: Vigília                181     44,2%    42,5%        +1,7
+Abadessa: Égide profana          195     42,1%    42,6%        −0,5
+Ferreiro: Marca na bigorna       102     73,5%    74,5%        −1,0
+Ferreiro: Têmpera quente         200     45,5%    41,5%        +4,0
+Arauto: Desafio                  193     42,0%    43,0%        −1,0
+Arauto: Traço duradouro          200     27,0%    41,5%       −14,5
+Vidente: Dois caminhos           200     41,0%    41,5%        −0,5
+Vidente: Legião prometida        200     41,0%    41,5%        −0,5
+Embaixador: Paz                  200     37,0%    41,5%        −4,5
+Embaixador: Guerra               200     35,0%    41,5%        −6,5
+
+Selos (versão descartável: todo Selo sorteado é aquele, quando cabe; a chance continua a normal)
+Item                          Runs   Vitória   Diferença   Mudou
+Dourada                        200     42,0%        +0,5   nada
+Gêmea                          200     46,5%        +5,0   nada
+Efêmera                        200     35,0%        −6,5   nada
+Arrendada                      200     42,0%        +0,5   nada
+Fincada                        200     40,5%        −1,0   nada
+
+Observações
+- Sem volta ficou no limite, um pouco acima: 58,2% contra 42,6% em 1.000 seeds (+15,6), e +17,0 nas primeiras 400. A margem com 1.000 seeds é de uns 4 pontos. O único número dele é a carta a mais, que já é a menor possível. Sem essa carta, ele dá 39,8% em 400 seeds: a carta vale tudo, e perder a troca de Mão não custa quase nada ao bot. Baixar mais que isso pede uma regra nova, que é decisão de uma pessoa.
+- Os valores "antes" de Febre do ouro, Maré e Primogênitos saíram de uma versão intermediária do ajuste, com a comum em 47,0%. Os dos Pactos saíram da versão final das Ondas e da Arca.
+- Olhos vendados: o bot não olha a Onda para decidir, então só mede o prêmio em dobro, e não o custo de não ver. Vai para o ticket 07.
+- Vidente: o bot não sabe que o Lote marcado vale mais e não constrói para isso. Uma pessoa ganha mais do que ele.
+- Marca na bigorna: pede 150 de ouro e por isso só saiu em 102 das 200 runs, quase todas já fortes.
+- Selos: uma run troca poucos Selos com 8% de chance por carta; nenhum decide nem estraga a run.
