@@ -24,5 +24,5 @@
 
 ## Notas
 
-- Medido junto com a linha de base da v10, `.scratch/v10/baseline.txt` (1.000 runs por política, na etapa 9). A etapa 7 não teve medição própria nem ajuste de números.
+- Medido junto com a linha de base da v10, `.scratch/v10/baseline.txt` (1.000 runs por política, na etapa 9). A etapa 7 não teve medição própria nem ajuste de números. Quando este ticket foi fechado, a linha de base ainda não tinha sido entregue.
 - Ficam abertos os critérios que dependem desses números e os que pedem uma pessoa. No último, a parte do GDD está pronta: a etapa consta como pronta e as regras saíram da seção planejada. Falta o `CLAUDE.md` apontar os relatórios, quando eles existirem.
