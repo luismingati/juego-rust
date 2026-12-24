@@ -20,7 +20,6 @@ use crate::bot::report::{
 use crate::bot::view::PlanningView;
 use crate::buildings::works::{BuyWork, Work, Works};
 use crate::buildings::{Building, BuildingKind};
-use crate::cards::CardId;
 use crate::cards::decree_choice::{ChooseDecree, DecreeChoice};
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
@@ -696,6 +695,7 @@ impl BotRun {
 
 #[cfg(test)]
 mod tests {
+    use crate::cards::CardId;
     use std::sync::LazyLock;
 
     use super::*;
