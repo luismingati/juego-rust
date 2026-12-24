@@ -125,7 +125,7 @@ Fechados pelo coordenador depois de mapear o código. Valem sobre o texto dos ti
 - Base nova com o bot atual antes de mudar números, depois a tabela "Dificuldade" do GDD, com 1.000 runs por política.
 - **Faixas**: as mesmas da v10. Nenhum Poder sozinho pode mudar a vitória da gulosa em mais de 15 pontos.
 - **Reinado**: no máximo 10% das runs que venceram passam da rodada 50.
-- **Alvo no dia 34**, com um Esquadrão mais forte que bate 900 (estimativa, a confirmar numa run real): 20 Flechas causam 900 × 3,3 × 4, perto de 12 mil por chuva. São 5 usos de 2 chuvas, uns 119 mil, contra os 800 de hoje e os 141 mil de vida de um guerreiro. Fere a área inteira sem decidir a luta sozinha.
+- **Alvo no dia 34**, com um golpe mais forte de 1.014 (mediana de 135 runs da gulosa; na poupadora, 731 em 140 runs): 20 Flechas causam 1.014 × 3,3 × 4, perto de 13 mil por chuva. São 5 usos de 2 chuvas, uns 134 mil, contra os 800 de hoje e os 141 mil de vida de um guerreiro. Fere a área inteira sem decidir a luta sozinha.
 
 ## Out of Scope
 
