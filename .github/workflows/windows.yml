@@ -1,0 +1,75 @@
+name: Windows
+
+on:
+  push:
+    branches: [build/windows]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      PACKAGE: juego-v0.7.0-windows
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v0.7.0
+          persist-credentials: false
+      - name: Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.97.1 --profile minimal
+          rustup default 1.97.1
+      - name: Build
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static -C link-arg=/SUBSYSTEM:WINDOWS -C link-arg=/ENTRY:mainCRTStartup
+        run: cargo build --release --locked --target "$TARGET"
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p "dist/$PACKAGE"
+          cp "target/$TARGET/release/juego.exe" "dist/$PACKAGE/"
+          cp -r assets "dist/$PACKAGE/"
+          printf '%s\r\n' \
+            'JUEGO v0.7.0' \
+            '' \
+            '1. Extraia o zip inteiro antes de abrir o jogo.' \
+            '2. Mantenha a pasta assets ao lado do juego.exe.' \
+            '3. Abra o juego.exe.' \
+            '' \
+            'Se o Windows mostrar "O Windows protegeu o computador",' \
+            'clique em "Mais informações" e em "Executar assim mesmo".' \
+            'O aviso aparece porque o jogo não tem assinatura digital.' \
+            '' \
+            'O progresso fica em %APPDATA%\juego.' > "dist/$PACKAGE/LEIA-ME.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: juego-windows
+          path: dist
+          if-no-files-found: error
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\shots" | Out-Null
+          $env:JUEGO_OFFSCREEN = '1'
+          foreach ($demo in 'council', 'battle') {
+            $env:JUEGO_DEMO = $demo
+            $env:JUEGO_SCREENSHOT = "$env:RUNNER_TEMP\shots\$demo.png"
+            $run = Start-Process ".\dist\$env:PACKAGE\juego.exe" -WorkingDirectory $env:RUNNER_TEMP -PassThru `
+              -RedirectStandardOutput "$env:RUNNER_TEMP\shots\$demo.out.txt" -RedirectStandardError "$env:RUNNER_TEMP\shots\$demo.err.txt"
+            $null = $run.Handle
+            if (-not $run.WaitForExit(240000)) { $run.Kill(); Write-Output "${demo}: tempo esgotado" }
+            else { Write-Output "${demo}: saida $($run.ExitCode)" }
+            Get-Content "$env:RUNNER_TEMP\shots\$demo.*.txt" | Select-Object -Last 25
+          }
+          if ((Get-ChildItem "$env:RUNNER_TEMP\shots\*.png").Count -ne 2) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-test
+          path: ${{ runner.temp }}/shots
