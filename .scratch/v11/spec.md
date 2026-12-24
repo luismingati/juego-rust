@@ -62,7 +62,7 @@ Cada marco soma aos anteriores.
 | Cura divina | O que sobra vira Escudo, mesmo sem a Égide | Alcança o campo todo e não pede alvo | Traz de volta quem caiu, com metade da vida |
 | Incêndio | Dura 10 s | Quem morre no fogo o espalha por 3 s ao redor | Causa o dobro de dano no Chefe |
 | Explosão | Atordoa por 1,5 s | Raio dobrado | Quem morre nela explode também |
-| Vendaval | Atordoa por 2 s na entrada | Fere como uma Chuva de flechas de 1 cópia, vezes a força das cópias do Vendaval | Leva também o Chefe |
+| Vendaval | Fere como uma Chuva de flechas de 1 cópia, vezes a força das cópias do Vendaval | Atordoa por 2 s na entrada | Leva também o Chefe |
 
 - **Escudo da Cura**: até metade da vida máxima, somado ao limite de cada Égide.
 - **Volta da Cura**: cada tropa volta no máximo uma vez por Batalha por este marco, no lugar em que caiu e dentro do teto. Soma com Cemitério, Legião e Segunda vida.
