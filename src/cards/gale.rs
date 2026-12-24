@@ -24,7 +24,7 @@ use crate::world::map::walkable_rect;
 
 pub const MARKS: Option<MarkTexts> = Some([
     "Fere quem ele leva",
-    "Atordoa por 2 s na entrada",
+    "Atordoa por 2 s",
     "Leva também o Chefe",
 ]);
 
@@ -364,7 +364,7 @@ mod tests {
             texts,
             [
                 "Fere quem ele leva",
-                "Atordoa por 2 s na entrada",
+                "Atordoa por 2 s",
                 "Leva também o Chefe",
             ]
         );
