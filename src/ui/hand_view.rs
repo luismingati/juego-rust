@@ -73,7 +73,11 @@ impl Plugin for HandViewPlugin {
             .add_systems(Startup, spawn_hand_bar)
             .add_systems(
                 Update,
-                (cancel_selection, play_on_clicked_lot)
+                (
+                    cancel_selection,
+                    press_reroll_key.run_if(in_state(RunPhase::Planning)),
+                    play_on_clicked_lot,
+                )
                     .chain()
                     .before(WorldInput)
                     .before(PauseInput),
@@ -499,6 +503,9 @@ const BAR_BOTTOM: f32 = 12.0;
 const BUTTONS_LEFT: f32 = 12.0;
 const BUTTONS_BOTTOM: f32 = 24.0;
 const BUTTON_SIZE: Vec2 = Vec2::new(176.0, 50.0);
+const REROLL_KEY: KeyCode = KeyCode::KeyR;
+const REROLL_KEY_LABEL: &str = "R";
+const KEY_LABEL_SIZE: f32 = 12.0;
 const SELECTED_BORDER: Color = Color::srgb(1.0, 0.86, 0.35);
 const DISABLED_TINT: Color = Color::srgba(0.55, 0.55, 0.55, 1.0);
 const EMPTY_SLOT_COLOR: Color = Color::srgba(0.98, 0.93, 0.82, 0.12);
@@ -637,6 +644,15 @@ fn spawn_action_button(
             button.with_children(|inside| {
                 inside.spawn(icon(asset_server, Icon::Gold, 22.0));
                 inside.spawn((RerollLabel, bold_text("", 16.0)));
+                inside.spawn((
+                    text(REROLL_KEY_LABEL, KEY_LABEL_SIZE, CREAM),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: Val::Px(3.0),
+                        right: Val::Px(8.0),
+                        ..default()
+                    },
+                ));
             });
         }
     }
@@ -1727,6 +1743,23 @@ fn press_hand_button(
     }
 }
 
+fn press_reroll_key(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    choice: Res<PlayChoice>,
+    buttons: Query<(Entity, &HandButton, &KitButton, &Node)>,
+) {
+    if !keys.just_pressed(REROLL_KEY) || choice.0.is_some() {
+        return;
+    }
+    let ready = buttons.iter().find(|(_, button, look, node)| {
+        matches!(button, HandButton::Reroll) && look.enabled && node.display != Display::None
+    });
+    if let Some((entity, ..)) = ready {
+        commands.trigger(Activate { entity });
+    }
+}
+
 fn press_card(
     source: CardSource,
     state: &HandState,
@@ -2066,6 +2099,39 @@ mod tests {
         let fullest = row_corners(7, 2, screen);
         assert!(fullest.reserve.x >= CARDS_LEFT - 1.0);
         assert!(fullest.cards.y > corners.cards.y);
+    }
+
+    #[test]
+    fn the_reroll_key_only_works_when_the_button_would() {
+        #[derive(Resource, Default)]
+        struct Pressed(u32);
+        let rerolls = |enabled, display, choice| {
+            let mut app = App::new();
+            let mut keys = ButtonInput::<KeyCode>::default();
+            keys.press(REROLL_KEY);
+            app.insert_resource(keys)
+                .insert_resource(PlayChoice(choice))
+                .init_resource::<Pressed>()
+                .add_observer(|_: On<Activate>, mut pressed: ResMut<Pressed>| pressed.0 += 1)
+                .add_systems(Update, press_reroll_key);
+            app.world_mut().spawn((
+                HandButton::Reroll,
+                KitButton {
+                    tone: Tone::Blue,
+                    enabled,
+                },
+                Node {
+                    display,
+                    ..default()
+                },
+            ));
+            app.update();
+            app.world().resource::<Pressed>().0
+        };
+        assert_eq!(rerolls(true, Display::Flex, None), 1);
+        assert_eq!(rerolls(false, Display::Flex, None), 0);
+        assert_eq!(rerolls(true, Display::None, None), 0);
+        assert_eq!(rerolls(true, Display::Flex, Some(ChoiceMatter::Seal)), 0);
     }
 
     #[test]

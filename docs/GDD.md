@@ -845,6 +845,7 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 | Clique direito / Esc | Cancelar posicionamento, fechar o painel da construção ou das Obras |
 | 1–4 | Poderes na Batalha |
 | Espaço | Batalhar / alternar velocidade |
+| R | Trocar a Mão |
 | WASD / roda do mouse | Câmera e zoom |
 | Esc | Pausa |
 

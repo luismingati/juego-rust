@@ -22,6 +22,7 @@ cargo run --features dev   # build de desenvolvimento, com linking dinâmico (co
 | Mover uma construção | Arraste-a para outro Lote, ou clique nela e depois no destino (custa ouro) |
 | Trocar a Mão | Botão "Trocar Mão" (preço crescente) |
 | Começar a Batalha | Botão "Batalhar" ou Espaço (bloqueado enquanto houver Especialização pendente) |
+| Trocar a Mão | Botão "Trocar Mão" ou R |
 | Velocidade da Batalha | Tab ou Espaço alterna 1×/2×/4× |
 | Usar um Poder | 1–4 e clique no alvo |
 | Sair do Espólio | Escolha a facção do próximo dia ou Espaço |
