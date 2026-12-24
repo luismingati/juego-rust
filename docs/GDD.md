@@ -317,7 +317,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - A tela de Especialização mostra, embaixo de cada opção, as duas Doutrinas dela. O painel da construção desenha a árvore inteira, com o caminho percorrido aceso, o nível de cada marco e a próxima escolha.
 - A construção Lendária também escolhe Doutrina e soma tudo.
 - A Ficha mostra a Doutrina e o Ápice junto do Aprimoramento e da Especialização.
-- **Em chamas**: marca de alguns segundos que o dano de fogo (Flechas de fogo, Torre incendiária e o Poder Incêndio) deixa no inimigo, com um tom próprio. Não causa dano sozinha, e por isso não muda as cartas antigas; as Doutrinas de fogo leem a marca. O Chefe também fica em chamas.
+- **Em chamas**: marca de alguns segundos que o dano de fogo (Flechas de fogo, Torre incendiária, o Poder Incêndio e a Chuva de flechas com 10 cópias) deixa no inimigo, com um tom próprio. Não causa dano sozinha, e por isso não muda as cartas antigas; as Doutrinas de fogo leem a marca. O Chefe também fica em chamas.
 
 | Construção | Especialização | Doutrina | Efeito | Ápice |
 |---|---|---|---|---|
@@ -614,8 +614,22 @@ Todos custam 40 de ouro. O Vendaval está nas cartas de Facção.
 - Repetir um Poder soma uma cópia. As cinco primeiras dão um uso cada; da 6ª em diante, cada uma dá +20% de força, sem limite.
 - **A força** multiplica o dano da Chuva de flechas, do Incêndio e da Explosão, a cura da Cura divina e o bônus de dano do Grito de guerra. A velocidade do Grito fica em +30%.
 - **Usos fora das cópias**: o Relicário, o Desertor e a Tempestade mexem nos usos depois do limite de 5. O uso do Relicário não conta como cópia, e a Gêmea não o dobra.
-- **Descartar** o Poder perde todas as cópias.
+- **Descartar** o Poder perde todas as cópias, e com elas os marcos.
 - **Na carta**: "Você tem 7" e o que a compra dá, já com o efeito da Gêmea. **No painel de Poderes**: as cópias e, a partir da 6ª, a força. A tela de descarte mostra o mesmo.
+
+**Marcos dos Poderes**
+
+Com 5, 10 e 20 cópias, o Poder ganha um efeito novo, que soma aos anteriores.
+
+| Poder | 5 cópias | 10 cópias | 20 cópias |
+|---|---|---|---|
+| Chuva de flechas | Área 50% maior, também na mira | Deixa em chamas quem atinge | Uma segunda chuva igual cai 1 s depois, no mesmo lugar, sem gastar uso |
+
+- **Gêmea** conta em dobro aqui também: o marco de 10 cópias chega com 5 compras.
+- **Chamas da Chuva de flechas**: a marca "Em chamas" de sempre e, enquanto ela durar, o dano por segundo do Incêndio de 1 cópia, em dois golpes por segundo. A força das cópias da Chuva não aumenta esse dano. Chamas novas renovam o tempo e não somam dano. Fornalha, Brasa, Estopim e Inferno leem a marca como a do Incêndio, e as flechas do Poder não contam para o acúmulo do Inferno.
+- **Segunda chuva**: repete a área, o dano e as chamas da primeira e acerta quem estiver no lugar na hora.
+- **Fim da Batalha**: a segunda chuva e o fogo que ainda estiverem pendentes somem.
+- **Na carta**: quando a compra alcança um marco, o texto dele aparece em destaque no lugar do que a compra dá. **No painel**: com o mouse em cima do Poder, os três marcos, com os alcançados acesos. Alcançar um tem a mesma festa do Ápice.
 
 **Cartas exclusivas das Casas**
 

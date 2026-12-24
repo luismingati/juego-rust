@@ -487,7 +487,7 @@ fn settled(kind: ConstructionKind, level: u8) -> Construction {
     }
 }
 
-fn crowded_board() -> Board {
+pub fn crowded_board() -> Board {
     use crate::board::influence::UpgradeKind;
     let mut board = Board::new(MAX_SIZE);
     let lots: Vec<Lot> = board.lots().collect();

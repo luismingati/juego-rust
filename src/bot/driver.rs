@@ -20,13 +20,12 @@ use crate::bot::report::{
 use crate::bot::view::PlanningView;
 use crate::buildings::works::{BuyWork, Work, Works};
 use crate::buildings::{Building, BuildingKind};
-use crate::cards::CardId;
 use crate::cards::decree_choice::{ChooseDecree, DecreeChoice};
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::faction::FactionCards;
 use crate::cards::hand::{Hand, PlayCard, RerollHand};
-use crate::cards::powers::{PowerCharges, ReplacePower, UsePower, area_radius};
+use crate::cards::powers::{PowerCharges, ReplacePower, UsePower};
 use crate::cards::reserve::{
     CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
 };
@@ -660,7 +659,7 @@ impl BotRun {
         let Some(slot) = heal_slot(collection, world.resource::<PowerCharges>()) else {
             return;
         };
-        let radius = area_radius(CardId::DivineHeal).unwrap_or_default();
+        let radius = collection.powers()[slot].area_radius().unwrap_or_default();
         let target = heal_target(&living_troops(&mut self.sim), radius);
         if target.is_some() {
             self.sim
@@ -696,6 +695,7 @@ impl BotRun {
 
 #[cfg(test)]
 mod tests {
+    use crate::cards::CardId;
     use std::sync::LazyLock;
 
     use super::*;

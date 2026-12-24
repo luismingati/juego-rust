@@ -8,7 +8,8 @@ use crate::buildings::Building;
 use crate::buildings::works::Works;
 use crate::cards::effects::init_player_cards;
 use crate::cards::hand::Hand;
-use crate::cards::powers::{PowerCharges, Wildfire};
+use crate::cards::powers::PowerCharges;
+use crate::cards::powers::aftermath::PowerAftermath;
 use crate::cards::reserve::Reserve;
 use crate::cards::run_rules::CardTally;
 use crate::core::grid::Grid;
@@ -56,7 +57,7 @@ type RunEntity = Or<(
     With<BoardBuilding>,
     With<PropKind>,
     With<Projectile>,
-    With<Wildfire>,
+    With<PowerAftermath>,
 )>;
 
 fn restart_run(world: &mut World) {

@@ -1,14 +1,12 @@
 use bevy::prelude::*;
 
-use crate::board::reference_blow::ReferenceBlow;
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::gates::CardOrders;
 use crate::cards::hand::Hand;
-use crate::cards::power_force::{healed_by_power, power_values};
 use crate::cards::run_rules::Checkout;
 use crate::cards::seals::{Card, Landing};
-use crate::cards::{CardCollection, CardId, CardType, EffectValues, catalog, validate_replacement};
+use crate::cards::{CardCollection, CardId, CardType, catalog, validate_replacement};
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
@@ -17,12 +15,24 @@ use crate::meta::omens::Omen;
 use crate::rounds::embargo::{Embargo, TodaysEmbargo};
 use crate::rounds::run_effects::{RunEffect, RunEffects};
 use crate::rounds::{PlanningStarted, RunPhase};
-use crate::units::burning::{Burning, kindle};
-use crate::units::damage::{Defenses, Hit, HitLedger};
 use crate::units::exhaustion::Exhaustion;
-use crate::units::kills::{Blow, KillClaim, kill_credit, slain};
-use crate::units::troops::TroopHealing;
-use crate::units::{Team, Unit};
+
+pub mod aftermath;
+pub mod arrow_rain;
+pub mod casting;
+pub mod divine_heal;
+#[cfg(test)]
+pub mod drill;
+pub mod explosion;
+pub mod marks;
+pub mod reach;
+pub mod war_cry;
+pub mod wildfire;
+
+pub use crate::cards::powers::casting::{Cast, CastField, PowerUsed};
+pub use crate::cards::powers::reach::in_area;
+pub use crate::cards::powers::war_cry::{WarCryBuff, damage_factor, speed_factor};
+pub use crate::cards::powers::wildfire::Wildfire;
 
 pub struct PowersPlugin;
 
@@ -57,8 +67,13 @@ impl Plugin for PowersPlugin {
                     .in_set(GameSet::Economy)
                     .run_if(resource_changed::<RunEffects>),
             )
-            .add_systems(FixedUpdate, tick_war_cry.in_set(GameSet::Economy))
-            .add_systems(FixedUpdate, burn_wildfires.in_set(GameSet::Combat));
+            .add_plugins((
+                aftermath::AftermathPlugin,
+                arrow_rain::ArrowRainPlugin,
+                marks::MarksPlugin,
+                war_cry::WarCryPlugin,
+                wildfire::WildfirePlugin,
+            ));
     }
 }
 
@@ -88,12 +103,6 @@ fn recharge_on_planning(
     if started.read().count() > 0 {
         recharges.write(RechargePowers);
     }
-}
-
-#[derive(Message, Clone, Copy, Debug, PartialEq)]
-pub struct PowerUsed {
-    pub card: CardId,
-    pub target: Option<Vec2>,
 }
 
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
@@ -172,71 +181,9 @@ pub fn random_powers(count: u32, rng: &mut GameRng) -> Vec<CardId> {
         .collect()
 }
 
-#[derive(Component, Clone, Copy, Debug, PartialEq)]
-pub struct WarCryBuff {
-    pub remaining: f32,
-    pub damage_factor: f32,
-    pub speed_factor: f32,
-}
-
-impl WarCryBuff {
-    pub fn from_values(values: EffectValues) -> Self {
-        Self {
-            remaining: values.duration_secs,
-            damage_factor: 1.0 + values.amount,
-            speed_factor: 1.0 + values.secondary,
-        }
-    }
-
-    pub fn lasting(values: EffectValues) -> Self {
-        Self {
-            remaining: f32::INFINITY,
-            ..Self::from_values(values)
-        }
-    }
-
-    pub fn wears_off(self) -> bool {
-        self.remaining.is_finite()
-    }
-}
-
-pub fn damage_factor(buff: Option<&WarCryBuff>) -> f32 {
-    buff.map_or(1.0, |buff| buff.damage_factor)
-}
-
-pub fn speed_factor(buff: Option<&WarCryBuff>) -> f32 {
-    buff.map_or(1.0, |buff| buff.speed_factor)
-}
-
-#[derive(Component, Clone, Copy, Debug, PartialEq)]
-pub struct Wildfire {
-    pub radius: f32,
-    pub damage_per_sec: f32,
-    pub remaining: f32,
-}
-
-pub fn needs_target(card: CardId) -> bool {
-    !matches!(card, CardId::WarCry | CardId::Gale)
-}
-
-pub fn area_radius(card: CardId) -> Option<f32> {
-    needs_target(card).then(|| card.def().values.secondary)
-}
-
-pub fn in_area(center: Vec2, radius: f32, point: Vec2) -> bool {
-    center.distance_squared(point) <= radius * radius
-}
-
-pub fn receives_war_cry(team: Team) -> bool {
-    team == Team::Player
-}
-
 pub fn remaining_after(remaining: f32, dt: f32) -> f32 {
     (remaining - dt).max(0.0)
 }
-
-type PowerTargets<'w, 's> =
-    Query<'w, 's, (Entity, &'static Team, &'static Transform, Defenses), With<Unit>>;
 
 fn dock_powers(effects: Res<RunEffects>, mut charges: ResMut<PowerCharges>) {
     charges.docked = effects.count(RunEffect::FewerPowerUses);
@@ -265,17 +212,11 @@ fn weather_the_storm(
 }
 
 pub fn use_powers(
-    mut commands: Commands,
     mut requests: MessageReader<UsePower>,
     cards: Res<PlayerCards>,
     mut charges: ResMut<PowerCharges>,
-    healing: Res<TroopHealing>,
     embargo: TodaysEmbargo,
-    balance: Res<Balance>,
-    blow: ReferenceBlow,
-    mut units: PowerTargets,
-    mut ledger: HitLedger,
-    mut used: MessageWriter<PowerUsed>,
+    mut field: CastField,
 ) {
     if embargo.is(Embargo::Silence) {
         requests.clear();
@@ -285,49 +226,33 @@ pub fn use_powers(
         let Some(power) = cards.collection.powers().get(slot) else {
             continue;
         };
-        if needs_target(power.card) && target.is_none() {
+        if power.needs_target() && target.is_none() {
             continue;
         }
-        let Some(card) = charges.spend(&cards.collection, slot) else {
+        if charges.spend(&cards.collection, slot).is_none() {
             continue;
-        };
-        let scaling = &balance.cards.powers;
-        let strength = power.strength();
-        let values = power_values(card, blow.damage(), strength, scaling);
-        let center = target.unwrap_or_default();
-        match card {
-            CardId::ArrowRain | CardId::Explosion => {
-                damage_enemies_in_area(
-                    &mut commands,
-                    &mut units,
-                    &mut ledger,
-                    center,
-                    values.secondary,
-                    values.amount,
-                    None,
-                );
-            }
-            CardId::DivineHeal => {
-                let healed = |max_health| healed_by_power(max_health, strength, scaling);
-                heal_allies_in_area(&mut units, center, values.secondary, healed, &healing);
-            }
-            CardId::WarCry => rally_troops(&mut commands, &units, values),
-            CardId::Gale => {}
-            CardId::Wildfire => {
-                commands.spawn((
-                    Name::new("Wildfire"),
-                    Wildfire {
-                        radius: values.secondary,
-                        damage_per_sec: values.amount,
-                        remaining: values.duration_secs,
-                    },
-                    Transform::from_translation(center.extend(0.0)),
-                ));
-            }
-            _ => continue,
         }
-        used.write(PowerUsed { card, target });
+        let cast = Cast::new(
+            *power,
+            target,
+            field.blow.damage(),
+            &field.balance.cards.powers,
+        );
+        release(cast, &mut field);
     }
+}
+
+pub fn release(cast: Cast, field: &mut CastField) {
+    match cast.card {
+        CardId::ArrowRain => arrow_rain::cast(&cast, field),
+        CardId::WarCry => war_cry::cast(&cast, field),
+        CardId::DivineHeal => divine_heal::cast(&cast, field),
+        CardId::Wildfire => wildfire::cast(&cast, field),
+        CardId::Explosion => explosion::cast(&cast, field),
+        CardId::Gale => {}
+        _ => return,
+    }
+    field.used.write(PowerUsed(cast));
 }
 
 fn replace_powers(
@@ -384,101 +309,6 @@ pub(crate) fn replace_power(
     true
 }
 
-fn damage_enemies_in_area(
-    commands: &mut Commands,
-    units: &mut PowerTargets,
-    ledger: &mut HitLedger,
-    center: Vec2,
-    radius: f32,
-    damage: f32,
-    flames: Option<Burning>,
-) {
-    for (entity, team, transform, mut defenses) in units.iter_mut() {
-        if *team == Team::Enemy && in_area(center, radius, transform.translation.truncate()) {
-            if let Some(burning) = flames {
-                kindle(&mut commands.entity(entity), burning);
-            }
-            let before = *defenses.health;
-            defenses.suffer(entity, Hit::power(damage), ledger);
-            if slain(before, *defenses.health) {
-                commands
-                    .entity(entity)
-                    .insert(KillClaim::new(kill_credit(Blow::Power)));
-            }
-        }
-    }
-}
-
-fn heal_allies_in_area(
-    units: &mut PowerTargets,
-    center: Vec2,
-    radius: f32,
-    healed: impl Fn(f32) -> f32,
-    healing: &TroopHealing,
-) {
-    for (_, team, transform, mut defenses) in units.iter_mut() {
-        let inside = in_area(center, radius, transform.translation.truncate());
-        let Some(shield) = defenses.shield.as_mut() else {
-            continue;
-        };
-        if *team == Team::Player && inside && healing.reaches(*defenses.health, **shield) {
-            let amount = healed(defenses.health.max);
-            healing.mend(&mut defenses.health, shield, amount);
-        }
-    }
-}
-
-fn rally_troops(commands: &mut Commands, units: &PowerTargets, values: EffectValues) {
-    for (entity, team, ..) in units.iter() {
-        if receives_war_cry(*team) {
-            commands
-                .entity(entity)
-                .insert(WarCryBuff::from_values(values));
-        }
-    }
-}
-
-fn tick_war_cry(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut buffed: Query<(Entity, &mut WarCryBuff)>,
-) {
-    let dt = time.delta_secs();
-    for (entity, mut buff) in &mut buffed {
-        buff.remaining = remaining_after(buff.remaining, dt);
-        if buff.remaining <= 0.0 {
-            commands.entity(entity).remove::<WarCryBuff>();
-        }
-    }
-}
-
-fn burn_wildfires(
-    mut commands: Commands,
-    balance: Res<Balance>,
-    time: Res<Time>,
-    mut fires: Query<(Entity, &mut Wildfire, &Transform)>,
-    mut units: PowerTargets,
-    mut ledger: HitLedger,
-) {
-    let dt = time.delta_secs();
-    for (entity, mut fire, transform) in &mut fires {
-        let burn = fire.damage_per_sec * dt.min(fire.remaining);
-        damage_enemies_in_area(
-            &mut commands,
-            &mut units,
-            &mut ledger,
-            transform.translation.truncate(),
-            fire.radius,
-            burn,
-            Some(balance.burning.mark()),
-        );
-        fire.remaining = remaining_after(fire.remaining, dt);
-        if fire.remaining <= 0.0 {
-            commands.entity(entity).despawn();
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -488,14 +318,17 @@ mod tests {
         assert!(!every.is_empty());
         assert!(every.iter().all(|card| card.def().faction.is_none()));
     }
-    use crate::cards::card_price;
     use crate::cards::hand::PlayCard;
+    use crate::cards::powers::drill::{holding, missing_health, peaceful, sturdy, use_power};
+    use crate::cards::powers::war_cry::receives_war_cry;
+    use crate::cards::{PowerSlot, card_price};
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::rounds::run_effects::Term;
-    use crate::units::UnitKind;
+    use crate::units::burning::Burning;
     use crate::units::combat::Health;
+    use crate::units::{Team, UnitKind};
 
     const ENEMY_TILE: IVec2 = IVec2::new(12, 8);
     const FAR_TILE: IVec2 = IVec2::new(3, 3);
@@ -614,17 +447,6 @@ mod tests {
         assert_eq!(secs_to_next_use(18.0, 30.0), 12.0);
     }
 
-    fn peaceful(balance: &mut Balance) {
-        for kind in [
-            UnitKind::Warrior,
-            UnitKind::Lancer,
-            UnitKind::Archer,
-            UnitKind::Monk,
-        ] {
-            balance.combat_mut(kind).damage = 0.0;
-        }
-    }
-
     fn sim_with_powers(cards: &[CardId]) -> Sim {
         let mut sim = Sim::with_balance(peaceful);
         for card in cards {
@@ -642,20 +464,10 @@ mod tests {
         sim.step();
     }
 
-    fn use_power(sim: &mut Sim, slot: usize, target: Option<Vec2>) {
-        sim.world_mut().write_message(UsePower { slot, target });
-        sim.step();
-    }
-
     fn remaining(sim: &Sim, slot: usize) -> u32 {
         let cards = sim.resource::<PlayerCards>();
         sim.resource::<PowerCharges>()
             .remaining(&cards.collection, slot)
-    }
-
-    fn missing_health(sim: &Sim, unit: Entity) -> f32 {
-        let health = sim.get::<Health>(unit);
-        health.max - health.current
     }
 
     fn collection_with(cards: &[CardId]) -> CardCollection {
@@ -669,17 +481,18 @@ mod tests {
 
     #[test]
     fn only_war_cry_fires_without_target() {
-        assert!(!needs_target(CardId::WarCry));
+        let alone = |card| PowerSlot::new(card, None);
+        assert!(!alone(CardId::WarCry).needs_target());
         for card in [
             CardId::ArrowRain,
             CardId::DivineHeal,
             CardId::Wildfire,
             CardId::Explosion,
         ] {
-            assert!(needs_target(card));
-            assert!(area_radius(card).unwrap() > 0.0);
+            assert!(alone(card).needs_target());
+            assert!(alone(card).area_radius().unwrap() > 0.0);
         }
-        assert_eq!(area_radius(CardId::WarCry), None);
+        assert_eq!(alone(CardId::WarCry).area_radius(), None);
     }
 
     #[test]
@@ -902,39 +715,24 @@ mod tests {
         assert_eq!(remaining(&sim, 0), 2);
     }
 
-    fn holding(power: impl Into<Card>, copies: u32) -> Sim {
-        let mut sim = Sim::with_balance(peaceful);
-        let power = power.into();
-        for _ in 0..copies {
-            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-            cards.collection.take_power(power, 4);
-        }
-        sim.step();
-        sim
-    }
-
-    fn sturdy(sim: &mut Sim, unit: Entity) {
-        sim.edit::<Health>(unit, |health| *health = Health::full(100_000.0));
-    }
-
-    fn dealt_with(power: CardId, copies: u32) -> f32 {
+    fn dealt_with(power: CardId, copies: u32, secs: f32) -> f32 {
         let mut sim = holding(power, copies);
         let enemy = sim.spawn_enemy(UnitKind::Warrior, ENEMY_TILE);
         sturdy(&mut sim, enemy);
         use_power(&mut sim, 0, Some(tile_center(ENEMY_TILE)));
-        sim.run_secs(6.0);
+        sim.run_secs(secs);
         missing_health(&sim, enemy)
     }
 
     #[test]
     fn copies_past_the_fifth_strengthen_the_damage_of_the_powers() {
-        for (power, base) in [
-            (CardId::ArrowRain, 40.0),
-            (CardId::Wildfire, 75.0),
-            (CardId::Explosion, 150.0),
+        for (power, base, secs) in [
+            (CardId::ArrowRain, 40.0, 0.0),
+            (CardId::Wildfire, 15.0, 1.0),
+            (CardId::Explosion, 150.0, 0.0),
         ] {
             for (copies, strength) in [(1, 1.0), (5, 1.0), (6, 1.2), (20, 4.0)] {
-                let dealt = dealt_with(power, copies);
+                let dealt = dealt_with(power, copies, secs);
                 assert!(
                     (dealt - base * strength).abs() < 1.0,
                     "{power:?} com {copies}: {dealt}"
