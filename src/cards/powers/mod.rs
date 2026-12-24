@@ -322,7 +322,7 @@ mod tests {
     }
     use crate::cards::hand::PlayCard;
     use crate::cards::powers::drill::{holding, missing_health, peaceful, sturdy, use_power};
-    use crate::cards::powers::war_cry::receives_war_cry;
+    use crate::cards::powers::war_cry::{Cry, receives_war_cry};
     use crate::cards::{PowerSlot, card_price};
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
@@ -513,21 +513,24 @@ mod tests {
     fn buff_factors_default_to_one() {
         assert_eq!(damage_factor(None), 1.0);
         assert_eq!(speed_factor(None), 1.0);
-        let buff = WarCryBuff::from_values(CardId::WarCry.def().values);
+        let cry = Cry::from_values(CardId::WarCry.def().values);
+        let buff = WarCryBuff {
+            cast: Some(cry),
+            drums: None,
+        };
         assert!((damage_factor(Some(&buff)) - 1.3).abs() < 1e-6);
         assert!((speed_factor(Some(&buff)) - 1.3).abs() < 1e-6);
-        assert_eq!(buff.remaining, 10.0);
+        assert_eq!(cry.remaining, 10.0);
     }
 
     #[test]
     fn a_lasting_war_cry_has_the_same_factors_and_never_wears_off() {
         let values = CardId::WarCry.def().values;
-        let cast = WarCryBuff::from_values(values);
-        let lasting = WarCryBuff::lasting(values);
+        let cast = Cry::from_values(values);
+        let lasting = Cry::lasting(values);
         assert_eq!(lasting.damage_factor, cast.damage_factor);
         assert_eq!(lasting.speed_factor, cast.speed_factor);
-        assert!(cast.wears_off());
-        assert!(!lasting.wears_off());
+        assert_eq!(remaining_after(cast.remaining, 1_000.0), 0.0);
         assert!(remaining_after(lasting.remaining, 1_000.0) > 0.0);
     }
 
@@ -763,8 +766,11 @@ mod tests {
             let ally = sim.spawn_player(UnitKind::Warrior, FAR_TILE);
             use_power(&mut sim, 0, None);
             let buff = sim.get::<WarCryBuff>(ally);
-            assert!((buff.damage_factor - damage).abs() < 1e-5, "{copies}");
-            assert!((buff.speed_factor - 1.3).abs() < 1e-5, "{copies}");
+            assert!(
+                (damage_factor(Some(&buff)) - damage).abs() < 1e-5,
+                "{copies}"
+            );
+            assert!((speed_factor(Some(&buff)) - 1.3).abs() < 1e-5, "{copies}");
         }
     }
 
