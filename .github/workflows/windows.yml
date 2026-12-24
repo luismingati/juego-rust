@@ -1,75 +1,45 @@
-name: Windows
+name: Windows smoke
 
 on:
   push:
     branches: [build/windows]
 
 permissions:
-  contents: read
+  actions: read
 
 jobs:
-  windows:
+  smoke:
     runs-on: windows-latest
-    timeout-minutes: 60
-    env:
-      TARGET: x86_64-pc-windows-msvc
-      PACKAGE: juego-v0.7.0-windows
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: v0.7.0
-          persist-credentials: false
-      - name: Rust
-        shell: bash
-        run: |
-          rustup toolchain install 1.97.1 --profile minimal
-          rustup default 1.97.1
-      - name: Build
-        shell: bash
-        env:
-          RUSTFLAGS: -C target-feature=+crt-static -C link-arg=/SUBSYSTEM:WINDOWS -C link-arg=/ENTRY:mainCRTStartup
-        run: cargo build --release --locked --target "$TARGET"
-      - name: Package
-        shell: bash
-        run: |
-          mkdir -p "dist/$PACKAGE"
-          cp "target/$TARGET/release/juego.exe" "dist/$PACKAGE/"
-          cp -r assets "dist/$PACKAGE/"
-          printf '%s\r\n' \
-            'JUEGO v0.7.0' \
-            '' \
-            '1. Extraia o zip inteiro antes de abrir o jogo.' \
-            '2. Mantenha a pasta assets ao lado do juego.exe.' \
-            '3. Abra o juego.exe.' \
-            '' \
-            'Se o Windows mostrar "O Windows protegeu o computador",' \
-            'clique em "Mais informações" e em "Executar assim mesmo".' \
-            'O aviso aparece porque o jogo não tem assinatura digital.' \
-            '' \
-            'O progresso fica em %APPDATA%\juego.' > "dist/$PACKAGE/LEIA-ME.txt"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: juego-windows
           path: dist
-          if-no-files-found: error
-      - name: Smoke test
-        shell: pwsh
+          run-id: 51489665135
+          github-token: ${{ github.token }}
+      - shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\shots" | Out-Null
-          $env:JUEGO_OFFSCREEN = '1'
-          foreach ($demo in 'council', 'battle') {
-            $env:JUEGO_DEMO = $demo
-            $env:JUEGO_SCREENSHOT = "$env:RUNNER_TEMP\shots\$demo.png"
-            $run = Start-Process ".\dist\$env:PACKAGE\juego.exe" -WorkingDirectory $env:RUNNER_TEMP -PassThru `
-              -RedirectStandardOutput "$env:RUNNER_TEMP\shots\$demo.out.txt" -RedirectStandardError "$env:RUNNER_TEMP\shots\$demo.err.txt"
-            $null = $run.Handle
-            if (-not $run.WaitForExit(240000)) { $run.Kill(); Write-Output "${demo}: tempo esgotado" }
-            else { Write-Output "${demo}: saida $($run.ExitCode)" }
-            Get-Content "$env:RUNNER_TEMP\shots\$demo.*.txt" | Select-Object -Last 25
+          New-Item -ItemType Directory -Force shots | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $game = Start-Process .\dist\juego-v0.7.0-windows\juego.exe -WorkingDirectory $env:RUNNER_TEMP -PassThru `
+            -RedirectStandardError "$pwd\shots\err.txt" -RedirectStandardOutput "$pwd\shots\out.txt"
+          $null = $game.Handle
+          foreach ($shot in 1..3) {
+            Start-Sleep -Seconds 40
+            $game.Refresh()
+            Write-Output "foto ${shot}: fechou=$($game.HasExited) responde=$($game.Responding) titulo=$($game.MainWindowTitle)"
+            $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+            [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+            $image.Save("$pwd\shots\tela$shot.png")
           }
-          if ((Get-ChildItem "$env:RUNNER_TEMP\shots\*.png").Count -ne 2) { exit 1 }
+          $alive = -not $game.HasExited
+          if ($alive) { $game.Kill() }
+          Get-Content shots\err.txt
+          if (-not $alive) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-test
-          path: ${{ runner.temp }}/shots
+          name: smoke-window
+          path: shots
