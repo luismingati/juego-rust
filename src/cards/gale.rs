@@ -1,25 +1,18 @@
-use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 
 use crate::cards::CardId;
 use crate::cards::copies::copy_strength;
 use crate::cards::power_force::{PowerBalance, power_values};
-use crate::cards::powers::casting::suffer_power;
 use crate::cards::powers::marks::{Mark, MarkTexts};
-use crate::cards::powers::{Cast, PowerUsed, use_powers};
-use crate::core::balance::Balance;
+use crate::cards::powers::{Cast, CastField};
 use crate::core::formation::formation_offsets;
-use crate::core::grid::Grid;
-use crate::game::GameSet;
 use crate::rounds::{WaveEnemy, entry_position};
 use crate::units::battle_cry::FormationSlot;
 use crate::units::combat::Target;
-use crate::units::control::{Pushed, Stunned, renewed, yields_to_control};
-use crate::units::damage::{Defenses, HitLedger};
-use crate::units::flight::Fleeing;
+use crate::units::control::{Pushed, yields_to_control};
 use crate::units::siege::{Breach, March};
 use crate::units::troops::{HealTarget, Nocked};
-use crate::units::{MoveTarget, Path, Team, Unit};
+use crate::units::{MoveTarget, Path, Team};
 use crate::world::map::walkable_rect;
 
 pub const MARKS: Option<MarkTexts> = Some([
@@ -29,17 +22,6 @@ pub const MARKS: Option<MarkTexts> = Some([
 ]);
 
 const ENTRY_STUN_SECS: f32 = 2.0;
-
-pub struct GalePlugin;
-
-impl Plugin for GalePlugin {
-    fn build(&self, app: &mut App) {
-        app.add_systems(
-            FixedUpdate,
-            blow_the_wave_back.in_set(GameSet::Orders).after(use_powers),
-        );
-    }
-}
 
 pub fn gale_damage(copies: u32, blow: f32, balance: &PowerBalance) -> Option<f32> {
     Mark::Fifth
@@ -58,72 +40,47 @@ pub fn blown_positions(entry: Vec2, count: usize, spacing: f32, field: Rect) -> 
         .collect()
 }
 
-#[derive(QueryData)]
-#[query_data(mutable)]
-struct Blown {
-    entity: Entity,
-    team: &'static Team,
-    transform: &'static mut Transform,
-    enemy: Option<&'static WaveEnemy>,
-    slot: Option<&'static FormationSlot>,
-    stunned: Option<&'static Stunned>,
-    defenses: Defenses,
-}
-
-fn blow_the_wave_back(
-    mut commands: Commands,
-    mut used: MessageReader<PowerUsed>,
-    balance: Res<Balance>,
-    grid: Res<Grid>,
-    mut units: Query<Blown, (With<Unit>, Without<Fleeing>)>,
-    mut ledger: HitLedger,
-) {
-    for PowerUsed(cast) in used.read() {
-        if cast.card != CardId::Gale {
-            continue;
-        }
-        let mut carried: Vec<Entity> = units
-            .iter()
-            .filter(|unit| !unit.defenses.health.is_dead() && carries(cast, *unit.team, unit.enemy))
-            .map(|unit| unit.entity)
-            .collect();
-        carried.sort();
-        if let Some(damage) = gale_damage(cast.copies, cast.blow, &balance.cards.powers) {
-            carried.retain(|enemy| {
-                units.get_mut(*enemy).is_ok_and(|mut unit| {
-                    !suffer_power(
-                        &mut commands,
-                        *enemy,
-                        &mut unit.defenses,
-                        damage,
-                        &mut ledger,
-                    )
-                })
-            });
-        }
-        let landings = blown_positions(
-            entry_position(&grid),
-            carried.len(),
-            balance.formation_spacing,
-            walkable_rect(),
-        );
-        for (enemy, landing) in carried.into_iter().zip(landings) {
-            if let Ok(mut unit) = units.get_mut(enemy) {
-                land(&mut commands, &mut unit, landing);
-                if cast.reached(Mark::Tenth) && yields_to_control(*unit.team, unit.enemy) {
-                    let stun = renewed(unit.stunned, ENTRY_STUN_SECS);
-                    commands.entity(enemy).insert(stun);
-                }
-            }
+pub fn cast(cast: &Cast, field: &mut CastField) {
+    let mut carried = carried_by(cast, field);
+    carried.sort();
+    if let Some(damage) = gale_damage(cast.copies, cast.blow, &field.balance.cards.powers) {
+        carried.retain(|enemy| !field.damage(*enemy, damage));
+    }
+    let landings = blown_positions(
+        entry_position(&field.grid),
+        carried.len(),
+        field.balance.formation_spacing,
+        walkable_rect(),
+    );
+    for (enemy, landing) in carried.into_iter().zip(landings) {
+        field
+            .commands
+            .entity(enemy)
+            .queue(move |unit: EntityWorldMut| land(unit, landing));
+        if cast.reached(Mark::Tenth) {
+            field.stun(enemy, ENTRY_STUN_SECS);
         }
     }
 }
 
-fn land(commands: &mut Commands, unit: &mut BlownItem, landing: Vec2) {
-    unit.transform.translation.x = landing.x;
-    unit.transform.translation.y = landing.y;
-    let mut landed = commands.entity(unit.entity);
-    landed.remove::<(
+fn carried_by(cast: &Cast, field: &CastField) -> Vec<Entity> {
+    field
+        .units
+        .iter()
+        .filter(|(enemy, team, _, defenses)| {
+            let spec = field.enemies.get(*enemy).ok().and_then(|(spec, _)| spec);
+            !defenses.health.is_dead() && carries(cast, **team, spec)
+        })
+        .map(|(enemy, ..)| enemy)
+        .collect()
+}
+
+fn land(mut unit: EntityWorldMut, landing: Vec2) {
+    if let Some(mut transform) = unit.get_mut::<Transform>() {
+        transform.translation.x = landing.x;
+        transform.translation.y = landing.y;
+    }
+    unit.remove::<(
         Target,
         HealTarget,
         MoveTarget,
@@ -133,8 +90,8 @@ fn land(commands: &mut Commands, unit: &mut BlownItem, landing: Vec2) {
         Nocked,
         Pushed,
     )>();
-    if let Some(slot) = unit.slot {
-        landed.insert(MoveTarget(slot.0));
+    if let Some(slot) = unit.get::<FormationSlot>().copied() {
+        unit.insert(MoveTarget(slot.0));
     }
 }
 
@@ -145,11 +102,13 @@ mod tests {
     use crate::cards::powers::drill::{holding, missing_health, sturdy, use_power};
     use crate::cards::powers::marks::power_marks;
     use crate::cards::powers::{PowerCharges, RechargePowers, UsePower};
+    use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::rounds::bosses::Boss;
     use crate::rounds::waves::EnemySpec;
     use crate::units::UnitKind;
     use crate::units::combat::Health;
+    use crate::units::control::Stunned;
     use crate::units::kills::EnemyKilled;
     use crate::units::role::Role;
 

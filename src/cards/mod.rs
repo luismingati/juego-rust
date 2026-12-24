@@ -62,7 +62,7 @@ impl Plugin for CardsPlugin {
         app.add_plugins((
             effects::CardEffectsPlugin,
             hand::HandPlugin,
-            (powers::PowersPlugin, gale::GalePlugin),
+            powers::PowersPlugin,
             growth::GrowthPlugin,
             expiry::ExpiryPlugin,
             reserve::ReservePlugin,

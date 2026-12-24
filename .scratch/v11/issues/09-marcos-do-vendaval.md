@@ -18,7 +18,7 @@
 
 ## Notas da implementação
 
-- **Onde**: tudo em `src/cards/gale.rs`. `release` só registra o uso; `blow_the_wave_back` lê cada `PowerUsed` e, por uso, fere, tira os mortos e leva os outros.
+- **Onde**: `src/cards/gale.rs`, agora com um `cast` chamado por `release`, como os outros Poderes; o plugin próprio saiu. Por uso, fere, tira os mortos e leva os outros. O atordoamento é o `CastField::stun` do ticket 08. `CastField` ganhou `damage`, que fere um inimigo só, e a `Grid`.
 - **Vários usos no mesmo passo**: antes contavam como um só. Agora cada um fere e gasta o seu uso. Quem morre no primeiro não é ferido de novo e cai onde estava.
 - **Chefe**: antes das 20 cópias, não é ferido nem levado, porque o dano vale para "quem ele leva".
 - **Dano**: `gale_damage(cópias, golpe, balance)` devolve `None` antes da 5ª cópia. Por isso `force_label` passou a receber as cópias em vez da força. O painel mostra "Dano" a partir da 5ª.

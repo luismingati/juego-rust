@@ -146,7 +146,7 @@ mod tests {
             assert_eq!(format!("{}\n{}", found.held, found.gain), note);
             assert!(!found.reaches_mark);
         }
-        let twin = PowerSlot::new(CardId::Gale, Some(Seal::Twin));
+        let twin = PowerSlot::new(CardId::Forge, Some(Seal::Twin));
         let two = purchase_note(twin, None);
         assert_eq!(
             (two.held.as_str(), two.gain.as_str()),

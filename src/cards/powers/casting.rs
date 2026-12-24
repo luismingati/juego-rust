@@ -7,6 +7,10 @@ use crate::cards::powers::in_area;
 use crate::cards::powers::marks::Mark;
 use crate::cards::{CardId, EffectValues, PowerSlot};
 use crate::core::balance::Balance;
+use crate::core::grid::Grid;
+use crate::rounds::WaveEnemy;
+use crate::units::chains::KillChains;
+use crate::units::control::{Stunned, renewed, yields_to_control};
 use crate::units::damage::{Defenses, DefensesItem, Hit, HitLedger};
 use crate::units::kills::{Blow, KillClaim, kill_credit, slain};
 use crate::units::troops::TroopHealing;
@@ -62,9 +66,12 @@ pub type PowerTargets<'w, 's> =
 pub struct CastField<'w, 's> {
     pub commands: Commands<'w, 's>,
     pub balance: Res<'w, Balance>,
+    pub grid: Res<'w, Grid>,
     pub healing: Res<'w, TroopHealing>,
     pub blow: ReferenceBlow<'w>,
     pub units: PowerTargets<'w, 's>,
+    pub enemies: Query<'w, 's, (Option<&'static WaveEnemy>, Option<&'static Stunned>)>,
+    pub chains: ResMut<'w, KillChains>,
     pub ledger: HitLedger<'w>,
     pub used: MessageWriter<'w, PowerUsed>,
 }
@@ -79,6 +86,29 @@ impl CastField<'_, '_> {
             radius,
             damage,
         )
+    }
+
+    pub fn damage(&mut self, enemy: Entity, damage: f32) -> bool {
+        self.units
+            .get_mut(enemy)
+            .is_ok_and(|(_, _, _, mut defenses)| {
+                suffer_power(
+                    &mut self.commands,
+                    enemy,
+                    &mut defenses,
+                    damage,
+                    &mut self.ledger,
+                )
+            })
+    }
+
+    pub fn stun(&mut self, enemy: Entity, secs: f32) {
+        let Ok((spec, stunned)) = self.enemies.get(enemy) else {
+            return;
+        };
+        if yields_to_control(Team::Enemy, spec) {
+            self.commands.entity(enemy).insert(renewed(stunned, secs));
+        }
     }
 }
 
