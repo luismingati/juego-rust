@@ -143,9 +143,9 @@ fn run_horde_demo(
 
 fn stock_powers(cards: &mut PlayerCards, slots: usize) {
     for power in HORDE_POWERS {
-        for _ in 0..HORDE_POWER_COPIES {
-            cards.collection.take_power(power, slots);
-        }
+        cards
+            .collection
+            .take_copies(power, HORDE_POWER_COPIES, slots);
     }
 }
 

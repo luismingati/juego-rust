@@ -6,14 +6,15 @@ use crate::board::Board;
 use crate::board::plan_outline::FUSION_LABEL;
 use crate::board::scorched::{ScorchedEarth, scorch_the_strongest};
 use crate::buildings::works::{Work, Works};
-use crate::cards::card_text::card_text;
+use crate::cards::card_text::power_text;
 use crate::cards::decree_choice::DECREE_OPTIONS;
+use crate::cards::effects::PlayerCards;
 use crate::cards::faction::{
     FactionCardBalance, FactionCards, ShownCard, chance_label, faction_chance, shown_set,
 };
 use crate::cards::fusions::{FusionHint, FusionSight};
 use crate::cards::run_rules::{RunRules, run_rules};
-use crate::cards::{CardId, Rarity};
+use crate::cards::{CardCollection, CardId, Rarity};
 use crate::core::balance::Balance;
 use crate::core::text::percent;
 use crate::economy::bounty::RoundGold;
@@ -304,6 +305,17 @@ struct SpoilsData<'w> {
     bosses: Res<'w, BossHistory>,
     embargoes: Res<'w, Embargoes>,
     fusions: FusionSight<'w>,
+    cards: Res<'w, PlayerCards>,
+}
+
+struct SetLine {
+    text: String,
+    hint: Option<FusionHint>,
+}
+
+fn held_text(card: CardId, collection: &CardCollection, balance: &Balance) -> String {
+    let copies = collection.power(card).map_or(0, |held| held.copies());
+    power_text(card, copies, balance)
 }
 
 fn show_spoils(
@@ -341,7 +353,10 @@ fn show_spoils(
     };
     let offers = offers(&data.choice, &day);
     let awaiting = data.choice.awaiting();
-    let hint = |card| data.fusions.card_hint(card, &data.board);
+    let describe = |card| SetLine {
+        text: held_text(card, &data.cards.collection, &data.balance),
+        hint: data.fusions.card_hint(card, &data.board),
+    };
     commands
         .spawn((
             Name::new("SpoilsPanel"),
@@ -380,7 +395,7 @@ fn show_spoils(
                             &data.balance,
                             hides_the_wave(&data.loadout),
                             offer,
-                            &hint,
+                            &describe,
                         );
                     }
                 });
@@ -405,7 +420,7 @@ fn spawn_faction_card(
     balance: &Balance,
     hidden: bool,
     offer: &Offer,
-    hint: &impl Fn(CardId) -> Option<FusionHint>,
+    describe: &impl Fn(CardId) -> SetLine,
 ) {
     let height = if offer.index.is_some() {
         CARD_SIZE.y
@@ -514,7 +529,7 @@ fn spawn_faction_card(
             });
         }
         if let Some(set) = &offer.set {
-            spawn_faction_set(body, balance, set, hint);
+            spawn_faction_set(body, set, describe);
         }
     });
 }
@@ -538,9 +553,8 @@ const WAR_RED: Color = Color::srgb(0.62, 0.13, 0.12);
 
 fn spawn_faction_set(
     body: &mut ChildSpawnerCommands,
-    balance: &Balance,
     set: &OfferedSet,
-    hint: &impl Fn(CardId) -> Option<FusionHint>,
+    describe: &impl Fn(CardId) -> SetLine,
 ) {
     let line = || Node {
         width: Val::Percent(100.0),
@@ -553,7 +567,7 @@ fn spawn_faction_set(
     ));
     for shown in &set.cards {
         let def = shown.id.def();
-        let hint = hint(shown.id);
+        let SetLine { text: rule, hint } = describe(shown.id);
         let faded = shown.offered || shown.barred.is_some();
         let alpha = if faded { OFFERED_ALPHA } else { 1.0 };
         body.spawn((
@@ -568,7 +582,7 @@ fn spawn_faction_set(
         ))
         .with_children(|row| {
             row.spawn((
-                TextSpan::new(card_text(shown.id, balance)),
+                TextSpan::new(rule),
                 TextFont::from_font_size(SET_SIZE),
                 TextColor(CREAM.with_alpha(alpha)),
             ));

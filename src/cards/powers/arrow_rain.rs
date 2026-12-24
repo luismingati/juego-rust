@@ -13,11 +13,11 @@ use crate::units::Team;
 use crate::units::burning::{Burning, kindle};
 use crate::units::damage::HitLedger;
 
-pub const MARKS: Option<MarkTexts> = Some([
+pub const MARKS: MarkTexts = [
     "Área 50% maior",
     "Deixa alvos em chamas",
     "Outra chuva cai 1 s depois",
-]);
+];
 
 const WIDER_AREA: f32 = 1.5;
 const SECOND_RAIN_DELAY_SECS: f32 = 1.0;
@@ -88,16 +88,19 @@ struct SecondRain {
 }
 
 pub fn cast(cast: &Cast, field: &mut CastField) {
+    let Some(radius) = cast.radius() else {
+        return;
+    };
     let scaling = &field.balance.cards.powers;
     let rain = Rain {
         center: cast.center(),
-        radius: cast.radius(),
+        radius,
         damage: cast.values.amount,
         flames_per_sec: cast
             .reached(Mark::Tenth)
             .then(|| power_values(CardId::Wildfire, cast.blow, FLAMES_STRENGTH, scaling).amount),
     };
-    let struck = field.damage_enemies(rain.center, rain.radius, rain.damage);
+    let struck = field.damage_enemies(rain.center, rain.radius, rain.damage, None);
     settle(&mut field.commands, &field.balance, &rain, &struck);
     if cast.reached(Mark::Twentieth) {
         field.commands.spawn((
@@ -148,6 +151,7 @@ fn drop_second_rains(
             rain.center,
             rain.radius,
             rain.damage,
+            None,
         );
         settle(&mut commands, &balance, &rain, &struck);
         commands.entity(entity).despawn();
@@ -173,7 +177,7 @@ fn burn_under_arrow_flames(
             continue;
         };
         if *team == Team::Enemy {
-            suffer_power(&mut commands, enemy, &mut defenses, burn, &mut ledger);
+            suffer_power(&mut commands, enemy, &mut defenses, burn, None, &mut ledger);
         }
     }
 }
@@ -189,7 +193,7 @@ mod tests {
     use crate::cards::effects::PlayerCards;
     use crate::cards::fusions::Fusion;
     use crate::cards::powers::aftermath::PowerAftermath;
-    use crate::cards::powers::drill::{holding, missing_health, sturdy, use_power};
+    use crate::cards::powers::drill::{holding, missing_health, sturdy, take_copies, use_power};
     use crate::cards::powers::wildfire::Flames;
     use crate::cards::powers::{PowerCharges, Wildfire};
     use crate::cards::seals::{Card, Seal};
@@ -322,10 +326,7 @@ mod tests {
     #[test]
     fn what_is_pending_when_the_battle_ends_never_falls() {
         let mut sim = planning_on(3);
-        for _ in 0..20 {
-            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-            cards.collection.take_power(CardId::ArrowRain, 4);
-        }
+        take_copies(&mut sim, CardId::ArrowRain, 20);
         sim.hold_the_line();
         start_battle(&mut sim);
         rain(&mut sim);
@@ -346,10 +347,7 @@ mod tests {
 
     fn with_flaming_rain(construction: Construction) -> (Sim, Entity) {
         let mut sim = drill(construction);
-        for _ in 0..10 {
-            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-            cards.collection.take_power(CardId::ArrowRain, 4);
-        }
+        take_copies(&mut sim, CardId::ArrowRain, 10);
         let foe = sturdy_foe(&mut sim, TILE);
         rain(&mut sim);
         sim.step();
@@ -374,10 +372,7 @@ mod tests {
     #[test]
     fn who_falls_to_the_rain_leaves_an_ember_behind() {
         let mut sim = drill(following(Doctrine::Ember, false));
-        for _ in 0..10 {
-            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-            cards.collection.take_power(CardId::ArrowRain, 4);
-        }
+        take_copies(&mut sim, CardId::ArrowRain, 10);
         let falling = sim.spawn_enemy(UnitKind::Archer, TILE + IVec2::new(2, 0));
         let beside = sturdy_foe(&mut sim, TILE + IVec2::new(3, 0));
         rain(&mut sim);

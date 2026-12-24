@@ -17,8 +17,8 @@ use crate::board::squads::{Crowd, fielded_squads};
 use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_path};
 use crate::board::{Board, Construction, ConstructionKind, Lot, lot_at, lot_center};
 use crate::buildings::Building;
-use crate::cards::card_text::card_text;
-use crate::cards::copies::{PurchaseNote, purchase_note};
+use crate::cards::card_text::power_text;
+use crate::cards::copies::{PurchaseNote, copies_after, purchase_note};
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
@@ -392,6 +392,10 @@ pub enum Gain {
 pub fn power_note(card: Card, collection: &CardCollection) -> Option<PurchaseNote> {
     let slot = collection.power_slot_of(card.id)?;
     Some(purchase_note(collection.powers()[slot], card.seal))
+}
+
+pub fn face_text(card: Card, collection: &CardCollection, balance: &Balance) -> String {
+    power_text(card.id, copies_after(card, collection), balance)
 }
 
 pub const CANCEL_HINT: &str = "Clique direito ou Esc cancela";
@@ -1189,7 +1193,7 @@ impl HandState<'_, '_> {
         let discovered = possible_fusions(&self.profile.discovered_fusions, &rules);
         CardFace {
             card,
-            text: card_text(card.id, &self.balance),
+            text: face_text(card, &self.cards.collection, &self.balance),
             seal_note: seal_note(card, landing, &self.balance.cards.seals),
             gain: entry_note(card, aimed, &self.board, &self.decrees)
                 .or_else(|| level_up_note(card.id, &self.board))
@@ -2348,11 +2352,29 @@ mod tests {
     }
 
     #[test]
+    fn the_card_of_the_gale_tells_the_truth_about_the_boss_after_the_purchase() {
+        let balance = Balance::default();
+        let gale = Card::from(CardId::Gale);
+        let twin = Card::sealed(CardId::Gale, Seal::Twin);
+        for (held, card, spares) in [
+            (0, gale, true),
+            (18, gale, true),
+            (19, gale, false),
+            (20, gale, false),
+            (8, twin, true),
+            (9, twin, false),
+        ] {
+            let mut collection = CardCollection::default();
+            collection.take_copies(CardId::Gale, held, 4);
+            let text = face_text(card, &collection, &balance);
+            assert_eq!(text.ends_with("menos o Chefe"), spares, "{held}: {text}");
+        }
+    }
+
+    #[test]
     fn a_power_already_held_tells_its_copies_and_a_new_one_says_nothing() {
         let mut collection = CardCollection::default();
-        for _ in 0..7 {
-            collection.take_power(CardId::ArrowRain, 4);
-        }
+        collection.take_copies(CardId::ArrowRain, 7, 4);
         let note = |card: CardId| power_note(card.into(), &collection);
         assert_eq!(note(CardId::ArrowRain).unwrap().gain, "+20% de força");
         assert_eq!(note(CardId::WarCry), None);

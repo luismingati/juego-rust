@@ -171,14 +171,15 @@ fn show_ground_troops(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::doctrine_drill::following;
+    use crate::board::doctrines::Doctrine;
     use crate::board::influence::boosted_tower;
     use crate::board::levels::MoveConstruction;
     use crate::board::{BoardBuilding, Construction};
     use crate::cards::CardId;
     use crate::cards::decrees::{Decree, Decrees};
-    use crate::cards::effects::PlayerCards;
     use crate::cards::faction::days::{end_battle, next_day};
-    use crate::cards::powers::drill::use_power;
+    use crate::cards::powers::drill::{take_copies, use_power};
     use crate::core::sim::Sim;
     use crate::rounds::StartBattle;
     use crate::rounds::embargo::Embargo;
@@ -263,16 +264,58 @@ mod tests {
     #[test]
     fn a_troop_taken_by_the_cry_does_not_come_back_by_the_divine_heal() {
         let mut sim = planning(yard(true), &[]);
-        for _ in 0..20 {
-            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-            cards.collection.take_power(CardId::DivineHeal, 4);
-        }
+        take_copies(&mut sim, CardId::DivineHeal, 20);
         cry(&mut sim);
         let after = [squad(&mut sim, BARRACKS), squad(&mut sim, ARCHERY)];
         use_power(&mut sim, 0, None);
         sim.step();
         let healed = [squad(&mut sim, BARRACKS), squad(&mut sim, ARCHERY)];
         assert_eq!(healed, after);
+    }
+
+    fn called_back_after(board: Board, secs: f32) -> (usize, usize) {
+        let mut sim = planning(board, &[]);
+        take_copies(&mut sim, CardId::DivineHeal, 20);
+        cry(&mut sim);
+        sim.run_secs(secs);
+        let left = squad(&mut sim, BARRACKS);
+        use_power(&mut sim, 0, None);
+        sim.step();
+        (left, squad(&mut sim, BARRACKS))
+    }
+
+    #[test]
+    fn a_troop_taken_by_the_cry_that_held_its_last_breath_does_not_come_back_either() {
+        let mut board = yard(true);
+        board.place(BARRACKS, following(Doctrine::LastBreath, false));
+        let (gasping, _) = called_back_after(board.clone(), 0.0);
+        let (left, healed) = called_back_after(board, 3.5);
+        assert_eq!(left, gasping - 1);
+        assert_eq!(healed, left);
+    }
+
+    #[test]
+    fn a_troop_taken_by_the_cry_and_raised_by_the_graveyard_comes_back_if_it_falls_in_the_fight() {
+        let mut board = yard(true);
+        board.place_upgrade(Lot::new(0, 0), UpgradeKind::Graveyard);
+        let mut sim = planning(board, &[]);
+        take_copies(&mut sim, CardId::DivineHeal, 20);
+        cry(&mut sim);
+        let raised: Vec<Entity> = sim
+            .world_mut()
+            .query::<(Entity, &SquadMember, &UpgradeBoost)>()
+            .iter(sim.world())
+            .filter(|(_, member, boost)| member.lot == BARRACKS && boost.revives == 0)
+            .map(|(troop, ..)| troop)
+            .collect();
+        assert_eq!(raised.len(), 1);
+        let before = squad(&mut sim, BARRACKS);
+        sim.edit::<Health>(raised[0], |health| health.current = 0.0);
+        sim.step();
+        assert_eq!(squad(&mut sim, BARRACKS), before - 1);
+        use_power(&mut sim, 0, None);
+        sim.step();
+        assert_eq!(squad(&mut sim, BARRACKS), before);
     }
 
     #[test]

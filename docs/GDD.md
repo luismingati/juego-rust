@@ -362,7 +362,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - **Parede**: vale para guerreiros do mesmo lado, de qualquer Quartel. O bloqueio aumentado nunca passa de 90%.
 - **Contragolpe**: o dano devolvido ignora o bloqueio do atacante e o abate é do Quartel.
 - **Sede**: conta como cura. Gera Escudo com a Égide, vale metade na Onda Profana e para na Exaustão.
-- **Último fôlego**: o guerreiro continua batendo e não pode ser curado; cai ao fim do tempo, com os efeitos normais de morte. Só acontece uma vez por vida.
+- **Último fôlego**: o guerreiro continua batendo e não pode ser curado; cai ao fim do tempo, com os efeitos normais de morte. Só acontece uma vez por vida; quem volta pela Cura divina não ganha outro.
 - **Provocação**: vale também para os Sitiantes. O Chefe e os Corredores mantêm o alvo deles.
 - **Juramento**: vale para arqueiros e monges enquanto houver um guarda daquele Quartel de pé. Dois Quartéis com Juramento multiplicam as reduções.
 - **Falange**: conta lanceiros do mesmo lado, de qualquer Lançaria.
@@ -636,15 +636,16 @@ Com 5, 10 e 20 cópias, o Poder ganha um efeito novo, que soma aos anteriores.
 - **Fogo espalhado**: vale para qualquer inimigo que morra dentro do Incêndio, seja qual for o golpe. Tem metade do raio e o dano por segundo do Incêndio que o criou, também no Chefe. Não se espalha de novo. Vários fogos espalhados não somam dano no mesmo inimigo, mas somam com o do Incêndio. Quem morre onde já arde um fogo espalhado só renova o tempo dele. Entra na fila de reações, dentro do teto dela por quadro, e os abates dele contam para a Maior cadeia; como é dano de Poder, respeita o Peso do ouro.
 - **Grito de guerra automático**: sai uma vez por Batalha, com a força e os marcos das cópias, mesmo sem usos restantes. O Embargo Silêncio o impede. Usar o Poder enquanto ele dura só recomeça o tempo. A cadência vale também para a cura dos Monges.
 - **Segunda chuva**: repete a área, o dano e as chamas da primeira e acerta quem estiver no lugar na hora.
-- **Escudo da Cura divina**: até metade da vida máxima da tropa, somado ao limite de cada Égide. Vale também para tropas de vida cheia.
+- **Escudo da Cura divina**: até metade da vida máxima da tropa, somado ao limite de cada Égide. Vale também para tropas de vida cheia. Na Onda Profana, essa metade cai para um quarto; a parte da Égide não muda.
 - **Volta da Cura divina**: a tropa volta no lugar em que caiu, com os atributos que tinha e metade da vida.
   - Cada tropa volta no máximo uma vez por Batalha por este marco. Cemitério, Legião dos Mártires e Segunda vida são gastos antes, e a Cura traz a tropa depois que eles acabam.
   - O teto de tropas em campo vale aqui. Sem vaga para todos, voltam primeiro os que caíram antes; os outros esperam o próximo uso.
-  - Só voltam tropas de Esquadrão mortas na luta. Os sacrificados pela Moenda e os Vira-casacas não voltam.
-  - Com Jejum ou Exaustão, ninguém volta. Na Onda Profana, a cura e o Escudo valem metade, e a volta continua com metade da vida.
+  - Só voltam tropas de Esquadrão mortas na luta. Os sacrificados pela Moenda e os Vira-casacas não voltam, nem o sacrificado que o Último fôlego segurou de pé. O sacrificado que o Cemitério trouxe de volta e depois caiu na luta pode voltar.
+  - O que a tropa já gastou na Batalha continua gasto: os abates do Cabeça a prêmio, a espera da Investida e o Último fôlego.
+  - Com Jejum ou Exaustão, ninguém volta. Na Onda Profana, a cura vale metade, e a volta continua com metade da vida.
 - **Cadeia da Explosão**: quem morre explode com metade do dano da Explosão, já com a força das cópias, no raio original de 1 tile. Quem morre nessas explosões também explode, com o mesmo dano, sem cortar pela metade de novo. Elas não atordoam. Entram na fila de reações da Morte explosiva e respeitam o teto dela por quadro, mas valem como dano de Poder: ignoram Escudo e Bloqueio, respeitam o Peso do ouro e contam para o Maior golpe.
 - **Dano do Vendaval**: segue o golpe de referência e o mínimo da Chuva de flechas. Cada uso fere, mesmo com vários no mesmo instante. Quem morre cai onde estava, e o Peso do ouro limita cada golpe.
-- **Chefe no Vendaval**: antes das 20 cópias, ele não é ferido nem levado. Com 20, é ferido e levado como os outros, mas continua imune ao atordoamento.
+- **Chefe no Vendaval**: antes das 20 cópias, ele não é ferido nem levado. Com 20, é ferido e levado como os outros, mas continua imune ao atordoamento. A carta deixa de dizer "menos o Chefe" quando o jogador já tem ou alcança as 20 cópias com a compra.
 - **Fim da Batalha**: a segunda chuva, os fogos e a cadeia da Explosão que ainda estiverem pendentes somem.
 - **Na carta**: quando a compra alcança um marco, o texto dele aparece em destaque no lugar do que a compra dá. **No painel**: com o mouse em cima do Poder, os três marcos, com os alcançados acesos. Alcançar um tem a mesma festa do Ápice.
 

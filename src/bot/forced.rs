@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::cards::copies::copies_count;
 use crate::cards::effects::PlayerCards;
-use crate::cards::{CardId, CardType, catalog};
+use crate::cards::{CardId, power_defs};
 use crate::core::balance::Balance;
 use crate::meta::loadout::RunLoadout;
 use crate::meta::omens::{Omen, OmenStart};
@@ -77,18 +77,13 @@ impl Forced {
         let slots = world.resource::<Balance>().cards.max_power_slots;
         let mut cards = world.resource_mut::<PlayerCards>();
         if let Some((power, copies)) = self.power {
-            for _ in 0..copies {
-                cards.collection.take_power(power, slots);
-            }
+            cards.collection.take_copies(power, copies, slots);
         }
     }
 }
 
 fn powers() -> impl Iterator<Item = (String, CardId)> {
-    catalog()
-        .iter()
-        .filter(|def| def.card_type() == CardType::Power)
-        .map(|def| (argument_name(def.name), def.id))
+    power_defs().map(|def| (argument_name(def.name), def.id))
 }
 
 fn forced_power(wanted: &str) -> Option<(CardId, u32)> {

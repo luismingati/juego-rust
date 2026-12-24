@@ -31,13 +31,14 @@ pub fn missing_health(sim: &Sim, unit: Entity) -> f32 {
 
 pub fn holding(power: impl Into<Card>, copies: u32) -> Sim {
     let mut sim = Sim::with_balance(peaceful);
-    let power = power.into();
-    for _ in 0..copies {
-        let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-        cards.collection.take_power(power, 4);
-    }
+    take_copies(&mut sim, power, copies);
     sim.step();
     sim
+}
+
+pub fn take_copies(sim: &mut Sim, power: impl Into<Card>, copies: u32) {
+    let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
+    cards.collection.take_copies(power, copies, 4);
 }
 
 pub fn sturdy(sim: &mut Sim, unit: Entity) {

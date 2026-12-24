@@ -6,10 +6,9 @@ use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::units::combat::despawn_dead;
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue, PowerBlast};
-use crate::units::kills::{Blow, EnemyKilled, KillClaim, credit_kills, kill_credit};
+use crate::units::kills::{EnemyKilled, credit_kills};
 
-pub const MARKS: Option<MarkTexts> =
-    Some(["Atordoa por 1,5 s", "Raio dobrado", "Quem morre explode"]);
+pub const MARKS: MarkTexts = ["Atordoa por 1,5 s", "Raio dobrado", "Quem morre explode"];
 
 const STUN_SECS: f32 = 1.5;
 const WIDER_RADIUS: f32 = 2.0;
@@ -38,7 +37,11 @@ pub fn area_growth(copies: u32) -> f32 {
 }
 
 pub fn cast(cast: &Cast, field: &mut CastField) {
-    let struck = field.damage_enemies(cast.center(), cast.radius(), cast.values.amount);
+    let Some(radius) = cast.radius() else {
+        return;
+    };
+    let chain = cast.reached(Mark::Twentieth).then(|| field.chains.open());
+    let struck = field.damage_enemies(cast.center(), radius, cast.values.amount, chain);
     if cast.reached(Mark::Fifth) {
         for survivor in struck.iter().filter(|hit| !hit.slain) {
             field.stun(survivor.enemy, STUN_SECS);
@@ -49,9 +52,8 @@ pub fn cast(cast: &Cast, field: &mut CastField) {
             damage: cast.values.amount * CHAINED_SHARE,
             radius: cast.card.def().values.secondary,
         };
-        let claim = KillClaim::new(kill_credit(Blow::Power)).linked(Some(field.chains.open()));
         for fallen in struck.iter().filter(|hit| hit.slain) {
-            field.commands.entity(fallen.enemy).insert((claim, blast));
+            field.commands.entity(fallen.enemy).insert(blast);
         }
     }
 }
@@ -77,8 +79,7 @@ fn detonate_the_fallen(
 mod tests {
     use super::*;
     use crate::cards::CardId;
-    use crate::cards::effects::PlayerCards;
-    use crate::cards::powers::drill::{holding, missing_health, sturdy, use_power};
+    use crate::cards::powers::drill::{holding, missing_health, sturdy, take_copies, use_power};
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
@@ -244,10 +245,7 @@ mod tests {
     #[test]
     fn what_is_left_of_the_chain_when_the_battle_ends_never_explodes() {
         let mut sim = planning_on(3);
-        for _ in 0..20 {
-            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-            cards.collection.take_power(CardId::Explosion, 4);
-        }
+        take_copies(&mut sim, CardId::Explosion, 20);
         sim.hold_the_line();
         start_battle(&mut sim);
         sim.world_mut()

@@ -240,9 +240,7 @@ const DEMO_HAND: [Card; 3] = [
 fn holding(powers: &[(CardId, u32)], slots: usize) -> CardCollection {
     let mut collection = CardCollection::default();
     for (card, copies) in powers {
-        for _ in 0..*copies {
-            collection.take_power(*card, slots);
-        }
+        collection.take_copies(*card, *copies, slots);
     }
     collection
 }

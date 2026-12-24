@@ -11,13 +11,13 @@ use crate::cards::copies::copies_label;
 use crate::cards::effects::PlayerCards;
 use crate::cards::power_force::force_label;
 use crate::cards::powers::arrow_rain::RainFell;
-use crate::cards::powers::divine_heal::{covers_the_field, heals_at};
+use crate::cards::powers::divine_heal::heals_at;
 use crate::cards::powers::wildfire::Flames;
 use crate::cards::powers::{
     PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, secs_to_next_use,
 };
 use crate::cards::{CardCollection, CardId, PowerSlot};
-use crate::core::balance::Balance;
+use crate::core::balance::{Balance, CardBalance};
 use crate::meta::loadout::RunLoadout;
 use crate::meta::omens::{Omen, OmenBalance};
 use crate::rounds::RunPhase;
@@ -271,6 +271,63 @@ enum SlotText {
     Force(usize),
 }
 
+impl SlotText {
+    fn slot(self) -> usize {
+        match self {
+            Self::Name(slot) | Self::Uses(slot) | Self::Copies(slot) | Self::Force(slot) => slot,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct HeldPower {
+    power: PowerSlot,
+    remaining: u32,
+    per_battle: u32,
+}
+
+fn held_power(
+    collection: &CardCollection,
+    charges: &PowerCharges,
+    slot: usize,
+) -> Option<HeldPower> {
+    let (power, remaining) = slot_state(collection, charges, slot)?;
+    Some(HeldPower {
+        power,
+        remaining,
+        per_battle: collection.uses_per_battle(slot),
+    })
+}
+
+fn slot_label(
+    part: SlotText,
+    held: Option<HeldPower>,
+    hovered: bool,
+    blow: f32,
+    balance: &CardBalance,
+) -> String {
+    let Some(held) = held else {
+        return match part {
+            SlotText::Name(_) => "vazio".to_owned(),
+            _ => String::new(),
+        };
+    };
+    let power = held.power;
+    let seal_note = power
+        .seal
+        .filter(|_| hovered)
+        .map(|seal| seal.note(power.battles, &balance.seals));
+    match part {
+        SlotText::Name(_) => seal_note.unwrap_or_else(|| sealed_name(&power)),
+        SlotText::Uses(_) => format!("{}/{}", held.remaining, held.per_battle),
+        SlotText::Copies(_) | SlotText::Force(_) if seal_note.is_some() => String::new(),
+        SlotText::Copies(_) => copies_label(power),
+        SlotText::Force(_) => {
+            force_label(power.card, blow, power.copies(), &balance.powers).unwrap_or_default()
+        }
+    }
+}
+
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct SlotArt(usize);
 
@@ -427,12 +484,12 @@ fn sealed_name(power: &PowerSlot) -> String {
 }
 
 fn slot_state(
-    cards: &PlayerCards,
+    collection: &CardCollection,
     charges: &PowerCharges,
     slot: usize,
 ) -> Option<(PowerSlot, u32)> {
-    let power = cards.collection.powers().get(slot)?;
-    Some((*power, charges.remaining(&cards.collection, slot)))
+    let power = collection.powers().get(slot)?;
+    Some((*power, charges.remaining(collection, slot)))
 }
 
 #[derive(SystemParam)]
@@ -449,7 +506,7 @@ impl SlotControls<'_> {
         if self.embargo.is(Embargo::Silence) {
             return;
         }
-        let state = slot_state(&self.cards, &self.charges, slot);
+        let state = slot_state(&self.cards.collection, &self.charges, slot);
         match slot_action(state) {
             SlotAction::Aim => {
                 self.aim.0 = Some(slot);
@@ -546,7 +603,7 @@ fn refresh_power_panel(
 ) {
     for (button, hovered, mut image, mut border) in &mut slots {
         let PowerButton(slot) = *button;
-        let state = slot_state(&cards, &charges, slot);
+        let state = slot_state(&cards.collection, &charges, slot);
         let alpha = match state {
             None => SLOT_EMPTY_ALPHA,
             Some(_) if hovered.get() => 0.85,
@@ -585,36 +642,12 @@ fn refresh_power_panel(
         false => blow.damage(),
     };
     for (part, mut content) in &mut texts {
-        let (SlotText::Name(slot)
-        | SlotText::Uses(slot)
-        | SlotText::Copies(slot)
-        | SlotText::Force(slot)) = *part;
+        let slot = part.slot();
         let hovered = slots
             .iter()
             .any(|(button, hovered, ..)| button.0 == slot && hovered.get());
-        let seal_note = cards
-            .collection
-            .powers()
-            .get(slot)
-            .filter(|_| hovered)
-            .and_then(|power| Some(power.seal?.note(power.battles, &balance.cards.seals)));
-        let label = match (cards.collection.powers().get(slot), *part) {
-            (None, SlotText::Name(_)) => "vazio".to_owned(),
-            (None, _) => String::new(),
-            (Some(power), SlotText::Name(_)) => seal_note.unwrap_or_else(|| sealed_name(power)),
-            (Some(_), SlotText::Uses(_)) => {
-                let remaining = charges.remaining(&cards.collection, slot);
-                format!("{remaining}/{}", cards.collection.uses_per_battle(slot))
-            }
-            (Some(_), SlotText::Copies(_) | SlotText::Force(_)) if seal_note.is_some() => {
-                String::new()
-            }
-            (Some(power), SlotText::Copies(_)) => copies_label(*power),
-            (Some(power), SlotText::Force(_)) => {
-                force_label(power.card, blow, power.copies(), &balance.cards.powers)
-                    .unwrap_or_default()
-            }
-        };
+        let held = held_power(&cards.collection, &charges, slot);
+        let label = slot_label(*part, held, hovered, blow, &balance.cards);
         set_text(&mut content, label);
     }
 }
@@ -653,7 +686,13 @@ fn cover_slots(
 ) {
     let silenced = embargo.is(Embargo::Silence);
     let storm = clock.secs();
-    let label = |slot| cover_label(slot_state(&cards, &charges, slot), silenced, storm);
+    let label = |slot| {
+        cover_label(
+            slot_state(&cards.collection, &charges, slot),
+            silenced,
+            storm,
+        )
+    };
     for (cover, mut node) in &mut covers {
         set_display(&mut node, label(cover.0).is_some());
     }
@@ -786,17 +825,17 @@ fn spawn_power_effects(
         rain_arrows(&mut fx, rain.center, rain.radius);
     }
     for PowerUsed(cast) in used.read() {
-        let (center, radius) = (cast.center(), cast.radius());
-        match cast.card {
-            CardId::Explosion => {
+        let center = cast.center();
+        match (cast.card, cast.radius()) {
+            (CardId::Explosion, Some(radius)) => {
                 let path = format!("{PARTICLES}/Explosion_01.png");
                 let scale = radius * 2.4 / EXPLOSION_FRAME as f32;
                 fx.burst(&path, EXPLOSION_FRAME, 8, center, scale);
                 let path = format!("{PARTICLES}/Explosion_02.png");
                 fx.burst(&path, EXPLOSION_FRAME, 10, center, scale * 0.8);
             }
-            CardId::DivineHeal => {
-                if !covers_the_field(cast.copies) {
+            (CardId::DivineHeal, area) => {
+                if let Some(radius) = area {
                     fx.burst(
                         HEAL_EFFECT_FILE,
                         EXPLOSION_FRAME,
@@ -818,14 +857,14 @@ fn spawn_power_effects(
                     }
                 }
             }
-            CardId::WarCry => {
+            (CardId::WarCry, _) => {
                 for (transform, team) in &units {
                     if *team == Team::Player {
                         fx.dust(transform.translation.truncate());
                     }
                 }
             }
-            CardId::Gale => blow_wind(&mut fx),
+            (CardId::Gale, _) => blow_wind(&mut fx),
             _ => {}
         }
     }
@@ -1035,6 +1074,7 @@ fn run_powers_demo(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cards::seals::{Card, Seal};
 
     #[test]
     fn in_a_storm_battle_the_panel_counts_down_to_the_next_use() {
@@ -1064,6 +1104,40 @@ mod tests {
         assert!(right > PREVIEW_SPAN);
         assert!(SCREEN_WIDTH - right - width > LARGEST_BOARD_EAST);
         assert_eq!(panel_place(RunPhase::Battle).bottom, Val::Px(PANEL_BOTTOM));
+    }
+
+    #[test]
+    fn the_panel_labels_a_power_and_gives_way_to_the_rule_of_its_seal_under_the_mouse() {
+        let balance = CardBalance::default();
+        let parts = [
+            SlotText::Name(0),
+            SlotText::Uses(0),
+            SlotText::Copies(0),
+            SlotText::Force(0),
+        ];
+        let labels =
+            |held, hovered| parts.map(|part| slot_label(part, held, hovered, 100.0, &balance));
+        let held = |card: Card| {
+            let mut collection = CardCollection::default();
+            collection.take_copies(card, 3, 4);
+            held_power(&collection, &PowerCharges::default(), 0)
+        };
+        assert_eq!(labels(None, true), ["vazio", "", "", ""]);
+        let plain = held(CardId::ArrowRain.into());
+        for hovered in [false, true] {
+            assert_eq!(
+                labels(plain, hovered),
+                ["Flechas", "3/3", "3 cópias", "Dano 330"]
+            );
+        }
+        let twin = held(Card::sealed(CardId::ArrowRain, Seal::Twin));
+        let [_, uses, copies, force] = labels(twin, false);
+        assert_eq!(
+            [uses, copies, force],
+            ["5/5", "6 cópias\nForça ×1,2", "Dano 396"]
+        );
+        let rule = Seal::Twin.note(0, &balance.seals);
+        assert_eq!(labels(twin, true), [rule.as_str(), "5/5", "", ""]);
     }
 
     #[test]

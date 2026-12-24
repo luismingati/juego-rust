@@ -9,7 +9,7 @@ use crate::cards::{CardId, EffectValues, PowerSlot};
 use crate::core::balance::Balance;
 use crate::core::grid::Grid;
 use crate::rounds::WaveEnemy;
-use crate::units::chains::KillChains;
+use crate::units::chains::{ChainId, KillChains};
 use crate::units::control::{Stunned, renewed, yields_to_control};
 use crate::units::damage::{Defenses, DefensesItem, Hit, HitLedger};
 use crate::units::kills::{Blow, KillClaim, kill_credit, slain};
@@ -24,22 +24,20 @@ pub struct Cast {
     pub target: Option<Vec2>,
     pub blow: f32,
     pub values: EffectValues,
+    radius: Option<f32>,
 }
 
 impl Cast {
     pub fn new(power: PowerSlot, target: Option<Vec2>, blow: f32, balance: &PowerBalance) -> Self {
         let strength = power.strength();
-        let values = power_values(power.card, blow, strength, balance);
         Self {
             card: power.card,
             copies: power.copies(),
             strength,
             target,
             blow,
-            values: EffectValues {
-                secondary: power.area_radius().unwrap_or(values.secondary),
-                ..values
-            },
+            values: power_values(power.card, blow, strength, balance),
+            radius: power.area_radius(),
         }
     }
 
@@ -47,8 +45,8 @@ impl Cast {
         self.target.unwrap_or_default()
     }
 
-    pub fn radius(&self) -> f32 {
-        self.values.secondary
+    pub fn radius(&self) -> Option<f32> {
+        self.radius
     }
 
     pub fn reached(&self, mark: Mark) -> bool {
@@ -77,7 +75,13 @@ pub struct CastField<'w, 's> {
 }
 
 impl CastField<'_, '_> {
-    pub fn damage_enemies(&mut self, center: Vec2, radius: f32, damage: f32) -> Vec<Struck> {
+    pub fn damage_enemies(
+        &mut self,
+        center: Vec2,
+        radius: f32,
+        damage: f32,
+        chain: Option<ChainId>,
+    ) -> Vec<Struck> {
         damage_enemies_in_area(
             &mut self.commands,
             &mut self.units,
@@ -85,6 +89,7 @@ impl CastField<'_, '_> {
             center,
             radius,
             damage,
+            chain,
         )
     }
 
@@ -97,6 +102,7 @@ impl CastField<'_, '_> {
                     enemy,
                     &mut defenses,
                     damage,
+                    None,
                     &mut self.ledger,
                 )
             })
@@ -125,13 +131,14 @@ pub fn damage_enemies_in_area(
     center: Vec2,
     radius: f32,
     damage: f32,
+    chain: Option<ChainId>,
 ) -> Vec<Struck> {
     let mut struck = Vec::new();
     for (enemy, team, transform, mut defenses) in units.iter_mut() {
         if *team != Team::Enemy || !in_area(center, radius, transform.translation.truncate()) {
             continue;
         }
-        let slain = suffer_power(commands, enemy, &mut defenses, damage, ledger);
+        let slain = suffer_power(commands, enemy, &mut defenses, damage, chain, ledger);
         struck.push(Struck { enemy, slain });
     }
     struck
@@ -142,6 +149,7 @@ pub fn suffer_power(
     enemy: Entity,
     defenses: &mut DefensesItem,
     damage: f32,
+    chain: Option<ChainId>,
     ledger: &mut HitLedger,
 ) -> bool {
     let before = *defenses.health;
@@ -150,7 +158,7 @@ pub fn suffer_power(
     if slain {
         commands
             .entity(enemy)
-            .insert(KillClaim::new(kill_credit(Blow::Power)));
+            .insert(KillClaim::new(kill_credit(Blow::Power)).linked(chain));
     }
     slain
 }

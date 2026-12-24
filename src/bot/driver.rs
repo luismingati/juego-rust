@@ -26,7 +26,7 @@ use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::faction::FactionCards;
 use crate::cards::hand::{Hand, PlayCard, RerollHand};
-use crate::cards::powers::marks::power_marks;
+use crate::cards::powers::marks::{PowerMark, marks_reached};
 use crate::cards::powers::{PowerCharges, ReplacePower};
 use crate::cards::reserve::{
     CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
@@ -418,11 +418,7 @@ impl BotRun {
         let round = self.round();
         let collection = &self.sim.world().resource::<PlayerCards>().collection;
         for power in collection.powers() {
-            let reached = power_marks(power.card)
-                .into_iter()
-                .map(|power_mark| power_mark.mark)
-                .filter(|mark| mark.reached(power.copies()));
-            for mark in reached {
+            for PowerMark { mark, .. } in marks_reached(power.card, 0, power.copies()) {
                 let known = |known: &MarkReached| (known.card, known.mark) == (power.card, mark);
                 if !self.record.marks.iter().any(known) {
                     self.record.marks.push(MarkReached {

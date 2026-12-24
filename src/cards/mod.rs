@@ -33,7 +33,6 @@ pub mod faction_decrees;
 #[cfg(test)]
 mod faction_seal_drill;
 pub mod fusions;
-pub mod gale;
 pub mod gates;
 pub mod growth;
 pub mod hand;
@@ -371,6 +370,12 @@ pub fn catalog() -> &'static [CardDef] {
     &CATALOG
 }
 
+pub fn power_defs() -> impl Iterator<Item = &'static CardDef> {
+    catalog()
+        .iter()
+        .filter(|def| def.card_type() == CardType::Power)
+}
+
 pub fn card_def(id: CardId) -> &'static CardDef {
     &CATALOG[id as usize]
 }
@@ -394,8 +399,12 @@ impl CardCollection {
         &self.powers
     }
 
+    pub fn power(&self, card: CardId) -> Option<PowerSlot> {
+        self.powers.iter().copied().find(|power| power.card == card)
+    }
+
     pub fn has_power(&self, card: CardId) -> bool {
-        self.powers.iter().any(|power| power.card == card)
+        self.power(card).is_some()
     }
 
     pub fn set_bonus_uses(&mut self, bonus_uses: u32) {
@@ -436,6 +445,13 @@ impl CardCollection {
         self.powers.push(PowerSlot::new(id, seal));
         PowerOutcome::Added {
             slot: self.powers.len() - 1,
+        }
+    }
+
+    pub fn take_copies(&mut self, card: impl Into<Card>, copies: u32, max_slots: usize) {
+        let card = card.into();
+        for _ in 0..copies {
+            self.take_power(card, max_slots);
         }
     }
 
@@ -896,9 +912,7 @@ pub fn deal_hand(
 }
 
 pub fn power_pool(kingdom: &Kingdom, balance: &CardBalance) -> Vec<CardId> {
-    catalog()
-        .iter()
-        .filter(|def| def.card_type() == CardType::Power)
+    power_defs()
         .filter(|def| def.faction.is_none() || kingdom.collection.has_power(def.id))
         .map(|def| def.id)
         .filter(|card| {
