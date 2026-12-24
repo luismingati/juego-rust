@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::cards::CardId;
+use crate::cards::powers::marks::MarkTexts;
 use crate::cards::powers::{PowerUsed, use_powers};
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
@@ -15,6 +16,8 @@ use crate::units::siege::{Breach, March};
 use crate::units::troops::{HealTarget, Nocked};
 use crate::units::{MoveTarget, Path, Team, Unit};
 use crate::world::map::walkable_rect;
+
+pub const MARKS: Option<MarkTexts> = None;
 
 pub struct GalePlugin;
 
@@ -50,7 +53,7 @@ fn blow_the_wave_back(
     grid: Res<Grid>,
     mut units: Query<Blown, (With<Unit>, Without<Fleeing>)>,
 ) {
-    if !used.read().any(|power| power.card == CardId::Gale) {
+    if !used.read().any(|PowerUsed(cast)| cast.card == CardId::Gale) {
         return;
     }
     let mut carried: Vec<Entity> = units

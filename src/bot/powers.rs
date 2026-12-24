@@ -1,6 +1,6 @@
 use bevy::math::Vec2;
 
-use crate::cards::powers::{PowerCharges, UsePower, in_area, needs_target};
+use crate::cards::powers::{PowerCharges, UsePower, in_area};
 use crate::cards::{CardCollection, CardId};
 use crate::units::battle_cry::BattleStage;
 
@@ -36,8 +36,8 @@ pub fn cry_volley(
         .enumerate()
         .filter(|(_, power)| power.card != CardId::DivineHeal)
         .flat_map(|(slot, power)| {
-            let target = center.filter(|_| needs_target(power.card));
-            let usable = target.is_some() || !needs_target(power.card);
+            let target = center.filter(|_| power.needs_target());
+            let usable = target.is_some() || !power.needs_target();
             let uses = match usable {
                 true => charges.remaining(collection, slot),
                 false => 0,
@@ -200,6 +200,6 @@ mod tests {
                 .iter()
                 .all(|shot| shot.slot == 1 && shot.target.is_none())
         );
-        assert!(needs_target(CardId::ArrowRain));
+        assert!(collection.powers()[0].needs_target());
     }
 }

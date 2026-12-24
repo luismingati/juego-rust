@@ -152,7 +152,7 @@ const GLOW_FPS: f32 = 10.0;
 const GLOW_SCALE: f32 = 1.4;
 
 #[derive(Component)]
-struct ApexNotice;
+struct Celebration;
 
 fn announce_apex(
     mut commands: Commands,
@@ -163,27 +163,33 @@ fn announce_apex(
 ) {
     for apex in reached.read() {
         let center = lot_center(board.size(), apex.lot);
-        commands.spawn((
-            Name::new("ApexNotice"),
-            ApexNotice,
-            Text2d::new(format!("Ápice: {}!", apex.doctrine.name())),
-            TextFont::from_font_size(NOTICE_FONT),
-            TextColor(NOTICE_COLOR),
-            Text2dShadow {
-                offset: Vec2::new(2.0, -2.0),
-                color: Color::BLACK.with_alpha(0.9),
-            },
-            Transform::from_translation((center + NOTICE_OFFSET).extend(NOTICE_Z)),
-            EffectLifetime(Timer::from_seconds(NOTICE_SECS, TimerMode::Once)),
-        ));
-        spawn_lot_glow(
-            &mut commands,
-            &asset_server,
-            &mut layouts,
-            center,
-            Color::WHITE,
-        );
+        let notice = format!("Ápice: {}!", apex.doctrine.name());
+        celebrate(&mut commands, &asset_server, &mut layouts, center, notice);
     }
+}
+
+pub fn celebrate(
+    commands: &mut Commands,
+    asset_server: &AssetServer,
+    layouts: &mut Assets<TextureAtlasLayout>,
+    center: Vec2,
+    notice: String,
+) {
+    commands.spawn((
+        Name::new("Celebration"),
+        Celebration,
+        Text2d::new(notice),
+        TextFont::from_font_size(NOTICE_FONT),
+        TextColor(NOTICE_COLOR),
+        TextLayout::justify(Justify::Center),
+        Text2dShadow {
+            offset: Vec2::new(2.0, -2.0),
+            color: Color::BLACK.with_alpha(0.9),
+        },
+        Transform::from_translation((center + NOTICE_OFFSET).extend(NOTICE_Z)),
+        EffectLifetime(Timer::from_seconds(NOTICE_SECS, TimerMode::Once)),
+    ));
+    spawn_lot_glow(commands, asset_server, layouts, center, Color::WHITE);
 }
 
 pub fn spawn_lot_glow(
@@ -216,7 +222,7 @@ pub fn spawn_lot_glow(
     ));
 }
 
-fn rise_notices(time: Res<Time>, mut notices: Query<&mut Transform, With<ApexNotice>>) {
+fn rise_notices(time: Res<Time>, mut notices: Query<&mut Transform, With<Celebration>>) {
     for mut transform in &mut notices {
         transform.translation.y += NOTICE_RISE_PER_SEC * time.delta_secs();
     }

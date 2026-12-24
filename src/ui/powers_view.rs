@@ -10,9 +10,9 @@ use crate::board::reference_blow::ReferenceBlow;
 use crate::cards::copies::copies_label;
 use crate::cards::effects::PlayerCards;
 use crate::cards::power_force::force_label;
+use crate::cards::powers::arrow_rain::RainFell;
 use crate::cards::powers::{
-    PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, area_radius, in_area, needs_target,
-    secs_to_next_use,
+    PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, in_area, secs_to_next_use,
 };
 use crate::cards::{CardCollection, CardId, PowerSlot};
 use crate::core::balance::Balance;
@@ -40,7 +40,7 @@ impl Plugin for PowersViewPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PowerAim>()
             .add_observer(press_power_button)
-            .add_systems(Startup, spawn_power_panel)
+            .add_systems(Startup, spawn_power_panel.in_set(PanelBuilt))
             .add_systems(
                 Update,
                 (press_power_keys, aim_or_cancel, swallow_panel_clicks)
@@ -85,6 +85,9 @@ const WIND_COLOR: Color = Color::srgba(0.95, 0.98, 1.0, 0.75);
 #[derive(Component)]
 struct WindStreak;
 
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PanelBuilt;
+
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PowerAim(pub Option<usize>);
 
@@ -95,14 +98,14 @@ pub enum SlotAction {
     Nothing,
 }
 
-pub fn slot_action(power: Option<(CardId, u32)>) -> SlotAction {
-    let Some((card, remaining)) = power else {
+pub fn slot_action(power: Option<(PowerSlot, u32)>) -> SlotAction {
+    let Some((power, remaining)) = power else {
         return SlotAction::Nothing;
     };
     if remaining == 0 {
         return SlotAction::Nothing;
     }
-    if needs_target(card) {
+    if power.needs_target() {
         SlotAction::Aim
     } else {
         SlotAction::Cast
@@ -126,7 +129,7 @@ pub const FASTING_LABEL: &str = "Jejum: Cura divina sem efeito hoje";
 pub const PANEL_HINT: &str = "Teclas 1–4 · clique no mapa para o alvo";
 
 pub fn cover_label(
-    power: Option<(CardId, u32)>,
+    power: Option<(PowerSlot, u32)>,
     silenced: bool,
     storm: Option<u32>,
 ) -> Option<String> {
@@ -204,7 +207,7 @@ const DEBUG_EXTRA_POWERS: [CardId; 1] = [CardId::Explosion];
 
 const SLOT_SIZE: f32 = 70.0;
 const SLOT_HEIGHT: f32 = 104.0;
-const PANEL_CORNER_SCALE: f32 = 0.22;
+pub const PANEL_CORNER_SCALE: f32 = 0.22;
 const SLOT_ART: f32 = 34.0;
 const SLOT_EMPTY_ALPHA: f32 = 0.55;
 const AIM_BORDER_COLOR: Color = Color::srgb(1.0, 0.85, 0.35);
@@ -249,13 +252,13 @@ const HEAL_EFFECT_OFFSET: Vec2 = Vec2::new(0.0, 36.0);
 const UNIT_FX_OFFSET: Vec2 = Vec2::new(0.0, 20.0);
 
 #[derive(Component)]
-struct PowerPanel;
+pub struct PowerPanel;
 
 #[derive(Component)]
 struct PanelTitle;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-struct PowerButton(usize);
+pub struct PowerButton(pub usize);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 enum SlotText {
@@ -420,9 +423,13 @@ fn sealed_name(power: &PowerSlot) -> String {
     }
 }
 
-fn slot_state(cards: &PlayerCards, charges: &PowerCharges, slot: usize) -> Option<(CardId, u32)> {
+fn slot_state(
+    cards: &PlayerCards,
+    charges: &PowerCharges,
+    slot: usize,
+) -> Option<(PowerSlot, u32)> {
     let power = cards.collection.powers().get(slot)?;
-    Some((power.card, charges.remaining(&cards.collection, slot)))
+    Some((*power, charges.remaining(&cards.collection, slot)))
 }
 
 #[derive(SystemParam)]
@@ -698,21 +705,17 @@ fn draw_aim(
     window: Single<&Window, With<PrimaryWindow>>,
     camera: CameraQuery,
 ) {
-    let Some(card) = aim
-        .0
-        .and_then(|slot| cards.collection.powers().get(slot))
-        .map(|power| power.card)
-    else {
+    let Some(power) = aim.0.and_then(|slot| cards.collection.powers().get(slot)) else {
         return;
     };
-    let Some(radius) = area_radius(card) else {
+    let Some(radius) = power.area_radius() else {
         return;
     };
     let (camera, camera_transform) = *camera;
     let Some(cursor) = cursor_world(&window, camera, camera_transform).or(fallback.0) else {
         return;
     };
-    let color = if card == CardId::DivineHeal {
+    let color = if power.card == CardId::DivineHeal {
         HEAL_AIM_COLOR
     } else {
         DAMAGE_AIM_COLOR
@@ -768,6 +771,7 @@ fn spawn_power_effects(
     asset_server: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     mut used: MessageReader<PowerUsed>,
+    mut rains: MessageReader<RainFell>,
     units: Query<(&Transform, &Team), With<Unit>>,
 ) {
     let mut fx = FxAssets {
@@ -775,14 +779,15 @@ fn spawn_power_effects(
         layouts: &mut layouts,
         commands,
     };
-    for PowerUsed { card, target } in used.read() {
-        let values = card.def().values;
-        let center = target.unwrap_or_default();
-        match card {
-            CardId::ArrowRain => rain_arrows(&mut fx, center, values.secondary),
+    for rain in rains.read() {
+        rain_arrows(&mut fx, rain.center, rain.radius);
+    }
+    for PowerUsed(cast) in used.read() {
+        let (center, radius) = (cast.center(), cast.radius());
+        match cast.card {
             CardId::Explosion => {
                 let path = format!("{PARTICLES}/Explosion_01.png");
-                let scale = values.secondary * 2.4 / EXPLOSION_FRAME as f32;
+                let scale = radius * 2.4 / EXPLOSION_FRAME as f32;
                 fx.burst(&path, EXPLOSION_FRAME, 8, center, scale);
                 let path = format!("{PARTICLES}/Explosion_02.png");
                 fx.burst(&path, EXPLOSION_FRAME, 10, center, scale * 0.8);
@@ -793,11 +798,11 @@ fn spawn_power_effects(
                     EXPLOSION_FRAME,
                     HEAL_EFFECT_FRAMES,
                     center,
-                    values.secondary * 2.0 / EXPLOSION_FRAME as f32,
+                    radius * 2.0 / EXPLOSION_FRAME as f32,
                 );
                 for (transform, team) in &units {
                     let pos = transform.translation.truncate();
-                    if *team == Team::Player && in_area(center, values.secondary, pos) {
+                    if *team == Team::Player && in_area(center, radius, pos) {
                         fx.burst(
                             HEAL_EFFECT_FILE,
                             EXPLOSION_FRAME,
@@ -1060,15 +1065,21 @@ mod tests {
     #[test]
     fn spent_slot_does_nothing() {
         assert_eq!(
-            slot_action(Some((CardId::Explosion, 0))),
+            slot_action(Some((PowerSlot::new(CardId::Explosion, None), 0))),
             SlotAction::Nothing
         );
     }
 
     #[test]
     fn targeted_powers_aim_and_others_cast() {
-        assert_eq!(slot_action(Some((CardId::Explosion, 1))), SlotAction::Aim);
-        assert_eq!(slot_action(Some((CardId::WarCry, 1))), SlotAction::Cast);
+        assert_eq!(
+            slot_action(Some((PowerSlot::new(CardId::Explosion, None), 1))),
+            SlotAction::Aim
+        );
+        assert_eq!(
+            slot_action(Some((PowerSlot::new(CardId::WarCry, None), 1))),
+            SlotAction::Cast
+        );
     }
 
     #[test]
@@ -1101,14 +1112,14 @@ mod tests {
 
     #[test]
     fn silence_covers_every_power_and_leaves_the_empty_spaces_alone() {
-        let ready = Some((CardId::WarCry, 1));
+        let ready = Some((PowerSlot::new(CardId::WarCry, None), 1));
         assert_eq!(
             cover_label(ready, true, None).as_deref(),
             Some(SILENCE_LABEL)
         );
         assert_eq!(cover_label(ready, false, None).as_deref(), None);
         assert_eq!(
-            cover_label(Some((CardId::WarCry, 0)), false, None).as_deref(),
+            cover_label(Some((PowerSlot::new(CardId::WarCry, None), 0)), false, None).as_deref(),
             Some(RECHARGE_LABEL)
         );
         assert_eq!(cover_label(None, true, None).as_deref(), None);

@@ -18,7 +18,7 @@ use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_
 use crate::board::{Board, Construction, ConstructionKind, Lot, lot_at, lot_center};
 use crate::buildings::Building;
 use crate::cards::card_text::card_text;
-use crate::cards::copies::purchase_note;
+use crate::cards::copies::{PurchaseNote, purchase_note};
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
@@ -383,7 +383,13 @@ pub fn level_up_note(card: CardId, board: &Board) -> Option<String> {
         .map(|level| format!("Sobe para nível {level}"))
 }
 
-pub fn power_note(card: Card, collection: &CardCollection) -> Option<String> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Gain {
+    Level(String),
+    Copies(PurchaseNote),
+}
+
+pub fn power_note(card: Card, collection: &CardCollection) -> Option<PurchaseNote> {
     let slot = collection.power_slot_of(card.id)?;
     Some(purchase_note(collection.powers()[slot], card.seal))
 }
@@ -532,6 +538,8 @@ const RESERVE_SLOT_SIZE: Vec2 = Vec2::new(CARD_SIZE.x * RESERVE_SCALE, CARD_SIZE
 const HINT_MAX_WIDTH: f32 = 204.0;
 const CARDS_LEFT: f32 = BUTTONS_LEFT + HINT_MAX_WIDTH + 6.0;
 const HINT_SIZE: f32 = 13.0;
+pub const MARK_COLOR: Color = Color::srgb(1.0, 0.86, 0.35);
+const MARK_BAND_COLOR: Color = Color::srgba(0.06, 0.04, 0.03, 0.55);
 const GAIN_COLOR: Color = Color::srgb(0.55, 0.88, 1.0);
 pub const FUSION_NOTE_COLOR: Color = Color::srgb(0.84, 0.66, 1.0);
 pub const LEGENDARY_PURPLE: Color = Color::srgb(0.68, 0.36, 0.9);
@@ -685,7 +693,7 @@ struct CardFace {
     card: Card,
     text: String,
     seal_note: Option<SealNote>,
-    gain: Option<String>,
+    gain: Option<Gain>,
     price: u32,
     refusal: Option<Refusal>,
     selected: bool,
@@ -1007,12 +1015,12 @@ fn spawn_card(
         if let (Some(note), Some(seal)) = (face.seal_note, face.card.seal) {
             spawn_seal_note(body, seal, note);
         }
-        if let Some(note) = face.gain {
-            if def.card_type() == CardType::Power {
-                body.spawn(wide_note(note, GAIN_COLOR));
-            } else {
+        match face.gain {
+            Some(Gain::Level(note)) => {
                 body.spawn(centered_text(note, 13.0, GAIN_COLOR));
             }
+            Some(Gain::Copies(note)) => spawn_purchase_note(body, note),
+            None => {}
         }
         if let Some(note) = fusion_note(face.hint) {
             if crowded {
@@ -1046,8 +1054,34 @@ fn spawn_card(
 
 impl CardFace {
     fn crowded(&self) -> bool {
-        self.seal_note.is_some() && self.gain.is_some() && fusion_note(self.hint).is_some()
+        let reaches_mark = matches!(&self.gain, Some(Gain::Copies(note)) if note.reaches_mark);
+        let more = reaches_mark || fusion_note(self.hint).is_some();
+        self.seal_note.is_some() && self.gain.is_some() && more
     }
+}
+
+fn spawn_purchase_note(body: &mut ChildSpawnerCommands, note: PurchaseNote) {
+    if !note.reaches_mark {
+        body.spawn(wide_note(
+            format!("{}\n{}", note.held, note.gain),
+            GAIN_COLOR,
+        ));
+        return;
+    }
+    body.spawn((
+        Node {
+            width: Val::Px(WIDE_NOTE_WIDTH),
+            flex_direction: FlexDirection::Column,
+            flex_shrink: 0.0,
+            border_radius: BorderRadius::all(Val::Px(4.0)),
+            ..default()
+        },
+        BackgroundColor(MARK_BAND_COLOR),
+    ))
+    .with_children(|band| {
+        band.spawn(wide_note(note.held, GAIN_COLOR));
+        band.spawn(wide_note(note.gain, MARK_COLOR));
+    });
 }
 
 fn wide_note(note: String, color: Color) -> impl Bundle {
@@ -1159,7 +1193,8 @@ impl HandState<'_, '_> {
             seal_note: seal_note(card, landing, &self.balance.cards.seals),
             gain: entry_note(card, aimed, &self.board, &self.decrees)
                 .or_else(|| level_up_note(card.id, &self.board))
-                .or_else(|| power_note(card, &self.cards.collection)),
+                .map(Gain::Level)
+                .or_else(|| power_note(card, &self.cards.collection).map(Gain::Copies)),
             price: rules.price(card, landing, &self.balance.cards),
             refusal: self.refusal(card),
             selected,
@@ -2319,10 +2354,7 @@ mod tests {
             collection.take_power(CardId::ArrowRain, 4);
         }
         let note = |card: CardId| power_note(card.into(), &collection);
-        assert_eq!(
-            note(CardId::ArrowRain).as_deref(),
-            Some("Você tem 7 · com esta:\n+20% de força")
-        );
+        assert_eq!(note(CardId::ArrowRain).unwrap().gain, "+20% de força");
         assert_eq!(note(CardId::WarCry), None);
         assert_eq!(note(CardId::Tower), None);
     }

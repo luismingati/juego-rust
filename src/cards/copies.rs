@@ -1,4 +1,5 @@
 use crate::cards::CardId;
+use crate::cards::powers::marks::marks_reached;
 use crate::cards::seals::{Landing, Seal, effect_copies, passed_seal};
 use crate::core::text::{signed_percent, times};
 
@@ -54,8 +55,12 @@ impl PowerSlot {
     }
 }
 
+pub fn copies_count(copies: u32) -> String {
+    counted(copies, "cópia", "cópias")
+}
+
 pub fn copies_label(held: PowerSlot) -> String {
-    let copies = counted(held.copies(), "cópia", "cópias");
+    let copies = copies_count(held.copies());
     if held.strength() > 1.0 {
         format!("{copies}\nForça {}", times(held.strength()))
     } else {
@@ -63,10 +68,19 @@ pub fn copies_label(held: PowerSlot) -> String {
     }
 }
 
-pub fn purchase_note(held: PowerSlot, seal: Option<Seal>) -> String {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PurchaseNote {
+    pub held: String,
+    pub gain: String,
+    pub reaches_mark: bool,
+}
+
+pub fn purchase_note(held: PowerSlot, seal: Option<Seal>) -> PurchaseNote {
     let after = held.reinforced(seal);
     let uses = after.uses() - held.uses();
     let strength = after.strength() - held.strength();
+    let marks = marks_reached(held.card, held.copies(), after.copies());
+    let marked: Vec<&str> = marks.iter().map(|reached| reached.text).collect();
     let gains: Vec<String> = [
         (uses > 0).then(|| format!("+{}", counted(uses, "uso", "usos"))),
         (strength > 0.0).then(|| format!("{} de força", signed_percent(strength))),
@@ -74,11 +88,15 @@ pub fn purchase_note(held: PowerSlot, seal: Option<Seal>) -> String {
     .into_iter()
     .flatten()
     .collect();
-    format!(
-        "Você tem {} · com esta:\n{}",
-        held.copies(),
-        gains.join(" e ")
-    )
+    PurchaseNote {
+        held: format!("Você tem {} · com esta:", held.copies()),
+        gain: if marked.is_empty() {
+            gains.join(" e ")
+        } else {
+            marked.join("\n")
+        },
+        reaches_mark: !marked.is_empty(),
+    }
 }
 
 fn counted(count: u32, one: &str, many: &str) -> String {
@@ -122,20 +140,36 @@ mod tests {
                 "Você tem 7 · com esta:\n+20% de força",
             ),
             (1, Some(Seal::Twin), "Você tem 1 · com esta:\n+3 usos"),
-            (
-                3,
-                Some(Seal::Twin),
-                "Você tem 3 · com esta:\n+2 usos e +60% de força",
-            ),
+            (6, None, "Você tem 6 · com esta:\n+20% de força"),
         ] {
-            assert_eq!(purchase_note(slot(held), seal), note);
+            let found = purchase_note(slot(held), seal);
+            assert_eq!(format!("{}\n{}", found.held, found.gain), note);
+            assert!(!found.reaches_mark);
         }
         let twin = PowerSlot::new(CardId::Gale, Some(Seal::Twin));
-        let four = twin.reinforced(None);
+        let two = purchase_note(twin, None);
         assert_eq!(
-            purchase_note(four, None),
-            "Você tem 4 · com esta:\n+1 uso e +20% de força"
+            (two.held.as_str(), two.gain.as_str()),
+            ("Você tem 2 · com esta:", "+2 usos")
         );
+        let four = purchase_note(twin.reinforced(None), None);
+        assert_eq!(four.gain, "+1 uso e +20% de força");
+    }
+
+    #[test]
+    fn a_purchase_that_reaches_a_mark_tells_the_mark_instead_of_the_strength() {
+        let four = purchase_note(slot(4), None);
+        assert_eq!(four.held, "Você tem 4 · com esta:");
+        assert_eq!(four.gain, "Área 50% maior");
+        assert!(four.reaches_mark);
+        let nine = purchase_note(slot(9), None);
+        assert_eq!(nine.gain, "Deixa alvos em chamas");
+        let both = purchase_note(slot(4), Some(Seal::Twin));
+        assert_eq!(both.gain, "Área 50% maior\nDeixa alvos em chamas");
+        let unmarked = (1..4).fold(PowerSlot::new(CardId::Forge, None), |power, _| {
+            power.reinforced(None)
+        });
+        assert!(!purchase_note(unmarked, None).reaches_mark);
     }
 
     #[test]
