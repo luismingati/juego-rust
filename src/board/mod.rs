@@ -37,6 +37,7 @@ pub mod doctrine_view;
 pub mod doctrines;
 pub mod exposure;
 pub mod firstborns;
+pub mod framing;
 pub mod granary;
 pub mod influence;
 pub mod lancery_doctrines;
@@ -119,6 +120,7 @@ impl Plugin for BoardViewPlugin {
                 view::BoardSpritesPlugin,
                 seal_marks::SealMarksPlugin,
                 ruins::RuinsPlugin,
+                framing::FramingPlugin,
             ),
             influence::InfluenceViewPlugin,
             cathedral::CathedralViewPlugin,

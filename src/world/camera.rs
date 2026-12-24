@@ -11,12 +11,16 @@ impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CameraShake>()
             .add_systems(Startup, spawn_camera)
+            .configure_sets(Update, FrameCamera.after(undo_shake).before(pan_with_keys))
             .add_systems(
                 Update,
                 (undo_shake, pan_with_keys, pan_with_mouse, zoom, apply_shake).chain(),
             );
     }
 }
+
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FrameCamera;
 
 #[derive(Component)]
 pub struct MainCamera;

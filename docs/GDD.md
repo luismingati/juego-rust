@@ -800,7 +800,9 @@ Usa o kit de interface do pacote (papel, madeira, fitas, botões e espadas).
 - **Presságio**: a escolha do dia 1 fica no pé da tela, no lugar da Mão, com o Tabuleiro e a Onda à mostra.
 - **Planejamento**:
   - a Mão em cartas grandes embaixo, com preço;
-  - a Reserva à esquerda da Mão, num quadro com o nome e um ou dois espaços;
+  - a Reserva à esquerda da Mão, num quadro com o nome e um ou dois espaços menores que a Mão; a carta guardada volta ao tamanho cheio com o mouse em cima;
+  - a câmera enquadra o Tabuleiro no espaço livre, sem a Mão, a Reserva nem a barra do castelo por cima, e volta à posição de antes na Batalha. Mover a câmera ou mudar o zoom desliga o enquadramento até o Tabuleiro crescer;
+  - os Decretos e os Pactos em vigor ficam à esquerda, e os ícones encolhem para nunca cobrir "Trocar Mão" nem "Batalhar";
   - quando a Mão e a Reserva não cabem na largura da tela, as cartas encolhem juntas; a maior Mão tem 7 cartas (3, Corte, Cálice, Sem volta e Lendária) ao lado de 2 espaços;
   - arrastar ou clicar para posicionar, com a Área de influência destacada no Tabuleiro;
   - antes de confirmar uma jogada, um movimento, uma Demolição ou uma expansão, o Tabuleiro contorna as Plantas que vão se formar e, tracejadas, as que vão se desfazer;

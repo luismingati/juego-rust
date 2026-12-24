@@ -91,6 +91,7 @@ impl Plugin for HandViewPlugin {
                     show_crowd.run_if(in_state(RunPhase::Planning)),
                     fit_row,
                     lift_cards,
+                    enlarge_hovered_reserve,
                     highlight_lots.in_set(ChooseLotHighlights),
                     show_pyre_refund,
                 )
@@ -506,6 +507,12 @@ const RESERVE_SLOT_COLOR: Color = Color::srgba(0.98, 0.93, 0.82, 0.45);
 const RESERVE_PADDING: f32 = 8.0;
 const RESERVE_GAP: f32 = 12.0;
 const RESERVE_LABEL_SIZE: f32 = 15.0;
+const RESERVE_LABEL_HEIGHT: f32 = 20.0;
+const RESERVE_ROW_GAP: f32 = 12.0;
+const RESERVE_SCALE: f32 = 0.6;
+const RESERVE_HINT_SIZE: f32 = 12.0;
+const RAISED_RESERVE_Z: i32 = 1;
+const RESERVE_SLOT_SIZE: Vec2 = Vec2::new(CARD_SIZE.x * RESERVE_SCALE, CARD_SIZE.y * RESERVE_SCALE);
 const HINT_MAX_WIDTH: f32 = 204.0;
 const CARDS_LEFT: f32 = BUTTONS_LEFT + HINT_MAX_WIDTH + 6.0;
 const HINT_SIZE: f32 = 13.0;
@@ -747,7 +754,7 @@ fn spawn_reserve(
             Node {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                row_gap: Val::Px(RIBBON_RISE + 2.0),
+                row_gap: Val::Px(RESERVE_ROW_GAP),
                 padding: UiRect::all(Val::Px(RESERVE_PADDING)),
                 margin: UiRect::new(
                     Val::ZERO,
@@ -763,6 +770,10 @@ fn spawn_reserve(
         .with_children(|frame| {
             frame.spawn((
                 text(RESERVE_LABEL, RESERVE_LABEL_SIZE, CREAM),
+                Node {
+                    height: Val::Px(RESERVE_LABEL_HEIGHT),
+                    ..default()
+                },
                 Pickable::IGNORE,
             ));
             frame
@@ -774,12 +785,73 @@ fn spawn_reserve(
                     for (space, face) in faces.into_iter().enumerate() {
                         let button = HandButton::Reserve(space);
                         match face {
-                            Some(face) => spawn_card(spaces, asset_server, button, face, now),
+                            Some(face) => {
+                                spawn_reserved_card(spaces, asset_server, button, face, now)
+                            }
                             None => spawn_empty_reserve(spaces, button, selected == Some(space)),
                         }
                     }
                 });
         });
+}
+
+#[derive(Component)]
+struct ReservedCard;
+
+fn spawn_reserved_card(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    button: HandButton,
+    face: CardFace,
+    now: f32,
+) {
+    parent
+        .spawn((
+            Node {
+                width: Val::Px(RESERVE_SLOT_SIZE.x),
+                height: Val::Px(RESERVE_SLOT_SIZE.y),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|slot| {
+            slot.spawn((
+                ReservedCard,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px((RESERVE_SLOT_SIZE.x - CARD_SIZE.x) / 2.0),
+                    bottom: Val::Px(0.0),
+                    ..default()
+                },
+                standing_on_its_base(RESERVE_SCALE),
+                GlobalZIndex(0),
+                Pickable::IGNORE,
+            ))
+            .with_children(|holder| spawn_card(holder, asset_server, button, face, now));
+        });
+}
+
+fn standing_on_its_base(scale: f32) -> UiTransform {
+    UiTransform {
+        translation: Val2::percent(0.0, 50.0 * (1.0 - scale)),
+        scale: Vec2::splat(scale),
+        ..default()
+    }
+}
+
+fn enlarge_hovered_reserve(
+    mut holders: Query<(&Children, &mut UiTransform, &mut GlobalZIndex), With<ReservedCard>>,
+    cards: Query<&Hovered>,
+) {
+    for (children, mut transform, mut z) in &mut holders {
+        let hovered = cards.iter_many(children).flatten().any(Hovered::get);
+        let (scale, layer) = match hovered {
+            true => (1.0, RAISED_RESERVE_Z),
+            false => (RESERVE_SCALE, 0),
+        };
+        transform.set_if_neq(standing_on_its_base(scale));
+        z.set_if_neq(GlobalZIndex(layer));
+    }
 }
 
 fn spawn_empty_reserve(parent: &mut ChildSpawnerCommands, button: HandButton, selected: bool) {
@@ -794,20 +866,20 @@ fn spawn_empty_reserve(parent: &mut ChildSpawnerCommands, button: HandButton, se
             Hovered::default(),
             button,
             Node {
-                width: Val::Px(CARD_SIZE.x),
-                height: Val::Px(CARD_SIZE.y),
+                width: Val::Px(RESERVE_SLOT_SIZE.x),
+                height: Val::Px(RESERVE_SLOT_SIZE.y),
                 border: UiRect::all(Val::Px(2.0)),
                 border_radius: BorderRadius::all(Val::Px(10.0)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                padding: UiRect::all(Val::Px(18.0)),
+                padding: UiRect::all(Val::Px(6.0)),
                 ..default()
             },
             BorderColor::all(border),
         ))
         .with_children(|slot| {
             slot.spawn((
-                centered_text(RESERVE_HINT, 13.0, MUTED_CREAM),
+                centered_text(RESERVE_HINT, RESERVE_HINT_SIZE, MUTED_CREAM),
                 Pickable::IGNORE,
             ));
             slot.spawn(hover_skirt());
@@ -1106,8 +1178,30 @@ fn rebuild_hand(
 }
 
 pub fn row_width(cards: usize, spaces: usize) -> f32 {
-    let reserve = spaces as f32 * (CARD_SIZE.x + CARD_GAP) - CARD_GAP + 2.0 * RESERVE_PADDING;
-    reserve + RESERVE_GAP + cards as f32 * (CARD_SIZE.x + CARD_GAP)
+    reserve_width(spaces) + RESERVE_GAP + cards as f32 * (CARD_SIZE.x + CARD_GAP)
+}
+
+fn reserve_width(spaces: usize) -> f32 {
+    spaces as f32 * (RESERVE_SLOT_SIZE.x + CARD_GAP) - CARD_GAP + 2.0 * RESERVE_PADDING
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RowCorners {
+    pub reserve: Vec2,
+    pub cards: Vec2,
+}
+
+pub fn row_corners(cards: usize, spaces: usize, screen: Vec2) -> RowCorners {
+    let width = row_width(cards, spaces);
+    let scale = row_scale(width, screen.x);
+    let base = screen - Vec2::new(CARDS_RIGHT, BAR_BOTTOM);
+    let reserve_height =
+        RESERVE_SLOT_SIZE.y + RESERVE_ROW_GAP + RESERVE_LABEL_HEIGHT + RESERVE_PADDING;
+    let hand = width - reserve_width(spaces) - RESERVE_GAP - CARD_GAP;
+    RowCorners {
+        reserve: base - Vec2::new(width, reserve_height) * scale,
+        cards: base - Vec2::new(hand, CARD_SIZE.y + RIBBON_RISE) * scale,
+    }
 }
 
 pub fn row_scale(row: f32, screen: f32) -> f32 {
@@ -1960,6 +2054,18 @@ mod tests {
         let scale = row_scale(fullest, 1280.0);
         assert!(scale > 0.6 && scale < 1.0, "{scale}");
         assert!(CARDS_RIGHT + fullest * scale + BUTTONS_LEFT + BUTTON_SIZE.x < 1280.0);
+    }
+
+    #[test]
+    fn the_corners_tell_where_the_reserve_and_the_hand_begin() {
+        let screen = Vec2::new(1280.0, 720.0);
+        let corners = row_corners(3, 1, screen);
+        assert_eq!(corners.cards, Vec2::new(752.0, 472.0));
+        assert!(corners.reserve.x > 600.0 && corners.reserve.x < corners.cards.x);
+        assert!(corners.reserve.y > corners.cards.y);
+        let fullest = row_corners(7, 2, screen);
+        assert!(fullest.reserve.x >= CARDS_LEFT - 1.0);
+        assert!(fullest.cards.y > corners.cards.y);
     }
 
     #[test]
