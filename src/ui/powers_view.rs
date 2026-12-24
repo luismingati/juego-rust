@@ -11,8 +11,10 @@ use crate::cards::copies::copies_label;
 use crate::cards::effects::PlayerCards;
 use crate::cards::power_force::force_label;
 use crate::cards::powers::arrow_rain::RainFell;
+use crate::cards::powers::divine_heal::{covers_the_field, heals_at};
+use crate::cards::powers::wildfire::Flames;
 use crate::cards::powers::{
-    PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, in_area, secs_to_next_use,
+    PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, secs_to_next_use,
 };
 use crate::cards::{CardCollection, CardId, PowerSlot};
 use crate::core::balance::Balance;
@@ -240,6 +242,7 @@ const FIRE_FPS: f32 = 12.0;
 const FIRE_SCALE: f32 = 1.3;
 const FIRE_OFFSET: Vec2 = Vec2::new(0.0, 22.0);
 const FIRE_COUNT: usize = 11;
+const SPREAD_FIRE_COUNT: usize = 3;
 const DUST_FILE: (&str, usize) = ("Dust_02.png", 10);
 const ARROW_FILE: &str = "tiny_swords/Units/Blue Units/Archer/Arrow.png";
 const ARROW_COUNT: usize = 16;
@@ -793,16 +796,18 @@ fn spawn_power_effects(
                 fx.burst(&path, EXPLOSION_FRAME, 10, center, scale * 0.8);
             }
             CardId::DivineHeal => {
-                fx.burst(
-                    HEAL_EFFECT_FILE,
-                    EXPLOSION_FRAME,
-                    HEAL_EFFECT_FRAMES,
-                    center,
-                    radius * 2.0 / EXPLOSION_FRAME as f32,
-                );
+                if !covers_the_field(cast.copies) {
+                    fx.burst(
+                        HEAL_EFFECT_FILE,
+                        EXPLOSION_FRAME,
+                        HEAL_EFFECT_FRAMES,
+                        center,
+                        radius * 2.0 / EXPLOSION_FRAME as f32,
+                    );
+                }
                 for (transform, team) in &units {
                     let pos = transform.translation.truncate();
-                    if *team == Team::Player && in_area(center, radius, pos) {
+                    if *team == Team::Player && heals_at(cast, pos) {
                         fx.burst(
                             HEAL_EFFECT_FILE,
                             EXPLOSION_FRAME,
@@ -917,7 +922,11 @@ fn light_wildfires(
     for (entity, fire, transform) in &fires {
         let center = transform.translation.truncate();
         commands.entity(entity).insert(Visibility::default());
-        let offsets = spiral_offsets(FIRE_COUNT, fire.radius * 0.85);
+        let count = match fire.flames {
+            Flames::Spread(_) => SPREAD_FIRE_COUNT,
+            Flames::Contained | Flames::Spreading => FIRE_COUNT,
+        };
+        let offsets = spiral_offsets(count, fire.radius * 0.85);
         for (i, offset) in offsets.into_iter().enumerate() {
             let (file, frames) = FIRE_SHEETS[i % FIRE_SHEETS.len()];
             let sheet = Sheet::load(

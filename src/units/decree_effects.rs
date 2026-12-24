@@ -12,6 +12,7 @@ use crate::cards::decrees::{
     living_wall_health, martyr_heal, vanguard_health,
 };
 use crate::cards::growth::{chronicle_factor, ruin_factor};
+use crate::cards::powers::Wildfire;
 use crate::core::balance::Balance;
 use crate::economy::hoard::{Hoard, mercenary_factor};
 use crate::game::GameSet;
@@ -127,6 +128,10 @@ pub enum DeathTrigger {
         at: Vec2,
         blast: PowerBlast,
     },
+    SpreadFire {
+        at: Vec2,
+        fire: Wildfire,
+    },
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -228,6 +233,7 @@ pub fn trigger_area(trigger: DeathTrigger) -> (Vec2, f32) {
         DeathTrigger::Ricochet { at, arrow } => (at, arrow.reach),
         DeathTrigger::FireBlast { at, blast } => (at, blast.radius),
         DeathTrigger::PowerBlast { at, blast } => (at, blast.radius),
+        DeathTrigger::SpreadFire { at, fire } => (at, fire.radius),
     }
 }
 
@@ -352,7 +358,7 @@ pub fn omen_troop_damage(loadout: &RunLoadout, balance: &OmenBalance) -> f32 {
     }
 }
 
-fn raise_living_walls(
+pub fn raise_living_walls(
     balance: Res<Balance>,
     decrees: Res<Decrees>,
     castles: Query<(&Building, &Health), Without<SquadMember>>,
@@ -670,6 +676,10 @@ pub fn fire_death_triggers(
                 fired.write(DeathTriggerFired(trigger));
                 continue;
             }
+            DeathTrigger::SpreadFire { .. } => {
+                fired.write(DeathTriggerFired(trigger));
+                continue;
+            }
             DeathTrigger::Explosion { .. } | DeathTrigger::MartyrHeal { .. } => {}
         }
         for near in spatial.candidates(center, radius) {
@@ -768,6 +778,7 @@ pub fn trigger_priority(trigger: DeathTrigger) -> f32 {
         DeathTrigger::Ricochet { arrow, .. } => arrow.damage,
         DeathTrigger::FireBlast { blast, .. } => blast.damage,
         DeathTrigger::PowerBlast { blast, .. } => blast.damage,
+        DeathTrigger::SpreadFire { fire, .. } => fire.damage_per_sec,
     }
 }
 
@@ -778,7 +789,11 @@ fn show_death_triggers(
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     effects: Query<(Entity, &ImpactFx)>,
 ) {
-    let triggers: Vec<DeathTrigger> = fired.read().map(|fired| fired.0).collect();
+    let triggers: Vec<DeathTrigger> = fired
+        .read()
+        .map(|fired| fired.0)
+        .filter(|trigger| !matches!(trigger, DeathTrigger::SpreadFire { .. }))
+        .collect();
     if triggers.is_empty() {
         return;
     }
@@ -792,7 +807,7 @@ fn show_death_triggers(
             DeathTrigger::MartyrHeal { at, radius, .. } => (&MARTYR_SHEET, at, radius),
             DeathTrigger::MercyBlow { at, reach, .. } => (&EXPLOSION_SHEET, at, reach),
             DeathTrigger::Ember { at, .. } => (&EMBER_SHEET, at, MERCY_FX_RADIUS),
-            DeathTrigger::Ricochet { .. } => continue,
+            DeathTrigger::Ricochet { .. } | DeathTrigger::SpreadFire { .. } => continue,
         };
         let sheet = Sheet::load(
             &asset_server,
