@@ -264,6 +264,10 @@ _Evitar_: magia, feitiço, skill
 O quanto as cópias além da 5ª multiplicam o efeito de um Poder: +20% cada, sem limite.
 _Evitar_: nível do Poder, potência
 
+**Marco**:
+O efeito novo que um Poder ganha ao chegar a 5, 10 e 20 cópias, somado aos marcos anteriores.
+_Evitar_: Ápice (é das construções), nível, bônus de cópia
+
 **Golpe de referência**:
 O maior dano por golpe entre os Esquadrões e as Torres do Tabuleiro, medido no Grito. A Chuva de flechas, o Incêndio e a Explosão batem em múltiplos dele. Na carta, é "seu golpe mais forte".
 _Evitar_: dano base, golpe máximo
