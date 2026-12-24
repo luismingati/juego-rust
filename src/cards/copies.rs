@@ -1,6 +1,6 @@
-use crate::cards::CardId;
 use crate::cards::powers::marks::marks_reached;
-use crate::cards::seals::{Landing, Seal, effect_copies, passed_seal};
+use crate::cards::seals::{Card, Landing, Seal, effect_copies, passed_seal};
+use crate::cards::{CardCollection, CardId};
 use crate::core::text::{signed_percent, times};
 
 pub const COPIES_WITH_USES: u32 = 5;
@@ -53,6 +53,15 @@ impl PowerSlot {
             ..self
         }
     }
+}
+
+pub fn copies_after(card: Card, collection: &CardCollection) -> u32 {
+    collection
+        .power(card.id)
+        .map_or(PowerSlot::new(card.id, card.seal), |held| {
+            held.reinforced(card.seal)
+        })
+        .copies()
 }
 
 pub fn copies_count(copies: u32) -> String {

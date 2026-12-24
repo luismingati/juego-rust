@@ -2,9 +2,12 @@ use std::collections::HashSet;
 
 use bevy::prelude::*;
 
+use crate::board::archery_doctrines::PrizeHunter;
+use crate::board::barracks_doctrines::LastBreath;
 use crate::board::influence::{TroopRevived, UpgradeBoost, revive_fallen_troops};
 use crate::board::millstone::TroopGround;
 use crate::board::muster::TroopStrength;
+use crate::board::specializations::ChargeAttack;
 use crate::board::squads::SquadMember;
 use crate::cards::CardId;
 use crate::cards::powers::PowerUsed;
@@ -29,7 +32,7 @@ impl Plugin for CasualtiesPlugin {
             .add_systems(OnExit(RunPhase::Battle), forget_casualties)
             .add_systems(
                 FixedUpdate,
-                halve_returned_health
+                keep_what_was_spent
                     .after(raise_living_walls)
                     .before(GameSet::Ai),
             )
@@ -47,34 +50,43 @@ impl Plugin for CasualtiesPlugin {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+struct Spent {
+    max_health: f32,
+    prize: Option<PrizeHunter>,
+    charge: Option<ChargeAttack>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Casualty {
     kind: UnitKind,
     position: Vec2,
     member: SquadMember,
     boost: UpgradeBoost,
     strength: Option<TroopStrength>,
-    max_health: f32,
+    spent: Spent,
 }
 
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
-struct Casualties(Vec<Casualty>);
+struct Casualties {
+    fallen: Vec<Casualty>,
+    sacrificed: HashSet<Entity>,
+}
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
-struct BroughtBack {
-    max_health: f32,
-}
+struct BroughtBack(Spent);
 
 impl BroughtBack {
     fn health(self) -> Health {
+        let max = self.0.max_health;
         Health {
-            current: self.max_health * RETURNING_HEALTH_SHARE,
-            max: self.max_health,
+            current: max * RETURNING_HEALTH_SHARE,
+            max,
         }
     }
 }
 
 fn forget_casualties(mut casualties: ResMut<Casualties>) {
-    casualties.0.clear();
+    *casualties = Casualties::default();
 }
 
 type Fighter<'a> = (
@@ -85,25 +97,36 @@ type Fighter<'a> = (
     &'a SquadMember,
     Option<&'a UpgradeBoost>,
     Option<&'a TroopStrength>,
+    Option<&'a PrizeHunter>,
+    Option<&'a ChargeAttack>,
 );
 
 fn note_casualties(
     mut casualties: ResMut<Casualties>,
     mut ground: MessageReader<TroopGround>,
+    mut revivals: MessageReader<TroopRevived>,
     troops: Query<Fighter, Without<BroughtBack>>,
 ) {
-    let ground: HashSet<Entity> = ground.read().map(|ground| ground.troop).collect();
-    for (entity, kind, transform, health, member, boost, strength) in &troops {
-        if !health.is_dead() || ground.contains(&entity) {
+    let taken = ground.read().map(|ground| ground.troop);
+    casualties.sacrificed.extend(taken);
+    for revival in revivals.read() {
+        casualties.sacrificed.remove(&revival.entity);
+    }
+    for (entity, kind, transform, health, member, boost, strength, prize, charge) in &troops {
+        if !health.is_dead() || casualties.sacrificed.contains(&entity) {
             continue;
         }
-        casualties.0.push(Casualty {
+        casualties.fallen.push(Casualty {
             kind: *kind,
             position: transform.translation.truncate(),
             member: *member,
             boost: boost.copied().unwrap_or_default(),
             strength: strength.copied(),
-            max_health: health.max,
+            spent: Spent {
+                max_health: health.max,
+                prize: prize.copied(),
+                charge: charge.copied(),
+            },
         });
     }
 }
@@ -130,17 +153,17 @@ fn bring_back_the_fallen(
         .filter(|(team, health)| **team == Team::Player && !health.is_dead())
         .count();
     let room = (balance.limits.max_allied_troops as usize).saturating_sub(standing);
-    let returning = room.min(casualties.0.len());
-    for casualty in casualties.0.drain(..returning) {
+    let returning = room.min(casualties.fallen.len());
+    for casualty in casualties.fallen.drain(..returning) {
         let Casualty {
             kind,
             position,
             member,
             boost,
             strength,
-            max_health,
+            spent,
         } = casualty;
-        let back = BroughtBack { max_health };
+        let back = BroughtBack(spent);
         let entity = spawn_player_unit(&mut commands, kind, position);
         let mut troop = commands.entity(entity);
         troop.insert((member, boost, back, back.health()));
@@ -151,8 +174,23 @@ fn bring_back_the_fallen(
     }
 }
 
-fn halve_returned_health(mut returned: Query<(&BroughtBack, &mut Health), Added<BroughtBack>>) {
-    for (back, mut health) in &mut returned {
+type Returned<'a> = (
+    Entity,
+    &'a BroughtBack,
+    &'a mut Health,
+    Option<&'a mut PrizeHunter>,
+    Option<&'a mut ChargeAttack>,
+);
+
+fn keep_what_was_spent(mut commands: Commands, mut returned: Query<Returned, Added<BroughtBack>>) {
+    for (entity, back, mut health, prize, charge) in &mut returned {
         *health = back.health();
+        if let Some((mut prize, spent)) = prize.zip(back.0.prize) {
+            *prize = spent;
+        }
+        if let Some((mut charge, spent)) = charge.zip(back.0.charge) {
+            *charge = spent;
+        }
+        commands.entity(entity).remove::<LastBreath>();
     }
 }

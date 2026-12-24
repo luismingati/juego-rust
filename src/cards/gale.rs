@@ -21,6 +21,8 @@ pub const MARKS: Option<MarkTexts> = Some([
     "Leva também o Chefe",
 ]);
 
+pub const TEXT_WITH_THE_BOSS: &str = "Leva todos os inimigos e o Chefe de volta à entrada";
+
 const ENTRY_STUN_SECS: f32 = 2.0;
 
 pub fn gale_damage(copies: u32, blow: f32, balance: &PowerBalance) -> Option<f32> {
@@ -29,8 +31,12 @@ pub fn gale_damage(copies: u32, blow: f32, balance: &PowerBalance) -> Option<f32
         .then(|| power_values(CardId::ArrowRain, blow, copy_strength(copies), balance).amount)
 }
 
+pub fn carries_the_boss(copies: u32) -> bool {
+    Mark::Twentieth.reached(copies)
+}
+
 fn carries(cast: &Cast, team: Team, enemy: Option<&WaveEnemy>) -> bool {
-    yields_to_control(team, enemy) || (team == Team::Enemy && cast.reached(Mark::Twentieth))
+    yields_to_control(team, enemy) || (team == Team::Enemy && carries_the_boss(cast.copies))
 }
 
 pub fn blown_positions(entry: Vec2, count: usize, spacing: f32, field: Rect) -> Vec<Vec2> {

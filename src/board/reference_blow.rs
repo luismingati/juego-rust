@@ -106,6 +106,7 @@ mod tests {
     use crate::board::influence::UpgradeKind;
     use crate::board::{Construction, ConstructionKind, Lot, STARTING_SIZE};
     use crate::cards::decrees::{Decree, Decrees};
+    use crate::economy::hoard::mercenary_factor;
 
     const CORNER: Lot = Lot::new(0, 0);
     const MIDDLE: Lot = Lot::new(1, 1);
@@ -126,10 +127,12 @@ mod tests {
         board
     }
 
+    const GOLD: u32 = 1_000;
+
     fn blow_of(board: &Board, decrees: &[Decree], embargo: Option<Embargo>) -> f32 {
         let decrees = Decrees::with(decrees);
         let (balance, loadout) = (Balance::default(), RunLoadout::default());
-        strongest_blow(board, &decrees, &balance, &loadout, 0, embargo)
+        strongest_blow(board, &decrees, &balance, &loadout, GOLD, embargo)
     }
 
     fn assert_close(found: f32, expected: f32) {
@@ -162,6 +165,8 @@ mod tests {
         let armed = blow_of(&board, &[], None);
         assert_close(armed, 12.0 * 1.3 * 1.5);
         let per_troop = [Decree::Fury, Decree::BloodPact, Decree::Mercenaries];
+        let mercenaries = Decrees::with(&[Decree::Mercenaries]);
+        assert!(mercenary_factor(GOLD, 0, &mercenaries, &Balance::default().hoard) > 1.0);
         assert_close(blow_of(&board, &per_troop, None), armed);
     }
 

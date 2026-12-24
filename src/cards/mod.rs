@@ -394,8 +394,12 @@ impl CardCollection {
         &self.powers
     }
 
+    pub fn power(&self, card: CardId) -> Option<PowerSlot> {
+        self.powers.iter().copied().find(|power| power.card == card)
+    }
+
     pub fn has_power(&self, card: CardId) -> bool {
-        self.powers.iter().any(|power| power.card == card)
+        self.power(card).is_some()
     }
 
     pub fn set_bonus_uses(&mut self, bonus_uses: u32) {

@@ -24,7 +24,7 @@ pub fn heals_at(cast: &Cast, point: Vec2) -> bool {
 pub fn cast(cast: &Cast, field: &mut CastField) {
     let mut healing = *field.healing;
     if cast.reached(Mark::Fifth) {
-        healing.shield_cap += SHIELD_SHARE;
+        healing.shield_cap += healing.received(SHIELD_SHARE);
     }
     for (_, team, transform, mut defenses) in field.units.iter_mut() {
         let inside = heals_at(cast, transform.translation.truncate());
@@ -44,14 +44,18 @@ pub fn cast(cast: &Cast, field: &mut CastField) {
 
 #[cfg(test)]
 mod tests {
+    use crate::board::archery_doctrines::PrizeHunter;
+    use crate::board::doctrine_drill::{self, drill, following};
+    use crate::board::doctrines::{Doctrine, doctrine_home};
     use crate::board::influence::UpgradeBoost;
     use crate::board::muster::TroopStrength;
+    use crate::board::specializations::ChargeAttack;
     use crate::board::squads::SquadMember;
     use crate::board::{Board, Construction, ConstructionKind, Lot};
     use crate::cards::CardId;
     use crate::cards::decrees::{Decree, Decrees};
     use crate::cards::effects::PlayerCards;
-    use crate::cards::powers::drill::{holding, missing_health, use_power};
+    use crate::cards::powers::drill::{holding, missing_health, take_copies, use_power};
     use crate::core::balance::Balance;
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
@@ -117,13 +121,29 @@ mod tests {
         assert_eq!(shield_after(5, aegis), 1000.0);
     }
 
+    fn profane(sim: &mut Sim) {
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, FAR);
+        let traits = WaveTraits::one(WaveTrait::Profane);
+        sim.world_mut().entity_mut(enemy).insert(traits);
+    }
+
+    #[test]
+    fn the_profane_wave_halves_the_limit_of_the_shield_but_not_the_part_of_the_aegis() {
+        for (decrees, limit) in [(vec![], 250.0), (vec![Decree::Aegis], 750.0)] {
+            let mut sim = holding(CardId::DivineHeal, 10);
+            let ally = troop(&mut sim, HERE, Health::full(1000.0));
+            sim.world_mut().insert_resource(Decrees::with(&decrees));
+            profane(&mut sim);
+            sim.step();
+            for _ in 0..3 {
+                heal_at(&mut sim, ally);
+            }
+            assert_eq!(shield_of(&sim, ally), limit);
+        }
+    }
+
     #[test]
     fn the_profane_wave_halves_the_shield_of_the_heal() {
-        let profane = |sim: &mut Sim| {
-            let enemy = sim.spawn_enemy(UnitKind::Warrior, FAR);
-            let traits = WaveTraits::one(WaveTrait::Profane);
-            sim.world_mut().entity_mut(enemy).insert(traits);
-        };
         let mut sim = holding(CardId::DivineHeal, 5);
         let ally = troop(&mut sim, HERE, Health::full(1000.0));
         profane(&mut sim);
@@ -210,6 +230,47 @@ mod tests {
         assert_eq!(back.len(), 1);
         fall(&mut sim, back[0]);
         assert!(call_back(&mut sim).is_empty());
+    }
+
+    fn following_with_twenty(doctrine: Doctrine) -> (Sim, Entity) {
+        let mut sim = drill(following(doctrine, false));
+        take_copies(&mut sim, CardId::DivineHeal, 20);
+        sim.spawn_player(UnitKind::Warrior, FAR);
+        let (kind, _) = doctrine_home(doctrine).expect("a casa da Doutrina");
+        let kind = kind.troop().expect("a tropa da Doutrina");
+        let troop = doctrine_drill::recruit(&mut sim, kind, HERE);
+        sim.step();
+        (sim, troop)
+    }
+
+    #[test]
+    fn what_the_troop_already_spent_in_the_battle_stays_spent_when_it_comes_back() {
+        for kills_left in [0, 1] {
+            let (mut sim, archer) = following_with_twenty(Doctrine::PrizeHunt);
+            sim.edit::<PrizeHunter>(archer, |hunter| hunter.kills_left = kills_left);
+            fall(&mut sim, archer);
+            let back = call_back(&mut sim)[0];
+            assert_eq!(sim.get::<PrizeHunter>(back).kills_left, kills_left);
+        }
+        let (mut sim, lancer) = following_with_twenty(Doctrine::Impact);
+        sim.edit::<ChargeAttack>(lancer, |charge| charge.remaining = 5.0);
+        fall(&mut sim, lancer);
+        let back = call_back(&mut sim)[0];
+        let waiting = sim.get::<ChargeAttack>(back).remaining;
+        assert!((4.8..=5.0).contains(&waiting), "{waiting}");
+    }
+
+    #[test]
+    fn who_already_held_its_last_breath_does_not_hold_another_when_it_comes_back() {
+        let (mut sim, warrior) = following_with_twenty(Doctrine::LastBreath);
+        fall(&mut sim, warrior);
+        assert_eq!(squad(&mut sim), [warrior]);
+        sim.run_secs(3.1);
+        assert!(squad(&mut sim).is_empty());
+        let back = call_back(&mut sim);
+        assert_eq!(back.len(), 1);
+        fall(&mut sim, back[0]);
+        assert!(squad(&mut sim).is_empty());
     }
 
     #[test]
