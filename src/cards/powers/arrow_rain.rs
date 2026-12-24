@@ -5,7 +5,7 @@ use crate::cards::power_force::power_values;
 use crate::cards::powers::aftermath::PowerAftermath;
 use crate::cards::powers::casting::{PowerTargets, Struck, damage_enemies_in_area, suffer_power};
 use crate::cards::powers::marks::{Mark, MarkTexts};
-use crate::cards::powers::wildfire::burn_wildfires;
+use crate::cards::powers::wildfire::{FIRE_TICK_SECS, FireClock, burn_wildfires};
 use crate::cards::powers::{Cast, CastField, remaining_after};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
@@ -21,7 +21,6 @@ pub const MARKS: Option<MarkTexts> = Some([
 
 const WIDER_AREA: f32 = 1.5;
 const SECOND_RAIN_DELAY_SECS: f32 = 1.0;
-const FLAMES_TICK_SECS: f32 = 0.5;
 const FLAMES_STRENGTH: f32 = 1.0;
 
 pub struct ArrowRainPlugin;
@@ -55,24 +54,21 @@ pub struct RainFell {
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct ArrowFlames {
     pub damage_per_sec: f32,
-    next_tick: f32,
+    clock: FireClock,
 }
 
 impl ArrowFlames {
     fn new(damage_per_sec: f32) -> Self {
         Self {
             damage_per_sec,
-            next_tick: FLAMES_TICK_SECS / 2.0,
+            clock: FireClock::default(),
         }
     }
 
     fn burn(&mut self, dt: f32) -> Option<f32> {
-        self.next_tick -= dt;
-        if self.next_tick > 0.0 {
-            return None;
-        }
-        self.next_tick += FLAMES_TICK_SECS;
-        Some(self.damage_per_sec * FLAMES_TICK_SECS)
+        self.clock
+            .ticks(dt)
+            .then_some(self.damage_per_sec * FIRE_TICK_SECS)
     }
 }
 
@@ -194,6 +190,7 @@ mod tests {
     use crate::cards::fusions::Fusion;
     use crate::cards::powers::aftermath::PowerAftermath;
     use crate::cards::powers::drill::{holding, missing_health, sturdy, use_power};
+    use crate::cards::powers::wildfire::Flames;
     use crate::cards::powers::{PowerCharges, Wildfire};
     use crate::cards::seals::{Card, Seal};
     use crate::core::grid::tile_center;
@@ -337,6 +334,8 @@ mod tests {
                 radius: 10.0,
                 damage_per_sec: 1.0,
                 remaining: 1_000.0,
+                boss_factor: 1.0,
+                flames: Flames::Contained,
             },
             Transform::default(),
         ));
