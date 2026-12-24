@@ -1,3 +1,5 @@
+use crate::cards::copies::copy_strength;
+use crate::cards::gale::gale_damage;
 use crate::cards::{CardId, EffectValues};
 use crate::core::text::compact;
 
@@ -51,16 +53,15 @@ pub fn healed_by_power(max_health: f32, strength: f32, balance: &PowerBalance) -
     floor.max(max_health * balance.divine_heal_share) * strength
 }
 
-pub fn force_label(
-    card: CardId,
-    blow: f32,
-    strength: f32,
-    balance: &PowerBalance,
-) -> Option<String> {
+pub fn force_label(card: CardId, blow: f32, copies: u32, balance: &PowerBalance) -> Option<String> {
+    let strength = copy_strength(copies);
     let amount = compact(power_values(card, blow, strength, balance).amount);
     match card {
         CardId::ArrowRain | CardId::Explosion => Some(format!("Dano {amount}")),
         CardId::Wildfire => Some(format!("Dano {amount}/s")),
+        CardId::Gale => {
+            gale_damage(copies, blow, balance).map(|damage| format!("Dano {}", compact(damage)))
+        }
         CardId::DivineHeal => {
             let share = compact(balance.divine_heal_share * strength * 100.0);
             Some(format!("Cura {share}%"))
@@ -140,20 +141,21 @@ mod tests {
 
     #[test]
     fn the_panel_tells_what_the_power_does_now() {
-        let label =
-            |card, blow, strength| force_label(card, blow, strength, &PowerBalance::default());
-        for (card, blow, strength, expected) in [
-            (CardId::ArrowRain, 12.0, 1.0, "Dano 40"),
-            (CardId::ArrowRain, 900.0, 4.0, "Dano 11,9 mil"),
-            (CardId::Explosion, 1_000_000.0, 1.0, "Dano 12,5 mi"),
-            (CardId::Wildfire, 900.0, 1.0, "Dano 1.125/s"),
-            (CardId::DivineHeal, 900.0, 1.0, "Cura 50%"),
-            (CardId::DivineHeal, 900.0, 21.6, "Cura 1.080%"),
+        let label = |card, blow, copies| force_label(card, blow, copies, &PowerBalance::default());
+        for (card, blow, copies, expected) in [
+            (CardId::ArrowRain, 12.0, 1, "Dano 40"),
+            (CardId::ArrowRain, 900.0, 20, "Dano 11,9 mil"),
+            (CardId::Explosion, 1_000_000.0, 1, "Dano 12,5 mi"),
+            (CardId::Wildfire, 900.0, 1, "Dano 1.125/s"),
+            (CardId::DivineHeal, 900.0, 1, "Cura 50%"),
+            (CardId::DivineHeal, 900.0, 108, "Cura 1.080%"),
+            (CardId::Gale, 12.0, 5, "Dano 40"),
+            (CardId::Gale, 900.0, 20, "Dano 11,9 mil"),
         ] {
-            assert_eq!(label(card, blow, strength).as_deref(), Some(expected));
+            assert_eq!(label(card, blow, copies).as_deref(), Some(expected));
         }
-        assert_eq!(label(CardId::WarCry, 900.0, 1.0), None);
-        assert_eq!(label(CardId::Gale, 900.0, 1.0), None);
+        assert_eq!(label(CardId::WarCry, 900.0, 1), None);
+        assert_eq!(label(CardId::Gale, 900.0, 4), None);
     }
 
     const TARGET: IVec2 = IVec2::new(30, 8);

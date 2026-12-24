@@ -609,7 +609,7 @@ fn refresh_power_panel(
             }
             (Some(power), SlotText::Copies(_)) => copies_label(*power),
             (Some(power), SlotText::Force(_)) => {
-                force_label(power.card, blow, power.strength(), &balance.cards.powers)
+                force_label(power.card, blow, power.copies(), &balance.cards.powers)
                     .unwrap_or_default()
             }
         };
