@@ -40,6 +40,7 @@ pub mod hand;
 pub mod house_cards;
 #[cfg(test)]
 mod legendary_drill;
+pub mod power_force;
 pub mod powers;
 pub mod pyre;
 pub mod reserve;

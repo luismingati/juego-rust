@@ -53,6 +53,7 @@ pub mod plan_outline;
 pub mod plans;
 pub mod plans_panel;
 pub mod raising;
+pub mod reference_blow;
 pub mod refinement_view;
 pub mod refinements;
 pub mod ruins;
@@ -107,7 +108,11 @@ impl Plugin for BoardPlugin {
                 granary::GranaryPlugin,
             ),
         ));
-        app.add_plugins((demolition::DemolitionPlugin, scorched::ScorchedPlugin));
+        app.add_plugins((
+            demolition::DemolitionPlugin,
+            scorched::ScorchedPlugin,
+            reference_blow::ReferenceBlowPlugin,
+        ));
     }
 }
 

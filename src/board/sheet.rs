@@ -1185,30 +1185,48 @@ pub fn fighting_figures<'a>(
     embargo: Option<Embargo>,
 ) -> Option<FightingFigures> {
     let run = run.into();
-    let kind = board.construction(lot)?.kind;
-    let level = fighting_level(board, lot, &balance.board.plans)?;
-    let strength = stance(board, lot, embargo).strength(&balance.embargoes);
-    if kind == ConstructionKind::Tower {
-        let boost = fielded_boost(board, lot, run, balance);
-        let shot = boosted_tower(balance.tower_attack, Some(&boost)).damage;
-        let rank = tower_damage_factor(level, &balance.constructions);
+    if board.construction(lot)?.kind == ConstructionKind::Tower {
+        let shot = tower_shot(board, run, lot, balance, embargo)?;
         return Some(FightingFigures {
             health: None,
-            damage: Some(shot * rank * strength),
+            damage: Some(shot),
         });
     }
     let fielded = fielded_squads(board, run, loadout, gold, balance, embargo)
         .into_iter()
         .find(|fielded| fielded.lot == lot)?;
+    squad_figures(board, &fielded, balance)
+}
+
+pub fn tower_shot(
+    board: &Board,
+    run: RunSources,
+    lot: Lot,
+    balance: &Balance,
+    embargo: Option<Embargo>,
+) -> Option<f32> {
+    let level = fighting_level(board, lot, &balance.board.plans)?;
+    let boost = fielded_boost(board, lot, run, balance);
+    let shot = boosted_tower(balance.tower_attack, Some(&boost)).damage;
+    let rank = tower_damage_factor(level, &balance.constructions);
+    let strength = stance(board, lot, embargo).strength(&balance.embargoes);
+    Some(shot * rank * strength)
+}
+
+pub fn squad_figures(
+    board: &Board,
+    fielded: &FieldedSquad,
+    balance: &Balance,
+) -> Option<FightingFigures> {
+    let level = fighting_level(board, fielded.lot, &balance.board.plans)?;
     let stats = boosted(
         *balance.combat(fielded.squad.kind),
         Some(&fielded.squad.boost),
     );
-    let rank = troop_rank(level, &balance.constructions);
-    let damage = stats.damage * rank.damage * fielded.strength;
+    let rank = troop_rank(level, &balance.constructions).strengthened(fielded.strength);
     Some(FightingFigures {
-        health: Some(stats.max_health * rank.health * fielded.strength),
-        damage: (fielded.squad.kind != UnitKind::Monk).then_some(damage),
+        health: Some(stats.max_health * rank.health),
+        damage: (fielded.squad.kind != UnitKind::Monk).then_some(stats.damage * rank.damage),
     })
 }
 
