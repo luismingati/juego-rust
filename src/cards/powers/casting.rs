@@ -7,6 +7,9 @@ use crate::cards::powers::in_area;
 use crate::cards::powers::marks::Mark;
 use crate::cards::{CardId, EffectValues, PowerSlot};
 use crate::core::balance::Balance;
+use crate::rounds::WaveEnemy;
+use crate::units::chains::KillChains;
+use crate::units::control::{Stunned, renewed, yields_to_control};
 use crate::units::damage::{Defenses, DefensesItem, Hit, HitLedger};
 use crate::units::kills::{Blow, KillClaim, kill_credit, slain};
 use crate::units::troops::TroopHealing;
@@ -65,6 +68,8 @@ pub struct CastField<'w, 's> {
     pub healing: Res<'w, TroopHealing>,
     pub blow: ReferenceBlow<'w>,
     pub units: PowerTargets<'w, 's>,
+    pub enemies: Query<'w, 's, (Option<&'static WaveEnemy>, Option<&'static Stunned>)>,
+    pub chains: ResMut<'w, KillChains>,
     pub ledger: HitLedger<'w>,
     pub used: MessageWriter<'w, PowerUsed>,
 }
@@ -79,6 +84,15 @@ impl CastField<'_, '_> {
             radius,
             damage,
         )
+    }
+
+    pub fn stun(&mut self, enemy: Entity, secs: f32) {
+        let Ok((spec, stunned)) = self.enemies.get(enemy) else {
+            return;
+        };
+        if yields_to_control(Team::Enemy, spec) {
+            self.commands.entity(enemy).insert(renewed(stunned, secs));
+        }
     }
 }
 

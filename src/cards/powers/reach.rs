@@ -1,6 +1,6 @@
 use bevy::math::Vec2;
 
-use crate::cards::powers::arrow_rain;
+use crate::cards::powers::{arrow_rain, explosion};
 use crate::cards::{CardId, PowerSlot};
 
 impl PowerSlot {
@@ -11,6 +11,7 @@ impl PowerSlot {
     pub fn area_radius(&self) -> Option<f32> {
         let growth = match self.card {
             CardId::ArrowRain => arrow_rain::area_growth(self.copies()),
+            CardId::Explosion => explosion::area_growth(self.copies()),
             _ => 1.0,
         };
         self.needs_target()

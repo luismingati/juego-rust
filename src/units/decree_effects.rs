@@ -123,6 +123,16 @@ pub enum DeathTrigger {
         at: Vec2,
         blast: FireBlast,
     },
+    PowerBlast {
+        at: Vec2,
+        blast: PowerBlast,
+    },
+}
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct PowerBlast {
+    pub damage: f32,
+    pub radius: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -217,6 +227,7 @@ pub fn trigger_area(trigger: DeathTrigger) -> (Vec2, f32) {
         DeathTrigger::Ember { at, ember } => (at, ember.reach),
         DeathTrigger::Ricochet { at, arrow } => (at, arrow.reach),
         DeathTrigger::FireBlast { at, blast } => (at, blast.radius),
+        DeathTrigger::PowerBlast { at, blast } => (at, blast.radius),
     }
 }
 
@@ -470,12 +481,29 @@ fn land_hit(
     ledger: &mut HitLedger,
     victim: Entity,
     hit: Hit,
-    claim: KillClaim,
+    claim: impl Bundle,
 ) {
     if let Ok((_, _, mut defenses)) = units.get_mut(victim) {
         defenses.suffer(victim, hit, ledger);
         if defenses.health.is_dead() {
             commands.entity(victim).insert(claim);
+        }
+    }
+}
+
+fn blast_foes(
+    commands: &mut Commands,
+    center: Vec2,
+    radius: f32,
+    hit: Hit,
+    claim: impl Bundle + Copy,
+    spatial: &SpatialGrid,
+    units: &mut TriggerUnits,
+    ledger: &mut HitLedger,
+) {
+    for (victim, pos) in living_foes(spatial, units, center, radius) {
+        if in_range(center, pos, radius) {
+            land_hit(commands, units, ledger, victim, hit, claim);
         }
     }
 }
@@ -614,12 +642,33 @@ pub fn fire_death_triggers(
             DeathTrigger::FireBlast { at, blast } => {
                 let hit = Hit::strike(blast.damage, DamageOrigin::Reaction, blast.source);
                 let claim = KillClaim::carrying(blast.credit, blast.source).linked(chain);
-                for (victim, _) in living_foes(&spatial, &units, at, blast.radius)
-                    .into_iter()
-                    .filter(|(_, pos)| in_range(at, *pos, blast.radius))
-                {
-                    land_hit(&mut commands, &mut units, &mut ledger, victim, hit, claim);
-                }
+                blast_foes(
+                    &mut commands,
+                    at,
+                    blast.radius,
+                    hit,
+                    claim,
+                    &spatial,
+                    &mut units,
+                    &mut ledger,
+                );
+                fired.write(DeathTriggerFired(trigger));
+                continue;
+            }
+            DeathTrigger::PowerBlast { at, blast } => {
+                let claim = KillClaim::new(kill_credit(Blow::Power)).linked(chain);
+                blast_foes(
+                    &mut commands,
+                    at,
+                    blast.radius,
+                    Hit::power(blast.damage),
+                    (claim, blast),
+                    &spatial,
+                    &mut units,
+                    &mut ledger,
+                );
+                fired.write(DeathTriggerFired(trigger));
+                continue;
             }
             DeathTrigger::Explosion { .. } | DeathTrigger::MartyrHeal { .. } => {}
         }
@@ -718,6 +767,7 @@ pub fn trigger_priority(trigger: DeathTrigger) -> f32 {
         DeathTrigger::Ember { ember, .. } => ember.damage,
         DeathTrigger::Ricochet { arrow, .. } => arrow.damage,
         DeathTrigger::FireBlast { blast, .. } => blast.damage,
+        DeathTrigger::PowerBlast { blast, .. } => blast.damage,
     }
 }
 
@@ -738,6 +788,7 @@ fn show_death_triggers(
         let (effect, at, radius) = match triggers[index] {
             DeathTrigger::Explosion { at, radius, .. } => (&EXPLOSION_SHEET, at, radius),
             DeathTrigger::FireBlast { at, blast } => (&EXPLOSION_SHEET, at, blast.radius),
+            DeathTrigger::PowerBlast { at, blast } => (&EXPLOSION_SHEET, at, blast.radius),
             DeathTrigger::MartyrHeal { at, radius, .. } => (&MARTYR_SHEET, at, radius),
             DeathTrigger::MercyBlow { at, reach, .. } => (&EXPLOSION_SHEET, at, reach),
             DeathTrigger::Ember { at, .. } => (&EMBER_SHEET, at, MERCY_FX_RADIUS),

@@ -70,6 +70,7 @@ impl Plugin for PowersPlugin {
             .add_plugins((
                 aftermath::AftermathPlugin,
                 arrow_rain::ArrowRainPlugin,
+                explosion::ExplosionPlugin,
                 marks::MarksPlugin,
                 war_cry::WarCryPlugin,
                 wildfire::WildfirePlugin,
