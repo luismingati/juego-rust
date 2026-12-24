@@ -89,8 +89,6 @@ mod tests {
     use crate::units::troops::TroopHealing;
     use bevy::prelude::*;
 
-    const STEPS_PER_SEC: f32 = 64.0;
-
     fn amount(card: CardId, blow: f32, strength: f32) -> f32 {
         power_values(card, blow, strength, &PowerBalance::default()).amount
     }
@@ -205,10 +203,12 @@ mod tests {
         arm(&mut sim, board, power, 1);
         let enemy = sturdy_enemy(&mut sim);
         let hit = hit_of(&mut sim, enemy);
-        match power {
-            CardId::Wildfire => hit * STEPS_PER_SEC,
-            _ => hit,
+        if power != CardId::Wildfire {
+            return hit;
         }
+        sim.run_secs(1.0);
+        let health = sim.get::<Health>(enemy);
+        health.max - health.current
     }
 
     #[test]
