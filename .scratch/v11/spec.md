@@ -62,7 +62,7 @@ Cada marco soma aos anteriores.
 | Cura divina | O que sobra vira Escudo, mesmo sem a Égide | Alcança o campo todo e não pede alvo | Traz de volta quem caiu, com metade da vida |
 | Incêndio | Dura 10 s | Quem morre no fogo o espalha por 3 s ao redor | Causa o dobro de dano no Chefe |
 | Explosão | Atordoa por 1,5 s | Raio dobrado | Quem morre nela explode também |
-| Vendaval | Atordoa por 2 s na entrada | Fere como uma Chuva de flechas de 1 cópia, vezes a força das cópias do Vendaval | Leva também o Chefe |
+| Vendaval | Fere como uma Chuva de flechas de 1 cópia, vezes a força das cópias do Vendaval | Atordoa por 2 s na entrada | Leva também o Chefe |
 
 - **Escudo da Cura**: até metade da vida máxima, somado ao limite de cada Égide.
 - **Volta da Cura**: cada tropa volta no máximo uma vez por Batalha por este marco, no lugar em que caiu e dentro do teto. Soma com Cemitério, Legião e Segunda vida.
@@ -77,6 +77,21 @@ Cada marco soma aos anteriores.
 - **Tambores de guerra**: o Grito automático e o usado continuam sem somar nas tropas que já lutam sob eles.
 - **Fornalha, Brasa, Estopim e Inferno** leem as chamas da Chuva de flechas como as do Incêndio. As flechas do Poder não contam para o acúmulo do Inferno.
 - **Fusões**: Poder como Ingrediente não muda.
+
+### Casos de borda
+
+Fechados pelo coordenador depois de mapear o código. Valem sobre o texto dos tickets.
+
+- **Golpe de referência**: o maior dano por golpe que a Ficha mostra entre as construções que lutam no dia, medido no Grito. Construção apagada por Embargo e Mercenários ficam de fora.
+- **"O mesmo de hoje"** vale para o Quartel de nível 1. Uma tropa que bate mais forte, como a Lançaria, já dá mais desde o dia 1.
+- **Piso da Cura**: nunca menos que 60, antes da força das cópias.
+- **Gêmea** não dobra mais o uso extra do Relicário.
+- **Chamas da Chuva de flechas**: a marca de chamas de sempre (4 s) e, enquanto ela durar, o dano por segundo do Incêndio de 1 cópia. Chamas novas renovam o tempo e não somam dano.
+- **Fogo espalhado**: 3 s, com metade do raio e o mesmo dano por segundo do Incêndio que o criou. Não se espalha de novo, e vários fogos espalhados não somam dano no mesmo inimigo.
+- **Cadeia da Explosão**: cada explosão usa o raio original, sem dobrar, e não atordoa. Vale como dano de Poder, então respeita o Peso do ouro.
+- **Fim da Batalha**: segunda chuva, fogo e cadeia pendentes somem.
+- **Tambores de guerra e Grito**: em cada bônus (dano, velocidade, cadência) vale o maior dos dois, sem somar.
+- **Volta da Cura**: só tropas de Esquadrão mortas na luta, com os atributos que tinham e metade da vida. Quem saiu pela Moenda ou trocou de lado (Vira-casacas) não volta.
 
 ### Interface
 
@@ -123,4 +138,4 @@ Cada marco soma aos anteriores.
 - **Ordem sugerida**: cópias, usos e força; golpe de referência e Cura em porcentagem; marcos de cada Poder; interface; bot e medição.
 - **Muda para quem já joga assim**: 20 Flechas Gêmeas dão hoje 20 usos. Passam a dar 5, com ×4 de força e os três marcos.
 - **Aprovado pelo jogador**: os marcos do Vendaval, a velocidade fixa do Grito e a volta de cada tropa no máximo uma vez por Batalha.
-- **Decisões tomadas nesta spec, sem conversa com o jogador**: o piso e a metade do dano na cadeia da Explosão.
+- **Decisões tomadas nesta spec, sem conversa com o jogador**: a seção "Casos de borda", o piso e a metade do dano na cadeia da Explosão.
