@@ -1,11 +1,15 @@
 use bevy::math::Vec2;
 
-use crate::cards::powers::arrow_rain;
+use crate::cards::powers::{arrow_rain, divine_heal};
 use crate::cards::{CardId, PowerSlot};
 
 impl PowerSlot {
     pub fn needs_target(&self) -> bool {
-        !matches!(self.card, CardId::WarCry | CardId::Gale)
+        match self.card {
+            CardId::WarCry | CardId::Gale => false,
+            CardId::DivineHeal => !divine_heal::covers_the_field(self.copies()),
+            _ => true,
+        }
     }
 
     pub fn area_radius(&self) -> Option<f32> {
@@ -36,6 +40,15 @@ mod tests {
         for (copies, radius) in [(1, 96.0), (4, 96.0), (5, 144.0), (20, 144.0)] {
             let power = holding(CardId::ArrowRain, copies);
             assert_eq!(power.area_radius(), Some(radius), "{copies}");
+        }
+    }
+
+    #[test]
+    fn the_divine_heal_needs_no_target_from_the_tenth_copy() {
+        for (copies, radius) in [(1, Some(128.0)), (9, Some(128.0)), (10, None)] {
+            let power = holding(CardId::DivineHeal, copies);
+            assert_eq!(power.area_radius(), radius, "{copies}");
+            assert_eq!(power.needs_target(), radius.is_some(), "{copies}");
         }
     }
 }

@@ -1,18 +1,33 @@
+use bevy::math::Vec2;
+
 use crate::cards::power_force::healed_by_power;
-use crate::cards::powers::marks::MarkTexts;
+use crate::cards::powers::marks::{Mark, MarkTexts};
 use crate::cards::powers::{Cast, CastField, in_area};
 use crate::units::Team;
 
-pub const MARKS: Option<MarkTexts> = None;
+pub const MARKS: Option<MarkTexts> = Some([
+    "O que sobra vira Escudo",
+    "Cura o campo, sem alvo",
+    "Revive quem caiu",
+]);
+
+const SHIELD_SHARE: f32 = 0.5;
+
+pub fn covers_the_field(copies: u32) -> bool {
+    Mark::Tenth.reached(copies)
+}
+
+pub fn heals_at(cast: &Cast, point: Vec2) -> bool {
+    covers_the_field(cast.copies) || in_area(cast.center(), cast.radius(), point)
+}
 
 pub fn cast(cast: &Cast, field: &mut CastField) {
-    let healing = &field.healing;
+    let mut healing = *field.healing;
+    if cast.reached(Mark::Fifth) {
+        healing.shield_cap += SHIELD_SHARE;
+    }
     for (_, team, transform, mut defenses) in field.units.iter_mut() {
-        let inside = in_area(
-            cast.center(),
-            cast.radius(),
-            transform.translation.truncate(),
-        );
+        let inside = heals_at(cast, transform.translation.truncate());
         let Some(shield) = defenses.shield.as_mut() else {
             continue;
         };
@@ -24,5 +39,273 @@ pub fn cast(cast: &Cast, field: &mut CastField) {
             );
             healing.mend(&mut defenses.health, shield, amount);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::board::influence::UpgradeBoost;
+    use crate::board::muster::TroopStrength;
+    use crate::board::squads::SquadMember;
+    use crate::board::{Board, Construction, ConstructionKind, Lot};
+    use crate::cards::CardId;
+    use crate::cards::decrees::{Decree, Decrees};
+    use crate::cards::effects::PlayerCards;
+    use crate::cards::powers::drill::{holding, missing_health, use_power};
+    use crate::core::balance::Balance;
+    use crate::core::grid::tile_center;
+    use crate::core::sim::Sim;
+    use crate::rounds::embargo_drill::{next_planning, planning_on, start_battle, win_battle};
+    use crate::rounds::traits::{WaveTrait, WaveTraits};
+    use crate::units::UnitKind;
+    use crate::units::combat::{DamageScale, Health};
+    use crate::units::shield::Shield;
+    use crate::units::troops::TroopHealing;
+    use bevy::prelude::*;
+
+    const HERE: IVec2 = IVec2::new(10, 10);
+    const FAR: IVec2 = IVec2::new(24, 10);
+
+    fn troop(sim: &mut Sim, tile: IVec2, health: Health) -> Entity {
+        let troop = sim.spawn_player(UnitKind::Warrior, tile);
+        sim.step();
+        sim.edit::<Health>(troop, |current| *current = health);
+        troop
+    }
+
+    fn heal_at(sim: &mut Sim, troop: Entity) {
+        let target = Some(sim.pos(troop));
+        use_power(sim, 0, target);
+    }
+
+    fn shield_of(sim: &Sim, troop: Entity) -> f32 {
+        sim.get::<Shield>(troop).amount
+    }
+
+    fn shield_after(copies: u32, prepare: impl FnOnce(&mut Sim)) -> f32 {
+        let mut sim = holding(CardId::DivineHeal, copies);
+        let ally = troop(&mut sim, HERE, Health::full(1000.0));
+        prepare(&mut sim);
+        sim.step();
+        heal_at(&mut sim, ally);
+        heal_at(&mut sim, ally);
+        shield_of(&sim, ally)
+    }
+
+    #[test]
+    fn from_the_fifth_copy_the_leftover_heal_becomes_a_shield_up_to_half_of_the_health() {
+        assert_eq!(shield_after(4, |_| {}), 0.0);
+        assert_eq!(shield_after(5, |_| {}), 500.0);
+        let mut sim = holding(CardId::DivineHeal, 5);
+        let wounded = Health {
+            current: 700.0,
+            max: 1000.0,
+        };
+        let ally = troop(&mut sim, HERE, wounded);
+        heal_at(&mut sim, ally);
+        assert_eq!(missing_health(&sim, ally), 0.0);
+        assert_eq!(shield_of(&sim, ally), 200.0);
+    }
+
+    #[test]
+    fn the_shield_of_the_fifth_copy_adds_to_the_limit_of_each_aegis() {
+        let aegis = |sim: &mut Sim| {
+            sim.world_mut()
+                .insert_resource(Decrees::with(&[Decree::Aegis]));
+        };
+        assert_eq!(shield_after(4, aegis), 500.0);
+        assert_eq!(shield_after(5, aegis), 1000.0);
+    }
+
+    #[test]
+    fn the_profane_wave_halves_the_shield_of_the_heal() {
+        let profane = |sim: &mut Sim| {
+            let enemy = sim.spawn_enemy(UnitKind::Warrior, FAR);
+            let traits = WaveTraits::one(WaveTrait::Profane);
+            sim.world_mut().entity_mut(enemy).insert(traits);
+        };
+        let mut sim = holding(CardId::DivineHeal, 5);
+        let ally = troop(&mut sim, HERE, Health::full(1000.0));
+        profane(&mut sim);
+        sim.step();
+        heal_at(&mut sim, ally);
+        assert_eq!(shield_of(&sim, ally), 250.0);
+    }
+
+    #[test]
+    fn from_the_tenth_copy_the_heal_reaches_the_whole_field_without_a_target() {
+        for (copies, healed) in [(9, 0.0), (10, 1000.0)] {
+            let mut sim = holding(CardId::DivineHeal, copies);
+            let wounded = Health {
+                current: 1.0,
+                max: 1001.0,
+            };
+            let troops = [HERE, FAR].map(|tile| troop(&mut sim, tile, wounded));
+            use_power(&mut sim, 0, None);
+            for troop in troops {
+                let gained = 1000.0 - missing_health(&sim, troop);
+                assert_eq!(gained, healed, "{copies}");
+            }
+        }
+    }
+
+    const LOT: Lot = Lot::new(0, 0);
+
+    fn recruit(sim: &mut Sim, tile: IVec2, boost: UpgradeBoost) -> Entity {
+        let troop = sim.spawn_player(UnitKind::Lancer, tile);
+        sim.world_mut()
+            .entity_mut(troop)
+            .insert((SquadMember { lot: LOT }, boost));
+        sim.step();
+        troop
+    }
+
+    fn fall(sim: &mut Sim, troop: Entity) {
+        sim.edit::<Health>(troop, |health| health.current = 0.0);
+        sim.step();
+    }
+
+    fn squad(sim: &mut Sim) -> Vec<Entity> {
+        sim.world_mut()
+            .query_filtered::<Entity, With<SquadMember>>()
+            .iter(sim.world())
+            .collect()
+    }
+
+    fn call_back(sim: &mut Sim) -> Vec<Entity> {
+        use_power(sim, 0, None);
+        sim.step();
+        squad(sim)
+    }
+
+    fn after_a_fall(copies: u32) -> Sim {
+        let mut sim = holding(CardId::DivineHeal, copies);
+        sim.spawn_player(UnitKind::Warrior, FAR);
+        let boost = UpgradeBoost {
+            health: 0.5,
+            ..default()
+        };
+        let troop = recruit(&mut sim, HERE, boost);
+        fall(&mut sim, troop);
+        assert!(squad(&mut sim).is_empty());
+        sim
+    }
+
+    #[test]
+    fn from_the_twentieth_copy_the_fallen_come_back_where_they_fell_with_half_of_the_health() {
+        assert!(call_back(&mut after_a_fall(19)).is_empty());
+        let mut sim = after_a_fall(20);
+        let back = call_back(&mut sim);
+        assert_eq!(back.len(), 1);
+        assert_eq!(sim.get::<UnitKind>(back[0]), UnitKind::Lancer);
+        assert!(sim.pos(back[0]).distance(tile_center(HERE)) < 1.0);
+        let health = sim.get::<Health>(back[0]);
+        assert_eq!((health.current, health.max), (75.0, 150.0));
+    }
+
+    #[test]
+    fn a_second_heal_does_not_bring_the_same_troop_back_again() {
+        let mut sim = after_a_fall(20);
+        let back = call_back(&mut sim);
+        assert_eq!(back.len(), 1);
+        fall(&mut sim, back[0]);
+        assert!(call_back(&mut sim).is_empty());
+    }
+
+    #[test]
+    fn a_troop_saved_by_the_graveyard_still_comes_back_by_the_heal() {
+        let mut sim = holding(CardId::DivineHeal, 20);
+        sim.spawn_player(UnitKind::Warrior, FAR);
+        let buried_once = UpgradeBoost {
+            revives: 1,
+            ..default()
+        };
+        let troop = recruit(&mut sim, HERE, buried_once);
+        fall(&mut sim, troop);
+        assert_eq!(squad(&mut sim), [troop]);
+        fall(&mut sim, troop);
+        let back = call_back(&mut sim);
+        assert_eq!(back.len(), 1);
+        fall(&mut sim, back[0]);
+        assert!(squad(&mut sim).is_empty());
+    }
+
+    #[test]
+    fn the_returning_troops_respect_the_allied_troop_cap() {
+        let mut sim = holding(CardId::DivineHeal, 20);
+        sim.spawn_player(UnitKind::Warrior, FAR);
+        let troops: Vec<Entity> = (0..3)
+            .map(|step| recruit(&mut sim, HERE + IVec2::X * step, UpgradeBoost::default()))
+            .collect();
+        for troop in troops {
+            fall(&mut sim, troop);
+        }
+        let mut balance = sim.world_mut().resource_mut::<Balance>();
+        balance.limits.max_allied_troops = 3;
+        assert_eq!(call_back(&mut sim).len(), 2);
+        assert_eq!(call_back(&mut sim).len(), 2);
+        let returned = squad(&mut sim)[0];
+        fall(&mut sim, returned);
+        assert_eq!(call_back(&mut sim).len(), 2);
+    }
+
+    #[test]
+    fn nobody_comes_back_while_the_healing_is_halted() {
+        let halts: [fn(&mut TroopHealing); 2] = [
+            |healing| healing.fasting = true,
+            |healing| healing.exhausted = true,
+        ];
+        for halt in halts {
+            let mut sim = after_a_fall(20);
+            halt(&mut sim.world_mut().resource_mut::<TroopHealing>());
+            assert!(call_back(&mut sim).is_empty());
+        }
+    }
+
+    fn figures(sim: &Sim, troop: Entity) -> (Lot, f32, DamageScale, TroopStrength) {
+        (
+            sim.get::<SquadMember>(troop).lot,
+            sim.get::<Health>(troop).max,
+            sim.get::<DamageScale>(troop),
+            sim.get::<TroopStrength>(troop),
+        )
+    }
+
+    #[test]
+    fn in_a_battle_the_troop_comes_back_with_the_same_figures_and_the_next_battle_forgets_it() {
+        let mut sim = planning_on(3);
+        for _ in 0..20 {
+            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
+            cards.collection.take_power(CardId::DivineHeal, 4);
+        }
+        let barracks = Construction {
+            level: 2,
+            ..Construction::new(ConstructionKind::Barracks)
+        };
+        sim.world_mut().resource_mut::<Board>().place(LOT, barracks);
+        let mut balance = sim.world_mut().resource_mut::<Balance>();
+        balance.limits.max_allied_troops = 2;
+        sim.hold_the_line();
+        start_battle(&mut sim);
+        let troops = squad(&mut sim);
+        assert_eq!(troops.len(), 2);
+        let before = figures(&sim, troops[0]);
+        assert!(before.3.0 > 1.0);
+        let mut balance = sim.world_mut().resource_mut::<Balance>();
+        balance.limits.max_allied_troops = 20;
+        fall(&mut sim, troops[0]);
+        let back = call_back(&mut sim);
+        assert_eq!(back.len(), 2);
+        let returned = *back.iter().find(|troop| **troop != troops[1]).unwrap();
+        assert_eq!(figures(&sim, returned), before);
+        let health = sim.get::<Health>(returned);
+        assert_eq!(health.current, health.max / 2.0);
+
+        fall(&mut sim, troops[1]);
+        win_battle(&mut sim);
+        next_planning(&mut sim);
+        start_battle(&mut sim);
+        let fresh = squad(&mut sim).len();
+        assert_eq!(call_back(&mut sim).len(), fresh);
     }
 }
