@@ -8,11 +8,8 @@ use crate::units::combat::despawn_dead;
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerQueue, PowerBlast};
 use crate::units::kills::{Blow, EnemyKilled, KillClaim, credit_kills, kill_credit};
 
-pub const MARKS: Option<MarkTexts> = Some([
-    "Atordoa por 1,5 s",
-    "Raio dobrado",
-    "Quem morre nela explode",
-]);
+pub const MARKS: Option<MarkTexts> =
+    Some(["Atordoa por 1,5 s", "Raio dobrado", "Quem morre explode"]);
 
 const STUN_SECS: f32 = 1.5;
 const WIDER_RADIUS: f32 = 2.0;
