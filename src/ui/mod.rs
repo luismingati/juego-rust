@@ -12,6 +12,7 @@ pub mod hand_view;
 pub mod hud;
 pub mod hud_note;
 pub mod kit;
+pub mod marks_view;
 pub mod move_view;
 pub mod play_choice_view;
 pub mod pointer;
@@ -35,7 +36,7 @@ impl Plugin for UiPlugin {
             kit::UiKitPlugin,
             pointer::PointerPlugin,
             (hud::HudPlugin, hud_note::HudNotePlugin),
-            powers_view::PowersViewPlugin,
+            (powers_view::PowersViewPlugin, marks_view::MarksViewPlugin),
             round_view::RoundViewPlugin,
             spoils_view::SpoilsViewPlugin,
             hand_view::HandViewPlugin,

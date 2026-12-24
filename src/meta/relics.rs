@@ -568,7 +568,8 @@ mod tests {
     use crate::board::squads::SquadMember;
     use crate::buildings::{Building, BuildingKind};
     use crate::cards::hand::{Hand, RerollHand};
-    use crate::cards::{CardId, HAND_SIZE};
+    use crate::cards::seals::{Card, Seal};
+    use crate::cards::{CardId, HAND_SIZE, PowerSlot};
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::economy::bounty::RoundGold;
@@ -955,27 +956,30 @@ mod tests {
         cards.collection.take_power(CardId::WarCry, slots);
         cards.collection.take_power(CardId::WarCry, slots);
         cards.collection.take_power(CardId::ArrowRain, slots);
-        let base = |card: CardId| card.def().values.uses_per_round;
-        let uses: Vec<u32> = cards
-            .collection
-            .powers()
-            .iter()
-            .map(|power| power.uses_per_round)
-            .collect();
-        assert_eq!(
-            uses,
-            [
-                base(CardId::WarCry) * 2 + extra,
-                base(CardId::ArrowRain) + extra
-            ]
-        );
+        let uses = [0, 1].map(|slot| cards.collection.uses_per_battle(slot));
+        assert_eq!(uses, [2 + extra, 1 + extra]);
         let mut plain = run_with(&[]);
         let mut cards = plain.world_mut().resource_mut::<PlayerCards>();
         cards.collection.take_power(CardId::WarCry, slots);
-        assert_eq!(
-            cards.collection.powers()[0].uses_per_round,
-            base(CardId::WarCry)
-        );
+        assert_eq!(cards.collection.uses_per_battle(0), 1);
+    }
+
+    #[test]
+    fn the_use_of_the_reliquary_comes_after_the_top_of_five_and_is_not_a_copy() {
+        let mut sim = run_with(&[RelicId::Reliquary]);
+        let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
+        cards.collection.take_copies(CardId::WarCry, 8, 4);
+        let twin = Card::sealed(CardId::ArrowRain, Seal::Twin);
+        cards.collection.take_power(twin, 4);
+        let uses = [0, 1].map(|slot| cards.collection.uses_per_battle(slot));
+        assert_eq!(uses, [6, 3]);
+        let copies: Vec<u32> = cards
+            .collection
+            .powers()
+            .iter()
+            .map(PowerSlot::copies)
+            .collect();
+        assert_eq!(copies, [8, 2]);
     }
 
     #[test]

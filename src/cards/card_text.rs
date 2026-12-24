@@ -1,6 +1,7 @@
 use crate::cards::CardId;
+use crate::cards::powers::gale;
 use crate::core::balance::Balance;
-use crate::core::text::{percent, signed_percent, times};
+use crate::core::text::{compact, fold, percent, signed_percent, times};
 
 const GAP: &str = "{}";
 
@@ -10,6 +11,13 @@ pub fn card_text(card: CardId, balance: &Balance) -> String {
         .fold(card.def().text.to_string(), |text, number| {
             text.replacen(GAP, number, 1)
         })
+}
+
+pub fn power_text(card: CardId, copies: u32, balance: &Balance) -> String {
+    match card {
+        CardId::Gale if gale::carries_the_boss(copies) => gale::TEXT_WITH_THE_BOSS.to_string(),
+        _ => card_text(card, balance),
+    }
 }
 
 fn numbers(card: CardId, balance: &Balance) -> Vec<String> {
@@ -45,8 +53,18 @@ fn numbers(card: CardId, balance: &Balance) -> Vec<String> {
             balance.constructions.legendaries.inferno_exposure,
         )],
         CardId::RuinForge => vec![signed_percent(upgrades.ruin_forge_step)],
+        CardId::ArrowRain | CardId::Explosion => vec![blows(card, balance)],
+        CardId::Wildfire => vec![
+            compact(card.def().values.duration_secs),
+            blows(card, balance),
+        ],
+        CardId::DivineHeal => vec![percent(balance.cards.powers.divine_heal_share).to_string()],
         _ => Vec::new(),
     }
+}
+
+fn blows(card: CardId, balance: &Balance) -> String {
+    fold(balance.cards.powers.blows(card).unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -82,5 +100,44 @@ mod tests {
             card_text(CardId::Procession, &balance),
             "No fim da Batalha, cada monge vivo cura 2% da vida do castelo"
         );
+    }
+
+    #[test]
+    fn the_gale_stops_sparing_the_boss_on_its_card_from_the_twentieth_copy() {
+        let balance = Balance::default();
+        let text = |copies| power_text(CardId::Gale, copies, &balance);
+        assert_eq!(text(0), card_text(CardId::Gale, &balance));
+        assert!(text(19).ends_with("menos o Chefe"));
+        for copies in [20, 21, 300] {
+            assert_eq!(
+                text(copies),
+                "Leva todos os inimigos e o Chefe de volta à entrada"
+            );
+        }
+        assert!(text(20).chars().count() <= text(19).chars().count());
+        let rain = power_text(CardId::ArrowRain, 20, &balance);
+        assert_eq!(rain, card_text(CardId::ArrowRain, &balance));
+    }
+
+    #[test]
+    fn the_powers_tell_how_they_follow_the_army() {
+        let balance = Balance::default();
+        for (card, text) in [
+            (CardId::ArrowRain, "3,3× seu golpe mais forte numa área"),
+            (
+                CardId::Explosion,
+                "12,5× seu golpe mais forte numa área pequena",
+            ),
+            (
+                CardId::Wildfire,
+                "Fogo por 5 s: 1,25× seu golpe mais forte por segundo",
+            ),
+            (
+                CardId::DivineHeal,
+                "Cura 50% da vida máxima das tropas numa área",
+            ),
+        ] {
+            assert_eq!(card_text(card, &balance), text);
+        }
     }
 }

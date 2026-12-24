@@ -246,6 +246,7 @@ mod tests {
     use crate::bot::driver::castle_health;
     use crate::buildings::works::{BuyWork, Work, Works, work_price};
     use crate::cards::fusions::{Fusion, FusionRecord};
+    use crate::cards::powers::drill::take_copies;
     use crate::core::sim::Sim;
     use crate::economy::bounty::RoundGold;
     use crate::economy::interest::{InterestCap, InterestForecast, round_interest};
@@ -534,7 +535,7 @@ mod tests {
         let left = |sim: &Sim| {
             let collection = sim.resource::<PlayerCards>().collection;
             let charges = sim.resource::<PowerCharges>();
-            let uses = collection.powers()[0].uses_per_round;
+            let uses = collection.uses_per_battle(0);
             (uses, charges.remaining(&collection, 0))
         };
         let (uses, remaining) = left(&sim);
@@ -542,6 +543,22 @@ mod tests {
         plan_day(&mut sim, 6);
         let (uses, remaining) = left(&sim);
         assert_eq!(remaining, uses);
+    }
+
+    #[test]
+    fn the_stolen_power_takes_a_use_from_the_top_of_five_even_with_copies_to_spare() {
+        use crate::cards::powers::PowerCharges;
+        let mut sim = run_on(DAY);
+        take_copies(&mut sim, CardId::WarCry, 8);
+        let left = |sim: &Sim| {
+            let collection = &sim.resource::<PlayerCards>().collection;
+            sim.resource::<PowerCharges>().remaining(collection, 0)
+        };
+        assert_eq!(left(&sim), 5);
+        strike_deal(&mut sim, Pact::StolenPower, Vec::new());
+        assert_eq!(left(&sim), 4);
+        plan_day(&mut sim, 6);
+        assert_eq!(left(&sim), 5);
     }
 
     #[test]

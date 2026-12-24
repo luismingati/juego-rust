@@ -703,7 +703,7 @@ mod tests {
         let cards = sim.resource::<PlayerCards>();
         assert_eq!(cards.collection.powers().len(), 4);
         assert_eq!(cards.collection.power_slot_of(CardId::Explosion), None);
-        assert_eq!(cards.collection.powers()[1].uses_per_round, 2);
+        assert_eq!(cards.collection.powers()[1].copies(), 2);
         assert_eq!(
             sim.resource::<Hand>().card(1),
             Some(CardId::Explosion.into())

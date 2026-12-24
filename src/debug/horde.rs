@@ -6,13 +6,16 @@ use crate::board::levels::Specialization;
 use crate::board::{
     Board, BoardBalance, Construction, ConstructionKind, Lot, MAX_CARD_LEVEL, MAX_SIZE,
 };
+use crate::cards::CardId;
+use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::Fusion;
+use crate::cards::powers::UsePower;
 use crate::core::balance::Balance;
 use crate::core::formation::formation_offsets;
 use crate::rounds::calendar::CalendarRound;
 use crate::rounds::traits::WaveTraits;
 use crate::rounds::waves::{EnemySpec, WaveBalance, WaveKind, WavePlan, empowerment, enemy_points};
-use crate::rounds::{RoundState, StartBattle, WaveSchedule};
+use crate::rounds::{RoundState, RunPhase, StartBattle, WaveEnemy, WaveSchedule};
 use crate::ui::kit::{CREAM, shadowed_text};
 use crate::units::battle_cry::BattleCry;
 use crate::units::turncoats::Turncoat;
@@ -39,6 +42,9 @@ const HORDE_CAMP: [(ConstructionKind, usize); 4] = [
     (ConstructionKind::Archery, 3),
     (ConstructionKind::Monastery, 1),
 ];
+const HORDE_POWERS: [CardId; 2] = [CardId::Explosion, CardId::Wildfire];
+const HORDE_POWER_COPIES: u32 = 20;
+const HORDE_POWER_EVERY_SECS: f32 = 1.0;
 const FPS_FONT: f32 = 26.0;
 const FPS_MARGIN: f32 = 16.0;
 const FPS_TOP: f32 = 60.0;
@@ -54,7 +60,14 @@ impl Plugin for HordeDemoPlugin {
             .add_systems(Startup, (uncap_frame_rate, spawn_fps_label))
             .add_systems(
                 Update,
-                (run_horde_demo, sample_fight, show_fps, report_fps).chain(),
+                (
+                    run_horde_demo,
+                    sample_fight,
+                    unleash_powers,
+                    show_fps,
+                    report_fps,
+                )
+                    .chain(),
             );
     }
 }
@@ -109,6 +122,7 @@ fn run_horde_demo(
     mut board: ResMut<Board>,
     mut round: ResMut<RoundState>,
     mut schedule: ResMut<WaveSchedule>,
+    mut cards: ResMut<PlayerCards>,
     mut start_battle: MessageWriter<StartBattle>,
 ) {
     if plan.demo != Some(Demo::Horde) || plan.frame != COMBAT_DEMO_FRAME {
@@ -116,6 +130,7 @@ fn run_horde_demo(
     }
     horde_squads(&mut balance.board);
     *board = horde_board();
+    stock_powers(&mut cards, balance.cards.max_power_slots);
     muster_turncoats(
         &mut commands,
         balance.turncoats.slots,
@@ -124,6 +139,48 @@ fn run_horde_demo(
     round.round = HORDE_ROUND;
     schedule.plan = Some(horde_wave(HORDE_SIZE, &balance.waves));
     start_battle.write(StartBattle);
+}
+
+fn stock_powers(cards: &mut PlayerCards, slots: usize) {
+    for power in HORDE_POWERS {
+        cards
+            .collection
+            .take_copies(power, HORDE_POWER_COPIES, slots);
+    }
+}
+
+fn unleash_powers(
+    time: Res<Time<Virtual>>,
+    mut cries: MessageReader<BattleCry>,
+    cards: Res<PlayerCards>,
+    enemies: Query<&Transform, With<WaveEnemy>>,
+    mut volleys: Local<Option<(Timer, u32)>>,
+    mut orders: MessageWriter<UsePower>,
+) {
+    if cries.read().count() > 0 {
+        let every = Timer::from_seconds(HORDE_POWER_EVERY_SECS, TimerMode::Repeating);
+        *volleys = Some((every, 0));
+    }
+    let Some((every, fired)) = volleys.as_mut() else {
+        return;
+    };
+    let positions: Vec<Vec2> = enemies
+        .iter()
+        .map(|transform| transform.translation.truncate())
+        .collect();
+    if !every.tick(time.delta()).just_finished() || positions.is_empty() {
+        return;
+    }
+    let center = positions.iter().sum::<Vec2>() / positions.len() as f32;
+    for (slot, power) in cards.collection.powers().iter().enumerate() {
+        if *fired < power.uses() {
+            orders.write(UsePower {
+                slot,
+                target: Some(center),
+            });
+        }
+    }
+    *fired += 1;
 }
 
 pub fn horde_board() -> Board {
@@ -200,13 +257,14 @@ pub fn horde_wave(count: usize, balance: &WaveBalance) -> WavePlan {
 
 fn sample_fight(
     time: Res<Time<Real>>,
+    phase: Res<State<RunPhase>>,
     mut cries: MessageReader<BattleCry>,
     mut sample: ResMut<FightSample>,
 ) {
     if cries.read().count() > 0 {
         sample.started = true;
     }
-    if !sample.started || sample.reported {
+    if !sample.started || sample.reported || *phase.get() != RunPhase::Battle {
         return;
     }
     let delta = time.delta_secs();
@@ -246,7 +304,6 @@ mod tests {
     use super::*;
     use crate::board::muster::TroopStrength;
     use crate::core::sim::Sim;
-    use crate::rounds::RunPhase;
     use crate::units::Team;
 
     const HORDE_BATTLE_LIMIT_SECS: f32 = 120.0;

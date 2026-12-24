@@ -11,7 +11,7 @@ use crate::board::{Board, BoardBuilding, Lot, Squad, sync_board_buildings};
 use crate::buildings::tower::{Barrage, TowerGun};
 use crate::cards::CardId;
 use crate::cards::fusions::Fusion;
-use crate::cards::powers::WarCryBuff;
+use crate::cards::powers::war_cry::{Cry, WarCryBuff};
 use crate::core::balance::Balance;
 use crate::game::GameSet;
 use crate::units::battle_cry::battle_unleashed;
@@ -240,17 +240,21 @@ fn brand_the_struck(
 }
 
 pub fn hears_the_drums(boost: &UpgradeBoost, buff: Option<&WarCryBuff>) -> bool {
-    boost.war_drums && buff.is_none_or(|buff| buff.wears_off())
+    boost.war_drums && buff.is_none_or(|buff| buff.drums.is_none())
 }
 
 fn beat_war_drums(
     mut commands: Commands,
     troops: Query<(Entity, &UpgradeBoost, Option<&WarCryBuff>), With<Unit>>,
 ) {
-    let values = CardId::WarCry.def().values;
+    let drums = Cry::lasting(CardId::WarCry.def().values);
     for (entity, boost, buff) in &troops {
         if hears_the_drums(boost, buff) {
-            commands.entity(entity).insert(WarCryBuff::lasting(values));
+            commands
+                .entity(entity)
+                .entry::<WarCryBuff>()
+                .or_default()
+                .and_modify(move |mut buff| buff.drums = Some(drums));
         }
     }
 }
@@ -453,8 +457,14 @@ mod tests {
             war_drums: true,
             ..UpgradeBoost::default()
         };
-        let cast = WarCryBuff::from_values(values);
-        let lasting = WarCryBuff::lasting(values);
+        let cast = WarCryBuff {
+            cast: Some(Cry::from_values(values)),
+            drums: None,
+        };
+        let lasting = WarCryBuff {
+            drums: Some(Cry::lasting(values)),
+            ..cast
+        };
         assert!(hears_the_drums(&drummed, None));
         assert!(hears_the_drums(&drummed, Some(&cast)));
         assert!(!hears_the_drums(&drummed, Some(&lasting)));

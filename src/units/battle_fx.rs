@@ -328,7 +328,12 @@ fn shake_on_explosions(
 ) {
     let blasts = fired
         .read()
-        .filter(|DeathTriggerFired(trigger)| matches!(trigger, DeathTrigger::Explosion { .. }))
+        .filter(|DeathTriggerFired(trigger)| {
+            matches!(
+                trigger,
+                DeathTrigger::Explosion { .. } | DeathTrigger::PowerBlast { .. }
+            )
+        })
         .count();
     if blasts > 0 {
         shake.jolt(EXPLOSION_SHAKE);
@@ -344,8 +349,8 @@ pub fn power_shake(card: CardId) -> f32 {
 }
 
 fn shake_on_powers(mut used: MessageReader<PowerUsed>, mut shake: ResMut<CameraShake>) {
-    for PowerUsed { card, .. } in used.read() {
-        let amount = power_shake(*card);
+    for PowerUsed(cast) in used.read() {
+        let amount = power_shake(cast.card);
         if amount > 0.0 {
             shake.jolt(amount);
         }

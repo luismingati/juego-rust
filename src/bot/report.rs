@@ -7,10 +7,11 @@ use crate::board::{MAX_SIZE, expansions};
 use crate::bot::forced::Forced;
 use crate::bot::policy::Policy;
 use crate::buildings::works::Work;
-use crate::cards::CardId;
 use crate::cards::faction::faction_set;
 use crate::cards::fusions::Fusion;
+use crate::cards::powers::marks::Mark;
 use crate::cards::seals::{Card, Seal};
+use crate::cards::{CardId, power_defs};
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::bosses::Boss;
 use crate::rounds::embargo::Embargo;
@@ -75,6 +76,7 @@ pub struct RoundRecord {
     pub round: u32,
     pub castle: Health,
     pub gold_saved: u32,
+    pub blow: f32,
     pub boss: Option<BossBattle>,
     pub faction: Option<FactionWave>,
     pub embargo: Option<EmbargoBattle>,
@@ -87,6 +89,13 @@ pub const MILESTONE_LEVELS: [u8; 2] = [DOCTRINE_LEVEL, APEX_LEVEL];
 pub struct DoctrinePick {
     pub doctrine: Doctrine,
     pub offered: [Doctrine; 2],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarkReached {
+    pub card: CardId,
+    pub mark: Mark,
+    pub round: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,6 +122,8 @@ pub struct RunRecord {
     pub milestones: [u32; MILESTONE_LEVELS.len()],
     pub plans: BTreeSet<PlanKind>,
     pub expansions: u32,
+    pub power_copies: Vec<(CardId, u32)>,
+    pub marks: Vec<MarkReached>,
 }
 
 impl RunRecord {
@@ -145,6 +156,8 @@ pub struct RoundAverage {
     pub castle_health: f32,
     pub castle_fraction: f32,
     pub gold_saved: f32,
+    pub median_blow: f32,
+    pub largest_blow: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -326,6 +339,22 @@ pub struct ExpansionTally {
     pub victories: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PowerTally {
+    pub card: CardId,
+    pub copies: Spread,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarkTally {
+    pub card: CardId,
+    pub mark: Mark,
+    pub runs: u32,
+    pub victories: u32,
+    pub runs_before_the_fall: u32,
+    pub victories_before_the_fall: u32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PolicyReport {
     pub policy: Policy,
@@ -356,6 +385,8 @@ pub struct PolicyReport {
     pub faction_waves: Vec<FactionWaveTally>,
     pub plans: Vec<PlanTally>,
     pub expansions: Vec<ExpansionTally>,
+    pub powers: Vec<PowerTally>,
+    pub marks: Vec<MarkTally>,
 }
 
 impl PolicyReport {
@@ -399,6 +430,7 @@ fn spread(mut values: Vec<u32>) -> Spread {
 }
 
 const DISTANT_ROUND: u32 = 50;
+const FEW_RUNS: u32 = 30;
 const ARRIVAL_BAND_ROUNDS: u32 = 5;
 
 pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
@@ -453,6 +485,8 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
         faction_waves: faction_wave_tallies(runs),
         plans: PlanKind::ALL.map(|plan| plan_tally(plan, runs)).to_vec(),
         expansions: expansion_tallies(runs),
+        powers: power_tallies(runs),
+        marks: mark_tallies(runs),
     }
 }
 
@@ -752,6 +786,67 @@ fn expansion_tallies(runs: &[RunRecord]) -> Vec<ExpansionTally> {
         .collect()
 }
 
+fn power_cards() -> impl Iterator<Item = CardId> {
+    power_defs().map(|def| def.id)
+}
+
+fn mark_tallies(runs: &[RunRecord]) -> Vec<MarkTally> {
+    power_cards()
+        .flat_map(|card| Mark::ALL.map(|mark| (card, mark)))
+        .map(|(card, mark)| {
+            let reached = runs.iter().filter_map(|run| {
+                let found = run
+                    .marks
+                    .iter()
+                    .find(|reached| (reached.card, reached.mark) == (card, mark))?;
+                Some((run.victory, found.round))
+            });
+            let mut tally = MarkTally {
+                card,
+                mark,
+                runs: 0,
+                victories: 0,
+                runs_before_the_fall: 0,
+                victories_before_the_fall: 0,
+            };
+            for (victory, round) in reached {
+                let won = u32::from(victory.is_some());
+                let early = u32::from(victory.is_none_or(|fall| round <= fall));
+                tally.runs += 1;
+                tally.victories += won;
+                tally.runs_before_the_fall += early;
+                tally.victories_before_the_fall += won * early;
+            }
+            tally
+        })
+        .collect()
+}
+
+fn power_tallies(runs: &[RunRecord]) -> Vec<PowerTally> {
+    power_cards()
+        .map(|power| PowerTally {
+            card: power,
+            copies: spread(
+                runs.iter()
+                    .flat_map(|run| &run.power_copies)
+                    .filter(|(card, _)| *card == power)
+                    .map(|(_, copies)| *copies)
+                    .collect(),
+            ),
+        })
+        .collect()
+}
+
+fn median(mut values: Vec<f32>) -> f32 {
+    values.sort_unstable_by(f32::total_cmp);
+    let middle = values.len() / 2;
+    match values.len() {
+        0 => 0.0,
+        count if count.is_multiple_of(2) => (values[middle - 1] + values[middle]) / 2.0,
+        _ => values[middle],
+    }
+}
+
 fn round_averages(runs: &[RunRecord]) -> Vec<RoundAverage> {
     let mut by_round: BTreeMap<u32, Vec<RoundRecord>> = BTreeMap::new();
     for record in runs.iter().flat_map(|run| &run.rounds) {
@@ -769,6 +864,8 @@ fn round_averages(runs: &[RunRecord]) -> Vec<RoundAverage> {
                 castle_health: mean(|record| record.castle.current),
                 castle_fraction: mean(|record| record.castle.fraction()),
                 gold_saved: mean(|record| record.gold_saved as f32),
+                median_blow: median(records.iter().map(|record| record.blow).collect()),
+                largest_blow: records.iter().map(|record| record.blow).fold(0.0, f32::max),
             }
         })
         .collect()
@@ -1128,6 +1225,48 @@ fn render_faction_cards(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn render_powers(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nCópias por Poder no fim da run (runs que terminaram com ele, % das runs, média dessas runs, maior):"
+    );
+    for tally in &report.powers {
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>5} {:>5.1}% {:>6.2} {:>4}",
+            tally.card.def().name,
+            tally.copies.count,
+            ratio(tally.copies.count, report.runs) * 100.0,
+            tally.copies.mean,
+            tally.copies.largest
+        );
+    }
+}
+
+fn render_marks(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nMarcos dos Poderes (cópias, runs que chegaram, vitórias dessas runs, runs que chegaram até o primeiro Chefe cair, vitórias dessas; menos de {FEW_RUNS} runs não sustentam conclusão):"
+    );
+    for tally in &report.marks {
+        let warning = if tally.runs_before_the_fall < FEW_RUNS {
+            "  poucas runs"
+        } else {
+            ""
+        };
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>2} {:>5} {:>5.1}% {:>5} {:>5.1}%{warning}",
+            tally.card.def().name,
+            tally.mark.copies(),
+            tally.runs,
+            ratio(tally.victories, tally.runs) * 100.0,
+            tally.runs_before_the_fall,
+            ratio(tally.victories_before_the_fall, tally.runs_before_the_fall) * 100.0,
+        );
+    }
+}
+
 fn render_policy(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(text, "\n== {} ==", report.policy.name());
     let _ = writeln!(
@@ -1193,19 +1332,23 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
     render_seals(text, report);
     render_plans(text, report);
     render_expansions(text, report);
+    render_powers(text, report);
+    render_marks(text, report);
     let _ = writeln!(
         text,
-        "\nVida do castelo e ouro guardado ao Batalhar (rodada, runs, vida, vida %, ouro):"
+        "\nVida do castelo e ouro guardado ao Batalhar e golpe de referência no Grito (rodada, runs, vida, vida %, ouro, golpe mediano, maior):"
     );
     for average in &report.rounds {
         let _ = writeln!(
             text,
-            "  {:>2} {:>5} {:>8.1} {:>5.1}% {:>8.1}",
+            "  {:>2} {:>5} {:>8.1} {:>5.1}% {:>8.1} {:>10.0} {:>12.0}",
             average.round,
             average.runs,
             average.castle_health,
             average.castle_fraction * 100.0,
-            average.gold_saved
+            average.gold_saved,
+            average.median_blow,
+            average.largest_blow
         );
     }
     let _ = writeln!(
@@ -1238,6 +1381,7 @@ mod tests {
                 max: 200.0,
             },
             gold_saved,
+            blow: 0.0,
             boss: None,
             faction: None,
             embargo: None,
@@ -1263,7 +1407,99 @@ mod tests {
             milestones: Default::default(),
             plans: BTreeSet::new(),
             expansions: 0,
+            power_copies: Vec::new(),
+            marks: Vec::new(),
         }
+    }
+
+    #[test]
+    fn the_copies_of_a_power_are_averaged_over_the_runs_that_ended_with_it() {
+        let mut runs = vec![run(RunEnding::Fallen, vec![round(1, 0.0, 0)]); 4];
+        runs[0].power_copies = vec![(CardId::DivineHeal, 7), (CardId::WarCry, 1)];
+        runs[1].power_copies = vec![(CardId::DivineHeal, 2)];
+        let report = aggregate(Policy::Greedy, &runs);
+        let copies = |card| {
+            let tally = report.powers.iter().find(|tally| tally.card == card);
+            let copies = tally.unwrap().copies;
+            (copies.count, copies.mean, copies.largest)
+        };
+        assert_eq!(copies(CardId::DivineHeal), (2, 4.5, 7));
+        assert_eq!(copies(CardId::WarCry), (1, 1.0, 1));
+        assert_eq!(copies(CardId::Explosion), (0, 0.0, 0));
+        let text = render("teste", &[report]);
+        let line = text
+            .lines()
+            .skip_while(|line| !line.starts_with("Cópias por Poder"))
+            .find(|line| line.contains("Cura divina"))
+            .unwrap();
+        let columns: Vec<&str> = line.split_whitespace().skip(2).collect();
+        assert_eq!(columns, ["2", "50.0%", "4.50", "7"]);
+    }
+
+    #[test]
+    fn a_mark_counts_the_wins_apart_when_it_came_before_the_first_boss_fell() {
+        let mut runs = vec![run(RunEnding::Fallen, vec![round(1, 0.0, 0)]); 4];
+        let reached = |mark, round| MarkReached {
+            card: CardId::Explosion,
+            mark,
+            round,
+        };
+        runs[0].victory = Some(15);
+        runs[0].marks = vec![reached(Mark::Fifth, 15), reached(Mark::Tenth, 16)];
+        runs[1].marks = vec![reached(Mark::Fifth, 3)];
+        let report = aggregate(Policy::Greedy, &runs);
+        let tally = |card, mark| {
+            let found = report
+                .marks
+                .iter()
+                .find(|tally| (tally.card, tally.mark) == (card, mark))
+                .unwrap();
+            [
+                found.runs,
+                found.victories,
+                found.runs_before_the_fall,
+                found.victories_before_the_fall,
+            ]
+        };
+        assert_eq!(tally(CardId::Explosion, Mark::Fifth), [2, 1, 2, 1]);
+        assert_eq!(tally(CardId::Explosion, Mark::Tenth), [1, 1, 0, 0]);
+        assert_eq!(tally(CardId::Gale, Mark::Fifth), [0; 4]);
+        let text = render("teste", &[report]);
+        let line = text
+            .lines()
+            .skip_while(|line| !line.starts_with("Marcos dos Poderes"))
+            .find(|line| line.contains("Explosão"))
+            .unwrap();
+        let columns: Vec<&str> = line.split_whitespace().collect();
+        assert_eq!(
+            columns,
+            [
+                "Explosão",
+                "5",
+                "2",
+                "50.0%",
+                "2",
+                "50.0%",
+                "poucas",
+                "runs"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_blow_of_a_round_is_the_median_of_the_runs_and_the_largest() {
+        let blows = [10.0, 30.0, 900.0];
+        let runs: Vec<RunRecord> = blows
+            .map(|blow| {
+                let fought = RoundRecord {
+                    blow,
+                    ..round(1, 100.0, 0)
+                };
+                run(RunEnding::Fallen, vec![fought])
+            })
+            .to_vec();
+        let average = aggregate(Policy::Greedy, &runs).rounds[0];
+        assert_eq!((average.median_blow, average.largest_blow), (30.0, 900.0));
     }
 
     fn plain(cards: &[CardId]) -> Vec<Card> {
@@ -1533,6 +1769,8 @@ mod tests {
                     castle_health: 100.0,
                     castle_fraction: 0.5,
                     gold_saved: 10.0,
+                    median_blow: 0.0,
+                    largest_blow: 0.0,
                 },
                 RoundAverage {
                     round: 2,
@@ -1540,6 +1778,8 @@ mod tests {
                     castle_health: 75.0,
                     castle_fraction: 0.375,
                     gold_saved: 15.0,
+                    median_blow: 0.0,
+                    largest_blow: 0.0,
                 },
             ]
         );

@@ -130,7 +130,7 @@ Rodada = Planejamento → Batalha → Espólio
 - **Olhos vendados**: continuam à mostra a Facção, a quantidade de Traços, os Traços permanentes e o Embargo. Dobra o que a opção do Espólio promete: ouro, Raras, reparo, Decretos ou expansões. A expansão que não cabe vira ouro. O Decreto fixo depois da elite e a carta de Facção não dobram, e essa carta não ocupa o lugar de nenhuma das duas Raras. O Pacto que sorteia Traços mostra só quantos vêm.
 - **Segunda vida**: soma com o Cemitério.
 - **Reino pequeno**: "Expandir território" não sai em lugar nenhum, nem na Mão, nem no Espólio, nem na Audiência. Sem expansão, não há Terrenos. Não é oferecido com as Terras Férteis equipadas.
-- **Tempestade**: o máximo de cada Poder é o do dia. Gêmea o dobra, e o que um Pacto ou um Embargo tira não volta com a recarga.
+- **Tempestade**: o máximo de cada Poder é o do dia, com a regra das cópias de Poder, e o que um Pacto ou um Embargo tira não volta com a recarga.
 
 ### Audiência
 
@@ -317,7 +317,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - A tela de Especialização mostra, embaixo de cada opção, as duas Doutrinas dela. O painel da construção desenha a árvore inteira, com o caminho percorrido aceso, o nível de cada marco e a próxima escolha.
 - A construção Lendária também escolhe Doutrina e soma tudo.
 - A Ficha mostra a Doutrina e o Ápice junto do Aprimoramento e da Especialização.
-- **Em chamas**: marca de alguns segundos que o dano de fogo (Flechas de fogo, Torre incendiária e o Poder Incêndio) deixa no inimigo, com um tom próprio. Não causa dano sozinha, e por isso não muda as cartas antigas; as Doutrinas de fogo leem a marca. O Chefe também fica em chamas.
+- **Em chamas**: marca de alguns segundos que o dano de fogo (Flechas de fogo, Torre incendiária, o Poder Incêndio e a Chuva de flechas com 10 cópias) deixa no inimigo, com um tom próprio. Não causa dano sozinha, e por isso não muda as cartas antigas; as Doutrinas de fogo leem a marca. O Chefe também fica em chamas.
 
 | Construção | Especialização | Doutrina | Efeito | Ápice |
 |---|---|---|---|---|
@@ -362,7 +362,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - **Parede**: vale para guerreiros do mesmo lado, de qualquer Quartel. O bloqueio aumentado nunca passa de 90%.
 - **Contragolpe**: o dano devolvido ignora o bloqueio do atacante e o abate é do Quartel.
 - **Sede**: conta como cura. Gera Escudo com a Égide, vale metade na Onda Profana e para na Exaustão.
-- **Último fôlego**: o guerreiro continua batendo e não pode ser curado; cai ao fim do tempo, com os efeitos normais de morte. Só acontece uma vez por vida.
+- **Último fôlego**: o guerreiro continua batendo e não pode ser curado; cai ao fim do tempo, com os efeitos normais de morte. Só acontece uma vez por vida; quem volta pela Cura divina não ganha outro.
 - **Provocação**: vale também para os Sitiantes. O Chefe e os Corredores mantêm o alvo deles.
 - **Juramento**: vale para arqueiros e monges enquanto houver um guarda daquele Quartel de pé. Dois Quartéis com Juramento multiplicam as reduções.
 - **Falange**: conta lanceiros do mesmo lado, de qualquer Lançaria.
@@ -425,7 +425,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Construção | Num Lote vazio, ou em cima da mesma construção para subir o nível | Gera Esquadrão ou efeito próprio |
 | Melhoria | Num Lote vazio | Afeta as construções na sua Área de influência |
 | Decreto | Direto | Regra global e permanente |
-| Poder | Ocupa um dos 4 espaços de Poder | Habilidade usada na Batalha, com usos por rodada |
+| Poder | Ocupa um dos 4 espaços de Poder | Habilidade usada na Batalha, com usos por rodada; repetir a carta dá mais usos e, depois, força |
 | Dádiva | Direto | Efeito único imediato |
 
 **Áreas de influência**
@@ -484,11 +484,12 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 
 - "Expandir território" só aceita Gêmea, e só se ainda couberem duas expansões.
 - **Subir o nível com uma carta com Selo**: o Selo passa para a construção que não tem nenhum, e vale o preço do Selo. Quando ele não passa, a carta é jogada como normal: preço normal, e só sobe o nível. A Efêmera nunca passa para uma construção que já estava no Lote.
-- **Gêmea**: a construção de tropa gera dois Esquadrões, a Torre solta duas flechas por disparo (em dois alvos, se houver), o Mercado rende em dobro e o Alojamento dá o dobro de tropas. A Melhoria vale por duas, o Decreto conta como duas cópias, o Poder tem o dobro de usos e a Dádiva tem o efeito em dobro. Soma com a Cidadela (quatro Esquadrões), dentro do teto de tropas vivas.
+- **Gêmea**: a construção de tropa gera dois Esquadrões, a Torre solta duas flechas por disparo (em dois alvos, se houver), o Mercado rende em dobro e o Alojamento dá o dobro de tropas. A Melhoria vale por duas, o Decreto conta como duas cópias, o Poder conta o dobro de cópias e a Dádiva tem o efeito em dobro. Soma com a Cidadela (quatro Esquadrões), dentro do teto de tropas vivas.
 - **Efêmera**: conta a Batalha do dia em que foi jogada e some no Espólio da terceira. Os níveis pagos vão junto. O painel e a Ficha mostram os dias que faltam. No Decreto, some uma cópia; o acumulado dele só fica se restar outra.
 - **Arrendada**: a cobrança vem depois dos Juros e o ouro para em zero, sem dívida. Acaba quando a construção ou Melhoria sai do Tabuleiro ou quando o Poder é descartado; no Decreto, nunca acaba.
 - **Fincada**: num Lote vazio, a construção entra no nível 2 e já abre o Aprimoramento. Em cima de uma de nível 1, vai ao nível 3 e abre as duas escolhas. O nível a mais não passa do 3. Também não troca de lugar com uma construção movida.
 - **Fusão**: a construção ou Melhoria transformada em Lendária mantém o Selo, menos a Efêmera, que perde o Selo e fica permanente.
+- **Gêmea num Poder**: cada cópia conta em dobro, também as compradas antes, quando o Selo chega a um Poder que já estava no espaço. O limite de 5 usos continua valendo.
 - **Cópias**: o Espelho copia o efeito em dobro da Gêmea, mas não o ouro da Dourada, a cobrança nem o prazo. Um Espelho Gêmeo dobra o que copia. A Cópia régia dá uma cópia sem Selo.
 - **Na carta**: o nome do Selo e a regra em uma linha. Ao mirar um Lote em que o Selo não passa, a carta mostra o preço normal e o motivo.
 - **No Espólio**, o ouro das Douradas e a cobrança das Arrendadas aparecem em linhas próprias, e o relatório da Batalha lista as Efêmeras que se foram.
@@ -568,7 +569,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - **Bastilha**: cada disparo solta uma flecha por inimigo ao alcance, com o dano, a cadência e a Especialização da Torre.
 - **Cidadela**: o dobro vale depois do Alojamento, do Aprimoramento, do Recrutamento, do Soldo e da Trombeta de Guerra, e dentro do teto de tropas vivas. O Alojamento transformado continua somando as suas tropas.
 - **Baluarte sagrado**: mantém o bônus de dano do Santuário. O limite do Escudo é tirado por tropa: vale para as tropas das construções na Coluna, e as outras seguem o limite da Égide.
-- **Tambores de guerra**: mantêm o bônus de velocidade do Estandarte. O Grito de guerra começa no Grito e não acaba: vale também para a tropa que entra ou volta durante a luta. Usar o Poder não soma nem encurta o efeito nessas tropas. Um Espelho que copia os Tambores leva o efeito para a Linha dele.
+- **Tambores de guerra**: mantêm o bônus de velocidade do Estandarte. O Grito de guerra começa no Grito e não acaba: vale também para a tropa que entra ou volta durante a luta. Os Tambores dão sempre os bônus de 1 cópia. Quando o Poder também está ativo, usado ou automático, nada soma: em cada bônus (dano, velocidade e cadência) vale o maior dos dois, e no fim dele a tropa volta ao dos Tambores. Um Espelho que copia os Tambores leva o efeito para a Linha dele.
 - **Inferno**: só as flechas daquela Arquearia contam, e a primeira só marca. O aumento soma com o da Fornalha e multiplica com o do Alarme. Vale também no Chefe.
 - **Olho da tormenta**: o acúmulo ainda zera no fim da Batalha.
 
@@ -581,6 +582,72 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3), Grande obra (Rara: os bônus em porcentagem das Melhorias valem ×1,5), Crônica de guerra (Rara: +1% de dano das tropas, para sempre, a cada Onda eliminada sem Vazamento), Banco real (Rara: +1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto), Espólio das ruínas (Rara: cada Demolição dá +3% de dano às tropas, para sempre), Alicerces (Incomum: a construção jogada num Lote que já teve uma Demolição entra um nível acima) |
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
 | Dádivas | Reparo do castelo, Baú de ouro, Cópia régia (Rara: dá uma cópia de um Decreto ativo, à escolha), Traçado régio (Incomum: sobe 1 nível de uma Planta formada, à escolha), Pira (Incomum: demole um Lote à escolha e devolve 100% do ouro gasto nele) |
+
+**Poderes**
+
+| Poder | Raridade | Efeito, com 1 cópia | Nunca menos que |
+|---|---|---|---|
+| Chuva de flechas | Comum | 3,3× o golpe de referência numa área | 40 |
+| Grito de guerra | Comum | Tropas +30% de dano e velocidade por 10 s | — |
+| Cura divina | Incomum | 50% da vida máxima de cada tropa numa área | 60 |
+| Incêndio | Incomum | Fogo numa área por 5 s: 1,25× o golpe de referência por segundo | 15 por segundo |
+| Explosão | Rara | 12,5× o golpe de referência numa área pequena | 150 |
+
+Todos custam 40 de ouro. O Vendaval está nas cartas de Facção.
+
+- **Golpe de referência**: o maior dano por golpe entre os Esquadrões e as Torres que lutam no dia, com nível de luta, bônus somados, multiplicadores e Força extra. O monge não conta. Uma construção apagada pelo Embargo também não, e a que luta pela metade conta pela metade.
+  - É medido no Grito, depois do sacrifício da Moenda, e vale até o fim da Batalha, mesmo que o Esquadrão caia. Antes do Grito, o Poder usa o Tabuleiro daquele momento.
+  - Ficam de fora os bônus que só as tropas recebem em campo: Fúria, Pacto de sangue, Santuário, Mercenários, Mesma lâmina, Crônica de guerra, Espólio das ruínas, Tempestade e o Grito de guerra.
+- **Mínimo**: vale antes da força das cópias, também sem nenhuma construção que ataque. Com um Quartel de nível 1, que bate 12, cada Poder de dano causa o mínimo.
+- **Peso do ouro** limita cada golpe do Poder. A Onda Profana corta a Cura divina pela metade; o Jejum e a Exaustão a param.
+- **Na tela**: a carta traz o múltiplo; o painel, o dano ou a cura de agora, com a força das cópias. Números de 10 mil para cima aparecem abreviados: "12,3 mil", "1,2 mi".
+
+**Cópias de Poder**
+
+| Cópias | Usos por Batalha | Força |
+|---|---|---|
+| 1 a 5 | Um por cópia | ×1 |
+| 6 | 5 | ×1,2 |
+| 10 | 5 | ×2 |
+| 20 | 5 | ×4 |
+
+- Repetir um Poder soma uma cópia. As cinco primeiras dão um uso cada; da 6ª em diante, cada uma dá +20% de força, sem limite.
+- **A força** multiplica o dano da Chuva de flechas, do Incêndio e da Explosão, a cura da Cura divina, o bônus de dano do Grito de guerra e o dano que o Vendaval causa a partir da 5ª cópia. A velocidade do Grito fica em +30%.
+- **Usos fora das cópias**: o Relicário, o Desertor e a Tempestade mexem nos usos depois do limite de 5. O uso do Relicário não conta como cópia, e a Gêmea não o dobra.
+- **Descartar** o Poder perde todas as cópias, e com elas os marcos.
+- **Na carta**: "Você tem 7" e o que a compra dá, já com o efeito da Gêmea. **No painel de Poderes**: as cópias e, a partir da 6ª, a força. A tela de descarte mostra o mesmo.
+
+**Marcos dos Poderes**
+
+Com 5, 10 e 20 cópias, o Poder ganha um efeito novo, que soma aos anteriores.
+
+| Poder | 5 cópias | 10 cópias | 20 cópias |
+|---|---|---|---|
+| Chuva de flechas | Área 50% maior, também na mira | Deixa em chamas quem atinge | Uma segunda chuva igual cai 1 s depois, no mesmo lugar, sem gastar uso |
+| Grito de guerra | Dura 15 s | Um sai sozinho no Grito que abre a Batalha, sem gastar uso | Também dá +30% de cadência, que não cresce com as cópias |
+| Cura divina | A cura que sobra vira Escudo, mesmo sem a Égide | Cura todas as tropas do campo e não pede alvo | Traz de volta as tropas que caíram, com metade da vida |
+| Incêndio | Dura 10 s | Quem morre nele o espalha por 3 s ao redor | Causa o dobro de dano no Chefe |
+| Explosão | Atordoa por 1,5 s quem sobrevive, menos o Chefe | Raio dobrado, também na mira | Quem morre nela explode também |
+| Vendaval | Fere quem ele leva, com o dano da Chuva de flechas de 1 cópia vezes a força das cópias do Vendaval | Atordoa por 2 s quem chega à entrada | Leva também o Chefe |
+
+- **Gêmea** conta em dobro aqui também: o marco de 10 cópias chega com 5 compras.
+- **Chamas da Chuva de flechas**: a marca "Em chamas" de sempre e, enquanto ela durar, o dano por segundo do Incêndio de 1 cópia, em dois golpes por segundo. A força das cópias da Chuva não aumenta esse dano. Chamas novas renovam o tempo e não somam dano. Fornalha, Brasa, Estopim e Inferno leem a marca como a do Incêndio, e as flechas do Poder não contam para o acúmulo do Inferno.
+- **Golpes do Incêndio**: fere duas vezes por segundo, com o mesmo dano total, e deixa em chamas na hora quem está nele. O Peso do ouro limita cada golpe, já com o dobro do Chefe. Fogos de usos diferentes somam dano.
+- **Fogo espalhado**: vale para qualquer inimigo que morra dentro do Incêndio, seja qual for o golpe. Tem metade do raio e o dano por segundo do Incêndio que o criou, também no Chefe. Não se espalha de novo. Vários fogos espalhados não somam dano no mesmo inimigo, mas somam com o do Incêndio. Quem morre onde já arde um fogo espalhado só renova o tempo dele. Entra na fila de reações, dentro do teto dela por quadro, e os abates dele contam para a Maior cadeia; como é dano de Poder, respeita o Peso do ouro.
+- **Grito de guerra automático**: sai uma vez por Batalha, com a força e os marcos das cópias, mesmo sem usos restantes. O Embargo Silêncio o impede. Usar o Poder enquanto ele dura só recomeça o tempo. A cadência vale também para a cura dos Monges.
+- **Segunda chuva**: repete a área, o dano e as chamas da primeira e acerta quem estiver no lugar na hora.
+- **Escudo da Cura divina**: até metade da vida máxima da tropa, somado ao limite de cada Égide. Vale também para tropas de vida cheia. Na Onda Profana, essa metade cai para um quarto; a parte da Égide não muda.
+- **Volta da Cura divina**: a tropa volta no lugar em que caiu, com os atributos que tinha e metade da vida.
+  - Cada tropa volta no máximo uma vez por Batalha por este marco. Cemitério, Legião dos Mártires e Segunda vida são gastos antes, e a Cura traz a tropa depois que eles acabam.
+  - O teto de tropas em campo vale aqui. Sem vaga para todos, voltam primeiro os que caíram antes; os outros esperam o próximo uso.
+  - Só voltam tropas de Esquadrão mortas na luta. Os sacrificados pela Moenda e os Vira-casacas não voltam, nem o sacrificado que o Último fôlego segurou de pé. O sacrificado que o Cemitério trouxe de volta e depois caiu na luta pode voltar.
+  - O que a tropa já gastou na Batalha continua gasto: os abates do Cabeça a prêmio, a espera da Investida e o Último fôlego. O bônus que os Caçadores juntaram com o Rastro também se mantém.
+  - Com Jejum ou Exaustão, ninguém volta. Na Onda Profana, a cura vale metade, e a volta continua com metade da vida.
+- **Cadeia da Explosão**: quem morre explode com metade do dano da Explosão, já com a força das cópias, no raio original de 1 tile. Quem morre nessas explosões também explode, com o mesmo dano, sem cortar pela metade de novo. Elas não atordoam. Entram na fila de reações da Morte explosiva e respeitam o teto dela por quadro, mas valem como dano de Poder: ignoram Escudo e Bloqueio, respeitam o Peso do ouro e contam para o Maior golpe.
+- **Dano do Vendaval**: segue o golpe de referência e o mínimo da Chuva de flechas. Cada uso fere, mesmo com vários no mesmo instante. Quem morre cai onde estava, e o Peso do ouro limita cada golpe.
+- **Chefe no Vendaval**: antes das 20 cópias, ele não é ferido nem levado. Com 20, é ferido e levado como os outros, mas continua imune ao atordoamento. A carta deixa de dizer "menos o Chefe" quando o jogador já tem ou alcança as 20 cópias com a compra.
+- **Fim da Batalha**: a segunda chuva, os fogos e a cadeia da Explosão que ainda estiverem pendentes somem.
+- **Na carta**: quando a compra alcança um marco, o texto dele aparece em destaque no lugar do que a compra dá. **No painel**: com o mouse em cima do Poder, os três marcos, com os alcançados acesos. Alcançar um tem a mesma festa do Ápice.
 
 **Cartas exclusivas das Casas**
 
@@ -687,7 +754,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
   - O atraso vale até o fim da run: no Reinado, os Chefes vêm nos dias 21, 26 e 31, as Audiências no 19 e no 24, e a força das Ondas fica sempre um dia atrás. A quantidade de Traços das opções também segue o calendário atrasado.
   - Vale uma vez por run, também no Reinado. Não pode ser jogado em dia de elite, de Chefe ou de revanche: nesses dias, e depois de usado, não é sorteado e fica apagado na Reserva. O Gêmeo atrasa dois dias.
   - Com a carta selecionada ou sob o mouse, a tela lista os próximos dias empurrados, como "Elite: do dia 10 para o 11" e "Chefe: do dia 15 para o 16".
-- **Vendaval**: 1 uso por Batalha. Leva também Corredores, Sitiantes, Reforços e quem já está no castelo. O Gêmeo tem 2 usos. Os convertidos também ficam onde estão. Não causa dano e não conta como o empurrão da Estocada. A Exaustão continua correndo.
+- **Vendaval**: segue as cópias, os usos e os marcos dos outros Poderes. Leva também Corredores, Sitiantes, Reforços e quem já está no castelo. O Gêmeo conta 2 cópias. Os convertidos ficam onde estão. Só causa dano a partir da 5ª cópia e não conta como o empurrão da Estocada. A Exaustão continua correndo.
 
 ## 7. Ondas
 
@@ -775,14 +842,16 @@ As elites das rodadas 5 e 10 e os Chefes do Reinado trazem um Embargo e, vencido
 
 Medida pelo bot de balanceamento, com 1.000 runs por política no Brasão 0. O jeito de cada política jogar e o que o relatório mostra estão no `CLAUDE.md`.
 
-| Política | Faixa de vitórias | v9 | v10 |
-|---|---|---|---|
-| Aleatória | 1% a 5% | 3,2% | 4,8% |
-| Gulosa | 38% a 48% | 42,8% | 42,6% |
-| Poupadora | 25% a 35% | 29,8% | 25,2% |
+| Política | Faixa de vitórias | v9 | v10 | v11 |
+|---|---|---|---|---|
+| Aleatória | 1% a 5% | 3,2% | 4,8% | 5,6% |
+| Gulosa | 38% a 48% | 42,8% | 42,6% | 46,5% |
+| Poupadora | 25% a 35% | 29,8% | 25,2% | 29,7% |
 
-- **Reinado**: em cada política, no máximo 10% das runs que venceram passam da rodada 50, e nenhuma chega à 100. Na v10, passam 0% da aleatória, 1,6% da gulosa e 5,2% da poupadora. Se ele ficar longo demais, as Ondas dele crescem mais rápido; nenhuma carta ganha teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
-- **Nenhuma resposta certa**: nenhum Selo, Pacto ou Presságio, sozinho, muda a vitória da gulosa em mais de 15 pontos. Na v10, só Sem volta passa um pouco disso: +15,6 pontos em 1.000 runs. As Provações ficam fora desta regra: são difíceis de propósito.
+- **Aleatória acima da faixa**: em 4.000 runs ela dá 5,8% na v11 e já dava 5,2% antes dela. Mesmo com os Poderes presos ao mínimo de dano e cura, fica em 5,1%, então mexer neles não resolve. Os números não mudaram.
+
+- **Reinado**: em cada política, no máximo 10% das runs que venceram passam da rodada 50, e nenhuma chega à 100. Na v11, passam 0% da aleatória, 2,6% da gulosa e 4,4% da poupadora, e a run mais longa vai à 91. Se ele ficar longo demais, as Ondas dele crescem mais rápido; nenhuma carta ganha teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
+- **Nenhuma resposta certa**: nenhum Selo, Pacto, Presságio ou Poder, sozinho, muda a vitória da gulosa em mais de 15 pontos. Na v10, só Sem volta passa um pouco disso: +15,6 pontos em 1.000 runs. Na v11, uma run em que todo Poder sorteado é o mesmo fica entre −15,2 (Cura divina, em 1.000 runs) e +2,4 pontos (Chuva de flechas); os outros passam longe do limite. As Provações ficam fora desta regra: são difíceis de propósito.
 - **Fora da faixa**: ajusta-se primeiro o conteúdo mais novo e só depois as Ondas, começando pelas do Reinado.
 
 ## 8. Interface
@@ -862,8 +931,8 @@ Conselho → Run → Tributo → Conselho
 - **Crônicas**: a terceira aba do Conselho. Mostra as Façanhas e o Códice.
 - **Códice**: um espaço para cada Fusão do jogo, na ordem do catálogo, em 6 colunas, com a contagem de descobertas sobre o total. A Fusão descoberta mostra a carta e os Ingredientes, e o efeito aparece ao passar o mouse. A não descoberta mostra uma silhueta com "?", sem nome, Ingrediente nem pista. O Códice só lê o catálogo de Fusões e o Perfil; as Fusões descobertas antes de ele existir já aparecem.
 - **Façanhas**: três recordes de feito, numa tabela só para qualquer Brasão. A tela final mostra os valores da run e destaca os que superaram o Perfil; eles são gravados junto com o recorde de dia, no fim de verdade da run, então fechar o jogo no meio do Reinado perde as duas coisas.
-  - **Maior golpe**: o dano de um único acerto de tropa, Torre, Torreão ou Poder num inimigo, depois das reduções e do Escudo e sem cortar pela vida que restava. Reações (explosões, Golpe de misericórdia, Brasas) e a Exaustão não contam.
-  - **Maior cadeia**: quantos abates as reações de um mesmo gatilho causaram, mesmo espalhados por vários quadros. O gatilho é um abate, a morte de uma tropa com Morte explosiva ou um Escudo quebrado com Retribuição, e ele próprio não entra na conta. A morte de uma tropa abre sempre uma cadeia nova. A reação descartada pelo teto de pendentes só encerra a cadeia.
+  - **Maior golpe**: o dano de um único acerto de tropa, Torre, Torreão ou Poder num inimigo, depois das reduções e do Escudo e sem cortar pela vida que restava. Reações (explosões, Golpe de misericórdia, Brasas) e a Exaustão não contam; a cadeia do Poder Explosão conta, porque vale como dano de Poder.
+  - **Maior cadeia**: quantos abates as reações de um mesmo gatilho causaram, mesmo espalhados por vários quadros. O gatilho é um abate, a morte de uma tropa com Morte explosiva ou um Escudo quebrado com Retribuição, e ele próprio não entra na conta. Cada uso da Explosão com 20 cópias também abre uma cadeia, e nela contam todos os abates, os da própria Explosão e os das que vêm dela. A morte de uma tropa abre sempre uma cadeia nova. A reação descartada pelo teto de pendentes só encerra a cadeia.
   - **Mais ouro num Espólio**: o total recebido num só Espólio, somando todas as fontes.
 - **Tributo**: uma vez por run, no fim de verdade (derrota, ou ao encerrar depois da Vitória), o jogador escolhe 1 entre 3 Relíquias que ainda não tem. O desempenho (rodadas vencidas, inclusive as do Reinado, vitória e Brasão) aumenta a chance de opções raras e lendárias.
 - **Relíquias**: comuns, raras e lendárias. A maioria muda o começo ou o ritmo da run; algumas são trocas (ganha algo, perde algo). Repetidas não saem.
@@ -916,7 +985,7 @@ Conselho → Run → Tributo → Conselho
 
 - **Vitória**: derrubar o primeiro Chefe grava a marca da Provação no Perfil, com o maior Brasão em que ela foi vencida. A run conta como qualquer outra para Maestria, Brasão, recorde, Façanhas e Tributo. A regra continua valendo no Reinado.
 - **Prêmio**: só a marca (ver [ADR 0003](adr/0003-progresso-entre-runs-so-variedade.md)). Vencer as seis dá o título Coroa Inabalável no Conselho.
-- **Peso do ouro**: vale para tropas, Torres, Torreão e Poderes; reações em cadeia ficam de fora. O ouro dos abates sobe o limite durante a Batalha, com o número à mostra no topo da tela. O golpe que abate na hora também respeita o limite.
+- **Peso do ouro**: vale para tropas, Torres, Torreão e Poderes; reações em cadeia ficam de fora, menos a cadeia do Poder Explosão, que vale como dano de Poder. O ouro dos abates sobe o limite durante a Batalha, com o número à mostra no topo da tela. O golpe que abate na hora também respeita o limite.
 - **Sem lei**: Decretos não saem em lugar nenhum, nem os de Facção e os exclusivos das Casas. O prêmio de Decreto do Espólio vira expansão ou, com o Tabuleiro cheio, 1 Rara; a escolha pós-elite, também a do Reinado, vira 1 Rara garantida, e a Arca abre sem esperar escolha. Pactos que dão Decreto e o Selo Real não são oferecidos. A Chancelaria não pode ser comprada. A Guerra do Arauto só aceita Facção que ainda dá carta. A Égide da regra da Casa da Fé continua.
 - **Inflação**: o aumento entra depois de tudo o que muda o preço (a regra da Casa, o Selo e a Mesada), então nenhum Selo o multiplica.
 - **Mão única**: a Mão mostra quantas cartas ainda cabem no dia. A carta de Facção e a da Reserva contam; trocar a Mão e as Obras, não.

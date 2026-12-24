@@ -17,7 +17,8 @@ use crate::board::squads::{Crowd, fielded_squads};
 use crate::board::view::{ChooseLotHighlights, LotHighlights, construction_image_path};
 use crate::board::{Board, Construction, ConstructionKind, Lot, lot_at, lot_center};
 use crate::buildings::Building;
-use crate::cards::card_text::card_text;
+use crate::cards::card_text::power_text;
+use crate::cards::copies::{PurchaseNote, copies_after, purchase_note};
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::fusions::{
@@ -30,8 +31,8 @@ use crate::cards::reserve::{CardSource, PlayReserved, Reserve, StashCard};
 use crate::cards::run_rules::{CardTally, RunRules, day_rules};
 use crate::cards::seals::{Card, Landing, Seal, SealBalance, extra_levels, passed_seal};
 use crate::cards::{
-    CardId, CardType, Kingdom, Rarity, Refusal, card_def, landing, lot_refusal, needs_discard,
-    validate_play,
+    CardCollection, CardId, CardType, Kingdom, Rarity, Refusal, card_def, landing, lot_refusal,
+    needs_discard, validate_play,
 };
 use crate::core::balance::Balance;
 use crate::economy::Treasury;
@@ -382,6 +383,21 @@ pub fn level_up_note(card: CardId, board: &Board) -> Option<String> {
         .map(|level| format!("Sobe para nível {level}"))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Gain {
+    Level(String),
+    Copies(PurchaseNote),
+}
+
+pub fn power_note(card: Card, collection: &CardCollection) -> Option<PurchaseNote> {
+    let slot = collection.power_slot_of(card.id)?;
+    Some(purchase_note(collection.powers()[slot], card.seal))
+}
+
+pub fn face_text(card: Card, collection: &CardCollection, balance: &Balance) -> String {
+    power_text(card.id, copies_after(card, collection), balance)
+}
+
 pub const CANCEL_HINT: &str = "Clique direito ou Esc cancela";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SealNote {
@@ -496,6 +512,9 @@ const CARD_GAP: f32 = 14.0;
 const CARDS_RIGHT: f32 = 20.0;
 const ART_HEIGHT: f32 = 66.0;
 const SEAL_NAME_SIZE: f32 = 12.0;
+const WIDE_NOTE_SIZE: f32 = 11.0;
+const WIDE_NOTE_WIDTH: f32 = 146.0;
+const CROWDED_NAME_SIZE: f32 = 14.0;
 const SEAL_RULE_SIZE: f32 = 10.5;
 const HOVER_LIFT: f32 = 10.0;
 const SELECTED_LIFT: f32 = 26.0;
@@ -523,7 +542,9 @@ const RESERVE_SLOT_SIZE: Vec2 = Vec2::new(CARD_SIZE.x * RESERVE_SCALE, CARD_SIZE
 const HINT_MAX_WIDTH: f32 = 204.0;
 const CARDS_LEFT: f32 = BUTTONS_LEFT + HINT_MAX_WIDTH + 6.0;
 const HINT_SIZE: f32 = 13.0;
-const LEVEL_UP_COLOR: Color = Color::srgb(0.55, 0.88, 1.0);
+pub const MARK_COLOR: Color = Color::srgb(1.0, 0.86, 0.35);
+const MARK_BAND_COLOR: Color = Color::srgba(0.06, 0.04, 0.03, 0.55);
+const GAIN_COLOR: Color = Color::srgb(0.55, 0.88, 1.0);
 pub const FUSION_NOTE_COLOR: Color = Color::srgb(0.84, 0.66, 1.0);
 pub const LEGENDARY_PURPLE: Color = Color::srgb(0.68, 0.36, 0.9);
 const HINT_ALPHA: f32 = 0.8;
@@ -676,7 +697,7 @@ struct CardFace {
     card: Card,
     text: String,
     seal_note: Option<SealNote>,
-    level_up: Option<String>,
+    gain: Option<Gain>,
     price: u32,
     refusal: Option<Refusal>,
     selected: bool,
@@ -910,6 +931,7 @@ fn spawn_card(
     now: f32,
 ) {
     let def = card_def(face.card.id);
+    let crowded = face.crowded();
     let enabled = face.refusal.is_none();
     let tint = if enabled { Color::WHITE } else { DISABLED_TINT };
     let glowing = (enabled && !face.selected).then_some(def.rarity);
@@ -941,7 +963,7 @@ fn spawn_card(
             height: Val::Px(CARD_SIZE.y),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: Val::Px(4.0),
+            row_gap: Val::Px(if crowded { 2.0 } else { 4.0 }),
             padding: UiRect::new(Val::Px(16.0), Val::Px(16.0), Val::Px(0.0), Val::Px(16.0)),
             ..default()
         },
@@ -985,16 +1007,31 @@ fn spawn_card(
             ..default()
         })
         .with_child(art_node(asset_server, card_art(face.card.id), tint));
-        body.spawn(centered_text(def.name, 17.0, text_color));
+        let mut name = body.spawn(centered_text(
+            def.name,
+            if crowded { CROWDED_NAME_SIZE } else { 17.0 },
+            text_color,
+        ));
+        if crowded {
+            name.insert(TextLayout::no_wrap());
+        }
         body.spawn(centered_text(face.text, 12.0, text_color));
         if let (Some(note), Some(seal)) = (face.seal_note, face.card.seal) {
             spawn_seal_note(body, seal, note);
         }
-        if let Some(note) = face.level_up {
-            body.spawn(centered_text(note, 13.0, LEVEL_UP_COLOR));
+        match face.gain {
+            Some(Gain::Level(note)) => {
+                body.spawn(centered_text(note, 13.0, GAIN_COLOR));
+            }
+            Some(Gain::Copies(note)) => spawn_purchase_note(body, note),
+            None => {}
         }
         if let Some(note) = fusion_note(face.hint) {
-            body.spawn(centered_text(note, 13.0, FUSION_NOTE_COLOR));
+            if crowded {
+                body.spawn(wide_note(note, FUSION_NOTE_COLOR));
+            } else {
+                body.spawn(centered_text(note, 13.0, FUSION_NOTE_COLOR));
+            }
         }
         body.spawn(Node {
             margin: UiRect::top(Val::Auto),
@@ -1017,6 +1054,49 @@ fn spawn_card(
         }
         body.spawn(hover_skirt());
     });
+}
+
+impl CardFace {
+    fn crowded(&self) -> bool {
+        let reaches_mark = matches!(&self.gain, Some(Gain::Copies(note)) if note.reaches_mark);
+        let more = reaches_mark || fusion_note(self.hint).is_some();
+        self.seal_note.is_some() && self.gain.is_some() && more
+    }
+}
+
+fn spawn_purchase_note(body: &mut ChildSpawnerCommands, note: PurchaseNote) {
+    if !note.reaches_mark {
+        body.spawn(wide_note(
+            format!("{}\n{}", note.held, note.gain),
+            GAIN_COLOR,
+        ));
+        return;
+    }
+    body.spawn((
+        Node {
+            width: Val::Px(WIDE_NOTE_WIDTH),
+            flex_direction: FlexDirection::Column,
+            flex_shrink: 0.0,
+            border_radius: BorderRadius::all(Val::Px(4.0)),
+            ..default()
+        },
+        BackgroundColor(MARK_BAND_COLOR),
+    ))
+    .with_children(|band| {
+        band.spawn(wide_note(note.held, GAIN_COLOR));
+        band.spawn(wide_note(note.gain, MARK_COLOR));
+    });
+}
+
+fn wide_note(note: String, color: Color) -> impl Bundle {
+    (
+        centered_text(note, WIDE_NOTE_SIZE, color),
+        Node {
+            width: Val::Px(WIDE_NOTE_WIDTH),
+            flex_shrink: 0.0,
+            ..default()
+        },
+    )
 }
 
 #[derive(SystemParam)]
@@ -1113,10 +1193,12 @@ impl HandState<'_, '_> {
         let discovered = possible_fusions(&self.profile.discovered_fusions, &rules);
         CardFace {
             card,
-            text: card_text(card.id, &self.balance),
+            text: face_text(card, &self.cards.collection, &self.balance),
             seal_note: seal_note(card, landing, &self.balance.cards.seals),
-            level_up: entry_note(card, aimed, &self.board, &self.decrees)
-                .or_else(|| level_up_note(card.id, &self.board)),
+            gain: entry_note(card, aimed, &self.board, &self.decrees)
+                .or_else(|| level_up_note(card.id, &self.board))
+                .map(Gain::Level)
+                .or_else(|| power_note(card, &self.cards.collection).map(Gain::Copies)),
             price: rules.price(card, landing, &self.balance.cards),
             refusal: self.refusal(card),
             selected,
@@ -2267,6 +2349,36 @@ mod tests {
         let maxed = crate::board::Construction::at_level(crate::board::ConstructionKind::Tower, 3);
         board.place(Lot::new(0, 0), maxed);
         assert_eq!(level_up_note(CardId::Tower, &board), None);
+    }
+
+    #[test]
+    fn the_card_of_the_gale_tells_the_truth_about_the_boss_after_the_purchase() {
+        let balance = Balance::default();
+        let gale = Card::from(CardId::Gale);
+        let twin = Card::sealed(CardId::Gale, Seal::Twin);
+        for (held, card, spares) in [
+            (0, gale, true),
+            (18, gale, true),
+            (19, gale, false),
+            (20, gale, false),
+            (8, twin, true),
+            (9, twin, false),
+        ] {
+            let mut collection = CardCollection::default();
+            collection.take_copies(CardId::Gale, held, 4);
+            let text = face_text(card, &collection, &balance);
+            assert_eq!(text.ends_with("menos o Chefe"), spares, "{held}: {text}");
+        }
+    }
+
+    #[test]
+    fn a_power_already_held_tells_its_copies_and_a_new_one_says_nothing() {
+        let mut collection = CardCollection::default();
+        collection.take_copies(CardId::ArrowRain, 7, 4);
+        let note = |card: CardId| power_note(card.into(), &collection);
+        assert_eq!(note(CardId::ArrowRain).unwrap().gain, "+20% de força");
+        assert_eq!(note(CardId::WarCry), None);
+        assert_eq!(note(CardId::Tower), None);
     }
 
     #[test]

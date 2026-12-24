@@ -565,11 +565,14 @@ fn time_battle_capture(
         Some(Demo::Horde) => horde::HORDE_CAPTURE_SECS,
         _ => return,
     };
-    if *phase.get() != RunPhase::Battle {
+    let fighting = *phase.get() == RunPhase::Battle;
+    let cut_short = !fighting && battle_began.is_some() && plan.demo == Some(Demo::Horde);
+    if !fighting && !cut_short {
         return;
     }
     let began = *battle_began.get_or_insert(time.elapsed_secs());
-    if time.elapsed_secs() - began >= wait && plan.capture_frame > plan.frame {
+    let due = cut_short || time.elapsed_secs() - began >= wait;
+    if due && plan.capture_frame > plan.frame {
         plan.capture_frame = plan.frame + 1;
     }
 }

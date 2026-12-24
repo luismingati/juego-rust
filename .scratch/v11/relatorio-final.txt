@@ -1,0 +1,1201 @@
+Bot de balanceamento: Brasão 0, 1000 runs por política, seeds 1 a 1000
+
+== aleatoria ==
+Vitórias: 56/1000 (5.6%)
+Travadas: 0 (seeds [])
+Teto de segurança: 0 (seeds [])
+Rodada final, todas as runs: média 9.5, mediana 9.0, maior 37
+Rodada final, só as que venceram: média 23.1, mediana 22.0, maior 37
+Passaram da rodada 50: 0 (0.0% das que venceram)
+Ouro parado por rodada no Reinado: média 482.1, mediana 75.0, maior 13494
+Batalhas que chegaram à Exaustão: 12/9460 (0.13%), em 11 runs
+
+Rodada de derrota sem Vitória (rodada, runs):
+   3     1 #
+   4     5 #
+   5    33 #######
+   6    58 ###########
+   7   174 #################################
+   8   214 ########################################
+   9   178 ##################################
+  10   184 ###################################
+  11    23 #####
+  12    25 #####
+  13    14 ###
+  14    10 ##
+  15    15 ###
+  16     9 ##
+  17     1 #
+
+Rodada de queda no Reinado (rodada, runs):
+  16     4 ################
+  17     4 ################
+  18     3 ############
+  19     2 ########
+  20    10 ########################################
+  21     4 ################
+  22     4 ################
+  23     2 ########
+  24     2 ########
+  25     4 ################
+  26     3 ############
+  27     2 ########
+  28     3 ############
+  29     2 ########
+  30     3 ############
+  31     1 ####
+  33     1 ####
+  36     1 ####
+  37     1 ####
+
+Chefes (chegadas, Batalhas com revanches, vezes derrotado, runs derrubadas sem Vitória, no Reinado, total por chegada):
+  O Conquistador              41    41    31     2     8  24.4%
+  O Guardião                  38    38    30     3     5  21.1%
+  A Caçadora                  35    48    17    15     3  51.4%
+  O Profeta                   37    39    27     5     5  27.0%
+
+Quedas por chegada em cada faixa de rodadas (Conquistador, Guardião, Caçadora, Profeta):
+   15 a 19      2/20  10.0%     3/20  15.0%    15/23  65.2%     5/18  27.8%
+   20 a 24      4/12  33.3%     2/10  20.0%     3/10  30.0%     4/10  40.0%
+   25 a 29       2/5  40.0%      2/6  33.3%      0/1   0.0%      1/8  12.5%
+   30 a 34       1/3  33.3%      1/2  50.0%      0/1   0.0%      0/0   0.0%
+   35 a 39       1/1 100.0%      0/0   0.0%      0/0   0.0%      0/1   0.0%
+  mesma faixa          21.05%          19.03%          45.75%          29.23%
+
+Compras (total, runs que compraram, % das runs):
+  Nível                       698   142  14.2%
+  Muralhas reforçadas        1101   696  69.6%
+  Torreão                     586   405  40.5%
+  Segunda Reserva             257   257  25.7%
+  Corte ampliada               88    88   8.8%
+  Ameias                       60    25   2.5%
+  Armaria                      61    28   2.8%
+  Casa dos selos                0     0   0.0%
+  Chancelaria                  40    18   1.8%
+  Troca de Mão               4042   824  82.4%
+
+Embargos (Batalhas de elite, vencidas, % vencida, Batalhas de Chefe do Reinado, vezes derrotado, % derrotado):
+  Flanco fechado             186    48  25.8%    13     9  69.2%
+  Silêncio                   113    42  37.2%    14     8  57.1%
+  Um de cada                 217    90  41.5%    10     5  50.0%
+  Torres mudas                87    32  36.8%     8     7  87.5%
+  Jejum                       53    22  41.5%    24    19  79.2%
+  Portões fechados           674   228  33.8%     1     1 100.0%
+
+Arcas abertas: 511 (0.51 por run), níveis dados: 630 (0.63 por run)
+
+Construções que chegaram ao nível (total, média por run, runs, % das runs, vitórias dessas runs):
+  nível 5                     177   0.18    89   8.9%  60.7%
+  nível 8                      49   0.05    22   2.2% 100.0%
+
+Doutrinas (escolhida/oferecida, taxa de escolha, runs que escolheram, vitórias dessas runs):
+  Brasa                            5/11  45.5%     5 100.0%
+  Fornalha                         6/11  54.5%     6  83.3%
+  Ricochete                        9/12  75.0%     9  88.9%
+  Ponta pesada                     3/12  25.0%     3 100.0%
+  Cabeça a prêmio                   4/5  80.0%     4  75.0%
+  Abate limpo                       1/5  20.0%     1 100.0%
+  Parede                          17/31  54.8%    15  80.0%
+  Contragolpe                     14/31  45.2%    13  23.1%
+  Sede                            10/19  52.6%    10  50.0%
+  Último fôlego                    9/19  47.4%     9  88.9%
+  Provocação                       9/25  36.0%     9  66.7%
+  Juramento                       16/25  64.0%    16  75.0%
+  Falange                          9/16  56.2%     9 100.0%
+  Estocada                         7/16  43.8%     5 100.0%
+  Nova carga                      13/18  72.2%    13  84.6%
+  Impacto                          5/18  27.8%     5 100.0%
+  Emboscada                        9/17  52.9%     8 100.0%
+  Rastro                           8/17  47.1%     8  87.5%
+  Purificação                       1/2  50.0%     1 100.0%
+  Vigília                           1/2  50.0%     1 100.0%
+  Fervor                            2/3  66.7%     2 100.0%
+  Unção                             1/3  33.3%     1 100.0%
+  Chão em chamas                    5/8  62.5%     4 100.0%
+  Estopim                           3/8  37.5%     3  66.7%
+  Saraivada                         3/6  50.0%     3  66.7%
+  Aquecimento                       3/6  50.0%     3 100.0%
+  Alarme                            1/3  33.3%     1   0.0%
+  Sentinela                         2/3  66.7%     2 100.0%
+
+Pactos (aceito/oferecido, taxa de escolha, runs que aceitaram, vitórias dessas runs):
+  Bruxa: Poção sem rótulo                69/175  39.4%    69  15.9%
+  Mercador: Carga rara                   63/186  33.9%    63  15.9%
+  Mercador: Venda rápida                 50/149  33.6%    50  16.0%
+  Agiota: Empréstimo                     51/171  29.8%    51  17.6%
+  Agiota: Escritura                      53/169  31.4%    53  20.8%
+  Mestre de obras: Terra nova            59/151  39.1%    59   8.5%
+  Desertor: Reforço jurado               63/169  37.3%    63  23.8%
+  Desertor: Poder roubado                51/169  30.2%    51  17.6%
+  Abadessa: Vigília                      54/149  36.2%    54  20.4%
+  Abadessa: Égide profana                58/148  39.2%    58   8.6%
+  Arauto: Desafio                        52/149  34.9%    52  11.5%
+  Arauto: Traço duradouro                55/166  33.1%    55   5.5%
+  Vidente: Dois caminhos                110/354  31.1%   110   6.4%
+  Vidente: Legião prometida             117/354  33.1%   117   7.7%
+  Embaixador: Paz                        57/181  31.5%    57  14.0%
+  Embaixador: Guerra                     59/181  32.6%    59  15.3%
+  Ferreiro: Têmpera quente               93/188  49.5%    93  15.1%
+  Bruxa: Reflexo                         38/114  33.3%    38  18.4%
+  Ferreiro: Marca na bigorna              14/41  34.1%    14   7.1%
+  Mestre de obras: Pedra por pedra       40/122  32.8%    40  27.5%
+
+Fusões (runs em que chegou à Mão, runs em que foi jogada, % das runs, vitórias das que jogaram):
+  Legião dos Mártires         13     2   0.2%  50.0%
+  Chuva eterna                13     5   0.5% 100.0%
+  Fortaleza de ferro          82    29   2.9%  55.2%
+  Catedral                     3     1   0.1% 100.0%
+  Tesouro do Rei               0     0   0.0%   0.0%
+  Lanças do horizonte         40    21   2.1%  76.2%
+  Bastilha                     9     2   0.2%   0.0%
+  Cidadela                     1     1   0.1% 100.0%
+  Baluarte sagrado            10     5   0.5%  60.0%
+  Tambores de guerra         100    35   3.5%  40.0%
+  Inferno                      3     0   0.0%   0.0%
+  Olho da tormenta             3     0   0.0%   0.0%
+  Renegados                   21     5   0.5%  80.0%
+  Torre do ermo                5     1   0.1% 100.0%
+  Engenho de ossos             8     6   0.6%  66.7%
+  Forja das ruínas            44    15   1.5%  73.3%
+  Irmandade de armas           8     4   0.4%  50.0%
+
+Cartas de Facção (comprada/oferecida, taxa de compra, runs que compraram, vitórias dessas runs):
+  Vira-casaca                    44/213  20.7%    42  40.5%
+  Milícia                        29/145  20.0%    28  42.9%
+  Décimo golpe                   47/176  26.7%    45  48.9%
+  Pensão                         57/249  22.9%    56  25.0%
+  Clareira                       39/211  18.5%    38  34.2%
+  Celeiro                        75/181  41.4%    75  13.3%
+  Moenda                          23/67  34.3%    21  33.3%
+  Mesma lâmina                   34/187  18.2%    34  44.1%
+  Segundo amanhecer              27/124  21.8%    27  48.1%
+  Vendaval                       54/221  24.4%    50  42.0%
+
+Ondas de Facção vencidas, por número de Traços (trouxeram carta/vencidas, taxa):
+  Facção Vermelha  0 Traços       146/553  26.4%
+  Facção Vermelha  1 Traço        245/508  48.2%
+  Facção Vermelha  2 Traços       140/140 100.0%
+  Facção Amarela   0 Traços       158/655  24.1%
+  Facção Amarela   1 Traço        393/772  50.9%
+  Facção Amarela   2 Traços         85/85 100.0%
+  Facção Roxa      0 Traços       142/635  22.4%
+  Facção Roxa      1 Traço        329/642  51.2%
+  Facção Roxa      2 Traços       126/126 100.0%
+
+Selos (jogada/oferecida, taxa de escolha, runs que jogaram, vitórias dessas runs):
+  Dourada                       209/725  28.8%   191  15.7%
+  Gêmea                        244/1093  22.3%   216  16.7%
+  Efêmera                       288/667  43.2%   254  12.2%
+  Arrendada                     331/758  43.7%   277  13.4%
+  Fincada                        91/180  50.6%    85  18.8%
+
+Plantas formadas até o primeiro Chefe cair (runs, % das runs, vitórias dessas runs, vitórias das outras):
+  Fileira                     19   1.9%  15.8%   5.4%
+  Praça                       42   4.2%   7.1%   5.5%
+  Guarnição                    2   0.2% 100.0%   5.4%
+  Pátio                        2   0.2%   0.0%   5.6%
+
+Expansões até o primeiro Chefe cair (quantidade, runs, vitórias dessas runs):
+   0   760   2.8%
+   1   175  10.3%
+   2    52  28.8%
+   3    10  20.0%
+   4     3   0.0%
+
+Cópias por Poder no fim da run (runs que terminaram com ele, % das runs, média dessas runs, maior):
+  Chuva de flechas           259  25.9%   1.28    6
+  Grito de guerra            236  23.6%   1.23    5
+  Cura divina                103  10.3%   1.17    4
+  Incêndio                    90   9.0%   1.10    3
+  Explosão                    41   4.1%   1.00    1
+  Vendaval                    49   4.9%   1.08    2
+
+Marcos dos Poderes (cópias, runs que chegaram, vitórias dessas runs, runs que chegaram até o primeiro Chefe cair, vitórias dessas; menos de 30 runs não sustentam conclusão):
+  Chuva de flechas          5     1 100.0%     0   0.0%  poucas runs
+  Chuva de flechas         10     0   0.0%     0   0.0%  poucas runs
+  Chuva de flechas         20     0   0.0%     0   0.0%  poucas runs
+  Grito de guerra           5     1 100.0%     0   0.0%  poucas runs
+  Grito de guerra          10     0   0.0%     0   0.0%  poucas runs
+  Grito de guerra          20     0   0.0%     0   0.0%  poucas runs
+  Cura divina               5     0   0.0%     0   0.0%  poucas runs
+  Cura divina              10     0   0.0%     0   0.0%  poucas runs
+  Cura divina              20     0   0.0%     0   0.0%  poucas runs
+  Incêndio                  5     0   0.0%     0   0.0%  poucas runs
+  Incêndio                 10     0   0.0%     0   0.0%  poucas runs
+  Incêndio                 20     0   0.0%     0   0.0%  poucas runs
+  Explosão                  5     0   0.0%     0   0.0%  poucas runs
+  Explosão                 10     0   0.0%     0   0.0%  poucas runs
+  Explosão                 20     0   0.0%     0   0.0%  poucas runs
+  Vendaval                  5     0   0.0%     0   0.0%  poucas runs
+  Vendaval                 10     0   0.0%     0   0.0%  poucas runs
+  Vendaval                 20     0   0.0%     0   0.0%  poucas runs
+
+Vida do castelo e ouro guardado ao Batalhar e golpe mais forte no Grito (rodada, runs, vida, vida %, ouro, golpe mediano, maior):
+   1  1000   2004.0 100.0%     23.3         12           28
+   2  1000   1990.2  98.7%     21.5         12           31
+   3  1000   1876.7  91.3%     29.0         12           40
+   4   999   1824.0  86.6%     32.7         14           40
+   5   994   1665.3  75.2%     56.7         14           50
+   6   961   1462.8  63.7%     38.9         15           40
+   7   903   1495.0  63.3%     42.6         17           41
+   8   729   1463.8  59.9%     47.7         20           41
+   9   515   1387.0  54.3%     55.3         20           56
+  10   337   1334.6  50.2%     68.6         22           56
+  11   153   1338.5  48.3%     79.5         28           56
+  12   130   1479.5  51.3%     79.3         30           63
+  13   105   1707.8  56.3%     93.8         32           76
+  14    91   1784.1  55.7%    112.3         35           92
+  15    81   1791.7  54.5%    131.5         39          100
+  16    66   1880.5  55.0%    130.4         41          103
+  17    53   2077.1  58.7%    174.9         45          105
+  18    48   2244.5  61.5%    284.1         49          107
+  19    45   2381.5  62.4%    235.8         53          110
+  20    43   2340.4  59.9%    244.8         59          144
+  21    33   2598.5  64.0%    296.0         66          144
+  22    29   2881.5  69.2%    366.8         67          144
+  23    25   3133.5  71.4%    502.4         95          188
+  24    23   3307.8  71.9%    433.7        104          188
+  25    21   3436.7  70.0%    412.4        104          206
+  26    17   3270.4  65.0%    542.5        145          248
+  27    14   3706.6  69.7%    629.4        158          354
+  28    12   4540.7  80.8%    532.0        190          354
+  29     9   4766.4  82.5%   1575.8        200          374
+  30     7   4870.2  77.9%    206.7        248          442
+  31     4   3963.0  59.2%   1427.2        221          355
+  32     3   3457.3  52.4%   3239.3        223          355
+  33     3   2700.0  40.7%   3143.7        223          390
+  34     2   4032.0  57.6%   2686.5        283          344
+  35     2   5364.0  76.6%   2713.5        303          383
+  36     2   5364.0  76.6%  10122.5        310          398
+  37     1   1864.0  26.6%  13494.0        515          515
+
+Taxa de escolha por carta (jogada/oferecida), média 26.6%:
+  Quartel                     1511/3077  49.1%
+  Lançaria                     841/1991  42.2%
+  Arquearia                    836/1997  41.9%
+  Monastério                    264/699  37.8%
+  Torre                        857/2021  42.4%
+  Mercado                        81/228  35.5%
+  Alojamento                    235/526  44.7%
+  Expandir território            70/501  14.0%
+  Chuva de flechas             333/1816  18.3%
+  Grito de guerra              274/1710  16.0%
+  Cura divina                   114/717  15.9%
+  Incêndio                       88/547  16.1%
+  Explosão                       41/205  20.0%
+  Reparo do castelo            281/1250  22.5%
+  Baú de ouro                  665/1799  37.0%
+  Cópia régia                    43/131  32.8%
+  Traçado régio                    3/16  18.8%
+  Pira                            0/654   0.0%
+  Forja                        642/1491  43.1%
+  Estandarte                   584/1444  40.4%
+  Altar                         245/590  41.5%
+  Muralha                      545/1455  37.5%
+  Cemitério                      93/215  43.3%
+  Oficina                       182/476  38.2%
+  Farol                         174/419  41.5%
+  Tesouraria                     81/218  37.2%
+  Santuário                     239/611  39.1%
+  Troféus                       219/585  37.4%
+  Cofre-forte                   242/574  42.2%
+  Arsenal                        59/185  31.9%
+  Espelho                        56/157  35.7%
+  Arena                          70/201  34.8%
+  Pacto de sangue               124/630  19.7%
+  Morte explosiva                47/231  20.3%
+  Recrutamento                   97/523  18.5%
+  Espólio de guerra            428/2223  19.3%
+  Fúria                        307/1675  18.3%
+  Mártires                      116/617  18.8%
+  Vanguarda                    316/1653  19.1%
+  Usura                         140/638  21.9%
+  Égide                         134/714  18.8%
+  Retribuição                    63/265  23.8%
+  Sede de sangue                147/699  21.0%
+  Golpe de misericórdia          57/261  21.8%
+  Mercenários                   135/709  19.0%
+  Soldo                          45/259  17.4%
+  Grande obra                    38/235  16.2%
+  Crônica de guerra              29/202  14.4%
+  Banco real                     49/264  18.6%
+  Espólio das ruínas             35/241  14.5%
+  Alicerces                     122/632  19.3%
+  Vira-casaca                    44/213  20.7%
+  Milícia                        29/145  20.0%
+  Décimo golpe                   47/176  26.7%
+  Pensão                         57/249  22.9%
+  Clareira                       39/211  18.5%
+  Celeiro                        75/181  41.4%
+  Moenda                          23/67  34.3%
+  Mesma lâmina                   34/187  18.2%
+  Segundo amanhecer              27/124  21.8%
+  Vendaval                       54/221  24.4%
+  Legião dos Mártires              2/23   8.7%
+  Chuva eterna                     5/21  23.8%
+  Fortaleza de ferro             29/157  18.5%
+  Catedral                          1/4  25.0%
+  Lanças do horizonte             21/95  22.1%
+  Bastilha                         2/17  11.8%
+  Cidadela                          1/1 100.0%
+  Baluarte sagrado                 5/13  38.5%
+  Tambores de guerra             35/193  18.1%
+  Inferno                           0/6   0.0%
+  Olho da tormenta                  0/4   0.0%
+  Renegados                        5/35  14.3%
+  Torre do ermo                    1/11   9.1%
+  Engenho de ossos                 6/15  40.0%
+  Forja das ruínas                15/71  21.1%
+  Irmandade de armas               4/11  36.4%
+
+== gulosa ==
+Vitórias: 465/1000 (46.5%)
+Travadas: 0 (seeds [])
+Teto de segurança: 0 (seeds [])
+Rodada final, todas as runs: média 18.9, mediana 13.0, maior 91
+Rodada final, só as que venceram: média 30.6, mediana 30.0, maior 91
+Passaram da rodada 50: 12 (2.6% das que venceram)
+Ouro parado por rodada no Reinado: média 4674.3, mediana 8.0, maior 2381973
+Batalhas que chegaram à Exaustão: 42/18936 (0.22%), em 28 runs
+
+Rodada de derrota sem Vitória (rodada, runs):
+   4     6 ###
+   5    30 ###########
+   6    30 ###########
+   7    95 #################################
+   8    97 #################################
+   9    69 ########################
+  10   118 ########################################
+  11    35 ############
+  12    16 ######
+  13    16 ######
+  14     8 ###
+  15    14 #####
+  17     1 #
+
+Rodada de queda no Reinado (rodada, runs):
+  16     4 ####
+  17    10 #########
+  18     7 #######
+  19     3 ###
+  20    10 #########
+  21     5 #####
+  22    12 ###########
+  23    15 ##############
+  24    23 ####################
+  25    46 ########################################
+  26    23 ####################
+  27    20 ##################
+  28    18 ################
+  29    29 ##########################
+  30    30 ###########################
+  31    39 ##################################
+  32    20 ##################
+  33    16 ##############
+  34    13 ############
+  35    25 ######################
+  36    20 ##################
+  37     8 #######
+  38     5 #####
+  39     7 #######
+  40     9 ########
+  41    14 #############
+  42     6 ######
+  43     5 #####
+  44     2 ##
+  45     1 #
+  46     1 #
+  47     1 #
+  48     1 #
+  49     2 ##
+  50     3 ###
+  51     4 ####
+  52     1 #
+  53     2 ##
+  57     1 #
+  61     1 #
+  65     1 #
+  68     1 #
+  91     1 #
+
+Chefes (chegadas, Batalhas com revanches, vezes derrotado, runs derrubadas sem Vitória, no Reinado, total por chegada):
+  O Conquistador             409   409   358     3    48  12.5%
+  O Guardião                 389   389   352     1    36   9.5%
+  A Caçadora                 459   461   422     4    33   8.1%
+  O Profeta                  429   431   392     1    36   8.6%
+
+Quedas por chegada em cada faixa de rodadas (Conquistador, Guardião, Caçadora, Profeta):
+   15 a 19     3/114   2.6%    1/119   0.8%    4/128   3.1%    1/113   0.9%
+   20 a 24     4/103   3.9%     1/91   1.1%    3/122   2.5%    2/122   1.6%
+   25 a 29     12/88  13.6%    13/85  15.3%     8/89   9.0%    11/92  12.0%
+   30 a 34     16/52  30.8%     7/51  13.7%    12/63  19.0%    12/54  22.2%
+   35 a 39      7/25  28.0%     9/21  42.9%     3/28  10.7%     8/29  27.6%
+   40 a 44      7/13  53.8%     5/12  41.7%     2/13  15.4%     3/10  30.0%
+   45 a 49       0/7   0.0%      0/4   0.0%      1/5  20.0%      0/4   0.0%
+   50 a 54       1/3  33.3%      1/4  25.0%      3/6  50.0%      0/0   0.0%
+   55 a 59       0/1   0.0%      0/0   0.0%      0/2   0.0%      0/2   0.0%
+   60 a 64       1/2  50.0%      0/1   0.0%      0/0   0.0%      0/1   0.0%
+   65 a 69       0/0   0.0%      0/0   0.0%      0/1   0.0%      0/1   0.0%
+   70 a 74       0/1   0.0%      0/0   0.0%      0/0   0.0%      0/0   0.0%
+   75 a 79       0/0   0.0%      0/1   0.0%      0/0   0.0%      0/0   0.0%
+   80 a 84       0/0   0.0%      0/0   0.0%      0/1   0.0%      0/0   0.0%
+   85 a 89       0/0   0.0%      0/0   0.0%      0/0   0.0%      0/1   0.0%
+   90 a 94       0/0   0.0%      0/0   0.0%      1/1 100.0%      0/0   0.0%
+  mesma faixa          12.08%           9.49%           7.35%           8.78%
+
+Compras (total, runs que compraram, % das runs):
+  Nível                      5129   543  54.3%
+  Muralhas reforçadas         818   329  32.9%
+  Torreão                    3408   460  46.0%
+  Segunda Reserva             379   379  37.9%
+  Corte ampliada              311   311  31.1%
+  Ameias                      520   135  13.5%
+  Armaria                    1076   233  23.3%
+  Casa dos selos               62    50   5.0%
+  Chancelaria                 673   165  16.5%
+  Troca de Mão              31359  1000 100.0%
+
+Embargos (Batalhas de elite, vencidas, % vencida, Batalhas de Chefe do Reinado, vezes derrotado, % derrotado):
+  Flanco fechado             123    93  75.6%   227   197  86.8%
+  Silêncio                   387   266  68.7%   204   156  76.5%
+  Um de cada                 266   215  80.8%   213   189  88.7%
+  Torres mudas                69    51  73.9%   209   182  87.1%
+  Jejum                      180   126  70.0%   264   242  91.7%
+  Portões fechados           632   449  71.0%    95    90  94.7%
+
+Arcas abertas: 2259 (2.26 por run), níveis dados: 2755 (2.76 por run)
+
+Construções que chegaram ao nível (total, média por run, runs, % das runs, vitórias dessas runs):
+  nível 5                     642   0.64   505  50.5%  90.5%
+  nível 8                     414   0.41   414  41.4%  99.0%
+
+Doutrinas (escolhida/oferecida, taxa de escolha, runs que escolheram, vitórias dessas runs):
+  Brasa                           48/48 100.0%    46  97.8%
+  Fornalha                         0/48   0.0%     0   0.0%
+  Ricochete                       52/52 100.0%    51  94.1%
+  Ponta pesada                     0/52   0.0%     0   0.0%
+  Cabeça a prêmio                 38/38 100.0%    37  89.2%
+  Abate limpo                      0/38   0.0%     0   0.0%
+  Parede                        107/107 100.0%   105  86.7%
+  Contragolpe                     0/107   0.0%     0   0.0%
+  Sede                            97/97 100.0%    96  92.7%
+  Último fôlego                    0/97   0.0%     0   0.0%
+  Provocação                      94/94 100.0%    94  91.5%
+  Juramento                        0/94   0.0%     0   0.0%
+  Falange                         49/49 100.0%    48  91.7%
+  Estocada                         0/49   0.0%     0   0.0%
+  Nova carga                      54/54 100.0%    54  90.7%
+  Impacto                          0/54   0.0%     0   0.0%
+  Emboscada                       57/57 100.0%    56 100.0%
+  Rastro                           0/57   0.0%     0   0.0%
+  Purificação                       7/7 100.0%     7  85.7%
+  Vigília                           0/7   0.0%     0   0.0%
+  Fervor                            7/7 100.0%     7 100.0%
+  Unção                             0/7   0.0%     0   0.0%
+  Relíquia caída                    7/7 100.0%     7  85.7%
+  Entrega                           0/7   0.0%     0   0.0%
+  Chão em chamas                    9/9 100.0%     8 100.0%
+  Estopim                           0/9   0.0%     0   0.0%
+  Saraivada                         6/6 100.0%     6 100.0%
+  Aquecimento                       0/6   0.0%     0   0.0%
+  Alarme                            4/4 100.0%     4 100.0%
+  Sentinela                         0/4   0.0%     0   0.0%
+
+Pactos (aceito/oferecido, taxa de escolha, runs que aceitaram, vitórias dessas runs):
+  Bruxa: Poção sem rótulo                 0/378   0.0%     0   0.0%
+  Mercador: Carga rara                    0/375   0.0%     0   0.0%
+  Mercador: Venda rápida                  0/377   0.0%     0   0.0%
+  Agiota: Empréstimo                      0/407   0.0%     0   0.0%
+  Agiota: Escritura                       0/370   0.0%     0   0.0%
+  Mestre de obras: Terra nova             0/280   0.0%     0   0.0%
+  Desertor: Reforço jurado                0/411   0.0%     0   0.0%
+  Desertor: Poder roubado                 0/411   0.0%     0   0.0%
+  Abadessa: Vigília                       0/244   0.0%     0   0.0%
+  Abadessa: Égide profana                 0/287   0.0%     0   0.0%
+  Arauto: Desafio                         0/255   0.0%     0   0.0%
+  Arauto: Traço duradouro                 0/323   0.0%     0   0.0%
+  Vidente: Dois caminhos                  0/310   0.0%     0   0.0%
+  Vidente: Legião prometida               0/310   0.0%     0   0.0%
+  Embaixador: Paz                         0/385   0.0%     0   0.0%
+  Embaixador: Guerra                      0/385   0.0%     0   0.0%
+  Ferreiro: Têmpera quente                0/376   0.0%     0   0.0%
+  Bruxa: Reflexo                          0/301   0.0%     0   0.0%
+  Ferreiro: Marca na bigorna              0/163   0.0%     0   0.0%
+  Mestre de obras: Pedra por pedra        0/359   0.0%     0   0.0%
+
+Fusões (runs em que chegou à Mão, runs em que foi jogada, % das runs, vitórias das que jogaram):
+  Legião dos Mártires        128   121  12.1%  94.2%
+  Chuva eterna               150   140  14.0%  97.9%
+  Fortaleza de ferro         448   396  39.6%  88.1%
+  Catedral                   151   142  14.2%  94.4%
+  Tesouro do Rei              30    29   2.9% 100.0%
+  Lanças do horizonte        376   361  36.1%  95.0%
+  Bastilha                   124   105  10.5%  98.1%
+  Cidadela                    69    67   6.7% 100.0%
+  Baluarte sagrado           165   159  15.9%  97.5%
+  Tambores de guerra         475   438  43.8%  82.4%
+  Inferno                      0     0   0.0%   0.0%
+  Olho da tormenta             0     0   0.0%   0.0%
+  Renegados                  452   394  39.4%  90.9%
+  Torre do ermo              209   179  17.9% 100.0%
+  Engenho de ossos           143   126  12.6%  96.8%
+  Forja das ruínas           349   325  32.5%  91.7%
+  Irmandade de armas           4     4   0.4% 100.0%
+
+Cartas de Facção (comprada/oferecida, taxa de compra, runs que compraram, vitórias dessas runs):
+  Vira-casaca                   868/999  86.9%   508  80.3%
+  Milícia                       205/404  50.7%   186  92.5%
+  Décimo golpe                  524/873  60.0%   336  92.0%
+  Pensão                        560/928  60.3%   399  82.0%
+  Clareira                      446/807  55.3%   320  85.0%
+  Celeiro                       373/469  79.5%   344  68.6%
+  Moenda                        193/240  80.4%   170  87.1%
+  Mesma lâmina                  424/530  80.0%   422  87.0%
+  Segundo amanhecer             373/418  89.2%   373  82.3%
+  Vendaval                     850/1050  81.0%   425  85.9%
+
+Ondas de Facção vencidas, por número de Traços (trouxeram carta/vencidas, taxa):
+  Facção Vermelha  0 Traços      403/1711  23.6%
+  Facção Vermelha  1 Traço       872/1731  50.4%
+  Facção Vermelha  2 Traços     1001/1001 100.0%
+  Facção Amarela   0 Traços      406/1627  25.0%
+  Facção Amarela   1 Traço       916/1799  50.9%
+  Facção Amarela   2 Traços       882/882 100.0%
+  Facção Roxa      0 Traços      439/1679  26.1%
+  Facção Roxa      1 Traço       834/1747  47.7%
+  Facção Roxa      2 Traços       965/965 100.0%
+
+Selos (jogada/oferecida, taxa de escolha, runs que jogaram, vitórias dessas runs):
+  Dourada                     2040/2957  69.0%   526  75.9%
+  Gêmea                       3769/4588  82.1%   732  61.9%
+  Efêmera                     2050/2929  70.0%   554  71.3%
+  Arrendada                   2337/2963  78.9%   600  67.7%
+  Fincada                       212/357  59.4%   183  79.8%
+
+Plantas formadas até o primeiro Chefe cair (runs, % das runs, vitórias dessas runs, vitórias das outras):
+  Fileira                      1   0.1% 100.0%  46.4%
+  Praça                       76   7.6%  68.4%  44.7%
+  Guarnição                    0   0.0%   0.0%  46.5%
+  Pátio                       22   2.2%  95.5%  45.4%
+
+Expansões até o primeiro Chefe cair (quantidade, runs, vitórias dessas runs):
+   0   421  22.8%
+   1   295  51.9%
+   2   172  69.2%
+   3    78  84.6%
+   4    34  91.2%
+
+Cópias por Poder no fim da run (runs que terminaram com ele, % das runs, média dessas runs, maior):
+  Chuva de flechas           741  74.1%  11.35 1422
+  Grito de guerra            736  73.6%  11.94  726
+  Cura divina                516  51.6%   5.71  242
+  Incêndio                   373  37.3%   2.71   73
+  Explosão                   178  17.8%   1.93   29
+  Vendaval                   321  32.1%   1.98   12
+
+Marcos dos Poderes (cópias, runs que chegaram, vitórias dessas runs, runs que chegaram até o primeiro Chefe cair, vitórias dessas; menos de 30 runs não sustentam conclusão):
+  Chuva de flechas          5   304  99.0%    57  94.7%
+  Chuva de flechas         10   165 100.0%     3 100.0%  poucas runs
+  Chuva de flechas         20    90 100.0%     0   0.0%  poucas runs
+  Grito de guerra           5   314  98.7%    47  91.5%
+  Grito de guerra          10   160 100.0%     7 100.0%  poucas runs
+  Grito de guerra          20    74 100.0%     0   0.0%  poucas runs
+  Cura divina               5   130  99.2%     5  80.0%  poucas runs
+  Cura divina              10    53 100.0%     0   0.0%  poucas runs
+  Cura divina              20    23 100.0%     0   0.0%  poucas runs
+  Incêndio                  5    43 100.0%     1 100.0%  poucas runs
+  Incêndio                 10    20 100.0%     0   0.0%  poucas runs
+  Incêndio                 20     7 100.0%     0   0.0%  poucas runs
+  Explosão                  5     7 100.0%     1 100.0%  poucas runs
+  Explosão                 10     5 100.0%     0   0.0%  poucas runs
+  Explosão                 20     1 100.0%     0   0.0%  poucas runs
+  Vendaval                  5    21 100.0%     1 100.0%  poucas runs
+  Vendaval                 10     3 100.0%     0   0.0%  poucas runs
+  Vendaval                 20     0   0.0%     0   0.0%  poucas runs
+
+Vida do castelo e ouro guardado ao Batalhar e golpe mais forte no Grito (rodada, runs, vida, vida %, ouro, golpe mediano, maior):
+   1  1000   2000.0 100.0%      9.2         12           28
+   2  1000   1985.0  99.2%      6.9         12           31
+   3  1000   1858.7  92.9%      5.8         15           39
+   4  1000   1778.4  88.9%      6.1         17           60
+   5   994   1614.8  80.5%     40.9         20           65
+   6   964   1396.8  69.7%      7.9         20           60
+   7   934   1419.1  70.7%      6.4         20           73
+   8   839   1417.4  70.5%      7.1         23           91
+   9   742   1407.8  69.8%      6.9         26          114
+  10   673   1388.8  68.1%     11.5         26          143
+  11   555   1330.9  64.5%      8.8         31          179
+  12   520   1416.3  67.7%      6.9         32          179
+  13   504   1505.0  70.6%      7.4         38          179
+  14   488   1609.5  74.1%      7.4         41          217
+  15   480   1671.2  75.4%      8.0         49          291
+  16   466   1765.1  78.2%      7.7         58          291
+  17   462   1842.4  80.4%      7.8         60          363
+  18   451   1949.3  83.7%      8.0         71          389
+  19   444   1982.1  84.5%      8.1         81          615
+  20   441   2018.4  85.0%     13.8         97          615
+  21   431   2052.9  85.1%     11.5        116          677
+  22   426   2096.4  85.4%     10.3        121          978
+  23   414   2129.9  86.5%      8.8        145          978
+  24   399   2173.6  87.8%      8.4        160         1338
+  25   376   2164.3  87.4%     12.9        196         1672
+  26   330   2222.5  89.3%     11.8        242         1839
+  27   307   2265.3  89.4%     12.1        275         2854
+  28   287   2310.6  90.8%     10.0        316         3568
+  29   269   2359.0  91.5%     10.1        378         5397
+  30   240   2357.3  92.1%     13.5        472         5397
+  31   210   2369.6  91.4%     29.7        575         5397
+  32   171   2386.4  91.4%     15.5        738         6746
+  33   151   2449.5  95.2%     14.4        904        11818
+  34   135   2401.7  95.9%     17.0       1014        19248
+  35   122   2276.5  93.6%     17.5       1395        29682
+  36    97   2391.9  96.7%     58.6       1918        37103
+  37    77   2496.5  96.8%     22.7       2813        71467
+  38    69   2448.1  98.8%     31.0       3358       221102
+  39    64   2347.9  96.7%     23.9       3879       456022
+  40    57   2328.7  97.3%     39.7       5484      1923844
+  41    48   2356.1  98.8%    781.7       8358      2404806
+  42    34   2240.6  98.3%     58.2      10416      5410812
+  43    28   2208.8  99.7%   1072.9      11029      5951894
+  44    23   2152.2 100.0%   1149.7      15579      5951894
+  45    21   2164.8  99.9%   2341.1      26490      5951894
+  46    20   2098.1  99.9%   5589.0      43186      8183854
+  47    19   2236.8 100.0%   3276.1      35527      9002240
+  48    18   2308.2  99.3%   6098.6      47190     56967304
+  49    17   2264.7 100.0%   8278.2      67169     78330040
+  50    15   2200.0 100.0%  14627.1     197714   2954700032
+  51    12   2083.3 100.0%  21090.8     179365   7829394432
+  52     8   2000.0 100.0%  29154.0    2215203  21717524480
+  53     7   2000.0 100.0%  14672.3    1574222 100958437376
+  54     5   2000.0 100.0%   7544.4  105454768  63099019264
+  55     5   2000.0 100.0%  17689.2   79247816 4674598993920
+  56     5   2000.0 100.0%  92862.6  175000368 19867459649536
+  57     5   2000.0 100.0% 162090.6  261250528 60175469772800
+  58     4   2000.0 100.0% 230700.8 2522260224 60175469772800
+  59     4   2000.0 100.0% 130017.2 5581622784 69309250404352
+  60     4   2000.0 100.0% 169802.8 8140752896 1585196730155008
+  61     4   2000.0 100.0% 226100.8 13492907008 10813654983245824
+  62     3   2000.0 100.0% 368314.0 25415854080 41653602153922560
+  63     3   2000.0 100.0% 409608.0 50591174656 244726858568957952
+  64     3   2000.0 100.0% 652894.0 85121712128 2336449839518187520
+  65     3   2666.7 100.0% 252120.7 95524921344 42551267120698621952
+  66     2   2000.0 100.0% 257539.0 86462691697607311360 172925383395214622720
+  67     2   2250.0 100.0% 264001.5 703554585587632570368 1407109171175265140736
+  68     2   2250.0 100.0% 284455.5 1745541313110764158976 3491082626221528317952
+  69     1   2000.0 100.0% 519742.0 8750018946220186140672 8750018946220186140672
+  70     1   2000.0 100.0% 934974.0 29267450574600281260032 29267450574600281260032
+  71     1   2000.0 100.0% 381846.0 40242743132700503179264 40242743132700503179264
+  72     1   2000.0 100.0% 867489.0 210500336253524082950144 210500336253524082950144
+  73     1   2000.0 100.0% 918784.0 1100420485706000757686272 1100420485706000757686272
+  74     1   2000.0 100.0% 907253.0 8453483337880452389142528 8453483337880452389142528
+  75     1   2000.0 100.0% 1134945.0 302151488268097762770288640 302151488268097762770288640
+  76     1   2000.0 100.0% 1123047.0 705233340611317356891734016 705233340611317356891734016
+  77     1   2000.0 100.0% 112280.0 8479268750149005811677921280 8479268750149005811677921280
+  78     1   2000.0 100.0% 854197.0 36264740467973631494135480320 36264740467973631494135480320
+  79     1   2000.0 100.0% 2377288.0 107868276312242504492663177216 107868276312242504492663177216
+  80     1   2000.0 100.0% 2381973.0 363024594257822562113508343808 363024594257822562113508343808
+  81     1   2000.0 100.0% 128982.0 844832874942654047016682782720 844832874942654047016682782720
+  82     1   2000.0 100.0% 542194.0 8956994866130317323429730058240 8956994866130317323429730058240
+  83     1   2000.0 100.0% 530655.0 47001212806480803451780665966592 47001212806480803451780665966592
+  84     1   2000.0 100.0% 519789.0 163773838438839684655716702879744 163773838438839684655716702879744
+  85     1   2000.0 100.0% 508271.0 567880505020766087181410389458944 567880505020766087181410389458944
+  86     1   2000.0 100.0% 497465.0 1304574328294984617611050658824192 1304574328294984617611050658824192
+  87     1   2000.0 100.0% 805452.0 2976557190334487068354481120870400 2976557190334487068354481120870400
+  88     1   2000.0 100.0% 794855.0 6970608247458610319155424919552000 6970608247458610319155424919552000
+  89     1   2000.0 100.0% 784168.0 275329630119201941391697868694224896 275329630119201941391697868694224896
+  90     1   2000.0 100.0% 1693603.0 1306961792220069537730855062021865472 1306961792220069537730855062021865472
+  91     1   2000.0 100.0% 1162024.0 1281881404322716533286580382647451648 1281881404322716533286580382647451648
+
+Taxa de escolha por carta (jogada/oferecida), média 71.3%:
+  Quartel                     3665/5923  61.9%
+  Lançaria                    3041/4557  66.7%
+  Arquearia                   3083/4703  65.6%
+  Monastério                  1457/1878  77.6%
+  Torre                       1932/4453  43.4%
+  Mercado                       476/585  81.4%
+  Alojamento                   350/1020  34.3%
+  Expandir território          838/1142  73.4%
+  Chuva de flechas           9620/11238  85.6%
+  Grito de guerra            9470/11106  85.3%
+  Cura divina                 3238/3894  83.2%
+  Incêndio                    1819/2260  80.5%
+  Explosão                      594/724  82.0%
+  Reparo do castelo           1562/3152  49.6%
+  Baú de ouro               11090/11199  99.0%
+  Cópia régia                   571/637  89.6%
+  Traçado régio                 385/440  87.5%
+  Pira                           0/3756   0.0%
+  Forja                       1017/2801  36.3%
+  Estandarte                  1007/2827  35.6%
+  Altar                        418/1155  36.2%
+  Muralha                      985/2724  36.2%
+  Cemitério                     270/372  72.6%
+  Oficina                       258/784  32.9%
+  Farol                         233/764  30.5%
+  Tesouraria                    285/401  71.1%
+  Santuário                    395/1113  35.5%
+  Troféus                      431/1143  37.7%
+  Cofre-forte                  413/1074  38.5%
+  Arsenal                       223/290  76.9%
+  Espelho                       138/204  67.6%
+  Arena                         297/386  76.9%
+  Pacto de sangue             2735/3801  72.0%
+  Morte explosiva              887/1215  73.0%
+  Recrutamento                1536/2244  68.4%
+  Espólio de guerra         13712/17984  76.2%
+  Fúria                      8245/11198  73.6%
+  Mártires                    2747/3878  70.8%
+  Vanguarda                  8288/11099  74.7%
+  Usura                       2751/3829  71.8%
+  Égide                       2686/3867  69.5%
+  Retribuição                  841/1217  69.1%
+  Sede de sangue              2769/3833  72.2%
+  Golpe de misericórdia        869/1190  73.0%
+  Mercenários                 2774/3786  73.3%
+  Soldo                        789/1113  70.9%
+  Grande obra                   614/686  89.5%
+  Crônica de guerra             638/710  89.9%
+  Banco real                   981/1110  88.4%
+  Espólio das ruínas          1046/1176  88.9%
+  Alicerces                   2768/3816  72.5%
+  Vira-casaca                   868/999  86.9%
+  Milícia                       205/404  50.7%
+  Décimo golpe                  524/873  60.0%
+  Pensão                        560/928  60.3%
+  Clareira                      446/807  55.3%
+  Celeiro                       373/469  79.5%
+  Moenda                        193/240  80.4%
+  Mesma lâmina                  424/530  80.0%
+  Segundo amanhecer             373/418  89.2%
+  Vendaval                     850/1050  81.0%
+  Legião dos Mártires           121/130  93.1%
+  Chuva eterna                  140/161  87.0%
+  Fortaleza de ferro            396/465  85.2%
+  Catedral                      142/156  91.0%
+  Tesouro do Rei                  29/31  93.5%
+  Lanças do horizonte           361/395  91.4%
+  Bastilha                      105/128  82.0%
+  Cidadela                        67/73  91.8%
+  Baluarte sagrado              159/171  93.0%
+  Tambores de guerra            438/537  81.6%
+  Renegados                     394/475  82.9%
+  Torre do ermo                 179/217  82.5%
+  Engenho de ossos              126/153  82.4%
+  Forja das ruínas              325/372  87.4%
+  Irmandade de armas                4/4 100.0%
+
+== poupadora ==
+Vitórias: 297/1000 (29.7%)
+Travadas: 0 (seeds [])
+Teto de segurança: 0 (seeds [])
+Rodada final, todas as runs: média 15.8, mediana 9.0, maior 74
+Rodada final, só as que venceram: média 33.7, mediana 33.0, maior 74
+Passaram da rodada 50: 13 (4.4% das que venceram)
+Ouro parado por rodada no Reinado: média 3029.1, mediana 422.0, maior 1808641
+Batalhas que chegaram à Exaustão: 16/15796 (0.10%), em 12 runs
+
+Rodada de derrota sem Vitória (rodada, runs):
+   3     1 #
+   4     2 #
+   5    48 ############
+   6    55 ##############
+   7   165 ########################################
+   8   155 ######################################
+   9    97 ########################
+  10   112 ############################
+  11    32 ########
+  12    14 ####
+  13    13 ####
+  15     3 #
+  16     6 ##
+
+Rodada de queda no Reinado (rodada, runs):
+  16     3 ######
+  17     7 ##############
+  18     2 ####
+  19     6 ############
+  20     4 ########
+  21     1 ##
+  22     7 ##############
+  23     5 ##########
+  24     7 ##############
+  25    10 ####################
+  26     8 ################
+  27    13 #########################
+  28    14 ###########################
+  29    14 ###########################
+  30    21 ########################################
+  31    20 #######################################
+  32     6 ############
+  33     9 ##################
+  34    12 #######################
+  35    14 ###########################
+  36    20 #######################################
+  37     5 ##########
+  38     7 ##############
+  39     4 ########
+  40    12 #######################
+  41    10 ####################
+  42     3 ######
+  43     8 ################
+  44     6 ############
+  45     7 ##############
+  46     9 ##################
+  47     2 ####
+  48     2 ####
+  49     4 ########
+  50     2 ####
+  51     2 ####
+  52     2 ####
+  53     1 ##
+  54     1 ##
+  56     2 ####
+  57     2 ####
+  58     1 ##
+  61     1 ##
+  74     1 ##
+
+Chefes (chegadas, Batalhas com revanches, vezes derrotado, runs derrubadas sem Vitória, no Reinado, total por chegada):
+  O Conquistador             327   327   295     0    32   9.8%
+  O Guardião                 303   303   270     1    32  10.9%
+  A Caçadora                 315   320   304     3     8   3.5%
+  O Profeta                  308   308   283     4    21   8.1%
+
+Quedas por chegada em cada faixa de rodadas (Conquistador, Guardião, Caçadora, Profeta):
+   15 a 19      0/84   0.0%     1/73   1.4%     3/79   3.8%     4/69   5.8%
+   20 a 24      3/61   4.9%     1/63   1.6%     1/74   1.4%     1/81   1.2%
+   25 a 29      3/64   4.7%     4/60   6.7%     0/63   0.0%     3/62   4.8%
+   30 a 34      7/54  13.0%     7/43  16.3%     3/48   6.2%     5/32  15.6%
+   35 a 39      8/29  27.6%     3/26  11.5%     1/19   5.3%     9/41  22.0%
+   40 a 44      2/16  12.5%    10/19  52.6%     2/18  11.1%     3/18  16.7%
+   45 a 49      6/13  46.2%     4/11  36.4%      0/7   0.0%      0/2   0.0%
+   50 a 54       1/3  33.3%      1/4  25.0%      0/4   0.0%      0/2   0.0%
+   55 a 59       2/2 100.0%      1/2  50.0%      1/3  33.3%      0/0   0.0%
+   60 a 64       0/1   0.0%      1/1 100.0%      0/0   0.0%      0/0   0.0%
+   65 a 69       0/0   0.0%      0/0   0.0%      0/0   0.0%      0/1   0.0%
+   70 a 74       0/0   0.0%      0/1   0.0%      0/0   0.0%      0/0   0.0%
+  mesma faixa           8.74%           9.65%           3.25%           7.88%
+
+Compras (total, runs que compraram, % das runs):
+  Nível                      3501   338  33.8%
+  Muralhas reforçadas         546   236  23.6%
+  Torreão                    2473   293  29.3%
+  Segunda Reserva             248   248  24.8%
+  Corte ampliada              202   202  20.2%
+  Ameias                      506   106  10.6%
+  Armaria                     937   159  15.9%
+  Casa dos selos               50    41   4.1%
+  Chancelaria                 613   123  12.3%
+  Troca de Mão              24324   985  98.5%
+
+Embargos (Batalhas de elite, vencidas, % vencida, Batalhas de Chefe do Reinado, vezes derrotado, % derrotado):
+  Flanco fechado              62    47  75.8%   176   160  90.9%
+  Silêncio                   280   146  52.1%   171   145  84.8%
+  Um de cada                 193   135  69.9%   181   162  89.5%
+  Torres mudas                55    34  61.8%   146   130  89.0%
+  Jejum                      110    76  69.1%   210   200  95.2%
+  Portões fechados           766   355  46.3%    64    58  90.6%
+
+Arcas abertas: 1648 (1.65 por run), níveis dados: 1989 (1.99 por run)
+
+Construções que chegaram ao nível (total, média por run, runs, % das runs, vitórias dessas runs):
+  nível 5                     415   0.41   310  31.0%  92.9%
+  nível 8                     256   0.26   256  25.6%  99.2%
+
+Doutrinas (escolhida/oferecida, taxa de escolha, runs que escolheram, vitórias dessas runs):
+  Brasa                           34/34 100.0%    34  94.1%
+  Fornalha                         0/34   0.0%     0   0.0%
+  Ricochete                       30/30 100.0%    29 100.0%
+  Ponta pesada                     0/30   0.0%     0   0.0%
+  Cabeça a prêmio                 31/31 100.0%    31  93.5%
+  Abate limpo                      0/31   0.0%     0   0.0%
+  Parede                          64/64 100.0%    64  93.8%
+  Contragolpe                      0/64   0.0%     0   0.0%
+  Sede                            61/61 100.0%    59  88.1%
+  Último fôlego                    0/61   0.0%     0   0.0%
+  Provocação                      57/57 100.0%    57  96.5%
+  Juramento                        0/57   0.0%     0   0.0%
+  Falange                         32/32 100.0%    32  93.8%
+  Estocada                         0/32   0.0%     0   0.0%
+  Nova carga                      28/28 100.0%    28  96.4%
+  Impacto                          0/28   0.0%     0   0.0%
+  Emboscada                       49/49 100.0%    47 100.0%
+  Rastro                           0/49   0.0%     0   0.0%
+  Purificação                     10/10 100.0%    10  90.0%
+  Vigília                          0/10   0.0%     0   0.0%
+  Fervor                            5/5 100.0%     5 100.0%
+  Unção                             0/5   0.0%     0   0.0%
+  Relíquia caída                    6/6 100.0%     6  83.3%
+  Entrega                           0/6   0.0%     0   0.0%
+  Chão em chamas                    2/2 100.0%     2 100.0%
+  Estopim                           0/2   0.0%     0   0.0%
+  Saraivada                         1/1 100.0%     1 100.0%
+  Aquecimento                       0/1   0.0%     0   0.0%
+  Alarme                            2/2 100.0%     2 100.0%
+  Sentinela                         0/2   0.0%     0   0.0%
+
+Pactos (aceito/oferecido, taxa de escolha, runs que aceitaram, vitórias dessas runs):
+  Bruxa: Poção sem rótulo                 0/297   0.0%     0   0.0%
+  Mercador: Carga rara                    0/315   0.0%     0   0.0%
+  Mercador: Venda rápida                  0/315   0.0%     0   0.0%
+  Agiota: Empréstimo                      0/320   0.0%     0   0.0%
+  Agiota: Escritura                       0/312   0.0%     0   0.0%
+  Mestre de obras: Terra nova             0/228   0.0%     0   0.0%
+  Desertor: Reforço jurado                0/314   0.0%     0   0.0%
+  Desertor: Poder roubado                 0/314   0.0%     0   0.0%
+  Abadessa: Vigília                       0/217   0.0%     0   0.0%
+  Abadessa: Égide profana                 0/219   0.0%     0   0.0%
+  Arauto: Desafio                         0/249   0.0%     0   0.0%
+  Arauto: Traço duradouro                 0/289   0.0%     0   0.0%
+  Vidente: Dois caminhos                  0/335   0.0%     0   0.0%
+  Vidente: Legião prometida               0/335   0.0%     0   0.0%
+  Embaixador: Paz                         0/299   0.0%     0   0.0%
+  Embaixador: Guerra                      0/299   0.0%     0   0.0%
+  Ferreiro: Têmpera quente                0/314   0.0%     0   0.0%
+  Bruxa: Reflexo                          0/220   0.0%     0   0.0%
+  Ferreiro: Marca na bigorna              0/245   0.0%     0   0.0%
+  Mestre de obras: Pedra por pedra        0/281   0.0%     0   0.0%
+
+Fusões (runs em que chegou à Mão, runs em que foi jogada, % das runs, vitórias das que jogaram):
+  Legião dos Mártires        104   101  10.1%  90.1%
+  Chuva eterna                94    91   9.1% 100.0%
+  Fortaleza de ferro         296   268  26.8%  83.2%
+  Catedral                    95    91   9.1%  96.7%
+  Tesouro do Rei              20    20   2.0% 100.0%
+  Lanças do horizonte        248   237  23.7%  95.4%
+  Bastilha                    80    69   6.9%  98.6%
+  Cidadela                    43    42   4.2% 100.0%
+  Baluarte sagrado           113   108  10.8%  99.1%
+  Tambores de guerra         327   289  28.9%  83.0%
+  Inferno                      0     0   0.0%   0.0%
+  Olho da tormenta             0     0   0.0%   0.0%
+  Renegados                  290   262  26.2%  93.9%
+  Torre do ermo              155   136  13.6% 100.0%
+  Engenho de ossos           111   107  10.7%  98.1%
+  Forja das ruínas           222   209  20.9%  90.4%
+  Irmandade de armas           2     2   0.2% 100.0%
+
+Cartas de Facção (comprada/oferecida, taxa de compra, runs que compraram, vitórias dessas runs):
+  Vira-casaca                   613/693  88.5%   331  80.7%
+  Milícia                       146/292  50.0%   136  86.8%
+  Décimo golpe                  405/629  64.4%   247  92.3%
+  Pensão                        444/727  61.1%   274  83.2%
+  Clareira                      383/617  62.1%   233  86.3%
+  Celeiro                       296/355  83.4%   264  61.4%
+  Moenda                        144/166  86.7%   125  94.4%
+  Mesma lâmina                  305/363  84.0%   304  80.3%
+  Segundo amanhecer             298/327  91.1%   298  77.2%
+  Vendaval                      691/832  83.1%   331  74.6%
+
+Ondas de Facção vencidas, por número de Traços (trouxeram carta/vencidas, taxa):
+  Facção Vermelha  0 Traços      306/1226  25.0%
+  Facção Vermelha  1 Traço       607/1205  50.4%
+  Facção Vermelha  2 Traços       701/701 100.0%
+  Facção Amarela   0 Traços      314/1191  26.4%
+  Facção Amarela   1 Traço       739/1479  50.0%
+  Facção Amarela   2 Traços       646/646 100.0%
+  Facção Roxa      0 Traços      340/1314  25.9%
+  Facção Roxa      1 Traço       681/1328  51.3%
+  Facção Roxa      2 Traços       667/667 100.0%
+
+Selos (jogada/oferecida, taxa de escolha, runs que jogaram, vitórias dessas runs):
+  Dourada                     1615/2319  69.6%   374  67.4%
+  Gêmea                       3087/3747  82.4%   601  48.4%
+  Efêmera                     1630/2313  70.5%   390  64.4%
+  Arrendada                   1785/2313  77.2%   435  58.2%
+  Fincada                       167/294  56.8%   142  69.7%
+
+Plantas formadas até o primeiro Chefe cair (runs, % das runs, vitórias dessas runs, vitórias das outras):
+  Fileira                      1   0.1% 100.0%  29.6%
+  Praça                       50   5.0%  60.0%  28.1%
+  Guarnição                    0   0.0%   0.0%  29.7%
+  Pátio                       10   1.0%  80.0%  29.2%
+
+Expansões até o primeiro Chefe cair (quantidade, runs, vitórias dessas runs):
+   0   530  11.3%
+   1   279  36.9%
+   2   129  64.3%
+   3    34  82.4%
+   4    28  82.1%
+
+Cópias por Poder no fim da run (runs que terminaram com ele, % das runs, média dessas runs, maior):
+  Chuva de flechas           609  60.9%  12.40  680
+  Grito de guerra            617  61.7%  10.98  500
+  Cura divina                385  38.5%   5.06  110
+  Incêndio                   309  30.9%   3.61  106
+  Explosão                   136  13.6%   1.74   24
+  Vendaval                   248  24.8%   2.06   20
+
+Marcos dos Poderes (cópias, runs que chegaram, vitórias dessas runs, runs que chegaram até o primeiro Chefe cair, vitórias dessas; menos de 30 runs não sustentam conclusão):
+  Chuva de flechas          5   223  96.9%    29  75.9%  poucas runs
+  Chuva de flechas         10   137 100.0%     4 100.0%  poucas runs
+  Chuva de flechas         20    67 100.0%     0   0.0%  poucas runs
+  Grito de guerra           5   220  98.2%    19  78.9%  poucas runs
+  Grito de guerra          10   129 100.0%     3 100.0%  poucas runs
+  Grito de guerra          20    66 100.0%     0   0.0%  poucas runs
+  Cura divina               5    95  98.9%     4  75.0%  poucas runs
+  Cura divina              10    46 100.0%     0   0.0%  poucas runs
+  Cura divina              20    22 100.0%     0   0.0%  poucas runs
+  Incêndio                  5    52 100.0%     1 100.0%  poucas runs
+  Incêndio                 10    26 100.0%     0   0.0%  poucas runs
+  Incêndio                 20    11 100.0%     0   0.0%  poucas runs
+  Explosão                  5     6 100.0%     0   0.0%  poucas runs
+  Explosão                 10     3 100.0%     0   0.0%  poucas runs
+  Explosão                 20     2 100.0%     0   0.0%  poucas runs
+  Vendaval                  5    21 100.0%     0   0.0%  poucas runs
+  Vendaval                 10     3 100.0%     0   0.0%  poucas runs
+  Vendaval                 20     1 100.0%     0   0.0%  poucas runs
+
+Vida do castelo e ouro guardado ao Batalhar e golpe mais forte no Grito (rodada, runs, vida, vida %, ouro, golpe mediano, maior):
+   1  1000   2000.0 100.0%     60.2         12           20
+   2  1000   1945.2  97.3%     73.0         12           28
+   3  1000   1785.1  89.3%     88.3         12           41
+   4   999   1686.7  84.3%     97.6         14           41
+   5   997   1449.5  72.1%    151.0         14           41
+   6   949   1210.8  60.2%    121.2         20           42
+   7   894   1222.1  60.7%    131.1         20           49
+   8   729   1181.6  58.6%    142.6         21           60
+   9   574   1194.9  59.0%    154.8         23           70
+  10   477   1225.3  59.4%    171.1         26           76
+  11   365   1252.7  59.7%    183.0         30          116
+  12   333   1378.8  64.5%    196.2         31          145
+  13   319   1507.1  69.3%    208.0         33          149
+  14   306   1640.7  74.0%    222.6         40          182
+  15   306   1654.3  73.6%    236.5         43          232
+  16   303   1711.0  74.7%    255.6         48          291
+  17   294   1834.2  79.0%    273.9         53          363
+  18   287   1906.7  81.1%    290.0         63          363
+  19   285   2004.7  84.4%    304.0         74          454
+  20   279   2072.9  86.5%    320.4         89          568
+  21   275   2098.3  86.4%    341.2         95          715
+  22   274   2137.0  87.5%    356.8        107          975
+  23   267   2175.6  88.9%    373.8        119         1073
+  24   262   2234.1  90.6%    388.5        145         1073
+  25   255   2282.6  91.9%    409.0        159         1341
+  26   245   2255.2  89.7%    432.1        194         1475
+  27   237   2274.0  89.6%    459.1        220         1475
+  28   224   2352.1  92.2%    479.6        250         1958
+  29   210   2381.6  93.6%    500.3        277         2709
+  30   196   2384.9  93.6%    531.1        343         3837
+  31   175   2388.8  93.1%    565.9        429         3912
+  32   155   2397.5  92.5%    603.9        584         4208
+  33   149   2462.7  95.0%    633.8        687        12349
+  34   140   2423.9  95.3%    666.5        731        20581
+  35   128   2452.8  95.4%    721.1       1031        20581
+  36   114   2461.3  95.9%    782.6       1350        23761
+  37    94   2543.1  97.3%    857.0       1897        37865
+  38    89   2555.9  97.6%    906.5       2378        88991
+  39    82   2529.1  97.7%   1004.1       2966       130010
+  40    78   2570.1  97.3%   1080.4       4107       130010
+  41    66   2556.1  98.5%   1616.8       5406       290880
+  42    56   2571.5  97.7%   1332.1       6335       404000
+  43    53   2617.8  98.7%   1383.1       8991       620853
+  44    45   2459.5  93.6%   5449.9      14605       720085
+  45    39   2637.0  98.8%   1806.3      16851      1034934
+  46    32   2656.7  94.0%   4770.1      25793      1816122
+  47    23   3087.0 100.0%   4902.9      61254      2105415
+  48    21   2738.1 100.0%   8134.2      83252      5485179
+  49    19   2731.2  99.7%   8901.1     119117      7558476
+  50    15   2800.0 100.0%   9663.5     164415     10291847
+  51    13   2529.4  96.4%  16367.8     262535     15422611
+  52    11   2636.4 100.0%  14827.3    2289940     23375592
+  53     9   2611.1 100.0%  21832.4     437295     40492932
+  54     8   2625.0 100.0%  39249.2     547362     43317952
+  55     7   2714.3 100.0%  59926.4     881188     57819976
+  56     7   2714.3 100.0%  54990.7     881188     61351252
+  57     5   2600.0 100.0%  96006.6     789876     75470304
+  58     3   2666.7 100.0% 161790.3    1883891     64891900
+  59     2   3000.0 100.0% 190959.0    2009233      2873867
+  60     2   3000.0 100.0% 192625.5    3049133      4431864
+  61     2   3000.0 100.0%  87644.5    4984250      7834064
+  62     1   2000.0 100.0% 101173.0    2446885      2446885
+  63     1   2000.0 100.0%  98275.0    2531748      2531748
+  64     1   2000.0 100.0%  95013.0    2659043      2659043
+  65     1   2000.0 100.0% 733821.0    3656184      3656184
+  66     1   2000.0 100.0% 441867.0    5134217      5134217
+  67     1   2000.0 100.0% 1119846.0    5824128      5824128
+  68     1   2000.0 100.0% 1218700.0    6088861      6088861
+  69     1   2000.0 100.0% 1655927.0    8736191      8736191
+  70     1   2000.0 100.0% 1808641.0    8776636      8776636
+  71     1   2000.0 100.0% 1034036.0   10970796     10970796
+  72     1   2000.0 100.0% 335483.0   15501937     15501937
+  73     1   2000.0 100.0% 268775.0   16127576     16127576
+  74     1   2000.0 100.0% 283037.0   16475154     16475154
+
+Taxa de escolha por carta (jogada/oferecida), média 71.6%:
+  Quartel                     2827/4792  59.0%
+  Lançaria                    2247/3540  63.5%
+  Arquearia                   2302/3603  63.9%
+  Monastério                  1082/1415  76.5%
+  Torre                       1363/3279  41.6%
+  Mercado                       306/405  75.6%
+  Alojamento                    223/729  30.6%
+  Expandir território           578/833  69.4%
+  Chuva de flechas            7822/9037  86.6%
+  Grito de guerra             7855/9066  86.6%
+  Cura divina                 2632/3170  83.0%
+  Incêndio                    1441/1802  80.0%
+  Explosão                      463/570  81.2%
+  Reparo do castelo           1191/2706  44.0%
+  Baú de ouro                 9029/9158  98.6%
+  Cópia régia                   441/503  87.7%
+  Traçado régio                 271/319  85.0%
+  Pira                           0/3167   0.0%
+  Forja                        704/2158  32.6%
+  Estandarte                   725/2201  32.9%
+  Altar                         293/862  34.0%
+  Muralha                      727/2261  32.2%
+  Cemitério                     232/313  74.1%
+  Oficina                       212/635  33.4%
+  Farol                         192/626  30.7%
+  Tesouraria                    237/343  69.1%
+  Santuário                     285/874  32.6%
+  Troféus                       316/909  34.8%
+  Cofre-forte                   284/862  32.9%
+  Arsenal                       170/227  74.9%
+  Espelho                        94/125  75.2%
+  Arena                         223/290  76.9%
+  Pacto de sangue             2314/3143  73.6%
+  Morte explosiva               677/960  70.5%
+  Recrutamento                1201/1788  67.2%
+  Espólio de guerra         11338/14502  78.2%
+  Fúria                       6791/9017  75.3%
+  Mártires                    2213/3010  73.5%
+  Vanguarda                   6966/9128  76.3%
+  Usura                       2340/3135  74.6%
+  Égide                       2341/3206  73.0%
+  Retribuição                   670/937  71.5%
+  Sede de sangue              2323/3175  73.2%
+  Golpe de misericórdia         700/957  73.1%
+  Mercenários                 2336/3149  74.2%
+  Soldo                         671/918  73.1%
+  Grande obra                   482/553  87.2%
+  Crônica de guerra             511/588  86.9%
+  Banco real                    810/901  89.9%
+  Espólio das ruínas            849/945  89.8%
+  Alicerces                   2331/3113  74.9%
+  Vira-casaca                   613/693  88.5%
+  Milícia                       146/292  50.0%
+  Décimo golpe                  405/629  64.4%
+  Pensão                        444/727  61.1%
+  Clareira                      383/617  62.1%
+  Celeiro                       296/355  83.4%
+  Moenda                        144/166  86.7%
+  Mesma lâmina                  305/363  84.0%
+  Segundo amanhecer             298/327  91.1%
+  Vendaval                      691/832  83.1%
+  Legião dos Mártires           101/106  95.3%
+  Chuva eterna                    91/98  92.9%
+  Fortaleza de ferro            268/307  87.3%
+  Catedral                       91/103  88.3%
+  Tesouro do Rei                  20/20 100.0%
+  Lanças do horizonte           237/255  92.9%
+  Bastilha                        69/83  83.1%
+  Cidadela                        42/45  93.3%
+  Baluarte sagrado              108/115  93.9%
+  Tambores de guerra            289/359  80.5%
+  Renegados                     262/306  85.6%
+  Torre do ermo                 136/175  77.7%
+  Engenho de ossos              107/118  90.7%
+  Forja das ruínas              209/230  90.9%
+  Irmandade de armas                2/2 100.0%

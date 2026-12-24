@@ -1,0 +1,34 @@
+Cada Poder sozinho na v11: gulosa, Brasão 0, com os números finais do jogo
+
+Limite: 15 pontos para cima ou para baixo. As runs param na Vitória, porque a meta é a taxa de vitória. "Antes" é o merge do ticket 01 (344726a), com as regras antigas dos Poderes.
+Com 200 runs a margem de cada taxa é de uns 7 pontos; com 1.000, de uns 3.
+
+Run comum                          Antes    v11
+Seeds 1 a 200                      41,5%    46,5%
+Seeds 1 a 1000                     43,0%    46,5%
+
+1. Todo Poder sorteado para a Mão é este, pago pelo preço normal (versão descartável, como a dos Selos na v10)
+Item                               Runs   Antes: vitória e diferença   v11: vitória e diferença
+Chuva de flechas                   1000   40,0%    −3,0               48,9%    +2,4
+Grito de guerra                    1000   40,1%    −2,9               42,1%    −4,4
+Cura divina                        1000   30,2%   −12,8               31,3%   −15,2
+Incêndio                            200   35,0%    −6,5               39,5%    −7,0
+Explosão                            200   41,0%    −0,5               46,0%    −0,5
+Vendaval, como se fosse comum       200   33,5%    −8,0               41,0%    −5,5
+Vendaval em toda carta da Roxa      200   39,5%    −2,0               41,0%    −5,5
+
+2. A run começa com cópias grátis (--force PODER:N), 200 runs, seeds 1 a 200
+                                   1 cópia          5 cópias         20 cópias
+Item                               Antes    v11     Antes    v11     Antes    v11
+Chuva de flechas                    +6,0   +6,0     +11,0  +26,5     +19,5  +34,0
+Grito de guerra                     +2,0   −2,0      +2,0   +7,0      +2,0  +35,5
+Cura divina                         −0,5   −3,0      +4,0   +0,5      +3,0   +4,5
+Incêndio                            +8,5   +0,5      +8,5   +8,0     +17,5  +15,0
+Explosão                            +9,5   +7,0     +18,5  +14,5     +20,0  +39,5
+Vendaval                             0,0   +3,0      +1,0  +45,0       0,0  +48,0
+
+Observações
+- Cinco cópias grátis valem 200 de ouro no dia 1; vinte valem 800. Na v10, 150 de ouro no dia 3 já davam +24,5. A tabela 2 com 5 e 20 cópias mede o Poder junto com esse presente e não deve ser lida contra os 15 pontos; serve para comparar um Poder com o outro.
+- Vendaval com 5 cópias destoa: o mesmo presente dá +45,0, contra +26,5 da Chuva. Ele fere o campo inteiro, e a Chuva, só uma área. Com metade do dano ainda dá +42,0; com um quarto, +28,0; sem dano, +3,5. Na run comum quase não aparece: 1 run em 1.000 chegou a 5 cópias antes do primeiro Chefe cair, e 3 em 200 quando toda carta da Roxa é Vendaval.
+- Cura divina: a diferença vem de gastar com ela o ouro que iria para dano, e já existia antes da v11. O bot usa a Cura assim que metade das tropas tem qualquer arranhão e não olha quem caiu, então ela está medida por baixo.
+- Grito de guerra: o bot usa os Gritos junto com o automático, então o marco de 10 cópias está medido por baixo.
