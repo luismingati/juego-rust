@@ -9,6 +9,7 @@ use crate::cards::decrees::DecreeBalance;
 use crate::cards::faction::FactionCardBalance;
 use crate::cards::faction_decrees::FactionDecreeBalance;
 use crate::cards::growth::GrowthBalance;
+use crate::cards::power_force::PowerBalance;
 use crate::cards::seals::SealBalance;
 use crate::economy::hoard::HoardBalance;
 use crate::economy::pension::PensionBalance;
@@ -214,6 +215,7 @@ pub struct CardBalance {
     pub reroll_price_step: u32,
     pub legendary_return_chance: f32,
     pub prices: CardPrices,
+    pub powers: PowerBalance,
     pub seals: SealBalance,
     pub faction: FactionCardBalance,
     pub faction_decrees: FactionDecreeBalance,
@@ -237,6 +239,7 @@ impl Default for CardBalance {
             reroll_price_step: 10,
             legendary_return_chance: 0.3,
             prices: CardPrices::default(),
+            powers: PowerBalance::default(),
             seals: SealBalance::default(),
             faction: FactionCardBalance::default(),
             faction_decrees: FactionDecreeBalance::default(),

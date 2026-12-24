@@ -1,9 +1,11 @@
 use bevy::prelude::*;
 
+use crate::board::reference_blow::ReferenceBlow;
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::gates::CardOrders;
 use crate::cards::hand::Hand;
+use crate::cards::power_force::{healed_by_power, power_values};
 use crate::cards::run_rules::Checkout;
 use crate::cards::seals::{Card, Landing};
 use crate::cards::{CardCollection, CardId, CardType, EffectValues, catalog, validate_replacement};
@@ -269,6 +271,8 @@ pub fn use_powers(
     mut charges: ResMut<PowerCharges>,
     healing: Res<TroopHealing>,
     embargo: TodaysEmbargo,
+    balance: Res<Balance>,
+    blow: ReferenceBlow,
     mut units: PowerTargets,
     mut ledger: HitLedger,
     mut used: MessageWriter<PowerUsed>,
@@ -287,7 +291,9 @@ pub fn use_powers(
         let Some(card) = charges.spend(&cards.collection, slot) else {
             continue;
         };
-        let values = card.def().values.strengthened(power.strength());
+        let scaling = &balance.cards.powers;
+        let strength = power.strength();
+        let values = power_values(card, blow.damage(), strength, scaling);
         let center = target.unwrap_or_default();
         match card {
             CardId::ArrowRain | CardId::Explosion => {
@@ -301,7 +307,10 @@ pub fn use_powers(
                     None,
                 );
             }
-            CardId::DivineHeal => heal_allies_in_area(&mut units, center, values, &healing),
+            CardId::DivineHeal => {
+                let healed = |max_health| healed_by_power(max_health, strength, scaling);
+                heal_allies_in_area(&mut units, center, values.secondary, healed, &healing);
+            }
             CardId::WarCry => rally_troops(&mut commands, &units, values),
             CardId::Gale => {}
             CardId::Wildfire => {
@@ -403,16 +412,18 @@ fn damage_enemies_in_area(
 fn heal_allies_in_area(
     units: &mut PowerTargets,
     center: Vec2,
-    values: EffectValues,
+    radius: f32,
+    healed: impl Fn(f32) -> f32,
     healing: &TroopHealing,
 ) {
     for (_, team, transform, mut defenses) in units.iter_mut() {
-        let inside = in_area(center, values.secondary, transform.translation.truncate());
+        let inside = in_area(center, radius, transform.translation.truncate());
         let Some(shield) = defenses.shield.as_mut() else {
             continue;
         };
         if *team == Team::Player && inside && healing.reaches(*defenses.health, **shield) {
-            healing.mend(&mut defenses.health, shield, values.amount);
+            let amount = healed(defenses.health.max);
+            healing.mend(&mut defenses.health, shield, amount);
         }
     }
 }
@@ -934,14 +945,14 @@ mod tests {
 
     #[test]
     fn copies_past_the_fifth_strengthen_the_divine_heal() {
-        for (copies, healed) in [(5, 60.0), (6, 72.0), (10, 120.0)] {
+        for (copies, healed) in [(5, 50_000.0), (6, 60_000.0), (10, 100_000.0)] {
             let mut sim = holding(CardId::DivineHeal, copies);
             let ally = sim.spawn_player(UnitKind::Warrior, ENEMY_TILE);
             sturdy(&mut sim, ally);
-            sim.edit::<Health>(ally, |health| health.current = 10.0);
+            sim.edit::<Health>(ally, |health| health.current = 0.5);
             use_power(&mut sim, 0, Some(tile_center(ENEMY_TILE)));
-            let gained = sim.get::<Health>(ally).current - 10.0;
-            assert!((gained - healed).abs() < 0.01, "{copies}: {gained}");
+            let gained = sim.get::<Health>(ally).current - 0.5;
+            assert!((gained - healed).abs() < 1.0, "{copies}: {gained}");
         }
     }
 
@@ -1149,11 +1160,10 @@ mod tests {
 
     #[test]
     fn with_the_aegis_divine_heal_shields_the_full_troops_in_the_area() {
-        let heal = CardId::DivineHeal.def().values.amount;
         assert_eq!(shield_from_divine_heal(&[]), 0.0);
         assert_eq!(
             shield_from_divine_heal(&[crate::cards::decrees::Decree::Aegis]),
-            heal
+            500.0
         );
     }
 

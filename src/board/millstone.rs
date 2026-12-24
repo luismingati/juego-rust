@@ -76,7 +76,7 @@ pub fn sacrifices(board: &Board) -> Vec<Sacrifice> {
         .collect()
 }
 
-fn grind_troops(
+pub fn grind_troops(
     mut cries: MessageReader<BattleCry>,
     mut board: ResMut<Board>,
     mut troops: Query<(Entity, &SquadMember, &Transform, &mut Health)>,

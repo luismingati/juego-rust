@@ -6,8 +6,10 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
+use crate::board::reference_blow::ReferenceBlow;
 use crate::cards::copies::copies_label;
 use crate::cards::effects::PlayerCards;
+use crate::cards::power_force::force_label;
 use crate::cards::powers::{
     PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, area_radius, in_area, needs_target,
     secs_to_next_use,
@@ -201,7 +203,7 @@ const DEBUG_POWERS: [CardId; 4] = [
 const DEBUG_EXTRA_POWERS: [CardId; 1] = [CardId::Explosion];
 
 const SLOT_SIZE: f32 = 70.0;
-const SLOT_HEIGHT: f32 = 92.0;
+const SLOT_HEIGHT: f32 = 104.0;
 const PANEL_CORNER_SCALE: f32 = 0.22;
 const SLOT_ART: f32 = 34.0;
 const SLOT_EMPTY_ALPHA: f32 = 0.55;
@@ -260,6 +262,7 @@ enum SlotText {
     Name(usize),
     Uses(usize),
     Copies(usize),
+    Force(usize),
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -378,6 +381,7 @@ fn spawn_slot(commands: &mut Commands, asset_server: &AssetServer, parent: Entit
                 SlotText::Copies(slot),
                 centered_text("", COPIES_SIZE, KEY_TEXT_COLOR),
             ));
+            button.spawn((SlotText::Force(slot), centered_text("", COPIES_SIZE, CREAM)));
             button.spawn((
                 SlotText::Uses(slot),
                 bold_text("", SMALL_SIZE),
@@ -525,6 +529,7 @@ fn refresh_power_panel(
     charges: Res<PowerCharges>,
     aim: Res<PowerAim>,
     balance: Res<Balance>,
+    blow: ReferenceBlow,
     mut slots: SlotParts,
     mut arts: Query<(&SlotArt, &mut ImageNode, &mut Node), Without<PowerButton>>,
     mut texts: Query<(&SlotText, &mut Text)>,
@@ -565,8 +570,15 @@ fn refresh_power_panel(
             image.rect = rect;
         }
     }
+    let blow = match cards.collection.powers().is_empty() {
+        true => 0.0,
+        false => blow.damage(),
+    };
     for (part, mut content) in &mut texts {
-        let (SlotText::Name(slot) | SlotText::Uses(slot) | SlotText::Copies(slot)) = *part;
+        let (SlotText::Name(slot)
+        | SlotText::Uses(slot)
+        | SlotText::Copies(slot)
+        | SlotText::Force(slot)) = *part;
         let hovered = slots
             .iter()
             .any(|(button, hovered, ..)| button.0 == slot && hovered.get());
@@ -584,8 +596,14 @@ fn refresh_power_panel(
                 let remaining = charges.remaining(&cards.collection, slot);
                 format!("{remaining}/{}", cards.collection.uses_per_battle(slot))
             }
-            (Some(_), SlotText::Copies(_)) if seal_note.is_some() => String::new(),
+            (Some(_), SlotText::Copies(_) | SlotText::Force(_)) if seal_note.is_some() => {
+                String::new()
+            }
             (Some(power), SlotText::Copies(_)) => copies_label(*power),
+            (Some(power), SlotText::Force(_)) => {
+                force_label(power.card, blow, power.strength(), &balance.cards.powers)
+                    .unwrap_or_default()
+            }
         };
         set_text(&mut content, label);
     }

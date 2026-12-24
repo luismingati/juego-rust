@@ -178,7 +178,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::ArrowRain,
         Common,
         "Chuva de flechas",
-        "Dano numa área escolhida",
+        "{} seu golpe mais forte numa área",
         EffectValues::power(40.0, 96.0, 0.0),
     ),
     power(
@@ -192,7 +192,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::DivineHeal,
         Uncommon,
         "Cura divina",
-        "Cura todas as unidades numa área",
+        "Cura {}% da vida máxima das tropas numa área",
         EffectValues::power(60.0, 128.0, 0.0),
     )
     .marked(Archetype::Healing),
@@ -200,14 +200,14 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         CardId::Wildfire,
         Uncommon,
         "Incêndio",
-        "Área de fogo com dano contínuo",
+        "Fogo por {} s: {} seu golpe mais forte por segundo",
         EffectValues::power(15.0, 96.0, 5.0),
     ),
     power(
         CardId::Explosion,
         Rare,
         "Explosão",
-        "Dano muito alto numa área pequena",
+        "{} seu golpe mais forte numa área pequena",
         EffectValues::power(150.0, 64.0, 0.0),
     ),
     boon(

@@ -1,6 +1,6 @@
 use crate::cards::CardId;
 use crate::core::balance::Balance;
-use crate::core::text::{percent, signed_percent, times};
+use crate::core::text::{compact, fold, percent, signed_percent, times};
 
 const GAP: &str = "{}";
 
@@ -45,8 +45,18 @@ fn numbers(card: CardId, balance: &Balance) -> Vec<String> {
             balance.constructions.legendaries.inferno_exposure,
         )],
         CardId::RuinForge => vec![signed_percent(upgrades.ruin_forge_step)],
+        CardId::ArrowRain | CardId::Explosion => vec![blows(card, balance)],
+        CardId::Wildfire => vec![
+            compact(card.def().values.duration_secs),
+            blows(card, balance),
+        ],
+        CardId::DivineHeal => vec![percent(balance.cards.powers.divine_heal_share).to_string()],
         _ => Vec::new(),
     }
+}
+
+fn blows(card: CardId, balance: &Balance) -> String {
+    fold(balance.cards.powers.blows(card).unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -82,5 +92,27 @@ mod tests {
             card_text(CardId::Procession, &balance),
             "No fim da Batalha, cada monge vivo cura 2% da vida do castelo"
         );
+    }
+
+    #[test]
+    fn the_powers_tell_how_they_follow_the_army() {
+        let balance = Balance::default();
+        for (card, text) in [
+            (CardId::ArrowRain, "3,3× seu golpe mais forte numa área"),
+            (
+                CardId::Explosion,
+                "12,5× seu golpe mais forte numa área pequena",
+            ),
+            (
+                CardId::Wildfire,
+                "Fogo por 5 s: 1,25× seu golpe mais forte por segundo",
+            ),
+            (
+                CardId::DivineHeal,
+                "Cura 50% da vida máxima das tropas numa área",
+            ),
+        ] {
+            assert_eq!(card_text(card, &balance), text);
+        }
     }
 }
