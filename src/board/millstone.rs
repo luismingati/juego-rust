@@ -36,6 +36,7 @@ impl Plugin for MillstoneViewPlugin {
 
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub struct TroopGround {
+    pub troop: Entity,
     pub position: Vec2,
 }
 
@@ -118,7 +119,7 @@ pub fn grind_troops(
             health.current = 0.0;
         }
         board.feed_upgrade(millstone, 1);
-        ground.write(TroopGround { position });
+        ground.write(TroopGround { troop, position });
     }
     let stronger = troop_damage(&board, run.sources(), &balance);
     for (member, mut boost) in &mut boosts {
@@ -173,8 +174,11 @@ mod tests {
     use crate::board::influence::boosted_tower;
     use crate::board::levels::MoveConstruction;
     use crate::board::{BoardBuilding, Construction};
+    use crate::cards::CardId;
     use crate::cards::decrees::{Decree, Decrees};
+    use crate::cards::effects::PlayerCards;
     use crate::cards::faction::days::{end_battle, next_day};
+    use crate::cards::powers::drill::use_power;
     use crate::core::sim::Sim;
     use crate::rounds::StartBattle;
     use crate::rounds::embargo::Embargo;
@@ -254,6 +258,21 @@ mod tests {
         sim.step();
         assert!((tower_bonus(&mut sim) - 0.04).abs() < 1e-6);
         assert_eq!(sim.resource::<BloodPactTally>().allied_deaths, 2);
+    }
+
+    #[test]
+    fn a_troop_taken_by_the_cry_does_not_come_back_by_the_divine_heal() {
+        let mut sim = planning(yard(true), &[]);
+        for _ in 0..20 {
+            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
+            cards.collection.take_power(CardId::DivineHeal, 4);
+        }
+        cry(&mut sim);
+        let after = [squad(&mut sim, BARRACKS), squad(&mut sim, ARCHERY)];
+        use_power(&mut sim, 0, None);
+        sim.step();
+        let healed = [squad(&mut sim, BARRACKS), squad(&mut sim, ARCHERY)];
+        assert_eq!(healed, after);
     }
 
     #[test]

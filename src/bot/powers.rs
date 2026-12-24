@@ -1,7 +1,7 @@
 use bevy::math::Vec2;
 
 use crate::cards::powers::{PowerCharges, UsePower, in_area};
-use crate::cards::{CardCollection, CardId};
+use crate::cards::{CardCollection, CardId, PowerSlot};
 use crate::units::battle_cry::BattleStage;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -59,7 +59,13 @@ pub fn heal_slot(collection: &CardCollection, charges: &PowerCharges) -> Option<
         .filter(|slot| charges.remaining(collection, *slot) > 0)
 }
 
-pub fn heal_target(troops: &[LivingTroop], radius: f32) -> Option<Vec2> {
+pub fn heal_shot(slot: usize, power: &PowerSlot, troops: &[LivingTroop]) -> Option<UsePower> {
+    let center = heal_target(troops, power.area_radius().unwrap_or_default())?;
+    let target = power.needs_target().then_some(center);
+    Some(UsePower { slot, target })
+}
+
+fn heal_target(troops: &[LivingTroop], radius: f32) -> Option<Vec2> {
     let wounded: Vec<Vec2> = troops
         .iter()
         .filter(|troop| troop.wounded)
@@ -112,6 +118,19 @@ mod tests {
     fn the_heal_is_aimed_where_it_reaches_the_most_wounded() {
         let scattered = troops(&[0.0, 100.0, 108.0, 116.0, 300.0], &[0.0, 1.0, 2.0]);
         assert_eq!(heal_target(&scattered, RADIUS), Some(Vec2::new(108.0, 0.0)));
+    }
+
+    #[test]
+    fn from_the_tenth_copy_the_heal_waits_for_the_wounded_but_takes_no_target() {
+        let half = troops(&[5.0], &[1.0]);
+        let shot = |copies: usize, troops: &[LivingTroop]| {
+            let collection = powers(&vec![CardId::DivineHeal; copies]);
+            heal_shot(0, &collection.powers()[0], troops)
+        };
+        let used = |target| Some(UsePower { slot: 0, target });
+        assert_eq!(shot(9, &half), used(Some(Vec2::new(5.0, 0.0))));
+        assert_eq!(shot(10, &half), used(None));
+        assert_eq!(shot(10, &troops(&[], &[1.0])), None);
     }
 
     #[test]

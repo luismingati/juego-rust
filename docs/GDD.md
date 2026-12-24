@@ -625,6 +625,7 @@ Com 5, 10 e 20 cópias, o Poder ganha um efeito novo, que soma aos anteriores.
 |---|---|---|---|
 | Chuva de flechas | Área 50% maior, também na mira | Deixa em chamas quem atinge | Uma segunda chuva igual cai 1 s depois, no mesmo lugar, sem gastar uso |
 | Grito de guerra | Dura 15 s | Um sai sozinho no Grito que abre a Batalha, sem gastar uso | Também dá +30% de cadência, que não cresce com as cópias |
+| Cura divina | A cura que sobra vira Escudo, mesmo sem a Égide | Cura todas as tropas do campo e não pede alvo | Traz de volta as tropas que caíram, com metade da vida |
 | Incêndio | Dura 10 s | Quem morre nele o espalha por 3 s ao redor | Causa o dobro de dano no Chefe |
 
 - **Gêmea** conta em dobro aqui também: o marco de 10 cópias chega com 5 compras.
@@ -633,6 +634,12 @@ Com 5, 10 e 20 cópias, o Poder ganha um efeito novo, que soma aos anteriores.
 - **Fogo espalhado**: vale para qualquer inimigo que morra dentro do Incêndio, seja qual for o golpe. Tem metade do raio e o dano por segundo do Incêndio que o criou, também no Chefe. Não se espalha de novo. Vários fogos espalhados não somam dano no mesmo inimigo, mas somam com o do Incêndio. Quem morre onde já arde um fogo espalhado só renova o tempo dele. Entra na fila de reações, dentro do teto dela por quadro, e os abates dele contam para a Maior cadeia; como é dano de Poder, respeita o Peso do ouro.
 - **Grito de guerra automático**: sai uma vez por Batalha, com a força e os marcos das cópias, mesmo sem usos restantes. O Embargo Silêncio o impede. Usar o Poder enquanto ele dura só recomeça o tempo. A cadência vale também para a cura dos Monges.
 - **Segunda chuva**: repete a área, o dano e as chamas da primeira e acerta quem estiver no lugar na hora.
+- **Escudo da Cura divina**: até metade da vida máxima da tropa, somado ao limite de cada Égide. Vale também para tropas de vida cheia.
+- **Volta da Cura divina**: a tropa volta no lugar em que caiu, com os atributos que tinha e metade da vida.
+  - Cada tropa volta no máximo uma vez por Batalha por este marco. Cemitério, Legião dos Mártires e Segunda vida são gastos antes, e a Cura traz a tropa depois que eles acabam.
+  - O teto de tropas em campo vale aqui. Sem vaga para todos, voltam primeiro os que caíram antes; os outros esperam o próximo uso.
+  - Só voltam tropas de Esquadrão mortas na luta. Os sacrificados pela Moenda e os Vira-casacas não voltam.
+  - Com Jejum ou Exaustão, ninguém volta. Na Onda Profana, a cura e o Escudo valem metade, e a volta continua com metade da vida.
 - **Fim da Batalha**: a segunda chuva e os fogos que ainda estiverem pendentes somem.
 - **Na carta**: quando a compra alcança um marco, o texto dele aparece em destaque no lugar do que a compra dá. **No painel**: com o mouse em cima do Poder, os três marcos, com os alcançados acesos. Alcançar um tem a mesma festa do Ápice.
 

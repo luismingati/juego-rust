@@ -347,7 +347,7 @@ pub fn omen_troop_damage(loadout: &RunLoadout, balance: &OmenBalance) -> f32 {
     }
 }
 
-fn raise_living_walls(
+pub fn raise_living_walls(
     balance: Res<Balance>,
     decrees: Res<Decrees>,
     castles: Query<(&Building, &Health), Without<SquadMember>>,

@@ -11,9 +11,10 @@ use crate::cards::copies::copies_label;
 use crate::cards::effects::PlayerCards;
 use crate::cards::power_force::force_label;
 use crate::cards::powers::arrow_rain::RainFell;
+use crate::cards::powers::divine_heal::{covers_the_field, heals_at};
 use crate::cards::powers::wildfire::Flames;
 use crate::cards::powers::{
-    PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, in_area, secs_to_next_use,
+    PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, secs_to_next_use,
 };
 use crate::cards::{CardCollection, CardId, PowerSlot};
 use crate::core::balance::Balance;
@@ -795,16 +796,18 @@ fn spawn_power_effects(
                 fx.burst(&path, EXPLOSION_FRAME, 10, center, scale * 0.8);
             }
             CardId::DivineHeal => {
-                fx.burst(
-                    HEAL_EFFECT_FILE,
-                    EXPLOSION_FRAME,
-                    HEAL_EFFECT_FRAMES,
-                    center,
-                    radius * 2.0 / EXPLOSION_FRAME as f32,
-                );
+                if !covers_the_field(cast.copies) {
+                    fx.burst(
+                        HEAL_EFFECT_FILE,
+                        EXPLOSION_FRAME,
+                        HEAL_EFFECT_FRAMES,
+                        center,
+                        radius * 2.0 / EXPLOSION_FRAME as f32,
+                    );
+                }
                 for (transform, team) in &units {
                     let pos = transform.translation.truncate();
-                    if *team == Team::Player && in_area(center, radius, pos) {
+                    if *team == Team::Player && heals_at(cast, pos) {
                         fx.burst(
                             HEAL_EFFECT_FILE,
                             EXPLOSION_FRAME,
