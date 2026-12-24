@@ -478,7 +478,7 @@ mod tests {
     fn who_dies_where_a_spread_fire_burns_only_renews_it() {
         let mut sim = holding(CardId::Wildfire, 10);
         doomed_at(&mut sim, 80.0, 0.0);
-        let late = sturdy_at(&mut sim, 85.0);
+        let late = sturdy_at(&mut sim, 0.0);
         let outside = sturdy_at(&mut sim, 120.0);
         ignite(&mut sim);
         sim.run_secs(1.25);
