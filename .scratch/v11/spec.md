@@ -78,6 +78,21 @@ Cada marco soma aos anteriores.
 - **Fornalha, Brasa, Estopim e Inferno** leem as chamas da Chuva de flechas como as do Incêndio. As flechas do Poder não contam para o acúmulo do Inferno.
 - **Fusões**: Poder como Ingrediente não muda.
 
+### Casos de borda
+
+Fechados pelo coordenador depois de mapear o código. Valem sobre o texto dos tickets.
+
+- **Golpe de referência**: o maior dano por golpe que a Ficha mostra entre as construções que lutam no dia, medido no Grito. Construção apagada por Embargo e Mercenários ficam de fora.
+- **"O mesmo de hoje"** vale para o Quartel de nível 1. Uma tropa que bate mais forte, como a Lançaria, já dá mais desde o dia 1.
+- **Piso da Cura**: nunca menos que 60, antes da força das cópias.
+- **Gêmea** não dobra mais o uso extra do Relicário.
+- **Chamas da Chuva de flechas**: a marca de chamas de sempre (4 s) e, enquanto ela durar, o dano por segundo do Incêndio de 1 cópia. Chamas novas renovam o tempo e não somam dano.
+- **Fogo espalhado**: 3 s, com metade do raio e o mesmo dano por segundo do Incêndio que o criou. Não se espalha de novo, e vários fogos espalhados não somam dano no mesmo inimigo.
+- **Cadeia da Explosão**: cada explosão usa o raio original, sem dobrar, e não atordoa. Vale como dano de Poder, então respeita o Peso do ouro.
+- **Fim da Batalha**: segunda chuva, fogo e cadeia pendentes somem.
+- **Tambores de guerra e Grito**: em cada bônus (dano, velocidade, cadência) vale o maior dos dois, sem somar.
+- **Volta da Cura**: só tropas de Esquadrão mortas na luta, com os atributos que tinham e metade da vida. Quem saiu pela Moenda ou trocou de lado (Vira-casacas) não volta.
+
 ### Interface
 
 - **Na carta da Mão**: "Você tem 7 · com esta, +20% de força" ou, quando a compra alcança um marco, o texto do marco em destaque.
@@ -123,4 +138,4 @@ Cada marco soma aos anteriores.
 - **Ordem sugerida**: cópias, usos e força; golpe de referência e Cura em porcentagem; marcos de cada Poder; interface; bot e medição.
 - **Muda para quem já joga assim**: 20 Flechas Gêmeas dão hoje 20 usos. Passam a dar 5, com ×4 de força e os três marcos.
 - **Aprovado pelo jogador**: os marcos do Vendaval, a velocidade fixa do Grito e a volta de cada tropa no máximo uma vez por Batalha.
-- **Decisões tomadas nesta spec, sem conversa com o jogador**: o piso e a metade do dano na cadeia da Explosão.
+- **Decisões tomadas nesta spec, sem conversa com o jogador**: a seção "Casos de borda", o piso e a metade do dano na cadeia da Explosão.
