@@ -627,6 +627,7 @@ Com 5, 10 e 20 cópias, o Poder ganha um efeito novo, que soma aos anteriores.
 | Grito de guerra | Dura 15 s | Um sai sozinho no Grito que abre a Batalha, sem gastar uso | Também dá +30% de cadência, que não cresce com as cópias |
 | Cura divina | A cura que sobra vira Escudo, mesmo sem a Égide | Cura todas as tropas do campo e não pede alvo | Traz de volta as tropas que caíram, com metade da vida |
 | Incêndio | Dura 10 s | Quem morre nele o espalha por 3 s ao redor | Causa o dobro de dano no Chefe |
+| Explosão | Atordoa por 1,5 s quem sobrevive, menos o Chefe | Raio dobrado, também na mira | Quem morre nela explode também |
 
 - **Gêmea** conta em dobro aqui também: o marco de 10 cópias chega com 5 compras.
 - **Chamas da Chuva de flechas**: a marca "Em chamas" de sempre e, enquanto ela durar, o dano por segundo do Incêndio de 1 cópia, em dois golpes por segundo. A força das cópias da Chuva não aumenta esse dano. Chamas novas renovam o tempo e não somam dano. Fornalha, Brasa, Estopim e Inferno leem a marca como a do Incêndio, e as flechas do Poder não contam para o acúmulo do Inferno.
@@ -640,7 +641,8 @@ Com 5, 10 e 20 cópias, o Poder ganha um efeito novo, que soma aos anteriores.
   - O teto de tropas em campo vale aqui. Sem vaga para todos, voltam primeiro os que caíram antes; os outros esperam o próximo uso.
   - Só voltam tropas de Esquadrão mortas na luta. Os sacrificados pela Moenda e os Vira-casacas não voltam.
   - Com Jejum ou Exaustão, ninguém volta. Na Onda Profana, a cura e o Escudo valem metade, e a volta continua com metade da vida.
-- **Fim da Batalha**: a segunda chuva e os fogos que ainda estiverem pendentes somem.
+- **Cadeia da Explosão**: quem morre explode com metade do dano da Explosão, já com a força das cópias, no raio original de 1 tile. Quem morre nessas explosões também explode, com o mesmo dano, sem cortar pela metade de novo. Elas não atordoam. Entram na fila de reações da Morte explosiva e respeitam o teto dela por quadro, mas valem como dano de Poder: ignoram Escudo e Bloqueio, respeitam o Peso do ouro e contam para o Maior golpe.
+- **Fim da Batalha**: a segunda chuva, os fogos e a cadeia da Explosão que ainda estiverem pendentes somem.
 - **Na carta**: quando a compra alcança um marco, o texto dele aparece em destaque no lugar do que a compra dá. **No painel**: com o mouse em cima do Poder, os três marcos, com os alcançados acesos. Alcançar um tem a mesma festa do Ápice.
 
 **Cartas exclusivas das Casas**
@@ -923,8 +925,8 @@ Conselho → Run → Tributo → Conselho
 - **Crônicas**: a terceira aba do Conselho. Mostra as Façanhas e o Códice.
 - **Códice**: um espaço para cada Fusão do jogo, na ordem do catálogo, em 6 colunas, com a contagem de descobertas sobre o total. A Fusão descoberta mostra a carta e os Ingredientes, e o efeito aparece ao passar o mouse. A não descoberta mostra uma silhueta com "?", sem nome, Ingrediente nem pista. O Códice só lê o catálogo de Fusões e o Perfil; as Fusões descobertas antes de ele existir já aparecem.
 - **Façanhas**: três recordes de feito, numa tabela só para qualquer Brasão. A tela final mostra os valores da run e destaca os que superaram o Perfil; eles são gravados junto com o recorde de dia, no fim de verdade da run, então fechar o jogo no meio do Reinado perde as duas coisas.
-  - **Maior golpe**: o dano de um único acerto de tropa, Torre, Torreão ou Poder num inimigo, depois das reduções e do Escudo e sem cortar pela vida que restava. Reações (explosões, Golpe de misericórdia, Brasas) e a Exaustão não contam.
-  - **Maior cadeia**: quantos abates as reações de um mesmo gatilho causaram, mesmo espalhados por vários quadros. O gatilho é um abate, a morte de uma tropa com Morte explosiva ou um Escudo quebrado com Retribuição, e ele próprio não entra na conta. A morte de uma tropa abre sempre uma cadeia nova. A reação descartada pelo teto de pendentes só encerra a cadeia.
+  - **Maior golpe**: o dano de um único acerto de tropa, Torre, Torreão ou Poder num inimigo, depois das reduções e do Escudo e sem cortar pela vida que restava. Reações (explosões, Golpe de misericórdia, Brasas) e a Exaustão não contam; a cadeia do Poder Explosão conta, porque vale como dano de Poder.
+  - **Maior cadeia**: quantos abates as reações de um mesmo gatilho causaram, mesmo espalhados por vários quadros. O gatilho é um abate, a morte de uma tropa com Morte explosiva ou um Escudo quebrado com Retribuição, e ele próprio não entra na conta. Cada uso da Explosão com 20 cópias também abre uma cadeia, e nela contam todos os abates, os da própria Explosão e os das que vêm dela. A morte de uma tropa abre sempre uma cadeia nova. A reação descartada pelo teto de pendentes só encerra a cadeia.
   - **Mais ouro num Espólio**: o total recebido num só Espólio, somando todas as fontes.
 - **Tributo**: uma vez por run, no fim de verdade (derrota, ou ao encerrar depois da Vitória), o jogador escolhe 1 entre 3 Relíquias que ainda não tem. O desempenho (rodadas vencidas, inclusive as do Reinado, vitória e Brasão) aumenta a chance de opções raras e lendárias.
 - **Relíquias**: comuns, raras e lendárias. A maioria muda o começo ou o ritmo da run; algumas são trocas (ganha algo, perde algo). Repetidas não saem.
@@ -977,7 +979,7 @@ Conselho → Run → Tributo → Conselho
 
 - **Vitória**: derrubar o primeiro Chefe grava a marca da Provação no Perfil, com o maior Brasão em que ela foi vencida. A run conta como qualquer outra para Maestria, Brasão, recorde, Façanhas e Tributo. A regra continua valendo no Reinado.
 - **Prêmio**: só a marca (ver [ADR 0003](adr/0003-progresso-entre-runs-so-variedade.md)). Vencer as seis dá o título Coroa Inabalável no Conselho.
-- **Peso do ouro**: vale para tropas, Torres, Torreão e Poderes; reações em cadeia ficam de fora. O ouro dos abates sobe o limite durante a Batalha, com o número à mostra no topo da tela. O golpe que abate na hora também respeita o limite.
+- **Peso do ouro**: vale para tropas, Torres, Torreão e Poderes; reações em cadeia ficam de fora, menos a cadeia do Poder Explosão, que vale como dano de Poder. O ouro dos abates sobe o limite durante a Batalha, com o número à mostra no topo da tela. O golpe que abate na hora também respeita o limite.
 - **Sem lei**: Decretos não saem em lugar nenhum, nem os de Facção e os exclusivos das Casas. O prêmio de Decreto do Espólio vira expansão ou, com o Tabuleiro cheio, 1 Rara; a escolha pós-elite, também a do Reinado, vira 1 Rara garantida, e a Arca abre sem esperar escolha. Pactos que dão Decreto e o Selo Real não são oferecidos. A Chancelaria não pode ser comprada. A Guerra do Arauto só aceita Facção que ainda dá carta. A Égide da regra da Casa da Fé continua.
 - **Inflação**: o aumento entra depois de tudo o que muda o preço (a regra da Casa, o Selo e a Mesada), então nenhum Selo o multiplica.
 - **Mão única**: a Mão mostra quantas cartas ainda cabem no dia. A carta de Facção e a da Reserva contam; trocar a Mão e as Obras, não.

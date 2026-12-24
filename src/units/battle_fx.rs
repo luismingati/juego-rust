@@ -328,7 +328,12 @@ fn shake_on_explosions(
 ) {
     let blasts = fired
         .read()
-        .filter(|DeathTriggerFired(trigger)| matches!(trigger, DeathTrigger::Explosion { .. }))
+        .filter(|DeathTriggerFired(trigger)| {
+            matches!(
+                trigger,
+                DeathTrigger::Explosion { .. } | DeathTrigger::PowerBlast { .. }
+            )
+        })
         .count();
     if blasts > 0 {
         shake.jolt(EXPLOSION_SHAKE);
