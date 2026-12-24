@@ -20,6 +20,7 @@ use crate::units::exhaustion::Exhaustion;
 pub mod aftermath;
 pub mod arrow_rain;
 pub mod casting;
+pub mod casualties;
 pub mod divine_heal;
 #[cfg(test)]
 pub mod drill;
@@ -70,6 +71,7 @@ impl Plugin for PowersPlugin {
             .add_plugins((
                 aftermath::AftermathPlugin,
                 arrow_rain::ArrowRainPlugin,
+                casualties::CasualtiesPlugin,
                 marks::MarksPlugin,
                 war_cry::WarCryPlugin,
                 wildfire::WildfirePlugin,

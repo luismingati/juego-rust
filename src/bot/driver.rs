@@ -12,7 +12,7 @@ use crate::board::refinements::{ChooseRefinement, closed_refinement, pending_ref
 use crate::board::{Board, expansions};
 use crate::bot::forced::Forced;
 use crate::bot::policy::{Move, Policy, answer_omen, choose_doctrine, choose_pact, next_move};
-use crate::bot::powers::{CryWatch, LivingTroop, cry_volley, heal_slot, heal_target};
+use crate::bot::powers::{CryWatch, LivingTroop, cry_volley, heal_shot, heal_slot};
 use crate::bot::report::{
     BossBattle, DoctrinePick, EmbargoBattle, FactionWave, MILESTONE_LEVELS, PactAnswer, Purchase,
     RoundRecord, RunEnding, RunRecord,
@@ -25,7 +25,7 @@ use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::faction::FactionCards;
 use crate::cards::hand::{Hand, PlayCard, RerollHand};
-use crate::cards::powers::{PowerCharges, ReplacePower, UsePower};
+use crate::cards::powers::{PowerCharges, ReplacePower};
 use crate::cards::reserve::{
     CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
 };
@@ -659,12 +659,9 @@ impl BotRun {
         let Some(slot) = heal_slot(collection, world.resource::<PowerCharges>()) else {
             return;
         };
-        let radius = collection.powers()[slot].area_radius().unwrap_or_default();
-        let target = heal_target(&living_troops(&mut self.sim), radius);
-        if target.is_some() {
-            self.sim
-                .world_mut()
-                .write_message(UsePower { slot, target });
+        let power = collection.powers()[slot];
+        if let Some(shot) = heal_shot(slot, &power, &living_troops(&mut self.sim)) {
+            self.sim.world_mut().write_message(shot);
         }
     }
 

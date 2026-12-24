@@ -625,11 +625,18 @@ Com 5, 10 e 20 cópias, o Poder ganha um efeito novo, que soma aos anteriores.
 |---|---|---|---|
 | Chuva de flechas | Área 50% maior, também na mira | Deixa em chamas quem atinge | Uma segunda chuva igual cai 1 s depois, no mesmo lugar, sem gastar uso |
 | Grito de guerra | Dura 15 s | Um sai sozinho no Grito que abre a Batalha, sem gastar uso | Também dá +30% de cadência, que não cresce com as cópias |
+| Cura divina | A cura que sobra vira Escudo, mesmo sem a Égide | Cura todas as tropas do campo e não pede alvo | Traz de volta as tropas que caíram, com metade da vida |
 
 - **Gêmea** conta em dobro aqui também: o marco de 10 cópias chega com 5 compras.
 - **Chamas da Chuva de flechas**: a marca "Em chamas" de sempre e, enquanto ela durar, o dano por segundo do Incêndio de 1 cópia, em dois golpes por segundo. A força das cópias da Chuva não aumenta esse dano. Chamas novas renovam o tempo e não somam dano. Fornalha, Brasa, Estopim e Inferno leem a marca como a do Incêndio, e as flechas do Poder não contam para o acúmulo do Inferno.
 - **Grito de guerra automático**: sai uma vez por Batalha, com a força e os marcos das cópias, mesmo sem usos restantes. O Embargo Silêncio o impede. Usar o Poder enquanto ele dura só recomeça o tempo. A cadência vale também para a cura dos Monges.
 - **Segunda chuva**: repete a área, o dano e as chamas da primeira e acerta quem estiver no lugar na hora.
+- **Escudo da Cura divina**: até metade da vida máxima da tropa, somado ao limite de cada Égide. Vale também para tropas de vida cheia.
+- **Volta da Cura divina**: a tropa volta no lugar em que caiu, com os atributos que tinha e metade da vida.
+  - Cada tropa volta no máximo uma vez por Batalha por este marco. Cemitério, Legião dos Mártires e Segunda vida são gastos antes, e a Cura traz a tropa depois que eles acabam.
+  - O teto de tropas em campo vale aqui. Sem vaga para todos, voltam primeiro os que caíram antes; os outros esperam o próximo uso.
+  - Só voltam tropas de Esquadrão mortas na luta. Os sacrificados pela Moenda e os Vira-casacas não voltam.
+  - Com Jejum ou Exaustão, ninguém volta. Na Onda Profana, a cura e o Escudo valem metade, e a volta continua com metade da vida.
 - **Fim da Batalha**: a segunda chuva e o fogo que ainda estiverem pendentes somem.
 - **Na carta**: quando a compra alcança um marco, o texto dele aparece em destaque no lugar do que a compra dá. **No painel**: com o mouse em cima do Poder, os três marcos, com os alcançados acesos. Alcançar um tem a mesma festa do Ápice.
 
