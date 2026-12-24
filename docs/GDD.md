@@ -841,14 +841,16 @@ As elites das rodadas 5 e 10 e os Chefes do Reinado trazem um Embargo e, vencido
 
 Medida pelo bot de balanceamento, com 1.000 runs por política no Brasão 0. O jeito de cada política jogar e o que o relatório mostra estão no `CLAUDE.md`.
 
-| Política | Faixa de vitórias | v9 | v10 |
-|---|---|---|---|
-| Aleatória | 1% a 5% | 3,2% | 4,8% |
-| Gulosa | 38% a 48% | 42,8% | 42,6% |
-| Poupadora | 25% a 35% | 29,8% | 25,2% |
+| Política | Faixa de vitórias | v9 | v10 | v11 |
+|---|---|---|---|---|
+| Aleatória | 1% a 5% | 3,2% | 4,8% | 5,6% |
+| Gulosa | 38% a 48% | 42,8% | 42,6% | 46,5% |
+| Poupadora | 25% a 35% | 29,8% | 25,2% | 29,7% |
 
-- **Reinado**: em cada política, no máximo 10% das runs que venceram passam da rodada 50, e nenhuma chega à 100. Na v10, passam 0% da aleatória, 1,6% da gulosa e 5,2% da poupadora. Se ele ficar longo demais, as Ondas dele crescem mais rápido; nenhuma carta ganha teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
-- **Nenhuma resposta certa**: nenhum Selo, Pacto ou Presságio, sozinho, muda a vitória da gulosa em mais de 15 pontos. Na v10, só Sem volta passa um pouco disso: +15,6 pontos em 1.000 runs. As Provações ficam fora desta regra: são difíceis de propósito.
+- **Aleatória acima da faixa**: em 4.000 runs ela dá 5,8% na v11 e já dava 5,2% antes dela. Mesmo com os Poderes presos ao mínimo de dano e cura, fica em 5,1%, então mexer neles não resolve. Os números não mudaram.
+
+- **Reinado**: em cada política, no máximo 10% das runs que venceram passam da rodada 50, e nenhuma chega à 100. Na v11, passam 0% da aleatória, 2,6% da gulosa e 4,4% da poupadora, e a run mais longa vai à 91. Se ele ficar longo demais, as Ondas dele crescem mais rápido; nenhuma carta ganha teto (ver [ADR 0002](adr/0002-multiplicadores-sem-teto.md)).
+- **Nenhuma resposta certa**: nenhum Selo, Pacto, Presságio ou Poder, sozinho, muda a vitória da gulosa em mais de 15 pontos. Na v10, só Sem volta passa um pouco disso: +15,6 pontos em 1.000 runs. Na v11, uma run em que todo Poder sorteado é o mesmo fica entre −15,2 (Cura divina, em 1.000 runs) e +2,4 pontos (Chuva de flechas); os outros passam longe do limite. As Provações ficam fora desta regra: são difíceis de propósito.
 - **Fora da faixa**: ajusta-se primeiro o conteúdo mais novo e só depois as Ondas, começando pelas do Reinado.
 
 ## 8. Interface
