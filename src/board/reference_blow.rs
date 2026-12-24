@@ -89,7 +89,7 @@ fn forget_the_blow(mut at_the_cry: ResMut<BlowAtTheCry>) {
     at_the_cry.0 = None;
 }
 
-fn measure_the_blow(
+pub fn measure_the_blow(
     mut cries: MessageReader<BattleCry>,
     mut blow: ParamSet<(ReferenceBlow, ResMut<BlowAtTheCry>)>,
 ) {

@@ -569,7 +569,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - **Bastilha**: cada disparo solta uma flecha por inimigo ao alcance, com o dano, a cadência e a Especialização da Torre.
 - **Cidadela**: o dobro vale depois do Alojamento, do Aprimoramento, do Recrutamento, do Soldo e da Trombeta de Guerra, e dentro do teto de tropas vivas. O Alojamento transformado continua somando as suas tropas.
 - **Baluarte sagrado**: mantém o bônus de dano do Santuário. O limite do Escudo é tirado por tropa: vale para as tropas das construções na Coluna, e as outras seguem o limite da Égide.
-- **Tambores de guerra**: mantêm o bônus de velocidade do Estandarte. O Grito de guerra começa no Grito e não acaba: vale também para a tropa que entra ou volta durante a luta. Usar o Poder não soma nem encurta o efeito nessas tropas, e as cópias dele não mudam a força dos Tambores. Um Espelho que copia os Tambores leva o efeito para a Linha dele.
+- **Tambores de guerra**: mantêm o bônus de velocidade do Estandarte. O Grito de guerra começa no Grito e não acaba: vale também para a tropa que entra ou volta durante a luta. Os Tambores dão sempre os bônus de 1 cópia. Quando o Poder também está ativo, usado ou automático, nada soma: em cada bônus (dano, velocidade e cadência) vale o maior dos dois, e no fim dele a tropa volta ao dos Tambores. Um Espelho que copia os Tambores leva o efeito para a Linha dele.
 - **Inferno**: só as flechas daquela Arquearia contam, e a primeira só marca. O aumento soma com o da Fornalha e multiplica com o do Alarme. Vale também no Chefe.
 - **Olho da tormenta**: o acúmulo ainda zera no fim da Batalha.
 
@@ -624,12 +624,14 @@ Com 5, 10 e 20 cópias, o Poder ganha um efeito novo, que soma aos anteriores.
 | Poder | 5 cópias | 10 cópias | 20 cópias |
 |---|---|---|---|
 | Chuva de flechas | Área 50% maior, também na mira | Deixa em chamas quem atinge | Uma segunda chuva igual cai 1 s depois, no mesmo lugar, sem gastar uso |
+| Grito de guerra | Dura 15 s | Um sai sozinho no Grito que abre a Batalha, sem gastar uso | Também dá +30% de cadência, que não cresce com as cópias |
 | Incêndio | Dura 10 s | Quem morre nele o espalha por 3 s ao redor | Causa o dobro de dano no Chefe |
 
 - **Gêmea** conta em dobro aqui também: o marco de 10 cópias chega com 5 compras.
 - **Chamas da Chuva de flechas**: a marca "Em chamas" de sempre e, enquanto ela durar, o dano por segundo do Incêndio de 1 cópia, em dois golpes por segundo. A força das cópias da Chuva não aumenta esse dano. Chamas novas renovam o tempo e não somam dano. Fornalha, Brasa, Estopim e Inferno leem a marca como a do Incêndio, e as flechas do Poder não contam para o acúmulo do Inferno.
 - **Golpes do Incêndio**: fere duas vezes por segundo, com o mesmo dano total, e deixa em chamas na hora quem está nele. O Peso do ouro limita cada golpe, já com o dobro do Chefe. Fogos de usos diferentes somam dano.
 - **Fogo espalhado**: vale para qualquer inimigo que morra dentro do Incêndio, seja qual for o golpe. Tem metade do raio e o dano por segundo do Incêndio que o criou, também no Chefe. Não se espalha de novo. Vários fogos espalhados não somam dano no mesmo inimigo, mas somam com o do Incêndio. Quem morre onde já arde um fogo espalhado só renova o tempo dele. Entra na fila de reações, dentro do teto dela por quadro, e os abates dele contam para a Maior cadeia; como é dano de Poder, respeita o Peso do ouro.
+- **Grito de guerra automático**: sai uma vez por Batalha, com a força e os marcos das cópias, mesmo sem usos restantes. O Embargo Silêncio o impede. Usar o Poder enquanto ele dura só recomeça o tempo. A cadência vale também para a cura dos Monges.
 - **Segunda chuva**: repete a área, o dano e as chamas da primeira e acerta quem estiver no lugar na hora.
 - **Fim da Batalha**: a segunda chuva e os fogos que ainda estiverem pendentes somem.
 - **Na carta**: quando a compra alcança um marco, o texto dele aparece em destaque no lugar do que a compra dá. **No painel**: com o mouse em cima do Poder, os três marcos, com os alcançados acesos. Alcançar um tem a mesma festa do Ápice.
