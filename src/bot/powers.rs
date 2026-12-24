@@ -1,7 +1,7 @@
 use bevy::math::Vec2;
 
-use crate::cards::CardCollection;
-use crate::cards::powers::{PowerCharges, UsePower, needs_target};
+use crate::cards::powers::{PowerCharges, UsePower, in_area, needs_target};
+use crate::cards::{CardCollection, CardId};
 use crate::units::battle_cry::BattleStage;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -34,6 +34,7 @@ pub fn cry_volley(
         .powers()
         .iter()
         .enumerate()
+        .filter(|(_, power)| power.card != CardId::DivineHeal)
         .flat_map(|(slot, power)| {
             let target = center.filter(|_| needs_target(power.card));
             let usable = target.is_some() || !needs_target(power.card);
@@ -46,10 +47,84 @@ pub fn cry_volley(
         .collect()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LivingTroop {
+    pub position: Vec2,
+    pub wounded: bool,
+}
+
+pub fn heal_slot(collection: &CardCollection, charges: &PowerCharges) -> Option<usize> {
+    collection
+        .power_slot_of(CardId::DivineHeal)
+        .filter(|slot| charges.remaining(collection, *slot) > 0)
+}
+
+pub fn heal_target(troops: &[LivingTroop], radius: f32) -> Option<Vec2> {
+    let wounded: Vec<Vec2> = troops
+        .iter()
+        .filter(|troop| troop.wounded)
+        .map(|troop| troop.position)
+        .collect();
+    if wounded.len() * 2 < troops.len() {
+        return None;
+    }
+    let reached = |center: Vec2| {
+        wounded
+            .iter()
+            .filter(|position| in_area(center, radius, **position))
+            .count()
+    };
+    wounded
+        .iter()
+        .copied()
+        .max_by_key(|center| reached(*center))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::CardId;
+
+    const RADIUS: f32 = 10.0;
+
+    fn troops(wounded: &[f32], healthy: &[f32]) -> Vec<LivingTroop> {
+        let at = |wounded: bool| {
+            move |x: &f32| LivingTroop {
+                position: Vec2::new(*x, 0.0),
+                wounded,
+            }
+        };
+        let hurt = wounded.iter().map(at(true));
+        hurt.chain(healthy.iter().map(at(false))).collect()
+    }
+
+    #[test]
+    fn the_heal_waits_until_half_of_the_living_troops_are_wounded() {
+        assert_eq!(heal_target(&[], RADIUS), None);
+        assert_eq!(heal_target(&troops(&[], &[0.0, 1.0]), RADIUS), None);
+        assert_eq!(heal_target(&troops(&[0.0], &[1.0, 2.0]), RADIUS), None);
+        let half = troops(&[5.0], &[1.0]);
+        assert_eq!(heal_target(&half, RADIUS), Some(Vec2::new(5.0, 0.0)));
+        let most = troops(&[5.0, 6.0], &[1.0]);
+        assert!(heal_target(&most, RADIUS).is_some());
+    }
+
+    #[test]
+    fn the_heal_is_aimed_where_it_reaches_the_most_wounded() {
+        let scattered = troops(&[0.0, 100.0, 108.0, 116.0, 300.0], &[0.0, 1.0, 2.0]);
+        assert_eq!(heal_target(&scattered, RADIUS), Some(Vec2::new(108.0, 0.0)));
+    }
+
+    #[test]
+    fn the_heal_is_kept_out_of_the_volley_of_the_cry() {
+        let collection = powers(&[CardId::DivineHeal, CardId::Explosion]);
+        let mut charges = PowerCharges::default();
+        let volley = cry_volley(&collection, &charges, &[Vec2::ZERO]);
+        assert!(!volley.is_empty());
+        assert!(volley.iter().all(|shot| shot.slot == 1));
+        assert_eq!(heal_slot(&collection, &charges), Some(0));
+        while charges.spend(&collection, 0).is_some() {}
+        assert_eq!(heal_slot(&collection, &charges), None);
+    }
 
     const SLOTS: usize = 4;
 

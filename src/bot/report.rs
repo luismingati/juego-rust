@@ -7,10 +7,10 @@ use crate::board::{MAX_SIZE, expansions};
 use crate::bot::forced::Forced;
 use crate::bot::policy::Policy;
 use crate::buildings::works::Work;
-use crate::cards::CardId;
 use crate::cards::faction::faction_set;
 use crate::cards::fusions::Fusion;
 use crate::cards::seals::{Card, Seal};
+use crate::cards::{CardId, CardType, catalog};
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::bosses::Boss;
 use crate::rounds::embargo::Embargo;
@@ -113,6 +113,7 @@ pub struct RunRecord {
     pub milestones: [u32; MILESTONE_LEVELS.len()],
     pub plans: BTreeSet<PlanKind>,
     pub expansions: u32,
+    pub power_copies: Vec<(CardId, u32)>,
 }
 
 impl RunRecord {
@@ -326,6 +327,12 @@ pub struct ExpansionTally {
     pub victories: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PowerTally {
+    pub card: CardId,
+    pub copies: Spread,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PolicyReport {
     pub policy: Policy,
@@ -356,6 +363,7 @@ pub struct PolicyReport {
     pub faction_waves: Vec<FactionWaveTally>,
     pub plans: Vec<PlanTally>,
     pub expansions: Vec<ExpansionTally>,
+    pub powers: Vec<PowerTally>,
 }
 
 impl PolicyReport {
@@ -453,6 +461,7 @@ pub fn aggregate(policy: Policy, runs: &[RunRecord]) -> PolicyReport {
         faction_waves: faction_wave_tallies(runs),
         plans: PlanKind::ALL.map(|plan| plan_tally(plan, runs)).to_vec(),
         expansions: expansion_tallies(runs),
+        powers: power_tallies(runs),
     }
 }
 
@@ -748,6 +757,23 @@ fn expansion_tallies(runs: &[RunRecord]) -> Vec<ExpansionTally> {
                 runs,
                 victories,
             }
+        })
+        .collect()
+}
+
+fn power_tallies(runs: &[RunRecord]) -> Vec<PowerTally> {
+    catalog()
+        .iter()
+        .filter(|def| def.card_type() == CardType::Power)
+        .map(|def| PowerTally {
+            card: def.id,
+            copies: spread(
+                runs.iter()
+                    .flat_map(|run| &run.power_copies)
+                    .filter(|(card, _)| *card == def.id)
+                    .map(|(_, copies)| *copies)
+                    .collect(),
+            ),
         })
         .collect()
 }
@@ -1128,6 +1154,24 @@ fn render_faction_cards(text: &mut String, report: &PolicyReport) {
     }
 }
 
+fn render_powers(text: &mut String, report: &PolicyReport) {
+    let _ = writeln!(
+        text,
+        "\nCópias por Poder no fim da run (runs que terminaram com ele, % das runs, média dessas runs, maior):"
+    );
+    for tally in &report.powers {
+        let _ = writeln!(
+            text,
+            "  {:<24} {:>5} {:>5.1}% {:>6.2} {:>4}",
+            tally.card.def().name,
+            tally.copies.count,
+            ratio(tally.copies.count, report.runs) * 100.0,
+            tally.copies.mean,
+            tally.copies.largest
+        );
+    }
+}
+
 fn render_policy(text: &mut String, report: &PolicyReport) {
     let _ = writeln!(text, "\n== {} ==", report.policy.name());
     let _ = writeln!(
@@ -1193,6 +1237,7 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
     render_seals(text, report);
     render_plans(text, report);
     render_expansions(text, report);
+    render_powers(text, report);
     let _ = writeln!(
         text,
         "\nVida do castelo e ouro guardado ao Batalhar (rodada, runs, vida, vida %, ouro):"
@@ -1263,7 +1308,32 @@ mod tests {
             milestones: Default::default(),
             plans: BTreeSet::new(),
             expansions: 0,
+            power_copies: Vec::new(),
         }
+    }
+
+    #[test]
+    fn the_copies_of_a_power_are_averaged_over_the_runs_that_ended_with_it() {
+        let mut runs = vec![run(RunEnding::Fallen, vec![round(1, 0.0, 0)]); 4];
+        runs[0].power_copies = vec![(CardId::DivineHeal, 7), (CardId::WarCry, 1)];
+        runs[1].power_copies = vec![(CardId::DivineHeal, 2)];
+        let report = aggregate(Policy::Greedy, &runs);
+        let copies = |card| {
+            let tally = report.powers.iter().find(|tally| tally.card == card);
+            let copies = tally.unwrap().copies;
+            (copies.count, copies.mean, copies.largest)
+        };
+        assert_eq!(copies(CardId::DivineHeal), (2, 4.5, 7));
+        assert_eq!(copies(CardId::WarCry), (1, 1.0, 1));
+        assert_eq!(copies(CardId::Explosion), (0, 0.0, 0));
+        let text = render("teste", &[report]);
+        let line = text
+            .lines()
+            .skip_while(|line| !line.starts_with("Cópias por Poder"))
+            .find(|line| line.contains("Cura divina"))
+            .unwrap();
+        let columns: Vec<&str> = line.split_whitespace().skip(2).collect();
+        assert_eq!(columns, ["2", "50.0%", "4.50", "7"]);
     }
 
     fn plain(cards: &[CardId]) -> Vec<Card> {

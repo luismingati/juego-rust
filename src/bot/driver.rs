@@ -12,7 +12,7 @@ use crate::board::refinements::{ChooseRefinement, closed_refinement, pending_ref
 use crate::board::{Board, expansions};
 use crate::bot::forced::Forced;
 use crate::bot::policy::{Move, Policy, answer_omen, choose_doctrine, choose_pact, next_move};
-use crate::bot::powers::{CryWatch, cry_volley};
+use crate::bot::powers::{CryWatch, LivingTroop, cry_volley, heal_slot, heal_target};
 use crate::bot::report::{
     BossBattle, DoctrinePick, EmbargoBattle, FactionWave, MILESTONE_LEVELS, PactAnswer, Purchase,
     RoundRecord, RunEnding, RunRecord,
@@ -20,12 +20,13 @@ use crate::bot::report::{
 use crate::bot::view::PlanningView;
 use crate::buildings::works::{BuyWork, Work, Works};
 use crate::buildings::{Building, BuildingKind};
+use crate::cards::CardId;
 use crate::cards::decree_choice::{ChooseDecree, DecreeChoice};
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
 use crate::cards::faction::FactionCards;
 use crate::cards::hand::{Hand, PlayCard, RerollHand};
-use crate::cards::powers::{PowerCharges, ReplacePower};
+use crate::cards::powers::{PowerCharges, ReplacePower, UsePower, area_radius};
 use crate::cards::reserve::{
     CardSource, PlayReserved, ReplacePowerWithReserved, Reserve, StashCard,
 };
@@ -61,6 +62,7 @@ use crate::rounds::{
 use crate::units::battle_cry::BattleStage;
 use crate::units::combat::Health;
 use crate::units::exhaustion::ExhaustionBegan;
+use crate::units::{Team, Unit};
 
 const BOT_RNG_SALT: u64 = 0x9E37_79B9_7F4A_7C15;
 pub const SAFETY_ROUND: u32 = 100;
@@ -196,6 +198,18 @@ fn enemy_positions(sim: &mut Sim) -> Vec<Vec2> {
         .collect()
 }
 
+fn living_troops(sim: &mut Sim) -> Vec<LivingTroop> {
+    sim.world_mut()
+        .query_filtered::<(&Team, &Transform, &Health), With<Unit>>()
+        .iter(sim.world())
+        .filter(|(team, _, health)| **team == Team::Player && !health.is_dead())
+        .map(|(_, transform, health)| LivingTroop {
+            position: transform.translation.truncate(),
+            wounded: health.is_wounded(),
+        })
+        .collect()
+}
+
 impl BotRun {
     pub fn start(config: RunConfig) -> Self {
         Self::start_with(config, |_| {})
@@ -231,6 +245,7 @@ impl BotRun {
                 milestones: Default::default(),
                 plans: Default::default(),
                 expansions: 0,
+                power_copies: Vec::new(),
             },
             safety_round: SAFETY_ROUND,
             ended: false,
@@ -275,6 +290,12 @@ impl BotRun {
         if let Some(last) = self.record.rounds.last() {
             self.record.final_round = last.round;
         }
+        let collection = &self.sim.world().resource::<PlayerCards>().collection;
+        self.record.power_copies = collection
+            .powers()
+            .iter()
+            .map(|power| (power.card, power.uses_per_round))
+            .collect();
         self.record
     }
 
@@ -588,10 +609,7 @@ impl BotRun {
             if self.sim.resource::<BattleSpeed>() != BattleSpeed::Quadruple {
                 self.sim.world_mut().write_message(CycleBattleSpeed);
             }
-            let stage = self.sim.resource::<BattleStage>();
-            if watch.sounded(stage) || (stormy && !stage.is_forming()) {
-                self.use_powers();
-            }
+            self.command_powers(&mut watch, stormy);
             self.sim.step();
             let began = self.sim.world().resource::<Messages<ExhaustionBegan>>();
             exhausted |= exhaustion.read(began).count() > 0;
@@ -624,10 +642,34 @@ impl BotRun {
         }
     }
 
-    fn use_powers(&mut self) {
-        if self.todays_embargo() == Some(Embargo::Silence) {
+    fn command_powers(&mut self, watch: &mut CryWatch, stormy: bool) {
+        let stage = self.sim.resource::<BattleStage>();
+        let sounded = watch.sounded(stage);
+        if stage.is_forming() || self.todays_embargo() == Some(Embargo::Silence) {
             return;
         }
+        if sounded || stormy {
+            self.fire_volley();
+        }
+        self.heal_the_wounded();
+    }
+
+    fn heal_the_wounded(&mut self) {
+        let world = self.sim.world();
+        let collection = &world.resource::<PlayerCards>().collection;
+        let Some(slot) = heal_slot(collection, world.resource::<PowerCharges>()) else {
+            return;
+        };
+        let radius = area_radius(CardId::DivineHeal).unwrap_or_default();
+        let target = heal_target(&living_troops(&mut self.sim), radius);
+        if target.is_some() {
+            self.sim
+                .world_mut()
+                .write_message(UsePower { slot, target });
+        }
+    }
+
+    fn fire_volley(&mut self) {
         let enemies = enemy_positions(&mut self.sim);
         let world = self.sim.world();
         let volley = cry_volley(
@@ -660,9 +702,9 @@ mod tests {
     use crate::board::levels::Specialization;
     use crate::board::plans::PlanKind;
     use crate::board::{Construction, ConstructionKind, Lot};
+    use crate::cards::card_price;
     use crate::cards::decrees::Decree;
     use crate::cards::seals::Landing;
-    use crate::cards::{CardId, card_price};
     use crate::meta::trials::Trial;
     use crate::rounds::trait_choice::TraitChoice;
     use crate::rounds::traits::{PermanentTraits, WaveTrait};
@@ -916,6 +958,63 @@ mod tests {
         assert_eq!(
             run.sim.resource::<PowerCharges>().remaining(&collection, 0),
             0
+        );
+    }
+
+    fn wound(run: &mut BotRun, count: usize) {
+        let world = run.sim.world_mut();
+        world
+            .query_filtered::<(&Team, &mut Health), With<Unit>>()
+            .iter_mut(world)
+            .filter(|(team, _)| **team == Team::Player)
+            .take(count)
+            .for_each(|(_, mut health)| health.current = health.max * 0.5);
+    }
+
+    fn wounded_troops(run: &mut BotRun) -> usize {
+        let troops = living_troops(&mut run.sim);
+        troops.iter().filter(|troop| troop.wounded).count()
+    }
+
+    #[test]
+    fn the_heal_is_saved_at_the_cry_and_used_when_half_the_troops_are_wounded() {
+        let mut run = planning_with_gold(0);
+        let slots = run.sim.resource::<Balance>().cards.max_power_slots;
+        let mut cards = run.sim.world_mut().resource_mut::<PlayerCards>();
+        cards.collection.take_power(CardId::DivineHeal, slots);
+        cards.collection.take_power(CardId::ArrowRain, slots);
+        run.advance();
+        assert_eq!(phase(&run.sim), RunPhase::Battle);
+        let mut watch = CryWatch::default();
+        let mut command = |run: &mut BotRun| {
+            run.command_powers(&mut watch, false);
+            run.sim.step();
+            let collection = run.sim.resource::<PlayerCards>().collection;
+            let charges = run.sim.resource::<PowerCharges>();
+            [0, 1].map(|slot| charges.remaining(&collection, slot))
+        };
+        let cried = (0..MAX_IDLE_UPDATES).any(|_| command(&mut run) == [1, 0]);
+        assert!(cried, "a Chuva de flechas sai no Grito e a Cura fica");
+        assert_eq!(wounded_troops(&mut run), 0);
+        let troops = living_troops(&mut run.sim).len();
+        assert!(troops >= 3);
+        wound(&mut run, troops.div_ceil(2) - 1);
+        assert_eq!(command(&mut run), [1, 0]);
+        wound(&mut run, troops.div_ceil(2));
+        assert_eq!(command(&mut run), [0, 0]);
+    }
+
+    #[test]
+    fn the_record_keeps_the_copies_of_each_power_held_at_the_end() {
+        let mut run = planning_with_gold(0);
+        let slots = run.sim.resource::<Balance>().cards.max_power_slots;
+        let mut cards = run.sim.world_mut().resource_mut::<PlayerCards>();
+        for card in [CardId::DivineHeal, CardId::WarCry, CardId::DivineHeal] {
+            cards.collection.take_power(card, slots);
+        }
+        assert_eq!(
+            run.finish().power_copies,
+            [(CardId::DivineHeal, 2), (CardId::WarCry, 1)]
         );
     }
 
