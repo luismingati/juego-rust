@@ -583,6 +583,25 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
 | Dádivas | Reparo do castelo, Baú de ouro, Cópia régia (Rara: dá uma cópia de um Decreto ativo, à escolha), Traçado régio (Incomum: sobe 1 nível de uma Planta formada, à escolha), Pira (Incomum: demole um Lote à escolha e devolve 100% do ouro gasto nele) |
 
+**Poderes**
+
+| Poder | Raridade | Efeito, com 1 cópia | Nunca menos que |
+|---|---|---|---|
+| Chuva de flechas | Comum | 3,3× o golpe de referência numa área | 40 |
+| Grito de guerra | Comum | Tropas +30% de dano e velocidade por 10 s | — |
+| Cura divina | Incomum | 50% da vida máxima de cada tropa numa área | 60 |
+| Incêndio | Incomum | Fogo numa área por 5 s: 1,25× o golpe de referência por segundo | 15 por segundo |
+| Explosão | Rara | 12,5× o golpe de referência numa área pequena | 150 |
+
+Todos custam 40 de ouro. O Vendaval está nas cartas de Facção.
+
+- **Golpe de referência**: o maior dano por golpe entre os Esquadrões e as Torres que lutam no dia, com nível de luta, bônus somados, multiplicadores e Força extra. O monge não conta. Uma construção apagada pelo Embargo também não, e a que luta pela metade conta pela metade.
+  - É medido no Grito, depois do sacrifício da Moenda, e vale até o fim da Batalha, mesmo que o Esquadrão caia. Antes do Grito, o Poder usa o Tabuleiro daquele momento.
+  - Ficam de fora os bônus que só as tropas recebem em campo: Fúria, Pacto de sangue, Santuário, Mercenários, Mesma lâmina, Crônica de guerra, Espólio das ruínas, Tempestade e o Grito de guerra.
+- **Mínimo**: vale antes da força das cópias, também sem nenhuma construção que ataque. Com um Quartel de nível 1, que bate 12, cada Poder de dano causa o mínimo.
+- **Peso do ouro** limita cada golpe do Poder. A Onda Profana corta a Cura divina pela metade; o Jejum e a Exaustão a param.
+- **Na tela**: a carta traz o múltiplo; o painel, o dano ou a cura de agora, com a força das cópias. Números de 10 mil para cima aparecem abreviados: "12,3 mil", "1,2 mi".
+
 **Cópias de Poder**
 
 | Cópias | Usos por Batalha | Força |

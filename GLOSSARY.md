@@ -264,6 +264,10 @@ _Evitar_: magia, feitiço, skill
 O quanto as cópias além da 5ª multiplicam o efeito de um Poder: +20% cada, sem limite.
 _Evitar_: nível do Poder, potência
 
+**Golpe de referência**:
+O maior dano por golpe entre os Esquadrões e as Torres do Tabuleiro, medido no Grito. A Chuva de flechas, o Incêndio e a Explosão batem em múltiplos dele. Na carta, é "seu golpe mais forte".
+_Evitar_: dano base, golpe máximo
+
 **Dádiva**:
 Carta de efeito único aplicado ao ser jogada (ex.: curar o castelo, ganhar ouro).
 _Evitar_: bônus, presente
