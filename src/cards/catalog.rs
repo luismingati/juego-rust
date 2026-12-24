@@ -179,21 +179,21 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Common,
         "Chuva de flechas",
         "Dano numa área escolhida",
-        EffectValues::power(40.0, 96.0, 0.0, 1),
+        EffectValues::power(40.0, 96.0, 0.0),
     ),
     power(
         CardId::WarCry,
         Common,
         "Grito de guerra",
         "Tropas +30% de dano e velocidade por 10 s",
-        EffectValues::power(0.3, 0.3, 10.0, 1),
+        EffectValues::power(0.3, 0.3, 10.0),
     ),
     power(
         CardId::DivineHeal,
         Uncommon,
         "Cura divina",
         "Cura todas as unidades numa área",
-        EffectValues::power(60.0, 128.0, 0.0, 1),
+        EffectValues::power(60.0, 128.0, 0.0),
     )
     .marked(Archetype::Healing),
     power(
@@ -201,14 +201,14 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Uncommon,
         "Incêndio",
         "Área de fogo com dano contínuo",
-        EffectValues::power(15.0, 96.0, 5.0, 1),
+        EffectValues::power(15.0, 96.0, 5.0),
     ),
     power(
         CardId::Explosion,
         Rare,
         "Explosão",
         "Dano muito alto numa área pequena",
-        EffectValues::power(150.0, 64.0, 0.0, 1),
+        EffectValues::power(150.0, 64.0, 0.0),
     ),
     boon(
         CardId::CastleRepair,
@@ -559,7 +559,7 @@ pub static CATALOG: [CardDef; CardId::COUNT] = [
         Uncommon,
         "Vendaval",
         "Leva todos os inimigos de volta à entrada, menos o Chefe",
-        EffectValues::power(0.0, 0.0, 0.0, 1),
+        EffectValues::power(0.0, 0.0, 0.0),
     )
     .of_faction(Faction::Purple),
     legendary(

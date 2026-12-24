@@ -294,7 +294,7 @@ impl BotRun {
         self.record.power_copies = collection
             .powers()
             .iter()
-            .map(|power| (power.card, power.uses_per_round))
+            .map(|power| (power.card, power.copies()))
             .collect();
         self.record
     }

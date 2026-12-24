@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
+use crate::cards::copies::copies_label;
 use crate::cards::effects::PlayerCards;
 use crate::cards::powers::{
     PowerCharges, PowerUsed, UsePower, WarCryBuff, Wildfire, area_radius, in_area, needs_target,
@@ -19,8 +20,8 @@ use crate::rounds::RunPhase;
 use crate::rounds::embargo::{Embargo, TodaysEmbargo};
 use crate::ui::hand_view::{HAND_HEIGHT, card_art};
 use crate::ui::kit::{
-    CREAM, MUTED_CREAM, Skin, bold_text, set_display, set_text, shadowed_text, skin_image_scaled,
-    slot_image, text,
+    CREAM, MUTED_CREAM, Skin, bold_text, centered_text, set_display, set_text, shadowed_text,
+    skin_image_scaled, slot_image, text,
 };
 use crate::ui::pointer::{FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world};
 use crate::ui::wave_preview::PREVIEW_SPAN;
@@ -200,6 +201,7 @@ const DEBUG_POWERS: [CardId; 4] = [
 const DEBUG_EXTRA_POWERS: [CardId; 1] = [CardId::Explosion];
 
 const SLOT_SIZE: f32 = 70.0;
+const SLOT_HEIGHT: f32 = 92.0;
 const PANEL_CORNER_SCALE: f32 = 0.22;
 const SLOT_ART: f32 = 34.0;
 const SLOT_EMPTY_ALPHA: f32 = 0.55;
@@ -215,6 +217,7 @@ const PLANNING_PANEL_RIGHT: f32 = PREVIEW_SPAN + 12.0;
 const PLANNING_PANEL_WIDTH: f32 = 2.0 * (SLOT_SIZE + PANEL_SIDE_PADDING) + SLOT_GAP;
 pub const PLANNING_PANEL_SPAN: f32 = PLANNING_PANEL_RIGHT + PLANNING_PANEL_WIDTH;
 const NAME_SIZE: f32 = 11.0;
+const COPIES_SIZE: f32 = 10.0;
 const SMALL_SIZE: f32 = 12.0;
 
 const DAMAGE_AIM_COLOR: Color = Color::srgba(1.0, 0.4, 0.25, 0.9);
@@ -256,6 +259,7 @@ struct PowerButton(usize);
 enum SlotText {
     Name(usize),
     Uses(usize),
+    Copies(usize),
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -338,7 +342,7 @@ fn spawn_slot(commands: &mut Commands, asset_server: &AssetServer, parent: Entit
             PowerButton(slot),
             Node {
                 width: Val::Px(SLOT_SIZE),
-                height: Val::Px(SLOT_SIZE),
+                height: Val::Px(SLOT_HEIGHT),
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -370,6 +374,10 @@ fn spawn_slot(commands: &mut Commands, asset_server: &AssetServer, parent: Entit
                 },
             ));
             button.spawn((SlotText::Name(slot), bold_text("", NAME_SIZE)));
+            button.spawn((
+                SlotText::Copies(slot),
+                centered_text("", COPIES_SIZE, KEY_TEXT_COLOR),
+            ));
             button.spawn((
                 SlotText::Uses(slot),
                 bold_text("", SMALL_SIZE),
@@ -558,27 +566,26 @@ fn refresh_power_panel(
         }
     }
     for (part, mut content) in &mut texts {
-        let (slot, is_name) = match *part {
-            SlotText::Name(slot) => (slot, true),
-            SlotText::Uses(slot) => (slot, false),
-        };
-        let power = cards.collection.powers().get(slot);
-        let remaining = charges.remaining(&cards.collection, slot);
-        let label = match (power, is_name) {
-            (None, true) => "vazio".to_owned(),
-            (None, false) => String::new(),
-            (Some(power), true)
-                if slots
-                    .iter()
-                    .any(|(b, hovered, ..)| b.0 == slot && hovered.get()) =>
-            {
-                power.seal.map_or_else(
-                    || short_name(power.card).to_owned(),
-                    |seal| seal.note(power.battles, &balance.cards.seals),
-                )
+        let (SlotText::Name(slot) | SlotText::Uses(slot) | SlotText::Copies(slot)) = *part;
+        let hovered = slots
+            .iter()
+            .any(|(button, hovered, ..)| button.0 == slot && hovered.get());
+        let seal_note = cards
+            .collection
+            .powers()
+            .get(slot)
+            .filter(|_| hovered)
+            .and_then(|power| Some(power.seal?.note(power.battles, &balance.cards.seals)));
+        let label = match (cards.collection.powers().get(slot), *part) {
+            (None, SlotText::Name(_)) => "vazio".to_owned(),
+            (None, _) => String::new(),
+            (Some(power), SlotText::Name(_)) => seal_note.unwrap_or_else(|| sealed_name(power)),
+            (Some(_), SlotText::Uses(_)) => {
+                let remaining = charges.remaining(&cards.collection, slot);
+                format!("{remaining}/{}", cards.collection.uses_per_battle(slot))
             }
-            (Some(power), true) => sealed_name(power),
-            (Some(power), false) => format!("{remaining}/{}", power.uses_per_round),
+            (Some(_), SlotText::Copies(_)) if seal_note.is_some() => String::new(),
+            (Some(power), SlotText::Copies(_)) => copies_label(*power),
         };
         set_text(&mut content, label);
     }

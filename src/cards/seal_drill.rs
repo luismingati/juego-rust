@@ -249,29 +249,30 @@ fn discarding_a_sealed_power_ends_its_seal() {
     assert_eq!(fight(&mut sim).golden, 0);
 }
 
-fn power_uses(sim: &Sim) -> Vec<(u32, Option<Seal>)> {
+fn power_copies(sim: &Sim) -> Vec<(u32, Option<Seal>)> {
     sim.resource::<PlayerCards>()
         .collection
         .powers()
         .iter()
-        .map(|power| (power.uses_per_round, power.seal))
+        .map(|power| (power.copies(), power.seal))
         .collect()
 }
 
 #[test]
 fn a_repeated_power_follows_the_rule_of_passing_the_seal() {
     let mut sim = planning();
-    let uses = CardId::ArrowRain.def().values.uses_per_round;
     play(&mut sim, CardId::ArrowRain, None);
     play(&mut sim, Card::sealed(CardId::ArrowRain, Seal::Twin), None);
-    assert_eq!(power_uses(&sim), [(4 * uses, Some(Seal::Twin))]);
+    assert_eq!(power_copies(&sim), [(4, Some(Seal::Twin))]);
     let paid = play(
         &mut sim,
         Card::sealed(CardId::ArrowRain, Seal::Leased),
         None,
     );
     assert_eq!(paid, base(&sim, CardId::ArrowRain));
-    assert_eq!(power_uses(&sim), [(6 * uses, Some(Seal::Twin))]);
+    assert_eq!(power_copies(&sim), [(6, Some(Seal::Twin))]);
+    let collection = &sim.resource::<PlayerCards>().collection;
+    assert_eq!(collection.uses_per_battle(0), 5);
 }
 
 #[test]
@@ -423,14 +424,14 @@ fn ephemeral_cards_leave_in_the_spoils_of_the_third_battle() {
     next_day(&mut sim);
     next_day(&mut sim);
     assert!(board(&sim).construction(FREE).is_some());
-    assert_eq!(power_uses(&sim).len(), 1);
+    assert_eq!(power_copies(&sim).len(), 1);
     let income = sim.resource::<Treasury>().gold;
     let day = fight(&mut sim);
     assert_eq!(gold(&sim), income + day.settled());
     assert!(board(&sim).is_free(FREE));
     assert!(board(&sim).is_free(Lot::new(1, 0)));
     assert!(sim.resource::<Decrees>().is_empty());
-    assert!(power_uses(&sim).is_empty());
+    assert!(power_copies(&sim).is_empty());
     assert_eq!(sim.resource::<Demolitions>().counted, 2);
     let lines = report_lines(&board(&sim), &sim.resource::<BattleReport>(), false);
     assert!(lines.iter().any(|line| line.source == FREE.into()));

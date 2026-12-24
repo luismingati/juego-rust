@@ -192,7 +192,7 @@ fn a_twin_dawn_on_the_ninth_day_pushes_everything_two_days() {
 fn a_twin_gale_blows_twice_a_battle() {
     let mut sim = planning(Board::starting());
     play(&mut sim, CardId::Gale, Seal::Twin, None);
-    let uses = sim.resource::<PlayerCards>().collection.powers()[0].uses_per_round;
+    let uses = sim.resource::<PlayerCards>().collection.uses_per_battle(0);
     assert_eq!(uses, 2);
 }
 

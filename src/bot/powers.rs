@@ -169,7 +169,7 @@ mod tests {
     fn every_use_of_every_power_is_aimed_at_the_mass_center() {
         let mut collection = powers(&[CardId::ArrowRain, CardId::Explosion]);
         collection.take_power(CardId::Explosion, SLOTS);
-        let uses_of = |slot: usize| collection.powers()[slot].uses_per_round as usize;
+        let uses_of = |slot: usize| collection.uses_per_battle(slot) as usize;
         let enemies = [Vec2::new(10.0, 2.0), Vec2::new(20.0, 4.0)];
         let volley = cry_volley(&collection, &PowerCharges::default(), &enemies);
         let center = Some(Vec2::new(15.0, 3.0));

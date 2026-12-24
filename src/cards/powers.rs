@@ -110,8 +110,8 @@ impl PowerCharges {
 
     pub fn remaining(&self, collection: &CardCollection, slot: usize) -> u32 {
         collection.powers().get(slot).map_or(0, |power| {
-            power
-                .uses_per_round
+            collection
+                .uses_per_battle(slot)
                 .saturating_sub(self.docked)
                 .saturating_sub(self.spent_on(slot, power.card))
         })
@@ -287,7 +287,7 @@ pub fn use_powers(
         let Some(card) = charges.spend(&cards.collection, slot) else {
             continue;
         };
-        let values = card.def().values;
+        let values = card.def().values.strengthened(power.strength());
         let center = target.unwrap_or_default();
         match card {
             CardId::ArrowRain | CardId::Explosion => {
@@ -514,7 +514,7 @@ mod tests {
             .position(|power| power.card == CardId::WarCry)
             .expect("Grito de guerra");
         let remaining = sim.resource::<PowerCharges>().remaining(&collection, slot);
-        (slot, remaining, collection.powers()[slot].uses_per_round)
+        (slot, remaining, collection.uses_per_battle(slot))
     }
 
     #[test]
@@ -524,10 +524,7 @@ mod tests {
         let powers = sim.resource::<PlayerCards>().collection;
         assert_eq!(powers.powers().len(), 1);
         let charges = sim.resource::<PowerCharges>();
-        assert_eq!(
-            charges.remaining(&powers, 0),
-            powers.powers()[0].uses_per_round
-        );
+        assert_eq!(charges.remaining(&powers, 0), powers.uses_per_battle(0));
         let mut calm = Sim::new_run();
         calm.step();
         let none = calm.resource::<PlayerCards>().collection;
@@ -894,6 +891,114 @@ mod tests {
         assert_eq!(remaining(&sim, 0), 2);
     }
 
+    fn holding(power: impl Into<Card>, copies: u32) -> Sim {
+        let mut sim = Sim::with_balance(peaceful);
+        let power = power.into();
+        for _ in 0..copies {
+            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
+            cards.collection.take_power(power, 4);
+        }
+        sim.step();
+        sim
+    }
+
+    fn sturdy(sim: &mut Sim, unit: Entity) {
+        sim.edit::<Health>(unit, |health| *health = Health::full(100_000.0));
+    }
+
+    fn dealt_with(power: CardId, copies: u32) -> f32 {
+        let mut sim = holding(power, copies);
+        let enemy = sim.spawn_enemy(UnitKind::Warrior, ENEMY_TILE);
+        sturdy(&mut sim, enemy);
+        use_power(&mut sim, 0, Some(tile_center(ENEMY_TILE)));
+        sim.run_secs(6.0);
+        missing_health(&sim, enemy)
+    }
+
+    #[test]
+    fn copies_past_the_fifth_strengthen_the_damage_of_the_powers() {
+        for (power, base) in [
+            (CardId::ArrowRain, 40.0),
+            (CardId::Wildfire, 75.0),
+            (CardId::Explosion, 150.0),
+        ] {
+            for (copies, strength) in [(1, 1.0), (5, 1.0), (6, 1.2), (20, 4.0)] {
+                let dealt = dealt_with(power, copies);
+                assert!(
+                    (dealt - base * strength).abs() < 1.0,
+                    "{power:?} com {copies}: {dealt}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn copies_past_the_fifth_strengthen_the_divine_heal() {
+        for (copies, healed) in [(5, 60.0), (6, 72.0), (10, 120.0)] {
+            let mut sim = holding(CardId::DivineHeal, copies);
+            let ally = sim.spawn_player(UnitKind::Warrior, ENEMY_TILE);
+            sturdy(&mut sim, ally);
+            sim.edit::<Health>(ally, |health| health.current = 10.0);
+            use_power(&mut sim, 0, Some(tile_center(ENEMY_TILE)));
+            let gained = sim.get::<Health>(ally).current - 10.0;
+            assert!((gained - healed).abs() < 0.01, "{copies}: {gained}");
+        }
+    }
+
+    #[test]
+    fn copies_past_the_fifth_strengthen_the_damage_of_the_war_cry_but_not_its_speed() {
+        for (copies, damage) in [(5, 1.3), (6, 1.36), (20, 2.2)] {
+            let mut sim = holding(CardId::WarCry, copies);
+            let ally = sim.spawn_player(UnitKind::Warrior, FAR_TILE);
+            use_power(&mut sim, 0, None);
+            let buff = sim.get::<WarCryBuff>(ally);
+            assert!((buff.damage_factor - damage).abs() < 1e-5, "{copies}");
+            assert!((buff.speed_factor - 1.3).abs() < 1e-5, "{copies}");
+        }
+    }
+
+    #[test]
+    fn the_sixth_copy_gives_no_use_and_a_twin_reaches_the_top_with_three() {
+        let twin = Card::sealed(CardId::WarCry, crate::cards::seals::Seal::Twin);
+        assert_eq!(remaining(&holding(CardId::WarCry, 5), 0), 5);
+        assert_eq!(remaining(&holding(CardId::WarCry, 6), 0), 5);
+        assert_eq!(remaining(&holding(twin, 2), 0), 4);
+        assert_eq!(remaining(&holding(twin, 3), 0), 5);
+    }
+
+    #[test]
+    fn a_discarded_power_loses_its_copies() {
+        let mut collection = collection_with(&[CardId::ArrowRain; 7]);
+        collection.replace_power(0, CardId::Explosion);
+        collection.replace_power(0, CardId::ArrowRain);
+        let back = collection.powers()[0];
+        assert_eq!((back.copies(), back.strength()), (1, 1.0));
+    }
+
+    #[test]
+    fn past_the_top_of_five_a_docked_use_is_still_lost_and_the_storm_stops_there() {
+        let mut sim = storm_battle();
+        let round = sim.resource::<crate::rounds::RoundState>().round;
+        for _ in 0..7 {
+            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
+            cards.collection.take_power(CardId::WarCry, 4);
+        }
+        assert_eq!(war_cry_uses(&sim).1, 5);
+        sim.world_mut()
+            .resource_mut::<RunEffects>()
+            .grant(RunEffect::FewerPowerUses, Term::Battle(round));
+        sim.step();
+        let (slot, top, _) = war_cry_uses(&sim);
+        assert_eq!(top, 4);
+        use_power(&mut sim, slot, None);
+        assert_eq!(war_cry_uses(&sim).1, 3);
+        for gust in [29.9, 59.9] {
+            sim.world_mut().resource_mut::<Exhaustion>().fought_secs = gust;
+            sim.run_secs(0.5);
+            assert_eq!(war_cry_uses(&sim).1, 4);
+        }
+    }
+
     fn phase(sim: &Sim) -> RunPhase {
         *sim.world().resource::<State<RunPhase>>().get()
     }
@@ -924,17 +1029,17 @@ mod tests {
         sim.step();
     }
 
-    fn slots(sim: &Sim) -> Vec<(CardId, u32)> {
+    fn held_copies(sim: &Sim) -> Vec<(CardId, u32)> {
         sim.resource::<PlayerCards>()
             .collection
             .powers()
             .iter()
-            .map(|power| (power.card, power.uses_per_round))
+            .map(|power| (power.card, power.copies()))
             .collect()
     }
 
     #[test]
-    fn repeated_powers_add_uses_and_a_fifth_one_replaces_a_discarded_one() {
+    fn repeated_powers_add_copies_and_a_fifth_power_replaces_a_discarded_one() {
         let mut sim = planning_with_gold(10_000);
         play_hand(
             &mut sim,
@@ -942,7 +1047,7 @@ mod tests {
         );
         play_hand(&mut sim, &[CardId::Wildfire, CardId::DivineHeal]);
         assert_eq!(
-            slots(&sim),
+            held_copies(&sim),
             vec![
                 (CardId::ArrowRain, 2),
                 (CardId::WarCry, 1),
@@ -979,7 +1084,7 @@ mod tests {
         assert_eq!(sim.resource::<Treasury>().gold, gold - price);
         assert_eq!(sim.resource::<Hand>().card(0), None);
         assert_eq!(
-            slots(&sim),
+            held_copies(&sim),
             vec![
                 (CardId::ArrowRain, 2),
                 (CardId::Explosion, 1),
@@ -1001,7 +1106,7 @@ mod tests {
                 discard: 0,
             },
         );
-        assert_eq!(slots(&sim), vec![(CardId::ArrowRain, 1)]);
+        assert_eq!(held_copies(&sim), vec![(CardId::ArrowRain, 1)]);
         assert_eq!(
             sim.resource::<Hand>().card(0),
             Some(CardId::Explosion.into())

@@ -8,6 +8,7 @@ use crate::board::plans::{PlanBalance, PlanKind, formed_kinds, plan_step_text};
 use crate::board::plans_panel::spawn_drawing;
 use crate::buildings::seal_house::{SealReserved, seal_targets};
 use crate::buildings::works::{Work, Works, work_price};
+use crate::cards::copies::copies_label;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
 use crate::cards::hand::Hand;
@@ -141,15 +142,6 @@ pub fn choice_title(card: impl Into<Card>) -> String {
     }
 }
 
-pub fn uses_text(power: PowerSlot) -> String {
-    let noun = if power.uses_per_round == 1 {
-        "uso"
-    } else {
-        "usos"
-    };
-    format!("{} {noun}", power.uses_per_round)
-}
-
 fn spawn_choice_overlay(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands
         .spawn((
@@ -258,7 +250,7 @@ fn play_options(card: CardId, powers: &[PowerSlot], decrees: &Decrees) -> Vec<Pl
         .enumerate()
         .map(|(slot, power)| {
             let button = PlayChoiceButton::Discard(slot);
-            PlayOption::of_card(button, power.card, uses_text(*power))
+            PlayOption::of_card(button, power.card, copies_label(*power))
         })
         .collect()
 }
@@ -671,7 +663,7 @@ mod tests {
 
     #[test]
     fn a_new_power_offers_the_powers_to_discard() {
-        let power = PowerSlot::new(CardId::WarCry, 1);
+        let power = PowerSlot::new(CardId::WarCry, None);
         let decrees = Decrees::with(&[Decree::Fury]);
         let offered = play_options(CardId::Explosion, &[power], &decrees);
         assert_eq!(offered.len(), 1);
@@ -692,18 +684,15 @@ mod tests {
     }
 
     #[test]
-    fn labels_name_the_new_power_and_the_uses() {
+    fn labels_name_the_new_power_and_the_copies_lost_with_the_old_one() {
         assert_eq!(
             choice_title(CardId::Explosion),
             "Descarte um Poder para Explosão"
         );
-        let one = PowerSlot::new(CardId::WarCry, 1);
-        assert_eq!(uses_text(one), "1 uso");
-        let two = PowerSlot {
-            uses_per_round: 2,
-            ..one
-        };
-        assert_eq!(uses_text(two), "2 usos");
+        let one = PowerSlot::new(CardId::WarCry, None);
+        assert_eq!(copies_label(one), "1 cópia");
+        let seven = (1..7).fold(one, |power, _| power.reinforced(None));
+        assert_eq!(copies_label(seven), "7 cópias\nForça ×1,4");
     }
 
     #[test]

@@ -1878,7 +1878,7 @@ mod tests {
                 .collection
                 .powers()
                 .iter()
-                .map(|slot| (slot.card, slot.uses_per_round))
+                .map(|slot| (slot.card, slot.copies()))
                 .collect()
         }
 
