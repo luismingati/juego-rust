@@ -13,7 +13,7 @@ use crate::cards::faction_decrees::has_militia;
 use crate::cards::fusions::{Fusion, Ingredient, missing_ingredients, transformable_lots};
 use crate::cards::pyre::{burnable_lots, burns};
 use crate::cards::run_rules::RunRules;
-use crate::cards::seals::{Card, Landing, Seal, SealRoom, effect_copies, passed_seal, roll_seal};
+use crate::cards::seals::{Card, Landing, Seal, SealRoom, roll_seal};
 use crate::core::balance::{CardBalance, RarityWeights};
 use crate::core::rng::GameRng;
 use crate::meta::lineage::Lineage;
@@ -23,6 +23,7 @@ use crate::units::Faction;
 pub mod archetypes;
 pub mod card_text;
 pub mod catalog;
+pub mod copies;
 pub mod decree_choice;
 pub mod decrees;
 pub mod effects;
@@ -50,6 +51,8 @@ pub mod run_rules;
 #[cfg(test)]
 mod seal_drill;
 pub mod seals;
+
+pub use crate::cards::copies::PowerSlot;
 
 pub struct CardsPlugin;
 
@@ -282,7 +285,6 @@ pub struct EffectValues {
     pub amount: f32,
     pub secondary: f32,
     pub duration_secs: f32,
-    pub uses_per_round: u32,
 }
 
 impl EffectValues {
@@ -290,7 +292,6 @@ impl EffectValues {
         amount: 0.0,
         secondary: 0.0,
         duration_secs: 0.0,
-        uses_per_round: 0,
     };
 
     pub const fn amount(amount: f32) -> Self {
@@ -300,12 +301,18 @@ impl EffectValues {
         }
     }
 
-    pub const fn power(amount: f32, secondary: f32, duration_secs: f32, uses: u32) -> Self {
+    pub const fn power(amount: f32, secondary: f32, duration_secs: f32) -> Self {
         Self {
             amount,
             secondary,
             duration_secs,
-            uses_per_round: uses,
+        }
+    }
+
+    pub fn strengthened(self, strength: f32) -> Self {
+        Self {
+            amount: self.amount * strength,
+            ..self
         }
     }
 }
@@ -368,43 +375,9 @@ pub fn card_def(id: CardId) -> &'static CardDef {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PowerSlot {
-    pub card: CardId,
-    pub uses_per_round: u32,
-    pub seal: Option<Seal>,
-    pub battles: u32,
-}
-
-impl PowerSlot {
-    pub fn new(card: CardId, uses_per_round: u32) -> Self {
-        Self {
-            card,
-            uses_per_round,
-            seal: None,
-            battles: 0,
-        }
-    }
-
-    pub fn sealed(card: CardId, uses: u32, seal: Option<Seal>) -> Self {
-        Self {
-            seal,
-            ..Self::new(card, uses * effect_copies(seal))
-        }
-    }
-
-    fn reinforce(&mut self, uses: u32, seal: Option<Seal>) {
-        let own = self.uses_per_round / effect_copies(self.seal) + uses;
-        self.seal = self
-            .seal
-            .or_else(|| passed_seal(seal, Landing::Over(self.seal)));
-        self.uses_per_round = own * effect_copies(self.seal);
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PowerOutcome {
     Added { slot: usize },
-    MoreUses { slot: usize, uses_per_round: u32 },
+    Reinforced { slot: usize, copies: u32 },
     SlotsFull,
     NotAPower,
 }
@@ -428,8 +401,10 @@ impl CardCollection {
         self.bonus_uses = bonus_uses;
     }
 
-    fn starting_uses(&self, def: &CardDef) -> u32 {
-        def.values.uses_per_round + self.bonus_uses
+    pub fn uses_per_battle(&self, slot: usize) -> u32 {
+        self.powers
+            .get(slot)
+            .map_or(0, |power| power.uses() + self.bonus_uses)
     }
 
     pub fn power_slot_of(&self, id: CardId) -> Option<usize> {
@@ -448,17 +423,16 @@ impl CardCollection {
         }
         if let Some(slot) = self.power_slot_of(id) {
             let power = &mut self.powers[slot];
-            power.reinforce(def.values.uses_per_round, seal);
-            return PowerOutcome::MoreUses {
+            *power = power.reinforced(seal);
+            return PowerOutcome::Reinforced {
                 slot,
-                uses_per_round: power.uses_per_round,
+                copies: power.copies(),
             };
         }
         if self.powers.len() >= max_slots {
             return PowerOutcome::SlotsFull;
         }
-        self.powers
-            .push(PowerSlot::sealed(id, self.starting_uses(def), seal));
+        self.powers.push(PowerSlot::new(id, seal));
         PowerOutcome::Added {
             slot: self.powers.len() - 1,
         }
@@ -470,7 +444,7 @@ impl CardCollection {
         if def.card_type() != CardType::Power || self.power_slot_of(id).is_some() {
             return None;
         }
-        let fresh = PowerSlot::sealed(id, self.starting_uses(def), seal);
+        let fresh = PowerSlot::new(id, seal);
         let old = self.powers.get_mut(slot)?;
         Some(std::mem::replace(old, fresh).card)
     }
@@ -1104,8 +1078,7 @@ mod tests {
         for def in catalog() {
             assert!(!def.name.is_empty() && !def.text.is_empty());
             match def.card_type() {
-                CardType::Power => assert!(def.values.uses_per_round >= 1),
-                CardType::Boon => assert!(def.values.amount >= 0.0),
+                CardType::Power | CardType::Boon => assert!(def.values.amount >= 0.0),
                 _ => {}
             }
             let placed = def.id.building().is_some()
@@ -1284,7 +1257,7 @@ mod tests {
     }
 
     #[test]
-    fn repeated_power_adds_uses_instead_of_slot() {
+    fn repeated_power_adds_a_copy_instead_of_a_slot() {
         let mut collection = CardCollection::default();
         let slots = balance().max_power_slots;
         assert_eq!(
@@ -1293,10 +1266,7 @@ mod tests {
         );
         assert_eq!(
             collection.take_power(CardId::ArrowRain, slots),
-            PowerOutcome::MoreUses {
-                slot: 0,
-                uses_per_round: 2
-            }
+            PowerOutcome::Reinforced { slot: 0, copies: 2 }
         );
         assert_eq!(collection.powers().len(), 1);
         assert_eq!(

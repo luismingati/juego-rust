@@ -257,8 +257,12 @@ Carta de regra global e permanente para a run (ex.: aliados explodem ao morrer).
 _Evitar_: lei, passiva, relíquia
 
 **Poder**:
-Carta que concede uma habilidade ativa usada durante a Batalha, com usos que recarregam a cada rodada.
+Carta que concede uma habilidade ativa usada durante a Batalha, com usos que recarregam a cada rodada. Cada carta igual jogada soma uma cópia: até a 5ª dá mais um uso; depois, mais força.
 _Evitar_: magia, feitiço, skill
+
+**Força do Poder**:
+O quanto as cópias além da 5ª multiplicam o efeito de um Poder: +20% cada, sem limite.
+_Evitar_: nível do Poder, potência
 
 **Dádiva**:
 Carta de efeito único aplicado ao ser jogada (ex.: curar o castelo, ganhar ouro).

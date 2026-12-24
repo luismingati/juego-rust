@@ -130,7 +130,7 @@ Rodada = Planejamento → Batalha → Espólio
 - **Olhos vendados**: continuam à mostra a Facção, a quantidade de Traços, os Traços permanentes e o Embargo. Dobra o que a opção do Espólio promete: ouro, Raras, reparo, Decretos ou expansões. A expansão que não cabe vira ouro. O Decreto fixo depois da elite e a carta de Facção não dobram, e essa carta não ocupa o lugar de nenhuma das duas Raras. O Pacto que sorteia Traços mostra só quantos vêm.
 - **Segunda vida**: soma com o Cemitério.
 - **Reino pequeno**: "Expandir território" não sai em lugar nenhum, nem na Mão, nem no Espólio, nem na Audiência. Sem expansão, não há Terrenos. Não é oferecido com as Terras Férteis equipadas.
-- **Tempestade**: o máximo de cada Poder é o do dia. Gêmea o dobra, e o que um Pacto ou um Embargo tira não volta com a recarga.
+- **Tempestade**: o máximo de cada Poder é o do dia, com a regra das cópias de Poder, e o que um Pacto ou um Embargo tira não volta com a recarga.
 
 ### Audiência
 
@@ -425,7 +425,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Construção | Num Lote vazio, ou em cima da mesma construção para subir o nível | Gera Esquadrão ou efeito próprio |
 | Melhoria | Num Lote vazio | Afeta as construções na sua Área de influência |
 | Decreto | Direto | Regra global e permanente |
-| Poder | Ocupa um dos 4 espaços de Poder | Habilidade usada na Batalha, com usos por rodada |
+| Poder | Ocupa um dos 4 espaços de Poder | Habilidade usada na Batalha, com usos por rodada; repetir a carta dá mais usos e, depois, força |
 | Dádiva | Direto | Efeito único imediato |
 
 **Áreas de influência**
@@ -484,11 +484,12 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 
 - "Expandir território" só aceita Gêmea, e só se ainda couberem duas expansões.
 - **Subir o nível com uma carta com Selo**: o Selo passa para a construção que não tem nenhum, e vale o preço do Selo. Quando ele não passa, a carta é jogada como normal: preço normal, e só sobe o nível. A Efêmera nunca passa para uma construção que já estava no Lote.
-- **Gêmea**: a construção de tropa gera dois Esquadrões, a Torre solta duas flechas por disparo (em dois alvos, se houver), o Mercado rende em dobro e o Alojamento dá o dobro de tropas. A Melhoria vale por duas, o Decreto conta como duas cópias, o Poder tem o dobro de usos e a Dádiva tem o efeito em dobro. Soma com a Cidadela (quatro Esquadrões), dentro do teto de tropas vivas.
+- **Gêmea**: a construção de tropa gera dois Esquadrões, a Torre solta duas flechas por disparo (em dois alvos, se houver), o Mercado rende em dobro e o Alojamento dá o dobro de tropas. A Melhoria vale por duas, o Decreto conta como duas cópias, o Poder conta o dobro de cópias e a Dádiva tem o efeito em dobro. Soma com a Cidadela (quatro Esquadrões), dentro do teto de tropas vivas.
 - **Efêmera**: conta a Batalha do dia em que foi jogada e some no Espólio da terceira. Os níveis pagos vão junto. O painel e a Ficha mostram os dias que faltam. No Decreto, some uma cópia; o acumulado dele só fica se restar outra.
 - **Arrendada**: a cobrança vem depois dos Juros e o ouro para em zero, sem dívida. Acaba quando a construção ou Melhoria sai do Tabuleiro ou quando o Poder é descartado; no Decreto, nunca acaba.
 - **Fincada**: num Lote vazio, a construção entra no nível 2 e já abre o Aprimoramento. Em cima de uma de nível 1, vai ao nível 3 e abre as duas escolhas. O nível a mais não passa do 3. Também não troca de lugar com uma construção movida.
 - **Fusão**: a construção ou Melhoria transformada em Lendária mantém o Selo, menos a Efêmera, que perde o Selo e fica permanente.
+- **Gêmea num Poder**: cada cópia conta em dobro, também as compradas antes, quando o Selo chega a um Poder que já estava no espaço. O limite de 5 usos continua valendo.
 - **Cópias**: o Espelho copia o efeito em dobro da Gêmea, mas não o ouro da Dourada, a cobrança nem o prazo. Um Espelho Gêmeo dobra o que copia. A Cópia régia dá uma cópia sem Selo.
 - **Na carta**: o nome do Selo e a regra em uma linha. Ao mirar um Lote em que o Selo não passa, a carta mostra o preço normal e o motivo.
 - **No Espólio**, o ouro das Douradas e a cobrança das Arrendadas aparecem em linhas próprias, e o relatório da Batalha lista as Efêmeras que se foram.
@@ -568,7 +569,7 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 - **Bastilha**: cada disparo solta uma flecha por inimigo ao alcance, com o dano, a cadência e a Especialização da Torre.
 - **Cidadela**: o dobro vale depois do Alojamento, do Aprimoramento, do Recrutamento, do Soldo e da Trombeta de Guerra, e dentro do teto de tropas vivas. O Alojamento transformado continua somando as suas tropas.
 - **Baluarte sagrado**: mantém o bônus de dano do Santuário. O limite do Escudo é tirado por tropa: vale para as tropas das construções na Coluna, e as outras seguem o limite da Égide.
-- **Tambores de guerra**: mantêm o bônus de velocidade do Estandarte. O Grito de guerra começa no Grito e não acaba: vale também para a tropa que entra ou volta durante a luta. Usar o Poder não soma nem encurta o efeito nessas tropas. Um Espelho que copia os Tambores leva o efeito para a Linha dele.
+- **Tambores de guerra**: mantêm o bônus de velocidade do Estandarte. O Grito de guerra começa no Grito e não acaba: vale também para a tropa que entra ou volta durante a luta. Usar o Poder não soma nem encurta o efeito nessas tropas, e as cópias dele não mudam a força dos Tambores. Um Espelho que copia os Tambores leva o efeito para a Linha dele.
 - **Inferno**: só as flechas daquela Arquearia contam, e a primeira só marca. O aumento soma com o da Fornalha e multiplica com o do Alarme. Vale também no Chefe.
 - **Olho da tormenta**: o acúmulo ainda zera no fim da Batalha.
 
@@ -581,6 +582,21 @@ Os preços que crescem são compostos e arredondados para múltiplos de 5.
 | Decretos | Pacto de sangue (cada morte aliada dá +dano até o fim da Batalha), Morte explosiva (aliados explodem ao morrer), Recrutamento (+1 tropa por Esquadrão), Espólio de guerra (ouro por abate em dobro), Fúria (tropas abaixo de 50% de vida batem mais), Mártires (a morte de um monge cura em área), Vanguarda (a primeira tropa de cada Esquadrão tem vida em dobro), Usura (teto de Juros maior), Égide (a cura que sobra vira Escudo, até metade da vida), Retribuição (o Escudo que quebra causa em área o dano que absorveu, dentro do teto de reações em cadeia por quadro), Sede de sangue (cada abate dá +4% de cadência ao Esquadrão ou à Torre que matou, até o fim da Batalha, com teto de +60% por Decreto), Golpe de misericórdia (o dano que sobra de um abate passa para o inimigo mais próximo do morto, a até 3 tiles, e pode encadear), Mercenários (+1% de dano das tropas a cada 10 de ouro guardado, até +50%), Soldo (+1 tropa por Esquadrão a cada 50 de ouro guardado, até +3), Grande obra (Rara: os bônus em porcentagem das Melhorias valem ×1,5), Crônica de guerra (Rara: +1% de dano das tropas, para sempre, a cada Onda eliminada sem Vazamento), Banco real (Rara: +1 de renda fixa, para sempre, a cada Espólio em que os Juros batem o teto), Espólio das ruínas (Rara: cada Demolição dá +3% de dano às tropas, para sempre), Alicerces (Incomum: a construção jogada num Lote que já teve uma Demolição entra um nível acima) |
 | Poderes | Chuva de flechas, Grito de guerra, Cura divina, Incêndio, Explosão |
 | Dádivas | Reparo do castelo, Baú de ouro, Cópia régia (Rara: dá uma cópia de um Decreto ativo, à escolha), Traçado régio (Incomum: sobe 1 nível de uma Planta formada, à escolha), Pira (Incomum: demole um Lote à escolha e devolve 100% do ouro gasto nele) |
+
+**Cópias de Poder**
+
+| Cópias | Usos por Batalha | Força |
+|---|---|---|
+| 1 a 5 | Um por cópia | ×1 |
+| 6 | 5 | ×1,2 |
+| 10 | 5 | ×2 |
+| 20 | 5 | ×4 |
+
+- Repetir um Poder soma uma cópia. As cinco primeiras dão um uso cada; da 6ª em diante, cada uma dá +20% de força, sem limite.
+- **A força** multiplica o dano da Chuva de flechas, do Incêndio e da Explosão, a cura da Cura divina e o bônus de dano do Grito de guerra. A velocidade do Grito fica em +30%.
+- **Usos fora das cópias**: o Relicário, o Desertor e a Tempestade mexem nos usos depois do limite de 5. O uso do Relicário não conta como cópia, e a Gêmea não o dobra.
+- **Descartar** o Poder perde todas as cópias.
+- **Na carta**: "Você tem 7" e o que a compra dá, já com o efeito da Gêmea. **No painel de Poderes**: as cópias e, a partir da 6ª, a força. A tela de descarte mostra o mesmo.
 
 **Cartas exclusivas das Casas**
 
