@@ -49,6 +49,7 @@ mod tests {
     use crate::board::doctrine_drill::{self, drill, following};
     use crate::board::doctrines::{Doctrine, doctrine_home};
     use crate::board::influence::UpgradeBoost;
+    use crate::board::lancery_doctrines::Trail;
     use crate::board::muster::TroopStrength;
     use crate::board::specializations::ChargeAttack;
     use crate::board::squads::SquadMember;
@@ -258,6 +259,15 @@ mod tests {
         let back = call_back(&mut sim)[0];
         let waiting = sim.get::<ChargeAttack>(back).remaining;
         assert!((4.8..=5.0).contains(&waiting), "{waiting}");
+    }
+
+    #[test]
+    fn the_hunter_comes_back_with_the_trail_it_had_gathered() {
+        let (mut sim, hunter) = following_with_twenty(Doctrine::Trail);
+        sim.edit::<Trail>(hunter, |trail| trail.runners = 3);
+        fall(&mut sim, hunter);
+        let back = call_back(&mut sim)[0];
+        assert_eq!(sim.get::<Trail>(back).runners, 3);
     }
 
     #[test]

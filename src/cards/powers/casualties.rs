@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use crate::board::archery_doctrines::PrizeHunter;
 use crate::board::barracks_doctrines::LastBreath;
 use crate::board::influence::{TroopRevived, UpgradeBoost, revive_fallen_troops};
+use crate::board::lancery_doctrines::Trail;
 use crate::board::millstone::TroopGround;
 use crate::board::muster::TroopStrength;
 use crate::board::specializations::ChargeAttack;
@@ -32,7 +33,7 @@ impl Plugin for CasualtiesPlugin {
             .add_systems(OnExit(RunPhase::Battle), forget_casualties)
             .add_systems(
                 FixedUpdate,
-                keep_what_was_spent
+                keep_the_battle_state
                     .after(raise_living_walls)
                     .before(GameSet::Ai),
             )
@@ -50,10 +51,11 @@ impl Plugin for CasualtiesPlugin {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Spent {
+struct BattleState {
     max_health: f32,
     prize: Option<PrizeHunter>,
     charge: Option<ChargeAttack>,
+    trail: Option<Trail>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,7 +65,7 @@ struct Casualty {
     member: SquadMember,
     boost: UpgradeBoost,
     strength: Option<TroopStrength>,
-    spent: Spent,
+    state: BattleState,
 }
 
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
@@ -73,7 +75,7 @@ struct Casualties {
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
-struct BroughtBack(Spent);
+struct BroughtBack(BattleState);
 
 impl BroughtBack {
     fn health(self) -> Health {
@@ -99,6 +101,7 @@ type Fighter<'a> = (
     Option<&'a TroopStrength>,
     Option<&'a PrizeHunter>,
     Option<&'a ChargeAttack>,
+    Option<&'a Trail>,
 );
 
 fn note_casualties(
@@ -112,7 +115,8 @@ fn note_casualties(
     for revival in revivals.read() {
         casualties.sacrificed.remove(&revival.entity);
     }
-    for (entity, kind, transform, health, member, boost, strength, prize, charge) in &troops {
+    for (entity, kind, transform, health, member, boost, strength, prize, charge, trail) in &troops
+    {
         if !health.is_dead() || casualties.sacrificed.contains(&entity) {
             continue;
         }
@@ -122,10 +126,11 @@ fn note_casualties(
             member: *member,
             boost: boost.copied().unwrap_or_default(),
             strength: strength.copied(),
-            spent: Spent {
+            state: BattleState {
                 max_health: health.max,
                 prize: prize.copied(),
                 charge: charge.copied(),
+                trail: trail.copied(),
             },
         });
     }
@@ -161,9 +166,9 @@ fn bring_back_the_fallen(
             member,
             boost,
             strength,
-            spent,
+            state,
         } = casualty;
-        let back = BroughtBack(spent);
+        let back = BroughtBack(state);
         let entity = spawn_player_unit(&mut commands, kind, position);
         let mut troop = commands.entity(entity);
         troop.insert((member, boost, back, back.health()));
@@ -180,16 +185,23 @@ type Returned<'a> = (
     &'a mut Health,
     Option<&'a mut PrizeHunter>,
     Option<&'a mut ChargeAttack>,
+    Option<&'a mut Trail>,
 );
 
-fn keep_what_was_spent(mut commands: Commands, mut returned: Query<Returned, Added<BroughtBack>>) {
-    for (entity, back, mut health, prize, charge) in &mut returned {
+fn keep_the_battle_state(
+    mut commands: Commands,
+    mut returned: Query<Returned, Added<BroughtBack>>,
+) {
+    for (entity, back, mut health, prize, charge, trail) in &mut returned {
         *health = back.health();
-        if let Some((mut prize, spent)) = prize.zip(back.0.prize) {
-            *prize = spent;
+        if let Some((mut prize, before)) = prize.zip(back.0.prize) {
+            *prize = before;
         }
-        if let Some((mut charge, spent)) = charge.zip(back.0.charge) {
-            *charge = spent;
+        if let Some((mut charge, before)) = charge.zip(back.0.charge) {
+            *charge = before;
+        }
+        if let Some((mut trail, before)) = trail.zip(back.0.trail) {
+            *trail = before;
         }
         commands.entity(entity).remove::<LastBreath>();
     }

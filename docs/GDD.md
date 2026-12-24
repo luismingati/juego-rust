@@ -641,7 +641,7 @@ Com 5, 10 e 20 cópias, o Poder ganha um efeito novo, que soma aos anteriores.
   - Cada tropa volta no máximo uma vez por Batalha por este marco. Cemitério, Legião dos Mártires e Segunda vida são gastos antes, e a Cura traz a tropa depois que eles acabam.
   - O teto de tropas em campo vale aqui. Sem vaga para todos, voltam primeiro os que caíram antes; os outros esperam o próximo uso.
   - Só voltam tropas de Esquadrão mortas na luta. Os sacrificados pela Moenda e os Vira-casacas não voltam, nem o sacrificado que o Último fôlego segurou de pé. O sacrificado que o Cemitério trouxe de volta e depois caiu na luta pode voltar.
-  - O que a tropa já gastou na Batalha continua gasto: os abates do Cabeça a prêmio, a espera da Investida e o Último fôlego.
+  - O que a tropa já gastou na Batalha continua gasto: os abates do Cabeça a prêmio, a espera da Investida e o Último fôlego. O bônus que os Caçadores juntaram com o Rastro também se mantém.
   - Com Jejum ou Exaustão, ninguém volta. Na Onda Profana, a cura vale metade, e a volta continua com metade da vida.
 - **Cadeia da Explosão**: quem morre explode com metade do dano da Explosão, já com a força das cópias, no raio original de 1 tile. Quem morre nessas explosões também explode, com o mesmo dano, sem cortar pela metade de novo. Elas não atordoam. Entram na fila de reações da Morte explosiva e respeitam o teto dela por quadro, mas valem como dano de Poder: ignoram Escudo e Bloqueio, respeitam o Peso do ouro e contam para o Maior golpe.
 - **Dano do Vendaval**: segue o golpe de referência e o mínimo da Chuva de flechas. Cada uso fere, mesmo com vários no mesmo instante. Quem morre cai onde estava, e o Peso do ouro limita cada golpe.
