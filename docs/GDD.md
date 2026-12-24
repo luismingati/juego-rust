@@ -727,10 +727,10 @@ Uma Onda pode ter até 5 Traços diferentes, 2 da opção do Espólio e 3 perman
 
 | Traço | Regra |
 |---|---|
-| Blindada | Recebe metade do dano de arqueiros e de Torres, inclusive o dano em área de Flechas de fogo, Flechas perfurantes e Torre incendiária. Poderes não são reduzidos. |
+| Blindada | O inimigo recebe metade do dano de arqueiros e de Torres, inclusive o dano em área de Flechas de fogo, Flechas perfurantes e Torre incendiária. Poderes não são reduzidos. |
 | Vingativa | O inimigo explode ao morrer e fere as tropas num raio pequeno, dentro do teto de reações em cadeia por quadro. |
 | Regenerante | O inimigo recupera 1% da vida máxima por segundo. |
-| Veloz | +25% de velocidade e de cadência. |
+| Veloz | O inimigo anda e ataca 25% mais rápido. |
 | Profana | A cura recebida pelas tropas vale metade enquanto houver inimigo da Onda vivo, e o Escudo gerado por ela também. |
 | Miserável | Abates não pagam ouro, nem o ouro extra de Tesouraria, Flechas de caça, Espólio de guerra, Aprimoramento do Mercado e Troféus. |
 

@@ -77,26 +77,26 @@ impl WaveTrait {
     pub fn rule(self, balance: &TraitBalance) -> String {
         match self {
             Self::Armored => format!(
-                "Recebe {}% menos dano de arqueiros e Torres",
+                "Inimigos recebem {}% menos dano de arqueiros e Torres",
                 percent(balance.armored_reduction)
             ),
             Self::Vengeful => format!(
-                "Explode ao morrer: {} de dano às tropas próximas",
+                "Inimigos explodem ao morrer: {} de dano às suas tropas próximas",
                 balance.vengeful_damage.round()
             ),
             Self::Regenerating => format!(
-                "Recupera {}% da vida por segundo",
+                "Inimigos curam {}% da vida por segundo",
                 percent(balance.regenerating_per_sec)
             ),
             Self::Swift => format!(
-                "+{}% de velocidade e de cadência",
+                "Inimigos andam e atacam {}% mais rápido",
                 percent(balance.swift_bonus)
             ),
             Self::Profane => format!(
-                "A cura das suas tropas vale {}%",
+                "Suas tropas recebem só {}% da cura",
                 percent(balance.profane_healing)
             ),
-            Self::Miserly => "Abates não pagam ouro".to_string(),
+            Self::Miserly => "Seus abates não pagam ouro".to_string(),
         }
     }
 
@@ -871,15 +871,15 @@ mod tests {
         let balance = TraitBalance::default();
         assert_eq!(
             WaveTrait::Armored.rule(&balance),
-            "Recebe 50% menos dano de arqueiros e Torres"
+            "Inimigos recebem 50% menos dano de arqueiros e Torres"
         );
         assert_eq!(
             WaveTrait::Swift.rule(&balance),
-            "+25% de velocidade e de cadência"
+            "Inimigos andam e atacam 25% mais rápido"
         );
         assert_eq!(
             WaveTrait::Profane.rule(&balance),
-            "A cura das suas tropas vale 50%"
+            "Suas tropas recebem só 50% da cura"
         );
     }
 

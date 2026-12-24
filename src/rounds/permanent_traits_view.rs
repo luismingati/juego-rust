@@ -254,7 +254,7 @@ mod tests {
             rule_lines(WaveTrait::Swift, &TraitBalance::default()),
             [
                 "Onda Veloz · permanente",
-                "+25% de velocidade e de cadência"
+                "Inimigos andam e atacam 25% mais rápido"
             ]
         );
     }

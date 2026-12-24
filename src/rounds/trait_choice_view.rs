@@ -30,7 +30,7 @@ pub fn trait_offer(
     let options = choice.options.filter(|_| phase == RunPhase::Planning)?;
     Some(ChoiceOffer {
         ribbon: "Traço permanente".into(),
-        title: "O chefe caiu: escolha a regra de todas as próximas Ondas".into(),
+        title: "Os inimigos ficam mais fortes: escolha a desvantagem".into(),
         badge: "Permanente".into(),
         hint: PendingDecision::Trait.hint().into(),
         options: options
@@ -96,8 +96,8 @@ mod tests {
         assert_eq!(
             options,
             [
-                ("Onda Veloz", "+25% de velocidade e de cadência"),
-                ("Onda Profana", "A cura das suas tropas vale 50%"),
+                ("Onda Veloz", "Inimigos andam e atacam 25% mais rápido"),
+                ("Onda Profana", "Suas tropas recebem só 50% da cura"),
             ]
         );
     }
