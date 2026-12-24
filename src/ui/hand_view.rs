@@ -42,6 +42,7 @@ use crate::rounds::embargo::TodaysEmbargo;
 use crate::rounds::run_effects::RunEffects;
 use crate::rounds::second_dawn::SecondDawn;
 use crate::rounds::{PauseState, RunPhase, StartBattle};
+use crate::ui::action_panel::OpenPanel;
 use crate::ui::beam::Beam;
 use crate::ui::decrees_view::decree_art;
 use crate::ui::hand_reveal::{
@@ -52,6 +53,7 @@ use crate::ui::kit::{
     centered_text, hint_plate, icon, kit_button, set_button_enabled, set_display, set_text,
     skin_image, text,
 };
+use crate::ui::move_view::MoveGrab;
 use crate::ui::play_choice_view::{ChoiceMatter, PlayChoice};
 use crate::ui::pointer::{
     BlocksWorldPointer, FallbackCursor, PauseInput, PointerOverUi, WorldInput, cursor_world,
@@ -85,6 +87,7 @@ impl Plugin for HandViewPlugin {
                     animate_reveal,
                     shake_on_legendary,
                     refresh_hand_bar,
+                    show_hand_hint,
                     show_crowd.run_if(in_state(RunPhase::Planning)),
                     fit_row,
                     lift_cards,
@@ -458,6 +461,12 @@ struct RerollLabel;
 struct HandHint;
 
 #[derive(Component)]
+struct HintPlate;
+
+#[derive(Component)]
+pub struct HandButtons;
+
+#[derive(Component)]
 struct CrowdPlate;
 
 #[derive(Component)]
@@ -544,6 +553,7 @@ fn spawn_hand_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands
         .spawn((
             Name::new("HandButtons"),
+            HandButtons,
             BlocksWorldPointer,
             Hovered::default(),
             Node {
@@ -560,10 +570,14 @@ fn spawn_hand_bar(mut commands: Commands, asset_server: Res<AssetServer>) {
             spawn_action_button(column, &asset_server, HandButton::Reroll, Tone::Blue);
             spawn_action_button(column, &asset_server, HandButton::Battle, Tone::Red);
             column
-                .spawn(Node {
-                    max_width: Val::Px(HINT_MAX_WIDTH),
-                    ..default()
-                })
+                .spawn((
+                    HintPlate,
+                    Visibility::Hidden,
+                    Node {
+                        max_width: Val::Px(HINT_MAX_WIDTH),
+                        ..default()
+                    },
+                ))
                 .with_children(|limit| {
                     limit
                         .spawn(hint_plate(&asset_server))
@@ -1231,8 +1245,7 @@ fn refresh_hand_bar(
     decisions: Decisions,
     treasury: Res<Treasury>,
     mut bar: Single<&mut Node, (With<HandBar>, Without<HandButton>)>,
-    mut label: Single<&mut Text, (With<RerollLabel>, Without<HandHint>)>,
-    mut hint: Single<&mut Text, With<HandHint>>,
+    mut label: Single<&mut Text, With<RerollLabel>>,
     mut buttons: Query<(&HandButton, &mut KitButton, &mut Node)>,
 ) {
     set_display(&mut bar, *phase.get() == RunPhase::Planning);
@@ -1242,7 +1255,6 @@ fn refresh_hand_bar(
     }
     let pending = decisions.next(&board);
     let blocked = pending.is_some();
-    set_text(&mut hint, hand_hint(pending));
     for (action, mut kit, mut node) in &mut buttons {
         match action {
             HandButton::Reroll => {
@@ -1254,6 +1266,24 @@ fn refresh_hand_bar(
             HandButton::Card(_) | HandButton::Reserve(_) => {}
         }
     }
+}
+
+fn show_hand_hint(
+    board: Res<Board>,
+    decisions: Decisions,
+    selection: Res<HandSelection>,
+    grab: Res<MoveGrab>,
+    open: Res<OpenPanel>,
+    mut hint: Single<&mut Text, With<HandHint>>,
+    mut plate: Single<&mut Visibility, With<HintPlate>>,
+) {
+    let pending = decisions.next(&board);
+    let cancellable = selection.0.is_some() || grab.from.is_some() || open.is_open();
+    set_text(&mut hint, hand_hint(pending));
+    plate.set_if_neq(match pending.is_some() || cancellable {
+        true => Visibility::Inherited,
+        false => Visibility::Hidden,
+    });
 }
 
 #[derive(Component)]

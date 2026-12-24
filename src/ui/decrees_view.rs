@@ -8,7 +8,7 @@ use crate::cards::seals::SealBalance;
 use crate::core::balance::Balance;
 use crate::core::text::signed_percent;
 use crate::rounds::RunPhase;
-use crate::ui::hand_view::CardArt;
+use crate::ui::hand_view::{CardArt, HandButtons};
 use crate::ui::kit::{
     CREAM, INK, Skin, Tint, bold_text, hint_plate, set_display, set_text, skin_image, slot_image,
     text,
@@ -18,28 +18,35 @@ pub struct DecreesViewPlugin;
 
 impl Plugin for DecreesViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_decree_panel).add_systems(
-            Update,
-            (
-                fill_decree_chips.run_if(resource_changed::<Decrees>),
-                show_decree_panel,
-                explain_hovered_decree,
-            )
-                .chain(),
-        );
+        app.init_resource::<ChipSize>()
+            .add_systems(Startup, spawn_decree_panel)
+            .add_systems(
+                Update,
+                (
+                    fit_decree_chips.run_if(in_state(RunPhase::Planning)),
+                    fill_decree_chips
+                        .run_if(resource_changed::<Decrees>.or_else(resource_changed::<ChipSize>)),
+                    show_decree_panel,
+                    explain_hovered_decree,
+                )
+                    .chain(),
+            );
     }
 }
 
 const PANEL_TOP: f32 = 58.0;
 const PANEL_LEFT: f32 = 12.0;
 const RIBBON_SIZE: Vec2 = Vec2::new(150.0, 40.0);
-const CHIP_SIZE: f32 = 52.0;
-const SMALL_CHIP_SIZE: f32 = 38.0;
-const CHIP_ART_MARGIN: f32 = 10.0;
+const CHIP_SIZES: [f32; 3] = [52.0, 38.0, 29.0];
+const CHIP_ART_SHARE: f32 = 0.8;
+const CHIP_FONT: f32 = 14.0;
+const CHIP_FONT_SHARE: f32 = 0.38;
 const CHIP_GAP: f32 = 4.0;
-const CHIPS_WIDTH: f32 = 3.0 * CHIP_SIZE + 2.0 * CHIP_GAP;
-const CHIPS_HEIGHT: f32 = 8.0 * (CHIP_SIZE + CHIP_GAP);
-const SEAL_DOT: f32 = 15.0;
+const CHIPS_WIDTH: f32 = 3.0 * CHIP_SIZES[0] + 2.0 * CHIP_GAP;
+const COLUMN_GAP: f32 = 8.0;
+const COLUMN_Z: i32 = -1;
+const PANEL_GAP: f32 = 2.0;
+const SEAL_DOT_SHARE: f32 = 0.29;
 const NOTE_SIZE: f32 = 13.0;
 const NOTE_MAX_WIDTH: f32 = 224.0;
 
@@ -182,16 +189,55 @@ pub fn decree_seals(decree: Decree, decrees: &Decrees, balance: &SealBalance) ->
     (!notes.is_empty()).then(|| format!("{}\n{}", decree.name(), notes.join("\n")))
 }
 
-pub fn chip_grid(chip: f32) -> usize {
-    let fitting = |length: f32| ((length + CHIP_GAP) / (chip + CHIP_GAP)) as usize;
-    fitting(CHIPS_WIDTH) * fitting(CHIPS_HEIGHT - CHIP_GAP)
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+struct ChipSize(f32);
+
+impl Default for ChipSize {
+    fn default() -> Self {
+        Self(CHIP_SIZES[0])
+    }
 }
 
-pub fn chip_size(decrees: usize) -> f32 {
-    match decrees <= chip_grid(CHIP_SIZE) {
-        true => CHIP_SIZE,
-        false => SMALL_CHIP_SIZE,
+pub fn chips_height(decrees: usize, chip: f32) -> f32 {
+    let columns = ((CHIPS_WIDTH + CHIP_GAP) / (chip + CHIP_GAP)) as usize;
+    decrees.div_ceil(columns) as f32 * (chip + CHIP_GAP)
+}
+
+pub fn chips_room(buttons_top: f32, notes: f32) -> f32 {
+    buttons_top - PANEL_TOP - RIBBON_SIZE.y - 2.0 * PANEL_GAP - 2.0 * COLUMN_GAP - notes
+}
+
+pub fn chip_size(decrees: usize, room: f32) -> f32 {
+    let [.., smallest] = CHIP_SIZES;
+    CHIP_SIZES
+        .into_iter()
+        .find(|chip| chips_height(decrees, *chip) <= room)
+        .unwrap_or(smallest)
+}
+
+pub fn chip_font(chip: f32) -> f32 {
+    (chip * CHIP_FONT_SHARE).min(CHIP_FONT)
+}
+
+fn logical_height(node: &ComputedNode) -> f32 {
+    node.size().y * node.inverse_scale_factor()
+}
+
+fn fit_decree_chips(
+    decrees: Res<Decrees>,
+    bar: Single<(&ComputedNode, &UiGlobalTransform), With<HandButtons>>,
+    column: Single<&Children, With<RunColumn>>,
+    notes: Query<&ComputedNode, Without<DecreePanel>>,
+    mut chip: ResMut<ChipSize>,
+) {
+    let (buttons, at) = *bar;
+    if buttons.size().y == 0.0 {
+        return;
     }
+    let top = at.translation.y * buttons.inverse_scale_factor() - logical_height(buttons) / 2.0;
+    let notes = notes.iter_many(*column).flatten().map(logical_height).sum();
+    let wanted = chip_size(decrees.active().count(), chips_room(top, notes));
+    chip.set_if_neq(ChipSize(wanted));
 }
 
 fn spawn_decree_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
@@ -205,9 +251,10 @@ fn spawn_decree_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
                 left: Val::Px(PANEL_LEFT),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::FlexStart,
-                row_gap: Val::Px(8.0),
+                row_gap: Val::Px(COLUMN_GAP),
                 ..default()
             },
+            GlobalZIndex(COLUMN_Z),
             Pickable::IGNORE,
         ))
         .id();
@@ -220,7 +267,7 @@ fn spawn_decree_panel(mut commands: Commands, asset_server: Res<AssetServer>) {
                 display: Display::None,
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::FlexStart,
-                row_gap: Val::Px(2.0),
+                row_gap: Val::Px(PANEL_GAP),
                 ..default()
             },
             Pickable::IGNORE,
@@ -286,10 +333,12 @@ fn fill_decree_chips(
     asset_server: Res<AssetServer>,
     balance: Res<Balance>,
     decrees: Res<Decrees>,
+    chip: Res<ChipSize>,
     chips: Single<Entity, With<DecreeChips>>,
 ) {
     commands.entity(*chips).despawn_children();
-    let size = chip_size(decrees.active().count());
+    let size = chip.0;
+    let font = chip_font(size);
     for (decree, count) in decrees.active() {
         commands
             .spawn((
@@ -310,7 +359,7 @@ fn fill_decree_chips(
                 chip.spawn(art_image(
                     &asset_server,
                     decree_art(decree),
-                    size - CHIP_ART_MARGIN,
+                    size * CHIP_ART_SHARE,
                 ));
                 chip.spawn((
                     Node {
@@ -319,7 +368,7 @@ fn fill_decree_chips(
                         bottom: Val::Px(0.0),
                         ..default()
                     },
-                    bold_text(count_label(count), 14.0),
+                    bold_text(count_label(count), font),
                 ));
                 if let Some(copy) = decrees.sealed().iter().find(|copy| copy.decree == decree) {
                     chip.spawn((
@@ -327,8 +376,8 @@ fn fill_decree_chips(
                             position_type: PositionType::Absolute,
                             left: Val::Px(4.0),
                             bottom: Val::Px(3.0),
-                            width: Val::Px(SEAL_DOT),
-                            height: Val::Px(SEAL_DOT),
+                            width: Val::Px(size * SEAL_DOT_SHARE),
+                            height: Val::Px(size * SEAL_DOT_SHARE),
                             border: UiRect::all(Val::Px(2.0)),
                             border_radius: BorderRadius::MAX,
                             ..default()
@@ -345,7 +394,7 @@ fn fill_decree_chips(
                             top: Val::Px(0.0),
                             ..default()
                         },
-                        bold_text(growth, 14.0),
+                        bold_text(growth, font),
                     ));
                 }
             });
@@ -390,11 +439,25 @@ mod tests {
     }
 
     #[test]
-    fn every_decree_fits_above_the_reroll_button() {
-        assert_eq!(chip_grid(CHIP_SIZE), 24);
-        assert_eq!(chip_size(24), CHIP_SIZE);
-        assert_eq!(chip_size(25), SMALL_CHIP_SIZE);
-        assert!(Decree::COUNT <= chip_grid(SMALL_CHIP_SIZE));
+    fn decrees_and_pacts_shrink_to_stay_above_the_buttons() {
+        let buttons_top = 500.0;
+        let [large, medium, small] = CHIP_SIZES;
+        let size = |decrees, notes| chip_size(decrees, chips_room(buttons_top, notes));
+        assert_eq!(size(6, 0.0), large);
+        assert_eq!(size(22, 55.0), medium);
+        assert_eq!(size(Decree::COUNT, 0.0), medium);
+        assert_eq!(size(Decree::COUNT, 150.0), small);
+        for (decrees, notes) in [(22, 55.0), (Decree::COUNT, 0.0), (Decree::COUNT, 150.0)] {
+            let room = chips_room(buttons_top, notes);
+            assert!(chips_height(decrees, chip_size(decrees, room)) <= room);
+        }
+    }
+
+    #[test]
+    fn small_chips_use_a_smaller_font() {
+        let [large, _, small] = CHIP_SIZES;
+        assert_eq!(chip_font(large), CHIP_FONT);
+        assert!(chip_font(small) < CHIP_FONT);
     }
 
     #[test]

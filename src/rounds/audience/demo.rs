@@ -4,6 +4,7 @@ use crate::board::{Board, Construction, ConstructionKind, Lot, lot_center};
 use crate::cards::CardId;
 use crate::cards::decrees::{Decree, Decrees};
 use crate::cards::effects::PlayerCards;
+use crate::core::balance::Balance;
 use crate::core::rng::GameRng;
 use crate::rounds::audience::offers::{Drawn, PactOffer, Realms, draw_offer};
 use crate::rounds::audience::scene::AudienceTable;
@@ -37,6 +38,7 @@ impl Plugin for AudienceDemoPlugin {
             ),
             "seer-marks" => app.add_systems(Update, mark_the_kingdom.run_if(on_frame(DEMO_FRAME))),
             "pacts" => app.add_systems(Update, strike_many_pacts.run_if(on_frame(DEMO_FRAME))),
+            "crowded-run" => app.add_systems(Update, crowd_the_run.run_if(on_frame(DEMO_FRAME))),
             _ => app,
         };
     }
@@ -157,5 +159,30 @@ fn strike_many_pacts(
     }
     for power in [CardId::ArrowRain, CardId::DivineHeal, CardId::WarCry] {
         cards.collection.take_power(power, 4);
+    }
+}
+
+const CROWDED_SQUAD: u32 = 300;
+
+fn crowd_the_run(
+    mut balance: ResMut<Balance>,
+    mut board: ResMut<Board>,
+    mut effects: ResMut<RunEffects>,
+    mut decrees: ResMut<Decrees>,
+) {
+    balance.board.squad_sizes = [CROWDED_SQUAD; 3];
+    board.place(
+        Lot::new(0, 0),
+        Construction::new(ConstructionKind::Barracks),
+    );
+    for effect in [
+        RunEffect::War(Faction::Purple),
+        RunEffect::InterestCap,
+        RunEffect::HotTemper,
+    ] {
+        effects.grant(effect, Term::Forever);
+    }
+    for decree in Decree::ALL {
+        decrees.enact(decree);
     }
 }
