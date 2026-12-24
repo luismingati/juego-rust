@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
+use crate::cards::gale;
 use crate::cards::gates::CardOrders;
 use crate::cards::hand::Hand;
 use crate::cards::run_rules::Checkout;
@@ -252,7 +253,7 @@ pub fn release(cast: Cast, field: &mut CastField) {
         CardId::DivineHeal => divine_heal::cast(&cast, field),
         CardId::Wildfire => wildfire::cast(&cast, field),
         CardId::Explosion => explosion::cast(&cast, field),
-        CardId::Gale => {}
+        CardId::Gale => gale::cast(&cast, field),
         _ => return,
     }
     field.used.write(PowerUsed(cast));

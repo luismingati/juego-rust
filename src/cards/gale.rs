@@ -1,33 +1,36 @@
 use bevy::prelude::*;
 
 use crate::cards::CardId;
-use crate::cards::powers::marks::MarkTexts;
-use crate::cards::powers::{PowerUsed, use_powers};
-use crate::core::balance::Balance;
+use crate::cards::copies::copy_strength;
+use crate::cards::power_force::{PowerBalance, power_values};
+use crate::cards::powers::marks::{Mark, MarkTexts};
+use crate::cards::powers::{Cast, CastField};
 use crate::core::formation::formation_offsets;
-use crate::core::grid::Grid;
-use crate::game::GameSet;
 use crate::rounds::{WaveEnemy, entry_position};
 use crate::units::battle_cry::FormationSlot;
-use crate::units::combat::{Health, Target};
-use crate::units::control::Pushed;
-use crate::units::flight::Fleeing;
+use crate::units::combat::Target;
+use crate::units::control::{Pushed, yields_to_control};
 use crate::units::siege::{Breach, March};
 use crate::units::troops::{HealTarget, Nocked};
-use crate::units::{MoveTarget, Path, Team, Unit};
+use crate::units::{MoveTarget, Path, Team};
 use crate::world::map::walkable_rect;
 
-pub const MARKS: Option<MarkTexts> = None;
+pub const MARKS: Option<MarkTexts> = Some([
+    "Fere quem ele leva",
+    "Atordoa por 2 s",
+    "Leva também o Chefe",
+]);
 
-pub struct GalePlugin;
+const ENTRY_STUN_SECS: f32 = 2.0;
 
-impl Plugin for GalePlugin {
-    fn build(&self, app: &mut App) {
-        app.add_systems(
-            FixedUpdate,
-            blow_the_wave_back.in_set(GameSet::Orders).after(use_powers),
-        );
-    }
+pub fn gale_damage(copies: u32, blow: f32, balance: &PowerBalance) -> Option<f32> {
+    Mark::Fifth
+        .reached(copies)
+        .then(|| power_values(CardId::ArrowRain, blow, copy_strength(copies), balance).amount)
+}
+
+fn carries(cast: &Cast, team: Team, enemy: Option<&WaveEnemy>) -> bool {
+    yields_to_control(team, enemy) || (team == Team::Enemy && cast.reached(Mark::Twentieth))
 }
 
 pub fn blown_positions(entry: Vec2, count: usize, spacing: f32, field: Rect) -> Vec<Vec2> {
@@ -37,60 +40,58 @@ pub fn blown_positions(entry: Vec2, count: usize, spacing: f32, field: Rect) -> 
         .collect()
 }
 
-type Blown<'a> = (
-    Entity,
-    &'a Team,
-    &'a Health,
-    &'a mut Transform,
-    Option<&'a WaveEnemy>,
-    Option<&'a FormationSlot>,
-);
-
-fn blow_the_wave_back(
-    mut commands: Commands,
-    mut used: MessageReader<PowerUsed>,
-    balance: Res<Balance>,
-    grid: Res<Grid>,
-    mut units: Query<Blown, (With<Unit>, Without<Fleeing>)>,
-) {
-    if !used.read().any(|PowerUsed(cast)| cast.card == CardId::Gale) {
-        return;
-    }
-    let mut carried: Vec<Entity> = units
-        .iter()
-        .filter(|(_, team, health, _, enemy, _)| {
-            let boss = enemy.is_some_and(|enemy| enemy.spec.is_boss());
-            **team == Team::Enemy && !health.is_dead() && !boss
-        })
-        .map(|(entity, ..)| entity)
-        .collect();
+pub fn cast(cast: &Cast, field: &mut CastField) {
+    let mut carried = carried_by(cast, field);
     carried.sort();
+    if let Some(damage) = gale_damage(cast.copies, cast.blow, &field.balance.cards.powers) {
+        carried.retain(|enemy| !field.damage(*enemy, damage));
+    }
     let landings = blown_positions(
-        entry_position(&grid),
+        entry_position(&field.grid),
         carried.len(),
-        balance.formation_spacing,
+        field.balance.formation_spacing,
         walkable_rect(),
     );
-    for (entity, landing) in carried.into_iter().zip(landings) {
-        let Ok((_, _, _, mut transform, _, slot)) = units.get_mut(entity) else {
-            continue;
-        };
+    for (enemy, landing) in carried.into_iter().zip(landings) {
+        field
+            .commands
+            .entity(enemy)
+            .queue(move |unit: EntityWorldMut| land(unit, landing));
+        if cast.reached(Mark::Tenth) {
+            field.stun(enemy, ENTRY_STUN_SECS);
+        }
+    }
+}
+
+fn carried_by(cast: &Cast, field: &CastField) -> Vec<Entity> {
+    field
+        .units
+        .iter()
+        .filter(|(enemy, team, _, defenses)| {
+            let spec = field.enemies.get(*enemy).ok().and_then(|(spec, _)| spec);
+            !defenses.health.is_dead() && carries(cast, **team, spec)
+        })
+        .map(|(enemy, ..)| enemy)
+        .collect()
+}
+
+fn land(mut unit: EntityWorldMut, landing: Vec2) {
+    if let Some(mut transform) = unit.get_mut::<Transform>() {
         transform.translation.x = landing.x;
         transform.translation.y = landing.y;
-        let mut unit = commands.entity(entity);
-        unit.remove::<(
-            Target,
-            HealTarget,
-            MoveTarget,
-            Path,
-            March,
-            Breach,
-            Nocked,
-            Pushed,
-        )>();
-        if let Some(slot) = slot {
-            unit.insert(MoveTarget(slot.0));
-        }
+    }
+    unit.remove::<(
+        Target,
+        HealTarget,
+        MoveTarget,
+        Path,
+        March,
+        Breach,
+        Nocked,
+        Pushed,
+    )>();
+    if let Some(slot) = unit.get::<FormationSlot>().copied() {
+        unit.insert(MoveTarget(slot.0));
     }
 }
 
@@ -98,11 +99,16 @@ fn blow_the_wave_back(
 mod tests {
     use super::*;
     use crate::cards::effects::PlayerCards;
+    use crate::cards::powers::drill::{holding, missing_health, sturdy, use_power};
+    use crate::cards::powers::marks::power_marks;
     use crate::cards::powers::{PowerCharges, RechargePowers, UsePower};
+    use crate::core::balance::Balance;
     use crate::core::sim::Sim;
     use crate::rounds::bosses::Boss;
     use crate::rounds::waves::EnemySpec;
     use crate::units::UnitKind;
+    use crate::units::combat::Health;
+    use crate::units::control::Stunned;
     use crate::units::kills::EnemyKilled;
     use crate::units::role::Role;
 
@@ -193,5 +199,133 @@ mod tests {
         sim.world_mut().write_message(RechargePowers);
         sim.step();
         assert_eq!(uses(&sim), 1);
+    }
+
+    const FAR_TILE: IVec2 = IVec2::new(4, 8);
+
+    fn foe(sim: &mut Sim) -> Entity {
+        let foe = sim.spawn_enemy(UnitKind::Warrior, FAR_TILE);
+        sturdy(sim, foe);
+        foe
+    }
+
+    fn boss(sim: &mut Sim) -> Entity {
+        let boss = foe(sim);
+        sim.world_mut().entity_mut(boss).insert(WaveEnemy {
+            spec: EnemySpec::boss(Boss::Conqueror),
+            position: 15,
+        });
+        boss
+    }
+
+    #[track_caller]
+    fn assert_lost(sim: &Sim, unit: Entity, expected: f32) {
+        let lost = missing_health(sim, unit);
+        assert!((lost - expected).abs() < 0.1, "{lost} != {expected}");
+    }
+
+    #[test]
+    fn with_five_copies_it_hurts_whoever_it_carries_and_the_copies_add_strength() {
+        for (copies, expected) in [(4, 0.0), (5, 40.0), (6, 48.0), (10, 80.0)] {
+            let mut sim = holding(CardId::Gale, copies);
+            let carried = foe(&mut sim);
+            let stays = boss(&mut sim);
+            let ally = sim.spawn_player(UnitKind::Warrior, IVec2::new(2, 2));
+            use_power(&mut sim, 0, None);
+            assert_lost(&sim, carried, expected);
+            assert_lost(&sim, stays, 0.0);
+            assert_lost(&sim, ally, 0.0);
+        }
+    }
+
+    #[test]
+    fn every_use_in_the_same_step_hurts() {
+        let mut sim = holding(CardId::Gale, 5);
+        let carried = foe(&mut sim);
+        for _ in 0..3 {
+            sim.world_mut().write_message(UsePower {
+                slot: 0,
+                target: None,
+            });
+        }
+        sim.step();
+        assert_eq!(uses(&sim), 2);
+        assert_lost(&sim, carried, 120.0);
+        sim.run_secs(0.5);
+        assert_lost(&sim, carried, 120.0);
+    }
+
+    #[test]
+    fn whoever_the_wind_kills_falls_where_it_stood_and_counts_as_one_kill() {
+        let mut sim = holding(CardId::Gale, 5);
+        let frail = sim.spawn_enemy(UnitKind::Warrior, FAR_TILE);
+        sim.edit::<Health>(frail, |health| health.current = 10.0);
+        let mut kills = sim
+            .world()
+            .resource::<Messages<EnemyKilled>>()
+            .get_cursor_current();
+        for _ in 0..2 {
+            sim.world_mut().write_message(UsePower {
+                slot: 0,
+                target: None,
+            });
+        }
+        let mut credited = Vec::new();
+        for _ in 0..3 {
+            sim.step();
+            let messages = sim.world().resource::<Messages<EnemyKilled>>();
+            credited.extend(kills.read(messages).copied());
+        }
+        assert!(!sim.is_alive(frail));
+        assert_eq!(credited.len(), 1);
+        assert!(credited[0].position.x < entry_position(sim.grid()).x - 300.0);
+    }
+
+    #[test]
+    fn with_ten_copies_whoever_lands_at_the_entry_is_stunned_for_two_seconds() {
+        for (copies, stunned) in [(9, false), (10, true)] {
+            let mut sim = holding(CardId::Gale, copies);
+            let carried = foe(&mut sim);
+            let stays = boss(&mut sim);
+            use_power(&mut sim, 0, None);
+            assert!(sim.pos(carried).distance(entry_position(sim.grid())) < 100.0);
+            assert_eq!(sim.has::<Stunned>(carried), stunned, "{copies}");
+            assert!(!sim.has::<Stunned>(stays));
+            sim.run_secs(1.9);
+            assert_eq!(sim.has::<Stunned>(carried), stunned, "{copies}");
+            sim.run_secs(0.2);
+            assert!(!sim.has::<Stunned>(carried));
+        }
+    }
+
+    #[test]
+    fn with_twenty_copies_the_boss_goes_too_hurt_but_never_stunned() {
+        for (copies, goes) in [(19, false), (20, true)] {
+            let mut sim = holding(CardId::Gale, copies);
+            let boss = boss(&mut sim);
+            let before = sim.pos(boss);
+            use_power(&mut sim, 0, None);
+            let entry = entry_position(sim.grid());
+            assert_eq!(sim.pos(boss).distance(entry) < 100.0, goes, "{copies}");
+            assert_eq!(sim.pos(boss).distance(before) < 16.0, !goes, "{copies}");
+            assert_lost(&sim, boss, if goes { 160.0 } else { 0.0 });
+            assert!(!sim.has::<Stunned>(boss));
+        }
+    }
+
+    #[test]
+    fn the_three_marks_are_told_in_order() {
+        let texts: Vec<&str> = power_marks(CardId::Gale)
+            .iter()
+            .map(|mark| mark.text)
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                "Fere quem ele leva",
+                "Atordoa por 2 s",
+                "Leva também o Chefe",
+            ]
+        );
     }
 }

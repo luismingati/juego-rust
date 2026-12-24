@@ -612,7 +612,7 @@ Todos custam 40 de ouro. O Vendaval está nas cartas de Facção.
 | 20 | 5 | ×4 |
 
 - Repetir um Poder soma uma cópia. As cinco primeiras dão um uso cada; da 6ª em diante, cada uma dá +20% de força, sem limite.
-- **A força** multiplica o dano da Chuva de flechas, do Incêndio e da Explosão, a cura da Cura divina e o bônus de dano do Grito de guerra. A velocidade do Grito fica em +30%.
+- **A força** multiplica o dano da Chuva de flechas, do Incêndio e da Explosão, a cura da Cura divina, o bônus de dano do Grito de guerra e o dano que o Vendaval causa a partir da 5ª cópia. A velocidade do Grito fica em +30%.
 - **Usos fora das cópias**: o Relicário, o Desertor e a Tempestade mexem nos usos depois do limite de 5. O uso do Relicário não conta como cópia, e a Gêmea não o dobra.
 - **Descartar** o Poder perde todas as cópias, e com elas os marcos.
 - **Na carta**: "Você tem 7" e o que a compra dá, já com o efeito da Gêmea. **No painel de Poderes**: as cópias e, a partir da 6ª, a força. A tela de descarte mostra o mesmo.
@@ -628,6 +628,7 @@ Com 5, 10 e 20 cópias, o Poder ganha um efeito novo, que soma aos anteriores.
 | Cura divina | A cura que sobra vira Escudo, mesmo sem a Égide | Cura todas as tropas do campo e não pede alvo | Traz de volta as tropas que caíram, com metade da vida |
 | Incêndio | Dura 10 s | Quem morre nele o espalha por 3 s ao redor | Causa o dobro de dano no Chefe |
 | Explosão | Atordoa por 1,5 s quem sobrevive, menos o Chefe | Raio dobrado, também na mira | Quem morre nela explode também |
+| Vendaval | Fere quem ele leva, com o dano da Chuva de flechas de 1 cópia vezes a força das cópias do Vendaval | Atordoa por 2 s quem chega à entrada | Leva também o Chefe |
 
 - **Gêmea** conta em dobro aqui também: o marco de 10 cópias chega com 5 compras.
 - **Chamas da Chuva de flechas**: a marca "Em chamas" de sempre e, enquanto ela durar, o dano por segundo do Incêndio de 1 cópia, em dois golpes por segundo. A força das cópias da Chuva não aumenta esse dano. Chamas novas renovam o tempo e não somam dano. Fornalha, Brasa, Estopim e Inferno leem a marca como a do Incêndio, e as flechas do Poder não contam para o acúmulo do Inferno.
@@ -642,6 +643,8 @@ Com 5, 10 e 20 cópias, o Poder ganha um efeito novo, que soma aos anteriores.
   - Só voltam tropas de Esquadrão mortas na luta. Os sacrificados pela Moenda e os Vira-casacas não voltam.
   - Com Jejum ou Exaustão, ninguém volta. Na Onda Profana, a cura e o Escudo valem metade, e a volta continua com metade da vida.
 - **Cadeia da Explosão**: quem morre explode com metade do dano da Explosão, já com a força das cópias, no raio original de 1 tile. Quem morre nessas explosões também explode, com o mesmo dano, sem cortar pela metade de novo. Elas não atordoam. Entram na fila de reações da Morte explosiva e respeitam o teto dela por quadro, mas valem como dano de Poder: ignoram Escudo e Bloqueio, respeitam o Peso do ouro e contam para o Maior golpe.
+- **Dano do Vendaval**: segue o golpe de referência e o mínimo da Chuva de flechas. Cada uso fere, mesmo com vários no mesmo instante. Quem morre cai onde estava, e o Peso do ouro limita cada golpe.
+- **Chefe no Vendaval**: antes das 20 cópias, ele não é ferido nem levado. Com 20, é ferido e levado como os outros, mas continua imune ao atordoamento.
 - **Fim da Batalha**: a segunda chuva, os fogos e a cadeia da Explosão que ainda estiverem pendentes somem.
 - **Na carta**: quando a compra alcança um marco, o texto dele aparece em destaque no lugar do que a compra dá. **No painel**: com o mouse em cima do Poder, os três marcos, com os alcançados acesos. Alcançar um tem a mesma festa do Ápice.
 
@@ -750,7 +753,7 @@ Com 5, 10 e 20 cópias, o Poder ganha um efeito novo, que soma aos anteriores.
   - O atraso vale até o fim da run: no Reinado, os Chefes vêm nos dias 21, 26 e 31, as Audiências no 19 e no 24, e a força das Ondas fica sempre um dia atrás. A quantidade de Traços das opções também segue o calendário atrasado.
   - Vale uma vez por run, também no Reinado. Não pode ser jogado em dia de elite, de Chefe ou de revanche: nesses dias, e depois de usado, não é sorteado e fica apagado na Reserva. O Gêmeo atrasa dois dias.
   - Com a carta selecionada ou sob o mouse, a tela lista os próximos dias empurrados, como "Elite: do dia 10 para o 11" e "Chefe: do dia 15 para o 16".
-- **Vendaval**: 1 uso por Batalha. Leva também Corredores, Sitiantes, Reforços e quem já está no castelo. O Gêmeo tem 2 usos. Os convertidos também ficam onde estão. Não causa dano e não conta como o empurrão da Estocada. A Exaustão continua correndo.
+- **Vendaval**: segue as cópias, os usos e os marcos dos outros Poderes. Leva também Corredores, Sitiantes, Reforços e quem já está no castelo. O Gêmeo conta 2 cópias. Os convertidos ficam onde estão. Só causa dano a partir da 5ª cópia e não conta como o empurrão da Estocada. A Exaustão continua correndo.
 
 ## 7. Ondas
 

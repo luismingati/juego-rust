@@ -7,6 +7,7 @@ use crate::cards::powers::in_area;
 use crate::cards::powers::marks::Mark;
 use crate::cards::{CardId, EffectValues, PowerSlot};
 use crate::core::balance::Balance;
+use crate::core::grid::Grid;
 use crate::rounds::WaveEnemy;
 use crate::units::chains::KillChains;
 use crate::units::control::{Stunned, renewed, yields_to_control};
@@ -65,6 +66,7 @@ pub type PowerTargets<'w, 's> =
 pub struct CastField<'w, 's> {
     pub commands: Commands<'w, 's>,
     pub balance: Res<'w, Balance>,
+    pub grid: Res<'w, Grid>,
     pub healing: Res<'w, TroopHealing>,
     pub blow: ReferenceBlow<'w>,
     pub units: PowerTargets<'w, 's>,
@@ -84,6 +86,20 @@ impl CastField<'_, '_> {
             radius,
             damage,
         )
+    }
+
+    pub fn damage(&mut self, enemy: Entity, damage: f32) -> bool {
+        self.units
+            .get_mut(enemy)
+            .is_ok_and(|(_, _, _, mut defenses)| {
+                suffer_power(
+                    &mut self.commands,
+                    enemy,
+                    &mut defenses,
+                    damage,
+                    &mut self.ledger,
+                )
+            })
     }
 
     pub fn stun(&mut self, enemy: Entity, secs: f32) {
