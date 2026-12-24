@@ -37,11 +37,8 @@ pub fn holding(power: impl Into<Card>, copies: u32) -> Sim {
 }
 
 pub fn take_copies(sim: &mut Sim, power: impl Into<Card>, copies: u32) {
-    let power = power.into();
     let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-    for _ in 0..copies {
-        cards.collection.take_power(power, 4);
-    }
+    cards.collection.take_copies(power, copies, 4);
 }
 
 pub fn sturdy(sim: &mut Sim, unit: Entity) {

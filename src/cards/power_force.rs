@@ -1,5 +1,5 @@
 use crate::cards::copies::copy_strength;
-use crate::cards::gale::gale_damage;
+use crate::cards::powers::gale::gale_damage;
 use crate::cards::{CardId, EffectValues};
 use crate::core::text::compact;
 
@@ -74,8 +74,8 @@ pub fn force_label(card: CardId, blow: f32, copies: u32, balance: &PowerBalance)
 mod tests {
     use super::*;
     use crate::board::{Board, Construction, ConstructionKind, Lot, STARTING_SIZE};
-    use crate::cards::effects::PlayerCards;
     use crate::cards::powers::UsePower;
+    use crate::cards::powers::drill::take_copies;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
     use crate::meta::loadout::RunLoadout;
@@ -170,10 +170,7 @@ mod tests {
 
     fn arm(sim: &mut Sim, board: Board, power: CardId, copies: u32) {
         *sim.world_mut().resource_mut::<Board>() = board;
-        for _ in 0..copies {
-            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-            cards.collection.take_power(power, 4);
-        }
+        take_copies(sim, power, copies);
         sim.step();
     }
 

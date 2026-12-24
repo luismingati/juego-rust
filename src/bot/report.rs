@@ -11,7 +11,7 @@ use crate::cards::faction::faction_set;
 use crate::cards::fusions::Fusion;
 use crate::cards::powers::marks::Mark;
 use crate::cards::seals::{Card, Seal};
-use crate::cards::{CardId, CardType, catalog};
+use crate::cards::{CardId, power_defs};
 use crate::rounds::audience::visitors::Pact;
 use crate::rounds::bosses::Boss;
 use crate::rounds::embargo::Embargo;
@@ -787,10 +787,7 @@ fn expansion_tallies(runs: &[RunRecord]) -> Vec<ExpansionTally> {
 }
 
 fn power_cards() -> impl Iterator<Item = CardId> {
-    catalog()
-        .iter()
-        .filter(|def| def.card_type() == CardType::Power)
-        .map(|def| def.id)
+    power_defs().map(|def| def.id)
 }
 
 fn mark_tallies(runs: &[RunRecord]) -> Vec<MarkTally> {
@@ -1339,7 +1336,7 @@ fn render_policy(text: &mut String, report: &PolicyReport) {
     render_marks(text, report);
     let _ = writeln!(
         text,
-        "\nVida do castelo e ouro guardado ao Batalhar e golpe mais forte no Grito (rodada, runs, vida, vida %, ouro, golpe mediano, maior):"
+        "\nVida do castelo e ouro guardado ao Batalhar e golpe de referência no Grito (rodada, runs, vida, vida %, ouro, golpe mediano, maior):"
     );
     for average in &report.rounds {
         let _ = writeln!(

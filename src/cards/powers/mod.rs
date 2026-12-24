@@ -2,12 +2,11 @@ use bevy::prelude::*;
 
 use crate::cards::decrees::Decrees;
 use crate::cards::effects::PlayerCards;
-use crate::cards::gale;
 use crate::cards::gates::CardOrders;
 use crate::cards::hand::Hand;
 use crate::cards::run_rules::Checkout;
 use crate::cards::seals::{Card, Landing};
-use crate::cards::{CardCollection, CardId, CardType, catalog, validate_replacement};
+use crate::cards::{CardCollection, CardId, PowerSlot, power_defs, validate_replacement};
 use crate::core::balance::{Balance, CardBalance};
 use crate::core::rng::GameRng;
 use crate::game::GameSet;
@@ -26,6 +25,7 @@ pub mod divine_heal;
 #[cfg(test)]
 pub mod drill;
 pub mod explosion;
+pub mod gale;
 pub mod marks;
 pub mod reach;
 pub mod war_cry;
@@ -175,9 +175,8 @@ pub fn secs_to_next_use(fought_secs: f32, every_secs: f32) -> f32 {
 }
 
 pub fn random_powers(count: u32, rng: &mut GameRng) -> Vec<CardId> {
-    let mut powers: Vec<CardId> = catalog()
-        .iter()
-        .filter(|card| card.card_type() == CardType::Power && card.faction.is_none())
+    let mut powers: Vec<CardId> = power_defs()
+        .filter(|card| card.faction.is_none())
         .map(|card| card.id)
         .collect();
     (0..powers.len().min(count as usize))
@@ -236,27 +235,25 @@ pub fn use_powers(
         if charges.spend(&cards.collection, slot).is_none() {
             continue;
         }
-        let cast = Cast::new(
-            *power,
-            target,
-            field.blow.damage(),
-            &field.balance.cards.powers,
-        );
-        release(cast, &mut field);
+        field.release(*power, target);
     }
 }
 
-pub fn release(cast: Cast, field: &mut CastField) {
-    match cast.card {
-        CardId::ArrowRain => arrow_rain::cast(&cast, field),
-        CardId::WarCry => war_cry::cast(&cast, field),
-        CardId::DivineHeal => divine_heal::cast(&cast, field),
-        CardId::Wildfire => wildfire::cast(&cast, field),
-        CardId::Explosion => explosion::cast(&cast, field),
-        CardId::Gale => gale::cast(&cast, field),
-        _ => return,
+impl CastField<'_, '_> {
+    pub fn release(&mut self, power: PowerSlot, target: Option<Vec2>) {
+        let scaling = &self.balance.cards.powers;
+        let cast = Cast::new(power, target, self.blow.damage(), scaling);
+        match cast.card {
+            CardId::ArrowRain => arrow_rain::cast(&cast, self),
+            CardId::WarCry => war_cry::cast(&cast, self),
+            CardId::DivineHeal => divine_heal::cast(&cast, self),
+            CardId::Wildfire => wildfire::cast(&cast, self),
+            CardId::Explosion => explosion::cast(&cast, self),
+            CardId::Gale => gale::cast(&cast, self),
+            _ => return,
+        }
+        self.used.write(PowerUsed(cast));
     }
-    field.used.write(PowerUsed(cast));
 }
 
 fn replace_powers(
@@ -322,10 +319,12 @@ mod tests {
         assert!(!every.is_empty());
         assert!(every.iter().all(|card| card.def().faction.is_none()));
     }
+    use crate::cards::card_price;
     use crate::cards::hand::PlayCard;
-    use crate::cards::powers::drill::{holding, missing_health, peaceful, sturdy, use_power};
+    use crate::cards::powers::drill::{
+        holding, missing_health, peaceful, sturdy, take_copies, use_power,
+    };
     use crate::cards::powers::war_cry::{Cry, receives_war_cry};
-    use crate::cards::{PowerSlot, card_price};
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
@@ -798,10 +797,7 @@ mod tests {
     fn past_the_top_of_five_a_docked_use_is_still_lost_and_the_storm_stops_there() {
         let mut sim = storm_battle();
         let round = sim.resource::<crate::rounds::RoundState>().round;
-        for _ in 0..7 {
-            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-            cards.collection.take_power(CardId::WarCry, 4);
-        }
+        take_copies(&mut sim, CardId::WarCry, 7);
         assert_eq!(war_cry_uses(&sim).1, 5);
         sim.world_mut()
             .resource_mut::<RunEffects>()

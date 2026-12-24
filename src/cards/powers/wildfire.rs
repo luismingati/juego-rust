@@ -12,14 +12,14 @@ use crate::units::chains::ChainId;
 use crate::units::combat::despawn_dead;
 use crate::units::damage::{Defenses, HitLedger};
 use crate::units::decree_effects::{DeathTrigger, DeathTriggerFired, DeathTriggerQueue};
-use crate::units::kills::{Blow, EnemyKilled, KillClaim, credit_kills, kill_credit};
+use crate::units::kills::{EnemyKilled, credit_kills};
 use crate::units::{Team, Unit};
 
-pub const MARKS: Option<MarkTexts> = Some([
+pub const MARKS: MarkTexts = [
     "Dura 10 s",
     "Quem morre nele o espalha",
     "Dobro de dano no Chefe",
-]);
+];
 
 pub const FIRE_TICK_SECS: f32 = 0.5;
 const LONGER_FIRE: f32 = 2.0;
@@ -102,6 +102,9 @@ struct Bite {
 }
 
 pub fn cast(cast: &Cast, field: &mut CastField) {
+    let Some(radius) = cast.radius() else {
+        return;
+    };
     let longer = if cast.reached(Mark::Fifth) {
         LONGER_FIRE
     } else {
@@ -110,7 +113,7 @@ pub fn cast(cast: &Cast, field: &mut CastField) {
     field.commands.spawn((
         Name::new("Wildfire"),
         Wildfire {
-            radius: cast.radius(),
+            radius,
             damage_per_sec: cast.values.amount,
             remaining: cast.values.duration_secs * longer,
             boss_factor: if cast.reached(Mark::Twentieth) {
@@ -207,10 +210,9 @@ pub fn burn_wildfires(
                 enemy,
                 &mut defenses,
                 bite.damage,
+                bite.chain,
                 &mut ledger,
             ) {
-                let claim = KillClaim::new(kill_credit(Blow::Power)).linked(bite.chain);
-                commands.entity(enemy).insert(claim);
                 break;
             }
         }
@@ -300,9 +302,8 @@ mod tests {
     use crate::board::doctrines::Doctrine;
     use crate::board::legendaries::InfernoBrand;
     use crate::cards::CardId;
-    use crate::cards::effects::PlayerCards;
     use crate::cards::fusions::Fusion;
-    use crate::cards::powers::drill::{holding, missing_health, sturdy, use_power};
+    use crate::cards::powers::drill::{holding, missing_health, sturdy, take_copies, use_power};
     use crate::core::grid::tile_center;
     use crate::core::sim::Sim;
     use crate::economy::Treasury;
@@ -510,10 +511,7 @@ mod tests {
             legendary,
             ..following(doctrine, false)
         });
-        for _ in 0..10 {
-            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-            cards.collection.take_power(CardId::Wildfire, 4);
-        }
+        take_copies(&mut sim, CardId::Wildfire, 10);
         sim
     }
 

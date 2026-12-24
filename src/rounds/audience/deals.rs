@@ -246,6 +246,7 @@ mod tests {
     use crate::bot::driver::castle_health;
     use crate::buildings::works::{BuyWork, Work, Works, work_price};
     use crate::cards::fusions::{Fusion, FusionRecord};
+    use crate::cards::powers::drill::take_copies;
     use crate::core::sim::Sim;
     use crate::economy::bounty::RoundGold;
     use crate::economy::interest::{InterestCap, InterestForecast, round_interest};
@@ -548,10 +549,7 @@ mod tests {
     fn the_stolen_power_takes_a_use_from_the_top_of_five_even_with_copies_to_spare() {
         use crate::cards::powers::PowerCharges;
         let mut sim = run_on(DAY);
-        for _ in 0..8 {
-            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-            cards.collection.take_power(CardId::WarCry, 4);
-        }
+        take_copies(&mut sim, CardId::WarCry, 8);
         let left = |sim: &Sim| {
             let collection = &sim.resource::<PlayerCards>().collection;
             sim.resource::<PowerCharges>().remaining(collection, 0)

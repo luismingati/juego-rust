@@ -968,9 +968,7 @@ mod tests {
     fn the_use_of_the_reliquary_comes_after_the_top_of_five_and_is_not_a_copy() {
         let mut sim = run_with(&[RelicId::Reliquary]);
         let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-        for _ in 0..8 {
-            cards.collection.take_power(CardId::WarCry, 4);
-        }
+        cards.collection.take_copies(CardId::WarCry, 8, 4);
         let twin = Card::sealed(CardId::ArrowRain, Seal::Twin);
         cards.collection.take_power(twin, 4);
         let uses = [0, 1].map(|slot| cards.collection.uses_per_battle(slot));

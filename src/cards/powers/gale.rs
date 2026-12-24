@@ -15,11 +15,11 @@ use crate::units::troops::{HealTarget, Nocked};
 use crate::units::{MoveTarget, Path, Team};
 use crate::world::map::walkable_rect;
 
-pub const MARKS: Option<MarkTexts> = Some([
+pub const MARKS: MarkTexts = [
     "Fere quem ele leva",
     "Atordoa por 2 s",
     "Leva também o Chefe",
-]);
+];
 
 pub const TEXT_WITH_THE_BOSS: &str = "Leva todos os inimigos e o Chefe de volta à entrada";
 

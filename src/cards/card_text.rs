@@ -1,4 +1,5 @@
-use crate::cards::{CardId, gale};
+use crate::cards::CardId;
+use crate::cards::powers::gale;
 use crate::core::balance::Balance;
 use crate::core::text::{compact, fold, percent, signed_percent, times};
 

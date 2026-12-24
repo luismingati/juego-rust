@@ -2365,9 +2365,7 @@ mod tests {
             (9, twin, false),
         ] {
             let mut collection = CardCollection::default();
-            for _ in 0..held {
-                collection.take_power(CardId::Gale, 4);
-            }
+            collection.take_copies(CardId::Gale, held, 4);
             let text = face_text(card, &collection, &balance);
             assert_eq!(text.ends_with("menos o Chefe"), spares, "{held}: {text}");
         }
@@ -2376,9 +2374,7 @@ mod tests {
     #[test]
     fn a_power_already_held_tells_its_copies_and_a_new_one_says_nothing() {
         let mut collection = CardCollection::default();
-        for _ in 0..7 {
-            collection.take_power(CardId::ArrowRain, 4);
-        }
+        collection.take_copies(CardId::ArrowRain, 7, 4);
         let note = |card: CardId| power_note(card.into(), &collection);
         assert_eq!(note(CardId::ArrowRain).unwrap().gain, "+20% de força");
         assert_eq!(note(CardId::WarCry), None);

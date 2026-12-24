@@ -1,8 +1,7 @@
 use bevy::prelude::*;
 
 use crate::cards::effects::PlayerCards;
-use crate::cards::gale;
-use crate::cards::powers::{arrow_rain, divine_heal, explosion, war_cry, wildfire};
+use crate::cards::powers::{arrow_rain, divine_heal, explosion, gale, war_cry, wildfire};
 use crate::cards::{CardId, PowerSlot};
 use crate::game::GameSet;
 
@@ -78,15 +77,15 @@ pub struct PowerMark {
 }
 
 fn mark_texts(card: CardId) -> Option<MarkTexts> {
-    match card {
+    Some(match card {
         CardId::ArrowRain => arrow_rain::MARKS,
         CardId::WarCry => war_cry::MARKS,
         CardId::DivineHeal => divine_heal::MARKS,
         CardId::Wildfire => wildfire::MARKS,
         CardId::Explosion => explosion::MARKS,
         CardId::Gale => gale::MARKS,
-        _ => None,
-    }
+        _ => return None,
+    })
 }
 
 pub fn power_marks(card: CardId) -> Vec<PowerMark> {

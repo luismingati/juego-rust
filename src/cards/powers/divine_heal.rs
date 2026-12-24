@@ -5,11 +5,11 @@ use crate::cards::powers::marks::{Mark, MarkTexts};
 use crate::cards::powers::{Cast, CastField, in_area};
 use crate::units::Team;
 
-pub const MARKS: Option<MarkTexts> = Some([
+pub const MARKS: MarkTexts = [
     "O que sobra vira Escudo",
     "Cura o campo, sem alvo",
     "Revive quem caiu",
-]);
+];
 
 const SHIELD_SHARE: f32 = 0.5;
 
@@ -18,7 +18,8 @@ pub fn covers_the_field(copies: u32) -> bool {
 }
 
 pub fn heals_at(cast: &Cast, point: Vec2) -> bool {
-    covers_the_field(cast.copies) || in_area(cast.center(), cast.radius(), point)
+    cast.radius()
+        .is_none_or(|radius| in_area(cast.center(), radius, point))
 }
 
 pub fn cast(cast: &Cast, field: &mut CastField) {
@@ -54,7 +55,6 @@ mod tests {
     use crate::board::{Board, Construction, ConstructionKind, Lot};
     use crate::cards::CardId;
     use crate::cards::decrees::{Decree, Decrees};
-    use crate::cards::effects::PlayerCards;
     use crate::cards::powers::drill::{holding, missing_health, take_copies, use_power};
     use crate::core::balance::Balance;
     use crate::core::grid::tile_center;
@@ -335,10 +335,7 @@ mod tests {
     #[test]
     fn in_a_battle_the_troop_comes_back_with_the_same_figures_and_the_next_battle_forgets_it() {
         let mut sim = planning_on(3);
-        for _ in 0..20 {
-            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-            cards.collection.take_power(CardId::DivineHeal, 4);
-        }
+        take_copies(&mut sim, CardId::DivineHeal, 20);
         let barracks = Construction {
             level: 2,
             ..Construction::new(ConstructionKind::Barracks)

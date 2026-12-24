@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::board::reference_blow::measure_the_blow;
 use crate::cards::effects::PlayerCards;
 use crate::cards::powers::marks::{Mark, MarkTexts};
-use crate::cards::powers::{Cast, CastField, release, remaining_after};
+use crate::cards::powers::{Cast, CastField, remaining_after};
 use crate::cards::{CardId, EffectValues};
 use crate::game::GameSet;
 use crate::rounds::embargo::{Embargo, TodaysEmbargo};
@@ -12,11 +12,11 @@ use crate::units::battle_cry::BattleCry;
 use crate::units::combat::{AttackCooldown, CombatStep, resolve_attacks};
 use crate::units::kills::hastened;
 
-pub const MARKS: Option<MarkTexts> = Some([
+pub const MARKS: MarkTexts = [
     "Dura 15 s",
     "No Grito, sai um de graça",
     "Também dá +30% de cadência",
-]);
+];
 
 const LONGER_CRY_SECS: f32 = 15.0;
 const CRY_CADENCE: f32 = 0.3;
@@ -146,13 +146,7 @@ fn cry_with_the_battle(
     let Some(power) = held.filter(|power| Mark::Tenth.reached(power.copies())) else {
         return;
     };
-    let cast = Cast::new(
-        *power,
-        None,
-        field.blow.damage(),
-        &field.balance.cards.powers,
-    );
-    release(cast, &mut field);
+    field.release(*power, None);
 }
 
 fn hasten_the_rallied(time: Res<Time>, mut troops: Query<(&WarCryBuff, &mut AttackCooldown)>) {
@@ -183,7 +177,7 @@ mod tests {
     use super::*;
     use crate::board::influence::UpgradeBoost;
     use crate::cards::powers::PowerCharges;
-    use crate::cards::powers::drill::{holding, use_power};
+    use crate::cards::powers::drill::{holding, take_copies, use_power};
     use crate::core::sim::Sim;
     use crate::rounds::embargo_drill::{
         impose, next_planning, planning_on, start_battle, win_battle,
@@ -217,10 +211,7 @@ mod tests {
 
     fn ready_to_fight(copies: u32) -> Sim {
         let mut sim = planning_on(3);
-        for _ in 0..copies {
-            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-            cards.collection.take_power(CardId::WarCry, 4);
-        }
+        take_copies(&mut sim, CardId::WarCry, copies);
         sim
     }
 

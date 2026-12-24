@@ -178,7 +178,6 @@ mod tests {
     use crate::board::{BoardBuilding, Construction};
     use crate::cards::CardId;
     use crate::cards::decrees::{Decree, Decrees};
-    use crate::cards::effects::PlayerCards;
     use crate::cards::faction::days::{end_battle, next_day};
     use crate::cards::powers::drill::{take_copies, use_power};
     use crate::core::sim::Sim;
@@ -265,10 +264,7 @@ mod tests {
     #[test]
     fn a_troop_taken_by_the_cry_does_not_come_back_by_the_divine_heal() {
         let mut sim = planning(yard(true), &[]);
-        for _ in 0..20 {
-            let mut cards = sim.world_mut().resource_mut::<PlayerCards>();
-            cards.collection.take_power(CardId::DivineHeal, 4);
-        }
+        take_copies(&mut sim, CardId::DivineHeal, 20);
         cry(&mut sim);
         let after = [squad(&mut sim, BARRACKS), squad(&mut sim, ARCHERY)];
         use_power(&mut sim, 0, None);
