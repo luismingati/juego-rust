@@ -88,10 +88,13 @@ Fechados pelo coordenador depois de mapear o código. Valem sobre o texto dos ti
 - **Gêmea** não dobra mais o uso extra do Relicário.
 - **Chamas da Chuva de flechas**: a marca de chamas de sempre (4 s) e, enquanto ela durar, o dano por segundo do Incêndio de 1 cópia. Chamas novas renovam o tempo e não somam dano.
 - **Fogo espalhado**: 3 s, com metade do raio e o mesmo dano por segundo do Incêndio que o criou. Não se espalha de novo, e vários fogos espalhados não somam dano no mesmo inimigo.
+- **Fogos espalhados colados**: quem morre bem perto do centro de um fogo espalhado renova o tempo dele em vez de abrir outro. Segura o número de fogos numa horda.
+- **Peso do ouro e Incêndio**: o fogo fere em golpes de 0,5 s, e o limite vale para cada golpe. Antes, com golpes contínuos, o limite quase nunca o alcançava.
+- **Onda Profana e Escudo da Cura**: a cura recebida e o limite do Escudo deste marco caem pela metade.
 - **Cadeia da Explosão**: cada explosão usa o raio original, sem dobrar, e não atordoa. Vale como dano de Poder, então respeita o Peso do ouro.
 - **Fim da Batalha**: segunda chuva, fogo e cadeia pendentes somem.
 - **Tambores de guerra e Grito**: em cada bônus (dano, velocidade, cadência) vale o maior dos dois, sem somar.
-- **Volta da Cura**: só tropas de Esquadrão mortas na luta, com os atributos que tinham e metade da vida. Quem saiu pela Moenda ou trocou de lado (Vira-casacas) não volta.
+- **Volta da Cura**: só tropas de Esquadrão mortas na luta, com os atributos que tinham e metade da vida. Quem saiu pela Moenda ou trocou de lado (Vira-casacas) não volta. Isso vale também para o sacrificado que o Último fôlego segurou de pé. O que a tropa já gastou na Batalha, como os abates do Cabeça a prêmio, continua gasto.
 
 ### Interface
 
